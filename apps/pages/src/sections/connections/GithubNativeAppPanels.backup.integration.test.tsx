@@ -42,6 +42,7 @@ import { ConnectionsSection } from "../ConnectionsSection.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 // App reads return GitHub's numeric ID; old backup-only fixture defaults remain unchanged.
+// biome-ignore lint/correctness/useHookAtTopLevel: vitest fixture helper registering lifecycle hooks, not a React hook
 const fixture = useGithubBackupProviderFixture({ appId: "42", branch: "main" });
 beforeEach(() => {
   // The provider fixture's fixed lease is for standalone protocol tests.

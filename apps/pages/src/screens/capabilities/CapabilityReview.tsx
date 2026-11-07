@@ -49,7 +49,8 @@ function ConflictRow({
         {` — ${conflict.message}`}
       </p>
       {alternatives.length > 0 ? (
-        <div
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
+<div
           className="capcard__alts"
           aria-label={`Instead of ${titleOf(conflict.capability)}`}
         >

@@ -311,8 +311,8 @@ export function NavTree() {
       ref={treeRef}
       className="railtree"
       aria-label="Sections"
+      // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the rail is a <nav> landmark carrying an ARIA tree; aria-activedescendant moves focus within it
       role="tree"
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: role=tree with aria-activedescendant is the interactive element; the tab stop belongs on it
       tabIndex={0}
       aria-activedescendant={
         cursorId ?? railRowId(currentToRef.current, sectionOpen && !onReport)

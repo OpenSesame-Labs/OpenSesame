@@ -79,6 +79,7 @@ export function PendingKeys() {
             <span className="pending-keys__typed">
               {pending.count > 0 ? <kbd>{pending.count}</kbd> : null}
               {pending.keys.map((key, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
                 <kbd key={`${index}-${key}`}>{keycapLabel(key)}</kbd>
               ))}
             </span>
