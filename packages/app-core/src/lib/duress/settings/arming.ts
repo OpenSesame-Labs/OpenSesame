@@ -2,12 +2,12 @@
  * Settings helpers — compiler-driven exposure; never echo enrolled codes.
  */
 
+import type { PolicyDocument } from "@opensesame/contracts/duress";
 import {
   type CompilerCatalog,
   compileDuressPolicy,
   dryRunDuressPolicy,
 } from "@opensesame/contracts/duress";
-import type { PolicyDocument } from "@opensesame/contracts/duress";
 import {
   type JsonObject,
   type JsonValue,

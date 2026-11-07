@@ -13,10 +13,10 @@ import { CeremonySheet } from "../../../components/CeremonySheet.js";
 import { CeremonyShell } from "../../../components/CeremonyShell.js";
 import { IconDownload, IconUpload } from "../../../components/Icons.js";
 import { useVault } from "../../../lib/vault/hooks.js";
+import { hideableItems, itemKindLabel } from "./items-text.js";
 import { TravelBundleActions } from "./TravelBundleActions.js";
 import { TravelNoticeMark } from "./TravelNoticeMark.js";
 import { TravelRow, plural } from "./TravelViews.js";
-import { hideableItems, itemKindLabel } from "./items-text.js";
 import type { useTravelFlow } from "./useTravelFlow.js";
 
 type Flow = ReturnType<typeof useTravelFlow>;

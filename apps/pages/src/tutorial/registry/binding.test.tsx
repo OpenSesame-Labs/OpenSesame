@@ -145,7 +145,7 @@ describe("waiting for a target to appear", () => {
     expect(settled).toBe(false);
 
     // The visible copy mounts, which is what announces to the registry.
-        function RailRow() {
+    function RailRow() {
       const ref = useGuideTarget<HTMLButtonElement>("vault.filter.logins");
       return (
         <button type="button" ref={ref}>

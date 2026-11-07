@@ -70,7 +70,7 @@ describe("CeremonySheet", () => {
   it("falls back to the close key when the requested field is not drawn", () => {
     // A ref nothing attached to: a field a touch screen leaves unfocused, or
     // one that is not on this arrival. Focus must not stay behind the scrim.
-            function Harness() {
+    function Harness() {
       const absent = useRef<HTMLInputElement>(null);
       return (
         <CeremonySheet
@@ -93,7 +93,7 @@ describe("CeremonySheet", () => {
 
   it("keeps focus in the field being typed in when its parent re-renders", () => {
     // The parent hands a new onClose on every render, as a panel's does.
-        function Harness() {
+    function Harness() {
       const [text, setText] = useState("");
       return (
         <CeremonySheet title="Sheet" mark={null} onClose={() => setText("")}>

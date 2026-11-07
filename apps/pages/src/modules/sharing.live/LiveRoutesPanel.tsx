@@ -43,7 +43,10 @@ import "./live.css";
 function Addresses({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   const [draft, setDraft] = useState("");
   const draftRevision = useRef(0);
   const value = draft.trim();
@@ -112,7 +115,10 @@ function Addresses({
 function IceServerRows({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   return (
     <>
       {transport.ice.map((server, at) => (
@@ -143,7 +149,10 @@ function IceServerRows({
 function IceServers({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   const [url, setUrl] = useState("");
   const [username, setUsername] = useState("");
   const [credential, setCredential] = useState("");
@@ -236,7 +245,10 @@ function IceServers({
 function RelayOnly({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   const hasTurn = transport.ice.some((server) =>
     server.urls.some((url) => url.startsWith("turn")),
   );

@@ -19,7 +19,7 @@ export function AppHeader() {
   );
   return (
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
-<header className="app-header mobile-toolbar" aria-label="Application">
+    <header className="app-header mobile-toolbar" aria-label="Application">
       <div className="app-header__navigation">
         <NavDrawer />
         <span className="mobile-toolbar__section visually-hidden">
