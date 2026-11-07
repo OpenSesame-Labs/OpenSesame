@@ -85,7 +85,8 @@ test("mise.toml matches the Rust, Node, Go, Java, and cargo-ndk pins", () => {
   assert.equal(asString(cargoNdkTool.version, "cargo-ndk.version"), "4.1.2");
   assert.equal(
     asString(
-      asTable(cargoNdkTool.install_env, "cargo-ndk.install_env").RUSTUP_TOOLCHAIN,
+      asTable(cargoNdkTool.install_env, "cargo-ndk.install_env")
+        .RUSTUP_TOOLCHAIN,
       "RUSTUP_TOOLCHAIN",
     ),
     "1.94.1",

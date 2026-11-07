@@ -67,7 +67,7 @@ describe("useInstall", () => {
     // The ceremony's heading and the card beneath it are separate components
     // reading this hook. If they could disagree, the heading would stand over
     // a body that had decided to render nothing.
-                function Pair() {
+    function Pair() {
       return (
         <>
           <Probe />

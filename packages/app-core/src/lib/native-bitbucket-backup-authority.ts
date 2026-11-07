@@ -2,8 +2,10 @@
 import { canonicalize } from "@opensesame/os-domain";
 import { z } from "zod";
 import { subscribeDeviceRows } from "./device-connector-records.js";
-import { nativeApiVerificationRequest } from "./native-api-auth.js";
-import { nativeApiHeaders } from "./native-api-auth.js";
+import {
+  nativeApiHeaders,
+  nativeApiVerificationRequest,
+} from "./native-api-auth.js";
 import {
   assertNativeApiAuthority,
   assertNativeApiEditable,

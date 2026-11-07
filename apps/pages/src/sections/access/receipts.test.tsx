@@ -3,9 +3,9 @@ import {
   type IdentitySession,
   identitySeams,
 } from "@opensesame/app-core/lib/identity.js";
+import { readLocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
 /** @vitest-environment jsdom */
 import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
-import { readLocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
 import { notifyLocalIamChange } from "@opensesame/app-core/lib/local-iam-events.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import {

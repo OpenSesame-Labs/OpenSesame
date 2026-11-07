@@ -8,8 +8,9 @@ import {
   type RecordWorkspaceProps,
   countedWorkspaceRows,
 } from "./RecordWorkspace.js";
-import { UpLink } from "./UpLink.js";
 import type { useRecordWorkspace } from "./record-workspace-state.js";
+import { UpLink } from "./UpLink.js";
+
 type Props = RecordWorkspaceProps & {
   model: ReturnType<typeof useRecordWorkspace>;
 };

@@ -110,7 +110,9 @@ export function fixtureVersions(root) {
 
 export function collectVersions(root) {
   const cargoLock = readFileSync(join(root, "Cargo.lock"), "utf8");
-  const npmLock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+  const npmLock = JSON.parse(
+    readFileSync(join(root, "package-lock.json"), "utf8"),
+  );
   const cargo = {};
   for (const name of CARGO_PACKAGES) {
     const v = cargoLockVersions(cargoLock, name);
