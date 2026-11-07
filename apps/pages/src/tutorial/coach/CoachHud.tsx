@@ -119,7 +119,6 @@ function Coach({
         ref={cardRef}
         className={`coach__card ${dock} coach__card--${tour.kind}${placement ? " is-placed" : ""}`}
         style={style}
-        // biome-ignore lint/a11y/useSemanticElements: a native <dialog open> would inert the page, and a tour must leave it live.
         role="dialog"
         aria-modal="false"
         aria-labelledby={titleId}

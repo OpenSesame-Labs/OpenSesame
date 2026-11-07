@@ -36,6 +36,7 @@ afterEach(() => {
   cleanup();
   stopVaultBackupObserver();
 });
+// biome-ignore lint/correctness/useHookAtTopLevel: vitest fixture helper registering lifecycle hooks, not a React hook
 const fixture = useGithubBackupProviderFixture();
 const reference = "opensesame-vault.backup.json";
 async function destinationVault() {

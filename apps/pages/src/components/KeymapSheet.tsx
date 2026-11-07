@@ -58,7 +58,6 @@ export function KeymapSheet({
       <section
         ref={sheetRef}
         className="sheet keymap"
-        // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and conflicts with the shared sheet layer
         role="dialog"
         aria-modal="true"
         aria-label={title}

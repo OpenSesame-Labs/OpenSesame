@@ -143,7 +143,6 @@ export function NavDrawer({
           <div
             ref={drawerRef}
             className="drawer"
-            // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and paints a blank top-layer surface
             role="dialog"
             aria-label="Sections"
             aria-modal="true"

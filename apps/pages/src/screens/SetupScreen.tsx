@@ -288,6 +288,7 @@ export function SetupScreen({
             a step the body scrolled past would otherwise take its tab
             with it, stranding the later steps on a phone. */}
         <div className="setup__chrome">
+          {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up */}
           <div className="steps" aria-label="Setup steps">
             {STEPS.map((entry, at) => (
               <div

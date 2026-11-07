@@ -121,7 +121,9 @@ export function assertNoEnrolledCodeDisplay(
   const leaked: string[] = [];
   const walkValue = (v: JsonValue | undefined, path: string): void => {
     if (Array.isArray(v)) {
-      v.forEach((entry, index) => walkValue(entry, `${path}[${index}]`));
+      v.forEach((entry, index) => {
+        walkValue(entry, `${path}[${index}]`);
+      });
       return;
     }
     if (isJsonObject(v)) {

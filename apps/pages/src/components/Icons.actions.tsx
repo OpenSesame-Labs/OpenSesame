@@ -24,7 +24,8 @@ export function IconStar({
   ...props
 }: IconProps & { filled?: boolean }) {
   return (
-    <svg
+    // biome-ignore lint/a11y/noSvgWithoutTitle: pre-existing; newly reported by Biome 2. The <title> is rendered when a title prop is given; untitled icons are decorative
+<svg
       className={props.className}
       width={props.size ?? 20}
       height={props.size ?? 20}
