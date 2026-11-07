@@ -205,7 +205,9 @@ export function useBoatCeremony(
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const generation = useRef(0);
-  const stopPolling = useCallback(() => void (generation.current += 1), []);
+  const stopPolling = useCallback(() => {
+    generation.current += 1;
+  }, []);
   useEffect(() => stopPolling, [stopPolling]);
   const fail = useCallback((caught: unknown) => {
     setFailure(caught instanceof Error ? caught.message : "That did not work.");

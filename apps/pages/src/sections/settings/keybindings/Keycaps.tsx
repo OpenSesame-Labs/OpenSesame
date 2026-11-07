@@ -9,7 +9,8 @@ export function Keycaps({ sequence }: { sequence: string }) {
   return (
     <>
       {tokens.map((token, index) => (
-        <kbd key={`${index}-${token}`} className="keycap">
+        <kbd key={`${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+index}-${token}`} className="keycap">
           {keycapLabel(token)}
         </kbd>
       ))}

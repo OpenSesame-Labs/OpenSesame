@@ -171,7 +171,6 @@ export function SupportPanel({
       <section
         ref={sheetRef}
         className="sheet support"
-        // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and conflicts with the shared sheet layer
         role="dialog"
         aria-modal="true"
         aria-label="Support"
@@ -278,7 +277,8 @@ export function SupportPanel({
                         <summary>Computer</summary>
                         <ol className="support__computer">
                           {entry.computer.map((step, index) => (
-                            <li key={`${step.title}:${index}`}>
+                            <li key={`${step.title}:${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+index}`}>
                               <span className="support__computer-title">
                                 {step.title}
                               </span>

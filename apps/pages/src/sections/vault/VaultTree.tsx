@@ -287,7 +287,6 @@ export function VaultTree({
         className="vtree__rows"
         role="tree"
         aria-label="Vault items"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: role=tree with aria-activedescendant is the interactive element; the tab stop belongs on it
         tabIndex={0}
         aria-activedescendant={cursor ? rowId(cursor) : undefined}
         onContextMenu={(event) => {
@@ -362,7 +361,9 @@ export function VaultTree({
               );
             }
             return (
-              <div
+              // biome-ignore lint/a11y/useFocusableInteractive: tree rows are reached and driven via aria-activedescendant on the tree
+// biome-ignore lint/a11y/useKeyWithClickEvents: tree rows are reached and driven via aria-activedescendant on the tree
+<div
                 key={row.key}
                 role="treeitem"
                 data-vtree-key={row.key}

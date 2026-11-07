@@ -530,7 +530,8 @@ function UnlockForm({
           onSubmit={(e) => void onSubmit(e)}
         >
           {hasTotpStep ? (
-            <div className="steps" aria-label="Unlock steps">
+            // biome-ignore lint/a11y/useAriaPropsSupportedByRole: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
+<div className="steps" aria-label="Unlock steps">
               <div
                 className={
                   awaitingSecondStep

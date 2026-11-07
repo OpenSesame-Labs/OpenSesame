@@ -184,7 +184,8 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
   );
 
   return (
-    <div
+    // biome-ignore lint/a11y/noStaticElementInteractions: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
+<div
       className="account-switcher"
       onKeyDown={(event) => {
         if (!open || event.key !== "Escape") return;
@@ -240,7 +241,6 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
 
       {open ? (
         <>
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: backdrop mirrors Escape, handled on the menu */}
           <div
             className="account-switcher__backdrop"
             onClick={() => {
@@ -248,6 +248,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
             }}
             aria-hidden="true"
           />
+          {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up */}
           <div className="account-switcher__menu" aria-label="Accounts">
             {account ? (
               <div className="account-switcher__who">
