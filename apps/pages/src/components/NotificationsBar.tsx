@@ -94,7 +94,10 @@ export function useNoticeCount(): number {
 function NotificationsBarDefault({
   form = "key",
   onClose,
-}: { form?: NotificationsForm; onClose?: () => void }) {
+}: {
+  form?: NotificationsForm;
+  onClose?: () => void;
+}) {
   const { notices, health, queued, count } = useNotices();
   const [open, setOpen] = useState(form === "panel");
 
@@ -256,7 +259,10 @@ function NotificationsBarDefault({
 export function StatusNoticeCard({
   notice,
   onOpen,
-}: { notice: Notice; onOpen: () => void }) {
+}: {
+  notice: Notice;
+  onOpen: () => void;
+}) {
   const tone = notice.tone ?? "info";
   const navigate = useNavigate();
   return (
@@ -324,7 +330,10 @@ export const notificationsBarSeams = {
 export function NotificationsBar({
   form,
   onClose,
-}: { form?: NotificationsForm; onClose?: () => void } = {}) {
+}: {
+  form?: NotificationsForm;
+  onClose?: () => void;
+} = {}) {
   const Impl = notificationsBarSeams.NotificationsBar;
   return <Impl form={form} onClose={onClose} />;
 }

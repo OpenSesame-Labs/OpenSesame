@@ -32,7 +32,11 @@ function GuidedRoad({
   road,
   guideId,
   onPick,
-}: { road: Road; guideId: string; onPick: () => void }) {
+}: {
+  road: Road;
+  guideId: string;
+  onPick: () => void;
+}) {
   const ref = useGuideTarget<HTMLAnchorElement>(guideId);
   return <RoadRow road={road} onPick={onPick} anchorRef={ref} />;
 }

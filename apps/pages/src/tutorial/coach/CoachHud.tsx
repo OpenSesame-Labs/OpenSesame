@@ -65,7 +65,11 @@ function Narration({
   id,
   tour,
   counter,
-}: { id: string; tour: GuideTourView; counter: string }): ReactElement {
+}: {
+  id: string;
+  tour: GuideTourView;
+  counter: string;
+}): ReactElement {
   const closing = tour.kind === "close";
   return (
     <p className="coach__text" id={id} aria-live="polite">

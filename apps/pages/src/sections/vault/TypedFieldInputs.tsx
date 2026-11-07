@@ -165,8 +165,10 @@ export function RepeatingInput({
           className="editor__inline"
           // A repeated row has no identity of its own: the definition format
           // deliberately has no field for one, so position is what there is.
-          key={`${field.id}-${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
-index}`}
+          key={`${field.id}-${
+            // biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+            index
+          }`}
         >
           <input
             aria-label={`${field.label} ${index + 1}`}

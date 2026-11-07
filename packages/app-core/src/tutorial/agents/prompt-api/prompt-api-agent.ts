@@ -278,7 +278,7 @@ export function createPromptApiSupportAgent(
    * Reuses the session unless the instruction changed, because the instruction
    * is the page context: a stale session would answer about the previous page.
    */
-async function useSession(
+  async function useSession(
     api: LocalLanguageModelApi,
     instructions: string,
     signal: AbortSignal,
