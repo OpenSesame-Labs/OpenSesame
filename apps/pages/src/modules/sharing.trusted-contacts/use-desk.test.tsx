@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
   deskSeams,
-  realUseDesk,
+  useRealDesk,
   useDesk,
   useUnreadableRecords,
 } from "./use-desk.js";
@@ -33,7 +33,7 @@ beforeEach(async () => {
 afterEach(async () => {
   cleanup();
   Object.assign(vaultHooksSeams, seams);
-  deskSeams.useDesk = realUseDesk;
+  deskSeams.useDesk = useRealDesk;
   await vaultStore.flushPendingWrites();
   await vfsFlush();
   vaultStore.lock();
@@ -44,7 +44,7 @@ const open = () => act(() => vaultStore.create(PASSWORD));
 
 describe("useDesk", () => {
   it("is the real desk until a test replaces it", () => {
-    expect(deskSeams.useDesk).toBe(realUseDesk);
+    expect(deskSeams.useDesk).toBe(useRealDesk);
     const { result } = renderHook(() => useDesk());
     expect(result.current).toBeNull();
   });

@@ -51,7 +51,8 @@ function Addresses({
     <>
       {transport.addresses.map((address, at) => (
         <FieldRow
-          key={`${at}:${address}`}
+          key={`${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+at}:${address}`}
           label="Reachable at"
           actions={
             <RemoveKey
@@ -116,7 +117,8 @@ function IceServerRows({
     <>
       {transport.ice.map((server, at) => (
         <FieldRow
-          key={`${at}:${server.urls.join(" ")}`}
+          key={`${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+at}:${server.urls.join(" ")}`}
           label={
             server.urls.some((entry) => entry.startsWith("turn"))
               ? "TURN"

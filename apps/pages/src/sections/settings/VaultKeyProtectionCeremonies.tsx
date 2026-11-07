@@ -314,7 +314,6 @@ export function VaultKeyProtectionSheet({
       <div
         ref={sheetRef}
         className="sheet"
-        // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page
         role="dialog"
         aria-label={TITLE[request.kind]}
         aria-modal="true"

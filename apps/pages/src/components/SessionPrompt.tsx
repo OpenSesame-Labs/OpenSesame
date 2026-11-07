@@ -41,7 +41,8 @@ export function SessionPrompt({
   const sections = useSections();
   const roots = sessionSections(sections);
   return (
-    <div
+    // biome-ignore lint/a11y/noStaticElementInteractions: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
+<div
       className={header ? "rail__prompt header-prompt" : "rail__prompt"}
       onContextMenu={(event) => {
         if (roots.length === 0) return;

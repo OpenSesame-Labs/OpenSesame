@@ -194,6 +194,7 @@ describe("ProjectSwitcher — the glyph a phone draws for the name", () => {
     const session = vi.fn();
     const { container } = render(
       <MemoryRouter>
+        {/** biome-ignore lint/a11y/noStaticElementInteractions: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up */}
         <div onContextMenu={session}>
           <ProjectSwitcher />
         </div>
@@ -211,6 +212,7 @@ describe("ProjectSwitcher — the glyph a phone draws for the name", () => {
     const session = vi.fn();
     const { container } = render(
       <MemoryRouter>
+        {/** biome-ignore lint/a11y/noStaticElementInteractions: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up */}
         <div onContextMenu={session}>
           <ProjectSwitcher />
         </div>
@@ -248,6 +250,7 @@ describe("ProjectSwitcher — where the name is drawn beside its glyph, nothing 
     const session = vi.fn();
     const { container } = render(
       <MemoryRouter>
+        {/** biome-ignore lint/a11y/noStaticElementInteractions: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up */}
         <div onContextMenu={session}>
           <ProjectSwitcher />
         </div>

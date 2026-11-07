@@ -101,7 +101,8 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
     (source) => {
       const outerEscape = vi.fn();
       render(
-        <div onKeyDown={outerEscape}>
+        // biome-ignore lint/a11y/noStaticElementInteractions: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
+<div onKeyDown={outerEscape}>
           <MemoryRouter>
             <ProjectSwitcher />
           </MemoryRouter>

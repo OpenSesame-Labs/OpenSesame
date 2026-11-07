@@ -199,7 +199,9 @@ export async function askBridgeFor(
 
 function headerPairs(headers: Headers): HeaderPair[] {
   const pairs: HeaderPair[] = [];
-  headers.forEach((value, name) => pairs.push([name, value]));
+  headers.forEach((value, name) => {
+    pairs.push([name, value]);
+  });
   return pairs;
 }
 
