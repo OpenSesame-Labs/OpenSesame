@@ -276,7 +276,7 @@ describe("the vault row's Share › Live session entry", () => {
     shareOpen.mockClear();
     renderShell(
       "/vault",
-      <VaultShareProvider value={{ Button: () => null, open: shareOpen }}>
+<VaultShareProvider value={{ Button: () => null, open: shareOpen }}>
         <Where />
         <ContextMenuLayer />
       </VaultShareProvider>,

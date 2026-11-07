@@ -40,7 +40,8 @@ export function LiveSessionBanner() {
   }, []);
   if (count === null) return null;
   return (
-    <div className="vault-live-banner" aria-label="Live session">
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
+<div className="vault-live-banner" aria-label="Live session">
       <StatusMark tone="ok" label="In a live session" />
       <span>
         {count === 1 ? "1 shared item" : `${count} shared items`} from the
