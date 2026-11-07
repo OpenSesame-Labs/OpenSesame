@@ -28,7 +28,7 @@ export function nativeGitlabTargetPath(target: NativeGitlabBackupTarget) {
     target.branch.startsWith("-") ||
     !target.branch ||
     target.branch.length > 255 ||
-    /[\s~^:?*\[\\]/.test(target.branch) ||
+    /[\s~^:?*[\\]/.test(target.branch) ||
     Array.from(target.branch).some(
       (char) => char.charCodeAt(0) < 33 || char.charCodeAt(0) === 127,
     ) ||
