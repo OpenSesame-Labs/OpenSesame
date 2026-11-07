@@ -10,7 +10,7 @@ import type { IconProps } from "./Icons.js";
 function IconInstallApp({ className, title, size = 20 }: IconProps) {
   return (
     // biome-ignore lint/a11y/noSvgWithoutTitle: pre-existing; newly reported by Biome 2. The <title> is rendered when a title prop is given; untitled icons are decorative
-<svg
+    <svg
       className={className}
       width={size}
       height={size}

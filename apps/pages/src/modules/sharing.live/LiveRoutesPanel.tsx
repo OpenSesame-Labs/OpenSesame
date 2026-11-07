@@ -43,7 +43,10 @@ import "./live.css";
 function Addresses({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   const [draft, setDraft] = useState("");
   const draftRevision = useRef(0);
   const value = draft.trim();
@@ -51,8 +54,10 @@ function Addresses({
     <>
       {transport.addresses.map((address, at) => (
         <FieldRow
-          key={`${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
-at}:${address}`}
+          key={`${
+            // biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+            at
+          }:${address}`}
           label="Reachable at"
           actions={
             <RemoveKey
@@ -112,13 +117,18 @@ at}:${address}`}
 function IceServerRows({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   return (
     <>
       {transport.ice.map((server, at) => (
         <FieldRow
-          key={`${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
-at}:${server.urls.join(" ")}`}
+          key={`${
+            // biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+            at
+          }:${server.urls.join(" ")}`}
           label={
             server.urls.some((entry) => entry.startsWith("turn"))
               ? "TURN"
@@ -143,7 +153,10 @@ at}:${server.urls.join(" ")}`}
 function IceServers({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   const [url, setUrl] = useState("");
   const [username, setUsername] = useState("");
   const [credential, setCredential] = useState("");
@@ -236,7 +249,10 @@ function IceServers({
 function RelayOnly({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   const hasTurn = transport.ice.some((server) =>
     server.urls.some((url) => url.startsWith("turn")),
   );

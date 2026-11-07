@@ -2,6 +2,7 @@
 import { isJsonObject, isString } from "./json-boundary.mjs";
 export const POLICY_PATH = "tools/security/exposure-matrix.json";
 export const digestPattern = /^[a-f0-9]{64}$/u;
+
 import { CORE_CONTRACTS } from "./exposure-contracts.mjs";
 import { LOCAL_VAULT_CONTROLS } from "./exposure-local-vault.mjs";
 import { NATIVE_PROVIDER_CONTROLS } from "./exposure-native-provider.mjs";

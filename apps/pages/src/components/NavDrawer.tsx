@@ -41,7 +41,10 @@ import { Wordmark } from "./Wordmark.js";
 function DrawerRow({
   section,
   onGo,
-}: { section: SectionRowModel; onGo: () => void }) {
+}: {
+  section: SectionRowModel;
+  onGo: () => void;
+}) {
   const ref = useGuideTarget<HTMLAnchorElement>(section.guide);
   const { to, label, Icon } = section;
   return (
@@ -111,7 +114,10 @@ function useDrawerState(revealSession: boolean) {
 export function NavDrawer({
   session,
   revealSession = false,
-}: { session?: ReactNode; revealSession?: boolean }) {
+}: {
+  session?: ReactNode;
+  revealSession?: boolean;
+}) {
   const { open, show, close, closeRef, drawerRef } =
     useDrawerState(revealSession);
   const keyRef = useGuideTarget<HTMLButtonElement>("nav.menu");

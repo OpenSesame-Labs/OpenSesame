@@ -199,7 +199,9 @@ export function useBoatCeremony(
   const saved = connection ?? savedBoatConnection();
   const savedFields = saved ? publicConnectorFields(saved.connectionId) : {};
   const [email, setEmail] = useState(savedFields.account_email ?? "");
-  const [stage, setStage] = useState<BoatCeremonyStage>(saved ? "saved" : "email");
+  const [stage, setStage] = useState<BoatCeremonyStage>(
+    saved ? "saved" : "email",
+  );
   const [claim, setClaim] = useState<BoatClaimStart | null>(null);
   const [account, setAccount] = useState<BoatAccount | null>(null);
   const [busy, setBusy] = useState(false);

@@ -6,16 +6,15 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
  * vault is locked, empty, a guest or a decoy, and for an open vault one set of
  * ports whose records follow the vault as it changes.
  */
-import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
-import { PERSONAL_TOMB } from "@opensesame/app-core/lib/vfs.js";
+import { PERSONAL_TOMB, vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import type { TypedItem } from "@opensesame/vault-core";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
   deskSeams,
-  useRealDesk,
   useDesk,
+  useRealDesk,
   useUnreadableRecords,
 } from "./use-desk.js";
 import {

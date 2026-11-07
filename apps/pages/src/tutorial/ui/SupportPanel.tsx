@@ -3,7 +3,6 @@ import {
   goalOffered,
   tutorialStartsFrom,
 } from "@opensesame/app-core/tutorial/registry/areas.js";
-import { searchHelpTopics } from "@opensesame/app-core/tutorial/registry/goals-search.js";
 import {
   type GuideGoalDescriptor,
   type HelpTopic,
@@ -11,6 +10,7 @@ import {
   helpTopicsForRoute,
   mergedGuideGoals,
 } from "@opensesame/app-core/tutorial/registry/goals.js";
+import { searchHelpTopics } from "@opensesame/app-core/tutorial/registry/goals-search.js";
 import { scopeApplies } from "@opensesame/app-core/tutorial/registry/routes.js";
 import {
   type ReactElement,
@@ -112,7 +112,9 @@ function topicsHere(
  */
 export function SupportPanel({
   gate: atGate = false,
-}: { gate?: boolean }): ReactElement {
+}: {
+  gate?: boolean;
+}): ReactElement {
   const { view, support } = useSupport();
   const sheetRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -277,8 +279,12 @@ export function SupportPanel({
                         <summary>Computer</summary>
                         <ol className="support__computer">
                           {entry.computer.map((step, index) => (
-                            <li key={`${step.title}:${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
-index}`}>
+                            <li
+                              key={`${step.title}:${
+                                // biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+                                index
+                              }`}
+                            >
                               <span className="support__computer-title">
                                 {step.title}
                               </span>

@@ -107,7 +107,7 @@ function ResetBrowserSheet({
   const vaults = useDeviceVaults().filter((vault) => vault.state !== "empty");
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
-<div
+    <div
       className="sheet-layer"
       // Escape is spent at the layer, before it can reach the
       // screen behind the sheet.

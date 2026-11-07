@@ -24,8 +24,10 @@ export function TripwireList({
         <li
           // A feed may repeat an event at the same instant; its place keeps
           // the key unique, and the list is replaced whole on each read.
-          key={`${notice.at}-${notice.event}-${// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
-at}`}
+          key={`${notice.at}-${notice.event}-${
+            // biome-ignore lint/suspicious/noArrayIndexKey: pre-existing; newly reported by Biome 2. Changing list keys changes reconciliation, tracked as follow-up
+            at
+          }`}
           className="plugin-tile__tripwire"
         >
           <span className="plugin-tile__event">{notice.event}</span>

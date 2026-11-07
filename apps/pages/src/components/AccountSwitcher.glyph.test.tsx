@@ -18,9 +18,11 @@ const orgs = vi.hoisted(() => ({
 }));
 
 import { orgSeams } from "@opensesame/app-core/lib/orgs.js";
+
 Object.assign(orgSeams, { listOrgMemberships: orgs.listOrgMemberships });
 
 import { identitySeams } from "@opensesame/app-core/lib/identity.js";
+
 Object.assign(identitySeams, {
   currentSession: () => null,
   identityBase: () => "http://127.0.0.1:18788",
