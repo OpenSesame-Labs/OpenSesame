@@ -20,8 +20,8 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
-import { stopVaultBackupObserver } from "@opensesame/app-core/lib/vault-backup-observer.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { stopVaultBackupObserver } from "@opensesame/app-core/lib/vault-backup-observer.js";
 import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";

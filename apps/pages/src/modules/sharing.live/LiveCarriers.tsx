@@ -110,7 +110,10 @@ function CarrierKindSelect({
 export function Carriers({
   transport,
   change,
-}: { transport: LiveTransport; change: Change }) {
+}: {
+  transport: LiveTransport;
+  change: Change;
+}) {
   return (
     <>
       {transport.carriers.map((carrier, at) => (

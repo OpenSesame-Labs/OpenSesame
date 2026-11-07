@@ -22,7 +22,11 @@ function Row({
   name,
   ids,
   titleOf,
-}: { name: string; ids: readonly string[]; titleOf: (id: string) => string }) {
+}: {
+  name: string;
+  ids: readonly string[];
+  titleOf: (id: string) => string;
+}) {
   return (
     <>
       <dt>{name}</dt>
@@ -50,7 +54,7 @@ function ConflictRow({
       </p>
       {alternatives.length > 0 ? (
         // biome-ignore lint/a11y/useAriaPropsSupportedByRole: pre-existing; newly reported by Biome 2. Changing the ARIA/role semantics needs §5 browser evidence, tracked as follow-up
-<div
+        <div
           className="capcard__alts"
           aria-label={`Instead of ${titleOf(conflict.capability)}`}
         >
