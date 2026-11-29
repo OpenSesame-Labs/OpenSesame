@@ -242,7 +242,8 @@ test3(
           ),
         ).href
       );
-      server.setAllowedDirectories([directory]);
+      // server-filesystem 2.3.0 takes the allowlist per call. The 2026.8.31
+      // global setter is gone; the third argument is the allowlist.
       const matches = await server.searchFilesWithValidation(
         directory,
         "**/*.js",

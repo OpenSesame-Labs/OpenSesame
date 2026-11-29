@@ -161,14 +161,14 @@ test2(
     const honoLock = packageAt(
       "node_modules/promptfoo/node_modules/@hono/node-server",
     );
-    assert2.equal(promptfooLock.version, "0.125.1");
+    assert2.equal(promptfooLock.version, "0.126.0");
     assert2.equal(
       promptfooLock.resolved,
-      "https://registry.npmjs.org/promptfoo/-/promptfoo-0.125.1.tgz",
+      "https://registry.npmjs.org/promptfoo/-/promptfoo-0.126.0.tgz",
     );
     assert2.equal(
       promptfooLock.integrity,
-      "sha512-nogBhixdp69icwkg1EI0syZ4zAmAjJyWeLcqxAkTldbHi0qirOslwHvkUQhQmg65lQLrIKyMOMLXlBlSc6LRrg==",
+      "sha512-GllbvPz5KCur5KhOSXrgKCJ+6ofXNpeLowRxuyRaKRZL/gAB5pdxukwj4t8V9+rS3nclq9Qx1LbT3YEm8sxEXg==",
     );
     assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.6");
     assert2.equal(honoLock.version, "2.1.6");
@@ -182,7 +182,7 @@ test2(
     );
     assert2.equal(
       packageAt("node_modules/promptfoo").dependencies.zod,
-      "4.6.7",
+      "^4.6.7",
     );
     assert2.equal(packageAt("node_modules/zod").version, "4.6.7");
     const promptfooRequire = createRequire2(require2.resolve("promptfoo"));
@@ -229,18 +229,16 @@ test2(
   "the audited edge set has only Promptfoo's explicit safe override",
   () => {
     const promptfoo = packageAt("node_modules/promptfoo");
-    assert2.equal(promptfoo.version, "0.125.1");
-    assert2.equal(promptfoo.dependencies["@hono/node-server"], "2.1.5");
+    assert2.equal(promptfoo.version, "0.126.0");
+    assert2.equal(promptfoo.dependencies["@hono/node-server"], "2.1.6");
     assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.6");
     assert2.equal(
       packageAt("node_modules/promptfoo/node_modules/@hono/node-server")
         .version,
       "2.1.6",
     );
-    assert2.equal(
-      promptfoo.dependencies.zod,
-      packageAt("node_modules/zod").version,
-    );
+    assert2.equal(promptfoo.dependencies.zod, "^4.6.7");
+    assert2.equal(packageAt("node_modules/zod").version, "4.6.7");
     assert2.equal(
       packageAt("node_modules/node-turn").dependencies["js-yaml"],
       packageAt("node_modules/js-yaml").version,

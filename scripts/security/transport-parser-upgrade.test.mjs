@@ -14,7 +14,11 @@ const fromProxy = createRequire(fromPromptfoo.resolve("proxy-agent"));
 const fromPacProxy = createRequire(fromProxy.resolve("pac-proxy-agent"));
 const fromGetUri = createRequire(fromPacProxy.resolve("get-uri"));
 const fromStorage = createRequire(fromPromptfoo.resolve("@azure/storage-blob"));
-const fromXml = createRequire(fromStorage.resolve("@azure/core-xml"));
+// core-xml 1.6.1 names a nested package.json under dist/commonjs whose exports
+// omit ".". Require the package from its root, not from that nested entry.
+const fromXml = createRequire(
+  fromStorage.resolve("@azure/core-xml/package.json"),
+);
 const { parseList } = fromGetUri("basic-ftp/dist/parseList.js");
 const { XMLParser, XMLBuilder } = fromPromptfoo("fast-xml-parser");
 const { parseXML, stringifyXML } = fromXml("@azure/core-xml");

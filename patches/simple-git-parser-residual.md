@@ -25,15 +25,16 @@ Exact patch SHA-256:
 | `dist/index.mjs` | `963a4c217f8cbcf1727c4e380d4f495a82e6761d31b4f4e9d88720e5df89defe` | `38581b163815d6d9b3751195db621d876b866abba3ea4baff4a87247daf634b7` |
 
 `node --test scripts/security/simple-git-upgrade.test.mjs` exercises all
-prefixes with inline and separate values in both runtime bundles, default
-simple-git rejection, include/conditional-include/trailer guards, VISUAL,
-and ordinary local Git init/status/config. It resolves the actual installed
-tests/redteam → promptfoo → simple-git → parser consumer graph. No attacker command is run
-and Git operations use disposable directories without remotes. Before this
-patch, three of five tests fail; VISUAL and ordinary Git behavior pass.
+prefixes with inline and separate values in both runtime bundles, plus
+include/conditional-include/trailer guards and VISUAL. promptfoo 0.126.0
+dropped `simple-git`, so the installed graph no longer has a process guard to
+call. The regression resolves the patched parser from its direct devDependency
+and fails if a `simple-git` package returns to the lockfile. The root override
+still pins that package to 4.0.2. No attacker command is run. Before this
+patch, the published parser accepts the abbreviated pack flags.
 
-After the locked patch installation, all five tests pass. Both actual consumer
-runtime entry files match the patched SHA-256 values above. The full repository
+After the locked patch installation, the parser tests pass. Both runtime entry
+files match the patched SHA-256 values above. The full repository
 `quality:test` command runs `scripts/security/*.test.mjs` with Node's test runner.
 No scanner finding is ignored or treated as remediated through a version-only
 exception for this residual fix.
