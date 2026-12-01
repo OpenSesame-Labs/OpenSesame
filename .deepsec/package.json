@@ -8,7 +8,7 @@
   "packageManager": "npm@11.19.1",
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.0",
-    "deepsec": "2.3.6"
+    "deepsec": "2.3.16"
   },
   "overrides": {
     "@earendil-works/pi-coding-agent@0.81.1": {
