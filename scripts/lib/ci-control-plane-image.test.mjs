@@ -16,7 +16,7 @@ const { describe, it, expect } =
             toMatch: (expected) => assert.match(actual, expected),
             toBeGreaterThan: (expected) => {
               assert.ok(
-                typeof actual === "number" && actual > expected,
+                Number.isFinite(actual) && actual > expected,
                 `expected ${actual} > ${expected}`,
               );
             },
