@@ -59,25 +59,27 @@ stays at its default and accepts a token that omits `aud`.
 
 ## Fuzz workspace
 
-`tests/fuzz/cargo/Cargo.toml` still resolves jsonwebtoken 11.1.0 directly.
-That excluded workspace is not a production dependency. Pull request 2967
-bumps it, its lockfile, and the shared HMAC constructor to 12.0.0. This pull
-request does not edit `tests/fuzz/cargo`, so the two bumps stay independently
-reviewable. Until 2967 merges, `fuzz_jwt_jwk` does not compile against
-`opensesame-proof` on this pin, because the path crate and the direct
-jsonwebtoken pin would be different major versions.
+`tests/fuzz/cargo` is an excluded workspace with its own direct
+`jsonwebtoken` pin. This pull request moves that pin from 11.1.0 to 12.0.0,
+with the same features as the root workspace (`default-features = false`,
+`use_pem`, `aws_lc_rs`). `cargo update -p jsonwebtoken --precise 12.0.0` in
+that directory refreshed `tests/fuzz/cargo/Cargo.lock` (jsonwebtoken 12.0.0,
+dropping unused `pem` 3.0.6, and the `http-body-util` edge already required
+by `opensesame-host-core`). `fuzz_jwt_jwk` parses a `Jwk` and passes it to
+`assert_proof_key_strength` and `jwk_thumbprint`, so the direct pin and
+`opensesame-proof` must be the same major version.
 
 ## Executed checks
 
-Rust 1.99.0. `cargo test --locked -p opensesame-proof -p opensesame-bitwarden-server -p opensesame-gateway` exited 0.
+Rust 1.99.0. Lean 4.24.0.
 
-| Package | Result |
+| Check | Result |
 |---|---|
-| `opensesame-proof` | 32 passed (27 library, 5 in `browser_es256`) |
-| `opensesame-bitwarden-server` | 149 passed, 14 ignored (the ignored tests are the `bw_cli_oracle*` binaries) |
-| `opensesame-gateway` | 1270 passed, 14 ignored (library tests, including host authorization, callout evidence and vault-relay registration) |
-| `npm run audit:exposure` | CLEAN (21 surfaces, 717 reviewed sources) |
+| `npm run verify:dpop-formal` | Passed. 9216 replay cases, 720 proof-window cases, 40 eight-thread races. Source hashes match reviewed revision `bb4feb90e9ff79dec74e09a9a66289e6d3539642`. The harness checks `proof_age_admits` and `proof_replay_until`, not JWT claim typing or `crit`. |
+| `cargo test --locked -p opensesame-proof --lib -- jwk dpop` | 6 passed: `dpop_validation_success`, `dpop_missing_proof_rejected`, `dpop_wrong_key_rejected`, `dpop_replay_rejected`, `unrecognized_and_malformed_jwk_types_are_refused`, and the DPoP env parser. |
+| `cargo test --locked -p opensesame-bitwarden-server --lib -- tokens::` | 3 passed: `access_tokens_carry_bitwarden_claims_and_only_verify_here`, `registration_and_access_tokens_are_not_interchangeable`, `refresh_tokens_are_random_and_stored_as_digests`. |
+| `CC=gcc CXX=g++ cargo check --locked --manifest-path tests/fuzz/cargo/Cargo.toml --all-targets` | Exited 0. The excluded workspace, including `jwt_jwk`, type-checks against jsonwebtoken 12.0.0. `CC` and `CXX` select g++ because this environment's default clang driver does not see the libstdc++ headers. |
+| `npm run audit:exposure` | CLEAN (21 surfaces, 717 reviewed sources). Fingerprints for `tokens.rs` were not recalculated. |
 
-Lean `verify:dpop-formal` was not re-run. The mapped sources, the model and
-the harness are unchanged, and that harness does not execute JWT validation.
-A pass would not be evidence about claim typing or `crit`.
+Registry suite `dpop` is unchanged. `coverage.json` was not rewritten.
+Gateway issuer, audience and subject checks are still not a Lean suite.

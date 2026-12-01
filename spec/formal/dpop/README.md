@@ -102,12 +102,15 @@ cryptography, key binding, URI/method checks or `jti` distribution. That
 executed call. 2026-11-30, jsonwebtoken 12.0.0 (pull request 2972): those
 three mapped files are unchanged, so this suite's registry entry and
 `coverage.json` hashes are not advanced. Version 12 rejects an empty HMAC
-key and an unknown `crit` header member, and it rejects a non-string `iss`,
-`sub` or `aud` only when that check is enabled. `decode_dpop_proof` still
+key and an unknown `crit` header member, and it rejects a non-string `iss`
+or `sub` only when that check is enabled and a non-string `aud` when
+audience validation is enabled. `decode_dpop_proof` still
 disables `exp`, `nbf` and `aud` and sets no issuer, so the new claim-type
 check does not run on a DPoP proof; typed `DpopClaims` and `crit` rejection
-are outside this model. The excluded fuzz workspace is aligned with the same
-crate in pull request 2967. See
+are outside this model. This pull request pins the excluded fuzz workspace
+`tests/fuzz/cargo` to the same jsonwebtoken 12.0.0 crate. `npm run
+verify:dpop-formal` passed (9216 replay cases, 720 proof-window cases, 40
+races) without advancing `coverage.json`. See
 [the evidence note](../../../docs/security/evidence/2026-11-30-dependabot-2972-jsonwebtoken-12.md). DPOP-R2 also assumes a replayed proof carries the same `iat`;
 a new proof needs the holder's key. A passing finite correspondence matrix is not a proof
 that all Rust executions refine the model. The implementation's `ReplayCache`

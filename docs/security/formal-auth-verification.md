@@ -555,9 +555,13 @@ against the caller clock. Callout evidence requires `iss`, `sub` and `exp` and
 sets the audience when one is configured. A wrong JSON type on those checked
 claims, or an unknown `crit`, fails closed. Bitwarden `TokenKeys::new` panics
 when a configured HMAC secret is empty; a missing secret is still 32 fresh
-bytes. The excluded fuzz workspace stays on jsonwebtoken 11.1.0 here; pull
-request 2967 aligns `tests/fuzz/cargo` and its lockfile with this pin. Detail
-and the executed regressions are in
+bytes. This pull request also pins the excluded fuzz workspace
+`tests/fuzz/cargo` to jsonwebtoken 12.0.0 and refreshes its lockfile, so
+`fuzz_jwt_jwk` and `opensesame-proof` share one `Jwk` type. `npm run
+verify:dpop-formal` passed on the unchanged mapped sources (9216 replay
+cases, 720 proof-window cases, 40 eight-thread races);
+`coverage.json` hashes were not advanced. Detail and the executed regressions
+are in
 [the evidence note](evidence/2026-11-30-dependabot-2972-jsonwebtoken-12.md).
 This does not extend the Lean claims to cryptography or to the gateway
 decoders.
