@@ -9,8 +9,8 @@ import {
 import { type Telemetry, createTelemetry } from "@opensesame/telemetry";
 import type { PostHogOptions } from "posthog-node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_POSTHOG_HOST } from "./posthog-options.js";
 import { posthogSeams } from "./posthog.js";
+import { DEFAULT_POSTHOG_HOST } from "./posthog-options.js";
 import { wrapServerWithTelemetry } from "./telemetry.js";
 
 type ToolReturn = BoundaryValue | Promise<BoundaryValue>;
