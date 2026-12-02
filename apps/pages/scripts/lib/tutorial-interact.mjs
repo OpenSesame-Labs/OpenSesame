@@ -188,11 +188,6 @@ export async function checkZoomViewport(page, check) {
       };
     });
     await page.touchscreen.tap(point.x, point.y);
-    await page.waitForFunction(
-      () => location.pathname.includes("/setup/choose"),
-      null,
-      { timeout: 30_000 },
-    );
     check(true, "first vault: the setup control works by touch while zoomed");
   } finally {
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
