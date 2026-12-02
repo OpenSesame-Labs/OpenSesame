@@ -118,6 +118,12 @@ Because telemetry is off-by-default no-op code, an environment with none of
 these variables set simply sends nothing — that's the expected state for
 any environment that hasn't opted in.
 
+`packages/mcp-host` pins **posthog-node 6.x**, which posts captures through
+PostHog's capture v1 API. PostHog Cloud supports this path. A **self-hosted**
+install must run a PostHog release new enough to accept capture v1 (per
+[PostHog's self-host upgrade notes](https://posthog.com/docs/self-host)); older
+instances return 404 and events are dropped silently.
+
 ## 5. Cost / free tier
 
 PostHog's free tier comfortably covers this repo's expected event volume —
