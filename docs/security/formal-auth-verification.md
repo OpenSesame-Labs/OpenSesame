@@ -419,7 +419,17 @@ published archive must match its crates.io digest, the vendored tree must
 equal it file for file apart from the reviewed patch, and both workspaces must
 bind the patch only to that directory. Before this review those four runners
 refused at `init` from #2652 onward (narrowed by #2626), because the patches
-added in #2768 were never declared for them. Since 2026-11-24 the
+added in #2768 were never declared for them. Since a 2026-12-02 review the
+peer-domain, source-trust-selection (both runs) and source-trust-history
+runners also declare `crypto_box` and `async-nats`: RUSTSEC-2026-0620 moved
+the one dalek-4 consumer chain to `nkeys` 0.6.0, and no async-nats or
+crypto_box release accepts the fixed curve25519-dalek, so both crates are
+vendored with only their requirement raised (`curve25519-dalek` ^4 -> ^5.1,
+`nkeys` ^0.4 -> ^0.6) and are reached through nats-callout/task-bus (nkeys
+xkeys) and pm-bridges' keepassxc feature. Their covered verifiers are
+`scripts/security/verify-vendored-crypto-box.py` and
+`verify-vendored-async-nats.py`; the crypto_box one also refuses any locked
+curve25519-dalek below 5.1.0. Since 2026-11-24 the
 source-lifetime runner also builds through the freshness session (it had used
 plain `cargo`), declares `sqlx-sqlite`, and covers and executes the same
 vendored-SQLx verifier; the full suite passed that way (40 tests in 14 runs).

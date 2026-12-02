@@ -188,6 +188,10 @@ jobs:
           python3 scripts/security/test_vendored_sqlx.py
           python3 scripts/security/verify-vendored-keepass.py
           python3 scripts/security/test_vendored_keepass.py
+          python3 scripts/security/verify-vendored-crypto-box.py
+          python3 scripts/security/test_vendored_crypto_box.py
+          python3 scripts/security/verify-vendored-async-nats.py
+          python3 scripts/security/test_vendored_async_nats.py
           python3 scripts/security/test_cargo_lock_projection.py
           python3 -I scripts/security/test_cargo_workspace_multipackage.py
           python3 -I scripts/security/test_spiffe_lock_drift.py

@@ -396,4 +396,7 @@ bench = false
 [patch.crates-io]
 keepass = { path = "../../../patches/vendor/keepass-0.17.0" }
 sqlx-sqlite = { path = "../../../patches/vendor/sqlx-sqlite-0.9.0" }
+# RUSTSEC-2026-0620: see the root workspace [patch.crates-io] notes.
+crypto_box = { path = "../../../patches/vendor/crypto_box-0.9.1" }
+async-nats = { path = "../../../patches/vendor/async-nats-0.52.0" }
 i18n-config = { git = "https://github.com/kellpossible/cargo-i18n", rev = "2ce7b1dfe9a8cc224288bf50cbc2a67a6de863c4" }

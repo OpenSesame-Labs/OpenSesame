@@ -76,6 +76,8 @@ function fixture(t) {
   for (const checker of [
     "check-sqlx-scanner-coverage.py",
     "check-keepass-scanner-coverage.py",
+    "check-crypto-box-scanner-coverage.py",
+    "check-async-nats-scanner-coverage.py",
   ]) {
     writeFileSync(
       join(checkout, "scripts/security", checker),

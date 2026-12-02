@@ -33,6 +33,7 @@ class Control:
 
 
 SQLX_PATCH, KEEPASS_PATCH = "sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0", "keepass=patches/vendor/keepass-0.17.0"
+CRYPTO_BOX_PATCH, ASYNC_NATS_PATCH = "crypto_box=patches/vendor/crypto_box-0.9.1", "async-nats=patches/vendor/async-nats-0.52.0"
 GATEWAY = ("-p", "opensesame-gateway", "--lib")
 TRANSPORT = ("-p", "opensesame-transport-security", "--all-features", "--test", "source_history_reservation")
 SPIFFE = ("-p", "opensesame-spiffe-source", "--all-features")
@@ -185,7 +186,12 @@ def load_isolation(scratch: Path):
 def verify(control: Control, scratch: Path, env: dict[str, str], isolation, mutant: bool) -> None:
     print(f"{control.label}: starting {'mutant' if mutant else 'baseline'}", flush=True)
     command = ["test", "--locked", *control.cargo, control.test, "--", "--exact", "--nocapture"]
-    patches = (KEEPASS_PATCH, SQLX_PATCH) if control.cargo[1] == "opensesame-cli" else (SQLX_PATCH,)  # as verify.sh declares
+    if control.cargo[1] == "opensesame-cli":
+        patches = (KEEPASS_PATCH, SQLX_PATCH, CRYPTO_BOX_PATCH, ASYNC_NATS_PATCH)  # as verify.sh declares
+    elif control.cargo[1] == "opensesame-gateway":
+        patches = (SQLX_PATCH, CRYPTO_BOX_PATCH, ASYNC_NATS_PATCH)
+    else:
+        patches = (SQLX_PATCH,)
     result = isolation.checked_cargo(scratch, env, [control.cargo[1]], Path("spec/formal/source-trust-history/check-drift.py"),
                                      command, reviewed_patches=patches)
     output = result.stdout + result.stderr

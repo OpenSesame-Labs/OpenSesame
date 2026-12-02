@@ -150,12 +150,7 @@ test("authority native pushes select only relevant manifest and lock inputs", (t
       false,
     ],
     ["reachable lock", "Cargo.lock", (s) => checksumChanged(s, "serde"), true],
-    [
-      "unrelated lock",
-      "Cargo.lock",
-      (s) => checksumChanged(s, "async-nats"),
-      false,
-    ],
+    ["unrelated lock", "Cargo.lock", (s) => checksumChanged(s, "nkeys"), false],
   ]) {
     const f = initialize(t);
     f.write(path, change(path === "crates/domain/build.rs" ? "" : read(path)));
