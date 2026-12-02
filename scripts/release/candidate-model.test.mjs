@@ -202,6 +202,66 @@ test("workflow_run context binds the continuation to its trusted parent", async 
   }
 });
 
+test("weekly workflow_run context trusts schedule and workflow_dispatch parent events", async (t) => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "candidate-weekly-event-test-"),
+  );
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const eventPath = join(directory, "event.json");
+  const workflow = ".github/workflows/release-weekly-qualify.yml";
+  const parent = ".github/workflows/release-weekly.yml";
+  assert.deepEqual(POLICY.producers[parent], ["schedule", "workflow_dispatch"]);
+  const options = {
+    events: ["workflow_run"],
+    workflows: [workflow],
+    workflowRunParents: { [workflow]: parent },
+  };
+  const valid = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_REPOSITORY: POLICY.repository,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_EVENT_NAME: "workflow_run",
+    GITHUB_EVENT_PATH: eventPath,
+    GITHUB_WORKFLOW_REF: `${POLICY.repository}/${workflow}@refs/heads/main`,
+    GITHUB_WORKFLOW_SHA: control,
+    GITHUB_RUN_ID: "100",
+    GITHUB_RUN_ATTEMPT: "1",
+    GH_TOKEN: "test-token",
+  };
+  for (const eventName of ["schedule", "workflow_dispatch"]) {
+    await writeFile(
+      eventPath,
+      JSON.stringify({
+        action: "completed",
+        workflow_run: {
+          conclusion: "success",
+          repository: { full_name: POLICY.repository },
+          head_repository: { full_name: POLICY.repository },
+          head_branch: POLICY.branch,
+          event: eventName,
+          path: parent,
+        },
+      }),
+    );
+    assert.equal(context(valid, options).workflow, workflow);
+  }
+  await writeFile(
+    eventPath,
+    JSON.stringify({
+      action: "completed",
+      workflow_run: {
+        conclusion: "success",
+        repository: { full_name: POLICY.repository },
+        head_repository: { full_name: POLICY.repository },
+        head_branch: POLICY.branch,
+        event: "push",
+        path: parent,
+      },
+    }),
+  );
+  assert.throws(() => context(valid, options), /Untrusted workflow_run parent/);
+});
+
 test("successful API evidence cannot be substituted with a skipped, duplicate or absent gate", () => {
   const gate = {
     id: 1,

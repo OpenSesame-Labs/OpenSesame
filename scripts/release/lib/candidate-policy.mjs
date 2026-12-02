@@ -24,6 +24,7 @@ export const POLICY = Object.freeze({
     ".github/workflows/dev-nightly.yml": ["schedule", "workflow_dispatch"],
     ".github/workflows/dev-nightly-qualify.yml": ["workflow_run"],
     ".github/workflows/candidate-build.yml": ["schedule", "workflow_dispatch"],
+    ".github/workflows/release-weekly.yml": ["schedule", "workflow_dispatch"],
   },
   stages: {
     dev: { workflow: ".github/workflows/dev-nightly.yml", gate: "Dev gate" },
