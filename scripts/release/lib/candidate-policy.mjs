@@ -165,7 +165,8 @@ export function context(
   );
   demand(
     (
-      events ?? POLICY.producers[workflow] ?? ["schedule", "workflow_dispatch"]
+      events ??
+      POLICY.producers[workflow] ?? ["schedule", "workflow_dispatch"]
     ).includes(env.GITHUB_EVENT_NAME),
     "Untrusted controller event",
   );
