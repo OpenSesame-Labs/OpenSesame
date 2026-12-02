@@ -56,8 +56,7 @@ export class Candidates {
     const run = await this.api.attempt(candidate.run_id, candidate.run_attempt);
     const producerPath = run.path?.split("@")[0];
     demand(
-      isString(producerPath) &&
-        Object.hasOwn(POLICY.producers, producerPath),
+      isString(producerPath) && Object.hasOwn(POLICY.producers, producerPath),
       "Workflow path is not trusted",
     );
     assertRun(run, this.ctx, {

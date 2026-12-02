@@ -77,8 +77,7 @@ async function reusableProducer(service, listed) {
   const producerPath = run.path?.split("@")[0];
   // Only own keys are producer policy; inherited names are not events.
   const events =
-    isString(producerPath) &&
-    Object.hasOwn(POLICY.producers, producerPath)
+    isString(producerPath) && Object.hasOwn(POLICY.producers, producerPath)
       ? POLICY.producers[producerPath]
       : [];
   if (!events.includes(run.event)) return false;
