@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { isString } from "../../lib/json-boundary.mjs";
 import {
   GitHub,
   assertRun,
@@ -53,9 +54,14 @@ export class Candidates {
       candidate.run_id === this.ctx.runId &&
       candidate.run_attempt === this.ctx.runAttempt;
     const run = await this.api.attempt(candidate.run_id, candidate.run_attempt);
+    const producerPath = run.path?.split("@")[0];
+    demand(
+      isString(producerPath) && Object.hasOwn(POLICY.producers, producerPath),
+      "Workflow path is not trusted",
+    );
     assertRun(run, this.ctx, {
-      paths: POLICY.producers,
-      events: ["schedule", "workflow_dispatch"],
+      paths: Object.keys(POLICY.producers),
+      events: POLICY.producers[producerPath],
       completed: !sameRun,
       attempt: candidate.run_attempt,
     });

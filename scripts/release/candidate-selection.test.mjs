@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { POLICY } from "./lib/candidate-policy.mjs";
 import { selectIntegration } from "./lib/candidate-selection.mjs";
@@ -164,4 +166,57 @@ test("merge traversal keeps the bounded first-parent search even when side paren
   assert.equal(data.queries.length, POLICY.source_walk_limit);
   assert.equal(data.visited.length, POLICY.source_walk_limit);
   assert.ok(data.queries.every((path) => !path.endsWith(`head_sha=${side}`)));
+});
+
+test("reuse binds a producer to its own policy key and never to an inherited name", async () => {
+  const reused = [];
+  for (const [path, event, reuse] of [
+    [".github/workflows/dev-nightly.yml@refs/heads/main", "schedule", true],
+    // A ref-suffixed trusted path still binds to its own events: dev-nightly
+    // cannot borrow the workflow_run event that only dev-nightly-qualify holds.
+    [
+      ".github/workflows/dev-nightly.yml@refs/heads/main",
+      "workflow_run",
+      false,
+    ],
+    [".github/workflows/dev-nightly.yml", "workflow_run", false],
+    ["__proto__", "schedule", false],
+    ["constructor", "schedule", false],
+    [undefined, "schedule", false],
+  ]) {
+    const data = fixture();
+    const artifact = {
+      id: 5,
+      name: `${newest}-88-1-complete`,
+      digest: "1".repeat(64),
+      created_at: "2026-10-26T01:00:00Z",
+      workflow_run: { id: 88, head_branch: "main" },
+    };
+    const pages = data.service.api.pages;
+    data.service.api.pages = async (query, key) =>
+      query.includes("/actions/workflows/ci.yml/runs")
+        ? pages(query, key)
+        : query.endsWith("/artifacts")
+          ? [artifact]
+          : [{ id: 88, run_attempt: 1, created_at: "2026-10-26T02:00:00Z" }];
+    data.service.api.attempt = async (id) =>
+      String(id) === "88"
+        ? { ...data.successful, path, event }
+        : data.successful;
+    data.service.api.compatiblePolicy = async () => true;
+    data.service.ctx.token = "test-token";
+    data.service.download = async ({ destination }) => {
+      await writeFile(join(destination, "candidate.json"), "candidate.json");
+      return {};
+    };
+    data.service.verify = async (candidate) => {
+      reused.push(candidate);
+      return {};
+    };
+    const selected = await selectIntegration(data.service);
+    assert.equal(selected.reuse, String(reuse), String(path));
+  }
+  assert.equal(reused.length, 1);
+  assert.equal(reused[0].candidate_id, `${newest}-88-1`);
+  assert.equal(reused[0].run_id, "88");
 });
