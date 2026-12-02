@@ -18,6 +18,8 @@ import {
   saveAndCopyPassword,
 } from "./tutorial-pepper.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
+import { unlink } from "node:fs/promises";
+import path from "node:path";
 import {
   dismissGateOffers,
   pickSetupChoice,
@@ -47,6 +49,10 @@ export async function runFirstVaultPass({
         setupChoice,
         ...options,
       });
+      if (options.keepShots && options.out)
+        await unlink(
+          path.join(options.out, `${width}-${protection}-failure.png`),
+        ).catch(() => {});
     } catch (error) {
       if (options.keepShots)
         await page
@@ -131,7 +137,7 @@ async function enterVault(
     "first vault: Next cannot skip a required action",
   );
   if (phone && page.viewportSize().width <= 390)
-    await checkZoomViewport(page, check, setupTarget);
+    await checkZoomViewport(page, check);
   else
     await page
       .getByRole("button", { name: "Set up your own", exact: true })
