@@ -54,14 +54,14 @@ export class Candidates {
       candidate.run_attempt === this.ctx.runAttempt;
     const run = await this.api.attempt(candidate.run_id, candidate.run_attempt);
     const producerPath = run.path?.split("@")[0];
+    demand(
+      typeof producerPath === "string" &&
+        Object.hasOwn(POLICY.producers, producerPath),
+      "Workflow path is not trusted",
+    );
     assertRun(run, this.ctx, {
       paths: Object.keys(POLICY.producers),
-      // Only own keys are producer policy; inherited names are not events.
-      events:
-        typeof producerPath === "string" &&
-        Object.hasOwn(POLICY.producers, producerPath)
-          ? POLICY.producers[producerPath]
-          : [],
+      events: POLICY.producers[producerPath],
       completed: !sameRun,
       attempt: candidate.run_attempt,
     });
