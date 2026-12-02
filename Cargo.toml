@@ -76,7 +76,12 @@ members = [
   "tests/mtls-interop",
 ]
 default-members = ["apps/cli"]
-exclude = ["tests/fuzz/cargo", "patches/vendor/keepass-0.17.0"]
+exclude = [
+  "tests/fuzz/cargo",
+  "patches/vendor/async-nats-0.52.0",
+  "patches/vendor/crypto_box-0.9.1",
+  "patches/vendor/keepass-0.17.0",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -87,7 +92,7 @@ rust-version = "1.97.1"
 
 [workspace.dependencies]
 anyhow = "1.0.98"
-async-nats = "0.53.0"
+async-nats = "0.52.0"
 async-trait = "0.1.88"
 axum = { version = "0.8.4", features = ["macros"] }
 base64 = "0.23.1"
@@ -183,5 +188,12 @@ opt-level = 3
 [patch.crates-io]
 keepass = { path = "patches/vendor/keepass-0.17.0" }
 sqlx-sqlite = { path = "patches/vendor/sqlx-sqlite-0.9.0" }
+# RUSTSEC-2026-0620: crypto_box 0.9.1 pins curve25519-dalek ^4 and no release
+# supports >=5.1.0 (0.10.0-pre.0 pins =5.0.0-pre.1, still affected); the
+# vendored copy only raises that requirement. async-nats 0.52.0 pins nkeys ^0.4
+# and no release accepts the dalek-5-based nkeys 0.6; the vendored copy only
+# raises that requirement so one nkeys serves the whole graph.
+crypto_box = { path = "patches/vendor/crypto_box-0.9.1" }
+async-nats = { path = "patches/vendor/async-nats-0.52.0" }
 askama_derive = { git = "https://github.com/askama-rs/askama", rev = "3863808cf594054f7644979ed92caaafc878f378" }
 i18n-config = { git = "https://github.com/kellpossible/cargo-i18n", rev = "2ce7b1dfe9a8cc224288bf50cbc2a67a6de863c4" }

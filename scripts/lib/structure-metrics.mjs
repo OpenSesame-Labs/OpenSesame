@@ -28,6 +28,8 @@ const IGNORED_PREFIXES = [
   ".codex/",
   ".cursor/",
   ".grok/",
+  "patches/vendor/async-nats-0.52.0/",
+  "patches/vendor/crypto_box-0.9.1/",
   "patches/vendor/keepass-0.17.0/",
   "patches/vendor/sqlx-sqlite-0.9.0/",
   "skills/install-anti-slop/",

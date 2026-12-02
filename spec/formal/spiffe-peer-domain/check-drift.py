@@ -85,6 +85,8 @@ MANIFESTS = [
     "crates/xkeys/Cargo.toml",
     "crates/time/Cargo.toml",
     "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
+    "patches/vendor/async-nats-0.52.0/Cargo.toml",
+    "patches/vendor/crypto_box-0.9.1/Cargo.toml",
 ]
 PATHS = [
     "crates/domain/src/lib.rs",
@@ -176,9 +178,16 @@ PATHS.extend(path for path in MANIFESTS if path not in PATHS)
 BUILD_PATHS = [str(Path(path).with_name("build.rs")) for path in MANIFESTS]
 OPTIONAL_PATHS = ["crates/Cargo.toml", *BUILD_PATHS, ".cargo/config", ".cargo/config.toml"]
 # 2026-11-23: opensesame-time's default sqlx feature compiles the declared
-# sqlx-sqlite path patch into this closure. It is outside the modeled property;
-# its tree is pinned by the reviewed vendored-crate verifier, run on each check.
-VENDORED_VERIFIERS = ["scripts/security/verify-vendored-sqlx.py"]
+# sqlx-sqlite path patch into this closure. 2026-12-02: the closure reaches
+# the declared async-nats and crypto_box path patches through
+# nats-callout/task-bus and nkeys' xkeys feature. These vendored crates are
+# outside the modeled property; their trees are pinned by the reviewed
+# vendored-crate verifiers, run on each check.
+VENDORED_VERIFIERS = [
+    "scripts/security/verify-vendored-sqlx.py",
+    "scripts/security/verify-vendored-crypto-box.py",
+    "scripts/security/verify-vendored-async-nats.py",
+]
 PATHS.extend(VENDORED_VERIFIERS)
 
 

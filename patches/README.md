@@ -162,6 +162,53 @@ those conditions before excluding immutable upstream source from its ratchet.
 `check-keepass-scanner-coverage.py` additionally proves that the offline OSV
 gate continues to inspect the path dependency in both Cargo lockfiles.
 
+## crypto_box curve25519-dalek constraint
+
+`patches/vendor/crypto_box-0.9.1/` is the published `crypto_box` 0.9.1 crate
+(SHA-256 `16182b4f39a82ec8a6851155cc4c0cda3065bb1db33651726a29e1951de0f009`).
+Its only change raises the `curve25519-dalek` requirement from `^4` to `^5.1`
+so the locked dalek leaves the RUSTSEC-2026-0620 affected range
+(`1.1.0–5.0.0`, patched in 5.1.0). Every dalek API the crate uses —
+`MontgomeryPoint::mul_base`, `Scalar::from_bytes_mod_order`,
+`clamp_integer`, and the `zeroize` feature — is unchanged in 5.1.0, so no
+source change is needed. No upstream release works: 0.9.1 is the latest
+stable, and 0.10.0-pre.0 pins `=5.0.0-pre.1`, itself inside the affected
+range. The crate ships no `Cargo.lock`. The MIT and Apache licenses and all
+source bytes are kept.
+
+`python3 scripts/security/verify-vendored-crypto-box.py` checks the upstream
+archive's digest, the complete source inventory, every file against the
+archive with only the reviewed manifest substitution, both Cargo path
+bindings, the lockfile identity, and that no locked `curve25519-dalek` falls
+below 5.1.0. The structural quality gate verifies those conditions before
+excluding immutable upstream source from its ratchet; CI runs it alongside
+the other patch checks. `check-crypto-box-scanner-coverage.py` proves the
+offline OSV gate inspects the path dependency in both Cargo lockfiles.
+
+## async-nats nkeys constraint
+
+`patches/vendor/async-nats-0.52.0/` is the published `async-nats` 0.52.0
+crate (SHA-256 `015f0a7a3b0b29701b78c76a4d4a122624c97c71fa30363381664eb729d619c7`).
+Its only change raises the optional `nkeys` requirement from `^0.4` to `^0.6`
+so one dalek-5-based `nkeys` 0.6.0 serves the whole graph: `nkeys` 0.4.x
+pulls `ed25519-dalek` 2.x and `crypto_box` 0.9.1, both pinned to
+`curve25519-dalek` 4.x inside RUSTSEC-2026-0620. No async-nats release
+accepts `nkeys` 0.6 (0.53.0, the latest, still requires `^0.4`), and the
+crate only calls `KeyPair::from_seed`, `public_key`, and `sign`, whose
+signatures are unchanged in 0.6.0, so no source change is needed. The crate's
+own `Cargo.lock` is omitted, as with sqlx-sqlite, so it cannot be mistaken
+for a workspace lockfile. The MIT and Apache licenses and all source bytes
+are kept.
+
+`python3 scripts/security/verify-vendored-async-nats.py` checks the upstream
+archive's digest, the complete source inventory, every file against the
+archive with only the reviewed manifest substitution, both Cargo path
+bindings, the lockfile identity, and that the locked `nkeys` is the reviewed
+0.6.0 release. The structural quality gate verifies those conditions before
+excluding immutable upstream source from its ratchet; CI runs it alongside
+the other patch checks. `check-async-nats-scanner-coverage.py` proves the
+offline OSV gate inspects the path dependency in both Cargo lockfiles.
+
 ## KDBX XML compatibility backport
 
 The vendored `kdbxweb` patch preserves legal tab characters when reading XML

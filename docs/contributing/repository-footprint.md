@@ -7,13 +7,16 @@ Git history and PR discussions hold prior implementations and reviews.
 ## Enforced limits
 
 `tools/quality/repository-size-policy.json` limits tracked content to **100 MiB**,
-each file to **2 MiB**, and the checkout to **15,202 files**. This includes new
+each file to **2 MiB**, and the checkout to **15,400 files**. This includes new
 nonignored files and evidence. The file ceiling moved from 15,200 to 15,202 for
 static-auth 1.0.8: `jose` 6.2.18 changed the hosted bundle, published bytes
 cannot be rewritten, and the new release adds the bundle plus its `.sha384`
-sidecar beside the frozen 1.0.7 artifact. Compress or shorten media and remove
-superseded content before adding more. Changes to these limits are explicit
-policy changes; do not add a blanket allowlist to get a task through the gate.
+sidecar beside the frozen 1.0.7 artifact. It moved from 15,202 to 15,400 for
+RUSTSEC-2026-0620: the vendored `crypto_box` 0.9.1 and `async-nats` 0.52.0
+sources under `patches/vendor/` lift `curve25519-dalek` to 5.1.0 until upstream
+releases accept it. Compress or shorten media and remove superseded content
+before adding more. Changes to these limits are explicit policy changes;
+do not add a blanket allowlist to get a task through the gate.
 
 The file limit reserves space for the maintained behavior models, model
 configurations and regression suites used by the formal-verification workflow.

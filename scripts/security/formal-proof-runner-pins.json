@@ -211,7 +211,9 @@
       "scripts/security/cargo-lock-projection.py",
       "scripts/security/cargo-workspace-projection.py",
       "scripts/security/cargo-workspace-multipackage.py",
-      "scripts/security/verify-vendored-sqlx.py"
+      "scripts/security/verify-vendored-sqlx.py",
+      "scripts/security/verify-vendored-crypto-box.py",
+      "scripts/security/verify-vendored-async-nats.py"
     ],
     [".cargo"],
     []
@@ -233,7 +235,9 @@
       "scripts/security/cargo-lock-projection.py",
       "scripts/security/cargo-workspace-projection.py",
       "scripts/security/cargo-workspace-multipackage.py",
-      "scripts/security/verify-vendored-sqlx.py"
+      "scripts/security/verify-vendored-sqlx.py",
+      "scripts/security/verify-vendored-crypto-box.py",
+      "scripts/security/verify-vendored-async-nats.py"
     ],
     [".cargo"],
     []
@@ -258,7 +262,9 @@
       "scripts/security/cargo-workspace-multipackage.py",
       "scripts/mtls/mtls-fixtures.sh",
       "ops/nats/local-dev.conf",
-      "scripts/security/verify-vendored-sqlx.py"
+      "scripts/security/verify-vendored-sqlx.py",
+      "scripts/security/verify-vendored-crypto-box.py",
+      "scripts/security/verify-vendored-async-nats.py"
     ],
     [".cargo"],
     []
@@ -280,7 +286,9 @@
       "scripts/security/cargo-workspace-projection.py",
       "scripts/security/cargo-workspace-multipackage.py",
       "scripts/security/verify-vendored-keepass.py",
-      "scripts/security/verify-vendored-sqlx.py"
+      "scripts/security/verify-vendored-sqlx.py",
+      "scripts/security/verify-vendored-crypto-box.py",
+      "scripts/security/verify-vendored-async-nats.py"
     ],
     [".cargo"],
     []

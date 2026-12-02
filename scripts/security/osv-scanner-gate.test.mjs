@@ -23,6 +23,24 @@ const fixtureFiles = [
   "scripts/security/assert-no-advisories.mjs",
 ];
 
+function writeCoverageStubs(repo) {
+  for (const checker of [
+    "check-sqlx-scanner-coverage.py",
+    "check-keepass-scanner-coverage.py",
+    "check-crypto-box-scanner-coverage.py",
+    "check-async-nats-scanner-coverage.py",
+  ]) {
+    const envName = `OSV_TEST_${checker
+      .replace(/^check-|-scanner-coverage\.py$/g, "")
+      .replace(/-/g, "_")
+      .toUpperCase()}_COVERAGE_STATUS`;
+    writeFileSync(
+      join(repo, "scripts/security", checker),
+      `import os, sys\nsys.exit(int(os.environ.get("${envName}", "0")))\n`,
+    );
+  }
+}
+
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "opensesame-osv-gate-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -32,14 +50,7 @@ function fixture(t) {
   for (const file of fixtureFiles)
     copyFileSync(join(root, file), join(repo, file));
   writeFileSync(join(repo, "osv-scanner.toml"), "IgnoredVulns = []\n");
-  writeFileSync(
-    join(repo, "scripts/security/check-sqlx-scanner-coverage.py"),
-    'import os, sys\nsys.exit(int(os.environ.get("OSV_TEST_SQLX_COVERAGE_STATUS", "0")))\n',
-  );
-  writeFileSync(
-    join(repo, "scripts/security/check-keepass-scanner-coverage.py"),
-    'import os, sys\nsys.exit(int(os.environ.get("OSV_TEST_KEEPASS_COVERAGE_STATUS", "0")))\n',
-  );
+  writeCoverageStubs(repo);
   mkdirSync(join(repo, "tools/pwa-tailscale-native-http"), { recursive: true });
   writeFileSync(
     join(repo, "tools/pwa-tailscale-native-http/source.json"),
@@ -193,6 +204,28 @@ test("the local Keepass replacement requires successful scanner coverage", (t) =
   assert.notEqual(failed.status, 0);
   assert.doesNotMatch(failed.stdout, /CLEAN/);
   rmSync(join(gate.repo, "scripts/security/check-keepass-scanner-coverage.py"));
+  assert.notEqual(gate.run().status, 0);
+});
+
+test("the local crypto_box replacement requires successful scanner coverage", (t) => {
+  const gate = fixture(t);
+  const failed = gate.run({ OSV_TEST_CRYPTO_BOX_COVERAGE_STATUS: "1" });
+  assert.notEqual(failed.status, 0);
+  assert.doesNotMatch(failed.stdout, /CLEAN/);
+  rmSync(
+    join(gate.repo, "scripts/security/check-crypto-box-scanner-coverage.py"),
+  );
+  assert.notEqual(gate.run().status, 0);
+});
+
+test("the local async-nats replacement requires successful scanner coverage", (t) => {
+  const gate = fixture(t);
+  const failed = gate.run({ OSV_TEST_ASYNC_NATS_COVERAGE_STATUS: "1" });
+  assert.notEqual(failed.status, 0);
+  assert.doesNotMatch(failed.stdout, /CLEAN/);
+  rmSync(
+    join(gate.repo, "scripts/security/check-async-nats-scanner-coverage.py"),
+  );
   assert.notEqual(gate.run().status, 0);
 });
 

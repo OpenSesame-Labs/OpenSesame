@@ -204,3 +204,6 @@ apps/pages/dist-iwa/
 *.pem
 *.key
 !**/fixtures/**/*.pem
+# Vendored third-party crates are byte-pinned published archives; their full
+# inventory must be committed (see patches/README.md).
+!patches/vendor/**/*.pem
