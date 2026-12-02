@@ -7,6 +7,7 @@
  */
 
 import { measureZoomedCompletion } from "./tutorial-measure-tools.mjs";
+import { dismissGateOffers } from "./verification-checklist-setup.mjs";
 import {
   advancedFrom,
   readStep,
@@ -118,7 +119,11 @@ export async function moveAdvancesTheTour(page, { check, base }) {
 }
 
 /** Zoom and pan the phone, then use the highlighted setup control by touch. */
-export async function checkZoomViewport(page, check) {
+export async function checkZoomViewport(
+  page,
+  check,
+  setupTarget = "setup.default",
+) {
   const session = await page.context().newCDPSession(page);
   try {
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
@@ -188,6 +193,16 @@ export async function checkZoomViewport(page, check) {
       };
     });
     await page.touchscreen.tap(point.x, point.y);
+    await page
+      .locator("fieldset.capset__roads button")
+      .first()
+      .waitFor({ state: "visible", timeout: 30_000 });
+    await dismissGateOffers(page);
+    await page
+      .locator(
+        `.coach[data-coach-target="${setupTarget}"][data-coach-status="waiting"]`,
+      )
+      .waitFor({ timeout: 30_000 });
     check(true, "first vault: the setup control works by touch while zoomed");
   } finally {
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
