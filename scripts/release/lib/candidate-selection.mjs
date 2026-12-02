@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isString } from "../../lib/json-boundary.mjs";
 import { assertRun, sourceCi } from "./candidate-api.mjs";
 import { receiptName, verifyReceipt } from "./candidate-evidence.mjs";
 import { envelope } from "./candidate-model.mjs";
@@ -76,7 +77,7 @@ async function reusableProducer(service, listed) {
   const producerPath = run.path?.split("@")[0];
   // Only own keys are producer policy; inherited names are not events.
   const events =
-    typeof producerPath === "string" &&
+    isString(producerPath) &&
     Object.hasOwn(POLICY.producers, producerPath)
       ? POLICY.producers[producerPath]
       : [];
