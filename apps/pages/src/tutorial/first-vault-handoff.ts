@@ -79,7 +79,11 @@ export function preserveFirstVaultGate(
   const target = firstVaultTarget(controller);
   if (
     !unlocked &&
-    (target === "setup.default" || target === "unlock.local-only")
+    (target === "setup.default" ||
+      target === "setup.minimal" ||
+      target === "setup.full" ||
+      target === "setup.custom" ||
+      target === "unlock.local-only")
   ) {
     pendingSignIn = true;
   }

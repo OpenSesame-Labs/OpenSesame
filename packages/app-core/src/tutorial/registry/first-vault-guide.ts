@@ -1,5 +1,49 @@
 /** The parts of the first-vault walkthrough share one title and goal. */
+import { isCreatableItemKind } from "../../lib/item-kinds.js";
 import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
+
+declare const __GATE_SETUP_ROAD__: string;
+
+type FirstVaultSetupRoad = "default" | "minimal" | "full" | "custom";
+
+const FIRST_VAULT_SETUP_ROAD_COPY: Readonly<
+  Record<FirstVaultSetupRoad, { target: string; text: string }>
+> = {
+  default: {
+    target: "setup.default",
+    text: "Select Default. You can change these features later.",
+  },
+  minimal: {
+    target: "setup.minimal",
+    text: "Select Minimal. Plain secrets and files only; turn on more types later in Settings.",
+  },
+  full: {
+    target: "setup.full",
+    text: "Select Full. Everything this build can run, switched on.",
+  },
+  custom: {
+    target: "setup.custom",
+    text: "Select Custom. Pick each capability yourself, one tab at a time.",
+  },
+};
+
+/** The setup road the first-vault gate tour names on this build. */
+export function firstVaultSetupRoad(): FirstVaultSetupRoad {
+  const injected =
+    typeof __GATE_SETUP_ROAD__ === "string" ? __GATE_SETUP_ROAD__.trim() : "";
+  if (injected === "custom") return "custom";
+  if (!isCreatableItemKind("account")) return "minimal";
+  if (isCreatableItemKind("environment")) return "full";
+  return "default";
+}
+
+function firstVaultSetupGuideSteps(): string[] {
+  const { target, text } = FIRST_VAULT_SETUP_ROAD_COPY[firstVaultSetupRoad()];
+  return [
+    `focus "${target}" "${text}" side=bottom`,
+    `wait target "${target}" event=activate timeout=60000`,
+  ];
+}
 
 export const FIRST_VAULT_PIN_STEPS = [
   'focus "unlock.seal-pin-entry" "Enter a PIN for this device." side=top',
@@ -54,8 +98,7 @@ export function firstVaultGateGuide(): string {
     'goal "gate.front-door"',
     'focus "unlock.setup" "Select Set up your own to create a vault and password." side=bottom',
     'wait target "unlock.setup" event=activate timeout=60000',
-    'focus "setup.default" "Select Default. You can change these features later." side=bottom',
-    'wait target "setup.default" event=activate timeout=60000',
+    ...firstVaultSetupGuideSteps(),
     ...ROAD_TO_SEAL,
     SEAL_DECISION,
     ...FIRST_VAULT_SEAL_ROAD,

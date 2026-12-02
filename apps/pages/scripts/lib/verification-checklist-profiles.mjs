@@ -39,6 +39,7 @@ export function resolveWalks(profilesDir, names = WALK_NAMES) {
     const hasFixture = existsSync(fixture);
     const setupChoice = SETUP_CHOICE[name] ?? "Minimal";
     if (!hasFixture) {
+      const customEvidence = name === "custom";
       const note =
         name === "default"
           ? "no capability-profiles/default.json; stock build, setup choice Default"
@@ -47,8 +48,13 @@ export function resolveWalks(profilesDir, names = WALK_NAMES) {
         name,
         setupChoice,
         capabilityProfile: null,
-        buildKey: "stock",
-        note,
+        buildKey: customEvidence ? "stock-custom" : "stock",
+        viteEnv: customEvidence
+          ? { VITE_GATE_SETUP_ROAD: "custom" }
+          : undefined,
+        note: customEvidence
+          ? `${note}; gate guide names Custom via VITE_GATE_SETUP_ROAD`
+          : note,
       });
       continue;
     }
