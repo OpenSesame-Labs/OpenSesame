@@ -73,12 +73,18 @@ async function reusableProducer(service, listed) {
     String(listed.id),
     String(listed.run_attempt),
   );
-  if (!POLICY.producers[run.path?.split("@")[0]]?.includes(run.event))
-    return false;
+  const producerPath = run.path?.split("@")[0];
+  // Only own keys are producer policy; inherited names are not events.
+  const events =
+    typeof producerPath === "string" &&
+    Object.hasOwn(POLICY.producers, producerPath)
+      ? POLICY.producers[producerPath]
+      : [];
+  if (!events.includes(run.event)) return false;
   if (run.status !== "completed" || run.conclusion !== "success") return false;
   assertRun(run, service.ctx, {
     paths: Object.keys(POLICY.producers),
-    events: POLICY.producers[run.path.split("@")[0]],
+    events,
     attempt: listed.run_attempt,
   });
   return service.api.compatiblePolicy(run.head_sha);

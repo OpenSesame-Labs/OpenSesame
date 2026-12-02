@@ -56,7 +56,12 @@ export class Candidates {
     const producerPath = run.path?.split("@")[0];
     assertRun(run, this.ctx, {
       paths: Object.keys(POLICY.producers),
-      events: POLICY.producers[producerPath] ?? [],
+      // Only own keys are producer policy; inherited names are not events.
+      events:
+        typeof producerPath === "string" &&
+        Object.hasOwn(POLICY.producers, producerPath)
+          ? POLICY.producers[producerPath]
+          : [],
       completed: !sameRun,
       attempt: candidate.run_attempt,
     });

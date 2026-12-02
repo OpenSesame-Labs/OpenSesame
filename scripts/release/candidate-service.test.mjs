@@ -180,6 +180,29 @@ test("a workflow_run continuation can produce only through the trusted dev quali
   }
 });
 
+test("producer events come from own policy keys only; inherited names are untrusted paths", async (t) => {
+  for (const path of [
+    "__proto__",
+    "constructor",
+    "toString",
+    "hasOwnProperty",
+    undefined,
+  ]) {
+    const rejected = fixture();
+    rejected.run.path = path;
+    await assert.rejects(
+      rejected.service.verify(rejected.candidate, await temporary(t)),
+      /Workflow path is not trusted/,
+    );
+    assert.equal(rejected.attestations(), 0);
+  }
+  // GitHub reports the workflow file with its ref suffix; the key is the file.
+  const suffixed = fixture();
+  suffixed.run.path = ".github/workflows/dev-nightly.yml@refs/heads/main";
+  await suffixed.service.verify(suffixed.candidate, await temporary(t));
+  assert.equal(suffixed.attestations(), 1);
+});
+
 test("cross-run incomplete or failed controller cannot authorize reuse", async (t) => {
   for (const status of ["in_progress", "completed"]) {
     const data = fixture();
