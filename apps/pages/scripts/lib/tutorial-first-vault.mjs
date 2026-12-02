@@ -141,7 +141,7 @@ async function enterVault(
     "first vault: Next cannot skip a required action",
   );
   if (phone && page.viewportSize().width <= 390)
-    await checkZoomViewport(page, check, setupTarget);
+    await checkZoomViewport(page, check);
   else
     await page
       .getByRole("button", { name: "Set up your own", exact: true })

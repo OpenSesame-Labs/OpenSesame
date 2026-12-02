@@ -118,11 +118,7 @@ export async function moveAdvancesTheTour(page, { check, base }) {
 }
 
 /** Zoom and pan the phone, then use the highlighted setup control by touch. */
-export async function checkZoomViewport(
-  page,
-  check,
-  setupTarget = "setup.default",
-) {
+export async function checkZoomViewport(page, check) {
   const session = await page.context().newCDPSession(page);
   try {
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
@@ -192,9 +188,7 @@ export async function checkZoomViewport(
       };
     });
     await page.touchscreen.tap(point.x, point.y);
-    await page
-      .locator(`.coach[data-coach-target="${setupTarget}"]`)
-      .waitFor();
+    await page.waitForURL(/\/setup\/choose/, { timeout: 30_000 });
     check(true, "first vault: the setup control works by touch while zoomed");
   } finally {
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
