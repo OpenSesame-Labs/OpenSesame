@@ -112,13 +112,15 @@ function workflowRunEvent(env) {
   try {
     return JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
   } catch {
-    throw new Error("Invalid workflow_run event payload");
+    demand(false, "Invalid workflow_run event payload");
   }
 }
 
 function validateWorkflowRun(env, workflow, workflowRunParents) {
   const expectedParent = workflowRunParents?.[workflow];
   demand(expectedParent, "Untrusted workflow_run continuation");
+  const parentEvents = POLICY.producers[expectedParent];
+  demand(parentEvents, "Untrusted workflow_run continuation");
   const event = workflowRunEvent(env);
   const run = event?.workflow_run;
   const trusted = (condition) =>
@@ -128,7 +130,7 @@ function validateWorkflowRun(env, workflow, workflowRunParents) {
   trusted(run?.repository?.full_name === POLICY.repository);
   trusted(run?.head_repository?.full_name === POLICY.repository);
   trusted(run?.head_branch === POLICY.branch);
-  trusted(["schedule", "workflow_dispatch"].includes(run?.event));
+  trusted(parentEvents.includes(run?.event));
   trusted(run?.path === expectedParent);
 }
 
@@ -145,12 +147,6 @@ export function context(
     env.GITHUB_REF === "refs/heads/main",
     "Candidate controller must run from main",
   );
-  demand(
-    (events ?? ["schedule", "workflow_dispatch"]).includes(
-      env.GITHUB_EVENT_NAME,
-    ),
-    "Untrusted controller event",
-  );
   const workflowRef = String(env.GITHUB_WORKFLOW_REF ?? "");
   const prefix = `${POLICY.repository}/`;
   demand(
@@ -166,6 +162,12 @@ export function context(
       ]
     ).includes(workflow),
     "Untrusted controller",
+  );
+  demand(
+    (
+      events ?? POLICY.producers[workflow] ?? ["schedule", "workflow_dispatch"]
+    ).includes(env.GITHUB_EVENT_NAME),
+    "Untrusted controller event",
   );
   if (env.GITHUB_EVENT_NAME === "workflow_run")
     validateWorkflowRun(env, workflow, workflowRunParents);
