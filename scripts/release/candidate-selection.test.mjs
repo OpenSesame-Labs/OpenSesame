@@ -172,6 +172,13 @@ test("reuse binds a producer to its own policy key and never to an inherited nam
   const reused = [];
   for (const [path, event, reuse] of [
     [".github/workflows/dev-nightly.yml@refs/heads/main", "schedule", true],
+    // A ref-suffixed trusted path still binds to its own events: dev-nightly
+    // cannot borrow the workflow_run event that only dev-nightly-qualify holds.
+    [
+      ".github/workflows/dev-nightly.yml@refs/heads/main",
+      "workflow_run",
+      false,
+    ],
     [".github/workflows/dev-nightly.yml", "workflow_run", false],
     ["__proto__", "schedule", false],
     ["constructor", "schedule", false],
