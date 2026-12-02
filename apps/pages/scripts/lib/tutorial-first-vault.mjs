@@ -142,10 +142,17 @@ async function enterVault(
   );
   if (phone && page.viewportSize().width <= 390)
     await checkZoomViewport(page, check);
-  else
+  const onSetup = await page.evaluate(() =>
+    /\/setup\/choose/.test(location.pathname),
+  );
+  if (!onSetup)
     await page
       .getByRole("button", { name: "Set up your own", exact: true })
       .evaluate((button) => button.click());
+  await page
+    .locator("fieldset.capset__roads button")
+    .first()
+    .waitFor({ state: "visible", timeout: 30_000 });
   await dismissGateOffers(page);
   await step(setupTarget, 2);
   await pickSetupChoice(page, setupChoice);
