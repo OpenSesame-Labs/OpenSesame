@@ -31,7 +31,13 @@ const FIRST_VAULT_SETUP_ROAD_COPY: Readonly<
 export function firstVaultSetupRoad(): FirstVaultSetupRoad {
   const injected =
     typeof __GATE_SETUP_ROAD__ === "string" ? __GATE_SETUP_ROAD__.trim() : "";
-  if (injected === "custom") return "custom";
+  if (
+    injected === "custom" ||
+    injected === "full" ||
+    injected === "minimal"
+  ) {
+    return injected;
+  }
   if (!isCreatableItemKind("account")) return "minimal";
   if (isCreatableItemKind("environment")) return "full";
   return "default";
