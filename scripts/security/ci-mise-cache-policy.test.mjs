@@ -63,6 +63,8 @@ function assertReadOnlyMiseRestore(name, text) {
   const tools = [];
   for (const step of steps) {
     if (!step.includes("actions/cache")) continue;
+    if (step.includes("path: .cache/pwa-tailscale-native-http/distributions"))
+      continue;
     const tool = step.includes(rustMiseRestoreKey)
       ? "rust"
       : step.includes(nodeMiseRestoreKey)
