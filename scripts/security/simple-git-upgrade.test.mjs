@@ -1,25 +1,23 @@
 /** Published simple-git advisory regressions; no attacker command is executed. */
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
-const consumerRequire = createRequire(
-  new URL("../../tests/redteam/package.json", import.meta.url),
-);
-const promptfooRequire = createRequire(consumerRequire.resolve("promptfoo"));
-const gitEntry = promptfooRequire.resolve("simple-git");
-const gitRequire = createRequire(gitEntry);
-const { vulnerabilityCheck } = gitRequire("@simple-git/argv-parser");
-const { simpleGit } = require(gitEntry);
+const root = new URL("../..", import.meta.url);
+const readJson = (path) => JSON.parse(readFileSync(new URL(path, root)));
+const promptfoo = readJson("node_modules/promptfoo/package.json");
+const manifest = readJson("package.json");
+const lock = readJson("package-lock.json");
+// promptfoo 0.126.0 dropped simple-git. The patched parser remains a direct
+// devDependency. A returning simple-git edge must restore the process guard.
+const { vulnerabilityCheck } = require("@simple-git/argv-parser");
+const parserEntry = require.resolve("@simple-git/argv-parser");
 const esmParser = await import(
-  pathToFileURL(
-    join(dirname(gitRequire.resolve("@simple-git/argv-parser")), "index.mjs"),
-  ).href
+  pathToFileURL(join(dirname(parserEntry), "index.mjs")).href
 );
 const rejected = [
   ["push", "--receive-p=not-an-executable"],
@@ -40,35 +38,25 @@ test("published parser classifies VISUAL as unsafe editor environment", () => {
     ),
   );
 });
-test("default simple-git guard rejects unsafe options before attempting Git execution", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "os-simple-git-guard-"));
-  try {
-    for (const args of rejected)
-      await assert.rejects(
-        simpleGit({ baseDir: directory }).raw(args),
-        /not permitted|unsafe/i,
-      );
-    await assert.rejects(
-      simpleGit({
-        baseDir: directory,
-        config: ["trailer.review.cmd=not-an-executable"],
-      }).raw(["status"]),
-      /not permitted|unsafe/i,
-    );
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-test("published upgrade preserves ordinary init/status and harmless config behavior", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "os-simple-git-upgrade-"));
-  try {
-    const git = simpleGit({ baseDir: directory, config: ["color.ui=false"] });
-    await git.init();
-    assert.equal((await git.status()).isClean(), true);
-    assert.equal(await git.revparse(["--is-inside-work-tree"]), "true");
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+test("promptfoo 0.126.0 does not install simple-git", () => {
+  assert.equal(promptfoo.version, "0.126.0");
+  for (const field of [
+    "dependencies",
+    "optionalDependencies",
+    "peerDependencies",
+  ])
+    assert.equal(promptfoo[field]?.["simple-git"], undefined, field);
+  const installed = Object.keys(lock.packages).filter(
+    (path) =>
+      path === "node_modules/simple-git" ||
+      path.endsWith("/node_modules/simple-git"),
+  );
+  assert.deepEqual(installed, []);
+  assert.equal(manifest.overrides["simple-git"], "4.0.2");
+  assert.equal(
+    manifest.overrides["@simple-git/argv-parser"],
+    "$@simple-git/argv-parser",
+  );
 });
 
 test("both runtime bundles reject every executable-option prefix without inspecting positional values", () => {

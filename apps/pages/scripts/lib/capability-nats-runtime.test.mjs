@@ -58,12 +58,17 @@ test("the installed NATS SDK initializes with private wrappers and neutral share
     const chunks = result.output.filter((output) => output.type === "chunk");
     const runtime = chunks.find((chunk) => chunk.name === "commonjs-runtime");
     const nats = chunks.find((chunk) => chunk.name === "live-nats");
-    assert(runtime && nats);
-    assert(
-      Object.keys(runtime.modules).every(
-        (id) => !id.includes("/node_modules/"),
-      ),
-    );
+    // nats-core 3.5.0 resolves to ESM, so Rolldown emits no shared CommonJS
+    // runtime. A runtime chunk, when a CJS dependency still creates one, must
+    // stay free of package code.
+    assert(nats);
+    if (runtime) {
+      assert(
+        Object.keys(runtime.modules).every(
+          (id) => !id.includes("/node_modules/"),
+        ),
+      );
+    }
     const wrappers = chunks.flatMap((chunk) =>
       Object.keys(chunk.modules)
         .filter((id) => natsCommonJsSource(id))

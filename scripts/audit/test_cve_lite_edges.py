@@ -1,5 +1,4 @@
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,7 +24,7 @@ class ConsumerEdgeTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="cve-lite-edges-")
         self.root = Path(self.tmp.name)
         tool = self.root / "tool"
-        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.41.4"})
+        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.42.0"})
         self.executable = tool / "dist/index.js"
         self.executable.parent.mkdir(parents=True)
         self.executable.write_text("")
@@ -94,22 +93,19 @@ class ConsumerEdgeTests(unittest.TestCase):
 
     def test_promptfoo_hono_exception_is_bound_to_exact_provenance(self):
         manifest = {"overrides": {"promptfoo": {"@hono/node-server": "2.1.6"}}}
-        parent = {"name": "promptfoo", "version": "0.125.1",
-                  "dependencies": {"@hono/node-server": "2.1.5"}}
+        parent = {"name": "promptfoo", "version": "0.126.0",
+                  "dependencies": {"@hono/node-server": "2.1.6"}}
         child = {"name": "@hono/node-server", "version": "2.1.6"}
         write_json(self.root / "package.json", manifest)
         write_json(self.root / "node_modules/promptfoo/package.json", parent)
         write_json(self.root / "node_modules/@hono/node-server/package.json", child)
-        regression = self.root / "scripts/security/dependency-override-upgrade.test.mjs"
-        regression.parent.mkdir(parents=True)
-        shutil.copyfile(ROOT / "scripts/security/dependency-override-upgrade.test.mjs", regression)
         lock = {"packages": {
             "": manifest,
             "node_modules/promptfoo": {
-                "version": "0.125.1",
-                "resolved": "https://registry.npmjs.org/promptfoo/-/promptfoo-0.125.1.tgz",
-                "integrity": "sha512-nogBhixdp69icwkg1EI0syZ4zAmAjJyWeLcqxAkTldbHi0qirOslwHvkUQhQmg65lQLrIKyMOMLXlBlSc6LRrg==",
-                "dependencies": {"@hono/node-server": "2.1.5"},
+                "version": "0.126.0",
+                "resolved": "https://registry.npmjs.org/promptfoo/-/promptfoo-0.126.0.tgz",
+                "integrity": "sha512-GllbvPz5KCur5KhOSXrgKCJ+6ofXNpeLowRxuyRaKRZL/gAB5pdxukwj4t8V9+rS3nclq9Qx1LbT3YEm8sxEXg==",
+                "dependencies": {"@hono/node-server": "2.1.6"},
             },
             "node_modules/@hono/node-server": {
                 "version": "2.1.6",
@@ -118,7 +114,10 @@ class ConsumerEdgeTests(unittest.TestCase):
             },
         }}
         self.assertEqual(consumer_edges(self.root, manifest, lock, self.executable), [])
-        lock["packages"]["node_modules/@hono/node-server"]["integrity"] = "sha512-drift"
+        retired = {"name": "promptfoo", "version": "0.126.0",
+                   "dependencies": {"@hono/node-server": "2.1.5"}}
+        write_json(self.root / "node_modules/promptfoo/package.json", retired)
+        lock["packages"]["node_modules/promptfoo"]["dependencies"]["@hono/node-server"] = "2.1.5"
         self.assertTrue(any("requires @hono/node-server" in error for error in
                             consumer_edges(self.root, manifest, lock, self.executable)))
 
