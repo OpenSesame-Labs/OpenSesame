@@ -82,6 +82,9 @@ export function SetupConfiguration({
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const defaultRef = useGuideTarget<HTMLButtonElement>("setup.default");
+  const minimalRef = useGuideTarget<HTMLButtonElement>("setup.minimal");
+  const fullRef = useGuideTarget<HTMLButtonElement>("setup.full");
+  const customRef = useGuideTarget<HTMLButtonElement>("setup.custom");
   const move = (event: KeyboardEvent, at: number) => {
     const step =
       event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -111,6 +114,9 @@ export function SetupConfiguration({
             ref={(node) => {
               refs.current[at] = node;
               if (choice.id === "default") defaultRef(node);
+              else if (choice.id === "minimal") minimalRef(node);
+              else if (choice.id === "full") fullRef(node);
+              else if (choice.id === "custom") customRef(node);
             }}
             type="button"
             className={roadClass(choice)}

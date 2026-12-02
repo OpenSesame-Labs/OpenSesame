@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import { expect, it, vi } from "vitest";
+import * as itemKinds from "../../lib/item-kinds.js";
 import {
   FIRST_VAULT_PACK_GUIDE,
   FIRST_VAULT_SHELL_GUIDE,
   firstVaultGateGuide,
+  firstVaultSetupRoad,
   firstVaultSignInGuide,
 } from "./first-vault-guide.js";
 import { guideGoalIds } from "./goals.js";
@@ -41,6 +43,23 @@ it("compiles every first-vault continuation against the live catalog", () => {
   } finally {
     revoke();
   }
+});
+
+it("names the setup road the installation can take", () => {
+  const creatable = vi.spyOn(itemKinds, "isCreatableItemKind");
+  creatable.mockImplementation((kind) => kind !== "account");
+  expect(firstVaultSetupRoad()).toBe("minimal");
+  expect(firstVaultGateGuide()).toContain('focus "setup.minimal"');
+  expect(firstVaultGateGuide()).toContain("Select Minimal");
+  creatable.mockImplementation((kind) => kind === "account");
+  expect(firstVaultSetupRoad()).toBe("default");
+  expect(firstVaultGateGuide()).toContain('focus "setup.default"');
+  creatable.mockImplementation(
+    (kind) => kind === "account" || kind === "environment",
+  );
+  expect(firstVaultSetupRoad()).toBe("full");
+  expect(firstVaultGateGuide()).toContain('focus "setup.full"');
+  creatable.mockRestore();
 });
 
 it("leads with a passkey and names PIN only as the PRF fallback", () => {

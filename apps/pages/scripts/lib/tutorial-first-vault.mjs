@@ -20,6 +20,26 @@ import {
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
 import { pickSetupChoice } from "./verification-checklist-setup.mjs";
 
+const SETUP_STEP_TARGET = {
+  Default: "setup.default",
+  Minimal: "setup.minimal",
+  Full: "setup.full",
+  Custom: "setup.custom",
+};
+
+/** First-visit setup offers sit over the choice row and clip the coach card. */
+async function dismissGateOffers(page) {
+  const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
+  for (let guard = 0; guard < 4; guard += 1) {
+    const visible = await dismiss
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!visible) break;
+    await dismiss.first().click();
+  }
+}
+
 export async function runFirstVaultPass({
   newPage,
   width,
@@ -124,14 +144,11 @@ async function enterVault(
     await page
       .getByRole("button", { name: "Set up your own", exact: true })
       .evaluate((button) => button.click());
-  await step("setup.default", 2);
-  if (setupChoice === "Minimal" || setupChoice === "Full") {
-    await pickSetupChoice(page, setupChoice);
-  } else {
-    await page
-      .getByRole("button", { name: "Default", exact: true })
-      .evaluate((button) => button.click());
-  }
+  await dismissGateOffers(page);
+  const setupTarget =
+    SETUP_STEP_TARGET[setupChoice] ?? SETUP_STEP_TARGET.Default;
+  await step(setupTarget, 2);
+  await pickSetupChoice(page, setupChoice);
   await step("unlock.local-only", 3);
   await page.getByRole("button", { name: "Use without an account" }).click();
   await step("unlock.seal-actions", 4);
