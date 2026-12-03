@@ -187,6 +187,9 @@ jobs:
       - name: Enforce reviewed exposure combinations
         # Core Node only: this policy runs even when no affected build is selected.
         run: node scripts/security/exposure-matrix-gate.mjs --ref HEAD
+      - name: Enforce the cryptographic bill of materials
+        # Same admission boundary: Node only, before affected builds are selected.
+        run: node scripts/security/crypto-cbom-gate.mjs
       - name: Select affected TypeScript packages
         id: packages
         env:

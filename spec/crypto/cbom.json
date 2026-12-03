@@ -1,0 +1,378 @@
+{
+  "header": {
+    "canonicalPath": "spec/crypto/cbom.json",
+    "title": "OpenSesame cryptographic bill of materials",
+    "description": "Canonical cryptographic bill of materials for this repository. The algorithms array is the inventory. Each row's id is a post-quantum migration registry id. status is keep, hybrid, component, replace, or external. callers are repo-relative paths. packages are cargo:<crate> or npm:<name>. Together with exceptions, packages are the lockfile allowlist enforced by scripts/security/crypto-cbom-gate.mjs (npm run audit:crypto-cbom). Policy: docs/adr/0229-post-quantum-migration-policy.md."
+  },
+  "algorithms": [
+    {
+      "id": "x25519",
+      "primitive": "ECDH",
+      "status": "replace",
+      "callers": [
+        "crates/xkeys",
+        "crates/quorum-recovery",
+        "crates/task-bus",
+        "crates/sealed-store",
+        "crates/pm-bridges",
+        "crates/transport-security"
+      ],
+      "packages": [
+        "cargo:x25519-dalek",
+        "cargo:curve25519-dalek",
+        "cargo:crypto_box",
+        "cargo:crypto_secretbox",
+        "cargo:age",
+        "cargo:age-core",
+        "cargo:ring",
+        "cargo:rustls",
+        "cargo:rustls-webpki",
+        "cargo:tokio-rustls",
+        "cargo:hyper-rustls",
+        "npm:@noble/curves",
+        "npm:tweetnacl",
+        "npm:age-encryption"
+      ],
+      "notes": "v1 xkeys seals and the classical half of the later hybrid. transport-security builds rustls with the ring provider, which offers X25519. age recipients and NaCl box sit on the same curve. ring also supplies that stack's AES-GCM and SHA-2."
+    },
+    {
+      "id": "ml-kem-768",
+      "primitive": "ML-KEM (FIPS 203)",
+      "status": "component",
+      "callers": [
+        "crates/sealed-store",
+        "scripts/security/dependency-override-upgrade.test.mjs"
+      ],
+      "packages": [
+        "cargo:ml-kem",
+        "cargo:kem",
+        "cargo:module-lattice",
+        "npm:@noble/post-quantum",
+        "npm:noble-post-quantum-patched",
+        "npm:@peculiar/asn1-x509-post-quantum"
+      ],
+      "notes": "Not an OpenSesame writer and not a legal standalone seal. The ml-kem crate is linked through age's HPKE stack. The npm override is imported only by the patch regression, which calls ml_kem768. That package also contains ML-DSA; nothing in tree calls ML-DSA yet."
+    },
+    {
+      "id": "x25519mlkem768",
+      "primitive": "Hybrid KEM",
+      "status": "hybrid",
+      "callers": ["crates/sealed-store"],
+      "packages": ["cargo:x-wing", "cargo:hpke"],
+      "notes": "age links X-Wing (X25519 + ML-KEM-768) through hpke. OpenSesame does not write this id yet. TLS and xkeys v2 are later writers. This row records the hybrid already in the lockfile."
+    },
+    {
+      "id": "xchacha20-poly1305",
+      "primitive": "AEAD",
+      "status": "keep",
+      "callers": [
+        "crates/xkeys",
+        "crates/human-vault",
+        "crates/sealed-store",
+        "crates/sealed-log",
+        "crates/event-seal",
+        "crates/quorum-recovery",
+        "apps/cli",
+        "crates/client-core",
+        "crates/connection-broker",
+        "crates/tailnet-admin",
+        "packages/observability"
+      ],
+      "packages": [
+        "cargo:chacha20poly1305",
+        "cargo:chacha20",
+        "cargo:poly1305",
+        "npm:@noble/ciphers"
+      ],
+      "notes": "Default AEAD for xkeys and native envelopes. @noble/ciphers also provides the browser AES-GCM named on aes-256-gcm."
+    },
+    {
+      "id": "aes-256-gcm",
+      "primitive": "AEAD",
+      "status": "keep",
+      "callers": [
+        "crates/human-vault",
+        "crates/quorum-recovery",
+        "packages/app-core/src/sandbox/subtle.ts"
+      ],
+      "packages": [
+        "cargo:aes-gcm",
+        "cargo:aes",
+        "cargo:ghash",
+        "npm:@noble/ciphers"
+      ],
+      "notes": "Pages vault body and the browser sandbox AES-GCM. ghash is the GHASH inside that AEAD. Optional native aead id once v2 envelopes exist. Not the default native AEAD. Web Push aes128gcm (npm:http_ece) is a different size and stays on the non-registry exception."
+    },
+    {
+      "id": "sha-256",
+      "primitive": "Hash",
+      "status": "keep",
+      "callers": [
+        "crates/xkeys",
+        "crates/audit",
+        "crates/human-vault",
+        "packages/app-core",
+        "packages/vault-core",
+        "packages/capability-composition"
+      ],
+      "packages": [
+        "cargo:sha2",
+        "npm:@noble/hashes",
+        "npm:fast-sha256",
+        "npm:hash-wasm"
+      ],
+      "notes": "HKDF and commitment hash. sha2 also implements SHA-384 and SHA-512, listed on those rows."
+    },
+    {
+      "id": "sha-384",
+      "primitive": "Hash",
+      "status": "keep",
+      "callers": ["crates/pki-core", "packages/openid4vp"],
+      "packages": ["cargo:sha2"],
+      "notes": "Certificate signatures (sha384-ecdsa, sha384-rsa) and OpenID4VP transaction hashes. Not the protocol KDF."
+    },
+    {
+      "id": "sha-512",
+      "primitive": "Hash",
+      "status": "keep",
+      "callers": [
+        "packages/app-core/src/lib/sops/walk.ts",
+        "packages/openid4vp",
+        "packages/app-core/src/lib/vault"
+      ],
+      "packages": ["cargo:sha2", "npm:@scure/bip32"],
+      "notes": "SOPS MAC, TOTP SHA-512, OpenID4VP, and BIP-32 HMAC-SHA-512. Not the protocol KDF."
+    },
+    {
+      "id": "hkdf-sha-256",
+      "primitive": "KDF",
+      "status": "keep",
+      "callers": [
+        "crates/xkeys",
+        "crates/audit",
+        "crates/human-vault",
+        "crates/sealed-store",
+        "packages/vault-core",
+        "packages/app-core"
+      ],
+      "packages": ["cargo:hkdf", "npm:@noble/hashes"],
+      "notes": "xkeys, attachment keys, and receipt commitments. New protocol info strings stay on HKDF-SHA-256."
+    },
+    {
+      "id": "hmac-sha-256",
+      "primitive": "MAC",
+      "status": "keep",
+      "callers": [
+        "crates/audit",
+        "crates/human-vault",
+        "crates/authenticator-core",
+        "crates/bitwarden-server",
+        "packages/app-core"
+      ],
+      "packages": ["cargo:hmac", "npm:@noble/hashes"],
+      "notes": "Receipt idempotency and intent commitments, browser HMAC-SHA-256, and Bitwarden access tokens (HS256)."
+    },
+    {
+      "id": "argon2id",
+      "primitive": "Password KDF",
+      "status": "keep",
+      "callers": [
+        "crates/human-vault",
+        "crates/bitwarden-server",
+        "crates/provider-bitwarden",
+        "packages/app-core/src/lib/vault/import/formats/kdbx-argon2.worker.ts"
+      ],
+      "packages": [
+        "cargo:argon2",
+        "cargo:blake2",
+        "cargo:blake2b_simd",
+        "npm:hash-wasm"
+      ],
+      "notes": "Native envelope password to KEK. BLAKE2 is the compression function the argon2 crate links. KeePass import uses hash-wasm. The separate rust-argon2 crate is the Bitwarden/KeePass exception."
+    },
+    {
+      "id": "pbkdf2-hmac-sha-256",
+      "primitive": "Password KDF",
+      "status": "keep",
+      "callers": [
+        "crates/human-vault",
+        "crates/bitwarden-server",
+        "crates/provider-bitwarden",
+        "crates/quorum-recovery",
+        "packages/app-core/src/sandbox/pbkdf2-no-timers.ts"
+      ],
+      "packages": ["cargo:pbkdf2", "npm:@noble/hashes", "npm:@scure/bip39"],
+      "notes": "Pages vault password protector and PIN KEK. BIP-39 mnemonics use PBKDF2."
+    },
+    {
+      "id": "ed25519",
+      "primitive": "Signature",
+      "status": "hybrid",
+      "callers": [
+        "crates/audit",
+        "crates/pki-core",
+        "crates/proof",
+        "crates/quorum-recovery",
+        "crates/rotation-web"
+      ],
+      "packages": [
+        "cargo:ed25519-dalek",
+        "cargo:ed25519",
+        "npm:@noble/curves",
+        "npm:jose",
+        "npm:tweetnacl"
+      ],
+      "notes": "Audit receipt signature today, and the classical half of the later Ed25519 + ML-DSA-65 dual signature. No ML-DSA signature is written yet. Old Ed25519 receipts stay verifiable."
+    },
+    {
+      "id": "ecdsa-p256",
+      "primitive": "ECDSA",
+      "status": "replace",
+      "callers": [
+        "apps/cli",
+        "crates/daemon",
+        "crates/cli-app-integration",
+        "crates/proof",
+        "crates/gateway",
+        "crates/pki-core",
+        "packages/control-plane",
+        "packages/app-core",
+        "packages/notification-adapters"
+      ],
+      "packages": [
+        "cargo:p256",
+        "cargo:ecdsa",
+        "cargo:jsonwebtoken",
+        "cargo:rcgen",
+        "npm:jsonwebtoken",
+        "npm:jws",
+        "npm:jwa",
+        "npm:jose",
+        "npm:ecdsa-sig-formatter",
+        "npm:@noble/curves"
+      ],
+      "notes": "CLI and daemon identity keys, DPoP ES256 in crates/proof, and Web Push VAPID (P-256). jose also verifies EdDSA, listed on ed25519. npm jsonwebtoken, jws, and jwa are the Node JWT stack (msal, the VAPID stand-in, and google-auth). They also implement HS256 and RS256. rcgen issues certificates with the aws-lc-rs backend listed on rsa-3072-min."
+    },
+    {
+      "id": "ecdsa-p384",
+      "primitive": "ECDSA",
+      "status": "external",
+      "callers": ["crates/pki-core"],
+      "packages": ["cargo:p384"],
+      "notes": "Certificate signatures pki-core can already verify and produce. Not a default for new CLI or daemon identities."
+    },
+    {
+      "id": "rsa-3072-min",
+      "primitive": "RSA",
+      "status": "external",
+      "callers": [
+        "crates/pki-core",
+        "crates/bitwarden-server",
+        "crates/gateway",
+        "crates/connection-broker",
+        "crates/transport-security"
+      ],
+      "packages": [
+        "cargo:aws-lc-rs",
+        "cargo:aws-lc-sys",
+        "cargo:rcgen",
+        "npm:@peculiar/asn1-android",
+        "npm:@peculiar/asn1-asym-key",
+        "npm:@peculiar/asn1-cms",
+        "npm:@peculiar/asn1-csr",
+        "npm:@peculiar/asn1-ecc",
+        "npm:@peculiar/asn1-pfx",
+        "npm:@peculiar/asn1-pkcs8",
+        "npm:@peculiar/asn1-pkcs9",
+        "npm:@peculiar/asn1-rsa",
+        "npm:@peculiar/asn1-schema",
+        "npm:@peculiar/asn1-x509",
+        "npm:@peculiar/asn1-x509-attr",
+        "npm:@peculiar/utils",
+        "npm:@peculiar/x509",
+        "npm:pkijs",
+        "npm:xml-crypto",
+        "npm:xml-encryption",
+        "npm:xmldsigjs"
+      ],
+      "notes": "Import and certificate material, not an OpenSesame default writer. aws-lc-rs is already linked for issuance and is the library later native ML-KEM and ML-DSA use. @peculiar, pkijs, and XML-DSig parse certificates and SAML signatures."
+    },
+    {
+      "id": "webauthn-prf",
+      "primitive": "PRF → HKDF KEK",
+      "status": "keep",
+      "callers": [
+        "packages/auth-upstream",
+        "packages/app-core/src/lib/duress/crypto/slot-prf.ts"
+      ],
+      "packages": ["npm:@simplewebauthn/server"],
+      "notes": "Passkey and PRF vault protectors stay classical. This program does not invent a post-quantum authenticator."
+    },
+    {
+      "id": "sigstore",
+      "primitive": "Release attestation",
+      "status": "external",
+      "callers": ["scripts/release/stage-release.mjs"],
+      "notes": "Release artifacts keep build-provenance.sigstore.json. No Sigstore library is linked. A later post-quantum release signature is added beside this attestation, not instead of it."
+    }
+  ],
+  "exceptions": [
+    {
+      "id": "bitwarden-interop",
+      "reason": "Bitwarden import and export, and KeePass/KDBX files, keep the classical ciphers those formats already use. They are not OpenSesame envelope writers. Salsa20 is also the stream cipher inside NaCl secretbox.",
+      "packages": ["cargo:twofish", "cargo:rust-argon2", "cargo:salsa20"]
+    },
+    {
+      "id": "sigstore",
+      "reason": "Current external release attestation stays. No Sigstore package is linked. A future cargo:sigstore or npm:@sigstore package has to be added here before either lockfile may contain it.",
+      "packages": []
+    },
+    {
+      "id": "webauthn",
+      "reason": "WebAuthn and passkeys stay classical. @simplewebauthn/server is also named on the webauthn-prf row. Further @simplewebauthn packages have to be added here.",
+      "packages": ["npm:@simplewebauthn/server"]
+    },
+    {
+      "id": "non-registry-primitives",
+      "reason": "Cryptographic code the registry does not name: legacy hashes and DES (including NTLM in typed-rest-client), SHA-3 and SHAKE inside HPKE, scrypt as an age passphrase KDF, P-521 inside HPKE, PKCS key encodings, RustCrypto traits and field arithmetic, the ChaCha CSPRNG, constant-time helpers, X.509 parsers, Web Push aes128gcm, BLAKE3 content hashing, SSH bcrypt-pbkdf, and secp256k1 wallet libraries. A new crate still has to be added here or on a registry row.",
+      "packages": [
+        "cargo:aead",
+        "cargo:blake3",
+        "cargo:block-modes",
+        "cargo:block-padding",
+        "cargo:cipher",
+        "cargo:crypto-bigint",
+        "cargo:des",
+        "cargo:digest",
+        "cargo:elliptic-curve",
+        "cargo:fiat-crypto",
+        "cargo:keccak",
+        "cargo:md-5",
+        "cargo:p521",
+        "cargo:password-hash",
+        "cargo:pkcs12",
+        "cargo:pkcs5",
+        "cargo:pkcs8",
+        "cargo:rand_chacha",
+        "cargo:rc2",
+        "cargo:scrypt",
+        "cargo:sha1",
+        "cargo:sha1_smol",
+        "cargo:sha3",
+        "cargo:shake",
+        "cargo:signature",
+        "cargo:subtle",
+        "cargo:turboshake",
+        "cargo:universal-hash",
+        "cargo:x509-cert",
+        "cargo:x509-parser",
+        "npm:bcrypt-pbkdf",
+        "npm:des.js",
+        "npm:http_ece",
+        "npm:js-md4",
+        "npm:ox",
+        "npm:viem"
+      ]
+    }
+  ]
+}

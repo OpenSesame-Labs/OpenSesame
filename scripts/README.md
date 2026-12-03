@@ -18,7 +18,7 @@ repository root).
 | [`release/`](release) | Pages release, the release kit's archives, commit-signature check, signed-stack replay, connector and marketplace pins | CI, Deploy Pages, a terminal ([README](release/README.md)) |
 | [`dev/`](dev) | Local development launchers and git hook setup | `npm run dev:cli`, `dev:host`, `dev:daemon`, `dev:live-nats`, `npm run setup:hooks`, `npm run dev` -w @opensesame/pages |
 | [`metrics/`](metrics) | Engineering system metrics collector ([definitions](../docs/contributing/engineering-system-metrics.md)) | `npm run metrics:engineering`, the weekly Engineering system metrics workflow |
-| [`security/`](security) | Exposure policy, advisory gates and dependency regressions | `npm run audit:exposure`, `npm run audit:osv`, `npm run quality:test` |
+| [`security/`](security) | Exposure policy, the cryptographic bill of materials, advisory gates and dependency regressions | `npm run audit:exposure`, `npm run audit:crypto-cbom`, `npm run audit:osv`, `npm run quality:test` |
 | [`lib/`](lib) | Pure logic shared by the entry points, with Vitest tests beside it | `npm run quality:test` |
 
 Keep an entry point thin: parse arguments, call into `lib/`, set the exit
@@ -157,6 +157,7 @@ the others report on the terminal (`deepsec` keeps its state under
 | `settings-snapshot.mjs`, `settings-diff.mjs`, `settings-archive.mjs` | `security.yml` job `repository-settings`: records the rulesets, environments and repository state a read-only token can see, and fails when one changed since the previous record. See [change alarm](../ops/github/README.md#change-alarm). |
 | `assert-no-advisories.mjs` | `audit:osv` and `audit:cve-lite`: accept only an empty findings report; every advisory and malformed report fails the gate. The removed `braces` and `node-forge` dependencies and the former Glob and Minimatch backports have no advisory exceptions. |
 | `exposure-matrix-gate.mjs` | `audit:exposure`: checks reviewed observer/artifact combinations and source fingerprints. Commit hooks use `--staged`; push hooks use `--push-refs`; CI uses `--ref HEAD`. See [the review workflow](../docs/security/exposure-matrix.md). |
+| `crypto-cbom-gate.mjs` | `audit:crypto-cbom`: checks [`spec/crypto/cbom.json`](../spec/crypto/cbom.json) (unique registry ids, status, callers) and fails when `Cargo.lock` or `package-lock.json` adds a crypto package the bill does not name. CI runs it in the changes job, next to exposure. |
 | `patched-dependencies.mjs` | `patches:build`, `patches:verify`: builds each tarball under [`patches/vendor/`](../patches/README.md) from the published package plus its patch, and proves a committed tarball is exactly that. `patched-dependencies.test.mjs` checks, without the network, that the lockfile installs the patched code. |
 | `*.test.mjs` | `quality:test` (`node --test scripts/security/*.test.mjs`): advisory gate, removed-dependency and ADB transport regressions, and the `js-yaml`, `shell-quote`/`source-map-js` and `simple-git` upgrades ([`patches/simple-git-parser-residual.md`](../patches/simple-git-parser-residual.md)). |
 

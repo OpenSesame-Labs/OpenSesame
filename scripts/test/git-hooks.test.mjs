@@ -97,6 +97,7 @@ test("ordinary pushes run static checks and typechecking without test suites", (
   for (const command of [
     "node scripts/security/exposure-matrix-gate.mjs --push-refs",
     "node scripts/security/formal-proof-push-gate.mjs",
+    "node scripts/security/crypto-cbom-gate.mjs",
     "node scripts/quality/evidence-gate.mjs",
     "node scripts/quality/repository-size-gate.mjs",
     "node scripts/dev/sync-agent-skills.mjs --check",
@@ -165,7 +166,7 @@ test("full verification stays an explicit local opt-in", (t) => {
   assert.doesNotMatch(result.commands, /npm run typecheck/);
 });
 
-test("off skips optional checks but still enforces exposure and formal policy; unknown modes fail", (t) => {
+test("off skips optional checks but still enforces exposure, the bill of materials, and formal policy; unknown modes fail", (t) => {
   const refs = `refs/heads/main ${"a".repeat(40)} refs/heads/main ${"b".repeat(40)}\n`;
   const disabled = fixture(t).run(
     "pre-push",
@@ -175,7 +176,7 @@ test("off skips optional checks but still enforces exposure and formal policy; u
   assert.equal(disabled.status, 0, disabled.stderr);
   assert.equal(
     disabled.commands,
-    "node scripts/security/exposure-matrix-gate.mjs --push-refs\nnode scripts/security/formal-proof-push-gate.mjs\n",
+    "node scripts/security/exposure-matrix-gate.mjs --push-refs\nnode scripts/security/formal-proof-push-gate.mjs\nnode scripts/security/crypto-cbom-gate.mjs\n",
   );
   assert.equal(disabled.inputs, `${refs}END\n${refs}END\n`);
   const invalid = fixture(t).run("pre-push", { OPENSESAME_PREPUSH: "typo" });

@@ -292,3 +292,4 @@ looks arbitrary, the ADR it cites explains it.
 | [0226](0226-vault-relay-directory-bindings.md) | Vault relay directory calls require their own service operations | Accepted |
 | [0227](0227-spiffe-withdrawal-under-ambiguous-snapshots.md) | Fail closed on ambiguous SPIFFE snapshots | Accepted |
 | [0228](0228-verifier-bound-magic-link-return.md) | Bind first-party magic-link returns to the initiating browser | Accepted |
+| [0229](0229-post-quantum-migration-policy.md) | Hybrid post-quantum migration | Accepted |
