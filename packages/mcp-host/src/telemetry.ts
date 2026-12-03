@@ -22,8 +22,10 @@ import {
 import { type Telemetry, createTelemetry } from "@opensesame/telemetry";
 import { z } from "zod";
 import { posthogSeams } from "./posthog.js";
-
-const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
+import {
+  DEFAULT_POSTHOG_HOST,
+  createPosthogClientOptions,
+} from "./posthog-options.js";
 
 /**
  * The PostHog Node SDK requires a `distinctId` on every `capture()` call —
@@ -44,9 +46,12 @@ function getPosthogClient():
   const key = process.env.OPENSESAME_TELEMETRY_KEY;
   if (!key) return undefined;
   if (!posthogClient) {
-    posthogClient = new posthogSeams.PostHog(key, {
-      host: process.env.OPENSESAME_TELEMETRY_HOST || DEFAULT_POSTHOG_HOST,
-    });
+    posthogClient = new posthogSeams.PostHog(
+      key,
+      createPosthogClientOptions(
+        process.env.OPENSESAME_TELEMETRY_HOST || DEFAULT_POSTHOG_HOST,
+      ),
+    );
     hookShutdown(posthogClient);
   }
   return posthogClient;

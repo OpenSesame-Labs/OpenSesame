@@ -118,6 +118,22 @@ Because telemetry is off-by-default no-op code, an environment with none of
 these variables set simply sends nothing — that's the expected state for
 any environment that hasn't opted in.
 
+### posthog-node 6.x capture endpoint (verified on **6.0.5**)
+
+`packages/mcp-host` pins **posthog-node 6.x**. The published **6.0.5** client
+always uses **capture v1** for analytics (not the legacy **`/batch/`** pipeline
+from 5.x):
+
+- HTTP path: **`/i/v1/analytics/events`** (see `posthog-node` `dist/capture-v1/types.js`, `ANALYTICS_CAPTURE_ENDPOINT`).
+- `POSTHOG_CAPTURE_MODE` is **ignored**; if set, the client logs that capture
+  always uses v1 (`dist/client.js`).
+
+PostHog Cloud serves this path. A **self-hosted** `OPENSESAME_TELEMETRY_HOST`
+must run a PostHog release that accepts **capture v1** on that host (per
+[PostHog self-host upgrade guidance](https://posthog.com/docs/self-host)); installs
+that only expose legacy `/batch/` will not receive MCP telemetry after this bump.
+Telemetry remains off-by-default unless `OPENSESAME_TELEMETRY_KEY` is set (§4).
+
 ## 5. Cost / free tier
 
 PostHog's free tier comfortably covers this repo's expected event volume —
