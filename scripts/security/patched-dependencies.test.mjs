@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { c as createTar } from "tar";
+import { createSync as createTar } from "tar";
 import { isJsonObject } from "../lib/json-boundary.mjs";
 import {
   MANIFEST,
@@ -258,7 +258,6 @@ test("a tarball with anything npm would install outside package/ is refused", ()
         file: tarball,
         gzip: true,
         preservePaths: true,
-        sync: true,
       },
       members,
     );
