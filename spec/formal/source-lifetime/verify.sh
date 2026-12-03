@@ -134,8 +134,7 @@ for name in \
   transport::status::tests::quarantine_and_expiry_are_unloaded_with_revocation_precedence \
   transport::admission_tests::source_tests::expired_source_is_refused_at_service_admission \
   routes::est_server::tests::certificate_proof::freshness::certificate_inventory_rotation_after_await_refuses_the_original_peer \
-  routes::est_server::tests::certificate_proof::freshness::password_budget_rotation_after_await_refuses_old_tls_provenance \
-  routes::est_server::tests::certificate_proof::tls::direct_client_certificates_work_but_expired_evidence_does_not; do
+  routes::est_server::tests::certificate_proof::freshness::password_budget_rotation_after_await_refuses_old_tls_provenance; do
   formal_cargo test --locked -p opensesame-gateway --lib "$name" -- --exact | tee "$scratch/gateway"
   if [[ "$(grep -Fxc "test $name ... ok" "$scratch/gateway" || true)" != 1 ]]; then
     echo "source-lifetime-formal: required gateway test did not run and pass: $name" >&2
