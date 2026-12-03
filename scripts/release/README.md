@@ -53,7 +53,9 @@ commit is printed. The exit status is non-zero if any is unverified, differs
 from the local tree, or lacks recognised attribution. Grok Build replays append
 `Co-authored-by: Grok <noreply@x.ai>` because `createCommitOnBranch` cannot
 set the author; other agents keep their real author identity.
-It never force-pushes, deletes a branch or merges. Open the PRs from the
+It never force-pushes unless you pass `--reset-signed` (rewinds an existing
+`*-signed` ref to `--base` before replay). It does not delete a branch or merge.
+Open the PRs from the
 `-signed` branches, then delete the source branches: nothing else removes
 them, and a stack left behind this way is a branch per slice that never goes
 away.
