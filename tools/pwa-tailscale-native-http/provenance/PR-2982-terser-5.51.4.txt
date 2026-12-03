@@ -29,6 +29,8 @@ Re-derivation checks (unsigned d87258f79 / signed a0b6d759):
 
 Root lock verification: `npm ci --ignore-scripts` exit 0 on this tree (2026-12-03); root
 `npm audit --omit=dev` reports 0 vulnerabilities after tar 8 / ws 8.23 / cross-spawn 7.1.2 pins.
+`npm ls ws` @ 63a2f537: all dependents (engine.io, socket.io-adapter, socket.io-client, viem, …)
+resolve to hoisted `ws@8.23.0 deduped` under root `overrides.ws` — no invalid peer tree.
 `apps/pages` production build passes with exact terser 5.51.4 (CI TypeScript + Bundle budgets @ a0b6d759).
 
 Regenerate command (maintainers): node scripts/dev/publish-native-tailscale-metadata.mjs

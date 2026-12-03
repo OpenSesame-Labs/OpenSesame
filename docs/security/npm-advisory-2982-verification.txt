@@ -1,0 +1,14 @@
+PR #2982 — lockfile / override verification (head 63a2f537, unsigned b33e7f113)
+================================================================================
+
+Advisories addressed: tar GHSA (8.0.5), ws 8.23.0, cross-spawn 7.1.2, terser 5.51.4 (pages exact pin).
+
+Commands run on this tree (2026-12-03):
+  npm ci --ignore-scripts     → exit 0
+  npm audit --omit=dev        → 0 vulnerabilities
+  npm ls ws                   → all socket.io / engine.io / viem paths show ws@8.23.0 deduped (root override)
+
+Tar 7→8: forced via root overrides to clear audit; repo root engines satisfy tar@8 (see package.json engines).
+
+Tailscale metadata pin rotation: see tools/pwa-tailscale-native-http/provenance/PR-2982-terser-5.51.4.txt
+(same PR; sourceMetadataSha256 = sha256(source.json); manifestSha256 from native publish @ terser 5.51.4).
