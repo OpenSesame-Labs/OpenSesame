@@ -1,0 +1,25 @@
+PR #2982 — native distribution metadata pin refresh after exact terser 5.51.4 bump
+====================================================================================
+
+Tailscale source/compiler commits unchanged:
+  sourceCommit:   b31d8a75af155bcf19853d1a66041782d13e56ae
+  compilerCommit: 1635316a95598e9fe1bff7267604daa94aa1c8ec
+
+Why sourceMetadataSha256 / manifestSha256 rotated:
+  Pages enforces the exact declared terser dependency. Bumping terser changes
+  tools/pwa-tailscale-native-http/native-assets.mjs (version gate) and the
+  terser row in tools/pwa-tailscale-native-http/source.json. sourceMetadataSha256
+  is the SHA-256 of the full source.json bytes pinned in tailscale-artifacts.json.
+
+Re-derivation checks (worktree @ b7f932562):
+  sha256(source.json) = 295c5acb21298156c1d8a51ba381f703cbddd4a4a793b70ecad5fc61fa1a1cc7
+  tailscale-artifacts.json native.sourceMetadataSha256 = same value (match)
+
+  sha256(native-assets.mjs) = a519333355200d8cde126c26b1677937205af738770f2d5fe59f1ee67af6297e
+  source.json criticalFiles path native-assets.mjs sha256 = same value (match)
+
+  tailscale-artifacts.json native.manifestSha256 = 77f1e52ecb67e9badae4fbe708d85962be40f4f0e9df3c4776ced9ef87f6048b
+  (emitted with source.json via the native publish path in commit b7f932562; wasm/runtime
+  hashes in sdk.* unchanged — only compiler-asset metadata moved with terser pin)
+
+Regenerate command (maintainers): node scripts/dev/publish-native-tailscale-metadata.mjs
