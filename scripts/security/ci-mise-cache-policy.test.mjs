@@ -151,8 +151,13 @@ function assertGhcrNativeDistribution(native) {
   );
   assert.ok(save.includes(nativeDistributionKey), "cd-ghcr-publish.yml");
   assert.equal(save.includes("restore-keys:"), false, "cd-ghcr-publish.yml");
+  // Best-effort like the trunk ci.yml save steps; the restore stays strict.
+  assert.ok(
+    save.includes("continue-on-error: true\n        uses: actions/cache/save@"),
+    "cd-ghcr-publish.yml",
+  );
   assert.equal(
-    save.includes("continue-on-error"),
+    restore.includes("continue-on-error"),
     false,
     "cd-ghcr-publish.yml",
   );

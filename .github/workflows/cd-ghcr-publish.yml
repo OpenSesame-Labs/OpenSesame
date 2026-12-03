@@ -78,8 +78,11 @@ jobs:
           compression-level: 0
       # Only a verified successful main build may seed the shared cache. Manual
       # dispatches from other refs can restore main's cache but cannot save.
+      # Best-effort, like the trunk ci.yml save steps: trunk CI writes the same
+      # key, so a reserve-cache race must not fail the proof after the upload.
       - name: Save the pinned native PWA distribution
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.native_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/pwa-tailscale-native-http/distributions

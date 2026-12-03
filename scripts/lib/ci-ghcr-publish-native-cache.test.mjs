@@ -35,7 +35,10 @@ function assertTailscaleDigests() {
   assert.equal((loadBody.match(/assertTailscaleHash/g) ?? []).length, 4);
 }
 
-/** The restore stays read-only and ahead of the prepare step; save is main-only. */
+/**
+ * The restore stays read-only and ahead of the prepare step; save is main-only
+ * and best-effort, like the trunk ci.yml save steps that share this key.
+ */
 function assertNativeDistributionSteps(native) {
   assert.ok(native.includes(cachePath) && native.includes(cacheKey));
   const cacheAt = native.indexOf(
@@ -64,15 +67,20 @@ function assertNativeDistributionSteps(native) {
     ),
   );
   assert.ok(save.includes(cachePath) && save.includes(cacheKey));
-  assert.doesNotMatch(save, /always\(\)|failure\(\)|continue-on-error/);
-  assert.match(
-    save,
-    /uses: actions\/cache\/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
+  // Never from a failed build. A reserve-cache race with trunk CI, or a
+  // transient save error, must not fail the proof once the artifact is
+  // uploaded; nothing before the save may swallow a failure.
+  assert.doesNotMatch(save, /always\(\)|failure\(\)/);
+  assert.ok(
+    save.includes(
+      "continue-on-error: true\n        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+    ),
   );
+  assert.doesNotMatch(native.slice(0, saveAt), /continue-on-error/);
 }
 
 describe("GHCR native distribution cache", () => {
-  it("restores the pinned native PWA distribution read-only and saves it on main", () => {
+  it("restores the pinned native PWA distribution read-only and saves it best-effort on main", () => {
     const native = workflow.slice(
       workflow.indexOf("  web-pwa-tailscale-wasm:"),
       workflow.indexOf("  opensesame-amd64-rust:"),
