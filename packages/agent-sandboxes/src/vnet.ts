@@ -102,8 +102,12 @@ export function virtualFetchOverHttp(
       redirect: "error",
       signal: signal ?? null,
     });
-    if (!response.ok)
+    if (!response.ok) {
+      // Release the refusal's body: one that stalls would keep its socket
+      // open once the caller has moved on.
+      await response.body?.cancel().catch(() => {});
       throw new Error(`virtual network relay refused (${response.status})`);
+    }
     return response;
   };
   const virtualFetch: VirtualFetch & {
@@ -125,8 +129,12 @@ export function virtualFetchOverHttp(
     };
   };
   virtualFetch.closeSession = async (sessionId, signal) => {
-    await send("/close", { sessionId }, signal);
+    const response = await send("/close", { sessionId }, signal);
     sessionJars.delete(sessionId);
+    // Read the body through: a close is confirmed by a finished response,
+    // not by its headers, and the signal still aborts a stalled read, so
+    // a relay that stalls on the body cannot keep its socket open.
+    await response.arrayBuffer();
   };
   // Forget the client-carried jar without a network request, independently
   // of the /close RPC (whose answer a caller may not wait for).

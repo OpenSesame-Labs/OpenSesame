@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { virtualFetchOverHttp } from "./vnet.js";
@@ -120,6 +121,76 @@ describe("WASM relay lifecycle", () => {
     expect(abandoned).toBe(true);
   }, 1_000);
 
+  it("reports the timeout, not the abort, when the close promise rejects as soon as its signal aborts", async () => {
+    const closeSession = vi.fn(
+      (_sessionId: string, signal?: AbortSignal) =>
+        new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    );
+    const provider = new WasmRelayProvider({
+      virtualFetch: Object.assign(
+        async () => ({ status: 200, url: "", headers: {}, bodyText: "" }),
+        { closeSession },
+      ),
+      relayCloseTimeoutMs: 20,
+    });
+    const sandbox = await provider.allocate({
+      origin: "https://example.test",
+    });
+    await expect(sandbox.close()).rejects.toThrow(
+      "did not confirm the session close",
+    );
+    const signal = closeSession.mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(true);
+    expect(signal?.reason).toMatchObject({
+      message: "virtual network relay did not confirm the session close",
+    });
+  }, 1_000);
+
+  it.each([
+    ["never-confirming", 200, "did not confirm the session close"],
+    ["refused", 401, "refused (401)"],
+  ])(
+    "releases the socket of a %s /close whose body stalls after the headers",
+    async (_answer, status, message) => {
+      let socketClosed = false;
+      // Headers and a first chunk, then silence: `fetch` has its response,
+      // but the response never finishes.
+      const relay = createServer((_request, response) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.write("{");
+      });
+      relay.on("connection", (socket) => {
+        socket.on("close", () => {
+          socketClosed = true;
+        });
+      });
+      await new Promise<void>((resolve) =>
+        relay.listen(0, "127.0.0.1", resolve),
+      );
+      const { port } = z.object({ port: z.number() }).parse(relay.address());
+      try {
+        const provider = new WasmRelayProvider({
+          relayUrl: `http://127.0.0.1:${port}`,
+          relayToken: "token",
+          relayCloseTimeoutMs: 20,
+        });
+        const sandbox = await provider.allocate({
+          origin: "https://example.test",
+        });
+        await expect(sandbox.close()).rejects.toThrow(message);
+        // The unfinished response must not keep its socket.
+        await expect.poll(() => socketClosed).toBe(true);
+      } finally {
+        relay.closeAllConnections();
+        await new Promise<void>((resolve) => relay.close(() => resolve()));
+      }
+    },
+  );
+
   it("rejects a relay close timeout that is not a positive bounded integer", () => {
     for (const relayCloseTimeoutMs of [0, 1.5, 30_001])
       expect(() => new WasmRelayProvider({ relayCloseTimeoutMs })).toThrow(
@@ -216,5 +287,41 @@ describe("WASM relay lifecycle", () => {
     expect(requested?.signal).toBe(controller.signal);
     controller.abort();
     await expect(closed).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("does not answer the /close RPC on its response headers alone", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(stream) {
+            stream.enqueue(new TextEncoder().encode("{"));
+            init?.signal?.addEventListener("abort", () =>
+              stream.error(init.signal?.reason),
+            );
+          },
+        });
+        return new Response(body, { status: 200 });
+      }),
+    );
+    const fetch = virtualFetchOverHttp("https://relay.example.test", "token");
+    const { closeSession } = fetch;
+    if (!closeSession) throw new Error("relay client has no close RPC");
+    let state = "pending";
+    const closed = closeSession("session", controller.signal).then(
+      () => {
+        state = "closed";
+      },
+      () => {
+        state = "aborted";
+      },
+    );
+    // The headers and a first chunk have arrived; the relay never ends the body.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(state).toBe("pending");
+    controller.abort();
+    await closed;
+    expect(state).toBe("aborted");
   });
 });
