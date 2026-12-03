@@ -4,7 +4,7 @@ import {
   type VaultItem,
   newId,
 } from "@opensesame/vault-core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   IconEye,
   IconEyeOff,
@@ -26,7 +26,10 @@ export function OptionalField({
   const initiallyPresent = useRef(present);
   const [added, setAdded] = useState(false);
   const field = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Layout, not passive: the production build renders through preact/compat,
+  // whose passive effects flush a frame after the reveal — leaving the field
+  // visible but unfocused. The focus must land in the same commit.
+  useLayoutEffect(() => {
     if (added)
       field.current
         ?.querySelector<HTMLElement>("input, textarea, select")
@@ -82,7 +85,10 @@ export function GroupAdd({
 function CustomFields({
   draft,
   onChange: patch,
-}: { draft: VaultItem; onChange: (changes: Partial<VaultItem>) => void }) {
+}: {
+  draft: VaultItem;
+  onChange: (changes: Partial<VaultItem>) => void;
+}) {
   function setField(id: string, changes: Partial<CustomField>) {
     patch({
       fields: draft.fields.map((field) =>
@@ -167,7 +173,10 @@ function CustomFields({
 export function EditorExtras({
   draft,
   onChange: patch,
-}: { draft: VaultItem; onChange: (changes: Partial<VaultItem>) => void }) {
+}: {
+  draft: VaultItem;
+  onChange: (changes: Partial<VaultItem>) => void;
+}) {
   return (
     <>
       <OptionalField
