@@ -178,6 +178,17 @@ async function enterVault(
 const SHELL_COACH =
   '.coach[data-coach-status="waiting"]:not([data-coach-target^="unlock."]):not([data-coach-target^="setup."])';
 
+/** The page as the handoff left it, so a failure says what a person saw. */
+const readHandoffState = (page) =>
+  page.evaluate(() => ({
+    url: location.href,
+    heading: document.querySelector("h1")?.textContent?.trim(),
+    counters: [...document.querySelectorAll(".coach__count")].map((node) =>
+      node.textContent?.trim(),
+    ),
+    alert: document.querySelector('[role="alert"]')?.textContent?.trim(),
+  }));
+
 async function makePassword(page, step, check, phone, label) {
   let counterText;
   try {
@@ -186,14 +197,7 @@ async function makePassword(page, step, check, phone, label) {
       .first()
       .textContent({ timeout: 30_000 });
   } catch (error) {
-    const state = await page.evaluate(() => ({
-      url: location.href,
-      heading: document.querySelector("h1")?.textContent?.trim(),
-      counters: [...document.querySelectorAll(".coach__count")].map((node) =>
-        node.textContent?.trim(),
-      ),
-      alert: document.querySelector('[role="alert"]')?.textContent?.trim(),
-    }));
+    const state = await readHandoffState(page);
     throw new Error(
       `First-vault handoff did not reach the shell's coach: ${JSON.stringify(state)}`,
       { cause: error },
@@ -201,10 +205,14 @@ async function makePassword(page, step, check, phone, label) {
   }
   const matched = counterText?.trim().match(/^Step (\d+) of (\d+)$/);
   check(
-    matched !== null,
+    Boolean(matched),
     `${label}: password handoff counter readable (${counterText?.trim() ?? "missing"})`,
   );
-  if (matched === null) return;
+  // Thrown, never returned from: the walk must stop here and keep its failure shot.
+  if (!matched)
+    throw new Error(
+      `First-vault handoff counter is unreadable (${counterText?.trim() ?? "missing"}): ${JSON.stringify(await readHandoffState(page))}`,
+    );
   const first = Number(matched[1]);
   const total = Number(matched[2]);
   const target = await page

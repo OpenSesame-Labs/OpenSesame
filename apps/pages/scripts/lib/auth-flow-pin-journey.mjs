@@ -7,8 +7,8 @@ import {
 import { lock } from "./auth-flow-nav.mjs";
 import { passTheDoor } from "./front-door.mjs";
 import { PIN as FIRST_VAULT_PIN, waitOpen } from "./pages-journey.mjs";
-import { checkLateSealScroll } from "./tutorial-gates.mjs";
 import { checkKeyboardViewport } from "./tutorial-keyboard-viewport.mjs";
+import { checkLateSealScroll } from "./tutorial-late-seal-scroll.mjs";
 import {
   checkControlReachable,
   checkTutorialNextBlocked,
