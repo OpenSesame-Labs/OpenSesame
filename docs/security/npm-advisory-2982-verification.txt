@@ -10,5 +10,8 @@ Commands run on this tree (2026-12-03):
 
 Tar 7→8: forced via root overrides to clear audit; repo root engines satisfy tar@8 (see package.json engines).
 
+Root package-lock.json and tools/pwa-tailscale-native-http/source.json (terser packageSha256) are
+updated in the same PR; `npm ci` above validates the lock matches package.json overrides.
+
 Tailscale metadata pin rotation: see tools/pwa-tailscale-native-http/provenance/PR-2982-terser-5.51.4.txt
 (same PR; sourceMetadataSha256 = sha256(source.json); manifestSha256 from native publish @ terser 5.51.4).
