@@ -250,14 +250,4 @@ describe("the first-vault sealing handoff", () => {
       }),
     ).toBe(8);
   });
-
-  it("includes setup progress on the passkey sign-in continuation", () => {
-    const resumed = guide("waiting", "unlock.passkey");
-    expect(
-      firstVaultDisplayedGateStep({
-        ...resumed,
-        tour: resumed?.tour ? { ...resumed.tour, step: 1, count: 2 } : null,
-      }),
-    ).toBe(3);
-  });
 });

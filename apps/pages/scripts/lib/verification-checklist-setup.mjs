@@ -21,15 +21,12 @@ const CHOICES = ["Minimal", "Default", "Full", "Custom"];
 export async function dismissGateOffers(page) {
   const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
   for (let guard = 0; guard < 4; guard += 1) {
-    const button = dismiss.first();
-    const visible = await button.isVisible().catch(() => false);
+    const visible = await dismiss
+      .first()
+      .isVisible()
+      .catch(() => false);
     if (!visible) break;
-    await button.scrollIntoViewIfNeeded();
-    const label = (await button.getAttribute("aria-label")) ?? "Dismiss";
-    const clicked = await visibleClick(page, "button", label);
-    if (!clicked) {
-      await button.dispatchEvent("click");
-    }
+    await dismiss.first().click();
   }
 }
 
