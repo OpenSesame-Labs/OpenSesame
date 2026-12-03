@@ -53,7 +53,8 @@ const DEFAULT_RELAY_CLOSE_TIMEOUT_MS = 5_000;
 
 /**
  * Ask the relay to forget a session, waiting at most `timeoutMs`: a relay
- * that never answers must not hold up the teardown that follows it.
+ * that never answers must not hold up the teardown that follows it, and
+ * the unanswered request is abandoned rather than left holding a socket.
  */
 async function closeRelaySession(
   virtualFetch: VirtualFetch,
@@ -61,20 +62,20 @@ async function closeRelaySession(
   timeoutMs: number,
 ): Promise<void> {
   if (!virtualFetch.closeSession) return;
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      virtualFetch.closeSession(sessionId),
+      virtualFetch.closeSession(sessionId, controller.signal),
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(
-              new Error(
-                "virtual network relay did not confirm the session close",
-              ),
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(
+            new Error(
+              "virtual network relay did not confirm the session close",
             ),
-          timeoutMs,
-        );
+          );
+        }, timeoutMs);
       }),
     ]);
   } finally {

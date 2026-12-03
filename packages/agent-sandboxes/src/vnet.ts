@@ -33,7 +33,11 @@ export interface VirtualFetchResponse {
 export type VirtualFetch = ((
   request: VirtualFetchRequest,
 ) => Promise<VirtualFetchResponse>) & {
-  closeSession?: (sessionId: string) => Promise<void>;
+  /**
+   * Ask the relay to forget a session. An `AbortSignal` abandons a
+   * request the caller is no longer willing to wait for.
+   */
+  closeSession?: (sessionId: string, signal?: AbortSignal) => Promise<void>;
 };
 
 export const virtualFetchRequestSchema = z.object({
@@ -86,6 +90,7 @@ export function virtualFetchOverHttp(
       | VirtualFetchRequest
       | { sessionId: string }
       | (VirtualFetchRequest & { jar: RelayJar }),
+    signal?: AbortSignal,
   ) => {
     const response = await fetch(`${endpoint}${path}`, {
       method: "POST",
@@ -95,6 +100,7 @@ export function virtualFetchOverHttp(
       },
       body: JSON.stringify(body),
       redirect: "error",
+      signal: signal ?? null,
     });
     if (!response.ok)
       throw new Error(`virtual network relay refused (${response.status})`);
@@ -118,8 +124,8 @@ export function virtualFetchOverHttp(
       bodyText: parsed.bodyText,
     };
   };
-  virtualFetch.closeSession = async (sessionId) => {
-    await send("/close", { sessionId });
+  virtualFetch.closeSession = async (sessionId, signal) => {
+    await send("/close", { sessionId }, signal);
     sessionJars.delete(sessionId);
   };
   // Forget the client-carried jar without a network request, independently
