@@ -122,8 +122,8 @@ export function virtualFetchOverHttp(
     await send("/close", { sessionId });
     sessionJars.delete(sessionId);
   };
-  // For a per-run relay, its deployment is deleted instead of receiving a
-  // /close RPC. Forget the client-carried jar independently of the network.
+  // Forget the client-carried jar without a network request, independently
+  // of the /close RPC (whose answer a caller may not wait for).
   virtualFetch.discardSession = (sessionId) => {
     sessionJars.delete(sessionId);
   };
