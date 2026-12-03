@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 464,
-    "violations": 729,
-    "oversizedLines": 212097
+    "files": 431,
+    "violations": 685,
+    "oversizedLines": 204942
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -42,27 +42,11 @@
     "apps/cli/src/store.rs": {
       "max-lines": 712
     },
-    "apps/pages/scripts/lib/auth-flow-passkey.mjs": {
-      "max-lines": 426,
-      "max-lines-per-function": 1,
-      "max-statements": 1
-    },
-    "apps/pages/scripts/lib/tutorial-keyboard-viewport.mjs": {
-      "max-lines-per-function": 1
-    },
-    "apps/pages/scripts/lib/tutorial-pepper.mjs": {
-      "max-lines-per-function": 1,
-      "max-statements": 1
-    },
     "apps/pages/scripts/security-headers.mjs": {
       "max-lines": 406
     },
     "apps/pages/scripts/security-profile.mjs": {
       "complexity": 1
-    },
-    "apps/pages/scripts/webauthn-browser-entry.mjs": {
-      "complexity": 1,
-      "max-lines": 431
     },
     "apps/pages/server/github-app.mjs": {
       "complexity": 3,
@@ -95,9 +79,6 @@
     "apps/pages/src/components/ProjectSwitcher.tsx": {
       "max-lines-per-function": 1
     },
-    "apps/pages/src/components/StatusNoticeCard.tsx": {
-      "complexity": 2
-    },
     "apps/pages/src/components/VaultRail.tsx": {
       "max-lines-per-function": 1
     },
@@ -123,14 +104,10 @@
     "apps/pages/src/screens/BrokerAuthorize.tsx": {
       "max-lines-per-function": 1
     },
-    "apps/pages/src/screens/FederationReturn.test.tsx": {
-      "max-lines": 403
-    },
     "apps/pages/src/screens/SaveRequestScreen.tsx": {
       "max-lines-per-function": 1
     },
     "apps/pages/src/screens/SetupScreen.tsx": {
-      "max-lines": 407,
       "max-lines-per-function": 1
     },
     "apps/pages/src/screens/UnlockScreen.test.tsx": {
@@ -138,7 +115,7 @@
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
-      "max-lines": 803,
+      "max-lines": 804,
       "max-lines-per-function": 1,
       "max-statements": 1
     },
@@ -260,21 +237,6 @@
     "apps/pages/src/tutorial/__tests__/a11y/stylesheet-contract.test.ts": {
       "max-nested-callbacks": 1
     },
-    "apps/pages/src/tutorial/coach/CoachHud.tsx": {
-      "complexity": 1
-    },
-    "apps/pages/src/tutorial/coach/CoachParts.tsx": {
-      "max-lines": 413
-    },
-    "apps/pages/src/tutorial/coach/use-geometry.test.tsx": {
-      "max-lines": 477
-    },
-    "apps/pages/src/tutorial/first-visit/FirstVisitOffer.tsx": {
-      "max-lines-per-function": 1
-    },
-    "apps/pages/src/tutorial/registry/vault-create-goals.test.ts": {
-      "complexity": 1
-    },
     "apps/pages/src/tutorial/ui/SupportPanel.tsx": {
       "max-lines-per-function": 1
     },
@@ -289,9 +251,6 @@
     },
     "crates/ceremony/src/capture.rs": {
       "max-lines": 506
-    },
-    "crates/client-core/src/sync_tests.rs": {
-      "max-lines": 548
     },
     "crates/connection-broker/src/catalog.rs": {
       "max-lines": 763
@@ -430,9 +389,6 @@
     },
     "crates/gateway/src/routes/connections/tests.rs": {
       "max-lines": 1681
-    },
-    "crates/gateway/src/routes/est_certificate_proof_tests.rs": {
-      "max-lines": 456
     },
     "crates/gateway/src/routes/intents.rs": {
       "max-lines": 475
@@ -679,9 +635,6 @@
       "complexity": 1,
       "max-lines": 411
     },
-    "packages/app-core/src/lib/secret-backends/bitwarden-native-worker-runtime.ts": {
-      "max-lines-per-function": 1
-    },
     "packages/app-core/src/lib/siop-authority.test.ts": {
       "max-lines": 437
     },
@@ -763,9 +716,6 @@
     "packages/app-core/src/lib/vault/unlock-methods-extra.test.ts": {
       "max-lines": 404
     },
-    "packages/app-core/src/screens/federation-return-model.ts": {
-      "complexity": 1
-    },
     "packages/app-core/src/tutorial/agents/ag-ui/ag-ui-agent.test.ts": {
       "max-lines": 676
     },
@@ -774,12 +724,6 @@
     },
     "packages/app-core/src/tutorial/agents/prompt-api/prompt-api-agent.test.ts": {
       "max-lines": 451
-    },
-    "packages/app-core/src/tutorial/registry/coverage.test.ts": {
-      "max-depth": 3
-    },
-    "packages/app-core/src/tutorial/registry/targets.ts": {
-      "max-lines": 421
     },
     "packages/audit/src/__tests__/chain.test.ts": {
       "max-lines": 419
@@ -923,7 +867,7 @@
       "max-lines": 466
     },
     "packages/control-plane/src/__tests__/scim.test.ts": {
-      "max-lines": 634
+      "max-lines": 549
     },
     "packages/control-plane/src/app.ts": {
       "max-lines-per-function": 1,
@@ -1038,7 +982,7 @@
     "packages/control-plane/src/routes/interactions.ts": {
       "complexity": 2,
       "max-depth": 1,
-      "max-lines": 782,
+      "max-lines": 757,
       "max-lines-per-function": 2,
       "max-statements": 1
     },
@@ -1181,7 +1125,7 @@
       "max-lines": 2389
     },
     "packages/database/tests/federation-stores.test.ts": {
-      "max-lines": 988
+      "max-lines": 929
     },
     "packages/database/tests/interactions-repos.test.ts": {
       "max-lines": 529
@@ -1407,9 +1351,6 @@
     "packages/trust-broker/src/index.ts": {
       "complexity": 1
     },
-    "packages/vault-core/src/file-parts.ts": {
-      "complexity": 1
-    },
     "packages/vault-core/src/item-formats/formats.ts": {
       "max-lines": 808
     },
@@ -1465,54 +1406,6 @@
     },
     "packages/webmcp/src/registrar.test.ts": {
       "max-lines": 474
-    },
-    "scripts/lib/ci-cache-seed.test.mjs": {
-      "max-lines-per-function": 1
-    },
-    "scripts/lib/ci-container-build-pr.test.mjs": {
-      "max-lines-per-function": 1
-    },
-    "scripts/lib/ci-ghcr-publish.test.mjs": {
-      "max-statements": 1
-    },
-    "scripts/lib/ci-release-kit-archive.test.mjs": {
-      "max-lines-per-function": 1
-    },
-    "scripts/lib/ci-required-result.test.mjs": {
-      "max-lines-per-function": 1
-    },
-    "scripts/quality/cd-pwa-workspace-paths-gate.mjs": {
-      "complexity": 1,
-      "max-statements": 1
-    },
-    "scripts/release/cd-pwa-preview-smoke/live-bundle-poll.mjs": {
-      "max-params": 1
-    },
-    "scripts/release/cd-pwa-preview-smoke/live-bundle-poll.more.test.mjs": {
-      "max-lines": 578
-    },
-    "scripts/release/cd-pwa-preview-smoke/screenshot-evidence.mjs": {
-      "complexity": 1,
-      "max-lines-per-function": 1,
-      "max-statements": 1
-    },
-    "scripts/release/cd-pwa-preview-smoke/screenshot-evidence.test.mjs": {
-      "max-lines": 618
-    },
-    "scripts/release/lib/candidate-policy.mjs": {
-      "complexity": 1
-    },
-    "scripts/security/dotfiles-bootstrap.test.mjs": {
-      "max-lines": 406
-    },
-    "scripts/security/formal-proof-lock-history.test.mjs": {
-      "max-lines": 431
-    },
-    "scripts/security/formal-proof-pinned-suites.mjs": {
-      "max-lines": 513
-    },
-    "scripts/security/formal-proof-push-policy.test.mjs": {
-      "max-lines": 460
     },
     "scripts/wallet/browser-harness.mjs": {
       "max-lines-per-function": 2,
