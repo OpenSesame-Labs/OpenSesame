@@ -322,7 +322,9 @@ async function sealGate(page, walkHere, env) {
   }
   await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await walkHere("seal PIN", ["gate.unlock"]);
-  await checkGatePausePrompt(page, env.check, env.width, env.out, env.phone);
+  if (env.helpers?.wants?.("gate.unlock")) {
+    await checkGatePausePrompt(page, env.check, env.width, env.out, env.phone);
+  }
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
   await page

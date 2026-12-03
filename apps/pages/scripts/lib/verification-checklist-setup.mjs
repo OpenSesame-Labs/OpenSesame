@@ -127,9 +127,8 @@ export async function confirmMinimal(page, shot, record) {
     /Use Minimal anyway/.test(warning) && /Advanced/.test(warning),
     "confirm after the warning",
   );
-  await confirm.first().evaluate((node) => {
-    if (node instanceof HTMLElement) node.click();
-  });
+  await dismissGateOffers(page);
+  await confirm.first().click();
 }
 
 /**
@@ -139,11 +138,10 @@ export async function confirmMinimal(page, shot, record) {
  * control.
  */
 export async function pickSetupChoice(page, choice, { shot, record } = {}) {
+  await dismissGateOffers(page);
   const choiceButton = page.getByRole("button", { name: choice, exact: true });
   await choiceButton.waitFor({ state: "visible", timeout: 15_000 });
-  await choiceButton.evaluate((node) => {
-    if (node instanceof HTMLElement) node.click();
-  });
+  await choiceButton.click();
   const shotFn = shot ?? (async () => "");
   const rec = record ?? { checks: [] };
   if (choice === "Minimal") await confirmMinimal(page, shotFn, rec);
