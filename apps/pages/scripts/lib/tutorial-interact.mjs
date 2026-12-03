@@ -7,7 +7,6 @@
  */
 
 import { measureZoomedCompletion } from "./tutorial-measure-tools.mjs";
-import { dismissGateOffers } from "./verification-checklist-setup.mjs";
 import {
   advancedFrom,
   readStep,
@@ -15,6 +14,7 @@ import {
   startTutorial,
   unlockIfLocked,
 } from "./tutorial-walk.mjs";
+import { dismissGateOffers } from "./verification-checklist-setup.mjs";
 
 const gone = (page, timeout = 4000) =>
   page

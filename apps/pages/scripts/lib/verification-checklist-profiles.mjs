@@ -39,7 +39,6 @@ export function resolveWalks(profilesDir, names = WALK_NAMES) {
     const hasFixture = existsSync(fixture);
     const setupChoice = SETUP_CHOICE[name] ?? "Minimal";
     if (!hasFixture) {
-      const customEvidence = name === "custom";
       const note =
         name === "default"
           ? "no capability-profiles/default.json; stock build, setup choice Default"
