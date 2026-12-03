@@ -35,14 +35,20 @@ import {
 
 const MAX_BUFFER = 256 * 1024 * 1024;
 const USAGE =
-  "Usage: land-signed-stack.mjs --repo OWNER/REPO --base REF --branches b1,b2 [--suffix -signed] [--allow-stale-base] [--apply]";
+  "Usage: land-signed-stack.mjs --repo OWNER/REPO --base REF --branches b1,b2 [--suffix -signed] [--allow-stale-base] [--reset-signed] [--apply]";
 
 export function parseArgs(argv) {
-  const opts = { suffix: "-signed", apply: false, allowStaleBase: false };
+  const opts = {
+    suffix: "-signed",
+    apply: false,
+    allowStaleBase: false,
+    resetSigned: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--apply") opts.apply = true;
     else if (flag === "--allow-stale-base") opts.allowStaleBase = true;
+    else if (flag === "--reset-signed") opts.resetSigned = true;
     else if (["--repo", "--base", "--branches", "--suffix"].includes(flag)) {
       i += 1;
       if (argv[i] === undefined)
@@ -112,11 +118,20 @@ function refExists(repo, name) {
   }
 }
 
-function resetSignedRef({ repo, name, sha }) {
+function resetSignedRef({ repo, name, sha, allowReset }) {
   if (!sha) throw new Error(`ref ${name}: missing head sha for reset`);
-  // Generated *-signed refs may sit ahead of the replay base; replay always
-  // re-writes them from --base, so a non-fast-forward reset is intentional.
   if (refExists(repo, name)) {
+    const current = gh(["api", `repos/${repo}/git/ref/heads/${name}`]).object
+      .sha;
+    if (current === sha) {
+      console.log(`refs/heads/${name} already at ${sha}`);
+      return sha;
+    }
+    if (!allowReset) {
+      throw new Error(
+        `refs/heads/${name} is at ${current} but replay starts at ${sha}; pass --reset-signed to force-reset generated refs (discards existing commits on that ref)`,
+      );
+    }
     gh([
       "api",
       "-X",
@@ -127,7 +142,7 @@ function resetSignedRef({ repo, name, sha }) {
       "-F",
       "force=true",
     ]);
-    console.log(`reset refs/heads/${name} to ${sha} (force)`);
+    console.log(`reset refs/heads/${name} from ${current} to ${sha} (force)`);
   } else {
     gh([
       "api",
@@ -142,7 +157,7 @@ function resetSignedRef({ repo, name, sha }) {
   return sha;
 }
 
-function apply({ repo, base, suffix }, plan) {
+function apply({ repo, base, suffix, resetSigned }, plan) {
   const baseBranch = base.replace(/^origin\//, "");
   const remoteBase = gh(["api", `repos/${repo}/git/ref/heads/${baseBranch}`])
     .object.sha;
@@ -155,7 +170,12 @@ function apply({ repo, base, suffix }, plan) {
   const created = [];
   for (const { branch, commits } of plan) {
     const name = `${branch}${suffix}`;
-    head = resetSignedRef({ repo, name, sha: head });
+    head = resetSignedRef({
+      repo,
+      name,
+      sha: head,
+      allowReset: resetSigned,
+    });
     for (const change of commits) {
       const request = buildMutation({
         repo,
@@ -221,6 +241,11 @@ export function main(argv) {
       "\nDry run: nothing was sent. Pass --apply to create the refs and commits.",
     );
     return 0;
+  }
+  if (!opts.resetSigned) {
+    console.warn(
+      "Note: pass --reset-signed when an existing *-signed ref must be rewound to --base before replay",
+    );
   }
   const created = apply(opts, plan);
   const failed = verify(opts.repo, created);
