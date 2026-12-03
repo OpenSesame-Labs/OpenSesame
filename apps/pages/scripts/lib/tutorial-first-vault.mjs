@@ -18,7 +18,10 @@ import {
   saveAndCopyPassword,
 } from "./tutorial-pepper.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
-import { pickSetupChoice } from "./verification-checklist-setup.mjs";
+import {
+  dismissGateOffers,
+  pickSetupChoice,
+} from "./verification-checklist-setup.mjs";
 
 const SETUP_STEP_TARGET = {
   Default: "setup.default",
@@ -26,19 +29,6 @@ const SETUP_STEP_TARGET = {
   Full: "setup.full",
   Custom: "setup.custom",
 };
-
-/** First-visit setup offers sit over the choice row and clip the coach card. */
-async function dismissGateOffers(page) {
-  const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
-  for (let guard = 0; guard < 4; guard += 1) {
-    const visible = await dismiss
-      .first()
-      .isVisible()
-      .catch(() => false);
-    if (!visible) break;
-    await dismiss.first().click();
-  }
-}
 
 export async function runFirstVaultPass({
   newPage,
@@ -141,18 +131,11 @@ async function enterVault(
     "first vault: Next cannot skip a required action",
   );
   if (phone && page.viewportSize().width <= 390)
-    await checkZoomViewport(page, check);
-  const onSetup = await page.evaluate(() =>
-    /\/setup\/choose/.test(location.pathname),
-  );
-  if (!onSetup)
+    await checkZoomViewport(page, check, setupTarget);
+  else
     await page
       .getByRole("button", { name: "Set up your own", exact: true })
       .evaluate((button) => button.click());
-  await page
-    .locator("fieldset.capset__roads button")
-    .first()
-    .waitFor({ state: "visible", timeout: 30_000 });
   await dismissGateOffers(page);
   await step(setupTarget, 2);
   await pickSetupChoice(page, setupChoice);
