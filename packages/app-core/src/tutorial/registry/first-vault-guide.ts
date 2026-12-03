@@ -169,6 +169,9 @@ export function firstVaultSignInGuide(): string {
  */
 export const FIRST_VAULT_DOOR_STEPS = 2;
 export const FIRST_VAULT_SIGN_IN_STEPS = 6;
+/** Present beats on the passkey sign-in continuation (no optional PIN fields). */
+export const FIRST_VAULT_SIGN_IN_PASSKEY_STEPS =
+  FIRST_VAULT_SIGN_IN_STEPS - FIRST_VAULT_PIN_STEPS.length;
 /** The door's whole walk on the PIN road: the resume fallback when no tour is live to measure. */
 export const FIRST_VAULT_GATE_WALK_STEPS = 8;
 
