@@ -108,7 +108,7 @@ describe("planStack", () => {
     const [first, second] = plan[0].commits;
     expect(first.headline).toBe("Modify and add");
     expect(first.body).toBe("Body line one.\nBody line two.");
-    expect(first.parent).toBe(run(["rev-parse", "main"]).trim());
+    expect(first.parent).toBe("main");
     expect(first.additions).toEqual([
       {
         path: "keep.txt",
@@ -121,6 +121,46 @@ describe("planStack", () => {
     expect(second.body).toBe("");
     expect(second.additions).toEqual([]);
     expect(second.deletions).toEqual([{ path: "gone.txt" }]);
+  });
+
+  it("diffs each commit from the rolling replay base when the branch lags main", () => {
+    run(["checkout", "-q", "one"]);
+    const firstSha = run(["rev-parse", "one~1"]).trim();
+    const mainBeforeAdvance = run(["rev-parse", "main"]).trim();
+    run(["checkout", "-q", "main"]);
+    write("main-advance.txt", "main moved on\n");
+    commit("Advance main after branch one forked");
+    const advancedMain = run(["rev-parse", "main"]).trim();
+    expect(advancedMain).not.toBe(mainBeforeAdvance);
+
+    try {
+      const [first] = planWith("main", ["one"])[0].commits;
+      expect(first.parent).toBe("main");
+      expect(first.sha).toBe(firstSha);
+      const fromReplayHead = run([
+        "diff-tree",
+        "-r",
+        "--no-renames",
+        "-z",
+        "--raw",
+        advancedMain,
+        firstSha,
+      ]);
+      const fromOriginalParent = run([
+        "diff-tree",
+        "-r",
+        "--no-renames",
+        "-z",
+        "--raw",
+        `${firstSha}^`,
+        firstSha,
+      ]);
+      expect(fromReplayHead).not.toBe(fromOriginalParent);
+      expect(fromReplayHead).toContain("main-advance.txt");
+    } finally {
+      run(["checkout", "-q", "main"]);
+      run(["reset", "--hard", mainBeforeAdvance]);
+    }
   });
 
   it("round-trips binary contents byte for byte", () => {

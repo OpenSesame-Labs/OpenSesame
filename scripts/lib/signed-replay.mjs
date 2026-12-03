@@ -119,6 +119,7 @@ export function planStack({ base, branches, git }) {
       `${previous}..${branch}`,
     ]);
     const commits = [];
+    let replayBase = previous;
     for (const line of listing.split("\n").filter(Boolean)) {
       const [sha, ...parents] = line.trim().split(/\s+/);
       if (parents.length !== 1)
@@ -128,7 +129,11 @@ export function planStack({ base, branches, git }) {
             ? "it is a merge commit"
             : "it has no parent (root commit)",
         );
-      commits.push(planCommit(git, sha, parents[0]));
+      // File changes must be computed from the replay head, not the commit's
+      // original parent. When the branch forked before the current --base tip,
+      // parent !== replayBase and createCommitOnBranch would land the wrong tree.
+      commits.push(planCommit(git, sha, replayBase));
+      replayBase = sha;
     }
     plan.push({ branch, base: previous, commits });
     previous = branch;
