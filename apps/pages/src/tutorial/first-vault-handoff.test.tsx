@@ -49,7 +49,13 @@ function SignInGate({ controller }: { controller: SupportController }) {
   return null;
 }
 
-it.each(["setup.default", "unlock.local-only"])(
+it.each([
+  "setup.default",
+  "setup.minimal",
+  "setup.full",
+  "setup.custom",
+  "unlock.local-only",
+])(
   "resumes the sign-in step once when setup replaces the gate at %s",
   async (target) => {
     const oldController = stubSupportController("/unlock/signin", {
