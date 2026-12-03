@@ -38,11 +38,16 @@ export function firstVaultSetupRoad(): FirstVaultSetupRoad {
 }
 
 function firstVaultSetupGuideSteps(): string[] {
-  const { target, text } = FIRST_VAULT_SETUP_ROAD_COPY[firstVaultSetupRoad()];
-  return [
+  const road = firstVaultSetupRoad();
+  const { target, text } = FIRST_VAULT_SETUP_ROAD_COPY[road];
+  const steps = [
     `focus "${target}" "${text}" side=bottom`,
     `wait target "${target}" event=activate timeout=60000`,
   ];
+  if (road === "minimal" || road === "custom") {
+    steps.push('wait target "unlock.local-only" event=appear timeout=60000');
+  }
+  return steps;
 }
 
 export const FIRST_VAULT_PIN_STEPS = [

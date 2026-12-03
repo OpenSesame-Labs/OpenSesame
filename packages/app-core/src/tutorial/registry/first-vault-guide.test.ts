@@ -51,6 +51,9 @@ it("names the setup road the installation can take", () => {
   expect(firstVaultSetupRoad()).toBe("minimal");
   expect(firstVaultGateGuide()).toContain('focus "setup.minimal"');
   expect(firstVaultGateGuide()).toContain("Select Minimal");
+  expect(firstVaultGateGuide()).toContain(
+    'wait target "unlock.local-only" event=appear',
+  );
   creatable.mockImplementation((kind) => kind === "account");
   expect(firstVaultSetupRoad()).toBe("default");
   expect(firstVaultGateGuide()).toContain('focus "setup.default"');
