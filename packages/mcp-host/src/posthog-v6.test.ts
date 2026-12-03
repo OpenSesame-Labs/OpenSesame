@@ -1,9 +1,17 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { EventMessage } from "posthog-node";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_POSTHOG_HOST,
   createPosthogClientOptions,
 } from "./posthog-options.js";
+
+const posthogNodeRoot = join(
+  fileURLToPath(new URL(".", import.meta.url)),
+  "../../../node_modules/posthog-node",
+);
 
 describe("posthog-node v6 API shapes", () => {
   it("builds client options accepted by PostHog v6", () => {
@@ -14,6 +22,19 @@ describe("posthog-node v6 API shapes", () => {
     const custom = createPosthogClientOptions("https://eu.i.posthog.com");
     expect(custom.host).toBe("https://eu.i.posthog.com");
     expect(custom.disableGeoip).toBe(true);
+  });
+
+  it("documents posthog-node 6.0.5 default analytics capture v1 path", () => {
+    const typesSource = readFileSync(
+      join(posthogNodeRoot, "dist/capture-v1/types.js"),
+      "utf8",
+    );
+    expect(typesSource).toContain("/i/v1/analytics/events");
+    const clientSource = readFileSync(
+      join(posthogNodeRoot, "dist/client.js"),
+      "utf8",
+    );
+    expect(clientSource).toMatch(/Capture always uses capture v1/);
   });
 
   it("keeps mcp_tool_call capture payloads compatible with EventMessage", () => {
