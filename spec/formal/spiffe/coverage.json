@@ -348,7 +348,7 @@
   "lock_projection": {
     "root": "opensesame-spiffe-source",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "88c181ea51fe26d5edba239789f808a22d73328584a03d6dfaf898e3a059f532"
+    "sha256": "42fe389e3fa4c5c699bc3e5458387ff5d9547392480ba4cf7511a5a2f31d03cb"
   },
   "optional_sources": [
     {

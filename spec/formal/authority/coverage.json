@@ -343,7 +343,7 @@
   "lock_projection": {
     "root": "opensesame-domain",
     "algorithm": "cargo-lock-projection-v1-sha256",
-    "sha256": "cf607e4b1b205d7ceac7646b43a2af16d33a672bc2a69ef06a73549e1959e180"
+    "sha256": "0abfcbea8b620c2dfa3f7f8186c9a671d0755c937dcb08298fcbb53033f2561d"
   },
   "workspace_projection": {
     "root": "opensesame-domain",

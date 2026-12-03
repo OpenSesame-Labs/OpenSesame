@@ -23,6 +23,7 @@ Release and merge-gate tooling run from a terminal or CI.
 
 See [CI and artifact promotion](../../docs/operators/ci-promotion.md) for the
 nightly and weekly controllers, artifact inventory, evidence and recovery.
+`POLICY.producers` includes continuation parents such as `release-weekly.yml`.
 
 ## land-signed-stack
 

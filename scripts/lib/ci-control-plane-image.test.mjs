@@ -1,7 +1,32 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import * as nodeTest from "node:test";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+
+// quality:test loads this file with Vitest. The image pin also runs under node --test.
+const { describe, it, expect } =
+  process.env.VITEST === "true"
+    ? await import("vitest")
+    : {
+        describe: nodeTest.describe,
+        it: nodeTest.it,
+        expect(actual) {
+          return {
+            toMatch: (expected) => assert.match(actual, expected),
+            toBeGreaterThan: (expected) => {
+              assert.ok(
+                Number.isFinite(actual) && actual > expected,
+                `expected ${actual} > ${expected}`,
+              );
+            },
+            toBeUndefined: () => assert.equal(actual, undefined),
+            not: {
+              toMatch: (expected) => assert.doesNotMatch(actual, expected),
+            },
+          };
+        },
+      };
 
 const root = resolveRoot();
 const dockerfile = readFileSync(
@@ -62,7 +87,7 @@ describe("control-plane runtime image", () => {
 
   it("serves traffic from digest-pinned alpine without apt", () => {
     expect(dockerfile).toMatch(
-      /node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5[\s\S]*AS runtime-deps/,
+      /node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5[\s\S]*AS runtime-deps/,
     );
     const afterDeps = dockerfile.split("AS runtime-deps")[1] ?? "";
     expect(afterDeps).toMatch(/adduser -D -u 10001 app/);
