@@ -82,7 +82,8 @@ function assertRestore(step, id) {
 
 function isMiseRestore(step, uses) {
   return (
-    uses.startsWith("actions/cache/restore@") && step.with?.path === miseCachePath
+    uses.startsWith("actions/cache/restore@") &&
+    step.with?.path === miseCachePath
   );
 }
 
