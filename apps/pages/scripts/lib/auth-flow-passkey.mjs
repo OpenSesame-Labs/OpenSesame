@@ -7,7 +7,7 @@ import {
 } from "./auth-flow-harness.mjs";
 import { sealPinFirstVault } from "./auth-flow-pin-journey.mjs";
 import { passTheDoor } from "./front-door.mjs";
-import { waitOpen } from "./pages-journey.mjs";
+import { PIN, waitOpen } from "./pages-journey.mjs";
 import { expect } from "./patient-expect.mjs";
 import { AUTHENTICATOR } from "./quorum-browser-rig.mjs";
 import {
@@ -98,7 +98,23 @@ export async function sealFirstVault(
           .querySelector('[role="tab"][aria-selected="true"]')
           ?.textContent?.trim() === "PIN",
     );
-    // The selected PIN path continues through the same guided fields below.
+    check(
+      (await page
+        .getByText(
+          "This device's passkey cannot seal a vault. Security key is selected.",
+          { exact: true },
+        )
+        .count()) === 0,
+      "first vault: PIN selection clears the stale passkey notice",
+    );
+    // The guide compiled with the passkey road, so its seal decision holds a
+    // single `vault.unlocked` wait and authors no PIN beats: fill and seal
+    // the way a person would instead of stepping through beats that never
+    // come.
+    await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
+    await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
+    await page.getByRole("button", { name: "Seal with PIN" }).click();
+    return;
   }
   await sealPinFirstVault(page, {
     step,
@@ -139,7 +155,7 @@ async function startStandalonePasskey(page, env) {
 
 /** The standalone guide follows PIN fields without claiming it sealed the vault. */
 export async function walkStandalonePinFallback(page, env) {
-  const step = await startStandalonePasskey(page, env);
+  await startStandalonePasskey(page, env);
   await addTutorialAuthenticator(page.context(), page, false);
   await page.getByLabel("I understand this vault cannot be recovered.").check();
   await page.getByRole("button", { name: "Seal with passkey" }).click();
@@ -150,16 +166,19 @@ export async function walkStandalonePinFallback(page, env) {
     keepShots: process.env.TUTORIALS_SHOTS === "1",
   });
   await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await sealPinFirstVault(page, {
-    ...env,
-    step,
-    protection: "standalone",
-    label: "passkey guide PIN fallback",
-    keepShots: process.env.TUTORIALS_SHOTS === "1",
-    pinStart: 4,
-    total: 7,
-    finish: false,
-  });
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[role="tab"][aria-selected="true"]')
+        ?.textContent?.trim() === "PIN",
+  );
+  // The three-beat passkey program holds its seal decision on
+  // `vault.unlocked` and authors no PIN beats, so fill the fields a person
+  // would fill without waiting for tour steps that never come.
+  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
+  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
+  await page.keyboard.press("Escape");
+  await page.locator(".coach").waitFor({ state: "detached" });
   env.check(
     await page.getByRole("heading", { name: "Seal this device" }).isVisible(),
     "passkey guide: exiting before sealing leaves the vault unopened",

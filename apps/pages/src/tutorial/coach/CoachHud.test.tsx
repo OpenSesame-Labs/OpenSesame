@@ -145,6 +145,23 @@ describe("the tutorial card", () => {
     });
   });
 
+  it("resumes the sign-in continuation after the door's two setup steps", () => {
+    // The PIN road authors all six beats; the passkey road presents the same
+    // continuation as two beats without the PIN seal fields.
+    expect(firstVaultTourProgress("unlock.local-only", 6, 8, true)).toEqual({
+      offset: 2,
+      count: 16,
+    });
+    expect(firstVaultTourProgress("unlock.local-only", 2, 4)).toEqual({
+      offset: 2,
+      count: 12,
+    });
+    expect(firstVaultTourProgress("unlock.seal-actions", 2, 4)).toEqual({
+      offset: 2,
+      count: 12,
+    });
+  });
+
   it("counts the optional PIN steps in the standalone passkey guide", () => {
     const tour: Pick<GuideTourView, "target" | "count"> = {
       target: "unlock.seal-actions",

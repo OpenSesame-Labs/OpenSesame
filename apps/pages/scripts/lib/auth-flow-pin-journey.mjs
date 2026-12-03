@@ -109,7 +109,6 @@ export async function sealPinFirstVault(
     keepShots,
     pinStart = 5,
     total = 16,
-    finish = true,
   },
 ) {
   const recovery = page.getByLabel(
@@ -181,7 +180,6 @@ export async function sealPinFirstVault(
     keepShots,
     pinStart,
     total,
-    finish,
   });
 }
 
@@ -198,7 +196,6 @@ async function walkPinFields(
     keepShots,
     pinStart,
     total,
-    finish,
   },
 ) {
   const recovery = page.getByLabel(
@@ -276,9 +273,5 @@ async function walkPinFields(
     await page.screenshot({
       path: `${out}/${width}-first-vault-${protection}.png`,
     });
-  if (finish) await page.getByRole("button", { name: "Seal with PIN" }).click();
-  else {
-    await page.keyboard.press("Escape");
-    await page.locator(".coach").waitFor({ state: "detached" });
-  }
+  await page.getByRole("button", { name: "Seal with PIN" }).click();
 }
