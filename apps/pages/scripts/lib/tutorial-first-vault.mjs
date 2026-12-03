@@ -141,7 +141,7 @@ async function enterVault(
   else
     await page
       .getByRole("button", { name: "Set up your own", exact: true })
-      .evaluate((button) => button.click());
+      .click();
   await dismissGateOffers(page);
   await step(setupTarget, 2);
   await pickSetupChoice(page, setupChoice);
