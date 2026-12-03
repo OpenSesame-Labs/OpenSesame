@@ -106,6 +106,7 @@ PATHS = [
     "crates/gateway/src/transport_lifecycle/trust_generation_tests.rs",
     "crates/gateway/src/routes/est_server_tests.rs",
     "crates/gateway/src/routes/est_certificate_proof_tests.rs",
+    "crates/gateway/src/routes/est_certificate_tls_tests.rs",
     "crates/gateway/src/routes/est_certificate_freshness_tests.rs",
     "crates/transport-security/tests/source_lifetime_formal.rs",
     "crates/transport-security/tests/signing_fence_races.rs",
