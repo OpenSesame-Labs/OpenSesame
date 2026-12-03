@@ -51,12 +51,21 @@ it("names the setup road the installation can take", () => {
   expect(firstVaultSetupRoad()).toBe("minimal");
   expect(firstVaultGateGuide()).toContain('focus "setup.minimal"');
   expect(firstVaultGateGuide()).toContain("Select Minimal");
-  expect(firstVaultGateGuide()).toContain(
-    'wait target "unlock.local-only" event=appear',
+  // Minimal asks once before it commits: its step holds until the choice has
+  // landed on the sign-in screen, not on the first tap of the road.
+  expect(firstVaultGateGuide()).toMatch(
+    /focus "setup\.minimal"[^\n]*\nwait target "unlock\.local-only" event=appear/,
+  );
+  expect(firstVaultGateGuide()).not.toContain(
+    'wait target "setup.minimal" event=activate',
   );
   creatable.mockImplementation((kind) => kind === "account");
   expect(firstVaultSetupRoad()).toBe("default");
   expect(firstVaultGateGuide()).toContain('focus "setup.default"');
+  // A road that commits on tap still completes on the tap.
+  expect(firstVaultGateGuide()).toContain(
+    'wait target "setup.default" event=activate',
+  );
   creatable.mockImplementation(
     (kind) => kind === "account" || kind === "environment",
   );

@@ -405,7 +405,6 @@ function UnlockForm({
     firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
   const pinProblem =
     activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
-  const pinMismatch = confirm.length > 0 && pin !== confirm;
   // A new vault is sealed with a passkey or a PIN, never a password (ADR 0180).
   const createBlocked =
     !accepted ||
@@ -748,7 +747,7 @@ function UnlockForm({
               inputRef={sealPinConfirmRef}
               reveal={reveal}
               disabled={busy}
-              mismatch={pinMismatch}
+              mismatch={confirm.length > 0 && pin !== confirm}
               ready={pinProblems.length === 0 && pin === confirm}
             />
           ) : null}

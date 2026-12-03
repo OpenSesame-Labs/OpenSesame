@@ -10,15 +10,18 @@
  */
 
 import {
+  FIRST_VAULT_DOOR_STEPS,
   FIRST_VAULT_PIN_STEPS,
   FIRST_VAULT_SHELL_GUIDE,
+  FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
+  FIRST_VAULT_SIGN_IN_PIN_STEPS,
   firstVaultGateGuide,
   firstVaultSignInGuide,
 } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import { guideGoalIds } from "@opensesame/app-core/tutorial/registry/goals.js";
 import { registerGuidePredicates } from "@opensesame/app-core/tutorial/registry/predicates.js";
 import { mergedGuideRoutes } from "@opensesame/app-core/tutorial/registry/routes.js";
-import { guidePredicateIds } from "@opensesame/app-core/tutorial/registry/state.js";
+import * as state from "@opensesame/app-core/tutorial/registry/state.js";
 import { guideTargetIds } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import type { GuideTourView } from "@opensesame/guide-runtime";
@@ -26,7 +29,7 @@ import { planGuideSteps } from "@opensesame/guide-runtime";
 import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   disposeSupport,
   mountSupport,
@@ -109,7 +112,7 @@ describe("the tutorial card", () => {
         goals: guideGoalIds(),
         targets: guideTargetIds(),
         routes: mergedGuideRoutes().map((route) => route.id),
-        predicates: guidePredicateIds(),
+        predicates: state.guidePredicateIds(),
       },
       AUTHORED_GUIDE_LIMITS,
     );
@@ -145,6 +148,23 @@ describe("the tutorial card", () => {
     });
   });
 
+  it("resumes the sign-in continuation after the door's two setup steps", () => {
+    // The PIN road authors all six beats; the passkey road presents the same
+    // continuation as two beats without the PIN seal fields.
+    expect(firstVaultTourProgress("unlock.local-only", 6, 8, true)).toEqual({
+      offset: 2,
+      count: 16,
+    });
+    expect(firstVaultTourProgress("unlock.local-only", 2, 4)).toEqual({
+      offset: 2,
+      count: 12,
+    });
+    expect(firstVaultTourProgress("unlock.seal-actions", 2, 4)).toEqual({
+      offset: 2,
+      count: 12,
+    });
+  });
+
   it("counts the optional PIN steps in the standalone passkey guide", () => {
     const tour: Pick<GuideTourView, "target" | "count"> = {
       target: "unlock.seal-actions",
@@ -168,9 +188,34 @@ describe("the tutorial card", () => {
     // four PIN seal fields. The passkey road is the same walk without them,
     // and the shell continuation is the eight-step password walk.
     expect(plannedSteps(firstVaultGateGuide())).toBe(8);
-    expect(plannedSteps(firstVaultSignInGuide())).toBe(6);
+    expect(plannedSteps(firstVaultSignInGuide())).toBe(
+      FIRST_VAULT_SIGN_IN_PIN_STEPS,
+    );
     expect(FIRST_VAULT_PIN_STEPS.length).toBe(4);
     expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(8);
+  });
+
+  it("counts the passkey road's walks without the PIN seal fields", () => {
+    // The seal road is chosen where the guide is composed, from the
+    // predicate the gate reads: stand on the passkey road and count what the
+    // same walks present there. Both still stand after the door's two steps.
+    const known = vi
+      .spyOn(state, "isKnownGuidePredicate")
+      .mockReturnValue(true);
+    const read = vi
+      .spyOn(state, "readGuidePredicate")
+      .mockImplementation((id) => id === "vault.seal-passkey");
+    try {
+      expect(plannedSteps(firstVaultGateGuide())).toBe(
+        FIRST_VAULT_SIGN_IN_PASSKEY_STEPS + FIRST_VAULT_DOOR_STEPS,
+      );
+      expect(plannedSteps(firstVaultSignInGuide())).toBe(
+        FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
+      );
+    } finally {
+      known.mockRestore();
+      read.mockRestore();
+    }
   });
 
   it("has Next on every step and Done on the closing card", async () => {
