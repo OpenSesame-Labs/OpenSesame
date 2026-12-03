@@ -21,11 +21,11 @@ import {
 } from "@opensesame/os-domain";
 import { type Telemetry, createTelemetry } from "@opensesame/telemetry";
 import { z } from "zod";
+import { posthogSeams } from "./posthog.js";
 import {
   DEFAULT_POSTHOG_HOST,
   createPosthogClientOptions,
 } from "./posthog-options.js";
-import { posthogSeams } from "./posthog.js";
 
 /**
  * The PostHog Node SDK requires a `distinctId` on every `capture()` call —
