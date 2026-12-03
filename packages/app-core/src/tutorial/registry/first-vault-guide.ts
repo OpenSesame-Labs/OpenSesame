@@ -6,9 +6,7 @@ declare const __GATE_SETUP_ROAD__: string;
 
 type FirstVaultSetupRoad = "default" | "minimal" | "full" | "custom";
 
-const FIRST_VAULT_SETUP_ROAD_COPY: Readonly<
-  Record<FirstVaultSetupRoad, { target: string; text: string }>
-> = {
+const FIRST_VAULT_SETUP_ROAD_COPY = {
   default: {
     target: "setup.default",
     text: "Select Default. You can change these features later.",
@@ -25,20 +23,29 @@ const FIRST_VAULT_SETUP_ROAD_COPY: Readonly<
     target: "setup.custom",
     text: "Select Custom. Pick each capability yourself, one tab at a time.",
   },
-};
+} as const satisfies Record<
+  FirstVaultSetupRoad,
+  { readonly target: string; readonly text: string }
+>;
+
+function parseInjectedSetupRoad(
+  raw: string,
+): FirstVaultSetupRoad | null {
+  switch (raw) {
+    case "custom":
+    case "full":
+    case "minimal":
+    case "default":
+      return raw;
+    default:
+      return null;
+  }
+}
 
 /** The setup road the first-vault gate tour names on this build. */
 export function firstVaultSetupRoad(): FirstVaultSetupRoad {
-  const injected =
-    typeof __GATE_SETUP_ROAD__ === "string" ? __GATE_SETUP_ROAD__.trim() : "";
-  if (
-    injected === "custom" ||
-    injected === "full" ||
-    injected === "minimal" ||
-    injected === "default"
-  ) {
-    return injected;
-  }
+  const injected = parseInjectedSetupRoad(String(__GATE_SETUP_ROAD__).trim());
+  if (injected) return injected;
   if (!isCreatableItemKind("account")) return "minimal";
   if (isCreatableItemKind("environment")) return "full";
   return "default";
