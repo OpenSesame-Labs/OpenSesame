@@ -545,7 +545,7 @@
       },
       {
         "path": "native-assets.mjs",
-        "sha256": "352b1bcb3c00af796ecc350eaabf72662a8cd46864476a191f36ab3e211f9196"
+        "sha256": "a519333355200d8cde126c26b1677937205af738770f2d5fe59f1ee67af6297e"
       },
       {
         "path": "compose-native.test.mjs",
@@ -678,8 +678,8 @@
     "bridgeUnminifiedSha256": "072a5af7f3eb729ec1a0ea85d7764a93a662ebf8cf32d7dd773027bcb0b51ce1",
     "runtimeMinifiedSha256": "3e61b3267aa67a553c289335805e5947e2f80935f782d3d6bcb30adb15674017",
     "terser": {
-      "version": "5.51.2",
-      "packageSha256": "22ac1ee8fda1c4088a9d1615c5aacaa0562939d89dce2ff8bdfae7b3ff029067",
+      "version": "5.51.4",
+      "packageSha256": "1d7da65d9d69b312d7252915006dcc0173a96a990beebfa5234a6f8c7c9a2e51",
       "licenseSha256": "901d0a7fcaccaae9917d165039c0473c354e5da2e0e94140dde67aad9ffb19da",
       "options": "ecma2022/module;compress.passes2;mangle;preserve Copyright|license comments"
     }

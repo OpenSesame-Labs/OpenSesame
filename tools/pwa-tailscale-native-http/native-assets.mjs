@@ -17,7 +17,7 @@ async function nativeMinifier(repositoryRoot, pins) {
   const bytes = await readFile(packagePath);
   const license = await readFile(join(dirname(packagePath), "LICENSE"));
   if (
-    JSON.parse(bytes).version !== "5.51.2" ||
+    JSON.parse(bytes).version !== "5.51.4" ||
     hash(bytes) !== pins.composition.terser.packageSha256 ||
     hash(license) !== pins.composition.terser.licenseSha256
   )
