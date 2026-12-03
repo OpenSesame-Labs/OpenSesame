@@ -323,6 +323,7 @@
         "crates/gateway/src/routes/est_server_tests.rs",
         "crates/gateway/src/routes/est_mint_withdrawal_tests.rs",
         "crates/gateway/src/routes/est_certificate_proof_tests.rs",
+        "crates/gateway/src/routes/est_certificate_tls_tests.rs",
         "crates/gateway/src/routes/est_certificate_freshness_tests.rs",
         "crates/gateway/src/routes/est_test_pause.rs",
         "crates/transport-security/src/source_lifetime_tests.rs",
