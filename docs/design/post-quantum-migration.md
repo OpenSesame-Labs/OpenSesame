@@ -94,8 +94,8 @@ quantum computer, or after a lattice surprise, are the ones recorded today:
 - **Receipts and release signatures.** These are trust-now-forge-later.
   Ed25519 audit receipts in `crates/audit` and classical release attestations
   must still verify after a quantum computer exists. Confidentiality hybrids
-  do not fix that. Dual signatures do, for receipts. Release signing is a
-  separate decision (§10).
+  do not fix that. Dual signatures do, for receipts, when §7 policy requires
+  both halves. Release signing is a separate decision (§10).
 - **Short-lived JWT and DPoP proofs.** Harvest value is bounded by token
   lifetime, and the token's transport is covered once TLS is hybrid. They
   stay in the registry so the allowlist work has an owner. They are not the
@@ -223,7 +223,9 @@ entry, or feature-gate name. Status values:
 | `sigstore` | Release attestation | Current external release attestation | Not a CNSA primitive. Kept beside PR 10. | None | external |
 
 `ed25519+ml-dsa-65` is the dual-signature policy name (both rows above). It
-is not a JOSE `alg` and not a TLS signature scheme.
+is not a JOSE `alg` and not a TLS signature scheme. The same text may appear
+in a receipt as descriptive `sig_alg`. That field is not the verifier's
+requirement (§7).
 
 Pre-standard Kyber groups (`X25519Kyber768Draft00`, `0x6399`, and the P-256
 draft group `0x639A`) **MUST NOT** be offered. RFC 10024 obsoletes them.
@@ -473,16 +475,27 @@ the same hex slot. The PQ id is:
 receipt-key:mldsa65:<hex SHA-256 of the ML-DSA-65 public key>
 ```
 
-A dual-signed receipt records both ids. Retirement stays "the public half is
-in the verify set", which is already how `OPENSESAME_RECEIPT_VERIFY_KEYS`
-works for Ed25519. The Ed25519 seed environment variable
-`OPENSESAME_RECEIPT_SIGNING_KEY` stays the Ed25519 seed. PR 6 adds a second
-provisioned secret for the ML-DSA-65 signing key. It **MUST NOT** overload
-the Ed25519 variable with a new encoding. Local development may use an
-ephemeral ML-DSA key the same way it uses an ephemeral Ed25519 key. A
-`hybrid_required` authority host **MUST** refuse to start without both
-secrets, once that profile is on. A host that is not in that profile keeps
-today's rule: production or networked start requires the Ed25519 seed.
+A dual-signed receipt records both ids. Whether ML-DSA is mandatory is a
+property of the verify set, not of `sig_alg` (§7). An entry is unpaired
+(`receipt-key:<hex>` only) or paired (that id plus
+`receipt-key:mldsa65:<hex>`). Unpaired entries are the v1 path: Ed25519
+only, including every stored receipt that has no PQ field. Paired entries
+require both signatures. One Ed25519 public key belongs to one entry. The
+`pqc-receipts` writer **MUST** sign with the Ed25519 key of a paired entry
+and **MUST NOT** reuse an unpaired historical key as that classical half.
+The historical key stays in the verify set so its receipts keep verifying.
+Retirement stays "the public half is in the verify set", which is already
+how `OPENSESAME_RECEIPT_VERIFY_KEYS` works for Ed25519. The Ed25519 seed
+environment variable `OPENSESAME_RECEIPT_SIGNING_KEY` stays the Ed25519
+seed. PR 6 adds a second provisioned secret for the ML-DSA-65 signing key.
+It **MUST NOT** overload the Ed25519 variable with a new encoding. Local
+development may use an ephemeral ML-DSA key the same way it uses an
+ephemeral Ed25519 key. A `hybrid_required` authority host **MUST** refuse
+to start without both secrets, once that profile is on. A host whose
+receipt writer is `pqc-receipts` **MUST** refuse to start without the
+ML-DSA-65 signing secret as well as the Ed25519 seed. A host in neither
+profile keeps today's rule: production or networked start requires the
+Ed25519 seed.
 
 Commitments (HKDF-SHA-256 then HMAC-SHA-256, per family salt and purpose)
 stay rooted at the Ed25519 seed. They are not re-rooted at the ML-DSA key.
@@ -497,7 +510,8 @@ mutable default that a caller can clear.
 |---|---|---|
 | Recipient bundle | absent, or `x25519mlkem768` | Absent: sender may write xkeys v1. Present: sender writes v2. |
 | `hybrid_required` | false, true | True: sender **MUST** write v2 and **MUST** negotiate X25519MLKEM768. No classical fallback. |
-| Receipt `sig_alg` | `ed25519`, `ed25519+ml-dsa-65` | Inside the signed body. See §7. |
+| Receipt `sig_alg` | `ed25519`, `ed25519+ml-dsa-65` | Descriptive label inside the signed body. Secondary. Not the ML-DSA gate. See §7. |
+| Receipt verify policy | unpaired `receipt-key:`; paired `receipt-key:` + `receipt-key:mldsa65:`; era `receipt_format_version >= 2`; issuer profile `pqc-receipts` | Configured trust and era. This decides when ML-DSA is mandatory. See §7. |
 | JOSE allowlist | list of §3 ids that are also registered JOSE `alg` values | §7. |
 | TLS groups | ordered list | §7. Default order is `x25519mlkem768`, then `x25519` only if the listener policy allows classical KEX. |
 
@@ -515,7 +529,7 @@ skipping the gate.
 | `pqc-tls` | 3 | Offering and preferring `0x11EC` |
 | `pqc-xkeys-v2` | 4 | `seal` version byte `2` |
 | `pqc-share` | 5 | Share envelopes with `kem_alg_id` |
-| `pqc-receipts` | 6 | Dual signature on new receipts |
+| `pqc-receipts` | 6 | Dual signature on new receipts; both fields always; empty PQ signature is invalid output |
 | `pqc-pki` | 7 | Issuing ML-DSA certificates |
 | `pqc-cli` | 8 | New CLI / daemon identity keys that are not P-256-only |
 | `pqc-jose` | 9 | JOSE allowlist object; no new `alg` values until IANA has them |
@@ -566,23 +580,66 @@ default list (§10).
 
 ### Receipts
 
-New receipts set `sig_alg` to `ed25519+ml-dsa-65` inside the bytes that both
-signatures cover. The Ed25519 signature stays in the existing signature
-field so a stored v1 receipt, which has no PQ field, still verifies.
-`sig_alg` for those receipts is absent or `ed25519`.
+`sig_alg` is descriptive and secondary. It is not the gate that requires
+ML-DSA-65. New receipts set it to `ed25519+ml-dsa-65`. A stored v1 receipt
+leaves it absent or sets it to `ed25519`. When both signatures are present,
+each signature covers `sig_alg`. Coverage under Ed25519 does not stop a
+forger who can produce Ed25519 signatures: they rewrite `sig_alg` to
+`ed25519`, strip the PQ half, and re-sign. A verifier that requires
+ML-DSA-65 only when `sig_alg` is `ed25519+ml-dsa-65` then accepts the
+receipt on the v1 path. Verifiers **MUST NOT** treat `sig_alg` as that
+requirement.
 
-A verifier **MUST** require a ML-DSA-65 signature when `sig_alg` is
-`ed25519+ml-dsa-65`, and **MUST** require the Ed25519 signature in every
-case. Stripping the PQ signature without changing `sig_alg` fails. Changing
-`sig_alg` to `ed25519` fails the Ed25519 check, because `sig_alg` is inside
-the signed body. A verifier **MUST NOT** accept a PQ-only receipt. Both
-halves are required on new receipts so a break of one algorithm does not
-make the receipt forgeable.
+Configured verifier policy decides when ML-DSA-65 is mandatory. Policy is
+trust and era. It is not receipt body text alone. The PQ field is
+`pq_signature`. PR 6 uses that name. Policy **MUST** require a present and
+valid `pq_signature` when any of the following holds:
 
-Field names inside `InvocationReceipt` are fixed in PR 6 when the domain
-type changes. The rule above is the requirement those names have to
-implement. `assert_schema_invariants` gains the dual-signature rule; it does
-not grow a bypass flag.
+- The verify set has a paired entry for the receipt's Ed25519 id:
+  `receipt-key:<hex>` together with `receipt-key:mldsa65:<hex>` (§6).
+- The configured era for that receipt requires
+  `receipt_format_version >= 2`. This is the receipt format era. It is a
+  different version from `receipt_schema_version`. Schema 6 (opaque
+  result and intent commitment) is unchanged. A body that reports a lower
+  `receipt_format_version`, or omits it, does not leave that era.
+- The issuer profile is `pqc-receipts`. Verification for that issuer
+  **MUST** refuse unless `pq_signature` is present and valid.
+
+The Ed25519 signature stays in the existing `signature` field. A verifier
+**MUST** require it on every receipt it accepts. A verifier **MUST NOT**
+accept a PQ-only receipt. New receipts need both halves so a break of one
+algorithm does not make the receipt forgeable.
+
+**Writers.** The `pqc-receipts` gate controls emission. While it is on,
+every new receipt **MUST** include both signature fields and **MUST** set
+`receipt_format_version` to 2 or greater. An empty or absent
+`pq_signature` is invalid output and **MUST NOT** be emitted. The gate
+does not have an Ed25519-only writer. The gate does not remove the v1
+verify path: readers still accept historical receipts (§6).
+
+**v1 historical receipts.** Unchanged, forever. They have no PQ field and
+no `receipt_format_version` of 2 or greater. Verifiers **MUST** verify
+them with Ed25519 only. That path is an unpaired
+`receipt-key:` entry whose era does not require
+`receipt_format_version >= 2` and whose issuer is not `pqc-receipts`.
+Stored receipts under that entry stay valid. One Ed25519 public key is one
+verify-set entry (§6). The `pqc-receipts` writer **MUST** use a paired
+entry. It **MUST NOT** use an unpaired historical key as the classical
+half of a new receipt.
+
+**Downgrade.** A verifier **MUST NOT** accept a post-cutover receipt that
+has an Ed25519 signature and is missing a valid `pq_signature` when the
+verify policy for that receipt's era requires dual material. This holds
+when `sig_alg` says `ed25519` and when `sig_alg` is absent. Removing
+`pq_signature` without re-signing fails the Ed25519 check. Re-signing
+Ed25519 after the removal, or after rewriting `sig_alg` or
+`receipt_format_version`, still fails when policy requires dual material.
+
+`assert_schema_invariants` gains the dual-signature rule for receipts the
+policy marks dual-required. It does not grow a bypass flag. It does not
+take the requirement from `sig_alg`. Field names inside
+`InvocationReceipt` other than `pq_signature` are fixed in PR 6 when the
+domain type changes.
 
 ### JOSE and DPoP
 
@@ -622,7 +679,7 @@ Proof gates are CI, not review comments. No PR loosens a quality baseline
 | 3. TLS | `provider()` returns the aws-lc-rs rustls provider. Group `0x11EC` preferred. TLS 1.3 only on that profile. ring is no longer the provider this crate constructs. | 2 | Handshake test negotiates X25519MLKEM768. A hybrid-required peer fails against a classical-only server. A TLS 1.2 offer fails. `0x6399` is absent. Dependency fence still excludes this crate from Wasm. |
 | 4. xkeys v2 | §4.3 writer, §5 combiner, v1 open kept. | 2 | FIPS 203 and RFC 7748 KATs. Cross-test vectors for `ss_hybrid` and the v2 AEAD key. Frozen v1 fixtures open to the original plaintext. New seals start with byte `2`. Version `0` and `3` fail open. TLS-style concatenation does not equal `ss_hybrid`. |
 | 5. Sharing and Wasm/TS | ADR 0187 and other share writers use §4.4. Decision on `noble-post-quantum-patched`. | 4 | Frozen v1 share fixtures open. New shares are v2. One combiner: a share test calls the same function as xkeys, with label `share` where §4.4 says so. Noble policy below is resolved in the PR, not deferred. |
-| 6. Receipts | Dual signature §7. Second key id. Ed25519 id stable. | 2 | v1 receipts verify with Ed25519 only. New receipts fail if either signature is removed or if `sig_alg` is rewritten. ML-DSA-65 KATs. `receipt-key:<hex>` for an existing fixture key is unchanged. |
+| 6. Receipts | Dual signature §7. Second key id. Ed25519 id stable. ML-DSA required by verify policy, not by `sig_alg`. | 2 | v1 receipts verify with Ed25519 only and have no PQ field. New `pqc-receipts` receipts fail if either signature is removed or if `pq_signature` is empty. Re-signing Ed25519 after setting `sig_alg` to `ed25519` and dropping `pq_signature` still fails when verify policy requires dual material. ML-DSA-65 KATs. `receipt-key:<hex>` for an existing fixture key is unchanged. |
 | 7. PKI | ADR 0066 N1: an ML-DSA CA when aws-lc-rs (or the issuance crate in front of it) can emit the algorithm identifiers. No hand-rolled X.509 signature encoding. | 2 | Testkit issues a chain and verifies it. A classical chain still verifies. `key_algorithm` is the existing open enum, not a parallel type. |
 | 8. CLI and daemon | P-256-only issuance stops for new keys. Old P-256 identities still verify. | 2, and 7 when the key is a certificate; 6 when it is a raw signing key | A fixture P-256 identity still verifies. A new identity is not P-256-only. Daemon socket auth accepts both during the overlap. |
 | 9. JOSE | Allowlist policy object for JWT and DPoP. | 2 | `none` and an unknown `alg` fail. Existing accepted tokens still verify. The allowlist type is what the verifier takes ([ADR 0178](../adr/0178-authorization-checks-are-proofs-the-compiler-can-see.md)), not a `bool` computed earlier. |
@@ -668,8 +725,8 @@ flipped tag bit stay failures.
 group.
 
 **Formal authorization.** New policy objects (`hybrid_required`, the JOSE
-allowlist, the seal writer version, receipt `sig_alg`) are authorization
-decisions. They follow
+allowlist, the seal writer version, the receipt verify policy in §7) are
+authorization decisions. They follow
 [ADR 0178](../adr/0178-authorization-checks-are-proofs-the-compiler-can-see.md):
 the type that performed the check is what the next function accepts.
 Touchpoints that the PRs update rather than waive:
