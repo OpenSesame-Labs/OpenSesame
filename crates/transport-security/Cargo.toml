@@ -1,14 +1,17 @@
 # ## Dependency notes
 #
-# * rustls / tokio-rustls / rustls-webpki are pinned to the workspace's locked
-#   0.23 / 0.26 / 0.103 generation with the `ring` provider only — the same
-#   provider the rest of the workspace already pulls in through
-#   `hyper-rustls` and `reqwest`. Enabling a second rustls provider feature
-#   anywhere in the graph makes cargo feature unification hand rustls two
-#   candidates, and `CryptoProvider::get_default()` then refuses to choose
-#   (this broke `opensesame-connection-broker`'s `rotation_verify` tests).
-#   Independently of that, rustls is never asked for a process-wide default
-#   here: every config in this crate is built with `builder_with_provider`.
+# * rustls / tokio-rustls / rustls-webpki stay on the workspace's locked
+#   0.23 / 0.26 / 0.103 generation. The only rustls crypto provider this
+#   crate enables is `aws-lc-rs` (the feature that exposes
+#   `rustls::crypto::aws_lc_rs`). `ring` is not enabled here. Enabling both
+#   provider features in one graph makes cargo feature unification hand
+#   rustls two candidates, and `CryptoProvider::get_default()` then refuses
+#   to choose. This crate never asks for that default: every config is
+#   built with `builder_with_provider(provider())`.
+# * `reqwest` is not the workspace dependency. The workspace feature
+#   `rustls-tls` turns on `rustls/ring` through `__rustls-ring`. This crate
+#   uses `rustls-tls-manual-roots-no-provider` plus `json`, and passes a
+#   `ClientConfig` from `provider()` into `use_preconfigured_tls`.
 # * `x509-parser` 0.18 (not the 0.16 that `crates/gateway` and `pki-core` use):
 #   it is already in the lock through `rcgen` 0.14, and it is used only to
 #   *read* an already-verified leaf (SANs, EKU, validity); chain building,
@@ -17,6 +20,7 @@
 # * `rcgen` 0.14 (behind `testkit`) keeps its own `aws_lc_rs` backend. rcgen
 #   links aws-lc-rs directly, not through rustls, so it adds no rustls
 #   provider feature and cannot re-create the two-provider ambiguity.
+# * The aws-lc-rs build is the ordinary one. The FIPS feature is out of scope.
 # * `rustls-pemfile` is not in the lock and is not needed: `rustls-pki-types`'
 #   `PemObject` reads PEM.
 # * Never a dependency of `crates/core`, `crates/client-core`, or
@@ -36,7 +40,11 @@ name = "opensesame_transport_security"
 path = "src/lib.rs"
 
 [features]
-default = []
+default = ["pqc-tls"]
+# Offer and prefer TLS group X25519MLKEM768 (0x11EC). On by default: the
+# handshake proof gate ships in this crate's tests. Without the feature the
+# provider is still aws-lc-rs, and configs offer X25519 only.
+pqc-tls = []
 # Disposable PKI for every swarm's tests. Never enabled by a production
 # binary.
 testkit = ["dep:rcgen", "dep:time", "dep:tempfile"]
@@ -50,17 +58,18 @@ hex = { workspace = true }
 http = { workspace = true }
 hyper = { workspace = true, features = ["server", "http1", "http2"] }
 hyper-util = { workspace = true, features = ["server", "server-auto", "server-graceful", "http1", "http2", "tokio"] }
-reqwest = { workspace = true }
-rustls = { version = "0.23.43", default-features = false, features = ["ring", "logging", "std", "tls12"] }
+# Not `workspace = true`: that feature set enables `rustls/ring`.
+reqwest = { version = "0.12.20", default-features = false, features = ["json", "rustls-tls-manual-roots-no-provider"] }
+rustls = { version = "0.23.43", default-features = false, features = ["aws-lc-rs", "logging", "std", "tls12"] }
 rustls-pki-types = { version = "1.15.1", features = ["std"] }
-rustls-webpki = { version = "0.103.13", default-features = false, features = ["ring", "std"] }
+rustls-webpki = { version = "0.103.13", default-features = false, features = ["aws-lc-rs", "std"] }
 secrecy = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 spiffe = { version = "0.19.0", default-features = false }
 thiserror = { workspace = true }
 tokio = { workspace = true }
-tokio-rustls = { version = "0.26.4", default-features = false, features = ["ring", "logging", "tls12"] }
+tokio-rustls = { version = "0.26.4", default-features = false, features = ["aws-lc-rs", "logging", "tls12"] }
 tower = { workspace = true }
 tracing = { workspace = true }
 x509-parser = "0.18.1"
@@ -72,7 +81,7 @@ time = { version = "0.3.41", default-features = false, features = ["std"], optio
 tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
-opensesame-transport-security = { path = ".", features = ["testkit"] }
+opensesame-transport-security = { path = ".", features = ["testkit", "pqc-tls"] }
 http-body-util = { workspace = true }
 tempfile = { workspace = true }
 toml = "1.1.8"

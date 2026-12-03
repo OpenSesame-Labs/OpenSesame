@@ -25,7 +25,7 @@ use crate::bounded::BoundedClientVerifier;
 use crate::client::versions;
 use crate::error::malformed;
 use crate::identity::TlsIdentity;
-use crate::provider;
+use crate::kx::{self, KeyExchangeOffer};
 use crate::trust::TrustBundle;
 
 /// Per-listener denylist hook: `true` refuses the leaf thumbprint. Consulted
@@ -95,6 +95,12 @@ pub struct ServerProfile {
     /// Required for `MtlsRequired`/`TrustedIngress`; must be absent for `ServerTls`.
     pub client_trust: Option<TrustBundle>,
     pub min_version: TlsVersion,
+    /// Groups this listener offers. [`ServerProfile::new`] prefers the hybrid
+    /// when `pqc-tls` is enabled and still offers X25519.
+    pub key_exchange: KeyExchangeOffer,
+    /// PQ authority profile for a host listener. TLS 1.3 only: a TLS 1.2
+    /// minimum is rejected, and the listener does not negotiate TLS 1.2.
+    pub pq_authority: bool,
     pub limits: ListenerLimits,
     pub listener_id: String,
     /// Extra per-listener leaf denylist (see [`DenyThumbprint`]).
@@ -111,24 +117,50 @@ impl ServerProfile {
             identity,
             client_trust: None,
             min_version: TlsVersion::Tls13,
+            key_exchange: KeyExchangeOffer::HybridPreferred,
+            pq_authority: false,
             limits: ListenerLimits::default(),
             listener_id: listener_id.to_owned(),
             deny_thumbprint: Arc::new(|_| false),
         }
     }
 
+    /// Authority-plane host listener profile.
+    ///
+    /// TLS 1.3 only, with [`KeyExchangeOffer::HybridPreferred`] (X25519MLKEM768
+    /// then X25519). [`Self::validate`] rejects a TLS 1.2 minimum, so this
+    /// profile does not enable TLS 1.2. Exists only with the `pqc-tls`
+    /// feature, which is what offers group `0x11EC`.
+    #[cfg(feature = "pqc-tls")]
+    #[must_use]
+    pub fn pq_authority(
+        policy: TransportPolicy,
+        identity: Arc<TlsIdentity>,
+        listener_id: &str,
+    ) -> Self {
+        let mut profile = Self::new(policy, identity, listener_id);
+        profile.pq_authority = true;
+        profile.min_version = TlsVersion::Tls13;
+        profile.key_exchange = KeyExchangeOffer::HybridPreferred;
+        profile
+    }
+
     /// Check the profile is coherent before a config is built from it.
     ///
     /// # Errors
     ///
-    /// `MalformedConfiguration` for an `ExistingLocal` policy, a leaf that
-    /// cannot authenticate a server, a missing or wrong-kind client bundle
-    /// or a SPIFFE bundle without an explicit domain on an authenticating
-    /// policy, a client bundle on `ServerTls`, a bad listener id or bad limits;
+    /// `MalformedConfiguration` for an `ExistingLocal` policy, a TLS 1.2
+    /// minimum on the PQ authority profile, a leaf that cannot authenticate
+    /// a server, a missing or wrong-kind client bundle or a SPIFFE bundle
+    /// without an explicit domain on an authenticating policy, a client
+    /// bundle on `ServerTls`, a bad listener id or bad limits;
     /// `EvidenceExpired` for an expired identity.
     pub fn validate(&self) -> Result<(), TransportError> {
         validate_id("listener_id", &self.listener_id)?;
         self.limits.validate()?;
+        if self.pq_authority && self.min_version != TlsVersion::Tls13 {
+            return Err(malformed("PQ authority profile does not enable TLS 1.2"));
+        }
         if self.policy == TransportPolicy::ExistingLocal {
             return Err(malformed("existing_local is not a TLS listener policy"));
         }
@@ -166,6 +198,8 @@ impl fmt::Debug for ServerProfile {
             .field("identity", &self.identity)
             .field("client_trust", &self.client_trust)
             .field("min_version", &self.min_version)
+            .field("key_exchange", &self.key_exchange)
+            .field("pq_authority", &self.pq_authority)
             .field("limits", &self.limits)
             .field("listener_id", &self.listener_id)
             .finish_non_exhaustive()
@@ -177,7 +211,8 @@ impl fmt::Debug for ServerProfile {
 /// # Errors
 ///
 /// As [`ServerProfile::validate`], plus `MalformedConfiguration` when the
-/// client verifier cannot be built from the bundle.
+/// client verifier cannot be built from the bundle or the key-exchange offer
+/// needs `pqc-tls` and that feature is off.
 ///
 /// This standalone builder does not bind a generation manager. Use
 /// [`crate::SecureListener`] for a generation-bound signing fence.
@@ -191,7 +226,7 @@ pub(crate) fn server_config_with_key(
     disable_resumption: bool,
 ) -> Result<Arc<ServerConfig>, TransportError> {
     profile.validate()?;
-    let provider = provider();
+    let provider = kx::provider_for(profile.key_exchange)?;
     let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
         .with_protocol_versions(versions(profile.min_version))
         .map_err(|e| malformed(format!("protocol versions: {e}")))?;

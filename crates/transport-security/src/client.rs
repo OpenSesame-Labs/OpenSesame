@@ -21,7 +21,7 @@ use rustls::ClientConfig;
 use crate::bounded::{BoundedServerVerifier, SingleHandshakeServerVerifier};
 use crate::error::malformed;
 use crate::identity::TlsIdentity;
-use crate::provider;
+use crate::kx::{self, KeyExchangeOffer};
 use crate::trust::TrustBundle;
 use crate::verify_spiffe::SpiffeServerVerifier;
 
@@ -100,7 +100,23 @@ fn check_policy(profile: &ClientProfile) -> Result<(), TransportError> {
 /// manager. Source-owned outbound credentials need a generation-bound client
 /// integration before they can use the listener's signing-time fence.
 pub fn client_config(profile: &ClientProfile) -> Result<ClientConfig, TransportError> {
-    build_client_config(profile, false)
+    build_client_config(profile, false, KeyExchangeOffer::HybridPreferred)
+}
+
+/// As [`client_config`], with an explicit key-exchange offer.
+///
+/// [`KeyExchangeOffer::HybridRequired`] offers only X25519MLKEM768. The
+/// handshake fails against a peer that does not offer that group.
+///
+/// # Errors
+///
+/// As [`client_config`], and `MalformedConfiguration` when `offer` needs the
+/// `pqc-tls` feature and it is off.
+pub fn client_config_with_offer(
+    profile: &ClientProfile,
+    offer: KeyExchangeOffer,
+) -> Result<ClientConfig, TransportError> {
+    build_client_config(profile, false, offer)
 }
 
 /// Build a TLS configuration that permits only one server-certificate
@@ -118,15 +134,16 @@ pub fn client_config(profile: &ClientProfile) -> Result<ClientConfig, TransportE
 pub fn client_config_single_handshake(
     profile: &ClientProfile,
 ) -> Result<ClientConfig, TransportError> {
-    build_client_config(profile, true)
+    build_client_config(profile, true, KeyExchangeOffer::HybridPreferred)
 }
 
 fn build_client_config(
     profile: &ClientProfile,
     single_handshake: bool,
+    offer: KeyExchangeOffer,
 ) -> Result<ClientConfig, TransportError> {
     check_policy(profile)?;
-    let provider = provider();
+    let provider = kx::provider_for(offer)?;
     let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_protocol_versions(versions(profile.min_version))
         .map_err(|e| malformed(format!("protocol versions: {e}")))?;

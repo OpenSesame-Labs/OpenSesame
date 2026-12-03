@@ -26,8 +26,10 @@ checking off.
 - Native only. It is never a dependency of `crates/core`, `crates/client-core`
   or `crates/daemon`; [`tests/dependency_fence.rs`](tests/dependency_fence.rs)
   parses the workspace manifests to keep it that way.
-- One rustls provider (`ring`), and every config is built with
+- One rustls provider (aws-lc-rs), and every config is built with
   `builder_with_provider`; the crate never sets a process-wide default.
+  The `pqc-tls` feature (default) prefers X25519MLKEM768 (`0x11EC`) and
+  keeps TLS 1.2 off the PQ authority profile (`ServerProfile::pq_authority`).
 
 ## Surface
 
@@ -46,6 +48,7 @@ checking off.
 
 | Cargo feature | Effect |
 |---|---|
+| `pqc-tls` (default) | Offer and prefer X25519MLKEM768 (`0x11EC`). `ServerProfile::pq_authority` is the TLS 1.3 host-listener profile. Without the feature the provider is still aws-lc-rs and offers X25519 only |
 | `testkit` | Disposable in-memory PKI for tests (`DisposableCa`, `LeafSpec`, `IssuedLeaf`) via `rcgen`. Every knob exists to build a negative fixture. Never enabled by a production binary |
 
 ## Develop
@@ -59,8 +62,8 @@ npm run test:mtls:integration  # pinned nats-server / OpenBao / SPIRE / Caddy fi
 `tests/openssl_oracle.rs` drives `openssl s_client` against the listener as an
 independent oracle and fails, not skips, when the binary is missing; the
 `*_adversarial.rs` suites cover parsing, identity, bindings and races. Read
-[`Cargo.toml`](Cargo.toml) before adding a TLS dependency: a second rustls
-provider feature anywhere in the graph breaks provider selection.
+[`Cargo.toml`](Cargo.toml) before adding a TLS dependency: enabling `rustls/ring`
+beside this crate's `aws-lc-rs` provider feature breaks provider selection.
 
 ## Related
 
