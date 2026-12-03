@@ -48,22 +48,40 @@ export function resolveWalks(profilesDir, names = WALK_NAMES) {
         name,
         setupChoice,
         capabilityProfile: null,
-        buildKey: customEvidence ? "stock-custom" : "stock",
-        viteEnv: customEvidence
-          ? { VITE_GATE_SETUP_ROAD: "custom" }
-          : undefined,
-        note: customEvidence
-          ? `${note}; gate guide names Custom via VITE_GATE_SETUP_ROAD`
-          : note,
+        buildKey:
+          name === "custom"
+            ? "stock-custom"
+            : name === "default"
+              ? "stock-default"
+              : "stock",
+        viteEnv:
+          name === "custom"
+            ? { VITE_GATE_SETUP_ROAD: "custom" }
+            : name === "default"
+              ? { VITE_GATE_SETUP_ROAD: "default" }
+              : undefined,
+        note:
+          name === "custom" || name === "default"
+            ? `${note}; gate guide names ${name === "custom" ? "Custom" : "Default"} via VITE_GATE_SETUP_ROAD`
+            : note,
       });
       continue;
     }
+    const fixtureRoad =
+      name === "full"
+        ? { VITE_GATE_SETUP_ROAD: "full" }
+        : name === "minimal-local"
+          ? { VITE_GATE_SETUP_ROAD: "minimal" }
+          : undefined;
     walks.push({
       name,
       setupChoice,
       capabilityProfile: fixture,
       buildKey: name,
-      note: "",
+      viteEnv: fixtureRoad,
+      note: fixtureRoad
+        ? `gate guide names ${fixtureRoad.VITE_GATE_SETUP_ROAD} via VITE_GATE_SETUP_ROAD`
+        : "",
     });
   }
   return walks;
