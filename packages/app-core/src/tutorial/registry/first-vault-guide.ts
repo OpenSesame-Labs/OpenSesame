@@ -28,9 +28,7 @@ const FIRST_VAULT_SETUP_ROAD_COPY = {
   { readonly target: string; readonly text: string }
 >;
 
-function parseInjectedSetupRoad(
-  raw: string,
-): FirstVaultSetupRoad | null {
+function parseInjectedSetupRoad(raw: string): FirstVaultSetupRoad | null {
   switch (raw) {
     case "custom":
     case "full":
