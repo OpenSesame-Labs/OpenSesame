@@ -92,7 +92,7 @@ function isMiseRestore(step, uses) {
 /**
  * Installer workflows may not write an Actions cache, except the reviewed
  * native distribution: GHCR restores and saves it, and PWA CD uses the
- * combined cache action for the same path and key. install-mise-locked.pwa.test.mjs
+ * restore-only cache action for the same path and key. install-mise-locked.pwa.test.mjs
  * checks the PWA steps. This file checks the GHCR steps.
  */
 function assertInstallerCacheWrites(name, text) {
@@ -107,10 +107,14 @@ function assertInstallerCacheWrites(name, text) {
   }
   if (name === "cd-pwa.yml") {
     assert.doesNotMatch(text, /actions\/cache\/save@/u, name);
-    const uses = text.match(/uses:\s+actions\/cache@[0-9a-f]{40}/gu) ?? [];
+    const uses =
+      text.match(/uses:\s+actions\/cache\/restore@[0-9a-f]{40}/gu) ?? [];
     assert.deepEqual(
       uses,
-      [`uses: actions/cache@${cachePin}`, `uses: actions/cache@${cachePin}`],
+      [
+        `uses: actions/cache/restore@${cachePin}`,
+        `uses: actions/cache/restore@${cachePin}`,
+      ],
       name,
     );
     assert.equal(text.split(nativeDistributionPath).length - 1, 2, name);

@@ -167,7 +167,7 @@ function assertPwaNativeDistribution(native) {
   assert.equal(native[1].includes("\n        if:"), false, "cd-pwa.yml");
   for (const step of native) {
     assert.ok(
-      step.includes(`uses: actions/cache@${cachePin} # v6.1.0\n`),
+      step.includes(`uses: actions/cache/restore@${cachePin} # v6.1.0\n`),
       "cd-pwa.yml",
     );
     assert.ok(
@@ -177,7 +177,7 @@ function assertPwaNativeDistribution(native) {
     assert.ok(step.includes(nativeDistributionKey), "cd-pwa.yml");
     assert.equal(step.includes("restore-keys:"), false, "cd-pwa.yml");
     assert.equal(step.includes("actions/cache/save@"), false, "cd-pwa.yml");
-    assert.equal(step.includes("actions/cache/restore@"), false, "cd-pwa.yml");
+    assert.doesNotMatch(step, /uses:\s+actions\/cache@[0-9a-f]{40}/u, "cd-pwa.yml");
   }
 }
 
