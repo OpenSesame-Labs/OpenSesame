@@ -103,6 +103,31 @@ function planCommit(git, sha, parent) {
   return { sha, parent, ...splitMessage(message), additions, deletions };
 }
 
+/** True when `branchRef` already contains everything in `baseRef`. */
+export function branchIncorporatesBase({ baseRef, branchRef, git }) {
+  const baseCommit = git(["rev-parse", `${baseRef}^{commit}`]).trim();
+  const mergeBase = git(["merge-base", baseCommit, branchRef]).trim();
+  return mergeBase === baseCommit;
+}
+
+/**
+ * Refuse stale branches: replay onto a newer `--base` diff encodes reversions of
+ * base-only changes. Require rebase (or maintainer `--allow-stale-base`).
+ */
+export function assertBranchesIncorporateBase({ base, branches, git }) {
+  let previous = base;
+  for (const branch of branches) {
+    if (!branchIncorporatesBase({ baseRef: previous, branchRef: branch, git })) {
+      const baseCommit = git(["rev-parse", `${previous}^{commit}`]).trim();
+      const mergeBase = git(["merge-base", baseCommit, branch]).trim();
+      throw new Error(
+        `${branch} does not incorporate ${previous} (merge-base ${short(mergeBase)} != ${short(baseCommit)}); rebase onto ${previous} before land-sign, or pass --allow-stale-base with maintainer approval`,
+      );
+    }
+    previous = branch;
+  }
+}
+
 /**
  * Plan a stack: each branch's commits (oldest first) with their file changes,
  * every branch based on the one before it. Throws on anything the mutation

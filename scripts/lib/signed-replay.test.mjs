@@ -13,7 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { grokCoAuthorTrailer } from "./grok-commit-identity.mjs";
-import { buildMutation, planStack, splitMessage } from "./signed-replay.mjs";
+import {
+  assertBranchesIncorporateBase,
+  buildMutation,
+  planStack,
+  splitMessage,
+} from "./signed-replay.mjs";
 
 const CLI = join(import.meta.dirname, "../release/land-signed-stack.mjs");
 const BINARY = Buffer.from([0xff, 0xfe, 0x00, 0x80, 0xc3, 0x28, 0x01]);
@@ -121,6 +126,22 @@ describe("planStack", () => {
     expect(second.body).toBe("");
     expect(second.additions).toEqual([]);
     expect(second.deletions).toEqual([{ path: "gone.txt" }]);
+  });
+
+  it("refuses land-sign when a branch lags the replay base", () => {
+    run(["checkout", "-q", "one"]);
+    const mainBeforeAdvance = run(["rev-parse", "main"]).trim();
+    run(["checkout", "-q", "main"]);
+    write("main-advance.txt", "main moved on\n");
+    commit("Advance main after branch one forked");
+    try {
+      expect(() =>
+        assertBranchesIncorporateBase({ base: "main", branches: ["one"], git: runner }),
+      ).toThrow(/does not incorporate main/);
+    } finally {
+      run(["checkout", "-q", "main"]);
+      run(["reset", "--hard", mainBeforeAdvance]);
+    }
   });
 
   it("diffs each commit from the rolling replay base when the branch lags main", () => {
