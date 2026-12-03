@@ -166,12 +166,13 @@ function assertBootstrapCondition({
   }
 }
 
-/** cd-pwa.yml may write only the pinned native distribution, through actions/cache. */
+/** cd-pwa.yml may restore only the pinned native distribution, through actions/cache/restore. */
 function assertPwaNativeDistributionCache(jobs) {
   const found = [];
   for (const [id, job] of Object.entries(jobs)) {
     for (const step of job.steps ?? []) {
-      if (usesOf(step).startsWith("actions/cache@")) found.push({ id, step });
+      if (usesOf(step).startsWith("actions/cache/restore@"))
+        found.push({ id, step });
     }
   }
   assert.deepEqual(
@@ -186,7 +187,7 @@ function assertPwaNativeDistributionCache(jobs) {
     ],
   );
   for (const { id, step } of found) {
-    assert.equal(step.uses, `actions/cache@${cachePin}`, id);
+    assert.equal(step.uses, `actions/cache/restore@${cachePin}`, id);
     assert.equal(step.with?.path, nativeDistributionPath, id);
     assert.equal(step.with?.key, nativeDistributionKey, id);
     assert.equal(step.with?.["restore-keys"], undefined, id);
