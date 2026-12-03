@@ -6,6 +6,10 @@
  */
 
 import type { ShellWrapperContribution } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
+import {
+  FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
+  FIRST_VAULT_SIGN_IN_PIN_STEPS,
+} from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import { registerTutorialRealm } from "@opensesame/app-core/tutorial/registry/optional-tutorials.test-support.js";
 import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
@@ -236,9 +240,34 @@ describe("the first-vault sealing handoff", () => {
     expect(
       firstVaultDisplayedGateStep({
         ...resumed,
-        tour: resumed?.tour ? { ...resumed.tour, step: 2, count: 6 } : null,
+        tour: resumed?.tour
+          ? {
+              ...resumed.tour,
+              step: 2,
+              count: FIRST_VAULT_SIGN_IN_PIN_STEPS,
+            }
+          : null,
       }),
     ).toBe(4);
+  });
+
+  it("includes setup progress on the passkey sign-in continuation", () => {
+    // The passkey road seals in one ceremony, so the same continuation
+    // presents two beats; they still resume after the door's two steps.
+    const resumed = guide("waiting", "unlock.local-only");
+    expect(FIRST_VAULT_SIGN_IN_PASSKEY_STEPS).toBe(2);
+    expect(
+      firstVaultDisplayedGateStep({
+        ...resumed,
+        tour: resumed?.tour
+          ? {
+              ...resumed.tour,
+              step: 1,
+              count: FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
+            }
+          : null,
+      }),
+    ).toBe(3);
   });
 
   it("includes the fallback PIN steps after the door", () => {

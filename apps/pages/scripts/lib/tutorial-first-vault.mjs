@@ -114,7 +114,7 @@ async function firstVaultPass({
     keepShots,
     setupChoice,
   });
-  await makePassword(page, step, check, phone, label, protection);
+  await makePassword(page, step, check, phone, label);
 }
 
 async function enterVault(
@@ -171,31 +171,20 @@ async function enterVault(
   });
 }
 
-async function makePassword(page, step, check, phone, label, protection) {
-  const counterText = await page
-    .locator('.coach[data-coach-status="waiting"] .coach__count')
-    .first()
-    .textContent({ timeout: 30_000 });
-  const matched = counterText?.trim().match(/^Step (\d+) of (\d+)$/);
-  check(
-    matched !== null,
-    `${label}: password handoff counter readable (${counterText?.trim() ?? "missing"})`,
-  );
-  const first = Number(matched[1]);
-  const total = Number(matched[2]);
-  const expected = `Step ${first} of ${total}`;
+/**
+ * The shell's coach: the gate's own is still on screen while the vault opens,
+ * and every one of its steps points at a setup or unlock control.
+ */
+const SHELL_COACH =
+  '.coach[data-coach-status="waiting"]:not([data-coach-target^="unlock."]):not([data-coach-target^="setup."])';
+
+async function makePassword(page, step, check, phone, label) {
+  let counterText;
   try {
-    await page.waitForFunction(
-      (counter) =>
-        [
-          ...document.querySelectorAll('.coach[data-coach-status="waiting"]'),
-        ].some(
-          (node) =>
-            node.querySelector(".coach__count")?.textContent === counter,
-        ),
-      expected,
-      { timeout: 30000 },
-    );
+    counterText = await page
+      .locator(`${SHELL_COACH} .coach__count`)
+      .first()
+      .textContent({ timeout: 30_000 });
   } catch (error) {
     const state = await page.evaluate(() => ({
       url: location.href,
@@ -206,20 +195,21 @@ async function makePassword(page, step, check, phone, label, protection) {
       alert: document.querySelector('[role="alert"]')?.textContent?.trim(),
     }));
     throw new Error(
-      `First-vault handoff did not reach ${expected}: ${JSON.stringify(state)}`,
+      `First-vault handoff did not reach the shell's coach: ${JSON.stringify(state)}`,
       { cause: error },
     );
   }
-  const target = await page.evaluate(
-    (counter) =>
-      [...document.querySelectorAll('.coach[data-coach-status="waiting"]')]
-        .find(
-          (node) =>
-            node.querySelector(".coach__count")?.textContent === counter,
-        )
-        ?.getAttribute("data-coach-target"),
-    expected,
+  const matched = counterText?.trim().match(/^Step (\d+) of (\d+)$/);
+  check(
+    matched !== null,
+    `${label}: password handoff counter readable (${counterText?.trim() ?? "missing"})`,
   );
+  const first = Number(matched[1]);
+  const total = Number(matched[2]);
+  const target = await page
+    .locator(SHELL_COACH)
+    .first()
+    .getAttribute("data-coach-target");
   if (target === "settings.account-pack") {
     await step("settings.account-pack", first, total);
     await page.getByRole("switch", { name: "Account", exact: true }).click();

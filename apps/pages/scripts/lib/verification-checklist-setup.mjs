@@ -118,6 +118,8 @@ export async function finishCustom(page, shot, record) {
 }
 
 export async function confirmMinimal(page, shot, record) {
+  // The warning is a sticky offer that holds the only confirm key, so it is
+  // answered where it stands: the coach's docked card stacks below it.
   const confirm = page.getByRole("button", { name: "Use Minimal anyway" });
   await confirm.first().waitFor({ state: "visible", timeout: 8_000 });
   const warning = await shot("setup-minimal-warning");
@@ -127,7 +129,6 @@ export async function confirmMinimal(page, shot, record) {
     /Use Minimal anyway/.test(warning) && /Advanced/.test(warning),
     "confirm after the warning",
   );
-  await dismissGateOffers(page);
   await confirm.first().click();
 }
 
