@@ -90,14 +90,20 @@ it.each([true, false])(
       const vocabulary = liveVocabulary();
       for (const guide of [firstVaultGateGuide(), firstVaultSignInGuide()]) {
         expect(guide).toContain('focus "unlock.seal-actions"');
-        expect(guide).toContain(
-          'wait target "unlock.seal-pin-entry" event=appear',
-        );
-        expect(guide).toContain('focus "unlock.seal-pin-entry"');
-        expect(guide).toContain('focus "unlock.seal-pin-confirm"');
-        expect(guide).toContain('focus "unlock.seal-ack"');
-        expect(guide).toContain('focus "unlock.seal"');
         expect(guide).toContain('wait state "vault.unlocked" is=true');
+        if (passkey) {
+          expect(guide).not.toContain(
+            'wait target "unlock.seal-pin-entry" event=appear',
+          );
+        } else {
+          expect(guide).toContain(
+            'wait target "unlock.seal-pin-entry" event=appear',
+          );
+          expect(guide).toContain('focus "unlock.seal-pin-entry"');
+          expect(guide).toContain('focus "unlock.seal-pin-confirm"');
+          expect(guide).toContain('focus "unlock.seal-ack"');
+          expect(guide).toContain('focus "unlock.seal"');
+        }
         expect(
           compileGuide(guide, vocabulary, AUTHORED_GUIDE_LIMITS),
         ).toMatchObject({ ok: true });

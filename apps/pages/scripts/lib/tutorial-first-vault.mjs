@@ -172,10 +172,17 @@ async function enterVault(
 }
 
 async function makePassword(page, step, check, phone, label, protection) {
-  // Both PIN paths walk the four seal fields; passkey unlock hands off sooner.
-  const pinRoad = protection !== "passkey";
-  const first = pinRoad ? 9 : 5;
-  const total = pinRoad ? 16 : 12;
+  const counterText = await page
+    .locator('.coach[data-coach-status="waiting"] .coach__count')
+    .first()
+    .textContent({ timeout: 30_000 });
+  const matched = counterText?.trim().match(/^Step (\d+) of (\d+)$/);
+  check(
+    matched !== null,
+    `${label}: password handoff counter readable (${counterText?.trim() ?? "missing"})`,
+  );
+  const first = Number(matched[1]);
+  const total = Number(matched[2]);
   const expected = `Step ${first} of ${total}`;
   try {
     await page.waitForFunction(

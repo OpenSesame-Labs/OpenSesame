@@ -166,9 +166,9 @@ describe("the gate tutorials", () => {
       read.mockImplementation((id) => id === "vault.seal-passkey");
       expect(goal?.guide).toContain('focus "unlock.seal-actions"');
       expect(goal?.guide).toContain('wait state "vault.unlocked" is=true');
-      expect(goal?.guide).toContain('wait target "unlock.seal-pin-entry"');
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-entry"');
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-confirm"');
+      expect(goal?.guide).not.toContain(
+        'wait target "unlock.seal-pin-entry" event=appear',
+      );
       // The PIN fallback road still walks the four fields to the unlocked
       // state.
       read.mockReturnValue(false);
