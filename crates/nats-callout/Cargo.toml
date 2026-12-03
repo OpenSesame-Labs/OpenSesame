@@ -1,6 +1,6 @@
 # ## Dependency notes
 #
-# * `nkeys` 0.4.5 (already in the lock through `async-nats`) is the maintained
+# * `nkeys` 0.6.0 (already in the lock through `async-nats`) is the maintained
 #   implementation of NATS Ed25519 nkeys. It signs and verifies the
 #   `ed25519-nkey` JWTs of the auth-callout protocol (ADR-26). Its `xkeys`
 #   feature (`crypto_box`, also in the lock) implements the exact `xkv1`
@@ -45,7 +45,7 @@ base64 = { workspace = true }
 opensesame-time = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
-nkeys = { version = "0.4.5", features = ["xkeys"] }
+nkeys = { version = "0.6.0", features = ["xkeys"] }
 reqwest = { workspace = true }
 rustls = { version = "0.23.43", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 secrecy = { workspace = true }

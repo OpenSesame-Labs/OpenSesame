@@ -61,7 +61,9 @@ def retry_vector_controls(scratch: Path, env: dict, helper: dict, checker: Path,
     for label, case, diagnostic in cases:
         vectors.write_text("\n".join(case) + ("\n" if case else ""))
         result = helper["checked_cargo"](scratch, env, ["opensesame-task-bus"], checker, command,
-                                         reviewed_patches=("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0",))
+                                         reviewed_patches=("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0",
+                                                           "crypto_box=patches/vendor/crypto_box-0.9.1",
+                                                           "async-nats=patches/vendor/async-nats-0.52.0"))
         require_failure(result, test, diagnostic, label)
     vectors.write_text("\n".join(rows) + "\n")
 
@@ -71,10 +73,12 @@ def copy_snapshot(target: Path, nats: bool = False) -> dict:
     selected = coverage["nats"] if nats else coverage
     names = [entry["path"] for entry in selected["sources"] + selected["optional_sources"]]
     names += ["Cargo.toml", "Cargo.lock", str(SUITE / "check-drift.py"), str(SUITE / "verify.sh")]
-    # The checker re-runs the vendored SQLx verifier: its tree, archive and both workspaces' bindings.
-    vendored = ROOT / "patches/vendor/sqlx-sqlite-0.9.0"
-    names += [str(path.relative_to(ROOT)) for path in sorted(vendored.rglob("*")) if not path.is_dir()]
-    names += ["patches/vendor/sqlx-sqlite-0.9.0.crate", "tests/fuzz/cargo/Cargo.toml", "tests/fuzz/cargo/Cargo.lock"]
+    # The checker re-runs the vendored-crate verifiers: their trees, archives and both workspaces' bindings.
+    for crate in ("async-nats-0.52.0", "crypto_box-0.9.1", "sqlx-sqlite-0.9.0"):
+        vendored = ROOT / "patches/vendor" / crate
+        names += [str(path.relative_to(ROOT)) for path in sorted(vendored.rglob("*")) if not path.is_dir()]
+        names += [f"patches/vendor/{crate}.crate"]
+    names += ["tests/fuzz/cargo/Cargo.toml", "tests/fuzz/cargo/Cargo.lock"]
     for name in dict.fromkeys(names):
         source, destination = ROOT / name, target / name
         if source.is_symlink():
@@ -99,6 +103,15 @@ def nats_controls() -> None:
         vendored.write_bytes(original_vendored + b"\n// unreviewed vendored edit\n")
         require(invoke(target, check, env), False, "SQLx source differs beyond the manifest fix", "NATS unreviewed vendored SQLx edit")
         vendored.write_bytes(original_vendored)
+        for crate, source, diagnostic in (
+            ("crypto_box-0.9.1", "lib.rs", "crypto_box source differs beyond the manifest fix"),
+            ("async-nats-0.52.0", "lib.rs", "async-nats source differs beyond the manifest fix"),
+        ):
+            patched = target / "patches/vendor" / crate / "src" / source
+            original_patched = patched.read_bytes()
+            patched.write_bytes(original_patched + b"\n// unreviewed vendored edit\n")
+            require(invoke(target, check, env), False, diagnostic, f"NATS unreviewed vendored {crate} edit")
+            patched.write_bytes(original_patched)
         runner = target / SUITE / "verify.sh"
         original_runner = runner.read_text()
         required_test = "nats::live_tests::injected_spiffe_client_matches_locator_and_profile"
@@ -213,6 +226,15 @@ def main() -> None:
         vendored.write_bytes(original_vendored + b"\n// unreviewed vendored edit\n")
         require(invoke(target, check, env), False, "SQLx source differs beyond the manifest fix", "unreviewed vendored SQLx edit")
         vendored.write_bytes(original_vendored)
+        for crate, source, diagnostic in (
+            ("crypto_box-0.9.1", "lib.rs", "crypto_box source differs beyond the manifest fix"),
+            ("async-nats-0.52.0", "lib.rs", "async-nats source differs beyond the manifest fix"),
+        ):
+            patched = target / "patches/vendor" / crate / "src" / source
+            original_patched = patched.read_bytes()
+            patched.write_bytes(original_patched + b"\n// unreviewed vendored edit\n")
+            require(invoke(target, check, env), False, diagnostic, f"unreviewed vendored {crate} edit")
+            patched.write_bytes(original_patched)
         pyc_marker = target / "forged-bytecode-executed"
         for name in ["cargo-lock-projection.py", "cargo-workspace-projection.py", "cargo-workspace-multipackage.py"]:
             source = target / "scripts/security" / name

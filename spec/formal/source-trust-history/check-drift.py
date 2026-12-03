@@ -79,6 +79,8 @@ MANIFESTS = [
     'crates/time/Cargo.toml',
     'patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml',
     'patches/vendor/keepass-0.17.0/Cargo.toml',
+    'patches/vendor/async-nats-0.52.0/Cargo.toml',
+    'patches/vendor/crypto_box-0.9.1/Cargo.toml',
 ]
 MIGRATIONS = [
     'crates/storage/migrations/0001_init.sql', 'crates/storage/migrations/0002_connections.sql',
@@ -228,7 +230,14 @@ PATHS.extend(path for path in MANIFESTS if path not in PATHS)
 BUILD_PATHS = [str(Path(path).with_name("build.rs")) for path in MANIFESTS]
 OPTIONAL_PATHS = ["apps/Cargo.toml", "crates/Cargo.toml", *BUILD_PATHS, ".cargo/config", ".cargo/config.toml"]
 # 2026-11-23: declared keepass/sqlx-sqlite patches are outside the model; their reviewed verifiers pin each tree.
-VENDORED_VERIFIERS = ["scripts/security/verify-vendored-keepass.py", "scripts/security/verify-vendored-sqlx.py"]
+# 2026-12-02: the CLI closure reaches the declared async-nats and crypto_box path patches through
+# nats-callout/task-bus and nkeys' xkeys feature; their reviewed verifiers pin those trees too.
+VENDORED_VERIFIERS = [
+    "scripts/security/verify-vendored-keepass.py",
+    "scripts/security/verify-vendored-sqlx.py",
+    "scripts/security/verify-vendored-crypto-box.py",
+    "scripts/security/verify-vendored-async-nats.py",
+]
 PATHS.extend(VENDORED_VERIFIERS)
 # A changed crate root could shadow include_str or redirect the module. Update this trusted pin only with a separate review of
 # migration name resolution.

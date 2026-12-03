@@ -178,6 +178,22 @@ execFileSync(
     stdio: "inherit",
   },
 );
+execFileSync(
+  "python3",
+  [join(root, "scripts/security/verify-vendored-crypto-box.py")],
+  {
+    cwd: root,
+    stdio: "inherit",
+  },
+);
+execFileSync(
+  "python3",
+  [join(root, "scripts/security/verify-vendored-async-nats.py")],
+  {
+    cwd: root,
+    stdio: "inherit",
+  },
+);
 const measured = measureStructure(root, oxlintConfig);
 const baseline = relocatePath ? relocated(readBaseline()) : readBaseline();
 
