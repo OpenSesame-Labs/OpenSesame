@@ -94,6 +94,43 @@ export function describePlan(plan) {
   return lines.join("\n");
 }
 
+function refExists(repo, name) {
+  try {
+    gh(["api", `repos/${repo}/git/ref/heads/${name}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resetSignedRef({ repo, name, sha }) {
+  if (!sha) throw new Error(`ref ${name}: missing head sha for reset`);
+  if (refExists(repo, name)) {
+    gh([
+      "api",
+      "-X",
+      "PATCH",
+      `repos/${repo}/git/refs/heads/${name}`,
+      "-f",
+      `sha=${sha}`,
+      "-F",
+      "force=false",
+    ]);
+    console.log(`reset refs/heads/${name} to ${sha}`);
+  } else {
+    gh([
+      "api",
+      `repos/${repo}/git/refs`,
+      "-f",
+      `ref=refs/heads/${name}`,
+      "-f",
+      `sha=${sha}`,
+    ]);
+    console.log(`created refs/heads/${name} at ${sha}`);
+  }
+  return sha;
+}
+
 function apply({ repo, base, suffix }, plan) {
   const baseBranch = base.replace(/^origin\//, "");
   const remoteBase = gh(["api", `repos/${repo}/git/ref/heads/${baseBranch}`])
@@ -107,15 +144,7 @@ function apply({ repo, base, suffix }, plan) {
   const created = [];
   for (const { branch, commits } of plan) {
     const name = `${branch}${suffix}`;
-    gh([
-      "api",
-      `repos/${repo}/git/refs`,
-      "-f",
-      `ref=refs/heads/${name}`,
-      "-f",
-      `sha=${head}`,
-    ]);
-    console.log(`created refs/heads/${name} at ${head}`);
+    head = resetSignedRef({ repo, name, sha: head });
     for (const change of commits) {
       const request = buildMutation({
         repo,
@@ -148,8 +177,10 @@ function verify(repo, created) {
   for (const { branch, oid, local } of created) {
     const { commit } = gh(["api", `repos/${repo}/commits/${oid}`]);
     const verified = commit.verification?.verified === true;
-    const sameTree =
-      commit.tree?.sha === localGit(["rev-parse", `${local}^{tree}`]).trim();
+    const remoteTree =
+      commit.commit?.tree?.sha ?? commit.tree?.sha ?? "";
+    const localTree = localGit(["rev-parse", `${local}^{tree}`]).trim();
+    const sameTree = remoteTree === localTree;
     const attributed = commitHasRecognizedAttribution({ sha: oid, commit });
     if (!verified || !sameTree || !attributed) failed += 1;
     console.log(
