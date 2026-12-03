@@ -40,9 +40,19 @@ function parseInjectedSetupRoad(raw: string): FirstVaultSetupRoad | null {
   }
 }
 
+/** Pages injects `__GATE_SETUP_ROAD__`; unit runners that omit it fall back below. */
+function injectedSetupRoadRaw(): string {
+  try {
+    return __GATE_SETUP_ROAD__.trim();
+  } catch (error) {
+    if (error instanceof ReferenceError) return "";
+    throw error;
+  }
+}
+
 /** The setup road the first-vault gate tour names on this build. */
 export function firstVaultSetupRoad(): FirstVaultSetupRoad {
-  const injected = parseInjectedSetupRoad(String(__GATE_SETUP_ROAD__).trim());
+  const injected = parseInjectedSetupRoad(injectedSetupRoadRaw());
   if (injected) return injected;
   if (!isCreatableItemKind("account")) return "minimal";
   if (isCreatableItemKind("environment")) return "full";
