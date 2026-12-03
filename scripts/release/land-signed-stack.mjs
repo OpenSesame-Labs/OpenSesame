@@ -16,6 +16,10 @@
 // It never force-pushes, never deletes a branch and never merges; open the
 // PRs from the `-signed` branches yourself.
 //
+// Branches must incorporate --base (rebase first). Rolling replay onto a stale
+// fork can encode reversions of base-only changes; use --allow-stale-base only
+// when the unsigned tip is intentionally behind main and merge policy accepts it.
+//
 // HONESTY: this was tested offline only (the plan, the payloads, the refusals
 // and the dry run). The live GitHub calls (refs, GraphQL, verification
 // readback) were NOT exercised from the environment that wrote it.
@@ -23,17 +27,28 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { commitHasRecognizedAttribution } from "../lib/pr-agent-attribution.mjs";
-import { buildMutation, planStack } from "../lib/signed-replay.mjs";
+import {
+  assertBranchesIncorporateBase,
+  buildMutation,
+  planStack,
+} from "../lib/signed-replay.mjs";
 
 const MAX_BUFFER = 256 * 1024 * 1024;
 const USAGE =
-  "Usage: land-signed-stack.mjs --repo OWNER/REPO --base REF --branches b1,b2 [--suffix -signed] [--apply]";
+  "Usage: land-signed-stack.mjs --repo OWNER/REPO --base REF --branches b1,b2 [--suffix -signed] [--allow-stale-base] [--reset-signed] [--apply]";
 
 export function parseArgs(argv) {
-  const opts = { suffix: "-signed", apply: false };
+  const opts = {
+    suffix: "-signed",
+    apply: false,
+    allowStaleBase: false,
+    resetSigned: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--apply") opts.apply = true;
+    else if (flag === "--allow-stale-base") opts.allowStaleBase = true;
+    else if (flag === "--reset-signed") opts.resetSigned = true;
     else if (["--repo", "--base", "--branches", "--suffix"].includes(flag)) {
       i += 1;
       if (argv[i] === undefined)
@@ -94,7 +109,55 @@ export function describePlan(plan) {
   return lines.join("\n");
 }
 
-function apply({ repo, base, suffix }, plan) {
+function refExists(repo, name) {
+  try {
+    gh(["api", `repos/${repo}/git/ref/heads/${name}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resetSignedRef({ repo, name, sha, allowReset }) {
+  if (!sha) throw new Error(`ref ${name}: missing head sha for reset`);
+  if (refExists(repo, name)) {
+    const current = gh(["api", `repos/${repo}/git/ref/heads/${name}`]).object
+      .sha;
+    if (current === sha) {
+      console.log(`refs/heads/${name} already at ${sha}`);
+      return sha;
+    }
+    if (!allowReset) {
+      throw new Error(
+        `refs/heads/${name} is at ${current} but replay starts at ${sha}; pass --reset-signed to force-reset generated refs (discards existing commits on that ref)`,
+      );
+    }
+    gh([
+      "api",
+      "-X",
+      "PATCH",
+      `repos/${repo}/git/refs/heads/${name}`,
+      "-f",
+      `sha=${sha}`,
+      "-F",
+      "force=true",
+    ]);
+    console.log(`reset refs/heads/${name} from ${current} to ${sha} (force)`);
+  } else {
+    gh([
+      "api",
+      `repos/${repo}/git/refs`,
+      "-f",
+      `ref=refs/heads/${name}`,
+      "-f",
+      `sha=${sha}`,
+    ]);
+    console.log(`created refs/heads/${name} at ${sha}`);
+  }
+  return sha;
+}
+
+function apply({ repo, base, suffix, resetSigned }, plan) {
   const baseBranch = base.replace(/^origin\//, "");
   const remoteBase = gh(["api", `repos/${repo}/git/ref/heads/${baseBranch}`])
     .object.sha;
@@ -107,15 +170,12 @@ function apply({ repo, base, suffix }, plan) {
   const created = [];
   for (const { branch, commits } of plan) {
     const name = `${branch}${suffix}`;
-    gh([
-      "api",
-      `repos/${repo}/git/refs`,
-      "-f",
-      `ref=refs/heads/${name}`,
-      "-f",
-      `sha=${head}`,
-    ]);
-    console.log(`created refs/heads/${name} at ${head}`);
+    head = resetSignedRef({
+      repo,
+      name,
+      sha: head,
+      allowReset: resetSigned,
+    });
     for (const change of commits) {
       const request = buildMutation({
         repo,
@@ -148,8 +208,10 @@ function verify(repo, created) {
   for (const { branch, oid, local } of created) {
     const { commit } = gh(["api", `repos/${repo}/commits/${oid}`]);
     const verified = commit.verification?.verified === true;
-    const sameTree =
-      commit.tree?.sha === localGit(["rev-parse", `${local}^{tree}`]).trim();
+    const remoteTree =
+      commit.commit?.tree?.sha ?? commit.tree?.sha ?? "";
+    const localTree = localGit(["rev-parse", `${local}^{tree}`]).trim();
+    const sameTree = remoteTree === localTree;
     const attributed = commitHasRecognizedAttribution({ sha: oid, commit });
     if (!verified || !sameTree || !attributed) failed += 1;
     console.log(
@@ -161,6 +223,13 @@ function verify(repo, created) {
 
 export function main(argv) {
   const opts = parseArgs(argv);
+  if (!opts.allowStaleBase) {
+    assertBranchesIncorporateBase({
+      base: opts.base,
+      branches: opts.branches,
+      git: localGit,
+    });
+  }
   const plan = planStack({
     base: opts.base,
     branches: opts.branches,
@@ -172,6 +241,11 @@ export function main(argv) {
       "\nDry run: nothing was sent. Pass --apply to create the refs and commits.",
     );
     return 0;
+  }
+  if (!opts.resetSigned) {
+    console.warn(
+      "Note: pass --reset-signed when an existing *-signed ref must be rewound to --base before replay",
+    );
   }
   const created = apply(opts, plan);
   const failed = verify(opts.repo, created);
