@@ -105,6 +105,8 @@ function refExists(repo, name) {
 
 function resetSignedRef({ repo, name, sha }) {
   if (!sha) throw new Error(`ref ${name}: missing head sha for reset`);
+  // Generated *-signed refs may sit ahead of the replay base; replay always
+  // re-writes them from --base, so a non-fast-forward reset is intentional.
   if (refExists(repo, name)) {
     gh([
       "api",
@@ -114,9 +116,9 @@ function resetSignedRef({ repo, name, sha }) {
       "-f",
       `sha=${sha}`,
       "-F",
-      "force=false",
+      "force=true",
     ]);
-    console.log(`reset refs/heads/${name} to ${sha}`);
+    console.log(`reset refs/heads/${name} to ${sha} (force)`);
   } else {
     gh([
       "api",
