@@ -257,6 +257,8 @@ describe("heavy auxiliary suites are CD concerns", () => {
       expect(job).not.toContain(
         "if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)",
       );
+      expect(job).toContain("Fail closed on draft pull requests");
+      expect(job).toContain("draft or missing draft admission");
       expect(job).toContain("run: node scripts/lib/ci-required-result.mjs");
       expect(job).toContain(
         "DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}",

@@ -529,7 +529,13 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Fail closed on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+        run: |
+          echo "CI required result: draft or missing draft admission" >&2
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -538,6 +544,7 @@ jobs:
           sparse-checkout: |
             scripts/lib
       - name: Report the required build check
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         env:
           DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
@@ -563,7 +570,13 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Fail closed on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+        run: |
+          echo "CI required result: draft or missing draft admission" >&2
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -572,6 +585,7 @@ jobs:
           sparse-checkout: |
             scripts/lib
       - name: Report the required build check
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         env:
           DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
@@ -596,7 +610,13 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Fail closed on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+        run: |
+          echo "CI required result: draft or missing draft admission" >&2
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -605,6 +625,7 @@ jobs:
           sparse-checkout: |
             scripts/lib
       - name: Report the required build check
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         env:
           DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}

@@ -207,28 +207,24 @@ export function guardedAgainstDraftPullRequest(condition, events) {
   );
 }
 
-const PINNED_CHECKOUT = /^actions\/checkout@[a-f0-9]{40}$/;
+const DRAFT_FAIL_MESSAGE = "draft or missing draft admission";
 
-/** Required-check reporters run on drafts only to fail closed. */
+/** Required-check reporters fail on drafts before checkout or other PR code. */
 function isDraftFailReporter(job) {
   const condition = normalizeCondition(isString(job?.if) ? job.if : "");
   if (condition !== "always()") return false;
-  let sawReporter = false;
-  for (const step of job?.steps ?? []) {
-    if (isString(step?.uses)) {
-      const uses = step.uses.split(/\s+#/)[0].trim();
-      if (!PINNED_CHECKOUT.test(uses)) return false;
-      continue;
-    }
-    if (isString(step?.run)) {
-      if (sawReporter) return false;
-      if (step.run.trim() !== "node scripts/lib/ci-required-result.mjs") return false;
-      sawReporter = true;
-      continue;
-    }
-    return false;
+  const steps = job?.steps ?? [];
+  if (steps.length === 0) return false;
+  const first = steps[0];
+  if (!isString(first?.run) || !first.run.includes(DRAFT_FAIL_MESSAGE)) return false;
+  const firstIf = normalizeCondition(isString(first?.if) ? first.if : "");
+  if (!firstIf.includes("github.event.pull_request.draft == true")) return false;
+  for (const step of steps.slice(1)) {
+    if (!isString(step?.uses) && !isString(step?.run)) continue;
+    const stepIf = normalizeCondition(isString(step?.if) ? step.if : "");
+    if (stepIf === "" || !stepIf.includes(DRAFT_IS_FALSE)) return false;
   }
-  return sawReporter;
+  return true;
 }
 
 function triggerMap(doc) {

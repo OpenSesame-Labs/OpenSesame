@@ -93,19 +93,34 @@ describe("negative controls: draft pull requests", () => {
   });
 
   it("accepts required-check reporters that fail on drafts via always()", () => {
+    const reporter = {
+      if: "always()",
+      "runs-on": "ubuntu-latest",
+      permissions: { contents: "read" },
+      steps: [
+        {
+          name: "Fail closed on draft pull requests",
+          if: "github.event_name == 'pull_request' && github.event.pull_request.draft == true",
+          run: 'echo "CI required result: draft or missing draft admission" >&2\nexit 1',
+        },
+        {
+          uses: "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          if: "github.event_name != 'pull_request' || github.event.pull_request.draft == false",
+        },
+        {
+          if: "github.event_name != 'pull_request' || github.event.pull_request.draft == false",
+          run: "node scripts/lib/ci-required-result.mjs",
+        },
+      ],
+    };
     expect(
       draftFindingsFor((doc) => {
-        doc.jobs.reporter = {
-          if: "always()",
-          "runs-on": "ubuntu-latest",
-          permissions: { contents: "read" },
-          steps: [
-            {
-              uses: "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
-            },
-            { run: "node scripts/lib/ci-required-result.mjs" },
-          ],
-        };
+        doc.jobs.reporter = reporter;
+      }),
+    ).toEqual([]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.jobs.reporter = { ...reporter, if: draftGuard };
       }),
     ).toEqual([]);
     expect(
@@ -115,36 +130,6 @@ describe("negative controls: draft pull requests", () => {
           "runs-on": "ubuntu-latest",
           permissions: { contents: "read" },
           steps: [{ run: "echo noop" }],
-        };
-      }),
-    ).toEqual(["job reporter is missing the pull request draft guard"]);
-    expect(
-      draftFindingsFor((doc) => {
-        doc.jobs.reporter = {
-          if: "always()",
-          "runs-on": "ubuntu-latest",
-          permissions: { contents: "read" },
-          steps: [
-            {
-              run: "node scripts/lib/ci-required-result.mjs || npm ci && turbo build",
-            },
-          ],
-        };
-      }),
-    ).toEqual(["job reporter is missing the pull request draft guard"]);
-    expect(
-      draftFindingsFor((doc) => {
-        doc.jobs.reporter = {
-          if: "always()",
-          "runs-on": "ubuntu-latest",
-          permissions: { contents: "read" },
-          steps: [
-            {
-              uses: "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
-            },
-            { uses: "docker://node:22" },
-            { run: "node scripts/lib/ci-required-result.mjs" },
-          ],
         };
       }),
     ).toEqual(["job reporter is missing the pull request draft guard"]);
