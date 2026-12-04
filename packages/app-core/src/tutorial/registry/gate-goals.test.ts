@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { tutorialStepCount } from "./areas.js";
 import { mergedGuideTargets } from "./catalog.js";
+import {
+  FIRST_VAULT_PIN_STEPS,
+  firstVaultInitialGateSteps,
+} from "./first-vault-guide.js";
 import { GATE_GOALS } from "./gate-goals.js";
 import { HELP_TOPICS, guideGoal } from "./goals.js";
 import { registerTutorialRealm } from "./optional-tutorials.test-support.js";
@@ -162,24 +167,34 @@ describe("the gate tutorials", () => {
       const goal = GATE_GOALS.find((item) => item.id === "gate.unlock.passkey");
       expect(goal).toBeDefined();
       // A successful passkey unlock leaves the gate; selecting PIN continues
-      // through its fields in the same walkthrough.
+      // through its fields in the same walkthrough. The PIN road is authored
+      // on a passkey build too, and only the shown count leaves it out.
       read.mockImplementation((id) => id === "vault.seal-passkey");
-      expect(goal?.guide).toContain('focus "unlock.seal-actions"');
-      expect(goal?.guide).toContain('wait state "vault.unlocked" is=true');
-      expect(goal?.guide).not.toContain(
+      const guide = goal?.guide ?? "";
+      expect(guide).toContain('focus "unlock.seal-actions"');
+      expect(guide).toContain(
         'wait target "unlock.seal-pin-entry" event=appear',
       );
+      for (const step of FIRST_VAULT_PIN_STEPS) {
+        expect(guide).toContain(step);
+      }
+      expect(guide).toContain('wait state "vault.unlocked" is=true');
+      const authored = tutorialStepCount(guide);
+      const withoutPin = tutorialStepCount(
+        guide
+          .split("\n")
+          .filter(
+            (line) => !FIRST_VAULT_PIN_STEPS.some((step) => step === line),
+          )
+          .join("\n"),
+      );
+      expect(withoutPin).toBe(authored - FIRST_VAULT_PIN_STEPS.length);
+      expect(firstVaultInitialGateSteps(authored)).toBe(withoutPin);
       // The PIN fallback road still walks the four fields to the unlocked
-      // state.
+      // state, and a build without a passkey counts them as steps too.
       read.mockReturnValue(false);
-      expect(goal?.guide).toContain(
-        'wait target "unlock.seal-pin-entry" event=appear',
-      );
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-entry"');
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-confirm"');
-      expect(goal?.guide).toContain('focus "unlock.seal-ack"');
-      expect(goal?.guide).toContain('focus "unlock.seal"');
-      expect(goal?.guide).toContain('wait state "vault.unlocked" is=true');
+      expect(goal?.guide).toBe(guide);
+      expect(firstVaultInitialGateSteps(authored)).toBe(authored);
     } finally {
       known.mockRestore();
       read.mockRestore();

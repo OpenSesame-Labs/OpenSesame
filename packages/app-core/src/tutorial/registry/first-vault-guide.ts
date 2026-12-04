@@ -4,7 +4,14 @@ import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
 
 declare const __GATE_SETUP_ROAD__: string;
 
-type FirstVaultSetupRoad = "default" | "minimal" | "full" | "custom";
+/** The setup roads the first-vault gate tour can name, one per build. */
+export const FIRST_VAULT_SETUP_ROADS = [
+  "default",
+  "minimal",
+  "full",
+  "custom",
+] as const;
+type FirstVaultSetupRoad = (typeof FIRST_VAULT_SETUP_ROADS)[number];
 
 const FIRST_VAULT_SETUP_ROAD_COPY = {
   default: {
@@ -59,14 +66,17 @@ export function firstVaultSetupRoad(): FirstVaultSetupRoad {
   return "default";
 }
 
-function firstVaultSetupGuideSteps(): string[] {
-  const road = firstVaultSetupRoad();
+function firstVaultSetupGuideSteps(road: FirstVaultSetupRoad): string[] {
   const { target, text } = FIRST_VAULT_SETUP_ROAD_COPY[road];
-  const steps = [
-    `focus "${target}" "${text}" side=bottom`,
-    `wait target "${target}" event=activate timeout=60000`,
-  ];
-  if (road === "minimal" || road === "custom") {
+  const steps = [`focus "${target}" "${text}" side=bottom`];
+  // Minimal asks once before it commits, so the step holds until the choice
+  // has landed on the sign-in screen rather than on the first tap of the road.
+  steps.push(
+    road === "minimal"
+      ? 'wait target "unlock.local-only" event=appear timeout=60000'
+      : `wait target "${target}" event=activate timeout=60000`,
+  );
+  if (road === "custom") {
     steps.push('wait target "unlock.local-only" event=appear timeout=60000');
   }
   return steps;
@@ -101,13 +111,17 @@ export const FIRST_VAULT_PIN_SEAL_ROAD = [
 /** @deprecated use {@link firstVaultSealRoadSteps} at guide build time */
 export const FIRST_VAULT_SEAL_ROAD = FIRST_VAULT_PIN_SEAL_ROAD;
 
-/** Passkey-primary browsers skip PIN waits until the person chooses PIN. */
-export function firstVaultSealRoadSteps(
-  passkey = firstVaultPasskeyAvailable(),
-): readonly string[] {
-  return passkey
-    ? ['wait state "vault.unlocked" is=true timeout=60000']
-    : FIRST_VAULT_PIN_SEAL_ROAD;
+/**
+ * The seal continuation every build authors, passkey builds included. The
+ * decision names PIN as what to select when the passkey fails or is
+ * unavailable, so the PIN beats are written after it on every road; they
+ * present only to the person who selects PIN, and a passkey that seals
+ * unlocks the vault first. Leaving them out of a count belongs to
+ * `firstVaultInitialGateSteps` alone: a walk that dropped them here and then
+ * subtracted them again would count the seal twice.
+ */
+export function firstVaultSealRoadSteps(): readonly string[] {
+  return FIRST_VAULT_PIN_SEAL_ROAD;
 }
 
 export function firstVaultPasskeyAvailable(): boolean {
@@ -117,7 +131,12 @@ export function firstVaultPasskeyAvailable(): boolean {
   );
 }
 
-/** The PIN steps are only counted initially when passkeys are unavailable. */
+/**
+ * The count a gate walk shows. Where a passkey can seal, the PIN beats come
+ * out once — here, never in the authored guide, which keeps them on every
+ * build — so the number on a list row and in the coach is the walk the person
+ * is expected to take. A walk shorter than the PIN beats is left as it is.
+ */
 export function firstVaultInitialGateSteps(
   steps: number,
   passkey = firstVaultPasskeyAvailable(),
@@ -130,15 +149,18 @@ export function firstVaultInitialGateSteps(
 /**
  * The door's first-vault walk: the same road as the sign-in continuation,
  * reached from the front door's own two steps. Selecting PIN opens its steps;
- * a successful passkey unlock hands off directly to the password walk.
+ * a successful passkey unlock hands off directly to the password walk. The
+ * walk names the road this build takes unless one is given.
  */
-export function firstVaultGateGuide(): string {
+export function firstVaultGateGuide(
+  road: FirstVaultSetupRoad = firstVaultSetupRoad(),
+): string {
   return [
     "guide/1",
     'goal "gate.front-door"',
     'focus "unlock.setup" "Select Set up your own to create a vault and password." side=bottom',
     'wait target "unlock.setup" event=activate timeout=60000',
-    ...firstVaultSetupGuideSteps(),
+    ...firstVaultSetupGuideSteps(road),
     ...ROAD_TO_SEAL,
     SEAL_DECISION,
     ...firstVaultSealRoadSteps(),
@@ -163,12 +185,18 @@ export function firstVaultSignInGuide(): string {
 
 /**
  * Counted steps of the authored first-vault walks (every presenting beat but
- * the closing one, per `planGuideSteps`). The pages shell's gate handoff
- * keys off these: the sign-in continuation includes four optional PIN steps
- * after the door's own two steps. Re-author a walk and these move with it.
+ * the closing one, per `planGuideSteps`). Both seal roads author the same
+ * beats, PIN fields included, so the sign-in continuation measures six and
+ * the door's own walk eight on every build; the pages shell's gate handoff
+ * keys off these. Where a passkey seals, the number shown is two, after
+ * `firstVaultInitialGateSteps` has left the PIN fields out once. Re-author a
+ * walk and these move with it.
  */
 export const FIRST_VAULT_DOOR_STEPS = 2;
-export const FIRST_VAULT_SIGN_IN_STEPS = 6;
+export const FIRST_VAULT_SIGN_IN_PIN_STEPS = 6;
+/** The passkey road presents the same continuation without the PIN seal fields. */
+export const FIRST_VAULT_SIGN_IN_PASSKEY_STEPS =
+  FIRST_VAULT_SIGN_IN_PIN_STEPS - FIRST_VAULT_PIN_STEPS.length;
 /** The door's whole walk on the PIN road: the resume fallback when no tour is live to measure. */
 export const FIRST_VAULT_GATE_WALK_STEPS = 8;
 

@@ -3,13 +3,20 @@ import {
   subscribeToGuideTargets,
 } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import { type RefObject, useCallback, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useSyncExternalStore,
+} from "react";
 import { padded } from "./CoachParts.js";
 import {
   type Box,
   CONSTRAINED_CARD_HEIGHT,
+  type CoachPlacement,
   NARROW_VIEWPORT_WIDTH,
   SHORT_VIEWPORT_HEIGHT,
+  type Size,
   clearOfDock,
   phoneCardHeightLimit,
   placeCoach,
@@ -161,6 +168,33 @@ function sizeFlags(
 type ViewportFrame = { offsetLeft: number; offsetTop: number };
 
 /**
+ * A bottom-docked card owns the screen's bottom edge while it is there, and
+ * the coach layer sits above everything (coach.css). The card publishes how
+ * far up it reaches, so a fixed block that lives at that edge — the toast
+ * stack — stacks above the sheet instead of under it, and an offer's keys
+ * stay reachable while the card is up. Nothing is published for any other
+ * placement, and the value leaves with the card.
+ */
+function useDockedEdge(
+  placement: CoachPlacement | null,
+  card: Size | null,
+  bottomOffset: number,
+): void {
+  const docked =
+    card !== null && placement?.kind === "dock" && placement.edge === "bottom"
+      ? `${Math.ceil(card.height + bottomOffset)}px`
+      : null;
+  useLayoutEffect(() => {
+    if (docked === null) return;
+    const root = document.documentElement;
+    root.style.setProperty("--coach-dock-end", docked);
+    return () => {
+      root.style.removeProperty("--coach-dock-end");
+    };
+  }, [docked]);
+}
+
+/**
  * One coordinate space per consumer, with the conversions between them
  * named. `visibleTargetRect` and `getBoundingClientRect` report in the
  * layout viewport's client coordinates — the space `elementsFromPoint` and
@@ -252,6 +286,7 @@ export function useCoachLayout(
   const maxHeight = phone
     ? phoneCardHeightLimit(viewport, placementBox, insets)
     : undefined;
+  useDockedEdge(placement, size, viewport.bottomOffset);
   return {
     stepKey,
     target,
