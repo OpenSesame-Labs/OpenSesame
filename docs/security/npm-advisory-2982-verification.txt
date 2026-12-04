@@ -1,0 +1,53 @@
+PR #2982 — lockfile / override verification (unsigned HEAD 71c72524e2fa64e576f033ea2a156c58ac176d27)
+================================================================================
+
+Commands below ran on unsigned branch tip 71c72524e2fa64e576f033ea2a156c58ac176d27
+(cursor/fix-root-npm-advisories-155c, no commit signature) on 2026-12-04.
+Node v24.22.2, npm 11.19.1. The recording commit message is
+`docs(security): refresh PR 2982 verification at council head`; its parent is this tip.
+A commit cannot embed its own hash.
+
+Advisories addressed: tar GHSA (8.0.5), ws 8.23.0, cross-spawn 7.1.2, terser 5.51.4 (pages exact pin).
+
+  npm ci --ignore-scripts  exit 0
+  npm audit --omit=dev     exit 0, found 0 vulnerabilities
+                           (vulnerabilities info/low/moderate/high/critical/total = 0)
+  npm ls ws                exit 0
+
+Installed lock versions: tar 8.0.5 (dev), ws 8.23.0, cross-spawn 7.1.2, terser 5.51.4.
+Root overrides: tar 8.0.5, ws 8.23.0, cross-spawn 7.1.2, terser 5.51.4.
+
+npm ls ws shows every edge at ws@8.23.0 under root overrides.ws. @opensesame/agent-sandboxes
+is `ws@8.23.0 overridden`; app-core (@effect/platform-node-shared), cli, pages (mqtt,
+storybook, and the direct dependency), wallet-x402 (viem and isows), drizzle-orm
+(@libsql/isomorphic-ws), and promptfoo (openai, socket.io-client via engine.io-client,
+socket.io via engine.io, socket.io-adapter, and the direct dependency) are `ws@8.23.0 deduped`.
+
+Root package.json engines.node is `>=24.15.0 <25.0.0 || >=26.0.0`. Installed tar@8.0.5
+engines.node is `>=22`. Every Node version the root range allows is >=24.15.0 or >=26.0.0,
+so it satisfies tar@8. Runtime during these commands: Node v24.22.2.
+
+`npm ci` prints the default full-tree audit summary before exit (2 high: engine.io,
+mongoose). Both are dev dependencies. They are outside tar, ws, cross-spawn, and terser.
+`npm audit --omit=dev` is the production result recorded above.
+
+Root package-lock.json matches package.json (`npm ci --ignore-scripts` exit 0).
+tools/pwa-tailscale-native-http/source.json pins.composition.terser 5.51.4 packageSha256
+1d7da65d9d69b312d7252915006dcc0173a96a990beebfa5234a6f8c7c9a2e51.
+
+distributionProvenance stays on apps/pages/src/lib/capabilities/tailscale-artifacts.json
+native (`tools/pwa-tailscale-native-http/provenance/PR-2982-terser-5.51.4.txt`).
+No strict schema rejects unknown native keys. Grep of
+apps/pages/scripts/tailscale-wasm-assets.test.mjs, tailscale-wasm-assets.mjs,
+tailscale-test-setup.mjs, scripts/lib/native-wasm-proof.mjs,
+scripts/lib/native-wasm-proof.test.mjs, scripts/ci-native-wasm.mjs,
+tools/pwa-tailscale-native-http/native-audit.mjs, and the Pages runtime, controller,
+and ownership modules found no `distributionProvenance`, `additionalProperties`, or
+`unknown key` checks (rg exit 1). JSON.parse of the artifact file exits 0 and keeps
+the extra key. Consumers read sourceMetadataSha256, manifestSha256, sourceCommit,
+compilerCommit, and publicRootsVersion. Pages runtime, controller, and ownership read
+assets paths only. Republish via publishNativeTailscalePagesMetadata writes a fresh
+native object and would omit distributionProvenance; it does not reject the key on read.
+
+Tailscale metadata pin rotation: see tools/pwa-tailscale-native-http/provenance/PR-2982-terser-5.51.4.txt
+(same PR; sourceMetadataSha256 = sha256(source.json); manifestSha256 from native publish @ terser 5.51.4).

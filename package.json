@@ -195,7 +195,7 @@
     "react-dom": "19.3.1",
     "react-router": "8.5.2",
     "turbo": "2.11.13",
-    "tar": "7.5.23",
+    "tar": "8.0.5",
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "4.1.12",
@@ -348,7 +348,11 @@
     "@peculiar/asn1-asym-key": "3.0.0",
     "@peculiar/x509": "3.1.0",
     "asn1js": "4.0.0",
-    "@peculiar/utils": "4.1.1"
+    "@peculiar/utils": "4.1.1",
+    "tar": "8.0.5",
+    "cross-spawn": "7.1.2",
+    "ws": "8.23.0",
+    "terser": "5.51.4"
   },
   "patchedDependencies": {
     "js-yaml@3.15.2": "patches/js-yaml@3.15.2.patch",
