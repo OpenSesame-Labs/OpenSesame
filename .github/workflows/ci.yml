@@ -35,12 +35,13 @@ jobs:
   workflow-inventory-gate:
     # typescript-build is optional, so a pull request that does not select
     # TypeScript never reached this file (#2440, #2441). This job starts with
-    # the workflow, in parallel with changes, on every pull_request and
-    # merge_group. It restores install caches only on a trusted ref.
+    # the workflow, in parallel with changes, on every non-draft pull_request
+    # and on merge_group. It restores install caches only on a trusted ref.
     # contents: read cannot save, and untrusted refs get no cache restore/save
     # via `if: env.TRUSTED_CACHE_SAVE == 'true'`.
     name: Workflow inventory
     needs: []
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -108,6 +109,7 @@ jobs:
 
   changes:
     name: Affected build graph
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -205,7 +207,7 @@ jobs:
     # so the two graphs start together.
     name: Build affected TypeScript graph
     needs: [changes]
-    if: needs.changes.outputs.typescript == 'true'
+    if: needs.changes.outputs.typescript == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ${{ fromJSON(needs.changes.outputs.typescript_runner) }}
     timeout-minutes: 45
     # Untrusted refs cannot restore or save. actions: read cannot evict caches.
@@ -378,7 +380,7 @@ jobs:
     # Package shards stay disjoint. Workspace feature edges share a shard.
     name: Build affected Rust graph
     needs: [changes]
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     # GitHub-hosted larger runners stay off. Tyler has not approved them.
     # Opt-in, default off: runs-on ubuntu-latest-4-cores or ubuntu-latest-8-cores,
     # and raise CARGO_BUILD_JOBS to that core count. Do not enable this.
@@ -519,7 +521,7 @@ jobs:
     # Preserve the existing protected-check names and candidate admission API.
     name: TypeScript
     needs: [changes, typescript-build]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -553,7 +555,7 @@ jobs:
     # Preserve the existing protected-check names and candidate admission API.
     name: Bundle budgets
     needs: [changes, typescript-build]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -586,7 +588,7 @@ jobs:
     # Preserve the existing protected-check names and candidate admission API.
     name: Rust
     needs: [changes, rust-build]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

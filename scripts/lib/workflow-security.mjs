@@ -94,12 +94,64 @@ function injectionFindings(doc) {
   return findings;
 }
 
+/** Events that start CI once a pull request is ready for review, and no earlier. */
+const PULL_REQUEST_TYPES = [
+  "opened",
+  "synchronize",
+  "reopened",
+  "ready_for_review",
+];
+
+/**
+ * Skips jobs on a draft pull_request. Other events stay allowed, so a push,
+ * merge queue, or dispatch is not treated as a draft.
+ */
+const PULL_REQUEST_DRAFT_GUARD =
+  "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+
+function exactPullRequestTypes(types) {
+  return (
+    Array.isArray(types) &&
+    types.length === PULL_REQUEST_TYPES.length &&
+    PULL_REQUEST_TYPES.every((type, index) => types[index] === type)
+  );
+}
+
+/**
+ * Draft pull requests must not run CI. A workflow on `pull_request` or
+ * `pull_request_target` lists exactly the four review types, and every job
+ * carries the event-safe draft guard.
+ */
+export function pullRequestDraftGuardFindings(doc) {
+  const findings = [];
+  const triggers = triggerMap(doc);
+  const events = ["pull_request", "pull_request_target"].filter(
+    (name) => name in triggers,
+  );
+  if (events.length === 0) return findings;
+  for (const name of events) {
+    const config = triggers[name];
+    const types = isJsonObject(config) ? config.types : undefined;
+    if (!exactPullRequestTypes(types))
+      findings.push(
+        `${name} types must be exactly [opened, synchronize, reopened, ready_for_review]`,
+      );
+  }
+  for (const [id, job] of Object.entries(doc?.jobs ?? {})) {
+    const condition = isString(job?.if) ? job.if : "";
+    if (!condition.includes(PULL_REQUEST_DRAFT_GUARD))
+      findings.push(`job ${id} is missing the pull request draft guard`);
+  }
+  return findings;
+}
+
 /** Findings for one workflow document; an empty list means it conforms. */
 export function workflowFindings(doc) {
   return [
     ...triggerFindings(doc),
     ...permissionFindings(doc),
     ...injectionFindings(doc),
+    ...pullRequestDraftGuardFindings(doc),
   ];
 }
 

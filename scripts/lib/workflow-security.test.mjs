@@ -3,6 +3,7 @@ import { parse } from "yaml";
 import {
   executableBodies,
   loadActionsFiles,
+  pullRequestDraftGuardFindings,
   unpinnedUses,
   untrustedInterpolations,
   workflowFindings,
@@ -51,12 +52,17 @@ describe("checked-in workflows", () => {
   });
 });
 
+const draftGuard =
+  "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+
 const conforming = `
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions: {}
 jobs:
   build:
+    if: ${draftGuard}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -105,12 +111,18 @@ describe("negative controls: permissions and triggers", () => {
       findingsFor((doc) => {
         doc.on = { pull_request_target: null };
       }),
-    ).toEqual(["uses the privileged pull_request_target trigger"]);
+    ).toEqual([
+      "uses the privileged pull_request_target trigger",
+      "pull_request_target types must be exactly [opened, synchronize, reopened, ready_for_review]",
+    ]);
     expect(
       findingsFor((doc) => {
         doc.on = ["pull_request_target"];
       }),
-    ).toEqual(["uses the privileged pull_request_target trigger"]);
+    ).toEqual([
+      "uses the privileged pull_request_target trigger",
+      "pull_request_target types must be exactly [opened, synchronize, reopened, ready_for_review]",
+    ]);
     expect(
       findingsFor((doc) => {
         doc.on = { workflow_run: { workflows: ["CI"], types: ["completed"] } };
@@ -187,6 +199,97 @@ describe("negative controls: script injection and pinning", () => {
       unpinnedUses(
         "      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0\n    uses: ./.github/workflows/local.yml",
       ),
+    ).toEqual([]);
+  });
+});
+
+describe("negative controls: draft pull requests", () => {
+  it("accepts the four pull_request types and the event-safe draft guard", () => {
+    const doc = parse(conforming);
+    expect(pullRequestDraftGuardFindings(doc)).toEqual([]);
+    expect(workflowFindings(doc)).toEqual([]);
+  });
+
+  it("rejects pull_request types that are not exactly the ready-for-review set", () => {
+    const typesFinding =
+      "pull_request types must be exactly [opened, synchronize, reopened, ready_for_review]";
+    expect(
+      findingsFor((doc) => {
+        delete doc.on.pull_request.types;
+      }),
+    ).toEqual([typesFinding]);
+    expect(
+      findingsFor((doc) => {
+        doc.on = "pull_request";
+      }),
+    ).toEqual([typesFinding]);
+    expect(
+      findingsFor((doc) => {
+        doc.on.pull_request.types = ["opened", "synchronize", "reopened"];
+      }),
+    ).toEqual([typesFinding]);
+    expect(
+      findingsFor((doc) => {
+        doc.on.pull_request.types = [
+          "ready_for_review",
+          "opened",
+          "synchronize",
+          "reopened",
+        ];
+      }),
+    ).toEqual([typesFinding]);
+    expect(
+      findingsFor((doc) => {
+        doc.on.pull_request.types = [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review",
+          "converted_to_draft",
+        ];
+      }),
+    ).toEqual([typesFinding]);
+  });
+
+  it("rejects a job that can run on a draft pull request", () => {
+    const jobFinding = "job build is missing the pull request draft guard";
+    expect(
+      findingsFor((doc) => {
+        delete doc.jobs.build.if;
+      }),
+    ).toEqual([jobFinding]);
+    expect(
+      findingsFor((doc) => {
+        doc.jobs.build.if = "github.event.pull_request.draft == false";
+      }),
+    ).toEqual([jobFinding]);
+    expect(
+      findingsFor((doc) => {
+        doc.jobs.build.if = "always()";
+      }),
+    ).toEqual([jobFinding]);
+    expect(
+      findingsFor((doc) => {
+        doc.jobs.build.if = `always() && (${draftGuard})`;
+      }),
+    ).toEqual([]);
+    expect(
+      findingsFor((doc) => {
+        doc.jobs.report = {
+          if: "github.event_name != 'pull_request'",
+          "runs-on": "ubuntu-latest",
+          permissions: { contents: "read" },
+        };
+      }),
+    ).toEqual(["job report is missing the pull request draft guard"]);
+  });
+
+  it("does not require the draft guard on a workflow that is not a pull request", () => {
+    expect(
+      findingsFor((doc) => {
+        doc.on = { push: { branches: ["main"] } };
+        delete doc.jobs.build.if;
+      }),
     ).toEqual([]);
   });
 });

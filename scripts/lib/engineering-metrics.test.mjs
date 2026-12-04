@@ -309,11 +309,16 @@ describe("workflow", () => {
     );
     expect(workflow.permissions).toEqual({});
     const jobs = Object.values(workflow.jobs);
+    const draftGuard =
+      "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
     const onPullRequest = jobs.filter(
-      (job) => job.if !== "github.event_name != 'pull_request'",
+      (job) =>
+        job.if !== `github.event_name != 'pull_request' && (${draftGuard})`,
     );
     expect(onPullRequest).toHaveLength(1);
-    expect(onPullRequest[0].if).toBe("github.event_name == 'pull_request'");
+    expect(onPullRequest[0].if).toBe(
+      `github.event_name == 'pull_request' && (${draftGuard})`,
+    );
     expect(onPullRequest[0].permissions["security-events"]).toBeUndefined();
     const scheduled = jobs.filter((job) => job !== onPullRequest[0]);
     expect(scheduled.map((job) => job.permissions["security-events"])).toEqual([
