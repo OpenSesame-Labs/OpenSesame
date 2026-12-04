@@ -102,12 +102,7 @@ const PULL_REQUEST_TYPES = [
   "ready_for_review",
 ];
 
-/**
- * Skips jobs on a draft pull_request. Other events stay allowed, so a push,
- * merge queue, or dispatch is not treated as a draft.
- */
-const PULL_REQUEST_DRAFT_GUARD =
-  "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+const DRAFT_IS_FALSE = "github.event.pull_request.draft == false";
 
 function exactPullRequestTypes(types) {
   return (
@@ -117,24 +112,202 @@ function exactPullRequestTypes(types) {
   );
 }
 
+function eventExclusion(event) {
+  return `github.event_name != '${event}'`;
+}
+
+/** Collapse whitespace and unwrap a whole-condition `${{ }}`. */
+function normalizeCondition(condition) {
+  let text = String(condition ?? "")
+    .trim()
+    .replaceAll(/\s+/g, " ");
+  for (;;) {
+    const wrapped = text.match(/^\$\{\{\s*(.*?)\s*}}$/);
+    if (!wrapped) return text;
+    text = wrapped[1].trim().replaceAll(/\s+/g, " ");
+  }
+}
+
+function matchingParen(text) {
+  let depth = 0;
+  let quote = "";
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (quote) {
+      if (char === quote && text[index - 1] !== "\\") quote = "";
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+    if (char === "(") depth++;
+    else if (char === ")") {
+      depth--;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function stripWrappingParens(expression) {
+  let text = expression.trim();
+  for (;;) {
+    if (!text.startsWith("(")) return text;
+    const close = matchingParen(text);
+    if (close !== text.length - 1) return text;
+    text = text.slice(1, -1).trim();
+  }
+}
+
+/** Split on `&&` or `||` that is outside parentheses and quotes. */
+function splitTopLevel(expression, operator) {
+  const parts = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let index = 0; index < expression.length; index++) {
+    const char = expression[index];
+    if (quote) {
+      if (char === quote && expression[index - 1] !== "\\") quote = "";
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+    if (char === "(") {
+      depth++;
+      continue;
+    }
+    if (char === ")") {
+      if (depth > 0) depth--;
+      continue;
+    }
+    if (depth === 0 && expression.startsWith(operator, index)) {
+      parts.push(expression.slice(start, index).trim());
+      index += operator.length - 1;
+      start = index + 1;
+    }
+  }
+  parts.push(expression.slice(start).trim());
+  return parts;
+}
+
+function isNegated(expression) {
+  const text = expression.trim();
+  return text.startsWith("!") && !text.startsWith("!=");
+}
+
+function isSingleEventExclusion(expression, event) {
+  if (isNegated(expression)) return false;
+  const clause = stripWrappingParens(expression);
+  return !isNegated(clause) && clause === eventExclusion(event);
+}
+
 /**
- * True when `condition` cannot run the job on a draft pull request.
- * Jobs that may run on pull_request carry the event-safe draft guard.
- * `github.event_name != 'pull_request'`, alone or AND-ed with other clauses,
- * never runs on a pull request, so a draft clause there is tautological.
- * A disjunction is not exclusion: `!= 'pull_request' || other` can still run.
+ * Conjunction of only `github.event_name != '<event>'` clauses that covers
+ * every triggering event. Extra exclusions of the other pull-request event
+ * are allowed. Any other clause is not, so `(exclusion && foo) || draft == false`
+ * cannot pretend to be event-safe.
  */
-function guardedAgainstDraftPullRequest(condition) {
-  if (condition.includes(PULL_REQUEST_DRAFT_GUARD)) return true;
-  return condition
-    .split("&&")
-    .some((clause) => clause.trim() === "github.event_name != 'pull_request'");
+function isPureEventExclusion(expression, events) {
+  if (isNegated(expression)) return false;
+  const inner = stripWrappingParens(expression);
+  if (isNegated(inner)) return false;
+  const parts = splitTopLevel(inner, "&&");
+  if (parts.length === 0 || parts.some((part) => part === "")) return false;
+  const excluded = new Set();
+  for (const part of parts) {
+    if (isNegated(part)) return false;
+    const clause = stripWrappingParens(part);
+    const match =
+      /^github\.event_name != '(pull_request|pull_request_target)'$/.exec(
+        clause,
+      );
+    if (!match) return false;
+    excluded.add(match[1]);
+  }
+  return events.every((event) => excluded.has(event));
+}
+
+function isDraftFalse(expression) {
+  if (isNegated(expression)) return false;
+  const clause = stripWrappingParens(expression);
+  return !isNegated(clause) && clause === DRAFT_IS_FALSE;
+}
+
+/**
+ * The event-safe guard: exclusions of every triggering event, then
+ * `|| github.event.pull_request.draft == false`. For `pull_request` that is
+ * `github.event_name != 'pull_request' || github.event.pull_request.draft == false`.
+ * For both events the exclusion side is the conjunction of both inequalities.
+ */
+function isDraftGuardExpression(expression, events) {
+  if (isNegated(expression)) return false;
+  const inner = stripWrappingParens(expression);
+  if (isNegated(inner)) return false;
+  const disjuncts = splitTopLevel(inner, "||");
+  if (disjuncts.length !== 2) return false;
+  return (
+    isPureEventExclusion(disjuncts[0], events) && isDraftFalse(disjuncts[1])
+  );
+}
+
+/**
+ * Conservative: `== '<event>'` in a disjunct with no draft-false check can be
+ * true on a draft of that event (`guard || github.event_name == 'pull_request'`).
+ */
+function disjunctCanRunOnDraft(disjunct, events) {
+  if (disjunct.includes(DRAFT_IS_FALSE)) return false;
+  return events.some(
+    (event) =>
+      disjunct.includes(`== '${event}'`) ||
+      disjunct.includes(`== "${event}"`),
+  );
+}
+
+/** True when this top-level `||` alternative is false on a draft of `events`. */
+function disjunctBlocksDraft(disjunct, events) {
+  if (disjunct === "" || isNegated(disjunct)) return false;
+  if (disjunctCanRunOnDraft(disjunct, events)) return false;
+  const conjuncts = splitTopLevel(disjunct, "&&");
+  if (
+    events.every((event) =>
+      conjuncts.some((part) => isSingleEventExclusion(part, event)),
+    )
+  )
+    return true;
+  return conjuncts.some((part) => isDraftGuardExpression(part, events));
+}
+
+/**
+ * True when a draft of every event in `events` cannot run the job.
+ * `events` is the subset of `pull_request` and `pull_request_target` the
+ * workflow triggers on. A substring match is not acceptance: the guard has to
+ * be the whole condition or its own non-negated `&&` conjunct, and it cannot
+ * sit beside a top-level `||` alternative that a draft can satisfy.
+ * `github.event_name != 'pull_request'` does not cover `pull_request_target`,
+ * whose event name is `pull_request_target`.
+ */
+function guardedAgainstDraftPullRequest(condition, events) {
+  const required = ["pull_request", "pull_request_target"].filter((name) =>
+    events.includes(name),
+  );
+  if (required.length === 0) return false;
+  const expression = normalizeCondition(condition);
+  if (expression === "") return false;
+  if (isDraftGuardExpression(expression, required)) return true;
+  return splitTopLevel(expression, "||").every((disjunct) =>
+    disjunctBlocksDraft(disjunct, required),
+  );
 }
 
 /**
  * Draft pull requests must not run CI. A workflow on `pull_request` or
  * `pull_request_target` lists exactly the four review types. Every job
- * either carries the event-safe draft guard or never runs on pull_request.
+ * carries an event-safe draft guard for each of those triggers, or its `if`
+ * never runs on them.
  */
 export function pullRequestDraftGuardFindings(doc) {
   const findings = [];
@@ -153,7 +326,7 @@ export function pullRequestDraftGuardFindings(doc) {
   }
   for (const [id, job] of Object.entries(doc?.jobs ?? {})) {
     const condition = isString(job?.if) ? job.if : "";
-    if (!guardedAgainstDraftPullRequest(condition))
+    if (!guardedAgainstDraftPullRequest(condition, events))
       findings.push(`job ${id} is missing the pull request draft guard`);
   }
   return findings;

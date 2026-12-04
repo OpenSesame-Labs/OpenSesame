@@ -78,6 +78,12 @@ function findingsFor(mutate) {
   return workflowFindings(doc);
 }
 
+function draftFindingsFor(mutate) {
+  const doc = parse(conforming);
+  mutate(doc);
+  return pullRequestDraftGuardFindings(doc);
+}
+
 describe("negative controls: permissions and triggers", () => {
   it("accepts untrusted input that arrives through env", () => {
     expect(workflowFindings(parse(conforming))).toEqual([]);
@@ -107,22 +113,23 @@ describe("negative controls: permissions and triggers", () => {
   });
 
   it("rejects pull_request_target and an unfiltered workflow_run", () => {
+    // The pull_request draft guard is true for every pull_request_target
+    // event, including drafts. Types and the job guard both fail.
+    const targetFindings = [
+      "uses the privileged pull_request_target trigger",
+      "pull_request_target types must be exactly [opened, synchronize, reopened, ready_for_review]",
+      "job build is missing the pull request draft guard",
+    ];
     expect(
       findingsFor((doc) => {
         doc.on = { pull_request_target: null };
       }),
-    ).toEqual([
-      "uses the privileged pull_request_target trigger",
-      "pull_request_target types must be exactly [opened, synchronize, reopened, ready_for_review]",
-    ]);
+    ).toEqual(targetFindings);
     expect(
       findingsFor((doc) => {
         doc.on = ["pull_request_target"];
       }),
-    ).toEqual([
-      "uses the privileged pull_request_target trigger",
-      "pull_request_target types must be exactly [opened, synchronize, reopened, ready_for_review]",
-    ]);
+    ).toEqual(targetFindings);
     expect(
       findingsFor((doc) => {
         doc.on = { workflow_run: { workflows: ["CI"], types: ["completed"] } };
@@ -295,6 +302,163 @@ describe("negative controls: draft pull requests", () => {
       findingsFor((doc) => {
         doc.on = { push: { branches: ["main"] } };
         delete doc.jobs.build.if;
+      }),
+    ).toEqual([]);
+  });
+
+  it("rejects a guard that is negated, disjoined, or only a substring", () => {
+    const jobFinding = "job build is missing the pull request draft guard";
+    const bypasses = [
+      `${draftGuard} || github.event_name == 'pull_request'`,
+      `github.event_name == 'pull_request' || (${draftGuard})`,
+      `!(${draftGuard})`,
+      `!( ${draftGuard} )`,
+      `! (${draftGuard})`,
+      `always() || (${draftGuard})`,
+      `github.event_name != 'pull_request' && github.event.pull_request.draft == false || github.event_name == 'pull_request'`,
+      `always() && ${draftGuard}`,
+      `format('{0}', ${draftGuard})`,
+      `prefix ${draftGuard}`,
+      `${draftGuard}suffix`,
+      "github.event_name == 'pull_request' && github.event.pull_request.draft == false",
+      "github.event_name != 'pull_request' || something_else",
+    ];
+    for (const condition of bypasses)
+      expect(
+        findingsFor((doc) => {
+          doc.jobs.build.if = condition;
+        }),
+        condition,
+      ).toEqual([jobFinding]);
+  });
+
+  it("accepts an exclusion or a parenthesized guard as its own conjunction", () => {
+    const accepted = [
+      "github.event_name != 'pull_request' && success()",
+      `(\n  ${draftGuard}\n)`,
+      `\${{ ${draftGuard} }}`,
+      `always() && ( ${draftGuard} )`,
+      "github.event_name != 'pull_request' && github.event_name != 'pull_request_target'",
+    ];
+    for (const condition of accepted)
+      expect(
+        findingsFor((doc) => {
+          doc.jobs.build.if = condition;
+        }),
+        condition,
+      ).toEqual([]);
+  });
+
+  it("uses an event-safe guard for pull_request_target", () => {
+    const types = ["opened", "synchronize", "reopened", "ready_for_review"];
+    const jobFinding = "job build is missing the pull request draft guard";
+    const targetGuard =
+      "github.event_name != 'pull_request_target' || github.event.pull_request.draft == false";
+    const bothGuard =
+      "(github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.draft == false";
+    const bothGuardUnwrapped =
+      "github.event_name != 'pull_request_target' && github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = { pull_request_target: { types } };
+        doc.jobs.build.if = targetGuard;
+      }),
+    ).toEqual([]);
+    expect(
+      findingsFor((doc) => {
+        doc.on = { pull_request_target: { types } };
+        doc.jobs.build.if = targetGuard;
+      }),
+    ).toEqual(["uses the privileged pull_request_target trigger"]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = { pull_request_target: { types } };
+        doc.jobs.build.if = bothGuard;
+      }),
+    ).toEqual([]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = { pull_request_target: { types } };
+        doc.jobs.build.if = "github.event_name != 'pull_request_target'";
+      }),
+    ).toEqual([]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = { pull_request_target: { types } };
+        doc.jobs.build.if =
+          "github.event_name != 'pull_request_target' && success()";
+      }),
+    ).toEqual([]);
+
+    const targetBypasses = [
+      draftGuard,
+      "github.event_name != 'pull_request'",
+      "github.event.pull_request.draft == false",
+      `${targetGuard} || github.event_name == 'pull_request_target'`,
+      `!(${targetGuard})`,
+      "",
+    ];
+    for (const condition of targetBypasses)
+      expect(
+        draftFindingsFor((doc) => {
+          doc.on = { pull_request_target: { types } };
+          if (condition === "") delete doc.jobs.build.if;
+          else doc.jobs.build.if = condition;
+        }),
+        condition || "(no if)",
+      ).toEqual([jobFinding]);
+
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = {
+          pull_request: { types },
+          pull_request_target: { types },
+        };
+        doc.jobs.build.if = draftGuard;
+      }),
+    ).toEqual([jobFinding]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = {
+          pull_request: { types },
+          pull_request_target: { types },
+        };
+        doc.jobs.build.if = "github.event_name != 'pull_request'";
+      }),
+    ).toEqual([jobFinding]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = {
+          pull_request: { types },
+          pull_request_target: { types },
+        };
+        doc.jobs.build.if = bothGuard;
+      }),
+    ).toEqual([]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = {
+          pull_request: { types },
+          pull_request_target: { types },
+        };
+        doc.jobs.build.if = bothGuardUnwrapped;
+      }),
+    ).toEqual([]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = {
+          pull_request: { types },
+          pull_request_target: { types },
+        };
+        doc.jobs.build.if =
+          "github.event_name != 'pull_request' && github.event_name != 'pull_request_target'";
+      }),
+    ).toEqual([]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.on = { pull_request: { types } };
+        doc.jobs.build.if = bothGuard;
       }),
     ).toEqual([]);
   });
