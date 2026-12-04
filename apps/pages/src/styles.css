@@ -1245,10 +1245,16 @@ body {
 /* Toasts: the transient echo of a tray notice (ADR 0162). A fixed block over
    the frame, right-aligned above the statusline. It takes no grid row and no
    height from the app, so an arrival never resizes a pane or pushes a control
-   under a finger. Shellless screens draw the same block. Neutral shadow only. */
+   under a finger. Shellless screens draw the same block. Neutral shadow only.
+   A tutorial's bottom-docked card owns the screen's bottom edge while it is
+   there (`--coach-dock-end`, published by the coach): the block stacks above
+   that sheet, so an offer's keys are never hidden under it. */
 .toasts {
   position: fixed;
-  inset-block-end: calc(4rem + env(safe-area-inset-bottom, 0px));
+  inset-block-end: calc(
+    max(4rem, var(--coach-dock-end, 0px) + 1.5rem) +
+    env(safe-area-inset-bottom, 0px)
+  );
   inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
   z-index: 50;
   display: grid;
@@ -1279,7 +1285,10 @@ body {
 
   /* The editor's Save and Cancel row sticks to the bottom of its pane. */
   .toasts--vault-editor {
-    inset-block-end: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+    inset-block-end: calc(
+      max(8.5rem, var(--coach-dock-end, 0px) + 1.5rem) +
+      env(safe-area-inset-bottom, 0px)
+    );
     max-block-size: min(30rem, max(4rem, calc(100dvh - 13rem)));
   }
 }

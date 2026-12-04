@@ -17,7 +17,9 @@ const gateStepsByController = new WeakMap<SupportController, number>();
 const listeners = new Set<() => void>();
 
 export function firstVaultSignInPending(route: string): boolean {
-  return route === "/unlock/signin" && pendingSignIn;
+  return (
+    pendingSignIn && (route === "/setup/choose" || route === "/unlock/signin")
+  );
 }
 
 function firstVaultTarget(controller: SupportController): string | null {
@@ -77,7 +79,11 @@ export function preserveFirstVaultGate(
   const target = firstVaultTarget(controller);
   if (
     !unlocked &&
-    (target === "setup.default" || target === "unlock.local-only")
+    (target === "setup.default" ||
+      target === "setup.minimal" ||
+      target === "setup.full" ||
+      target === "setup.custom" ||
+      target === "unlock.local-only")
   ) {
     pendingSignIn = true;
   }

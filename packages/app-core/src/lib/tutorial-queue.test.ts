@@ -235,6 +235,40 @@ describe("tutorial queue", () => {
     unbind();
   });
 
+  it("keeps tutorials on when the pause alt is chosen, as its copy says", () => {
+    clearNotices();
+    expect(ONLY_THIS_TUTORIAL).toBe("Keep tutorials on");
+    noteTutorialDeclined("vault.lock", "Lock the vault");
+    const stored = raw;
+    const pause = listNotices().find(
+      (notice) => notice.id === TUTORIAL_PAUSE_NOTICE,
+    );
+    expect(pause?.alt?.label).toBe("Keep tutorials on");
+    const toast = toastOf(pause ?? listNotices()[0]);
+    expect(toast.alt?.label).toBe("Keep tutorials on");
+    // Each key's run does what the words say: nothing is paused, and the
+    // queue is not filled with the other unanswered walks.
+    toast.alt?.run();
+    expect(sessionTutorialsPaused()).toBe(false);
+    expect(tutorialsMaySpeak("auto", sessionTutorialsPaused())).toBe(true);
+    expect(raw).toBe(stored);
+    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
+    expect(
+      listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
+    ).toBe(false);
+    noteTutorialDeclined("vault.lock", "Lock the vault");
+    listNotices()
+      .find((notice) => notice.id === TUTORIAL_PAUSE_NOTICE)
+      ?.alt?.run();
+    expect(sessionTutorialsPaused()).toBe(false);
+    expect(raw).toBe(stored);
+    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
+    expect(
+      listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
+    ).toBe(false);
+    clearNotices();
+  });
+
   it("pause all queues every unanswered walkthrough", () => {
     clearNotices();
     noteTutorialDeclined("vault.lock", "Lock the vault");

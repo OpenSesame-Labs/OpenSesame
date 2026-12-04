@@ -17,6 +17,19 @@ import {
 
 const CHOICES = ["Minimal", "Default", "Full", "Custom"];
 
+/** First-visit setup offers sit over the choice row and clip the coach card. */
+export async function dismissGateOffers(page) {
+  const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
+  for (let guard = 0; guard < 4; guard += 1) {
+    const visible = await dismiss
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!visible) break;
+    await dismiss.first().click();
+  }
+}
+
 export async function openDoor(page, shot, record, href = `${ORIGIN}${BASE}`) {
   await page.goto(href, { waitUntil: "load" });
   await page
@@ -105,6 +118,8 @@ export async function finishCustom(page, shot, record) {
 }
 
 export async function confirmMinimal(page, shot, record) {
+  // The warning is a sticky offer that holds the only confirm key, so it is
+  // answered where it stands: the coach's docked card stacks below it.
   const confirm = page.getByRole("button", { name: "Use Minimal anyway" });
   await confirm.first().waitFor({ state: "visible", timeout: 8_000 });
   const warning = await shot("setup-minimal-warning");
@@ -124,6 +139,7 @@ export async function confirmMinimal(page, shot, record) {
  * control.
  */
 export async function pickSetupChoice(page, choice, { shot, record } = {}) {
+  await dismissGateOffers(page);
   const choiceButton = page.getByRole("button", { name: choice, exact: true });
   await choiceButton.waitFor({ state: "visible", timeout: 15_000 });
   await choiceButton.click();

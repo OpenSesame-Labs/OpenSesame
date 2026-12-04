@@ -6,10 +6,11 @@
  * `full` — the same `resolveWalks` set as the checklist), then walks the
  * mobile first-vault tutorial on each build at a phone viewport
  * (390×844, touch) with `runFirstVaultPass`, saving a PNG per coach beat.
- * The gate guide is authored for the Default road, so the walk takes that
- * road on every build; what changes per profile is the build itself —
- * minimal-local has no account item type, so its walk turns on the Account
- * pack where the stock builds go straight to the shell guide.
+ * The gate guide names the setup road that matches each profile build
+ * (minimal-local → Minimal, full → Full, custom stock build → Custom via
+ * `VITE_GATE_SETUP_ROAD`, default stock → Default). minimal-local has no
+ * account item type, so its walk turns on the Account pack where the stock
+ * builds go straight to the shell guide.
  *
  *   npm run capture:mobile-tutorial-profiles -w @opensesame/pages
  *
@@ -179,6 +180,7 @@ for (const walk of walks) {
       scriptsDir,
       outDir: dist,
       capabilityProfile: walk.capabilityProfile,
+      viteEnv: walk.viteEnv,
       spawnEnv: beforeSpawnEnv,
     });
   } finally {
@@ -243,6 +245,11 @@ for (const walk of walks) {
     await server.close();
   }
   const digest = profileDigest(profileOut);
+  for (const file of pngFiles(profileOut)) {
+    if (path.basename(file).includes("failure")) {
+      localFailures.push(`failure screenshot retained: ${path.basename(file)}`);
+    }
+  }
   manifests.push({
     phase,
     profile: walk.name,

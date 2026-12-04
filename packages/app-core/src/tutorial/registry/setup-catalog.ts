@@ -21,6 +21,27 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: null,
   },
   {
+    id: "setup.minimal",
+    description: "Selects the minimal setup (secrets and files only).",
+    role: "action",
+    routes: ["/setup/choose"],
+    capabilityId: null,
+  },
+  {
+    id: "setup.full",
+    description: "Selects the full setup with every optional capability on.",
+    role: "action",
+    routes: ["/setup/choose"],
+    capabilityId: null,
+  },
+  {
+    id: "setup.custom",
+    description: "Opens the tabbed setup ceremony to pick capabilities.",
+    role: "action",
+    routes: ["/setup/choose"],
+    capabilityId: null,
+  },
+  {
     id: "unlock.seal",
     description: "Seals a new vault with the selected unlock method.",
     role: "action",

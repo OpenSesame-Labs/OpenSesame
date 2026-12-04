@@ -5,7 +5,10 @@ const osDomain = (path: string) =>
   fileURLToPath(new URL(`../os-domain/src/${path}`, import.meta.url));
 
 export default defineConfig({
-  define: { "process.env.NODE_DEBUG_NATIVE": "false" },
+  define: {
+    "process.env.NODE_DEBUG_NATIVE": "false",
+    __GATE_SETUP_ROAD__: JSON.stringify(""),
+  },
   resolve: {
     // The same browser entry points the Pages build resolves, so the core is
     // tested against the modules it ships with. Subpaths precede the bare

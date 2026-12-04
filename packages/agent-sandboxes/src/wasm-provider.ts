@@ -43,47 +43,8 @@ export interface WasmRelayProviderOptions {
   anonymousRelay?: "cloudflare" | "vercel";
   /** Readiness poll budget forwarded to the anonymous deploy. */
   readyTimeoutMs?: number;
-  /** Maximum time to wait for the relay to confirm a session close. */
-  relayCloseTimeoutMs?: number;
   /** Relay deployment seam (tests); defaults to the anonymous deploy. */
   deployRelay?: () => Promise<AnonymousRelayDeployment>;
-}
-
-const DEFAULT_RELAY_CLOSE_TIMEOUT_MS = 5_000;
-
-/**
- * Ask the relay to forget a session, waiting at most `timeoutMs`: a relay
- * that never answers must not hold up the teardown that follows it, and
- * the unanswered request is abandoned rather than left holding a socket.
- * The timeout is what surfaces, whatever the relay client does when its
- * request is aborted.
- */
-async function closeRelaySession(
-  virtualFetch: VirtualFetch,
-  sessionId: string,
-  timeoutMs: number,
-): Promise<void> {
-  if (!virtualFetch.closeSession) return;
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      virtualFetch.closeSession(sessionId, controller.signal),
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
-          const timeout = new Error(
-            "virtual network relay did not confirm the session close",
-          );
-          // Settle before aborting: a close promise its abort listener
-          // rejects at once would otherwise win this race instead.
-          reject(timeout);
-          controller.abort(timeout);
-        }, timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 async function deployAnonymousRelay(
@@ -105,15 +66,7 @@ async function deployAnonymousRelay(
 export class WasmRelayProvider implements SandboxProvider {
   readonly id: SandboxProviderId = "wasm-relay";
 
-  constructor(private readonly options: WasmRelayProviderOptions = {}) {
-    if (
-      options.relayCloseTimeoutMs !== undefined &&
-      (!Number.isInteger(options.relayCloseTimeoutMs) ||
-        options.relayCloseTimeoutMs < 1 ||
-        options.relayCloseTimeoutMs > 30_000)
-    )
-      throw new Error("wasm-relay: invalid relay close timeout");
-  }
+  constructor(private readonly options: WasmRelayProviderOptions = {}) {}
 
   async allocate(request: SandboxAllocationRequest): Promise<AllocatedSandbox> {
     const { url, allowedDomains } = allowedDomainsFor(request);
@@ -171,21 +124,11 @@ export class WasmRelayProvider implements SandboxProvider {
           await browser.close();
         } finally {
           try {
-            // Every relay is asked to forget the session. A per-run
-            // deployment is deleted right below, which supersedes that
-            // session, so its close is best-effort and bounded; only an
-            // externally managed relay's failure must surface.
-            const closed = closeRelaySession(
-              boundFetch,
-              session,
-              this.options.relayCloseTimeoutMs ??
-                DEFAULT_RELAY_CLOSE_TIMEOUT_MS,
-            );
-            if (deployed) await closed.catch(() => {});
-            else await closed;
+            // The per-run deployment owns its session storage. Do not let an
+            // unreachable relay block deletion; also forget its local jar.
+            if (deployed) deployedFetch?.discardSession(session);
+            else await boundFetch.closeSession?.(session);
           } finally {
-            // Forget the client-carried jar whatever the relay answered.
-            deployedFetch?.discardSession(session);
             await deployed?.close().catch(() => {});
           }
         }

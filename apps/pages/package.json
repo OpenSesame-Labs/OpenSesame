@@ -11,7 +11,7 @@
     "build": "node scripts/security-profile.mjs && vite build && node scripts/build-workers.mjs",
     "preview": "vite preview --port 5180",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test server/test/*.test.mjs",
+    "test": "bash scripts/run-pages-test.sh",
     "test:relay": "node --test server/test/*.test.mjs",
     "generate:connect": "node scripts/emit-connect-verify-targets.mjs && biome format --write server/connect-verify-targets.generated.mjs",
     "verify:static": "node scripts/verify-static-origin.mjs",
