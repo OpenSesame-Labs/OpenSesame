@@ -7,7 +7,9 @@ import { CONNECTIONS_GOALS } from "./connections-goals.js";
 import { COVERAGE_EXEMPT } from "./coverage-ledger.js";
 import {
   FIRST_VAULT_PACK_GUIDE,
+  FIRST_VAULT_SETUP_ROADS,
   FIRST_VAULT_SHELL_GUIDE,
+  firstVaultGateGuide,
 } from "./first-vault-guide.js";
 import { guideGoal, mergedGuideGoals } from "./goals.js";
 import { KEYMAP_TUTORIALS } from "./keymap-tutorials.js";
@@ -59,6 +61,11 @@ function pointedAt(): ReadonlySet<string> {
     `${FIRST_VAULT_SHELL_GUIDE}\n${FIRST_VAULT_PACK_GUIDE}`,
     pointed,
   );
+  // Each build's gate tour names the setup road that build takes, so a
+  // road's button is taught by the walk composed for it.
+  for (const road of FIRST_VAULT_SETUP_ROADS) {
+    collectTargets(firstVaultGateGuide(road), pointed);
+  }
   return pointed;
 }
 

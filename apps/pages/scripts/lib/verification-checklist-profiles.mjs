@@ -32,56 +32,65 @@ const SETUP_CHOICE = Object.freeze({
   full: "Full",
 });
 
+/** The setup road each build's gate guide names, baked in at build time. */
+const GATE_ROAD = Object.freeze({
+  "minimal-local": "minimal",
+  default: "default",
+  custom: "custom",
+  full: "full",
+});
+
+function stockNote(name, setupChoice) {
+  return name === "default"
+    ? `no capability-profiles/default.json; stock build, setup choice ${setupChoice}`
+    : `no capability-profiles/${name}.json; setup choice ${setupChoice} on the stock build`;
+}
+
+/** A build with no fixture file: the stock build, keyed apart per walk. */
+function stockWalk(name, setupChoice, viteEnv, baked) {
+  const named =
+    baked === ""
+      ? ""
+      : `; gate guide names ${setupChoice} via VITE_GATE_SETUP_ROAD`;
+  return {
+    name,
+    setupChoice,
+    capabilityProfile: null,
+    buildKey:
+      name === "default"
+        ? "stock-default"
+        : name === "custom"
+          ? "stock-custom"
+          : "stock",
+    viteEnv,
+    note: `${stockNote(name, setupChoice)}${named}`,
+  };
+}
+
 export function resolveWalks(profilesDir, names = WALK_NAMES) {
   const walks = [];
   for (const name of names) {
     const fixture = path.join(profilesDir, `${name}.json`);
-    const hasFixture = existsSync(fixture);
     const setupChoice = SETUP_CHOICE[name] ?? "Minimal";
-    if (!hasFixture) {
-      const note =
-        name === "default"
-          ? "no capability-profiles/default.json; stock build, setup choice Default"
-          : `no capability-profiles/${name}.json; setup choice ${setupChoice} on the stock build`;
-      walks.push({
-        name,
-        setupChoice,
-        capabilityProfile: null,
-        buildKey:
-          name === "custom"
-            ? "stock-custom"
-            : name === "default"
-              ? "stock-default"
-              : "stock",
-        viteEnv:
-          name === "custom"
-            ? { VITE_GATE_SETUP_ROAD: "custom" }
-            : name === "default"
-              ? { VITE_GATE_SETUP_ROAD: "default" }
-              : undefined,
-        note:
-          name === "custom" || name === "default"
-            ? `${note}; gate guide names ${name === "custom" ? "Custom" : "Default"} via VITE_GATE_SETUP_ROAD`
-            : note,
-      });
-      continue;
-    }
-    const fixtureRoad =
-      name === "full"
-        ? { VITE_GATE_SETUP_ROAD: "full" }
-        : name === "minimal-local"
-          ? { VITE_GATE_SETUP_ROAD: "minimal" }
-          : undefined;
-    walks.push({
-      name,
-      setupChoice,
-      capabilityProfile: fixture,
-      buildKey: name,
-      viteEnv: fixtureRoad,
-      note: fixtureRoad
-        ? `gate guide names ${fixtureRoad.VITE_GATE_SETUP_ROAD} via VITE_GATE_SETUP_ROAD`
-        : "",
-    });
+    const road = GATE_ROAD[name];
+    const viteEnv =
+      road === undefined ? undefined : { VITE_GATE_SETUP_ROAD: road };
+    const baked =
+      road === undefined
+        ? ""
+        : `gate guide names ${road} via VITE_GATE_SETUP_ROAD`;
+    walks.push(
+      existsSync(fixture)
+        ? {
+            name,
+            setupChoice,
+            capabilityProfile: fixture,
+            buildKey: name,
+            viteEnv,
+            note: baked,
+          }
+        : stockWalk(name, setupChoice, viteEnv, baked),
+    );
   }
   return walks;
 }
