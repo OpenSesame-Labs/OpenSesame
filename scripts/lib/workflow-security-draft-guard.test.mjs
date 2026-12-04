@@ -100,9 +100,8 @@ describe("negative controls: draft pull requests", () => {
           "runs-on": "ubuntu-latest",
           permissions: { contents: "read" },
           steps: [
-            {
-              run: "node scripts/lib/ci-required-result.mjs",
-            },
+            { uses: "actions/checkout@v4" },
+            { run: "node scripts/lib/ci-required-result.mjs" },
           ],
         };
       }),
@@ -114,6 +113,20 @@ describe("negative controls: draft pull requests", () => {
           "runs-on": "ubuntu-latest",
           permissions: { contents: "read" },
           steps: [{ run: "echo noop" }],
+        };
+      }),
+    ).toEqual(["job reporter is missing the pull request draft guard"]);
+    expect(
+      draftFindingsFor((doc) => {
+        doc.jobs.reporter = {
+          if: "always()",
+          "runs-on": "ubuntu-latest",
+          permissions: { contents: "read" },
+          steps: [
+            {
+              run: "node scripts/lib/ci-required-result.mjs || npm ci && turbo build",
+            },
+          ],
         };
       }),
     ).toEqual(["job reporter is missing the pull request draft guard"]);

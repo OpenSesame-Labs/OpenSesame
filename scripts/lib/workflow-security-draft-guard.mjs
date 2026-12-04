@@ -211,14 +211,10 @@ export function guardedAgainstDraftPullRequest(condition, events) {
 function isDraftFailReporter(job) {
   const condition = normalizeCondition(isString(job?.if) ? job.if : "");
   if (condition !== "always()") return false;
-  for (const step of job?.steps ?? []) {
-    if (
-      isString(step?.run) &&
-      step.run.includes("scripts/lib/ci-required-result.mjs")
-    )
-      return true;
-  }
-  return false;
+  const runSteps = (job?.steps ?? []).filter((step) => isString(step?.run));
+  if (runSteps.length !== 1) return false;
+  const run = runSteps[0].run.trim();
+  return run === "node scripts/lib/ci-required-result.mjs";
 }
 
 function triggerMap(doc) {
