@@ -1,5 +1,7 @@
 /** Walk the first-vault tutorial by doing what it asks, including the copy. */
 
+import { unlink } from "node:fs/promises";
+import path from "node:path";
 import {
   addTutorialAuthenticator,
   sealFirstVault,
@@ -18,8 +20,6 @@ import {
   saveAndCopyPassword,
 } from "./tutorial-pepper.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 import {
   dismissGateOffers,
   pickSetupChoice,
