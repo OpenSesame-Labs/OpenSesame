@@ -17,12 +17,12 @@
   "dependencies": {
     "@opensesame/os-domain": "*",
     "@opensesame/wallet-policy": "*",
-    "@x402/core": "2.31.0",
-    "@x402/evm": "2.31.0",
-    "viem": "2.58.2"
+    "@x402/core": "2.32.0",
+    "@x402/evm": "2.32.0",
+    "viem": "2.58.8"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },

@@ -30,9 +30,9 @@
     "postgres": "4.1.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.5.17",
+    "@electric-sql/pglite": "0.6.0",
     "@opensesame/testing": "*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "drizzle-kit": "0.31.11",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
