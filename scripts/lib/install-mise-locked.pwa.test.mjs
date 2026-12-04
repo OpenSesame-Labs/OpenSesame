@@ -29,6 +29,7 @@ const nativeDistributionKey =
   "pwa-native-distribution-${{ hashFiles('tools/pwa-tailscale-native-http/source.json', 'apps/pages/src/lib/capabilities/tailscale-artifacts.json') }}";
 const compileIf = "steps.ci_full_profile_dist.outcome != 'success'";
 const runnerNode = "node scripts/release/cd-resolve-main-ci-run.mjs";
+const miseCachePath = "~/.local/share/mise";
 
 function read(rel) {
   return readFileSync(join(root, rel), "utf8");
@@ -79,6 +80,12 @@ function assertRestore(step, id) {
   assert.equal(step.uses?.includes("actions/cache/save@"), false, id);
 }
 
+function isMiseRestore(step, uses) {
+  return (
+    uses.startsWith("actions/cache/restore@") && step.with?.path === miseCachePath
+  );
+}
+
 /** Where a job's first checkout, its cache restore, bootstrap and tool steps sit. */
 function stepPositions(steps) {
   let checkoutAt = -1;
@@ -91,7 +98,7 @@ function stepPositions(steps) {
     if (uses.startsWith("actions/checkout@") && checkoutAt < 0) {
       checkoutAt = index;
     }
-    if (uses.startsWith("actions/cache/restore@")) restoreAt = index;
+    if (isMiseRestore(step, uses)) restoreAt = index;
     if (run === nodeBootstrap || run === hurlBootstrap) bootAt = index;
     if (needsToolchain(step)) toolAt.push(index);
   });
@@ -171,8 +178,9 @@ function assertPwaNativeDistributionCache(jobs) {
   const found = [];
   for (const [id, job] of Object.entries(jobs)) {
     for (const step of job.steps ?? []) {
-      if (usesOf(step).startsWith("actions/cache/restore@"))
-        found.push({ id, step });
+      if (step.with?.path !== nativeDistributionPath) continue;
+      if (!usesOf(step).startsWith("actions/cache/restore@")) continue;
+      found.push({ id, step });
     }
   }
   assert.deepEqual(

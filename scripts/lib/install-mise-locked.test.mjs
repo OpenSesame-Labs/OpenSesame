@@ -89,6 +89,19 @@ function isMiseRestore(step, uses) {
   );
 }
 
+/** Workflow text blocks for the pinned native distribution use restore-only cache. */
+function nativeDistributionRestoreUses(text) {
+  const uses = [];
+  for (const block of text.split(/\n {6}- /u)) {
+    if (!block.includes(`path: ${nativeDistributionPath}`)) continue;
+    const match = block.match(
+      /uses:\s+(actions\/cache\/restore@[0-9a-f]{40})/u,
+    );
+    if (match) uses.push(`uses: ${match[1]}`);
+  }
+  return uses;
+}
+
 /**
  * Installer workflows may not write an Actions cache, except the reviewed
  * native distribution: GHCR restores and saves it, and PWA CD uses the
@@ -107,10 +120,10 @@ function assertInstallerCacheWrites(name, text) {
   }
   if (name === "cd-pwa.yml") {
     assert.doesNotMatch(text, /actions\/cache\/save@/u, name);
-    const uses =
-      text.match(/uses:\s+actions\/cache\/restore@[0-9a-f]{40}/gu) ?? [];
+    assert.doesNotMatch(text, /uses:\s+actions\/cache@[0-9a-f]{40}/u, name);
+    const nativeUses = nativeDistributionRestoreUses(text);
     assert.deepEqual(
-      uses,
+      nativeUses,
       [
         `uses: actions/cache/restore@${cachePin}`,
         `uses: actions/cache/restore@${cachePin}`,
