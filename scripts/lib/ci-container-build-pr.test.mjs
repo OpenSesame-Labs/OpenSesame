@@ -244,12 +244,24 @@ describe("heavy auxiliary suites are CD concerns", () => {
 
   it("keeps drafts failing all three required CI reporters", () => {
     const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-    expect(
-      ci.match(/DRAFT: \$\{\{ needs.changes.outputs.draft \}\}/g),
-    ).toHaveLength(3);
-    expect(
-      ci.match(/run: node scripts\/lib\/ci-required-result.mjs/g),
-    ).toHaveLength(3);
+    const sliceJob = (marker, end) =>
+      ci.split(marker)[1]?.split(end)[0] ?? "";
+    const reporters = [
+      sliceJob("\n  typescript:\n", "\n  bundle-check:\n"),
+      sliceJob("\n  bundle-check:\n", "\n  rust-check:\n"),
+      ci.split("\n  rust-check:\n")[1] ?? "",
+    ];
+    expect(reporters).toHaveLength(3);
+    for (const job of reporters) {
+      expect(job).toContain("if: always()");
+      expect(job).not.toContain(
+        "if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)",
+      );
+      expect(job).toContain("run: node scripts/lib/ci-required-result.mjs");
+      expect(job).toContain(
+        "DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}",
+      );
+    }
     expect(ci).toContain(
       "draft: ${{ github.event.pull_request.draft == true && 'true' || 'false' }}",
     );

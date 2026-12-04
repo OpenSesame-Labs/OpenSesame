@@ -5,7 +5,7 @@ name: CD promotion gates proof
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - ".github/workflows/cd-npm-cli.yml"
       - ".github/workflows/cd-pwa.yml"

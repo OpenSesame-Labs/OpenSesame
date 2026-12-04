@@ -4,7 +4,7 @@ name: CD PWA profile proof
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - "scripts/ci/pwa-*"
       - "apps/pages/scripts/lib/static-origin-harness.mjs"

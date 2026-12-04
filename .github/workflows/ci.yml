@@ -5,7 +5,7 @@ name: CI
 on:
   pull_request:
     # ready_for_review starts the full CI gate set when a draft becomes ready.
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
   push:
     branches: [main]
@@ -522,7 +522,7 @@ jobs:
     # Preserve the existing protected-check names and candidate admission API.
     name: TypeScript
     needs: [changes, typescript-build]
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -539,7 +539,7 @@ jobs:
             scripts/lib
       - name: Report the required build check
         env:
-          DRAFT: ${{ needs.changes.outputs.draft }}
+          DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
           # A cancelled preflight passes only when a newer push replaced this
           # pull request run; the reporter compares these with the live head.
@@ -556,7 +556,7 @@ jobs:
     # Preserve the existing protected-check names and candidate admission API.
     name: Bundle budgets
     needs: [changes, typescript-build]
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -573,7 +573,7 @@ jobs:
             scripts/lib
       - name: Report the required build check
         env:
-          DRAFT: ${{ needs.changes.outputs.draft }}
+          DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
           # A cancelled preflight passes only when a newer push replaced this
           # pull request run; the reporter compares these with the live head.
@@ -589,7 +589,7 @@ jobs:
     # Preserve the existing protected-check names and candidate admission API.
     name: Rust
     needs: [changes, rust-build]
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -606,7 +606,7 @@ jobs:
             scripts/lib
       - name: Report the required build check
         env:
-          DRAFT: ${{ needs.changes.outputs.draft }}
+          DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
           # A cancelled preflight passes only when a newer push replaced this
           # pull request run; the reporter compares these with the live head.
