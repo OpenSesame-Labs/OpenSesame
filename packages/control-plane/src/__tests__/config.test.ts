@@ -1,3 +1,4 @@
+import { JoseAlgRejected } from "@opensesame/policy";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type ControlPlaneConfig,
@@ -91,6 +92,51 @@ describe("loadConfig AgentAuth trusted providers", () => {
         maxAuthAgeSeconds: 1800,
       }),
     ]);
+    expect(cfg.agentAuth.trustedProviders[0]?.algorithms.algorithms()).toEqual([
+      "ES256",
+      "RS256",
+    ]);
+  });
+
+  it("keeps ES256 and RS256 when the algorithm list is empty", () => {
+    const cfg = loadConfig({
+      OPENSESAME_ENV: "test",
+      OPENSESAME_ALLOW_DEV_DEFAULTS: "1",
+      OPENSESAME_PUBLIC_URL: "http://127.0.0.1:8788",
+      OPENSESAME_ISSUER: "http://127.0.0.1:8788",
+      OPENSESAME_AGENT_AUTH_TRUSTED_PROVIDERS_JSON: JSON.stringify([
+        { issuer: "https://idp.example", algorithms: [] },
+      ]),
+    });
+    expect(cfg.agentAuth.trustedProviders[0]?.algorithms.algorithms()).toEqual([
+      "ES256",
+      "RS256",
+    ]);
+  });
+
+  it("rejects none and an unknown provider algorithm at parse", () => {
+    const env = {
+      OPENSESAME_ENV: "test",
+      OPENSESAME_ALLOW_DEV_DEFAULTS: "1",
+      OPENSESAME_PUBLIC_URL: "http://127.0.0.1:8788",
+      OPENSESAME_ISSUER: "http://127.0.0.1:8788",
+    };
+    expect(() =>
+      loadConfig({
+        ...env,
+        OPENSESAME_AGENT_AUTH_TRUSTED_PROVIDERS_JSON: JSON.stringify([
+          { issuer: "https://idp.example", algorithms: ["none"] },
+        ]),
+      }),
+    ).toThrow(JoseAlgRejected);
+    expect(() =>
+      loadConfig({
+        ...env,
+        OPENSESAME_AGENT_AUTH_TRUSTED_PROVIDERS_JSON: JSON.stringify([
+          { issuer: "https://idp.example", algorithms: ["ML-DSA-65"] },
+        ]),
+      }),
+    ).toThrow(JoseAlgRejected);
   });
 });
 

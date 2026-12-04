@@ -4,6 +4,12 @@ import {
   isString,
   readString,
 } from "@opensesame/os-domain";
+import {
+  ID_JAG_ALGS,
+  type JoseAlg,
+  type JoseAlgAllowlist,
+  admitJoseAlg,
+} from "@opensesame/policy";
 import { decodeProtectedHeader, jwtVerify } from "jose";
 import {
   ID_JAG_ASSERTION_TYPE,
@@ -13,8 +19,6 @@ import {
 import { agentAuthError } from "./errors.js";
 
 type VerifyKey = CryptoKey | Uint8Array;
-
-const ALLOWED_ALGS = new Set(["ES256", "RS256", "PS256"]);
 
 export interface VerifiedProviderIdentity {
   issuer: string;
@@ -33,7 +37,7 @@ export interface VerifiedProviderIdentity {
 export interface VerifyProviderIdJagInput {
   issuer: string;
   audiences: readonly string[];
-  algorithms?: readonly string[];
+  algorithms?: JoseAlgAllowlist;
   maxAgeSeconds: number;
   maxAuthAgeSeconds: number;
   getKey: (header: { kid?: string; alg?: string }) => Promise<VerifyKey>;
@@ -70,10 +74,18 @@ function normalizeIssuer(value: string): string {
   return stripTrailingSlashes(value);
 }
 
+function idJagAlgorithms(
+  expected: VerifyProviderIdJagInput,
+): readonly JoseAlg[] {
+  const allowlist = expected.algorithms ?? ID_JAG_ALGS;
+  return allowlist.algorithms().filter((alg) => ID_JAG_ALGS.permits(alg));
+}
+
 function assertIdJagHeader(
   header: { typ?: string; alg?: string },
   expected: VerifyProviderIdJagInput,
-): string {
+  algorithms: readonly JoseAlg[],
+): JoseAlg {
   if (header.typ === SERVICE_ASSERTION_TYP) {
     throw agentAuthError(
       "invalid_request",
@@ -84,18 +96,16 @@ function assertIdJagHeader(
   if (header.typ !== PROVIDER_ID_JAG_TYP) {
     throw agentAuthError("invalid_request", 400, "unexpected assertion typ");
   }
-  const alg = header.alg ?? "";
-  const allowed = expected.algorithms?.length
-    ? expected.algorithms
-    : [...ALLOWED_ALGS];
-  if (!ALLOWED_ALGS.has(alg) || !allowed.includes(alg)) {
+  const allowlist = expected.algorithms ?? ID_JAG_ALGS;
+  const admitted = admitJoseAlg(header.alg, allowlist);
+  if (!admitted.ok || !algorithms.includes(admitted.alg)) {
     throw agentAuthError(
       "invalid_request",
       400,
       "rejected assertion algorithm",
     );
   }
-  return alg;
+  return admitted.alg;
 }
 
 function assertIdJagSubject(payload: JsonObject): string {
@@ -212,10 +222,8 @@ export async function verifyProviderIdJag(
   expected: VerifyProviderIdJagInput,
 ): Promise<VerifiedProviderIdentity> {
   const header = decodeHeader(jwt);
-  const alg = assertIdJagHeader(header, expected);
-  const allowed = expected.algorithms?.length
-    ? expected.algorithms
-    : [...ALLOWED_ALGS];
+  const algorithms = idJagAlgorithms(expected);
+  const alg = assertIdJagHeader(header, expected, algorithms);
   const keyHeader: Parameters<typeof expected.getKey>[0] = { alg };
   if (header.kid) keyHeader.kid = header.kid;
   const key = await expected.getKey(keyHeader);
@@ -225,7 +233,7 @@ export async function verifyProviderIdJag(
     const verified = await jwtVerify<JsonObject>(jwt, key, {
       issuer: expected.issuer,
       audience: [...expected.audiences],
-      algorithms: allowed.filter((item) => ALLOWED_ALGS.has(item)),
+      algorithms: [...algorithms],
       currentDate: now,
       clockTolerance: 60,
     });

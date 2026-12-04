@@ -32,7 +32,7 @@ import {
 } from "@opensesame/oauth-provider";
 import { createLogger } from "@opensesame/observability";
 import type { Clock } from "@opensesame/os-domain";
-import { ProvisionalPolicy } from "@opensesame/policy";
+import { DPOP_ALGS, ProvisionalPolicy } from "@opensesame/policy";
 import { withAccountSecretCodec } from "./account-secret-codec.js";
 import { createHonoApp } from "./app.js";
 import { withChainedAudit } from "./chained-audit.js";
@@ -197,6 +197,7 @@ export function createControlPlane(options: CreateControlPlaneOptions = {}) {
     issuer: config.issuer,
     env: { isProduction: config.isProduction },
     processEnv: options.processEnv ?? process.env,
+    dpopAllowlist: DPOP_ALGS,
     clientStore,
     systemOwnerPrincipalId: SYSTEM_OWNER_PRINCIPAL_ID,
     ...(drizzleBundle

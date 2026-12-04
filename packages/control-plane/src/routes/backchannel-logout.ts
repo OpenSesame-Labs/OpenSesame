@@ -4,6 +4,7 @@ import {
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
+import { IDENTITY_JWT_ALGS, admitJoseAlg } from "@opensesame/policy";
 import { Hono } from "hono";
 import {
   type RemoteJWKSet,
@@ -63,8 +64,6 @@ export { LOGOUT_TOKEN_MAX_AGE_SECONDS } from "./backchannel-logout-journal.js";
  */
 
 const LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
-const ALLOWED_ALGS = ["RS256", "ES256"] as const;
-const ALLOWED_ALG_SET = new Set<string>(ALLOWED_ALGS);
 
 /** Nobody's logout token is longer than this. */
 const MAX_LOGOUT_TOKEN_LENGTH = 8192;
@@ -142,9 +141,11 @@ function withinBudget(key: string, limit: number, now: number): boolean {
 function claimedIssuer(token: string): string | undefined {
   try {
     const header = decodeProtectedHeader(token);
-    if (!isString(header.alg) || !ALLOWED_ALG_SET.has(header.alg)) {
-      return undefined;
-    }
+    const admitted = admitJoseAlg(
+      isString(header.alg) ? header.alg : undefined,
+      IDENTITY_JWT_ALGS,
+    );
+    if (!admitted.ok) return undefined;
     const claims = decodeJwt(token);
     return isString(claims.iss) ? normalizeIssuer(claims.iss) : undefined;
   } catch {
@@ -311,7 +312,7 @@ export function createBackchannelLogoutRoutes(): Hono<{
       const verified = await jwtVerify(token, keys, {
         issuer,
         audience: audiences,
-        algorithms: [...ALLOWED_ALGS],
+        algorithms: [...IDENTITY_JWT_ALGS.algorithms()],
         clockTolerance: 5,
         maxTokenAge: LOGOUT_TOKEN_MAX_AGE_SECONDS,
       });

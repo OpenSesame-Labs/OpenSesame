@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { joseAlgAllowlist } from "@opensesame/policy";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentAuthTrustedProvider } from "../config.js";
 import { jwksForProvider } from "./agent-auth-id-jag-trust.js";
@@ -11,7 +12,7 @@ const provider: AgentAuthTrustedProvider = {
   issuer: "https://idp.example",
   enabled: true,
   audiences: ["https://identity.example"],
-  algorithms: ["ES256"],
+  algorithms: joseAlgAllowlist(["ES256"]),
   maxAgeSeconds: 300,
   maxAuthAgeSeconds: 3600,
   jwksUri: "https://keys.example/jwks",

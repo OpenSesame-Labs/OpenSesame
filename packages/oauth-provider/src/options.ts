@@ -1,3 +1,4 @@
+import type { JoseAlgAllowlist } from "@opensesame/policy";
 import type { ClientMetadata, Configuration } from "oidc-provider";
 import type { OidcAdapterConstructor } from "./adapter/types.js";
 import type { LookupAccount, MapClaims } from "./claims/find-account.js";
@@ -50,4 +51,9 @@ export interface CreateOpenSesameProviderOptions {
    * identity plane passes its own stylesheet; absent, a plain one is used.
    */
   pages?: ProviderPageOptions;
+  /**
+   * DPoP `alg` values the issuer will verify. Absent still enforces the
+   * DPoP allowlist (ES256, Ed25519, EdDSA). The identity plane passes it.
+   */
+  dpopAllowlist?: JoseAlgAllowlist;
 }

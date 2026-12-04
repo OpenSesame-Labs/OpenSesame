@@ -6,10 +6,11 @@ import {
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
+import { DPOP_ALGS, dpopSigningAlgValues } from "@opensesame/policy";
 import Provider, {
-  errors,
   type ClientMetadata,
   type Configuration,
+  errors,
 } from "oidc-provider";
 import { withDynamicClientLoader } from "./adapter/dynamic-client-adapter.js";
 import { createMemoryAdapterConstructor } from "./adapter/memory-adapter.js";
@@ -60,9 +61,12 @@ import type {
   OAuthProviderEnv,
   PairwiseSubjectStore,
 } from "./types.js";
+
 export { createLoadExistingGrant } from "./consent/load-existing-grant.js";
 export { canonicalResource, isResourceAllowed } from "./resource-indicators.js";
+
 import type { CreateOpenSesameProviderOptions } from "./options.js";
+
 export type { CreateOpenSesameProviderOptions };
 export interface OpenSesameProviderBundle {
   provider: Provider;
@@ -325,7 +329,11 @@ export function createOpenSesameProvider(
   });
 
   const pages = providerPages(options.pages);
+  const dpopAllowlist = options.dpopAllowlist ?? DPOP_ALGS;
   const configuration: Configuration = {
+    enabledJWA: {
+      dPoPSigningAlgValues: [...dpopSigningAlgValues(dpopAllowlist)],
+    },
     adapter,
     ...METADATA_FETCH_LIMITS,
     renderError: pages.renderError,

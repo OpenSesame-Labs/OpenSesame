@@ -10,6 +10,7 @@ import { appendAuditEvent } from "@opensesame/audit";
 import { ConflictError } from "@opensesame/database";
 import type { ExternalIdentity } from "@opensesame/os-domain";
 import { isString } from "@opensesame/os-domain";
+import { type JoseAlgAllowlist, SIOP_ID_TOKEN_ALGS } from "@opensesame/policy";
 import {
   type VerifiedSelfIssuedIdToken,
   type VerifySelfIssuedIdTokenInput,
@@ -93,8 +94,9 @@ async function restoreSiopLinkChallenge(
 
 export async function verifySiopIdToken(
   input: VerifySelfIssuedIdTokenInput,
+  allowlist: JoseAlgAllowlist = SIOP_ID_TOKEN_ALGS,
 ): Promise<VerifiedSelfIssuedIdToken> {
-  return verifySelfIssuedIdToken(input);
+  return verifySelfIssuedIdToken(input, allowlist);
 }
 
 /**
@@ -154,13 +156,16 @@ export async function linkVerifiedSiopSubject(
 
   let verified: VerifiedSelfIssuedIdToken;
   try {
-    verified = await verifySiopIdToken({
-      idToken: input.idToken,
-      expectedAudience: challenge.audience,
-      expectedNonce: challenge.nonce,
-      profile: challenge.profile,
-      nowSeconds: Math.floor(nowMs / 1000),
-    });
+    verified = await verifySiopIdToken(
+      {
+        idToken: input.idToken,
+        expectedAudience: challenge.audience,
+        expectedNonce: challenge.nonce,
+        profile: challenge.profile,
+        nowSeconds: Math.floor(nowMs / 1000),
+      },
+      SIOP_ID_TOKEN_ALGS,
+    );
   } catch (error) {
     await restoreSiopLinkChallenge(ctx, input.challengeId, challenge);
     const code =

@@ -1,8 +1,13 @@
+import {
+  SIOP_ID_TOKEN_ALGS,
+  joseAlgAllowlist,
+} from "@opensesame/policy/jose-allowlist";
 import { SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
 import { encodeBase64url, encodeUtf8 } from "./encoding.js";
 import { isSiopV2Error } from "./errors.js";
 import { buildSelfIssuedIdToken, verifySelfIssuedIdToken } from "./id-token.js";
+import { SUPPORTED_SIGNATURE_ALGORITHMS } from "./jose.js";
 import { ecP256JwkThumbprint } from "./jwk.js";
 import { p256Pair } from "./test-keys.js";
 
@@ -31,6 +36,38 @@ describe("security adversarial — Self-Issued ID Token", () => {
         }),
       ).rejects.toMatchObject({ code: "algorithm_not_allowed" });
     }
+  });
+
+  it("verifies ES256 under the SIOP allowlist and refuses a narrower one", async () => {
+    expect([...SUPPORTED_SIGNATURE_ALGORITHMS]).toEqual([
+      ...SIOP_ID_TOKEN_ALGS.algorithms(),
+    ]);
+    const { privateKey, publicJwk } = await p256Pair();
+    const now = 1_700_000_000;
+    const idToken = await buildSelfIssuedIdToken({
+      profile: { kind: "static" },
+      audience: "https://rp.example/cb",
+      nonce: "n1",
+      publicJwk,
+      signingKey: privateKey,
+      nowSeconds: now,
+    });
+    const input = {
+      idToken,
+      expectedAudience: "https://rp.example/cb",
+      expectedNonce: "n1",
+      profile: { kind: "static" as const },
+      nowSeconds: now,
+    };
+    await expect(verifySelfIssuedIdToken(input)).resolves.toMatchObject({
+      aud: "https://rp.example/cb",
+    });
+    await expect(
+      verifySelfIssuedIdToken(input, SIOP_ID_TOKEN_ALGS),
+    ).resolves.toMatchObject({ aud: "https://rp.example/cb" });
+    await expect(
+      verifySelfIssuedIdToken(input, joseAlgAllowlist(["RS256"])),
+    ).rejects.toMatchObject({ code: "algorithm_not_allowed" });
   });
 
   it("refuses private d in sub_jwk", async () => {

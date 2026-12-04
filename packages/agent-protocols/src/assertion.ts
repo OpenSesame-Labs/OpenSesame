@@ -4,11 +4,18 @@ import {
   isNumber,
   readString,
 } from "@opensesame/os-domain";
-import { SignJWT, decodeProtectedHeader, importJWK, jwtVerify } from "jose";
+import {
+  type JoseAlg,
+  type JoseAlgAllowlist,
+  SERVICE_ASSERTION_ALGS,
+  admitJoseAlg,
+} from "@opensesame/policy";
 import type { JWK } from "jose";
+import { SignJWT, decodeProtectedHeader, importJWK, jwtVerify } from "jose";
 
 type SignKey = Parameters<InstanceType<typeof SignJWT>["sign"]>[0];
 type VerifyKey = CryptoKey | Uint8Array;
+
 import { PROVIDER_ID_JAG_TYP, SERVICE_ASSERTION_TYP } from "./constants.js";
 import { agentAuthError } from "./errors.js";
 
@@ -114,10 +121,8 @@ export async function verifyServiceAgentIdentityAssertion(
     issuer: string;
     audience: string;
     resource?: string;
-    getKey: (header: {
-      kid?: string;
-      alg?: string;
-    }) => Promise<VerifyKey>;
+    allowlist?: JoseAlgAllowlist;
+    getKey: (header: { kid?: string; alg?: string }) => Promise<VerifyKey>;
   },
 ): Promise<ServiceAssertionClaims> {
   const header = decodeHeader(jwt);
@@ -131,17 +136,22 @@ export async function verifyServiceAgentIdentityAssertion(
   if (header.typ !== SERVICE_ASSERTION_TYP) {
     throw agentAuthError("invalid_grant", 400, "unexpected assertion typ");
   }
-  if (header.alg !== "ES256" && header.alg !== "RS256") {
+  const allowlist = expected.allowlist ?? SERVICE_ASSERTION_ALGS;
+  const algorithms = serviceAssertionAlgorithms(allowlist);
+  const admitted = admitJoseAlg(header.alg, allowlist);
+  if (!admitted.ok || !algorithms.includes(admitted.alg)) {
     throw agentAuthError("invalid_grant", 400, "rejected assertion algorithm");
   }
 
-  const keyHeader: Parameters<typeof expected.getKey>[0] = { alg: header.alg };
+  const keyHeader: Parameters<typeof expected.getKey>[0] = {
+    alg: admitted.alg,
+  };
   if (header.kid) keyHeader.kid = header.kid;
   const key = await expected.getKey(keyHeader);
   const { payload } = await jwtVerify<JsonObject>(jwt, key, {
     issuer: expected.issuer,
     audience: expected.audience,
-    algorithms: ["ES256", "RS256"],
+    algorithms: [...algorithms],
     requiredClaims: ["exp", "iat", "jti"],
     clockTolerance: 60,
   }).catch((err) => {
@@ -196,6 +206,14 @@ export async function verifyServiceAgentIdentityAssertion(
     claims.act = { sub: String(payload.act.sub) };
   }
   return claims;
+}
+
+function serviceAssertionAlgorithms(
+  allowlist: JoseAlgAllowlist,
+): readonly JoseAlg[] {
+  return allowlist
+    .algorithms()
+    .filter((alg) => SERVICE_ASSERTION_ALGS.permits(alg));
 }
 
 export function peekAssertionTyp(jwt: string): string | undefined {

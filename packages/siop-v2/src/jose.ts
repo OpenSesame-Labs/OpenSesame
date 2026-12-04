@@ -8,6 +8,11 @@ import {
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
+import {
+  type JoseAlgAllowlist,
+  SIOP_ID_TOKEN_ALGS,
+  admitJoseAlg,
+} from "@opensesame/policy/jose-allowlist";
 import { decodeBase64url, decodeUtf8 } from "./encoding.js";
 import { type SiopV2Checkpoint, guarded, refuse } from "./errors.js";
 
@@ -19,9 +24,7 @@ export type SupportedSignatureAlgorithm =
 export function isSupportedSignatureAlgorithm(
   value: string,
 ): value is SupportedSignatureAlgorithm {
-  return SUPPORTED_SIGNATURE_ALGORITHMS.some(
-    (candidate) => candidate === value,
-  );
+  return value === "ES256" && SIOP_ID_TOKEN_ALGS.permits(value);
 }
 
 export interface CheckedCompactJws {
@@ -42,6 +45,7 @@ function parseJsonObject(text: string): JsonObject {
 export function readSignedCompactJws(
   compact: string,
   checkpoint: SiopV2Checkpoint = "jose_header",
+  allowlist: JoseAlgAllowlist = SIOP_ID_TOKEN_ALGS,
 ): CheckedCompactJws {
   const segments = compact.split(".");
   if (segments.length !== 3) {
@@ -66,10 +70,14 @@ export function readSignedCompactJws(
     parseJsonObject(decodeUtf8(decodeBase64url(payloadSegment))),
   );
 
-  const alg = header.alg;
-  if (!isString(alg) || !isSupportedSignatureAlgorithm(alg)) {
+  const admitted = admitJoseAlg(
+    isString(header.alg) ? header.alg : undefined,
+    allowlist,
+  );
+  if (!admitted.ok || !isSupportedSignatureAlgorithm(admitted.alg)) {
     refuse("algorithm_not_allowed", "jose_header");
   }
+  const alg = admitted.alg;
 
   if (header.crit !== undefined) {
     refuse("algorithm_not_allowed", "jose_header");

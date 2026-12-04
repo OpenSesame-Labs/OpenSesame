@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@opensesame/os-domain": "*",
+    "@opensesame/policy": "*",
     "oidc-provider": "9.15.0"
   },
   "devDependencies": {

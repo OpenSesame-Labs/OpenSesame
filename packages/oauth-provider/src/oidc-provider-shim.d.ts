@@ -134,6 +134,14 @@ declare module "oidc-provider" {
       out: Readonly<Record<string, string | undefined>>,
       error: Error,
     ) => Promise<void>;
+    /**
+     * JWA values this authorization server accepts. A partial object is merged
+     * onto the library defaults, so setting DPoP algs leaves ID-token signing
+     * on RS256.
+     */
+    enabledJWA?: {
+      dPoPSigningAlgValues?: string[];
+    };
     assertJwtClientAuthClaimsAndHeader?: (
       ctx: KoaContext,
       claims: import("@opensesame/os-domain").JsonObject,

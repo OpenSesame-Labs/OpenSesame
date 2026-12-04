@@ -1,4 +1,5 @@
 import { overlapCast } from "@opensesame/os-domain";
+import { ID_JAG_ALGS, joseAlgAllowlist } from "@opensesame/policy";
 import { SignJWT, generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
 import { PROVIDER_ID_JAG_TYP, SERVICE_ASSERTION_TYP } from "./constants.js";
@@ -174,5 +175,90 @@ describe("verifyProviderIdJag", () => {
         getKey: async () => publicKey,
       }),
     ).rejects.toMatchObject({ error: "invalid_request" });
+  });
+
+  it("accepts ES256 when the ID-JAG allowlist is passed explicitly", async () => {
+    const { jwt, publicKey } = await mint();
+    await expect(
+      verifyProviderIdJag(jwt, {
+        issuer: "https://idp.example",
+        audiences: ["http://127.0.0.1:8788"],
+        algorithms: ID_JAG_ALGS,
+        maxAgeSeconds: 600,
+        maxAuthAgeSeconds: 3600,
+        getKey: async () => publicKey,
+      }),
+    ).resolves.toMatchObject({ subject: "user_1" });
+  });
+
+  it("accepts RS256 under the ID-JAG allowlist", async () => {
+    const { privateKey, publicKey } = await generateKeyPair("RS256");
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = await new SignJWT(overlapCast(mintClaims(now)))
+      .setProtectedHeader({ alg: "RS256", typ: PROVIDER_ID_JAG_TYP })
+      .setIssuer("https://idp.example")
+      .setAudience("http://127.0.0.1:8788")
+      .setJti("jti-rs")
+      .setIssuedAt(now)
+      .setExpirationTime(now + 300)
+      .sign(privateKey);
+    await expect(
+      verifyProviderIdJag(jwt, {
+        issuer: "https://idp.example",
+        audiences: ["http://127.0.0.1:8788"],
+        algorithms: ID_JAG_ALGS,
+        maxAgeSeconds: 600,
+        maxAuthAgeSeconds: 3600,
+        getKey: async () => publicKey,
+      }),
+    ).resolves.toMatchObject({ subject: "user_1", assertionId: "jti-rs" });
+  });
+
+  it.each(["none", "ML-DSA-65"])(
+    "rejects %s before resolving a key",
+    async (alg) => {
+      const header = Buffer.from(
+        JSON.stringify({ alg, typ: PROVIDER_ID_JAG_TYP }),
+      ).toString("base64url");
+      const payload = Buffer.from(JSON.stringify({ sub: "user_1" })).toString(
+        "base64url",
+      );
+      let keyRequested = false;
+      await expect(
+        verifyProviderIdJag(`${header}.${payload}.sig`, {
+          issuer: "https://idp.example",
+          audiences: ["http://127.0.0.1:8788"],
+          maxAgeSeconds: 600,
+          maxAuthAgeSeconds: 3600,
+          getKey: async () => {
+            keyRequested = true;
+            throw new Error("unexpected key lookup");
+          },
+        }),
+      ).rejects.toMatchObject({
+        error: "invalid_request",
+        errorDescription: "rejected assertion algorithm",
+      });
+      expect(keyRequested).toBe(false);
+    },
+  );
+
+  it("rejects an ES256 token when the allowlist is RS256 only", async () => {
+    const { jwt, publicKey } = await mint();
+    let keyRequested = false;
+    await expect(
+      verifyProviderIdJag(jwt, {
+        issuer: "https://idp.example",
+        audiences: ["http://127.0.0.1:8788"],
+        algorithms: joseAlgAllowlist(["RS256"]),
+        maxAgeSeconds: 600,
+        maxAuthAgeSeconds: 3600,
+        getKey: async () => {
+          keyRequested = true;
+          return publicKey;
+        },
+      }),
+    ).rejects.toBeInstanceOf(AgentAuthError);
+    expect(keyRequested).toBe(false);
   });
 });

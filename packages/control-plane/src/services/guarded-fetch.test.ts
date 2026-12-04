@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { joseAlgAllowlist } from "@opensesame/policy";
 import { afterEach, expect, it, vi } from "vitest";
 import { jwksForProvider } from "./agent-auth-id-jag-trust.js";
 import {
@@ -115,7 +116,7 @@ it("applies the ID-JAG JWKS deadline while DNS is pending", async () => {
     issuer: "https://idp.example",
     enabled: true,
     audiences: ["https://identity.example"],
-    algorithms: ["ES256"],
+    algorithms: joseAlgAllowlist(["ES256"]),
     maxAgeSeconds: 300,
     maxAuthAgeSeconds: 3600,
     jwksUri: "https://keys.example/jwks",

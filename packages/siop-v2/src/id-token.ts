@@ -8,6 +8,10 @@ import {
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
+import {
+  type JoseAlgAllowlist,
+  SIOP_ID_TOKEN_ALGS,
+} from "@opensesame/policy/jose-allowlist";
 import { type JWK, SignJWT, exportJWK, importJWK, jwtVerify } from "jose";
 import { readAudience } from "./audience.js";
 import { constantTimeEquals } from "./encoding.js";
@@ -152,6 +156,7 @@ export async function buildSelfIssuedIdToken(
 
 export async function verifySelfIssuedIdToken(
   input: VerifySelfIssuedIdTokenInput,
+  allowlist: JoseAlgAllowlist = SIOP_ID_TOKEN_ALGS,
 ): Promise<VerifiedSelfIssuedIdToken> {
   if (input.idToken.length > MAX_ID_TOKEN_CHARS) {
     refuse("limit_exceeded", "limits");
@@ -179,7 +184,11 @@ export async function verifySelfIssuedIdToken(
   ) {
     refuse("limit_exceeded", "limits");
   }
-  const checked = readSignedCompactJws(input.idToken, "id_token_verify");
+  const checked = readSignedCompactJws(
+    input.idToken,
+    "id_token_verify",
+    allowlist,
+  );
   const payload = checked.payload;
   const expected = resolveIssuer(input.profile);
   const iss = payload.iss;
@@ -205,8 +214,11 @@ export async function verifySelfIssuedIdToken(
   assertTokenFreshness({ exp, iat, now, skew, maxIatAge });
   await guardedAsync("id_token_verify", "signature_invalid", async () => {
     const key = await importJWK(publicJwkToJose(subJwk), "ES256");
+    const algorithms = allowlist
+      .algorithms()
+      .filter((alg) => SIOP_ID_TOKEN_ALGS.permits(alg));
     await jwtVerify(checked.compact, key, {
-      algorithms: ["ES256"],
+      algorithms: [...algorithms],
       currentDate: new Date((now + skew + 1) * 1000),
     });
   });

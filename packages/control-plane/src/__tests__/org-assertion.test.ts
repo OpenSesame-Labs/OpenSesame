@@ -1,3 +1,4 @@
+import { joseAlgAllowlist } from "@opensesame/policy";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -77,6 +78,52 @@ describe("verifyOrgIdToken", () => {
       name: "OrgAssertionError",
       code: "invalid_token",
     });
+  });
+
+  it("rejects an unknown alg before discovery", async () => {
+    const header = Buffer.from(JSON.stringify({ alg: "ML-DSA-65" })).toString(
+      "base64url",
+    );
+    const payload = Buffer.from(
+      JSON.stringify({ sub: "x", iss: ISSUER }),
+    ).toString("base64url");
+    const discover = vi.fn(async () => `${ISSUER}/jwks`);
+    orgAssertionSeams.discoverJwksUri = discover;
+    await expect(
+      verifyOrgIdToken(`${header}.${payload}.sig`, ISSUER),
+    ).rejects.toMatchObject({
+      code: "invalid_token",
+      message: "Token algorithm is not allowed.",
+    });
+    expect(discover).not.toHaveBeenCalled();
+  });
+
+  it("accepts an ES256 org assertion", async () => {
+    const { privateKey, publicKey } = await generateKeyPair("ES256");
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "org-es";
+    jwk.alg = "ES256";
+    jwk.use = "sig";
+    orgAssertionSeams.discoverJwksUri = async () => `${ISSUER}/jwks`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(Response.json({ keys: [jwk] }))),
+    );
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "org-es" })
+      .setIssuer(ISSUER)
+      .setSubject("dir-user-es")
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(privateKey);
+    await expect(verifyOrgIdToken(token, ISSUER)).resolves.toEqual({
+      sub: "dir-user-es",
+    });
+    await expect(
+      verifyOrgIdToken(token, ISSUER, {
+        allowlist: joseAlgAllowlist(["RS256"]),
+      }),
+    ).rejects.toMatchObject({ code: "invalid_token" });
   });
 
   it("checks the audience only when the caller names one", async () => {

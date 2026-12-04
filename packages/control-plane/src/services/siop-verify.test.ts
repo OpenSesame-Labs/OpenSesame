@@ -1,4 +1,5 @@
 import { type JsonValue, overlapCast } from "@opensesame/os-domain";
+import { joseAlgAllowlist } from "@opensesame/policy";
 import { parsePublicEcP256Jwk } from "@opensesame/siop-v2";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
@@ -38,6 +39,28 @@ describe("verifySiopIdToken", () => {
         profile: { kind: "static" },
       }),
     ).resolves.toMatchObject({ sub: expect.any(String) });
+  });
+
+  it("rejects a valid ES256 token when the allowlist is RS256", async () => {
+    const { privateKey, publicJwk } = await es256Pair();
+    const token = await mintToken({
+      privateKey,
+      publicJwk,
+      audience: AUDIENCE,
+      nonce: "n1",
+      profile: { kind: "static" },
+    });
+    await expect(
+      verifySiopIdToken(
+        {
+          idToken: token,
+          expectedAudience: AUDIENCE,
+          expectedNonce: "n1",
+          profile: { kind: "static" },
+        },
+        joseAlgAllowlist(["RS256"]),
+      ),
+    ).rejects.toMatchObject({ code: "algorithm_not_allowed" });
   });
 });
 

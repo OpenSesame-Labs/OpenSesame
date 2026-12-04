@@ -1,3 +1,4 @@
+import { SERVICE_ASSERTION_ALGS } from "@opensesame/policy";
 import { assertNoSecretFields } from "@opensesame/testing";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
@@ -211,6 +212,33 @@ describe("service agent identity assertion", () => {
         getKey: async () => publicKey,
       }),
     ).rejects.toBeInstanceOf(AgentAuthError);
+  });
+
+  it("rejects alg none and an unknown alg before resolving a key", async () => {
+    for (const alg of ["none", "ML-DSA-65"]) {
+      const header = Buffer.from(
+        JSON.stringify({ alg, typ: SERVICE_ASSERTION_TYP }),
+      ).toString("base64url");
+      const payload = Buffer.from(JSON.stringify({ sub: "areg_abc" })).toString(
+        "base64url",
+      );
+      let keyRequested = false;
+      await expect(
+        verifyServiceAgentIdentityAssertion(`${header}.${payload}.sig`, {
+          issuer: "https://issuer.example",
+          audience: "https://issuer.example",
+          allowlist: SERVICE_ASSERTION_ALGS,
+          getKey: async () => {
+            keyRequested = true;
+            throw new Error("unexpected key lookup");
+          },
+        }),
+      ).rejects.toMatchObject({
+        error: "invalid_grant",
+        errorDescription: "rejected assertion algorithm",
+      });
+      expect(keyRequested).toBe(false);
+    }
   });
 });
 

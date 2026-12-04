@@ -8,6 +8,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./jose-allowlist": {
+      "types": "./src/jose-allowlist.ts",
+      "default": "./src/jose-allowlist.ts"
     }
   },
   "scripts": {

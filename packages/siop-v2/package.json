@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@opensesame/os-domain": "*",
+    "@opensesame/policy": "*",
     "jose": "6.2.18"
   },
   "devDependencies": {

@@ -22,6 +22,7 @@ import {
   revokeAgentRegistration,
   verifyAgentUserCode,
 } from "@opensesame/os-domain";
+import { SERVICE_ASSERTION_ALGS } from "@opensesame/policy";
 import type { AppContext } from "../context.js";
 import {
   assertClaimedPrincipalSettled,
@@ -425,6 +426,7 @@ export async function exchangeJwtBearer(
   const expected: Parameters<typeof verifyServiceAgentIdentityAssertion>[1] = {
     issuer: ctx.config.issuer,
     audience: ctx.config.issuer,
+    allowlist: SERVICE_ASSERTION_ALGS,
     getKey: async () => overlapCast(runtime.publicKey),
   };
   if (resource) expected.resource = resource;

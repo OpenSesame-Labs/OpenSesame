@@ -6,13 +6,22 @@ import {
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
+import {
+  ID_JAG_ALGS,
+  type JoseAlgAllowlist,
+  JoseAlgRejected,
+  joseAlgAllowlist,
+  parseJoseAlgAllowlist,
+} from "@opensesame/policy";
 import { normalizeIssuer } from "./interactions/registry.js";
+
+const DEFAULT_PROVIDER_ALGS = joseAlgAllowlist(["ES256", "RS256"]);
 
 export type AgentAuthTrustedProvider = {
   issuer: string;
   enabled: boolean;
   audiences: string[];
-  algorithms: string[];
+  algorithms: JoseAlgAllowlist;
   maxAgeSeconds: number;
   maxAuthAgeSeconds: number;
   jwks?: { keys: JsonObject[] };
@@ -61,6 +70,20 @@ function positiveNumber(value: BoundaryValue, fallback: number): number {
   return isNumber(value) && value > 0 ? value : fallback;
 }
 
+function parseProviderAlgorithms(value: BoundaryValue): JoseAlgAllowlist {
+  if (!Array.isArray(value)) return DEFAULT_PROVIDER_ALGS;
+  const names: string[] = [];
+  for (const item of value) {
+    if (isString(item)) names.push(item);
+  }
+  if (names.length === 0) return DEFAULT_PROVIDER_ALGS;
+  const parsed = parseJoseAlgAllowlist(names);
+  for (const alg of parsed.algorithms()) {
+    if (!ID_JAG_ALGS.permits(alg)) throw new JoseAlgRejected("unknown", alg);
+  }
+  return parsed;
+}
+
 function parseTrustedProviderRow(
   row: BoundaryValue,
   defaultAudience: string,
@@ -81,7 +104,7 @@ function parseTrustedProviderRow(
     issuer: normalizeIssuer(rec.issuer),
     enabled: rec.enabled !== false,
     audiences: stringList(overlapCast(rec.audiences), fallbackAudiences),
-    algorithms: stringList(overlapCast(rec.algorithms), ["ES256", "RS256"]),
+    algorithms: parseProviderAlgorithms(overlapCast(rec.algorithms)),
     maxAgeSeconds: positiveNumber(overlapCast(rec.maxAgeSeconds), 300),
     maxAuthAgeSeconds: maxAuthAge,
   };

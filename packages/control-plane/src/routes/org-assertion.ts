@@ -9,6 +9,11 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import {
+  IDENTITY_JWT_ALGS,
+  type JoseAlgAllowlist,
+  admitJoseAlg,
+} from "@opensesame/policy";
+import {
   type RemoteJWKSet,
   createRemoteJWKSet,
   customFetch,
@@ -20,8 +25,6 @@ import {
   guardedFetch,
 } from "../services/guarded-fetch.js";
 
-const ALLOWED_ALGS = ["RS256", "ES256"] as const;
-const ALLOWED_ALG_SET = new Set<string>(ALLOWED_ALGS);
 const DISCOVERY_MS = 5_000;
 
 export class OrgAssertionError extends Error {
@@ -226,12 +229,23 @@ export type VerifyOrgIdTokenOptions = {
   maxTokenAgeSec?: number;
   /** See {@link assertSafeIssuerUrl}. Default `false`. */
   blockPrivateIssuerHosts?: boolean;
+  /**
+   * Signature algorithms this call accepts. Absent means
+   * {@link IDENTITY_JWT_ALGS} (RS256 and ES256). A narrower list is honored.
+   * Names outside that preset are not.
+   */
+  allowlist?: JoseAlgAllowlist;
 };
 
-async function verifyOrgIdTokenDefault(
+function identityJwtAlgorithms(allowlist: JoseAlgAllowlist): string[] {
+  return allowlist.algorithms().filter((alg) => IDENTITY_JWT_ALGS.permits(alg));
+}
+
+async function verifyOrgIdTokenAgainstAllowlist(
   idToken: string,
   issuer: string,
-  options: VerifyOrgIdTokenOptions = {},
+  allowlist: JoseAlgAllowlist,
+  options: VerifyOrgIdTokenOptions,
 ): Promise<VerifiedOrgIdToken> {
   let header: ReturnType<typeof decodeProtectedHeader>;
   try {
@@ -239,7 +253,12 @@ async function verifyOrgIdTokenDefault(
   } catch {
     throw new OrgAssertionError("invalid_token", "Not a JWT.");
   }
-  if (!isString(header.alg) || !ALLOWED_ALG_SET.has(header.alg)) {
+  const algorithms = identityJwtAlgorithms(allowlist);
+  const admitted = admitJoseAlg(
+    isString(header.alg) ? header.alg : undefined,
+    allowlist,
+  );
+  if (!admitted.ok || !algorithms.includes(admitted.alg)) {
     throw new OrgAssertionError(
       "invalid_token",
       "Token algorithm is not allowed.",
@@ -281,7 +300,7 @@ async function verifyOrgIdTokenDefault(
       // Discovery strips it for URL construction; the `iss` check must not,
       // or a valid token from the spelling the caller configured is refused.
       issuer,
-      algorithms: [...ALLOWED_ALGS],
+      algorithms,
       clockTolerance: 5,
       ...(audiences.length > 0 ? { audience: audiences } : undefined),
       ...(options.maxTokenAgeSec !== undefined
@@ -310,6 +329,15 @@ async function verifyOrgIdTokenDefault(
     ...(emailVerified !== undefined ? { emailVerified } : undefined),
     ...(name !== undefined ? { name } : undefined),
   };
+}
+
+async function verifyOrgIdTokenDefault(
+  idToken: string,
+  issuer: string,
+  options: VerifyOrgIdTokenOptions = {},
+): Promise<VerifiedOrgIdToken> {
+  const allowlist = options.allowlist ?? IDENTITY_JWT_ALGS;
+  return verifyOrgIdTokenAgainstAllowlist(idToken, issuer, allowlist, options);
 }
 
 export const orgAssertionSeams = {
