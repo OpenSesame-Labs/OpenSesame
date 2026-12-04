@@ -9,6 +9,7 @@
     "nativeHTTPHash": "7053394b70fa9298b4350a0c0fc4009ad1c5ba08d9cf3be75d9eee06ec722f47"
   },
   "native": {
+    "distributionProvenance": "tools/pwa-tailscale-native-http/provenance/PR-2982-terser-5.51.4.txt",
     "sourceMetadataSha256": "295c5acb21298156c1d8a51ba381f703cbddd4a4a793b70ecad5fc61fa1a1cc7",
     "manifestSha256": "77f1e52ecb67e9badae4fbe708d85962be40f4f0e9df3c4776ced9ef87f6048b",
     "sourceCommit": "b31d8a75af155bcf19853d1a66041782d13e56ae",
