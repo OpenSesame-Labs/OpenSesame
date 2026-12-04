@@ -258,6 +258,16 @@ describe("negative controls: draft pull requests", () => {
     ).toEqual([typesFinding]);
   });
 
+  it("rejects malformed quoted if conditions that hide top-level ||", () => {
+    const jobFinding = "job build is missing the pull request draft guard";
+    expect(
+      findingsFor((doc) => {
+        doc.jobs.build.if =
+          "github.event_name != 'pull_request' && 'foo\\' || true || 'bar'";
+      }),
+    ).toEqual([jobFinding]);
+  });
+
   it("rejects a job that can run on a draft pull request", () => {
     const jobFinding = "job build is missing the pull request draft guard";
     expect(

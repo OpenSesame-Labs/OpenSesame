@@ -128,17 +128,39 @@ function normalizeCondition(condition) {
   }
 }
 
-function matchingParen(text) {
-  let depth = 0;
-  let quote = "";
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index];
-    if (quote) {
-      if (char === quote && text[index - 1] !== "\\") quote = "";
+/** GitHub Actions escapes a quote by doubling it; backslash is not an escape. */
+function advanceQuoted(expression, start, quoteChar) {
+  for (let index = start + 1; index < expression.length; index++) {
+    if (expression[index] !== quoteChar) continue;
+    if (expression[index + 1] === quoteChar) {
+      index++;
       continue;
     }
+    return index;
+  }
+  return -1;
+}
+
+function expressionQuotesClosed(expression) {
+  for (let index = 0; index < expression.length; index++) {
+    const char = expression[index];
+    if (char !== "'" && char !== '"') continue;
+    const close = advanceQuoted(expression, index, char);
+    if (close < 0) return false;
+    index = close;
+  }
+  return true;
+}
+
+function matchingParen(text) {
+  if (!expressionQuotesClosed(text)) return -1;
+  let depth = 0;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
     if (char === "'" || char === '"') {
-      quote = char;
+      const close = advanceQuoted(text, index, char);
+      if (close < 0) return -1;
+      index = close;
       continue;
     }
     if (char === "(") depth++;
@@ -162,18 +184,16 @@ function stripWrappingParens(expression) {
 
 /** Split on `&&` or `||` that is outside parentheses and quotes. */
 function splitTopLevel(expression, operator) {
+  if (!expressionQuotesClosed(expression)) return [];
   const parts = [];
   let depth = 0;
-  let quote = "";
   let start = 0;
   for (let index = 0; index < expression.length; index++) {
     const char = expression[index];
-    if (quote) {
-      if (char === quote && expression[index - 1] !== "\\") quote = "";
-      continue;
-    }
     if (char === "'" || char === '"') {
-      quote = char;
+      const close = advanceQuoted(expression, index, char);
+      if (close < 0) return [];
+      index = close;
       continue;
     }
     if (char === "(") {
@@ -296,7 +316,7 @@ function guardedAgainstDraftPullRequest(condition, events) {
   );
   if (required.length === 0) return false;
   const expression = normalizeCondition(condition);
-  if (expression === "") return false;
+  if (expression === "" || !expressionQuotesClosed(expression)) return false;
   if (isDraftGuardExpression(expression, required)) return true;
   return splitTopLevel(expression, "||").every((disjunct) =>
     disjunctBlocksDraft(disjunct, required),
