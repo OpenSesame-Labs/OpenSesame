@@ -118,9 +118,23 @@ function exactPullRequestTypes(types) {
 }
 
 /**
+ * True when `condition` cannot run the job on a draft pull request.
+ * Jobs that may run on pull_request carry the event-safe draft guard.
+ * `github.event_name != 'pull_request'`, alone or AND-ed with other clauses,
+ * never runs on a pull request, so a draft clause there is tautological.
+ * A disjunction is not exclusion: `!= 'pull_request' || other` can still run.
+ */
+function guardedAgainstDraftPullRequest(condition) {
+  if (condition.includes(PULL_REQUEST_DRAFT_GUARD)) return true;
+  return condition
+    .split("&&")
+    .some((clause) => clause.trim() === "github.event_name != 'pull_request'");
+}
+
+/**
  * Draft pull requests must not run CI. A workflow on `pull_request` or
- * `pull_request_target` lists exactly the four review types, and every job
- * carries the event-safe draft guard.
+ * `pull_request_target` lists exactly the four review types. Every job
+ * either carries the event-safe draft guard or never runs on pull_request.
  */
 export function pullRequestDraftGuardFindings(doc) {
   const findings = [];
@@ -139,7 +153,7 @@ export function pullRequestDraftGuardFindings(doc) {
   }
   for (const [id, job] of Object.entries(doc?.jobs ?? {})) {
     const condition = isString(job?.if) ? job.if : "";
-    if (!condition.includes(PULL_REQUEST_DRAFT_GUARD))
+    if (!guardedAgainstDraftPullRequest(condition))
       findings.push(`job ${id} is missing the pull request draft guard`);
   }
   return findings;

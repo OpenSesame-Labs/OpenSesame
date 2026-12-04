@@ -281,7 +281,13 @@ describe("negative controls: draft pull requests", () => {
           permissions: { contents: "read" },
         };
       }),
-    ).toEqual(["job report is missing the pull request draft guard"]);
+    ).toEqual([]);
+    expect(
+      findingsFor((doc) => {
+        doc.jobs.build.if =
+          "github.event_name != 'pull_request' || github.event.pull_request.draft == true";
+      }),
+    ).toEqual([jobFinding]);
   });
 
   it("does not require the draft guard on a workflow that is not a pull request", () => {

@@ -312,8 +312,7 @@ describe("workflow", () => {
     const draftGuard =
       "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
     const onPullRequest = jobs.filter(
-      (job) =>
-        job.if !== `github.event_name != 'pull_request' && (${draftGuard})`,
+      (job) => job.if !== "github.event_name != 'pull_request'",
     );
     expect(onPullRequest).toHaveLength(1);
     expect(onPullRequest[0].if).toBe(
