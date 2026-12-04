@@ -109,10 +109,21 @@ test("every proof image is built from current source exactly as the proof builds
   }
 });
 
+/** The proof's Actions cache steps for the pinned native PWA distribution. */
+function isNativeDistributionCache(step) {
+  return (
+    step.with?.path === ".cache/pwa-tailscale-native-http/distributions" &&
+    /^actions\/cache\/(?:restore|save)@[0-9a-f]{40}$/u.test(String(step.uses))
+  );
+}
+
 /**
  * A proof preparation job as this workflow runs it: the commit pinned on the
  * checkout, the locked mise bootstrap replaced by this workflow's mise-action
- * step, and the shared Rust cache restored but never saved.
+ * step, and the shared Rust cache restored but never saved. The proof's restore
+ * and save of the pinned native PWA distribution are left out: this job holds
+ * `actions: read`, and loadTailscaleAssets rebuilds the digest-verified
+ * distribution from the pinned source.
  */
 function asScanned(steps, tool) {
   const expected = structuredClone(steps);
@@ -130,10 +141,20 @@ function asScanned(steps, tool) {
   });
   const cache = expected.find((step) => step.id === "rust-cache-ghcr");
   if (cache) cache.with["save-if"] = false;
-  return expected;
+  return expected.filter((step) => !isNativeDistributionCache(step));
 }
 
 test("the inputs the proof prepares outside Docker are prepared by the same steps", () => {
+  // Only the proof's native distribution cache steps are left out, by name.
+  assert.deepEqual(
+    proof["web-pwa-tailscale-wasm"].steps
+      .filter(isNativeDistributionCache)
+      .map((step) => step.name),
+    [
+      "Restore the pinned native PWA distribution",
+      "Save the pinned native PWA distribution",
+    ],
+  );
   assert.deepEqual(
     security["container-sources-web-pwa-tailscale-wasm"].steps,
     asScanned(proof["web-pwa-tailscale-wasm"].steps, "node"),
