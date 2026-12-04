@@ -34,7 +34,8 @@ export function firstVaultSetupRoad(): FirstVaultSetupRoad {
   if (
     injected === "custom" ||
     injected === "full" ||
-    injected === "minimal"
+    injected === "minimal" ||
+    injected === "default"
   ) {
     return injected;
   }
