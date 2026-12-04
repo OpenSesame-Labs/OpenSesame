@@ -4,6 +4,7 @@ name: CD npm publish proof
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - ".github/actions/publish-npm-package/**"
       - ".github/workflows/cd-npm-cli.yml"
@@ -49,6 +50,7 @@ concurrency:
 jobs:
   proof:
     name: actionlint and npm dry-run
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

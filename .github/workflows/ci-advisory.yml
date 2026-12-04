@@ -3,6 +3,7 @@ name: CI advisory
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, "cursor/**"]
   workflow_dispatch:
 
@@ -15,6 +16,7 @@ concurrency:
 jobs:
   advisory:
     name: Format and anti-slop (advisory)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
