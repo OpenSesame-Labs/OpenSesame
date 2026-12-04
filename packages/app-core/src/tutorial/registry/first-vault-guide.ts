@@ -91,11 +91,24 @@ const ROAD_TO_SEAL = [
 
 const SEAL_DECISION = `focus "unlock.seal-actions" "${FIRST_VAULT_SEAL_INSTRUCTION}" side=right`;
 
-export const FIRST_VAULT_SEAL_ROAD = [
+/** PIN seal continuation after the passkey-first seal decision. */
+export const FIRST_VAULT_PIN_SEAL_ROAD = [
   'wait target "unlock.seal-pin-entry" event=appear timeout=60000',
   ...FIRST_VAULT_PIN_STEPS,
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
+
+/** @deprecated use {@link firstVaultSealRoadSteps} at guide build time */
+export const FIRST_VAULT_SEAL_ROAD = FIRST_VAULT_PIN_SEAL_ROAD;
+
+/** Passkey-primary browsers skip PIN waits until the person chooses PIN. */
+export function firstVaultSealRoadSteps(
+  passkey = firstVaultPasskeyAvailable(),
+): readonly string[] {
+  return passkey
+    ? ['wait state "vault.unlocked" is=true timeout=60000']
+    : FIRST_VAULT_PIN_SEAL_ROAD;
+}
 
 export function firstVaultPasskeyAvailable(): boolean {
   return (
@@ -128,7 +141,7 @@ export function firstVaultGateGuide(): string {
     ...firstVaultSetupGuideSteps(),
     ...ROAD_TO_SEAL,
     SEAL_DECISION,
-    ...FIRST_VAULT_SEAL_ROAD,
+    ...firstVaultSealRoadSteps(),
     "end",
   ].join("\n");
 }
@@ -143,7 +156,7 @@ export function firstVaultSignInGuide(): string {
     'goal "gate.front-door"',
     ...ROAD_TO_SEAL,
     SEAL_DECISION,
-    ...FIRST_VAULT_SEAL_ROAD,
+    ...firstVaultSealRoadSteps(),
     "end",
   ].join("\n");
 }

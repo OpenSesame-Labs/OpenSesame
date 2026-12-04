@@ -207,6 +207,7 @@ function CoachCard({
   const counter = counterOf(displayTour);
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: coach card is a non-modal dialog shell, not a native <dialog>.
     <section
       ref={cardRef}
       className={cardClassName(dock, tour.kind, placement !== null, view)}

@@ -1,8 +1,8 @@
 import {
   FIRST_VAULT_PIN_STEPS,
   FIRST_VAULT_SEAL_INSTRUCTION,
-  FIRST_VAULT_SEAL_ROAD,
   firstVaultGateGuide,
+  firstVaultSealRoadSteps,
 } from "./first-vault-guide.js";
 import type { GuideGoalDescriptor } from "./goal-types.js";
 import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
@@ -112,7 +112,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         creating
           ? `focus "unlock.seal-actions" "${FIRST_VAULT_SEAL_INSTRUCTION}" side=right`
           : 'focus "unlock.submit" "Select Unlock with passkey, then approve the prompt." side=top',
-        ...(creating ? FIRST_VAULT_SEAL_ROAD : []),
+        ...(creating ? firstVaultSealRoadSteps() : []),
         'success "If you enrolled a second step, enter its code when asked."',
         "end",
       ].join("\n");
