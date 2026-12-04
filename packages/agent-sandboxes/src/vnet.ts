@@ -33,11 +33,7 @@ export interface VirtualFetchResponse {
 export type VirtualFetch = ((
   request: VirtualFetchRequest,
 ) => Promise<VirtualFetchResponse>) & {
-  /**
-   * Ask the relay to forget a session. An `AbortSignal` abandons a
-   * request the caller is no longer willing to wait for.
-   */
-  closeSession?: (sessionId: string, signal?: AbortSignal) => Promise<void>;
+  closeSession?: (sessionId: string) => Promise<void>;
 };
 
 export const virtualFetchRequestSchema = z.object({
@@ -90,7 +86,6 @@ export function virtualFetchOverHttp(
       | VirtualFetchRequest
       | { sessionId: string }
       | (VirtualFetchRequest & { jar: RelayJar }),
-    signal?: AbortSignal,
   ) => {
     const response = await fetch(`${endpoint}${path}`, {
       method: "POST",
@@ -100,14 +95,9 @@ export function virtualFetchOverHttp(
       },
       body: JSON.stringify(body),
       redirect: "error",
-      signal: signal ?? null,
     });
-    if (!response.ok) {
-      // Release the refusal's body: one that stalls would keep its socket
-      // open once the caller has moved on.
-      await response.body?.cancel().catch(() => {});
+    if (!response.ok)
       throw new Error(`virtual network relay refused (${response.status})`);
-    }
     return response;
   };
   const virtualFetch: VirtualFetch & {
@@ -128,16 +118,12 @@ export function virtualFetchOverHttp(
       bodyText: parsed.bodyText,
     };
   };
-  virtualFetch.closeSession = async (sessionId, signal) => {
-    const response = await send("/close", { sessionId }, signal);
+  virtualFetch.closeSession = async (sessionId) => {
+    await send("/close", { sessionId });
     sessionJars.delete(sessionId);
-    // Read the body through: a close is confirmed by a finished response,
-    // not by its headers, and the signal still aborts a stalled read, so
-    // a relay that stalls on the body cannot keep its socket open.
-    await response.arrayBuffer();
   };
-  // Forget the client-carried jar without a network request, independently
-  // of the /close RPC (whose answer a caller may not wait for).
+  // For a per-run relay, its deployment is deleted instead of receiving a
+  // /close RPC. Forget the client-carried jar independently of the network.
   virtualFetch.discardSession = (sessionId) => {
     sessionJars.delete(sessionId);
   };
