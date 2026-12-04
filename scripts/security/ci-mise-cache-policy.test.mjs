@@ -177,7 +177,11 @@ function assertPwaNativeDistribution(native) {
     assert.ok(step.includes(nativeDistributionKey), "cd-pwa.yml");
     assert.equal(step.includes("restore-keys:"), false, "cd-pwa.yml");
     assert.equal(step.includes("actions/cache/save@"), false, "cd-pwa.yml");
-    assert.doesNotMatch(step, /uses:\s+actions\/cache@[0-9a-f]{40}/u, "cd-pwa.yml");
+    assert.doesNotMatch(
+      step,
+      /uses:\s+actions\/cache@[0-9a-f]{40}/u,
+      "cd-pwa.yml",
+    );
   }
 }
 
