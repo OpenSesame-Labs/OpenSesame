@@ -175,7 +175,10 @@ function assertGhcrNativeDistributionCache(jobs) {
   assert.equal(restore.if, undefined);
   assert.equal(save.uses, `actions/cache/save@${cachePin}`);
   assert.equal(save.if, nativeDistributionSaveIf);
-  assert.equal(save["continue-on-error"], undefined);
+  // Best-effort like the trunk ci.yml save steps: trunk CI may reserve the
+  // shared key first, and the artifact is already uploaded. Restore stays strict.
+  assert.equal(save["continue-on-error"], true);
+  assert.equal(restore["continue-on-error"], undefined);
   for (const step of [restore, save]) {
     assert.equal(step.with.key, nativeDistributionKey);
     assert.equal(step.with["restore-keys"], undefined);

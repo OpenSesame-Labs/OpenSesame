@@ -27,7 +27,12 @@ function assertTriggersAndPublishGuards() {
   );
   assert.doesNotMatch(workflow, /tags: \["v\*"\]/);
   assert.doesNotMatch(workflow, /pull_request/);
-  assert.doesNotMatch(workflow, /continue-on-error/);
+  // The proof swallows a failure in exactly one step: the native distribution
+  // cache save, which shares its key with trunk CI.
+  const bestEffortSave =
+    "continue-on-error: true\n        uses: actions/cache/save@";
+  assert.equal(workflow.split(bestEffortSave).length, 2);
+  assert.equal(workflow.split("continue-on-error").length, 2);
   const timeouts = [...workflow.matchAll(/timeout-minutes:\s*(\d+)/g)].map(
     (match) => match[1],
   );
