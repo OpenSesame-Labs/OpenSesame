@@ -130,6 +130,8 @@ async function enterVault(
   protection,
   { out, width, keepShots, setupChoice = "Default" },
 ) {
+  const setupTarget =
+    SETUP_STEP_TARGET[setupChoice] ?? SETUP_STEP_TARGET.Default;
   await step("unlock.setup", 1);
   await page.locator(".coach__btn--go").focus();
   await page.keyboard.press("ArrowRight");
@@ -139,14 +141,12 @@ async function enterVault(
     "first vault: Next cannot skip a required action",
   );
   if (phone && page.viewportSize().width <= 390)
-    await checkZoomViewport(page, check);
+    await checkZoomViewport(page, check, setupTarget);
   else
     await page
       .getByRole("button", { name: "Set up your own", exact: true })
       .evaluate((button) => button.click());
   await dismissGateOffers(page);
-  const setupTarget =
-    SETUP_STEP_TARGET[setupChoice] ?? SETUP_STEP_TARGET.Default;
   await step(setupTarget, 2);
   await pickSetupChoice(page, setupChoice);
   await step("unlock.local-only", 3);
