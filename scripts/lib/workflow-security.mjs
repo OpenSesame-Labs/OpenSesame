@@ -282,8 +282,7 @@ function disjunctCanRunOnDraft(disjunct, events) {
   if (disjunct.includes(DRAFT_IS_FALSE)) return false;
   return events.some(
     (event) =>
-      disjunct.includes(`== '${event}'`) ||
-      disjunct.includes(`== "${event}"`),
+      disjunct.includes(`== '${event}'`) || disjunct.includes(`== "${event}"`),
   );
 }
 
