@@ -78,7 +78,11 @@ export function firstVaultTourProgress(
   pinRoad = false,
 ): TourProgress {
   const gateTarget =
-    target?.startsWith("unlock.") || target === "setup.default";
+    target?.startsWith("unlock.") ||
+    target === "setup.default" ||
+    target === "setup.minimal" ||
+    target === "setup.full" ||
+    target === "setup.custom";
   const pinTarget = [
     "unlock.seal-pin-entry",
     "unlock.seal-pin-confirm",
