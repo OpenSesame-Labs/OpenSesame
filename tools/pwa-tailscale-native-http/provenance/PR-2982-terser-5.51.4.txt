@@ -1,7 +1,7 @@
 PR #2982 — native distribution metadata pin refresh after exact terser 5.51.4 bump
 ====================================================================================
 
-Council head: a0b6d759a3da785986992b1f008fa40cb3227dbd (signed; tree matches unsigned d87258f79)
+Council head: 71c72524e2fa64e576f033ea2a156c58ac176d27 (unsigned branch tip; re-derived 2026-12-04)
 
 Tailscale source/compiler commits unchanged:
   sourceCommit:   b31d8a75af155bcf19853d1a66041782d13e56ae
@@ -16,21 +16,21 @@ Why sourceMetadataSha256 / manifestSha256 rotated:
   terser 5.51.4 packageSha256 in source.json pins.composition.terser:
   1d7da65d9d69b312d7252915006dcc0173a96a990beebfa5234a6f8c7c9a2e51
 
-Re-derivation checks (unsigned d87258f79 / signed a0b6d759):
+Re-derivation checks (unsigned HEAD 71c72524e2fa64e576f033ea2a156c58ac176d27):
   sha256(source.json) = 295c5acb21298156c1d8a51ba381f703cbddd4a4a793b70ecad5fc61fa1a1cc7
   tailscale-artifacts.json native.sourceMetadataSha256 = same value (match)
 
   sha256(native-assets.mjs) = a519333355200d8cde126c26b1677937205af738770f2d5fe59f1ee67af6297e
-  source.json criticalFiles path native-assets.mjs sha256 = same value (match)
+  source.json composition.files path native-assets.mjs sha256 = same value (match)
 
   tailscale-artifacts.json native.manifestSha256 = 77f1e52ecb67e9badae4fbe708d85962be40f4f0e9df3c4776ced9ef87f6048b
   (emitted with source.json via the native publish path in commit b7f932562; wasm/runtime
   hashes in sdk.* unchanged — only compiler-asset metadata moved with terser pin)
 
-Root lock verification: `npm ci --ignore-scripts` exit 0 on this tree (2026-12-03); root
-`npm audit --omit=dev` reports 0 vulnerabilities after tar 8 / ws 8.23 / cross-spawn 7.1.2 pins.
-`npm ls ws` @ 63a2f537: all dependents (engine.io, socket.io-adapter, socket.io-client, viem, …)
+Root lock verification: `npm ci --ignore-scripts` exit 0 on this tree (2026-12-04); root
+`npm audit --omit=dev` exit 0 and reports 0 vulnerabilities after tar 8 / ws 8.23 / cross-spawn 7.1.2 pins.
+`npm ls ws` @ 71c72524e2fa64e576f033ea2a156c58ac176d27 exit 0: all dependents (engine.io, socket.io-adapter, socket.io-client, viem, …)
 resolve to hoisted `ws@8.23.0 deduped` under root `overrides.ws` — no invalid peer tree.
-`apps/pages` production build passes with exact terser 5.51.4 (CI TypeScript + Bundle budgets @ a0b6d759).
+Pages production build was not re-run in this docs refresh; terser stays the exact pin 5.51.4.
 
 Regenerate command (maintainers): node scripts/dev/publish-native-tailscale-metadata.mjs
