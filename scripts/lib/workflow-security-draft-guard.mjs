@@ -207,14 +207,28 @@ export function guardedAgainstDraftPullRequest(condition, events) {
   );
 }
 
+const PINNED_CHECKOUT = /^actions\/checkout@[a-f0-9]{40}$/;
+
 /** Required-check reporters run on drafts only to fail closed. */
 function isDraftFailReporter(job) {
   const condition = normalizeCondition(isString(job?.if) ? job.if : "");
   if (condition !== "always()") return false;
-  const runSteps = (job?.steps ?? []).filter((step) => isString(step?.run));
-  if (runSteps.length !== 1) return false;
-  const run = runSteps[0].run.trim();
-  return run === "node scripts/lib/ci-required-result.mjs";
+  let sawReporter = false;
+  for (const step of job?.steps ?? []) {
+    if (isString(step?.uses)) {
+      const uses = step.uses.split(/\s+#/)[0].trim();
+      if (!PINNED_CHECKOUT.test(uses)) return false;
+      continue;
+    }
+    if (isString(step?.run)) {
+      if (sawReporter) return false;
+      if (step.run.trim() !== "node scripts/lib/ci-required-result.mjs") return false;
+      sawReporter = true;
+      continue;
+    }
+    return false;
+  }
+  return sawReporter;
 }
 
 function triggerMap(doc) {
