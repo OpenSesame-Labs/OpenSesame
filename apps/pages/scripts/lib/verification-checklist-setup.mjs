@@ -17,6 +17,19 @@ import {
 
 const CHOICES = ["Minimal", "Default", "Full", "Custom"];
 
+/** First-visit setup offers sit over the choice row and clip the coach card. */
+export async function dismissGateOffers(page) {
+  const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
+  for (let guard = 0; guard < 4; guard += 1) {
+    const visible = await dismiss
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!visible) break;
+    await dismiss.first().click();
+  }
+}
+
 export async function openDoor(page, shot, record, href = `${ORIGIN}${BASE}`) {
   await page.goto(href, { waitUntil: "load" });
   await page
