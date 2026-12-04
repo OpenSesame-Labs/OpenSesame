@@ -74,6 +74,19 @@ function assertImageMatrix() {
   assert.doesNotMatch(images, /ops\/compose\/Dockerfile/);
   assert.match(workflow, /web-pwa-tailscale-wasm:/);
   assert.match(workflow, /loadTailscaleAssets/);
+  const tailscaleLoader = readFileSync(
+    join(root, "apps/pages/scripts/tailscale-wasm-assets.mjs"),
+    "utf8",
+  );
+  assert.match(
+    tailscaleLoader,
+    /export async function loadTailscaleAssets\(\)[\s\S]*assertTailscaleHash/,
+  );
+  const loadBody = tailscaleLoader.slice(
+    tailscaleLoader.indexOf("export async function loadTailscaleAssets"),
+    tailscaleLoader.indexOf("export function tailscaleWasmAssets"),
+  );
+  assert.equal((loadBody.match(/assertTailscaleHash/g) ?? []).length, 4);
   const native = workflow.slice(
     workflow.indexOf("  web-pwa-tailscale-wasm:"),
     workflow.indexOf("  opensesame-amd64-rust:"),
