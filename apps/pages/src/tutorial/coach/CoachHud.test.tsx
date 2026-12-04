@@ -16,6 +16,7 @@ import {
   FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
   FIRST_VAULT_SIGN_IN_PIN_STEPS,
   firstVaultGateGuide,
+  firstVaultInitialGateSteps,
   firstVaultSignInGuide,
 } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import { guideGoalIds } from "@opensesame/app-core/tutorial/registry/goals.js";
@@ -206,12 +207,16 @@ describe("the tutorial card", () => {
       .spyOn(state, "readGuidePredicate")
       .mockImplementation((id) => id === "vault.seal-passkey");
     try {
-      expect(plannedSteps(firstVaultGateGuide())).toBe(
-        FIRST_VAULT_SIGN_IN_PASSKEY_STEPS + FIRST_VAULT_DOOR_STEPS,
-      );
+      expect(plannedSteps(firstVaultGateGuide())).toBe(8);
       expect(plannedSteps(firstVaultSignInGuide())).toBe(
-        FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
+        FIRST_VAULT_SIGN_IN_PIN_STEPS,
       );
+      expect(
+        firstVaultInitialGateSteps(plannedSteps(firstVaultGateGuide()), true),
+      ).toBe(FIRST_VAULT_SIGN_IN_PASSKEY_STEPS + FIRST_VAULT_DOOR_STEPS);
+      expect(
+        firstVaultInitialGateSteps(plannedSteps(firstVaultSignInGuide()), true),
+      ).toBe(FIRST_VAULT_SIGN_IN_PASSKEY_STEPS);
     } finally {
       known.mockRestore();
       read.mockRestore();
