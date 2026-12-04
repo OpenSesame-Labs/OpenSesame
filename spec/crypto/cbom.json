@@ -207,7 +207,7 @@
     {
       "id": "ed25519",
       "primitive": "Signature",
-      "status": "hybrid",
+      "status": "component",
       "callers": [
         "crates/audit",
         "crates/pki-core",
@@ -222,7 +222,7 @@
         "npm:jose",
         "npm:tweetnacl"
       ],
-      "notes": "Audit receipt signature today, and the classical half of the later Ed25519 + ML-DSA-65 dual signature. No ML-DSA signature is written yet. Old Ed25519 receipts stay verifiable."
+      "notes": "Audit receipt signature today. Registry status is component: the classical half of the dual-signature policy ed25519+ml-dsa-65, not a standalone writer id. No ML-DSA signature is written yet, so ml-dsa-65 has no caller row. Old Ed25519 receipts stay verifiable."
     },
     {
       "id": "ecdsa-p256",

@@ -99,7 +99,9 @@ test("registry ids and statuses are the post-quantum table", () => {
     "external",
   ]);
   assert.equal(known("ml-kem-768").status, "component");
-  assert.equal(known("ed25519").status, "hybrid");
+  assert.equal(known("ed25519").status, "component");
+  assert.equal(known("ml-dsa-65").status, "component");
+  assert.equal(known("x25519mlkem768").status, "hybrid");
   assert.equal(known("x25519").status, "replace");
   assert.equal(new Set(REGISTRY.map((entry) => entry.id)).size, REGISTRY.length);
 });

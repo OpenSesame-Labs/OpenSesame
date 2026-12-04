@@ -55,9 +55,12 @@ SHA-256, SHA-384, SHA-512, HKDF-SHA-256, HMAC-SHA-256, Argon2id, and
 PBKDF2-HMAC-SHA-256. Argon2id parameter ceilings stay
 [ADR 0097](0097-bounded-kdf-policy.md).
 
-Audit receipts gain a second signature, ML-DSA-65, beside Ed25519. Ed25519
-receipts that already exist keep verifying with Ed25519 alone. New receipts
-that the policy marks dual-signed fail closed if either half is missing.
+Audit receipts gain a second signature, ML-DSA-65, beside Ed25519. Those
+two registry ids are components of the dual-signature policy
+`ed25519+ml-dsa-65`. Neither is a legal writer id on its own. New receipts
+emit both signatures. Ed25519 receipts that already exist keep verifying
+with Ed25519 alone. New receipts that the policy marks dual-signed fail
+closed if either half is missing.
 
 Three paths stay outside the hybrid default:
 
