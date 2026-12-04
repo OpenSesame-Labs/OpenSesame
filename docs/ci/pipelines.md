@@ -57,7 +57,7 @@ Operators configure environments, the merge-queue ruleset, and `PAGES_*` variabl
 
 ## Install caches
 
-`ci.yml` and `cd-npm-publish-proof.yml` restore an npm download cache and the mise tool cache. `cd-ghcr-publish.yml`, `cd-npm-cli.yml`, `cd-pwa.yml` and `cd-pwa-profile-proof.yml` restore that same mise tool cache read-only and do not save it. They install mise from the pinned tarball in `scripts/lib/install-mise-locked.sh` instead of `jdx/mise-action`. Other CD, release, and `workflow_call` workflows listed by `workflowsWithMiseCacheDisabled()` do not restore or save the Actions cache, except the reviewed Gradle module cache in `codeql.yml` and the pinned native PWA distribution cache below, whose only privileged writer is `cd-ghcr-publish.yml` on main. The Rust graph in trunk CI uses `Swatinem/rust-cache`. `node_modules` is not cached. npm still checks the lockfile.
+`ci.yml` and `cd-npm-publish-proof.yml` restore an npm download cache and the mise tool cache. `cd-ghcr-publish.yml`, `cd-npm-cli.yml`, `cd-pwa.yml` and `cd-pwa-profile-proof.yml` restore that same mise tool cache read-only and do not save it. They install mise from the pinned tarball in `scripts/lib/install-mise-locked.sh` instead of `jdx/mise-action`. Other CD, release, and `workflow_call` workflows listed by `workflowsWithMiseCacheDisabled()` do not restore or save the Actions cache, except the reviewed Gradle module cache in `codeql.yml` and the pinned native PWA distribution cache below. The Rust graph in trunk CI uses `Swatinem/rust-cache`. `node_modules` is not cached. npm still checks the lockfile.
 
 | Cache | Path | Key |
 | --- | --- | --- |
