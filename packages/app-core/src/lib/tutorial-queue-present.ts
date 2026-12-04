@@ -148,7 +148,9 @@ export function postQueuedTutorialNotice(
 
 /**
  * Ask whether the rest of this session stays quiet. Skipped when it already
- * is: the queue row is enough.
+ * is: the queue row is enough. The alt key's words are a promise about what
+ * its handler does: it keeps tutorials on for the session, queueing nothing
+ * and pausing nothing, so the copy and `onlyThis` move together.
  */
 export function postTutorialPausePrompt(): void {
   if (sessionTutorialsPaused() || loadGuidance().mode === "off") return;

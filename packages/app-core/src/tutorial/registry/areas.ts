@@ -256,7 +256,7 @@ export function tutorialStepCount(guide: string): number {
   return Math.max(0, presenting - (closes ? 1 : 0));
 }
 
-/** The first-vault walkthrough continues after its initial setup guide. */
+/** The first-vault walk continues past setup; a passkey count omits the PIN beats once. */
 export function tutorialSteps(goal: GuideGoalDescriptor): number {
   const steps = tutorialStepCount(goal.guide);
   if (goal.id === "gate.unlock.passkey")

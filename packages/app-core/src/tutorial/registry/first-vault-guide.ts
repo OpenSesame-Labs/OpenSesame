@@ -111,13 +111,17 @@ export const FIRST_VAULT_PIN_SEAL_ROAD = [
 /** @deprecated use {@link firstVaultSealRoadSteps} at guide build time */
 export const FIRST_VAULT_SEAL_ROAD = FIRST_VAULT_PIN_SEAL_ROAD;
 
-/** Passkey-primary browsers skip PIN waits until the person chooses PIN. */
-export function firstVaultSealRoadSteps(
-  passkey = firstVaultPasskeyAvailable(),
-): readonly string[] {
-  return passkey
-    ? ['wait state "vault.unlocked" is=true timeout=60000']
-    : FIRST_VAULT_PIN_SEAL_ROAD;
+/**
+ * The seal continuation every build authors, passkey builds included. The
+ * decision names PIN as what to select when the passkey fails or is
+ * unavailable, so the PIN beats are written after it on every road; they
+ * present only to the person who selects PIN, and a passkey that seals
+ * unlocks the vault first. Leaving them out of a count belongs to
+ * `firstVaultInitialGateSteps` alone: a walk that dropped them here and then
+ * subtracted them again would count the seal twice.
+ */
+export function firstVaultSealRoadSteps(): readonly string[] {
+  return FIRST_VAULT_PIN_SEAL_ROAD;
 }
 
 export function firstVaultPasskeyAvailable(): boolean {
@@ -127,7 +131,12 @@ export function firstVaultPasskeyAvailable(): boolean {
   );
 }
 
-/** The PIN steps are only counted initially when passkeys are unavailable. */
+/**
+ * The count a gate walk shows. Where a passkey can seal, the PIN beats come
+ * out once — here, never in the authored guide, which keeps them on every
+ * build — so the number on a list row and in the coach is the walk the person
+ * is expected to take. A walk shorter than the PIN beats is left as it is.
+ */
 export function firstVaultInitialGateSteps(
   steps: number,
   passkey = firstVaultPasskeyAvailable(),
@@ -176,10 +185,12 @@ export function firstVaultSignInGuide(): string {
 
 /**
  * Counted steps of the authored first-vault walks (every presenting beat but
- * the closing one, per `planGuideSteps`). The pages shell's gate handoff
- * keys off these: the sign-in continuation measures six steps on the PIN
- * road and two where the passkey seals in one ceremony, and both resume
- * after the door's own two setup steps. Re-author a walk and these move with it.
+ * the closing one, per `planGuideSteps`). Both seal roads author the same
+ * beats, PIN fields included, so the sign-in continuation measures six and
+ * the door's own walk eight on every build; the pages shell's gate handoff
+ * keys off these. Where a passkey seals, the number shown is two, after
+ * `firstVaultInitialGateSteps` has left the PIN fields out once. Re-author a
+ * walk and these move with it.
  */
 export const FIRST_VAULT_DOOR_STEPS = 2;
 export const FIRST_VAULT_SIGN_IN_PIN_STEPS = 6;
