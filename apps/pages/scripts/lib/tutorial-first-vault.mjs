@@ -204,6 +204,7 @@ async function makePassword(page, step, check, phone, label) {
     matched !== null,
     `${label}: password handoff counter readable (${counterText?.trim() ?? "missing"})`,
   );
+  if (matched === null) return;
   const first = Number(matched[1]);
   const total = Number(matched[2]);
   const target = await page

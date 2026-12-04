@@ -221,9 +221,15 @@ export function measureZoomedKeyboard(id) {
 /** Measure the visible controls on the zoomed completion card. */
 export function measureZoomedCompletion() {
   const v = visualViewport;
-  const minSize = matchMedia("(pointer: coarse), (max-width: 900px)").matches
-    ? 44
-    : 32;
+  // DESIGN.md § Touch: 44px under a coarse pointer or a narrow window, the
+  // query coach.css and styles.css size by. A fine pointer keeps the card's
+  // own sizes, so the buttons are held to .coach__btn's min-height of 2rem.
+  const touch = matchMedia("(pointer: coarse), (max-width: 900px)").matches;
+  const button = touch ? 44 : 32;
+  // The Exit tutorial key is an `IconKey small`: .icon-btn--sm measures
+  // 1.5rem (24px) under a fine pointer, which is WCAG 2.5.8 Target Size
+  // (Minimum)'s 24px floor, so it is not held to the buttons' 32px.
+  const exitKey = touch ? 44 : 24;
   const card = document.querySelector(".coach__card");
   const bounds = card.getBoundingClientRect();
   const controls = [
@@ -234,7 +240,7 @@ export function measureZoomedCompletion() {
     controls.length === 3 &&
     controls.every((control, index) => {
       const box = control.getBoundingClientRect();
-      const minimum = index === 0 && minSize === 32 ? 24 : minSize;
+      const minimum = index === 0 ? exitKey : button;
       const hit = document.elementFromPoint(
         box.left + box.width / 2,
         box.top + box.height / 2,
