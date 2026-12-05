@@ -52,6 +52,7 @@ mod transport;
 mod transport_lifecycle;
 mod vault_relay;
 mod web_login;
+mod workload_oidc;
 
 pub use config::Args;
 pub use transport::source_history::coordinator::initialize_host_history;

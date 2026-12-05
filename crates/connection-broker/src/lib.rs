@@ -47,6 +47,8 @@ pub mod store;
 pub mod sync_target;
 pub mod token;
 pub mod transport;
+pub mod workload;
+mod workload_store;
 
 use std::{collections::BTreeMap, time::Duration};
 
@@ -97,6 +99,7 @@ pub use crate::sync_target::{
     CreateSyncTarget, EmptySecretSource, KeyFilteredSecretSource, MapSecretSource, SyncOutcome,
     SyncSecretSource, SyncTargetStatus, SyncTargetView,
 };
+pub use crate::workload::{CreateWorkload, WorkloadIdentity};
 
 use crate::store::{AuthorizationRow, ConnectionRow, CredentialRow};
 use crate::token::TokenSet;

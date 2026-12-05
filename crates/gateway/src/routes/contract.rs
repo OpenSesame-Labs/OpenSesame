@@ -33,7 +33,8 @@ const ROUTES: &str = concat!(
     include_str!("agent_hooks.rs"),
     include_str!("web_login_recipes.rs"),
     include_str!("agent_runs.rs"),
-    include_str!("aauth.rs")
+    include_str!("aauth.rs"),
+    include_str!("workloads.rs")
 );
 
 /// Routes deliberately absent from the public `OpenAPI` spec, as
@@ -125,6 +126,13 @@ const UNDOCUMENTED_ROUTES: &[(&str, &str)] = &[
     ("/api/v1/configs/{id}/secrets/{key}/rollback", "POST"),
     ("/api/v1/configs/{a}/compare/{b}", "GET"),
     ("/api/v1/configs/{id}/branch", "POST"),
+    // ADR 0229: workload identities and their OIDC-token exchange.
+    ("/api/v1/projects/{project_id}/workloads", "GET"),
+    ("/api/v1/projects/{project_id}/workloads", "POST"),
+    ("/api/v1/projects/{project_id}/workloads/{id}", "DELETE"),
+    ("/api/v1/workloads/{id}/configs/{slug}/values", "POST"),
+    ("/api/v1/workloads/{id}/transit/{key}/seal", "POST"),
+    ("/api/v1/workloads/{id}/transit/{key}/open", "POST"),
     // WP-E: credential rotation requests.
     ("/api/v1/rotations", "GET"),
     ("/api/v1/rotations", "POST"),

@@ -84,7 +84,7 @@ fn legacy_context(aad: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn digest(aad: &[u8]) -> String {
+pub(crate) fn digest(aad: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(aad);
     hex::encode(hasher.finalize())
