@@ -10,8 +10,8 @@
 //!   from the deployment seal key. The workload never holds the key; the
 //!   ciphertext only opens for the same project, key name and context.
 //!
-//! Token verification lives in the gateway. Everything here assumes the
-//! caller has already proved it is `workload`.
+//! Token verification is [`oidc`]. Config read and transit
+//! take its [`VerifiedWorkload`] proof, never a bare row (ADR 0178).
 
 use std::collections::BTreeMap;
 
@@ -23,7 +23,17 @@ use crate::error::{BrokerError, Result};
 use crate::secret_config::{valid_key_name, valid_slug, StoreSecretSource};
 use crate::store;
 use crate::sync_target::SyncSecretSource;
-use crate::workload_store;
+use crate::workload::rows as workload_store;
+
+#[cfg(any(test, feature = "oidc-issuer-stand-in"))]
+#[path = "workload_issuer_stand_in.rs"]
+pub mod issuer_stand_in;
+#[path = "workload_oidc.rs"]
+pub mod oidc;
+#[path = "workload_store.rs"]
+mod rows;
+
+pub use oidc::VerifiedWorkload;
 
 /// Every config in the granted environment.
 pub const ANY_CONFIG: &str = "*";
@@ -256,7 +266,8 @@ impl crate::ConnectionBroker {
             organization_id: organization_id.to_string(),
             project_id: project_id.to_string(),
             name: create.name,
-            issuer: create.issuer.trim_end_matches('/').to_string(),
+            // Exact, trailing slash included: it is compared with `iss`.
+            issuer: create.issuer,
             audience: create.audience,
             subject: create.subject,
             environment: create.environment,
@@ -280,8 +291,8 @@ impl crate::ConnectionBroker {
         workload_store::list(&self.pool, organization_id, project_id).await
     }
 
-    /// Unscoped lookup for the token exchange, which learns the tenant from
-    /// the row. Callers must verify the presented token before acting.
+    /// Unscoped lookup by id. Metadata only: acting as the workload takes
+    /// [`crate::ConnectionBroker::authenticate_workload`].
     ///
     /// # Errors
     ///
@@ -312,9 +323,10 @@ impl crate::ConnectionBroker {
     /// `ConfigNotFound` outside the grant; seal or storage failures otherwise.
     pub async fn workload_config_values(
         &self,
-        workload: &WorkloadIdentity,
+        verified: &VerifiedWorkload,
         slug: &str,
     ) -> Result<BTreeMap<String, String>> {
+        let workload = verified.identity();
         if !valid_slug(slug) || !workload.may_read(slug) {
             return Err(BrokerError::ConfigNotFound);
         }
@@ -337,11 +349,12 @@ impl crate::ConnectionBroker {
     /// unavailable seal key otherwise.
     pub fn workload_seal(
         &self,
-        workload: &WorkloadIdentity,
+        verified: &VerifiedWorkload,
         key: &str,
         context: &str,
         plaintext: &[u8],
     ) -> Result<String> {
+        let workload = verified.identity();
         checked_transit(workload, key, context)?;
         if plaintext.len() > MAX_TRANSIT_BYTES {
             return Err(invalid("plaintext exceeds 64 KiB"));
@@ -360,11 +373,12 @@ impl crate::ConnectionBroker {
     /// ciphertext does not open under this project, key and context.
     pub fn workload_open(
         &self,
-        workload: &WorkloadIdentity,
+        verified: &VerifiedWorkload,
         key: &str,
         context: &str,
         ciphertext: &str,
     ) -> Result<Vec<u8>> {
+        let workload = verified.identity();
         checked_transit(workload, key, context)?;
         if ciphertext.len() > MAX_TRANSIT_BYTES * 2 {
             return Err(invalid("ciphertext is too large"));

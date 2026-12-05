@@ -8,16 +8,24 @@
 //! row, never from the token, so a token cannot choose who verifies it.
 //!
 //! Keys are fetched from the issuer's own discovery document, cached per
-//! issuer, and refetched at most once per [`REFETCH_FLOOR`] when a token
-//! names a key the cache lacks (issuers rotate keys).
+//! issuer, and fetched at most once per [`REFETCH_FLOOR`] per issuer, whether
+//! the last attempt succeeded or not: concurrent requests wait on one fetch,
+//! and a token naming an unknown key cannot make the Host fetch again.
+//!
+//! The only way to a [`VerifiedWorkload`] is [`ConnectionBroker::authenticate_workload`],
+//! and the config-read and transit operations take one (ADR 0178): no caller
+//! can reach them with a row it looked up or built itself.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use jsonwebtoken::{decode, decode_header, jwk::JwkSet, Algorithm, DecodingKey, Validation};
-use opensesame_connection_broker::WorkloadIdentity;
 use serde::Deserialize;
+
+use crate::error::Result as BrokerResult;
+use crate::workload::WorkloadIdentity;
+use crate::ConnectionBroker;
 
 const MAX_TOKEN_BYTES: usize = 8192;
 const MAX_DOCUMENT_BYTES: usize = 64 * 1024;
@@ -30,13 +38,71 @@ const MAX_LIFETIME_SECONDS: i64 = 2 * 3600;
 /// Every failure is this one value: the caller learns nothing about which
 /// check refused it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Refused;
+pub(crate) struct Refused;
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct WorkloadClaims {
+pub(crate) struct WorkloadClaims {
     pub sub: String,
     pub iat: i64,
     pub exp: i64,
+}
+
+/// Proof that a presented token verified against this workload identity.
+/// Constructed only by [`ConnectionBroker::authenticate_workload`]; the
+/// config-read and transit operations take it instead of a row.
+#[derive(Debug, Clone)]
+pub struct VerifiedWorkload {
+    identity: WorkloadIdentity,
+    subject: String,
+}
+
+impl VerifiedWorkload {
+    #[must_use]
+    pub fn identity(&self) -> &WorkloadIdentity {
+        &self.identity
+    }
+
+    /// The token's `sub`, which matched the identity's subject rule.
+    #[must_use]
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+
+    /// The crate's own tests act as an already-verified workload.
+    #[cfg(test)]
+    pub(crate) fn assume(identity: WorkloadIdentity) -> Self {
+        let subject = identity.subject.clone();
+        Self { identity, subject }
+    }
+}
+
+impl ConnectionBroker {
+    /// The workload `id` names, once `token` has proved itself to it.
+    /// `Ok(None)` for every refusal, whichever check failed and whether or
+    /// not the row exists. `loopback_permitted` admits a plain-http loopback
+    /// issuer and is true only outside production safeguards.
+    ///
+    /// # Errors
+    ///
+    /// Only when storage cannot be read.
+    pub async fn authenticate_workload(
+        &self,
+        id: &str,
+        token: &str,
+        loopback_permitted: bool,
+    ) -> BrokerResult<Option<VerifiedWorkload>> {
+        let Some(identity) = self.find_workload(id).await? else {
+            return Ok(None);
+        };
+        let now = opensesame_time::Utc::now().timestamp();
+        Ok(verify(&identity, token, now, loopback_permitted)
+            .await
+            .ok()
+            .map(|claims| VerifiedWorkload {
+                identity,
+                subject: claims.sub,
+            }))
+    }
 }
 
 struct IssuerKeys {
@@ -47,6 +113,10 @@ struct IssuerKeys {
 #[derive(Default)]
 struct Cache {
     issuers: HashMap<String, IssuerKeys>,
+    /// When a fetch for the issuer last started, successful or not.
+    attempted: HashMap<String, Instant>,
+    /// One refresh at a time per issuer; others wait and reuse its result.
+    refreshing: HashMap<String, Arc<tokio::sync::Mutex<()>>>,
 }
 
 fn cache() -> &'static Mutex<Cache> {
@@ -55,12 +125,14 @@ fn cache() -> &'static Mutex<Cache> {
 }
 
 /// Fetch a small JSON document over a client pinned to public addresses: an
-/// owner-configured issuer cannot point the Host at its own network.
+/// owner-configured issuer cannot point the Host at its own network. The body
+/// is read incrementally and abandoned past [`MAX_DOCUMENT_BYTES`], whatever
+/// the response claims about its length.
 async fn fetch_json<T: for<'de> Deserialize<'de>>(url: &str, loopback: bool) -> Result<T, Refused> {
-    let client = opensesame_connection_broker::workload::issuer_client(url, loopback)
+    let client = crate::workload::issuer_client(url, loopback)
         .await
         .map_err(|_| Refused)?;
-    let response = client.get(url).send().await.map_err(|_| Refused)?;
+    let mut response = client.get(url).send().await.map_err(|_| Refused)?;
     if !response.status().is_success()
         || response
             .content_length()
@@ -68,11 +140,14 @@ async fn fetch_json<T: for<'de> Deserialize<'de>>(url: &str, loopback: bool) -> 
     {
         return Err(Refused);
     }
-    let bytes = response.bytes().await.map_err(|_| Refused)?;
-    if bytes.len() > MAX_DOCUMENT_BYTES {
-        return Err(Refused);
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| Refused)? {
+        if body.len() + chunk.len() > MAX_DOCUMENT_BYTES {
+            return Err(Refused);
+        }
+        body.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&bytes).map_err(|_| Refused)
+    serde_json::from_slice(&body).map_err(|_| Refused)
 }
 
 #[derive(Deserialize)]
@@ -101,12 +176,9 @@ fn usable_keys(set: JwkSet) -> BTreeMap<String, (Algorithm, DecodingKey)> {
             continue;
         }
         let algorithm = match &jwk.algorithm {
+            _ if opensesame_proof::assert_proof_key_strength(&jwk).is_err() => continue,
             AlgorithmParameters::RSA(_) => Algorithm::RS256,
-            AlgorithmParameters::EllipticCurve(_)
-                if opensesame_proof::assert_proof_key_strength(&jwk).is_ok() =>
-            {
-                Algorithm::ES256
-            }
+            AlgorithmParameters::EllipticCurve(_) => Algorithm::ES256,
             _ => continue,
         };
         if let Ok(key) = DecodingKey::from_jwk(&jwk) {
@@ -121,18 +193,33 @@ async fn fetch_keys(
     loopback: bool,
 ) -> Result<BTreeMap<String, (Algorithm, DecodingKey)>, Refused> {
     let issuer_url = url::Url::parse(issuer).map_err(|_| Refused)?;
+    // OIDC Discovery §4: the path is appended to the issuer without its
+    // trailing slash, and the document's issuer must match exactly.
     let document: Discovery = fetch_json(
-        &format!("{issuer}/.well-known/openid-configuration"),
+        &format!(
+            "{}/.well-known/openid-configuration",
+            issuer.trim_end_matches('/')
+        ),
         loopback,
     )
     .await?;
     let jwks_url = url::Url::parse(&document.jwks_uri).map_err(|_| Refused)?;
     // The document must be this issuer's, and its keys must live with it.
-    if document.issuer.trim_end_matches('/') != issuer || !same_origin(&issuer_url, &jwks_url) {
+    if document.issuer != issuer || !same_origin(&issuer_url, &jwks_url) {
         return Err(Refused);
     }
     let set: JwkSet = fetch_json(jwks_url.as_str(), loopback).await?;
     Ok(usable_keys(set))
+}
+
+/// The cached key, if the issuer's keys are fresh and include `kid`.
+fn cached_key(issuer: &str, kid: &str) -> Result<Option<(Algorithm, DecodingKey)>, Refused> {
+    let cache = cache().lock().map_err(|_| Refused)?;
+    Ok(cache
+        .issuers
+        .get(issuer)
+        .filter(|entry| entry.fetched.elapsed() < KEYS_TTL)
+        .and_then(|entry| entry.keys.get(kid).cloned()))
 }
 
 async fn key_for(
@@ -140,20 +227,28 @@ async fn key_for(
     kid: &str,
     loopback: bool,
 ) -> Result<(Algorithm, DecodingKey), Refused> {
-    let refetch = {
-        let cache = cache().lock().map_err(|_| Refused)?;
-        match cache.issuers.get(issuer) {
-            Some(entry) if entry.fetched.elapsed() < KEYS_TTL => {
-                if let Some(found) = entry.keys.get(kid) {
-                    return Ok(found.clone());
-                }
-                entry.fetched.elapsed() >= REFETCH_FLOOR
-            }
-            _ => true,
-        }
+    if let Some(found) = cached_key(issuer, kid)? {
+        return Ok(found);
+    }
+    let gate = {
+        let mut cache = cache().lock().map_err(|_| Refused)?;
+        Arc::clone(cache.refreshing.entry(issuer.to_string()).or_default())
     };
-    if !refetch {
-        return Err(Refused);
+    let _refreshing = gate.lock().await;
+    // Another request may have refreshed while this one waited.
+    if let Some(found) = cached_key(issuer, kid)? {
+        return Ok(found);
+    }
+    {
+        let mut cache = cache().lock().map_err(|_| Refused)?;
+        if cache
+            .attempted
+            .get(issuer)
+            .is_some_and(|at| at.elapsed() < REFETCH_FLOOR)
+        {
+            return Err(Refused);
+        }
+        cache.attempted.insert(issuer.to_string(), Instant::now());
     }
     let keys = fetch_keys(issuer, loopback).await?;
     let found = keys.get(kid).cloned();
@@ -173,7 +268,7 @@ async fn key_for(
 /// # Errors
 ///
 /// [`Refused`] for any failure, whichever check it was.
-pub async fn verify(
+pub(crate) async fn verify(
     workload: &WorkloadIdentity,
     token: &str,
     now: i64,
@@ -213,4 +308,4 @@ pub async fn verify(
 
 #[cfg(test)]
 #[path = "workload_oidc_tests.rs"]
-pub(crate) mod tests;
+mod tests;

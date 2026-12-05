@@ -35,6 +35,7 @@ pub mod installation;
 pub mod integration;
 mod mint;
 pub mod model;
+mod owner_kind;
 mod response_guard;
 pub mod rotation;
 pub mod rotation_egress;
@@ -48,7 +49,6 @@ pub mod sync_target;
 pub mod token;
 pub mod transport;
 pub mod workload;
-mod workload_store;
 
 use std::{collections::BTreeMap, time::Duration};
 
@@ -61,6 +61,7 @@ use opensesame_domain::{
     OrganizationId, ProjectId, Shareability,
 };
 use opensesame_time::Utc;
+use owner_kind::{owner_kind_str, parse_owner_kind};
 use rand::Rng;
 use sqlx::SqlitePool;
 
@@ -99,7 +100,7 @@ pub use crate::sync_target::{
     CreateSyncTarget, EmptySecretSource, KeyFilteredSecretSource, MapSecretSource, SyncOutcome,
     SyncSecretSource, SyncTargetStatus, SyncTargetView,
 };
-pub use crate::workload::{CreateWorkload, WorkloadIdentity};
+pub use crate::workload::{CreateWorkload, VerifiedWorkload, WorkloadIdentity};
 
 use crate::store::{AuthorizationRow, ConnectionRow, CredentialRow};
 use crate::token::TokenSet;
@@ -2167,28 +2168,6 @@ fn fallback_ref_uri(row: &ConnectionRow) -> String {
             row.organization_id, row.logical_name
         ),
         None => format!("conn://{}/{}", row.organization_id, row.logical_name),
-    }
-}
-
-fn owner_kind_str(kind: ConnectionOwnerKind) -> &'static str {
-    match kind {
-        ConnectionOwnerKind::Individual => "individual",
-        ConnectionOwnerKind::Organization => "organization",
-        ConnectionOwnerKind::Project => "project",
-        ConnectionOwnerKind::Service => "service",
-        ConnectionOwnerKind::Workload => "workload",
-        ConnectionOwnerKind::Device => "device",
-    }
-}
-
-fn parse_owner_kind(raw: &str) -> ConnectionOwnerKind {
-    match raw {
-        "individual" => ConnectionOwnerKind::Individual,
-        "project" => ConnectionOwnerKind::Project,
-        "service" => ConnectionOwnerKind::Service,
-        "workload" => ConnectionOwnerKind::Workload,
-        "device" => ConnectionOwnerKind::Device,
-        _ => ConnectionOwnerKind::Organization,
     }
 }
 

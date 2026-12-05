@@ -37,14 +37,22 @@ The credential broker design names this exchange as target work.
 
 2. **The token proves itself to the row, never the reverse.** The exchange
    routes take the row id in the path and the token in the body. The issuer
-   comes from the row; the Host fetches that issuer's discovery document,
-   requires the document to name the same issuer and its JWKS to share its
-   origin, and verifies the signature (RS256 or ES256, a published `kid`),
-   `iss`, `aud`, `exp`, `nbf`, `iat`, a lifetime of at most two hours and the
-   subject rule. Keys are cached per issuer for ten minutes; an unknown `kid`
-   refetches at most once per 30 seconds. Every refusal before the grant
-   check answers the same `401 workload_unauthorized`, whichever check
-   failed and whether or not the row exists.
+   comes from the row, stored and compared exactly as the owner wrote it
+   (a trailing slash included); the Host fetches that issuer's discovery
+   document, requires the document to name the same issuer and its JWKS to
+   share its origin, and verifies the signature (RS256 or ES256, a published
+   `kid`, a key of proof strength), `iss`, `aud`, `exp`, `nbf`, `iat`, a
+   lifetime of at most two hours and the subject rule. Keys are cached per
+   issuer for ten minutes. A fetch is made by one request at a time per
+   issuer, others waiting for its result, and at most once per 30 seconds
+   whether it succeeds or fails, so neither an unknown `kid` nor an
+   unavailable issuer turns requests into outbound traffic. Every refusal
+   before the grant check answers the same `401 workload_unauthorized`,
+   whichever check failed and whether or not the row exists.
+
+   Verification lives in the connection broker, and it is the only way to a
+   `VerifiedWorkload`. Config read and transit take that proof, never a row
+   (ADR 0178): a caller cannot reach them with a row it looked up or built.
 
 3. **Config read is the explicit export grant ADR 0005 requires.** A verified
    workload may read the resolved values (inheritance and references applied,

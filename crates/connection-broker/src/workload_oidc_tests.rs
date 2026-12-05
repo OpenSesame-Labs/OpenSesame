@@ -1,86 +1,8 @@
 use super::*;
+use crate::workload::issuer_stand_in::{fake_issuer, fake_issuer_at, fake_issuer_with, workload};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use jsonwebtoken::{encode, EncodingKey, Header};
-use serde_json::{json, Value};
-use x509_parser::{prelude::FromDer, public_key::PublicKey, x509::SubjectPublicKeyInfo};
-
-/// A loopback OIDC issuer: discovery, a JWKS with one RSA key, and a signer.
-pub(crate) struct FakeIssuer {
-    pub issuer: String,
-    signing: EncodingKey,
-}
-
-impl FakeIssuer {
-    pub(crate) fn sign(&self, claims: &Value) -> String {
-        self.sign_with("test-key", claims)
-    }
-
-    fn sign_with(&self, kid: &str, claims: &Value) -> String {
-        let mut header = Header::new(Algorithm::RS256);
-        header.kid = Some(kid.into());
-        encode(&header, claims, &self.signing).unwrap()
-    }
-
-    /// Fresh claims that satisfy [`workload`].
-    pub(crate) fn claims(&self, now: i64) -> Value {
-        json!({"iss": self.issuer, "aud": "https://vercel.com/acme",
-            "sub": "owner:acme:project:api:environment:production",
-            "iat": now, "nbf": now, "exp": now + 600, "jti": uuid::Uuid::new_v4().to_string()})
-    }
-}
-
-/// `discovery_issuer` overrides the issuer the discovery document claims.
-pub(crate) async fn fake_issuer_with(discovery_issuer: Option<&str>) -> FakeIssuer {
-    let pair =
-        opensesame_pki_core::keys::generate(opensesame_pki_core::KeyAlgorithm::Rsa2048).unwrap();
-    let der = pair.public_key_der();
-    let (_, spki) = SubjectPublicKeyInfo::from_der(&der).unwrap();
-    let PublicKey::RSA(public) = spki.parsed().unwrap() else {
-        panic!("RSA fixture");
-    };
-    let modulus = public.modulus.strip_prefix(&[0]).unwrap_or(public.modulus);
-    let jwks = json!({"keys": [{"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "test-key",
-        "n": URL_SAFE_NO_PAD.encode(modulus), "e": URL_SAFE_NO_PAD.encode(public.exponent)}]});
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let issuer = format!("http://{}", listener.local_addr().unwrap());
-    let claimed = discovery_issuer.map_or_else(|| issuer.clone(), str::to_string);
-    let discovery = json!({"issuer": claimed, "jwks_uri": format!("{issuer}/.well-known/jwks")});
-    let app = axum::Router::new()
-        .route(
-            "/.well-known/openid-configuration",
-            axum::routing::get(move || async move { axum::Json(discovery) }),
-        )
-        .route(
-            "/.well-known/jwks",
-            axum::routing::get(move || async move { axum::Json(jwks) }),
-        );
-    tokio::spawn(async move { axum::serve(listener, app).await });
-    FakeIssuer {
-        issuer,
-        signing: EncodingKey::from_rsa_pem(pair.private_key_pkcs8_pem().as_bytes()).unwrap(),
-    }
-}
-
-pub(crate) async fn fake_issuer() -> FakeIssuer {
-    fake_issuer_with(None).await
-}
-
-pub(crate) fn workload(issuer: &str) -> WorkloadIdentity {
-    WorkloadIdentity {
-        id: "wl_test".into(),
-        organization_id: "org".into(),
-        project_id: "capabilities".into(),
-        name: "api".into(),
-        issuer: issuer.into(),
-        audience: "https://vercel.com/acme".into(),
-        subject: "owner:acme:project:api:environment:*".into(),
-        environment: Some("production".into()),
-        config_slugs: vec!["*".into()],
-        transit_keys: vec!["STATE".into()],
-        created_by: None,
-        created_at: String::new(),
-    }
-}
+use serde_json::json;
 
 fn now() -> i64 {
     opensesame_time::Utc::now().timestamp()
@@ -183,4 +105,73 @@ async fn a_loopback_issuer_is_refused_under_production_safeguards() {
     assert!(verify(&workload(&idp.issuer), &token, now(), false)
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn an_issuer_ending_in_a_slash_is_matched_exactly() {
+    let idp = fake_issuer_at(true, None).await;
+    assert!(idp.issuer.ends_with('/'));
+    let token = idp.sign(&idp.claims(now()));
+    assert!(verify(&workload(&idp.issuer), &token, now(), true)
+        .await
+        .is_ok());
+    // The same issuer without its slash is a different identifier.
+    let other = fake_issuer_at(true, None).await;
+    let trimmed = workload(other.issuer.trim_end_matches('/'));
+    let token = other.sign(&other.claims(now()));
+    assert!(verify(&trimmed, &token, now(), true).await.is_err());
+}
+
+#[tokio::test]
+async fn concurrent_requests_share_one_fetch_and_unknown_keys_do_not_refetch() {
+    let idp = fake_issuer().await;
+    let wl = workload(&idp.issuer);
+    let t = now();
+    let token = idp.sign(&idp.claims(t));
+    // Polled together, so all eight race for the cold cache.
+    let all = join_all((0..8).map(|_| verify(&wl, &token, t, true)).collect()).await;
+    assert!(
+        all.iter().all(Result::is_ok),
+        "every waiter reuses the fetch"
+    );
+    assert_eq!(idp.fetches(), 2, "one discovery and one JWKS fetch");
+    // A kid the issuer never published, twice: no new fetch inside the floor.
+    let unknown = idp.sign_with("never-published", &idp.claims(t));
+    assert!(verify(&wl, &unknown, t, true).await.is_err());
+    assert!(verify(&wl, &unknown, t, true).await.is_err());
+    assert_eq!(idp.fetches(), 2);
+}
+
+#[tokio::test]
+async fn a_failed_fetch_also_waits_out_the_floor() {
+    let idp = fake_issuer_with(Some("https://elsewhere.example")).await;
+    let wl = workload(&idp.issuer);
+    let token = idp.sign(&idp.claims(now()));
+    for _ in 0..3 {
+        assert!(verify(&wl, &token, now(), true).await.is_err());
+    }
+    assert_eq!(idp.fetches(), 1, "the refused discovery is not retried");
+}
+
+async fn join_all<Fut: std::future::Future>(futures: Vec<Fut>) -> Vec<Fut::Output> {
+    let mut pinned: Vec<_> = futures.into_iter().map(Box::pin).collect();
+    let mut results: Vec<Option<Fut::Output>> = pinned.iter().map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut pending = false;
+        for (slot, future) in results.iter_mut().zip(pinned.iter_mut()) {
+            if slot.is_none() {
+                match future.as_mut().poll(cx) {
+                    std::task::Poll::Ready(value) => *slot = Some(value),
+                    std::task::Poll::Pending => pending = true,
+                }
+            }
+        }
+        if pending {
+            std::task::Poll::Pending
+        } else {
+            std::task::Poll::Ready(())
+        }
+    })
+    .await;
+    results.into_iter().map(Option::unwrap).collect()
 }

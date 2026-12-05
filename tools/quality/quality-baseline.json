@@ -303,7 +303,7 @@
       "max-lines": 925
     },
     "crates/connection-broker/src/lib.rs": {
-      "max-lines": 2249
+      "max-lines": 2231
     },
     "crates/connection-broker/src/rotation.rs": {
       "max-lines": 1727

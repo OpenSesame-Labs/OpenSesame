@@ -4,8 +4,8 @@
 use super::*;
 use crate::app_state::{test_demo_state, test_session_headers};
 use crate::test_principals::{P04, P05};
-use crate::workload_oidc::tests::fake_issuer;
 use axum::{body::Body, http::Request, Router};
+use opensesame_connection_broker::workload::issuer_stand_in::fake_issuer;
 use opensesame_connection_broker::{BrokerConfig, ConnectionBroker};
 use opensesame_domain::OrganizationRole;
 use serde_json::Value;

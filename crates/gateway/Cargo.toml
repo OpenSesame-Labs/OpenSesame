@@ -92,8 +92,9 @@ bitwarden-compat = ["dep:opensesame-bitwarden-server"]
 tracing-subscriber = { workspace = true }
 opensesame-provider-openfga = { path = "../../crates/provider-openfga", features = ["testkit"] }
 opensesame-task-bus = { path = "../../crates/task-bus", features = ["testkit"] }
-# The loopback STS stand-in that verifies SigV4 (ADR 0217).
-opensesame-connection-broker = { path = "../../crates/connection-broker", features = ["sts-stand-in"] }
+# The loopback STS stand-in that verifies SigV4 (ADR 0217) and the loopback
+# OIDC issuer for workload identities (ADR 0229).
+opensesame-connection-broker = { path = "../../crates/connection-broker", features = ["sts-stand-in", "oidc-issuer-stand-in"] }
 async-trait = { workspace = true }
 opensesame-transport-security = { path = "../../crates/transport-security", features = ["testkit"] }
 opensesame-spiffe-source = { path = "../../crates/spiffe-source", features = ["fake-workload-api"] }

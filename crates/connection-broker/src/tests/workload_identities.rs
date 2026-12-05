@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::secret_config::CreateSecretConfig;
+use crate::workload::VerifiedWorkload;
 use crate::workload::{CreateWorkload, WorkloadIdentity};
 use std::collections::BTreeMap;
 
@@ -48,6 +49,10 @@ async fn workload(broker: &ConnectionBroker, create: CreateWorkload) -> Workload
         .create_workload(ORG, "capabilities", create, Some("op"))
         .await
         .expect("workload")
+}
+
+async fn verified(broker: &ConnectionBroker, create: CreateWorkload) -> VerifiedWorkload {
+    VerifiedWorkload::assume(workload(broker, create).await)
 }
 
 #[tokio::test]
@@ -119,7 +124,7 @@ async fn config_read_is_limited_to_granted_slug_environment_and_tenant() {
     config(&broker, ORG, "tenant-a", "production", "a-prod").await;
     config(&broker, ORG, "tenant-b", "production", "b-prod").await;
     config(&broker, OTHER_ORG, "tenant-a", "production", "other-org").await;
-    let wl = workload(&broker, grant("reader")).await;
+    let wl = verified(&broker, grant("reader")).await;
     let values = broker
         .workload_config_values(&wl, "tenant-a")
         .await
@@ -135,7 +140,7 @@ async fn config_read_is_limited_to_granted_slug_environment_and_tenant() {
     let mut dev = grant("dev-reader");
     dev.environment = Some("development".into());
     dev.config_slugs = vec!["*".into()];
-    let dev = workload(&broker, dev).await;
+    let dev = verified(&broker, dev).await;
     assert!(
         broker
             .workload_config_values(&dev, "tenant-a")
@@ -146,7 +151,7 @@ async fn config_read_is_limited_to_granted_slug_environment_and_tenant() {
 
     let mut all = grant("all-reader");
     all.config_slugs = vec!["*".into()];
-    let all = workload(&broker, all).await;
+    let all = verified(&broker, all).await;
     let b = broker
         .workload_config_values(&all, "tenant-b")
         .await
@@ -159,7 +164,7 @@ async fn transit_round_trips_only_under_the_same_project_key_and_context() {
     let (_db, broker) = broker().await;
     let mut c = grant("sealer");
     c.transit_keys = vec!["STATE".into(), "OTHER".into()];
-    let wl = workload(&broker, c).await;
+    let wl = verified(&broker, c).await;
     let sealed = broker
         .workload_seal(&wl, "STATE", "stack=x stage=prod", b"data key")
         .expect("seal");
@@ -180,8 +185,9 @@ async fn transit_round_trips_only_under_the_same_project_key_and_context() {
         broker.workload_seal(&wl, "UNGRANTED", "", b"x"),
         Err(BrokerError::MaterializationDenied)
     ));
-    let mut moved = wl.clone();
-    moved.project_id = "another".into();
+    let mut row = wl.identity().clone();
+    row.project_id = "another".into();
+    let moved = VerifiedWorkload::assume(row);
     assert!(broker
         .workload_open(&moved, "STATE", "stack=x stage=prod", &sealed)
         .is_err());

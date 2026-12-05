@@ -16,7 +16,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use opensesame_connection_broker::{
-    config_access::ResourcePermission, CreateWorkload, WorkloadIdentity,
+    config_access::ResourcePermission, CreateWorkload, VerifiedWorkload,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -228,27 +228,19 @@ fn no_store(response: impl IntoResponse) -> Response {
     response
 }
 
-/// The row named by `id`, once `token` has proved itself to it.
-async fn authenticate(st: &AppState, id: &str, token: &str) -> Result<WorkloadIdentity, Response> {
-    let workload = match st.connection_broker.find_workload(id).await {
-        Ok(Some(workload)) => workload,
-        Ok(None) => return Err(unauthorized()),
-        Err(error) => return Err(broker_error(&error)),
-    };
-    let now = opensesame_time::Utc::now().timestamp();
-    match crate::workload_oidc::verify(
-        &workload,
-        token,
-        now,
-        !st.deployment.production_safeguards(),
-    )
-    .await
+/// The workload named by `id`, once `token` has proved itself to it.
+async fn authenticate(st: &AppState, id: &str, token: &str) -> Result<VerifiedWorkload, Response> {
+    match st
+        .connection_broker
+        .authenticate_workload(id, token, !st.deployment.production_safeguards())
+        .await
     {
-        Ok(_) => Ok(workload),
-        Err(_) => {
-            tracing::warn!(workload = %workload.id, "workload token refused");
+        Ok(Some(verified)) => Ok(verified),
+        Ok(None) => {
+            tracing::warn!(workload = %id, "workload token refused");
             Err(unauthorized())
         }
+        Err(error) => Err(broker_error(&error)),
     }
 }
 
@@ -269,7 +261,7 @@ pub async fn read_values(
     {
         Ok(values) => {
             // Names and count only: logs carry no secrets (ADR 0157).
-            tracing::info!(workload = %workload.id, config = %slug, keys = values.len(), "workload read config values");
+            tracing::info!(workload = %workload.identity().id, config = %slug, keys = values.len(), "workload read config values");
             no_store(Json(json!({ "values": values })))
         }
         Err(error) => broker_error(&error),
