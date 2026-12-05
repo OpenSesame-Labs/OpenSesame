@@ -49,6 +49,8 @@ pub enum BrokerError {
     ConfigNotFound,
     #[error("secret config value not found")]
     ConfigValueNotFound,
+    #[error("workload identity not found")]
+    WorkloadNotFound,
     /// `POST /credential` against an OAuth provider, or `authorize` against an
     /// `api_key` one.
     #[error("credential kind not supported by provider `{0}`")]
@@ -102,6 +104,7 @@ impl BrokerError {
             Self::SyncTargetNotFound => "sync_target_not_found",
             Self::ConfigNotFound => "config_not_found",
             Self::ConfigValueNotFound => "config_value_not_found",
+            Self::WorkloadNotFound => "workload_not_found",
             Self::UnsupportedCredential(_) => "unsupported_credential",
             Self::MaterializationDenied => "materialization_denied",
             Self::Unmintable(_) => "unmintable",
@@ -135,6 +138,7 @@ impl BrokerError {
             | Self::SyncTargetNotFound
             | Self::ConfigNotFound
             | Self::ConfigValueNotFound
+            | Self::WorkloadNotFound
             | Self::IntegrationNotFound => 404,
             Self::ProviderUnconfigured { .. }
             | Self::SealUnavailable(_)

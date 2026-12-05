@@ -59,6 +59,7 @@ mod tasks;
 mod tasks_opening;
 mod web_login_recipes;
 mod wire_connections;
+mod workloads;
 use crate::app_state::AppState;
 use crate::config;
 use crate::github_webhook;
@@ -368,7 +369,9 @@ pub fn router(state: AppState) -> Router {
         .merge(agent_hooks::routes())
         // ADR 0076 §4, ADR 0159: the recipes a web-login run replays, and their signers.
         .merge(web_login_recipes::routes())
-        .merge(aauth::routes());
+        .merge(aauth::routes())
+        // ADR 0229: workload identities and their OIDC-token exchange.
+        .merge(workloads::routes());
     // Vault KV v2 read facade (ops plane, default off). Merged rather than
     // chained so that with the flag unset the routes are absent entirely: an
     // unmounted surface answers 404, where a mounted-but-disabled one would

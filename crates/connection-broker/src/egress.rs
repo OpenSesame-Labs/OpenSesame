@@ -56,6 +56,16 @@ pub(crate) async fn credentialed_egress_client(
     credentialed_client(url, timeout, provider_id == "mock").await
 }
 
+/// A no-proxy, no-redirect client pinned to the globally routable addresses
+/// `url`'s host resolves to now (plain-http loopback only when permitted).
+pub(crate) async fn pinned_public_client(
+    url: &str,
+    timeout: Duration,
+    loopback_permitted: bool,
+) -> Result<reqwest::Client> {
+    credentialed_client(url, timeout, loopback_permitted).await
+}
+
 fn credential_header(auth: &AuthMethod, tokens: &TokenSet) -> Result<(String, String)> {
     match auth {
         AuthMethod::OAuth2AuthCode { .. } | AuthMethod::OpenRouterPkce { .. } => Ok((

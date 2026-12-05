@@ -15,6 +15,9 @@ testkit = []
 # A loopback STS stand-in that verifies SigV4 (ADR 0217), for the gateway's
 # tests. Never enabled by a shipped build.
 sts-stand-in = []
+# A loopback OIDC issuer (ADR 0229), for the gateway's tests. Never enabled by
+# a shipped build.
+oidc-issuer-stand-in = ["dep:axum", "dep:opensesame-pki-core", "dep:x509-parser"]
 
 [dependencies]
 opensesame-authn = { path = "../authn" }
@@ -29,6 +32,10 @@ opensesame-invoke-through = { path = "../invoke-through" }
 # client configs and the disposable test PKI all live there; the broker never
 # builds a TLS stack of its own.
 opensesame-transport-security = { path = "../transport-security" }
+opensesame-proof = { path = "../proof" }
+opensesame-pki-core = { path = "../pki-core", optional = true }
+axum = { workspace = true, optional = true }
+x509-parser = { version = "0.18.1", optional = true }
 secrecy = { workspace = true }
 opensesame-task-bus = { path = "../task-bus" }
 anyhow = { workspace = true }
@@ -69,6 +76,8 @@ quick-xml = { version = "=0.42.0", default-features = false }
 
 [dev-dependencies]
 axum = { workspace = true }
+opensesame-pki-core = { path = "../pki-core" }
+x509-parser = "0.18.1"
 opensesame-storage = { path = "../storage" }
 # Disposable PKI and a real mTLS listener for the connector transport tests.
 opensesame-transport-security = { path = "../transport-security", features = ["testkit"] }
