@@ -78,7 +78,7 @@
     "@opensesame/webmcp": "*",
     "@peculiar/asn1-schema": "3.1.0",
     "@peculiar/x509": "3.1.0",
-    "@vercel/connect": "2.9.6",
+    "@vercel/connect": "2.9.5",
     "age-encryption": "0.3.1",
     "ai": "7.0.183",
     "asn1js": "4.1.0",
