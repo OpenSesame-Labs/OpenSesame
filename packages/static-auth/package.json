@@ -1,6 +1,6 @@
 {
   "name": "@opensesame/static-auth",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "type": "module",
   "description": "Sign-in for static sites with no backend: hosted-identity, loopback and browser-local profiles",
@@ -18,7 +18,7 @@
     "jose": "6.2.18"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },

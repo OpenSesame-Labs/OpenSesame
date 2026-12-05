@@ -44,6 +44,7 @@ async function createFixture() {
   const consumer = join(dir, "consumer.ts");
   for (const file of [facade, credentials, entry])
     await mkdir(dirname(file), { recursive: true });
+  await writeFile(join(dir, "tsconfig.json"), "{}\n");
   await writeFile(facade, await readFile(join(repo, sourcePath)));
   // Explicitly connector-owned entry, not a core bootstrap. The retained neighbor
   // reproduces the real shared-host topology absent from the old single-owner probe.

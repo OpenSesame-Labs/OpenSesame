@@ -17,7 +17,7 @@ async function nativeMinifier(repositoryRoot, pins) {
   const bytes = await readFile(packagePath);
   const license = await readFile(join(dirname(packagePath), "LICENSE"));
   if (
-    JSON.parse(bytes).version !== "5.51.2" ||
+    JSON.parse(bytes).version !== "5.51.4" ||
     hash(bytes) !== pins.composition.terser.packageSha256 ||
     hash(license) !== pins.composition.terser.licenseSha256
   )
@@ -46,7 +46,7 @@ async function bridgeBundle(here, repositoryRoot, pins) {
   const require = createRequire(join(repositoryRoot, "package.json"));
   const viteBytes = await readFile(require.resolve("vite/package.json"));
   if (
-    JSON.parse(viteBytes).version !== "8.3.8" ||
+    JSON.parse(viteBytes).version !== "8.4.0" ||
     hash(viteBytes) !== pins.composition.vite.packageSha256
   )
     throw new Error(

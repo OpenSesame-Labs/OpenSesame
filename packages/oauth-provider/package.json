@@ -27,11 +27,11 @@
   },
   "dependencies": {
     "@opensesame/os-domain": "*",
-    "oidc-provider": "9.15.0"
+    "oidc-provider": "9.15.1"
   },
   "devDependencies": {
     "@opensesame/testing": "*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },

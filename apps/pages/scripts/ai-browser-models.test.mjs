@@ -16,6 +16,7 @@ import {
   readAiBrowserInputs,
   transformAiBrowserGateway,
   transformAiBrowserSdk,
+  transformAiBrowserSdkRuntime,
   validateAiBrowserInputs,
 } from "./ai-browser-models.mjs";
 
@@ -31,6 +32,10 @@ function graph(records, extra = []) {
 function admitted() {
   return new Map([
     [input.sdkPath, { importers: [input.facadePath], dynamicImporters: [] }],
+    [
+      input.sdkRuntimePath,
+      { importers: [input.sdkPath], dynamicImporters: [] },
+    ],
     [input.gatewayPath, { importers: [input.sdkPath], dynamicImporters: [] }],
     [input.facadePath, { importers: [], dynamicImporters: [input.callerPath] }],
     [input.callerPath, { importers: [], dynamicImporters: [] }],
@@ -47,6 +52,7 @@ it.each([
   "sdkPackageSource",
   "gatewayPackageSource",
   "sdkSource",
+  "sdkRuntimeSource",
   "gatewaySource",
   "facadeSource",
   "callerSource",
@@ -56,10 +62,13 @@ it.each([
   ).toThrow("Browser AI SDK pin mismatch");
 });
 
-it("refuses changed dependency source before either transform", () => {
+it("refuses changed dependency source before every transform", () => {
   expect(() => transformAiBrowserSdk(`${input.sdkSource}\n`)).toThrow(
     "pin mismatch",
   );
+  expect(() =>
+    transformAiBrowserSdkRuntime(`${input.sdkRuntimeSource}\n`),
+  ).toThrow("pin mismatch");
   expect(() => transformAiBrowserGateway(`${input.gatewaySource}\n`)).toThrow(
     "pin mismatch",
   );
@@ -67,6 +76,7 @@ it("refuses changed dependency source before either transform", () => {
 
 it.each([
   [input.sdkPath, "/unreviewed/direct-sdk.ts"],
+  [input.sdkRuntimePath, input.facadePath],
   [input.gatewayPath, input.facadePath],
   [input.facadePath, "/unreviewed/other-consumer.ts"],
 ])("rejects a new importer of %s", (path, importer) => {
@@ -89,6 +99,14 @@ it("rejects entry-point bypass, another SDK copy and an orphan gateway", () => {
   ).toThrow("dependency copy");
   expect(() =>
     assertAiBrowserGraph(
+      graph(admitted(), [
+        `/other/node_modules/ai/dist/${input.sdkRuntimePath.split("/").at(-1)}`,
+      ]),
+      input,
+    ),
+  ).toThrow("dependency copy");
+  expect(() =>
+    assertAiBrowserGraph(
       graph(
         new Map([[input.gatewayPath, { importers: [], dynamicImporters: [] }]]),
       ),
@@ -97,7 +115,7 @@ it("rejects entry-point bypass, another SDK copy and an orphan gateway", () => {
   ).toThrow("without the reviewed SDK");
 });
 
-it("requires both actual transforms and ignores unrelated applications", () => {
+it("requires all actual transforms and ignores unrelated applications", () => {
   const plugin = aiBrowserModels(root);
   expect(() => plugin.transform("", input.sdkPath)).toThrow("not initialized");
   plugin.buildStart();
@@ -143,6 +161,8 @@ async function bundleOfficialSdk(changed) {
         transform(source, id) {
           if (!changed) return null;
           if (id === input.sdkPath) return transformAiBrowserSdk(source);
+          if (id === input.sdkRuntimePath)
+            return transformAiBrowserSdkRuntime(source);
           if (id === input.gatewayPath)
             return transformAiBrowserGateway(source);
           return null;
@@ -213,7 +233,7 @@ async function failure(promise) {
 }
 
 it("the compiled gateway retains exactly official errors and no network provider", () => {
-  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 51066);
+  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 51074);
   expect(() => assertOutput(compiled)).not.toThrow();
   const chunk = Object.values(compiled)[0];
   const wrongExports = {

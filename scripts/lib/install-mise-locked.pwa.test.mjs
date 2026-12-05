@@ -88,7 +88,12 @@ function stepPositions(steps) {
     if (uses.startsWith("actions/checkout@") && checkoutAt < 0) {
       checkoutAt = index;
     }
-    if (uses.startsWith("actions/cache/restore@")) restoreAt = index;
+    if (
+      uses.startsWith("actions/cache/restore@") &&
+      step.with?.path === "~/.local/share/mise"
+    ) {
+      restoreAt = index;
+    }
     if (run === nodeBootstrap || run === hurlBootstrap) bootAt = index;
     if (needsToolchain(step)) toolAt.push(index);
   });

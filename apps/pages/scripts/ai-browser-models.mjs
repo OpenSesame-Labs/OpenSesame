@@ -34,6 +34,7 @@ export function validateAiBrowserInputs(input) {
     requireMatch(digest(input[name]), expected, name);
   for (const [name, source] of [
     ["sdkDefault", input.sdkSource],
+    ["sdkRuntimeDefault", input.sdkRuntimeSource],
     ["gatewayDefault", input.gatewaySource],
     ["facadeGuard", input.facadeSource],
     ["facadeDelegate", input.facadeSource],
@@ -51,6 +52,9 @@ export function readAiBrowserInputs(repositoryRoot) {
   if (!sdkPath.endsWith("/dist/index.js"))
     throw new Error("Unexpected browser AI SDK layout");
   const sdkRoot = resolve(dirname(sdkPath), "..");
+  const sdkRuntimePath = normalized(
+    realpathSync(resolve(dirname(sdkPath), pins.sdkRuntime)),
+  );
   const gatewayPath = normalized(
     realpathSync(createRequire(sdkPath).resolve("@ai-sdk/gateway")),
   );
@@ -70,12 +74,20 @@ export function readAiBrowserInputs(repositoryRoot) {
       "utf8",
     ),
     sdkSource: readFileSync(sdkPath, "utf8"),
+    sdkRuntimeSource: readFileSync(sdkRuntimePath, "utf8"),
     gatewaySource: readFileSync(gatewayPath, "utf8"),
     facadeSource: readFileSync(facadePath, "utf8").replaceAll("\r\n", "\n"),
     callerSource: readFileSync(callerPath, "utf8").replaceAll("\r\n", "\n"),
   };
   validateAiBrowserInputs(input);
-  return { ...input, sdkPath, gatewayPath, facadePath, callerPath };
+  return {
+    ...input,
+    sdkPath,
+    sdkRuntimePath,
+    gatewayPath,
+    facadePath,
+    callerPath,
+  };
 }
 
 /** Object models keep the SDK's adapters, schemas, retries, errors and cancellation. */
@@ -87,10 +99,29 @@ export function transformAiBrowserSdk(source) {
     "SDK default",
   );
   return {
-    code: source.replace(
-      pins.fragments.sdkDefault,
-      `function getGlobalProvider() { throw new Error(${JSON.stringify(refusal)}); }`,
-    ),
+    code: `${source.replace(pins.fragments.sdkDefault, "getGlobalProvider()")}\nfunction getGlobalProvider() { throw new Error(${JSON.stringify(refusal)}); }`,
+    map: null,
+  };
+}
+
+export function transformAiBrowserSdkRuntime(source) {
+  requireMatch(
+    digest(source),
+    pins.sources.sdkRuntimeSource,
+    "SDK runtime transform source",
+  );
+  requireMatch(
+    occurrences(source, pins.fragments.sdkRuntimeDefault),
+    1,
+    "SDK runtime default",
+  );
+  return {
+    code: source
+      .replace(
+        pins.fragments.sdkRuntimeDefault,
+        `function getGlobalProvider() { throw new Error(${JSON.stringify(refusal)}); }`,
+      )
+      .replaceAll(pins.fragments.sdkRuntimeGlobal, "getGlobalProvider()"),
     map: null,
   };
 }
@@ -139,16 +170,21 @@ export function assertAiBrowserGraph(context, input) {
     const path = normalized(id);
     if (
       (sdkModule.test(path) && path !== input.sdkPath) ||
+      (path.endsWith(`/node_modules/ai/dist/${pins.sdkRuntime}`) &&
+        path !== input.sdkRuntimePath) ||
       (gatewayModule.test(path) && path !== input.gatewayPath)
     )
       throw new Error("Unexpected browser AI SDK dependency copy");
   }
   if (!ids.includes(input.sdkPath)) {
-    if (ids.includes(input.gatewayPath))
+    if (ids.includes(input.gatewayPath) || ids.includes(input.sdkRuntimePath))
       throw new Error("Browser gateway appeared without the reviewed SDK");
     return false;
   }
+  if (!ids.includes(input.sdkRuntimePath))
+    throw new Error("Browser AI SDK lost its reviewed runtime");
   importersAre(context, input.sdkPath, input.facadePath);
+  importersAre(context, input.sdkRuntimePath, input.sdkPath);
   importersAre(context, input.facadePath, input.callerPath);
   importersAre(context, input.gatewayPath, input.sdkPath);
   if (!ids.includes(input.callerPath))
@@ -188,6 +224,7 @@ export function assertAiBrowserOutput(
 export function aiBrowserModels(repositoryRoot) {
   let input;
   let sdkTransforms = 0;
+  let sdkRuntimeTransforms = 0;
   let gatewayTransforms = 0;
   return {
     name: "ai-explicit-browser-models",
@@ -196,6 +233,7 @@ export function aiBrowserModels(repositoryRoot) {
     buildStart() {
       input = readAiBrowserInputs(repositoryRoot);
       sdkTransforms = 0;
+      sdkRuntimeTransforms = 0;
       gatewayTransforms = 0;
     },
     transform(source, id) {
@@ -203,6 +241,10 @@ export function aiBrowserModels(repositoryRoot) {
       if (id === input.sdkPath) {
         sdkTransforms += 1;
         return transformAiBrowserSdk(source);
+      }
+      if (id === input.sdkRuntimePath) {
+        sdkRuntimeTransforms += 1;
+        return transformAiBrowserSdkRuntime(source);
       }
       if (id === input.gatewayPath) {
         gatewayTransforms += 1;
@@ -214,6 +256,11 @@ export function aiBrowserModels(repositoryRoot) {
       if (!input) throw new Error("Browser AI SDK was not initialized");
       const present = assertAiBrowserGraph(this, input);
       requireMatch(sdkTransforms, present ? 1 : 0, "SDK transform count");
+      requireMatch(
+        sdkRuntimeTransforms,
+        present ? 1 : 0,
+        "SDK runtime transform count",
+      );
       requireMatch(
         gatewayTransforms,
         present ? 1 : 0,

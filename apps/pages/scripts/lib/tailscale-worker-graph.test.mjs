@@ -40,6 +40,7 @@ async function buildFixtureWorker(directory) {
     "src/modules/networking.tailnet/browser/worker.ts",
   );
   await mkdir(dirname(controller), { recursive: true });
+  await writeFile(join(directory, "tsconfig.json"), "{}\n");
   await writeFile(
     controller,
     `export const start=()=>new Worker(new URL("./worker.ts",import.meta.url),{type:"module",name:"opensesame-tailscale"});`,
