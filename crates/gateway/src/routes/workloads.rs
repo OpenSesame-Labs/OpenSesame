@@ -236,7 +236,14 @@ async fn authenticate(st: &AppState, id: &str, token: &str) -> Result<WorkloadId
         Err(error) => return Err(broker_error(&error)),
     };
     let now = opensesame_time::Utc::now().timestamp();
-    match crate::workload_oidc::verify(&workload, token, now).await {
+    match crate::workload_oidc::verify(
+        &workload,
+        token,
+        now,
+        !st.deployment.production_safeguards(),
+    )
+    .await
+    {
         Ok(_) => Ok(workload),
         Err(_) => {
             tracing::warn!(workload = %workload.id, "workload token refused");

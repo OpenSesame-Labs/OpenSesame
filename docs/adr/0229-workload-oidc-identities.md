@@ -68,8 +68,11 @@ The credential broker design names this exchange as target work.
 
 - A workload on GitHub Actions or Vercel needs no stored OpenSesame secret.
 - The Host makes outbound HTTPS requests to issuers an owner configured. The
-  issuer is never taken from a token, redirects are not followed, and
-  documents are capped at 64 KiB.
+  issuer is never taken from a token. Requests use the broker's pinned egress
+  client: the host is resolved once, only globally routable addresses are
+  dialled (so an issuer cannot point the Host at its own network), no proxy,
+  no redirects, and documents are capped at 64 KiB. A plain-http loopback
+  issuer is accepted only by a deployment without production safeguards.
 - Transit keys rotate with the deployment seal key (ADR 0032 §7). There is no
   per-key rotation or version yet; a ciphertext carries no key version.
 - Not in this change: proof-bound broker sessions (DPoP) from the credential

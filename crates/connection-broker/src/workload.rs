@@ -225,6 +225,20 @@ fn checked_transit(workload: &WorkloadIdentity, key: &str, context: &str) -> Res
     Ok(())
 }
 
+/// The client the Host uses to read an issuer's discovery document or keys:
+/// HTTPS to globally routable addresses, pinned against DNS rebinding, no
+/// proxy, no redirects. Plain-http loopback only when `loopback_permitted`
+/// (development and test deployments).
+///
+/// # Errors
+///
+/// `Invalid` when the URL is not HTTPS, does not resolve, or resolves only to
+/// internal addresses.
+pub async fn issuer_client(url: &str, loopback_permitted: bool) -> Result<reqwest::Client> {
+    crate::egress::pinned_public_client(url, std::time::Duration::from_secs(5), loopback_permitted)
+        .await
+}
+
 impl crate::ConnectionBroker {
     /// # Errors
     ///

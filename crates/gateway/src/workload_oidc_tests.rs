@@ -90,7 +90,9 @@ fn now() -> i64 {
 async fn a_fresh_token_from_the_configured_issuer_is_accepted() {
     let idp = fake_issuer().await;
     let token = idp.sign(&idp.claims(now()));
-    let claims = verify(&workload(&idp.issuer), &token, now()).await.unwrap();
+    let claims = verify(&workload(&idp.issuer), &token, now(), true)
+        .await
+        .unwrap();
     assert_eq!(claims.sub, "owner:acme:project:api:environment:production");
 }
 
@@ -115,14 +117,14 @@ async fn every_claim_the_identity_pins_is_enforced() {
         let mut claims = idp.claims(t);
         claims[field] = value;
         assert_eq!(
-            verify(&wl, &idp.sign(&claims), t).await.unwrap_err(),
+            verify(&wl, &idp.sign(&claims), t, true).await.unwrap_err(),
             Refused,
             "{field} must be enforced"
         );
     }
     let mut no_sub = idp.claims(t);
     no_sub.as_object_mut().unwrap().remove("sub");
-    assert!(verify(&wl, &idp.sign(&no_sub), t).await.is_err());
+    assert!(verify(&wl, &idp.sign(&no_sub), t, true).await.is_err());
 }
 
 #[tokio::test]
@@ -133,11 +135,13 @@ async fn forged_or_unsigned_tokens_are_refused() {
     let t = now();
     let mut claims = idp.claims(t);
     // Signed by a different issuer's key that happens to share the kid.
-    assert!(verify(&wl, &other.sign(&claims), t).await.is_err());
+    assert!(verify(&wl, &other.sign(&claims), t, true).await.is_err());
     // A kid the issuer does not publish.
-    assert!(verify(&wl, &idp.sign_with("rotated-away", &claims), t)
-        .await
-        .is_err());
+    assert!(
+        verify(&wl, &idp.sign_with("rotated-away", &claims), t, true)
+            .await
+            .is_err()
+    );
     // HS256 with the public modulus as the secret, and `alg: none`.
     let hs = encode(
         &Header::new(Algorithm::HS256),
@@ -145,27 +149,38 @@ async fn forged_or_unsigned_tokens_are_refused() {
         &EncodingKey::from_secret(&[7u8; 32]).unwrap(),
     )
     .unwrap();
-    assert!(verify(&wl, &hs, t).await.is_err());
+    assert!(verify(&wl, &hs, t, true).await.is_err());
     let none = format!(
         "{}.{}.",
         URL_SAFE_NO_PAD.encode(r#"{"alg":"none","kid":"test-key"}"#),
         URL_SAFE_NO_PAD.encode(claims.to_string())
     );
-    assert!(verify(&wl, &none, t).await.is_err());
+    assert!(verify(&wl, &none, t, true).await.is_err());
     // A valid signature over different claims.
     let token = idp.sign(&claims);
     claims["sub"] = json!("owner:acme:project:api:environment:production-2");
     let forged_body = URL_SAFE_NO_PAD.encode(claims.to_string());
     let parts: Vec<&str> = token.split('.').collect();
     let spliced = format!("{}.{forged_body}.{}", parts[0], parts[2]);
-    assert!(verify(&wl, &spliced, t).await.is_err());
-    assert!(verify(&wl, "", t).await.is_err());
-    assert!(verify(&wl, &"a".repeat(9000), t).await.is_err());
+    assert!(verify(&wl, &spliced, t, true).await.is_err());
+    assert!(verify(&wl, "", t, true).await.is_err());
+    assert!(verify(&wl, &"a".repeat(9000), t, true).await.is_err());
 }
 
 #[tokio::test]
 async fn a_discovery_document_naming_another_issuer_is_not_trusted() {
     let idp = fake_issuer_with(Some("https://token.actions.githubusercontent.com")).await;
     let token = idp.sign(&idp.claims(now()));
-    assert!(verify(&workload(&idp.issuer), &token, now()).await.is_err());
+    assert!(verify(&workload(&idp.issuer), &token, now(), true)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn a_loopback_issuer_is_refused_under_production_safeguards() {
+    let idp = fake_issuer().await;
+    let token = idp.sign(&idp.claims(now()));
+    assert!(verify(&workload(&idp.issuer), &token, now(), false)
+        .await
+        .is_err());
 }

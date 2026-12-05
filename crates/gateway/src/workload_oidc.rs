@@ -54,19 +54,13 @@ fn cache() -> &'static Mutex<Cache> {
     CACHE.get_or_init(Mutex::default)
 }
 
-fn client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .timeout(Duration::from_secs(5))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .unwrap_or_default()
-    })
-}
-
-async fn fetch_json<T: for<'de> Deserialize<'de>>(url: &str) -> Result<T, Refused> {
-    let response = client().get(url).send().await.map_err(|_| Refused)?;
+/// Fetch a small JSON document over a client pinned to public addresses: an
+/// owner-configured issuer cannot point the Host at its own network.
+async fn fetch_json<T: for<'de> Deserialize<'de>>(url: &str, loopback: bool) -> Result<T, Refused> {
+    let client = opensesame_connection_broker::workload::issuer_client(url, loopback)
+        .await
+        .map_err(|_| Refused)?;
+    let response = client.get(url).send().await.map_err(|_| Refused)?;
     if !response.status().is_success()
         || response
             .content_length()
@@ -122,20 +116,30 @@ fn usable_keys(set: JwkSet) -> BTreeMap<String, (Algorithm, DecodingKey)> {
     keys
 }
 
-async fn fetch_keys(issuer: &str) -> Result<BTreeMap<String, (Algorithm, DecodingKey)>, Refused> {
+async fn fetch_keys(
+    issuer: &str,
+    loopback: bool,
+) -> Result<BTreeMap<String, (Algorithm, DecodingKey)>, Refused> {
     let issuer_url = url::Url::parse(issuer).map_err(|_| Refused)?;
-    let document: Discovery =
-        fetch_json(&format!("{issuer}/.well-known/openid-configuration")).await?;
+    let document: Discovery = fetch_json(
+        &format!("{issuer}/.well-known/openid-configuration"),
+        loopback,
+    )
+    .await?;
     let jwks_url = url::Url::parse(&document.jwks_uri).map_err(|_| Refused)?;
     // The document must be this issuer's, and its keys must live with it.
     if document.issuer.trim_end_matches('/') != issuer || !same_origin(&issuer_url, &jwks_url) {
         return Err(Refused);
     }
-    let set: JwkSet = fetch_json(jwks_url.as_str()).await?;
+    let set: JwkSet = fetch_json(jwks_url.as_str(), loopback).await?;
     Ok(usable_keys(set))
 }
 
-async fn key_for(issuer: &str, kid: &str) -> Result<(Algorithm, DecodingKey), Refused> {
+async fn key_for(
+    issuer: &str,
+    kid: &str,
+    loopback: bool,
+) -> Result<(Algorithm, DecodingKey), Refused> {
     let refetch = {
         let cache = cache().lock().map_err(|_| Refused)?;
         match cache.issuers.get(issuer) {
@@ -151,7 +155,7 @@ async fn key_for(issuer: &str, kid: &str) -> Result<(Algorithm, DecodingKey), Re
     if !refetch {
         return Err(Refused);
     }
-    let keys = fetch_keys(issuer).await?;
+    let keys = fetch_keys(issuer, loopback).await?;
     let found = keys.get(kid).cloned();
     cache().lock().map_err(|_| Refused)?.issuers.insert(
         issuer.to_string(),
@@ -163,7 +167,8 @@ async fn key_for(issuer: &str, kid: &str) -> Result<(Algorithm, DecodingKey), Re
     found.ok_or(Refused)
 }
 
-/// Verify `token` as `workload`. `now` is Unix seconds.
+/// Verify `token` as `workload`. `now` is Unix seconds. `loopback` admits a
+/// plain-http loopback issuer and is true only outside production safeguards.
 ///
 /// # Errors
 ///
@@ -172,6 +177,7 @@ pub async fn verify(
     workload: &WorkloadIdentity,
     token: &str,
     now: i64,
+    loopback: bool,
 ) -> Result<WorkloadClaims, Refused> {
     if token.is_empty() || token.len() > MAX_TOKEN_BYTES {
         return Err(Refused);
@@ -181,7 +187,7 @@ pub async fn verify(
         return Err(Refused);
     }
     let kid = header.kid.ok_or(Refused)?;
-    let (algorithm, key) = key_for(&workload.issuer, &kid).await?;
+    let (algorithm, key) = key_for(&workload.issuer, &kid, loopback).await?;
     if algorithm != header.alg {
         return Err(Refused);
     }
