@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 464,
-    "violations": 729,
-    "oversizedLines": 212097
+    "files": 462,
+    "violations": 727,
+    "oversizedLines": 211093
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -290,9 +290,6 @@
     "crates/ceremony/src/capture.rs": {
       "max-lines": 506
     },
-    "crates/client-core/src/sync_tests.rs": {
-      "max-lines": 548
-    },
     "crates/connection-broker/src/catalog.rs": {
       "max-lines": 763
     },
@@ -430,9 +427,6 @@
     },
     "crates/gateway/src/routes/connections/tests.rs": {
       "max-lines": 1681
-    },
-    "crates/gateway/src/routes/est_certificate_proof_tests.rs": {
-      "max-lines": 456
     },
     "crates/gateway/src/routes/intents.rs": {
       "max-lines": 475
