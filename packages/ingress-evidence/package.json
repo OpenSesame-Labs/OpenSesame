@@ -22,7 +22,7 @@
     "structured-headers": "2.1.1"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },

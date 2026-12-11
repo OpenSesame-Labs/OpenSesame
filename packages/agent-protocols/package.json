@@ -19,13 +19,13 @@
   },
   "devDependencies": {
     "@opensesame/testing": "*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },
   "dependencies": {
     "@opensesame/os-domain": "*",
-    "jose": "6.2.18"
+    "jose": "6.2.19"
   },
   "license": "MIT",
   "repository": {
