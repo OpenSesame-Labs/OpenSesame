@@ -12,6 +12,12 @@ import {
   assertNavigationContribution,
   contributionsSnapshot,
 } from "../contributions.js";
+import {
+  settingsCategories,
+  settingsCategoryLabel,
+  settingsPath,
+} from "../crumbs.js";
+import { itemKindsFrom } from "../item-kinds.js";
 
 /**
  * The destinations the core shell can always open. Every other one is a
@@ -39,6 +45,35 @@ export const JOIN_COMMAND_PATH = "/join";
  */
 export const PAIR_CLI_COMMAND_PATH = "/identity/authorize?cli=1";
 
+/** The same authored screens for speech, slash completion and browser agents. */
+export function commandPages(kinds = contributionsSnapshot("item-kind")) {
+  // Browser agents may discover core and capability-owned destinations.
+  // Never derive a public route list from this vault's contents or packs.
+  const itemPages = itemKindsFrom(kinds, []).flatMap(
+    ({ id, label, segment }) => {
+      const kind = encodeURIComponent(id);
+      return [
+        {
+          path: `/vault?f=${kind}`,
+          label: `Vault · ${segment.replaceAll("-", " ")}`,
+        },
+        { path: `/vault/new/${kind}`, label: `New ${label.toLowerCase()}` },
+      ];
+    },
+  );
+  return [
+    { path: "/vault/new", label: "New item" },
+    { path: "/vault?f=all", label: "All items" },
+    { path: "/vault?f=favorites", label: "Favorites" },
+    { path: "/vault?f=trash", label: "Trash" },
+    ...itemPages,
+    ...settingsCategories().map((category) => ({
+      path: settingsPath(category),
+      label: `Settings · ${settingsCategoryLabel(category)}`,
+    })),
+  ];
+}
+
 /** Core destinations, claim, join, and every registered `command-path`. */
 export function commandSections(): readonly string[] {
   const paths: string[] = [
@@ -46,7 +81,10 @@ export function commandSections(): readonly string[] {
     CLAIM_COMMAND_PATH,
     JOIN_COMMAND_PATH,
   ];
-  for (const entry of contributionsSnapshot("command-path")) {
+  for (const entry of [
+    ...contributionsSnapshot("command-path"),
+    ...commandPages(),
+  ]) {
     if (!paths.includes(entry.path)) paths.push(entry.path);
   }
   return paths;
@@ -65,6 +103,7 @@ export function isCommandSection(path: string): boolean {
 export function commandPathAuthorized(path: string): boolean {
   if (path === CLAIM_COMMAND_PATH || path === JOIN_COMMAND_PATH) return true;
   if (COMMAND_SECTIONS.some((core) => core === path)) return true;
+  if (commandPages().some((page) => page.path === path)) return true;
   try {
     assertNavigationContribution(
       "command-path",

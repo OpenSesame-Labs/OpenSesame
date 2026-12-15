@@ -387,3 +387,27 @@
   overflow: visible;
   text-overflow: clip;
 }
+
+.setup__title {
+  font: 600 1.45rem / 1.25 var(--mono);
+  margin: 0;
+}
+.setup .capset__roads .road__kind {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.setup .capset__roads .road--lead {
+  background: var(--ink);
+  color: var(--canvas);
+}
+.setup .capset__roads .road--lead:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+.setup .capset__roads .road--lead + .road__kind {
+  color: var(--canvas);
+}
+.setup .capset__roads .road--lead:hover:not(:disabled) .road__mark,
+.setup .capset__roads .road--lead .road__mark {
+  background: transparent;
+  color: inherit;
+}

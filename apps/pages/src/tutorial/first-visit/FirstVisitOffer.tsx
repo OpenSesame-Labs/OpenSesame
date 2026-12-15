@@ -1,21 +1,8 @@
 /**
- * The first time a screen is met, its walkthrough is offered (ADR 0221).
- *
- * The library was always there, behind the question mark. A person who has
- * never seen the product does not know to press a question mark, so the
- * product now speaks first, once: on arriving at a screen whose tour this
- * device has not answered, a card names the tour and how long it is, with one
- * worded key that starts it and a dismiss that declines it. Either answer is
- * remembered (`lib/guidance.ts`) and the same tour is never offered again;
- * the library still lists it. A screen with more tours offers the next one
- * on a later session, one per session, until each has been answered.
- *
- * In `offer` mode the card takes no focus and dims nothing. Screens may place
- * it in their own flow; otherwise the shell or gate supplies a row. The offer
- * waits for that row if the screen is still mounting. It goes away when the
- * person moves on, opens Support or starts a tour. In `auto` mode, the default,
- * the tour starts itself instead; in `off` this component does nothing. It
- * rides in the support capability, so builds without guided help have no offer.
+ * Optional first-visit help. A device can offer a walkthrough in the page
+ * or start it automatically. The library remains available in every mode.
+ * Answers live in sealed device preferences. An active tutorial owns every
+ * route it visits, even between visible steps.
  */
 
 import {
@@ -23,6 +10,7 @@ import {
   hasDraftSaver,
 } from "@opensesame/app-core/lib/dirty-edit.js";
 import {
+  loadGuidance,
   noteScreenAnswered,
   rememberTourAnswered,
   screenAnsweredThisSession,
@@ -32,7 +20,6 @@ import {
   subscribeSessionTutorialsPaused,
   tutorialsMaySpeak,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
-import { noteTutorialDeclined } from "@opensesame/app-core/lib/tutorial-queue-present.js";
 import { firstVisitTour } from "@opensesame/app-core/tutorial/registry/first-visit.js";
 import { guideRouteWithin } from "@opensesame/app-core/tutorial/registry/routes.js";
 import {
@@ -49,6 +36,7 @@ import {
 import { useGuidance } from "../../lib/use-guidance.js";
 import { firstVaultSignInPending } from "../first-vault-handoff.js";
 import { gateIsPresent, subscribeGatePresence } from "../gate-presence.js";
+import { guideSnapshotActive } from "../guide-snapshot-active.js";
 import { useSupport } from "../session.js";
 import { useTutorialGate } from "../ui/use-tutorial-gate.js";
 import {
@@ -73,13 +61,6 @@ export const firstVisitSeams = {
    * screen does not speak until the edit is saved or closed.
    */
   editing: (): boolean => hasDraftSaver() || anyDirtyEdit(),
-  /**
-   * A script is driving this browser (WebDriver). Nobody is meeting the
-   * screen for the first time, and a tour that starts itself dims the page
-   * the script is about to press, so the default there is the offer, which
-   * blocks nothing. A mode somebody chose is honoured either way.
-   */
-  driven: (): boolean => navigator.webdriver === true,
   /** The library's own gate: what is drawn, what holds, what is installed. */
   useGate: useTutorialGate,
 };
@@ -107,7 +88,7 @@ type Asked = Readonly<{
 /** The sentence under the tour's name. */
 export function offerBody(steps: number): string {
   const length = steps === 1 ? "1 step" : `${steps} steps`;
-  return `Follow ${length} to complete this task.`;
+  return `${length}. Replay anytime in Support.`;
 }
 
 function offerHost(gateScreen: boolean): HTMLElement | null {
@@ -207,7 +188,18 @@ function useFirstVisitPlacement({
     }
     if (!idle || (!gateScreen && gatePresent)) return;
     let timer: ReturnType<typeof setTimeout>;
+    const occupied = () => {
+      const current = support.view();
+      return (
+        current.route !== route ||
+        current.open ||
+        current.guideReserved ||
+        guideSnapshotActive(current.guide)
+      );
+    };
     const speak = () => {
+      // The timer can fire before React has committed an updated snapshot.
+      if (occupied()) return;
       // A sheet owns the screen, or an edit is under way: wait and ask again,
       // since neither ending changes anything this effect depends on.
       if (
@@ -239,10 +231,20 @@ function useFirstVisitPlacement({
           screens: tourScreens(route, goal.guide),
         };
         asked.current = pending;
-        void support.startGuide(goal.guide, "authored").finally(() => {
-          // Ended, or never began: nothing is owed to it any more.
-          if (asked.current === pending) asked.current = null;
-        });
+        const stillWanted = () =>
+          support.view().route === route &&
+          !support.view().open &&
+          loadGuidance().mode === "auto" &&
+          !sessionTutorialsPaused() &&
+          !firstVisitSeams.modalOpen() &&
+          !firstVisitSeams.editing() &&
+          (gateScreen || !gateIsPresent());
+        void support
+          .startGuide(goal.guide, "authored", stillWanted)
+          .finally(() => {
+            // Ended, or never began: nothing is owed to it any more.
+            if (asked.current === pending) asked.current = null;
+          });
         return;
       }
       const host = offerHost(gateScreen);
@@ -260,10 +262,7 @@ function useFirstVisitPlacement({
         title: goal.title,
         steps,
         start,
-        dismiss: () => {
-          answer();
-          noteTutorialDeclined(goal.id, goal.title);
-        },
+        dismiss: answer,
       });
     };
     timer = setTimeout(speak, firstVisitSeams.delayMs);
@@ -312,12 +311,14 @@ export function FirstVisitOffer({
     sessionTutorialsPaused,
     () => false,
   );
-  const idle = !view.open && view.guide?.tour == null;
+  const active = guideSnapshotActive(view.guide);
+  const idle = !view.open && !view.guideReserved && !active;
+  useEffect(() => {
+    // Returning from a guide must not start the destination's own guide.
+    if (active || view.guideReserved) noteScreenAnswered(route);
+  }, [active, view.guideReserved, route]);
   const answered = useMemo(() => new Set(guidance.tours), [guidance.tours]);
-  const mode =
-    guidance.mode === "auto" && !guidance.chosen && firstVisitSeams.driven()
-      ? "offer"
-      : guidance.mode;
+  const { mode } = guidance;
   const running = view.guide?.tour != null ? (view.guide?.goal ?? null) : null;
   const asked = usePendingFirstVisit(route, mode, running, support);
 
@@ -335,7 +336,10 @@ export function FirstVisitOffer({
     paused,
   });
 
-  return inline && (gateScreen || !gatePresent) ? (
+  return inline &&
+    inline.route === route &&
+    idle &&
+    (gateScreen || !gatePresent) ? (
     <FirstVisitInlineOffer
       offer={inline}
       body={offerBody(inline.steps)}

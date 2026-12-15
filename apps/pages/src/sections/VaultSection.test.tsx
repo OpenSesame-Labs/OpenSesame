@@ -1,5 +1,11 @@
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
 import type { JsonObject } from "@opensesame/os-domain";
+import type {
+  AccountItem,
+  DropItem,
+  Folder,
+  NoteItem,
+} from "@opensesame/vault-core";
 import {
   act,
   cleanup,
@@ -18,20 +24,13 @@ import {
   useNavigationType,
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createKeymapHandler } from "../lib/keymap.js";
 import { expectVaultCommands } from "./vault/commands.test-support.js";
 import {
   makeAccount,
   makeDrop,
   makeNote,
 } from "./vault/section-items.test-support.js";
-
-import type {
-  AccountItem,
-  DropItem,
-  Folder,
-  NoteItem,
-} from "@opensesame/vault-core";
-import { createKeymapHandler } from "../lib/keymap.js";
 
 type VaultHarness = {
   current: {
@@ -50,8 +49,9 @@ const vault: VaultHarness = {
 };
 
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
-import { vaultTreeSeams } from "./vault/VaultTree.js";
 import { sharedItemsSeams } from "./vault/use-shared-items.js";
+import { vaultTreeSeams } from "./vault/VaultTree.js";
+
 const copySecret = vi.fn();
 const store = {
   activeTomb: () => "personal",
@@ -142,10 +142,8 @@ describe("VaultSection", () => {
 
   it("shows the empty state with new and import actions", () => {
     renderSection();
-    expect(screen.getByText("Nothing here")).toBeTruthy();
-    expect(
-      screen.getByText(/Try the keyboard — n new, \/ search/),
-    ).toBeTruthy();
+    expect(screen.getByText("Your vault is empty")).toBeTruthy();
+    expect(screen.getByText(/Try the keyboard — n new/)).toBeTruthy();
     expect(
       screen.getByRole("link", { name: /New item/i }).getAttribute("href"),
     ).toBe("/vault/new");
@@ -575,8 +573,10 @@ describe("VaultWelcome", () => {
 
   it("hands over the keys on an empty vault, without a second empty state", () => {
     renderWelcome();
-    expect(screen.getByText("nothing sealed yet")).toBeTruthy();
-    expect(screen.getByText("n new · import · ? keys")).toBeTruthy();
+    expect(screen.getByText("Vault unlocked").tagName).toBe("H2");
+    expect(
+      screen.getByText(/Shortcuts/).closest(".buffer__shortcuts"),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Passwords" })).toBeNull();
     expect(screen.queryByText(/Try the keyboard/)).toBeNull(); // list has it
     expect(

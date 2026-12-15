@@ -240,9 +240,9 @@ export function AccountPasswordRow({
       }
     >
       {empty ? (
-        <span className="hint">
+        <output>
           No generated characters to copy. Select Edit to change this password.
-        </span>
+        </output>
       ) : (
         <ConcealedValue
           value={revealed ? shown : ""}

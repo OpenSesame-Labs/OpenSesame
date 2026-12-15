@@ -30,7 +30,7 @@ import { useCopySecret, useVault, useVaultStore } from "../lib/vault/hooks.js";
 import { vaultListPath, vaultPane } from "../lib/vault-list-path.js";
 import { accountCopied, accountSecretToCopy } from "./vault/account-copy.js";
 import { credentialChoices } from "./vault/account-credentials.js";
-import { firstRunPlacement } from "./vault/first-run-placement.js";
+import { firstRunPlacement } from "./vault/FirstItemOffer.js";
 import { LiveSessionBanner } from "./vault/LiveSessionBanner.js";
 import { NewItemFab } from "./vault/NewItemFab.js";
 import { TrashCommands, trashItemActions } from "./vault/TrashCommands.js";
@@ -297,13 +297,11 @@ export function VaultSection() {
         >
           {narrow ? (
             <>
+              {firstRun.tree}
               <NavTree />
               <Link className="vault__new-vault" to="/settings/vaults">
                 New vault
               </Link>
-              {/* A phone lands on this tree: the first-run roads stand here,
-                  not one tap away behind a filter (ADR 0221). */}
-              {firstRun.tree}
             </>
           ) : null}
         </div>
@@ -323,9 +321,7 @@ export function VaultSection() {
             actions={actions}
             title={vaultListTitle(filter, folderId)}
             total={total}
-            emptyMessage={
-              filter === "trash" ? "Trash is empty" : "Nothing here"
-            }
+            emptyMessage={emptyLabel(filter, listed.length)}
             firstRun={firstRun.list}
             verbs={
               <>
@@ -397,3 +393,8 @@ export function VaultSection() {
 }
 
 export { VaultWelcome };
+
+function emptyLabel(filter: string, count: number) {
+  if (filter === "trash") return "Trash is empty";
+  return count === 0 ? "Your vault is empty" : "No matching items";
+}

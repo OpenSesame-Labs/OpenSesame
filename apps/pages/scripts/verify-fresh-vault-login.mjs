@@ -67,7 +67,9 @@ try {
   await waitOpen(page);
 
   setStep("offer-passwords");
-  await page.getByText("nothing sealed yet").waitFor({ timeout: 20_000 });
+  await page
+    .getByRole("heading", { name: "Vault unlocked" })
+    .waitFor({ timeout: 20_000 });
   const bufferOffer = await page
     .locator(".buffer")
     .getByRole("button", { name: "Passwords", exact: true })

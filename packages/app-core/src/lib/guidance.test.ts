@@ -26,14 +26,14 @@ afterEach(() => {
 });
 
 describe("guidance record", () => {
-  it("starts empty, starting tours itself, with nothing chosen", () => {
+  it("starts empty and quiet", () => {
     expect(loadGuidance()).toEqual({
       mode: DEFAULT_GUIDANCE_MODE,
       chosen: false,
       tours: [],
       recommendations: [],
     });
-    expect(DEFAULT_GUIDANCE_MODE).toBe("auto");
+    expect(DEFAULT_GUIDANCE_MODE).toBe("off");
   });
 
   it("keeps a mode only when somebody chose it", () => {
@@ -45,7 +45,8 @@ describe("guidance record", () => {
     ).toBe(DEFAULT_GUIDANCE_MODE);
     setGuidanceMode("offer");
     expect(loadGuidance()).toMatchObject({ mode: "offer", chosen: true });
-    // Choosing the default is still a choice.
+    setGuidanceMode("off");
+    expect(loadGuidance()).toMatchObject({ mode: "off", chosen: true });
     setGuidanceMode("auto");
     expect(loadGuidance()).toMatchObject({ mode: "auto", chosen: true });
   });
@@ -70,7 +71,7 @@ describe("guidance record", () => {
         JSON.stringify({ mode: "loud", tours: ["ok.id", 4, "Not An Id"] }),
       ),
     ).toEqual({
-      mode: "auto",
+      mode: "off",
       chosen: false,
       tours: ["ok.id"],
       recommendations: [],
@@ -114,6 +115,6 @@ describe("guidance record", () => {
       throw new Error("no storage");
     };
     expect(() => rememberTourAnswered("vault.lock")).not.toThrow();
-    expect(loadGuidance().mode).toBe("auto");
+    expect(loadGuidance().mode).toBe("off");
   });
 });

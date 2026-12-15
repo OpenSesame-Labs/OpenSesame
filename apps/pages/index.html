@@ -83,8 +83,8 @@
       .boot__wordmark { display: block; width: 100%; height: auto; }
       .boot__lede { color: #4d4d4d; font: 0.9375rem/1.5 system-ui, sans-serif; }
       .boot__status { font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-      .boot__notes { width: min(100%, 30rem); box-sizing: border-box; background: #ededed; padding: 1.25rem 0.85rem; }
-      .boot__notes h2 { margin: 0; padding-bottom: 1rem; border-bottom: 1px solid #bdbdbd; font: 600 1.125rem/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .boot__notes { width: min(100%, 30rem); box-sizing: border-box; background: #161616; color: #dedede; display: grid; align-content: end; min-height: 30dvh; }
+      .boot__notes h2 { margin: 0; padding: 0.85rem 2rem; border-top: 1px solid #565656; font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
       .boot p { margin: 0; }
       .boot__slit { fill: var(--mark-slit, #8f8f8f); }
       @media (prefers-color-scheme: dark) {
@@ -96,9 +96,10 @@
       }
       @media (min-width: 1100px) {
         .boot { grid-template-columns: 1fr 1fr; align-content: stretch; align-items: stretch; gap: 0; padding: 0; }
-        .boot__content { width: min(calc(100% - 2.5rem), 30rem); justify-self: end; align-self: center; margin-right: clamp(1.5rem, 4vw, 3.5rem); }
-        .boot__notes { width: auto; min-height: 100vh; justify-self: stretch; padding: clamp(2rem, 11.6vh, 7rem) clamp(1.5rem, 3.125vw, 3.25rem) 2rem; box-shadow: inset 1px 0 0 #bdbdbd; }
-        .boot__notes h2 { padding-bottom: 1.5rem; font-size: 2.25rem; }
+        .boot__content { width: min(calc(100% - 2.5rem), 30rem); justify-self: center; align-self: center; padding-bottom: min(35vh, 22rem); }
+        .boot__notes { width: auto; min-height: 100vh; justify-self: stretch; background-image: radial-gradient(circle, #ffffff25 0.8px, transparent 1px); background-size: 16px 16px; }
+        .boot__notes::before { content: ""; width: min(37vw, 68vh); aspect-ratio: 1; place-self: center; border: 4px double #666; border-radius: 50%; }
+        .boot__notes { grid-template-rows: 1fr auto; }
       }
     </style>
     <noscript><style>.boot__status { display: none; }</style></noscript>
@@ -127,7 +128,7 @@
               <rect x="108" y="6" width="666" height="87" fill="url(#boot-particles)" mask="url(#boot-letters)" />
             </svg>
           </h1>
-          <p class="boot__lede">Set up your own vault, or join one.</p>
+          <p class="boot__lede">Keep passwords, notes and keys in an encrypted vault.</p>
           <p class="boot__status" role="status">Opening OpenSesame…</p>
           <noscript><p>OpenSesame needs JavaScript to open the vault on this device.</p></noscript>
         </div>

@@ -3,9 +3,8 @@
  *
  * The device KV keeps registry goal ids only — the same shape as
  * `guidance.v1`, and the same line: no question, no route, no transcript.
- * Whether every other tour stays quiet is this tab's alone, in
- * sessionStorage, so a reload lets tours speak again and the queue is
- * still there.
+ * A pause lasts for this document only. In-memory state also works when
+ * private browsing blocks session storage.
  */
 
 import {
@@ -13,7 +12,6 @@ import {
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
-import { maybeSessionStore } from "../ports.js";
 import type { GuideGoalDescriptor } from "../tutorial/registry/goal-types.js";
 import { guideGoal } from "../tutorial/registry/goals.js";
 import { subscribeContributions } from "./contributions.js";
@@ -22,9 +20,6 @@ import { hideToast } from "./notice-toast.js";
 import { dismissNotice } from "./notices.js";
 
 export const TUTORIAL_QUEUE_KEY = "tutorial-queue.v1";
-
-/** Owned by the `opensesame.` session prefix. Cleared when the tab reloads. */
-export const SESSION_TUTORIALS_PAUSED_KEY = "opensesame.tutorials.paused";
 
 export const TUTORIAL_PAUSE_NOTICE = "tutorial.pause.session";
 
@@ -42,7 +37,7 @@ export type TutorialResumeStart = (
   goalId: string,
   guide: string,
   homeRoute: string,
-) => boolean;
+) => boolean | "pending";
 
 type PauseListener = () => void;
 
@@ -54,24 +49,7 @@ subscribeContributions(() => {
   cache = null;
 });
 
-function sessionGetDefault(): string | null {
-  try {
-    return maybeSessionStore()?.getItem(SESSION_TUTORIALS_PAUSED_KEY) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function sessionSetDefault(value: string | null): void {
-  try {
-    const store = maybeSessionStore();
-    if (!store) return;
-    if (value === null) store.removeItem(SESSION_TUTORIALS_PAUSED_KEY);
-    else store.setItem(SESSION_TUTORIALS_PAUSED_KEY, value);
-  } catch {
-    // Private mode keeps no pause. Tours speak, which is the safe direction.
-  }
-}
+let documentPause: string | null = null;
 
 function resumeUnwired(): boolean {
   return false;
@@ -87,8 +65,10 @@ function writeQueue(value: string): void {
 export const tutorialQueueSeams = {
   read: (): string | null => kvGet(TUTORIAL_QUEUE_KEY),
   write: writeQueue,
-  sessionGet: sessionGetDefault,
-  sessionSet: sessionSetDefault,
+  sessionGet: () => documentPause,
+  sessionSet: (value: string | null) => {
+    documentPause = value;
+  },
 };
 
 type TutorialResumeSeams = { start: TutorialResumeStart };
@@ -213,6 +193,11 @@ export function dequeueTutorial(goalId: string): void {
   store(current.filter((id) => id !== goalId));
 }
 
+/** Clear only saved walkthroughs, including old bulk queues from pause-all. */
+export function dismissQueuedTutorials(): void {
+  store([]);
+}
+
 export function listQueuedTutorials(): readonly QueuedTutorial[] {
   return loadGoals().map((goalId) => ({ goalId }));
 }
@@ -288,6 +273,9 @@ export function resumeTutorialFromNotice(goalId: string): boolean {
     tutorialHomeRoute(goal),
   );
   if (!accepted) return false;
+  // Navigation or engine loading can still fail. The controller removes
+  // this reminder only after it is ready to start the requested tour.
+  if (accepted === "pending") return true;
   dequeueTutorial(goalId);
   dropQueueNotice(goalId);
   return true;
