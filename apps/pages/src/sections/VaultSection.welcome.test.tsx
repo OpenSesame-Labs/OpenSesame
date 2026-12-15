@@ -62,3 +62,9 @@ describe("the buffer states what the list beside it holds", () => {
     );
   });
 });
+
+it("explains where the first saved item will appear", () => {
+  vault.current = { items: [] };
+  expect(welcome("/vault")).toBe("Vault unlocked");
+  expect(screen.getByText(/Choose New item/)).toBeTruthy();
+});

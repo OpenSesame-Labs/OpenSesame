@@ -31,9 +31,10 @@ function stubViewport(stacked: boolean) {
   );
 }
 
-it("opens the newest release on arrival beside the card on a wide screen", () => {
+it("shows the newest release when requested on a wide screen", () => {
   stubViewport(false);
   render(<ReleaseNotes />);
+  fireEvent.click(screen.getByRole("button", { name: /Release Notes/ }));
   expect(
     screen.getByRole("complementary", { name: "Release notes" }),
   ).toBeTruthy();
@@ -43,9 +44,9 @@ it("opens the newest release on arrival beside the card on a wide screen", () =>
   const priorBtn = screen.getByRole("button", { name: "0.0.1" });
   expect(newestBtn.getAttribute("aria-expanded")).toBe("true");
   expect(priorBtn.getAttribute("aria-expanded")).toBe("false");
-  // Notes have a persistent h2 title; subsection headings follow at h3.
+
   expect(
-    screen.getByRole("heading", { level: 2, name: "Release Notes" }),
+    screen.getByRole("button", { name: /Release Notes/, expanded: true }),
   ).toBeTruthy();
   expect(screen.getByRole("heading", { level: 3, name: "Works" })).toBeTruthy();
 
@@ -57,6 +58,7 @@ it("opens the newest release on arrival beside the card on a wide screen", () =>
 it("starts collapsed on a stacked gate, toggles releases, and keeps at most one row expanded", () => {
   stubViewport(true);
   render(<ReleaseNotes />);
+  fireEvent.click(screen.getByRole("button", { name: /Release Notes/ }));
   expect(
     screen.getByRole("complementary", { name: "Release notes" }),
   ).toBeTruthy();
@@ -115,6 +117,7 @@ it("keeps project navigation off the gate at every release layout", () => {
   for (const stacked of [false, true]) {
     stubViewport(stacked);
     render(<ReleaseNotes />);
+    fireEvent.click(screen.getByRole("button", { name: /Release Notes/ }));
     expect(screen.queryByText("About this project")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     cleanup();
@@ -124,6 +127,7 @@ it("keeps project navigation off the gate at every release layout", () => {
 it("advertises only completed behavior for the current release while preserving historical gaps", () => {
   stubViewport(false);
   render(<ReleaseNotes />);
+  fireEvent.click(screen.getByRole("button", { name: /Release Notes/ }));
 
   expect(screen.queryByRole("heading", { name: "In progress" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Known issues" })).toBeNull();
@@ -143,4 +147,17 @@ it("advertises only completed behavior for the current release while preserving 
   expect(
     screen.getByText("Connections and GitHub backup still landing"),
   ).toBeTruthy();
+});
+
+it("keeps release history out of the way until requested", () => {
+  render(<ReleaseNotes />);
+  const key = screen.getByRole("button", {
+    name: /Release Notes/,
+    expanded: false,
+  });
+  expect(screen.queryByRole("heading", { name: "Works" })).toBeNull();
+  fireEvent.click(key);
+  expect(screen.getByRole("heading", { name: "Works" })).toBeTruthy();
+  fireEvent.click(key);
+  expect(screen.queryByRole("heading", { name: "Works" })).toBeNull();
 });

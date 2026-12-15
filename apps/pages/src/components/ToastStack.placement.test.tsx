@@ -133,7 +133,15 @@ it("defers an offer while an editor or tutorial needs its controls", () => {
   });
   expect(screen.queryByText("Back up this vault")).toBeNull();
   act(() => {
-    set({ guide: null });
+    set({ guide: { ...guide, tour: null } });
+  });
+  expect(screen.queryByText("Back up this vault")).toBeNull();
+  act(() => {
+    set({ guide: null, guideReserved: true });
+  });
+  expect(screen.queryByText("Back up this vault")).toBeNull();
+  act(() => {
+    set({ guideReserved: false });
   });
   expect(screen.getByText("Back up this vault")).toBeTruthy();
 });

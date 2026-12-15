@@ -42,8 +42,9 @@ import {
   pickRecommendation,
   subscribeRecommendationSignals,
 } from "@opensesame/app-core/lib/recommendations.js";
+import { sessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-history.js";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
 import { useIdentityConfigured } from "../lib/use-configured.js";
@@ -52,6 +53,8 @@ import {
   commitProposal,
   currentRoots,
 } from "../sections/settings/useCapabilityChange.js";
+import { guideSnapshotActive } from "../tutorial/guide-snapshot-active.js";
+import { SupportContext } from "../tutorial/support-context.js";
 
 /**
  * What the recommender needs to know about this device, read at the moment a
@@ -226,16 +229,21 @@ function make(entry: Recommendation, navigate: (to: string) => void): void {
 export function Recommender(): null {
   const navigate = useNavigate();
   const device = recommenderSeams.useDevice();
+  const support = useContext(SupportContext);
   // Read at signal time: a signal must see the device as it is then, and the
   // subscription must not be torn down and rebuilt on every plan change.
   const live = useRef({ device, navigate });
   live.current = { device, navigate };
 
   useEffect(() => {
+    const quiet = () =>
+      sessionTutorialsPaused() ||
+      support?.view().guideReserved ||
+      guideSnapshotActive(support?.view().guide ?? null);
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let mounted = true;
     const consider = async (trigger: RecommendationTrigger) => {
-      if (loadGuidance().mode === "off") return;
+      if (quiet() || loadGuidance().mode === "off") return;
       // Readiness is asked only where a recommendation turns on it.
       const passwordResetBlocker =
         trigger === "password.generated" &&
@@ -249,7 +257,7 @@ export function Recommender(): null {
       // gone, is not answered with a recommendation recorded as made.
       if (!mounted) return;
       const guidance = loadGuidance();
-      if (guidance.mode === "off") return;
+      if (quiet() || guidance.mode === "off") return;
       const now = live.current;
       const facts: RecommendationFacts = {
         featureOn: now.device.featureOn,
@@ -268,6 +276,7 @@ export function Recommender(): null {
       make(entry, now.navigate);
     };
     const stop = subscribeRecommendationSignals((trigger) => {
+      if (quiet()) return;
       const timer = setTimeout(() => {
         timers.delete(timer);
         // A readiness check that fails leaves nothing to recommend.
@@ -280,7 +289,7 @@ export function Recommender(): null {
       stop();
       for (const timer of timers) clearTimeout(timer);
     };
-  }, []);
+  }, [support]);
 
   return null;
 }

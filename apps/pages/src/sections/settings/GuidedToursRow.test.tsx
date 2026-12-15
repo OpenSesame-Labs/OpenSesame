@@ -47,12 +47,12 @@ describe("Settings › Guided tours", () => {
     expect(opened).toEqual(["tutorials"]);
   });
 
-  it("starts tours by default and stores the mode a person chooses", () => {
+  it("stays quiet by default and stores the mode a person chooses", () => {
     row();
     const select = screen.getByLabelText<HTMLSelectElement>(
-      "On a screen you have not seen",
+      "Tips on new screens",
     );
-    expect(select.value).toBe("auto");
+    expect(select.value).toBe("off");
     fireEvent.change(select, { target: { value: "offer" } });
     expect(loadGuidance()).toMatchObject({ mode: "offer", chosen: true });
     fireEvent.change(select, { target: { value: "off" } });
@@ -77,7 +77,7 @@ describe("Settings › Guided tours", () => {
     expect(loadGuidance().tours).toEqual([]);
     // The row and its key are gone: the keyboard is on the setting that stays.
     expect(document.activeElement).toBe(
-      screen.getByLabelText("On a screen you have not seen"),
+      screen.getByLabelText("Tips on new screens"),
     );
   });
 });

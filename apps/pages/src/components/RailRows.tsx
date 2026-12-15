@@ -148,32 +148,14 @@ export function railRowId(to: string, child = false): string {
   return `rail-${child ? "c" : "s"}-${to.replace(/[^\w]+/g, "-")}`;
 }
 
-export function TreeRow({
-  to,
-  isActive,
-  child,
-  level,
-  children,
-  label,
-  title,
-  end,
-  navRef,
-  move = true,
-  selected = false,
-  expanded,
-  onToggle,
-  selectTo,
-  busy,
-  kind,
-  hidden = false,
-  config,
-}: {
+type TreeRowProps = {
   to: string;
   isActive?: boolean;
   child?: boolean;
   level?: number;
   children: ReactNode;
   label?: string;
+  description?: string;
   /** Tooltip. Set when `label` is the longer accessible name. */
   title?: string;
   end?: boolean;
@@ -194,7 +176,28 @@ export function TreeRow({
   hidden?: boolean;
   /** The directory's `config.yaml`, which its context menu can open. */
   config?: string;
-}) {
+};
+export function TreeRow({
+  to,
+  isActive,
+  child,
+  level,
+  children,
+  label,
+  description,
+  title,
+  end,
+  navRef,
+  move = true,
+  selected = false,
+  expanded,
+  onToggle,
+  selectTo,
+  busy,
+  kind,
+  hidden = false,
+  config,
+}: TreeRowProps) {
   const fixed = isActive !== undefined;
   const id = railRowId(selectTo ?? to, child);
   const cursor = useRailCursor();
@@ -211,6 +214,7 @@ export function TreeRow({
       role="treeitem"
       tabIndex={-1}
       aria-label={label}
+      aria-description={description}
       title={title}
       aria-level={level ?? (child ? 2 : 1)}
       aria-selected={shownSelected}
@@ -271,29 +275,32 @@ export function SectionRow({
 }) {
   const ref = useGuideTarget<HTMLAnchorElement>(section.guide);
   return (
-    <TreeRow
-      to={section.to}
-      label={section.label}
-      navRef={ref}
-      selected={!branch && active}
-      isActive={active}
-      expanded={onToggle ? open : undefined}
-      onToggle={onToggle}
-    >
-      <IconChevronRight
-        size={12}
-        className={`railtree__caret${open ? " is-open" : ""}`}
-      />
-      <span className="railtree__name">
-        {section.segment}
-        <span className="railtree__dim">/</span>
-      </span>
-      {count !== undefined ? (
-        <span className="railtree__count">{count || "-"}</span>
-      ) : null}
-      <kbd className="railtree__jump" title={`Press g then ${section.jump}`}>
+    <div className="railtree__section" role="none">
+      <TreeRow
+        to={section.to}
+        label={section.label}
+        description={`Press g then ${section.jump}`}
+        navRef={ref}
+        selected={!branch && active}
+        isActive={active}
+        expanded={onToggle ? open : undefined}
+        onToggle={onToggle}
+      >
+        <IconChevronRight
+          size={12}
+          className={`railtree__caret${open ? " is-open" : ""}`}
+        />
+        <span className="railtree__name">
+          {section.segment}
+          <span className="railtree__dim">/</span>
+        </span>
+        {count !== undefined ? (
+          <span className="railtree__count">{count || "-"}</span>
+        ) : null}
+      </TreeRow>
+      <kbd inert className="railtree__jump">
         g{section.jump}
       </kbd>
-    </TreeRow>
+    </div>
   );
 }

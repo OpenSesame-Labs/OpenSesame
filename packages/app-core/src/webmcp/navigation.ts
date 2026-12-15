@@ -12,7 +12,6 @@ import {
   commandPathAuthorized,
   commandSections,
 } from "../lib/command-bar/types.js";
-import { settingsCategories, settingsPath } from "../lib/crumbs.js";
 import { readDraftPrefill } from "../lib/vault/new-draft.js";
 import { vaultStore } from "../lib/vault/store.js";
 import { webmcpNavigationSeam } from "./seams.js";
@@ -24,20 +23,12 @@ import { webmcpNavigationSeam } from "./seams.js";
  */
 export const SECTION_PATHS = COMMAND_SECTIONS;
 
-export { webmcpNavigationSeam };
-
 /** Authored destinations only: no external URLs, arbitrary query data or selectors. */
 export function navigationPaths(): string[] {
-  return [
-    ...new Set([
-      ...commandSections(),
-      ...settingsCategories().map((category) => settingsPath(category)),
-      "/vault/new",
-      "/vault?f=favorites",
-      "/vault?f=trash",
-    ]),
-  ];
+  return [...commandSections()];
 }
+
+export { webmcpNavigationSeam };
 
 function prefillQuery(value: JsonValue | undefined, typeId: string): string {
   if (!isJsonObject(value)) throw new Error("invalid_prefill");
@@ -136,11 +127,11 @@ export const navigationTool: WebMcpToolSpec = {
     const section = args.section.startsWith("/")
       ? args.section
       : `/${args.section}`;
-    if (!navigationPaths().includes(section))
+    if (!commandSections().includes(section))
       throw new Error("unknown_section");
     // A contributed destination moves only while its capability still
     // holds authority, not merely because it was listed (ownership.md §4.2).
-    if (commandSections().includes(section) && !commandPathAuthorized(section))
+    if (!commandPathAuthorized(section))
       throw new Error("section_not_authorized");
     let location = section;
     if (args.itemId !== undefined) {

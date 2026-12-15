@@ -23,7 +23,7 @@ describe("AppShell on a core-only plan", () => {
     const { container } = renderShell("/vault");
     const rows = [
       ...container.querySelectorAll<HTMLElement>(
-        '.railtree > [role="treeitem"]',
+        '.railtree > .railtree__section > [role="treeitem"]',
       ),
     ].map((row) => row.getAttribute("aria-label"));
     // Settings is core but session-level: the session

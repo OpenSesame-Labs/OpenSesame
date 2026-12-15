@@ -332,6 +332,7 @@ function Coach({
     cardRef,
     primaryRef,
     awaitingAction,
+    requiredAction && tour.action && !missing ? tour.target : null,
   );
   useEscapeToExit(support);
   const view: CardPresentation = {
