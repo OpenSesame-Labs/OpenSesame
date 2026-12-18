@@ -15,14 +15,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
+    "@noble/ciphers": "2.5.0",
     "@opensesame/log-scrub": "*",
     "@opensesame/os-domain": "*",
     "pino": "9.7.0"
   },
   "devDependencies": {
     "@opensesame/testing": "*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },
