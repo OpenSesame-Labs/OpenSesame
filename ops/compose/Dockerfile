@@ -9,7 +9,7 @@
 # copies ops/compose/prebuilt/opensesame from the build context to
 # /usr/local/bin/opensesame with mode 0755. CI writes that binary; it is not
 # committed. Leave it out of .dockerignore so the context still contains it.
-FROM rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS chef
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS chef
 RUN apt-get update \
   && apt-get install -y --no-install-recommends libdbus-1-dev pkg-config musl-tools \
   && rm -rf /var/lib/apt/lists/* \
