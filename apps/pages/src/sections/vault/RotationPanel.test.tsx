@@ -73,6 +73,29 @@ describe("RotationPanel", () => {
     ).toBe("true");
   });
 
+  it("explains rotation and that nothing changes it while password reset is off", () => {
+    renderPanel(account());
+    expect(screen.getByText(/swaps this password for a new one/u)).toBeTruthy();
+    expect(screen.getByText(/Password reset is off/u)).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Turn on password reset" })
+        .getAttribute("href"),
+    ).toBe("/settings/features#feature-password-reset");
+  });
+
+  it("says password reset will change it once that capability is on", () => {
+    const ready = snapshotApproving(["ai.password-reset"]);
+    Object.assign(capabilityPorts, {
+      compositionStore: { ...double, getSnapshot: () => ready },
+    });
+    renderPanel(account());
+    expect(screen.getByText(/Password reset changes it/u)).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "Turn on password reset" }),
+    ).toBeNull();
+  });
+
   it("prompts to configure password reset when the capability is off", async () => {
     renderPanel(account());
     await userEvent.click(
@@ -110,6 +133,7 @@ describe("RotationPanel", () => {
 
   it("warns on a generator-backed type with no provider path", () => {
     renderPanel(createItem("card", "Test card"));
+    expect(screen.getByText(/replaces this secret/u)).toBeTruthy();
     expect(screen.getByText(/does not generate a new value/u)).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Automatic rotation" }),

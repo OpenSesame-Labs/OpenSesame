@@ -8,6 +8,11 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconRefresh } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import {
+  PASSWORD_RESET_SETTINGS,
+  rotationNextStep,
+  rotationSummary,
+} from "./rotation-copy.js";
 import { useRotationPanel } from "./use-rotation-panel.js";
 
 function date(iso: string): string {
@@ -53,6 +58,34 @@ function Schedule({
   );
 }
 
+/**
+ * Says what rotation is before any control, and — for a website password —
+ * whether anything installed will actually change it. Default installs no
+ * password reset, so without this line "Automatic rotation: On" reads as a
+ * promise the build cannot keep.
+ */
+function Explainer({
+  mode,
+  passwordResetOn,
+}: {
+  mode: "automatic" | "manual";
+  passwordResetOn: boolean;
+}) {
+  return (
+    <>
+      <p className="hint">{rotationSummary(mode)}</p>
+      {mode === "automatic" ? (
+        <p className="hint">{rotationNextStep(passwordResetOn)}</p>
+      ) : null}
+      {mode === "automatic" && !passwordResetOn ? (
+        <Link className="btn btn--sm" to={PASSWORD_RESET_SETTINGS}>
+          Turn on password reset
+        </Link>
+      ) : null}
+    </>
+  );
+}
+
 function QueueState({
   warning,
   event,
@@ -94,6 +127,7 @@ export function RotationPanel({
   const {
     mode,
     eligible,
+    passwordResetOn,
     warning,
     schedule,
     event,
@@ -121,6 +155,7 @@ export function RotationPanel({
     return (
       <section className="detail__group" aria-label="Rotation">
         <h2 className="detail__grouphead">Rotation</h2>
+        <p className="hint">{rotationSummary(mode)}</p>
         <p className="hint">{warning}</p>
         <Link className="btn btn--sm" to={`/vault/${item.id}/edit`}>
           Add website
@@ -132,6 +167,7 @@ export function RotationPanel({
   return (
     <section className="detail__group" aria-label="Rotation">
       <h2 className="detail__grouphead">Rotation</h2>
+      <Explainer mode={mode} passwordResetOn={passwordResetOn} />
       {schedule ? <Schedule schedule={schedule} onToggle={toggle} /> : null}
 
       <QueueState

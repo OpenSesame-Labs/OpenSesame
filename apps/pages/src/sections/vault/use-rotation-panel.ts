@@ -47,7 +47,10 @@ export function useRotationPanel(item: VaultItem, scope: string) {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { eligible, generate } = usePasswordResetGenerate(item, scope);
+  const { eligible, passwordResetOn, generate } = usePasswordResetGenerate(
+    item,
+    scope,
+  );
 
   useEffect(
     () => subscribeRotationQueue(() => setRevision((value) => value + 1)),
@@ -120,6 +123,7 @@ export function useRotationPanel(item: VaultItem, scope: string) {
   return {
     mode,
     eligible,
+    passwordResetOn,
     warning,
     schedule,
     event,

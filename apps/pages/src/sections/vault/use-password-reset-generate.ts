@@ -58,5 +58,7 @@ export function usePasswordResetGenerate(item: VaultItem, scope: string) {
     return "queued";
   };
 
-  return { eligible, generate };
+  const passwordResetOn =
+    plan?.approvedCapabilities.includes("ai.password-reset") === true;
+  return { eligible, passwordResetOn, generate };
 }
