@@ -1,6 +1,6 @@
 import { type VaultItem, passwordMethod } from "@opensesame/vault-core";
 import { Link } from "react-router";
-import { IconCheck, IconX } from "../../components/Icons.js";
+import { IconCheck, IconPlus, IconX } from "../../components/Icons.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { hasNoGeneratedPassword } from "./account-secrets.js";
 
@@ -14,11 +14,17 @@ export function EditorActions({
   label,
   closeTo,
   item,
+  onAnother,
 }: {
   busy: boolean;
   label: string;
   closeTo: string;
   item: VaultItem;
+  /**
+   * A new draft offers a second commit: seal this one and open a fresh draft
+   * of the same type in the same folder, for adding several in a row.
+   */
+  onAnother?: () => void;
 }) {
   // A walkthrough may point at Save; it never presses it.
   const guideRef = useGuideTarget<HTMLButtonElement>("item.editor.save");
@@ -42,6 +48,18 @@ export function EditorActions({
       <span className="go-verb" aria-hidden="true">
         {label}
       </span>
+      {onAnother ? (
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={busy}
+          onClick={onAnother}
+          aria-label="Save and add another"
+          title="Save and add another: a fresh one of this type, in this folder"
+        >
+          <IconPlus size={17} />
+        </button>
+      ) : null}
       <Link
         data-pane-close={busy ? undefined : ""}
         className="icon-btn"
