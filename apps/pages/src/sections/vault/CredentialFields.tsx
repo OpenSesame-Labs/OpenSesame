@@ -10,6 +10,7 @@ import {
   OAuthLines,
   TokenLines,
 } from "./OtherMethodEditors.js";
+import { PasswordBindTip } from "./PasswordBindTip.js";
 import { PasswordMethodEditor } from "./PasswordMethodEditor.js";
 
 /**
@@ -19,7 +20,8 @@ import { PasswordMethodEditor } from "./PasswordMethodEditor.js";
  *
  * A password has no such row: one password may open many accounts, so the
  * password's own form never names one (ADR 0179 §2, amended). The form does not
- * touch `accountId`, so a password already bound to an account keeps it.
+ * touch `accountId`, so a password already bound to an account keeps it; a tip
+ * under it says where the binding is made instead.
  */
 export function CredentialFields({
   draft,
@@ -67,7 +69,9 @@ export function CredentialFields({
           <AuthenticatorLines {...lines} method={method} />
         )}
       </fieldset>
-      {method.type === "password" ? null : (
+      {method.type === "password" ? (
+        <PasswordBindTip draft={draft} accounts={accounts} saved={!liveRoll} />
+      ) : (
         <div className="field">
           <label htmlFor="credential-account">Account</label>
           <div className="editor__inline">
