@@ -34,7 +34,7 @@ import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultAllTo } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
 import { CredentialFields } from "./CredentialFields.js";
-import { EditorActions } from "./EditorActions.js";
+import { EditorActions, NoBackupNote } from "./EditorActions.js";
 import { EditorExtras } from "./EditorExtras.js";
 import { EditorTitle } from "./EditorTitle.js";
 import { UnknownItemType } from "./EditorType.js";
@@ -377,6 +377,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
           title="Item"
           message={error}
         />
+        {mode === "new" ? <NoBackupNote /> : null}
         <EditorActions
           busy={saving}
           label={saveVerb}

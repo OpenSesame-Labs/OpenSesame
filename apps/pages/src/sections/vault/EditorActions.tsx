@@ -1,7 +1,12 @@
+import { subscribeLocalBackupTarget } from "@opensesame/app-core/lib/backup-target-local.js";
+import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-history.js";
 import { type VaultItem, passwordMethod } from "@opensesame/vault-core";
+import { useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { IconCheck, IconX } from "../../components/Icons.js";
+import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
+import { useIntegrationsDrawn } from "../settings/use-integrations-drawn.js";
 import { hasNoGeneratedPassword } from "./account-secrets.js";
 
 /**
@@ -52,5 +57,62 @@ export function EditorActions({
         <IconX size={17} />
       </Link>
     </div>
+  );
+}
+
+/**
+ * The warning on a new item while nothing keeps a copy of the vault: no
+ * backup target is enabled and no history remote is bound. It stands on the
+ * form, beside the save, because that is the moment the person decides to
+ * put something here; the tray's storage notice speaks only once an item is
+ * already sealed.
+ *
+ * "Configured" is the question the backup sync itself asks
+ * (`persistenceProvided`), so a backup the person just enabled in Settings
+ * withdraws the note at once. Whether that backup is healthy is the tray
+ * notice's concern, not this one's. A guest vault is ephemeral by design and
+ * is never warned about, the same rule the tray notice keeps.
+ */
+export const BACKUP_SETTINGS_TO = "/settings/integrations#integration-backups";
+
+export const noBackupNoteSeams = {
+  backupConfigured: persistenceProvided,
+  subscribe: subscribeLocalBackupTarget,
+  /** Whether this device draws the backups section a link could open. */
+  useBackupsDrawn: (): boolean =>
+    useIntegrationsDrawn().some(
+      ({ integration }) => integration.id === "backups",
+    ),
+};
+
+function readConfigured(): boolean {
+  try {
+    return noBackupNoteSeams.backupConfigured();
+  } catch {
+    return false;
+  }
+}
+
+export function NoBackupNote() {
+  const { guest } = useVault();
+  const configured = useSyncExternalStore(
+    noBackupNoteSeams.subscribe,
+    readConfigured,
+  );
+  const drawn = noBackupNoteSeams.useBackupsDrawn();
+  if (guest || configured) return null;
+  return (
+    <output className="note note--warn" data-testid="no-backup-note">
+      <span>
+        <strong>No backup is set up.</strong> This item will be kept only in
+        this browser. If this site's data is cleared or this device is lost, it
+        is gone forever, with no way to recover it.{" "}
+        {drawn ? (
+          <Link to={BACKUP_SETTINGS_TO}>Set up a backup</Link>
+        ) : (
+          "Export an encrypted copy of the vault to keep it safe."
+        )}
+      </span>
+    </output>
   );
 }
