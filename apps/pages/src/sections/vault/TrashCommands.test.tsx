@@ -116,7 +116,7 @@ describe("trash directory commands", () => {
     const bar = screen.getByRole("group", { name: "Vault commands" });
     expect(within(bar).queryByRole("link", { name: "New item" })).toBeNull();
     expect(
-      within(bar).queryByRole("button", { name: "Import items" }),
+      within(bar).queryByRole("button", { name: "Import passwords" }),
     ).toBeNull();
     expect(
       within(bar).queryByRole("button", { name: "Export items" }),
