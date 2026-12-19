@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const applyImport = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, {
   useVault: () => ({ items: [], folders: [] }),
   useVaultStore: () => ({ applyImport, importSealed: vi.fn() }),
@@ -65,13 +66,17 @@ describe("a file chosen at the door, once the vault it was for is open", () => {
     render(<ImportKey />);
     holdPendingImport(makeFile("app.env", "API_KEY=sk-123\n"));
     await waitFor(() =>
-      expect(screen.getByRole("dialog", { name: "Import passwords" })).toBeTruthy(),
+      expect(
+        screen.getByRole("dialog", { name: "Import passwords" }),
+      ).toBeTruthy(),
     );
   });
 
   it("leaves the key as it was when nothing waits", () => {
     render(<ImportKey />);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Import passwords" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Import passwords" }),
+    ).toBeTruthy();
   });
 });

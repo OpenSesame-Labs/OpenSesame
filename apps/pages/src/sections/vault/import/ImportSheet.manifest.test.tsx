@@ -25,6 +25,7 @@ const importSealed = vi.hoisted(() => vi.fn());
 const applyManifestMerge = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
   useVaultStore: () => ({ applyImport, importSealed, applyManifestMerge }),
@@ -80,7 +81,9 @@ describe("Import key, store path manifest (ADR 0037 §6)", () => {
     const { rerender } = render(<ImportKey />);
 
     pickFile(manifestFile());
-    const sheet = await screen.findByRole("dialog", { name: "Import passwords" });
+    const sheet = await screen.findByRole("dialog", {
+      name: "Import passwords",
+    });
     await within(sheet).findByText("OpenSesame store path manifest");
     // No format picker: a manifest is recognised, not guessed at.
     expect(within(sheet).queryByRole("combobox")).toBeNull();
@@ -97,7 +100,9 @@ describe("Import key, store path manifest (ADR 0037 §6)", () => {
 
     rerender(<ImportKey />);
     pickFile(manifestFile());
-    const again = await screen.findByRole("dialog", { name: "Import passwords" });
+    const again = await screen.findByRole("dialog", {
+      name: "Import passwords",
+    });
     const commit = await within(again).findByRole("button", {
       name: "Nothing to merge",
     });
@@ -117,7 +122,9 @@ describe("Import key, store path manifest (ADR 0037 §6)", () => {
     render(<ImportKey />);
 
     pickFile(manifestFile());
-    const sheet = await screen.findByRole("dialog", { name: "Import passwords" });
+    const sheet = await screen.findByRole("dialog", {
+      name: "Import passwords",
+    });
     await within(sheet).findByText("Kept as is");
     await userEvent
       .setup()

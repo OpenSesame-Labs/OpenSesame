@@ -138,7 +138,9 @@ describe("the vault on a phone", () => {
     const tree = document.querySelector<HTMLElement>(".vault__tree");
     expect(tree?.querySelector(".vtree__pathbar")).toBeNull();
     expect(tree?.querySelector(".vtools")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Import passwords" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Import passwords" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Export items" })).toBeNull();
   });
 
@@ -238,7 +240,9 @@ describe("the vault on a phone", () => {
     fireEvent.change(within(offer).getByLabelText("Choose a file to import"), {
       target: { files: [new File(["API_KEY=sk-123\n"], "app.env")] },
     });
-    const sheet = await screen.findByRole("dialog", { name: "Import passwords" });
+    const sheet = await screen.findByRole("dialog", {
+      name: "Import passwords",
+    });
     expect(offer.contains(sheet)).toBe(false);
   });
 

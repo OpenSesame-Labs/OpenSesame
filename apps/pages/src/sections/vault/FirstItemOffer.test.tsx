@@ -121,7 +121,9 @@ describe("FirstItemOffer", () => {
       // The import seals its first item: the offer is gone, the sheet is not.
       view.rerender(vault(1));
       expect(screen.queryByText(/Import passwords instead/)).toBeNull();
-      expect(screen.getByRole("dialog", { name: "Import passwords" })).toBeTruthy();
+      expect(
+        screen.getByRole("dialog", { name: "Import passwords" }),
+      ).toBeTruthy();
     });
   });
 });

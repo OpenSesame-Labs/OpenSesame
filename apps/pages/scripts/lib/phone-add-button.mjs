@@ -114,8 +114,9 @@ async function verifyRestMenu(page, label, harness, before) {
     (await page.locator(".add-slide").count()) === 0 &&
       where === before &&
       (await menu.count()) === 1 &&
-      (await menu.getByRole("menuitem", { name: "Import passwords" }).count()) ===
-        1 &&
+      (await menu
+        .getByRole("menuitem", { name: "Import passwords" })
+        .count()) === 1 &&
       (await menu.getByRole("menuitem", { name: "Export items" }).count()) ===
         1,
     `${label}: letting go in the middle opens the named Import and Export menu without navigating (${where})`,
