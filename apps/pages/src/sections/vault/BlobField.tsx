@@ -9,7 +9,8 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { FieldRow } from "../../components/FieldRow.js";
-import { IconDownload, IconUpload } from "../../components/Icons.js";
+import { IconFileAdd } from "../../components/Icons.files.js";
+import { IconDownload } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
   originPrivateFilesAvailable,
@@ -90,7 +91,11 @@ export function BlobInput({
   const name = summary === null || summary.name === "" ? "" : summary.name;
   return (
     <div className="editor__inline">
-      {iconKey("Choose file", choose, <IconUpload size={15} />)}
+      {iconKey(
+        name === "" ? "Choose file" : "Replace file",
+        choose,
+        <IconFileAdd size={17} />,
+      )}
       <input
         ref={input}
         id={id}
@@ -102,7 +107,13 @@ export function BlobInput({
           if (picked !== undefined) accept(picked);
         }}
       />
-      {name === "" ? null : <span className="frow__value">{name}</span>}
+      {/* The empty field says what it holds, so the key beside it reads as
+          "put a file here" rather than a lone glyph. */}
+      {name === "" ? (
+        <span className="frow__value frow__value--muted">No file chosen</span>
+      ) : (
+        <span className="frow__value">{name}</span>
+      )}
       {error === null ? null : <StatusMark tone="err" label={error} />}
       <FailureNotice id={`file-field:${id}`} title="File" message={error} />
     </div>
