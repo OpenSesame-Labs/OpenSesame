@@ -37,10 +37,9 @@ import {
   sectionForPath,
   useSections,
 } from "./RailRows.js";
-import { Recommender } from "./Recommender.js";
+import { Recommender, VaultOpenedSignal } from "./Recommender.js";
 import { Statusline } from "./Statusline.js";
 import { ToastStack } from "./ToastStack.js";
-import { VaultOpenedSignal } from "./VaultOpenedSignal.js";
 
 /**
  * A capability removed while its route is current leaves the person on a

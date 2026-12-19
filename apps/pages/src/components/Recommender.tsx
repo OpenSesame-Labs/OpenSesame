@@ -40,6 +40,7 @@ import {
   type RecommendationFacts,
   type RecommendationTrigger,
   pickRecommendation,
+  signalRecommendation,
   subscribeRecommendationSignals,
 } from "@opensesame/app-core/lib/recommendations.js";
 import { sessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
@@ -48,6 +49,7 @@ import { useContext, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
 import { useIdentityConfigured } from "../lib/use-configured.js";
+import { useVault } from "../lib/vault/hooks.js";
 import { useIntegrationsDrawn } from "../sections/settings/use-integrations-drawn.js";
 import {
   commitProposal,
@@ -291,5 +293,25 @@ export function Recommender(): null {
     };
   }, [support]);
 
+  return null;
+}
+
+/**
+ * Opening a vault is an act (ADR 0221 §5): it is the first thing a person
+ * does with one, and the moment to say that nothing keeps a copy of it
+ * anywhere but this browser. The shell says it happened, once per vault it
+ * opens, and the recommender above decides whether that earns the backups
+ * recommendation: only while no backup is saved, and only once per device.
+ *
+ * A guest session is not a vault a person keeps, so it says nothing; a guest
+ * vault that gains its first key becomes one, and says it then. Mounted
+ * after the recommender, so the signal is heard. It draws nothing.
+ */
+export function VaultOpenedSignal(): null {
+  const { status, guest } = useVault();
+  const kept = status === "unlocked" && guest !== true;
+  useEffect(() => {
+    if (kept) signalRecommendation("vault.opened");
+  }, [kept]);
   return null;
 }
