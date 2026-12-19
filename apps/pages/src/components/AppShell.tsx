@@ -40,6 +40,7 @@ import {
 import { Recommender } from "./Recommender.js";
 import { Statusline } from "./Statusline.js";
 import { ToastStack } from "./ToastStack.js";
+import { VaultOpenedSignal } from "./VaultOpenedSignal.js";
 
 /**
  * A capability removed while its route is current leaves the person on a
@@ -153,6 +154,8 @@ function Shell({ children }: { children?: ReactNode }) {
       <ToastStack inlineSeat={recommendationSeat} active={!gatePresent} />
       {/* What the person just did may be worth one recommendation (ADR 0221). */}
       <Recommender />
+      {/* After the recommender, so it is listening when the vault opens. */}
+      <VaultOpenedSignal />
       {/* After the toast stack, so its arrival subscription is already up. */}
       <LegacyIdentityNotice />
 
