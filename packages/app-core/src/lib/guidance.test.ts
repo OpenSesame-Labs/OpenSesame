@@ -9,6 +9,7 @@ import {
   rememberTourAnswered,
   setGuidanceMode,
   subscribeGuidance,
+  tipsMaySpeak,
 } from "./guidance.js";
 
 const original = { ...guidanceSeams };
@@ -49,6 +50,17 @@ describe("guidance record", () => {
     expect(loadGuidance()).toMatchObject({ mode: "off", chosen: true });
     setGuidanceMode("auto");
     expect(loadGuidance()).toMatchObject({ mode: "auto", chosen: true });
+  });
+
+  it("lets tips speak unless somebody chose off", () => {
+    // The default keeps tours on demand; it must not silence helpful tips.
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
+    setGuidanceMode("offer");
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
+    setGuidanceMode("auto");
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
+    setGuidanceMode("off");
+    expect(tipsMaySpeak(loadGuidance())).toBe(false);
   });
 
   it("remembers an answered tour once", () => {

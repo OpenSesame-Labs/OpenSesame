@@ -31,7 +31,9 @@ export const GUIDANCE_KEY = "guidance.v1";
 /**
  * `auto` starts a screen's walkthrough the first time the screen is met;
  * `offer` puts a one-press card there instead; `off` does neither. The
- * library in the Support sheet is unaffected by all three.
+ * library in the Support sheet is unaffected by all three. Helpful tips
+ * (the one recommendation after an act) follow `tipsMaySpeak`, not the mode
+ * alone: see there.
  */
 export type GuidanceMode = "offer" | "auto" | "off";
 
@@ -137,6 +139,15 @@ export function subscribeGuidance(listener: Listener): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+/**
+ * Whether a helpful tip may be shown. Tips are on by default: the default
+ * mode keeps tours on demand, but a newcomer still needs to hear what an act
+ * could lead to. Only a person who chose "Only when I ask" silences them.
+ */
+export function tipsMaySpeak(record: GuidanceRecord): boolean {
+  return !(record.chosen && record.mode === "off");
 }
 
 export function setGuidanceMode(mode: GuidanceMode): void {
