@@ -52,6 +52,10 @@ describe("Settings › Guided tours", () => {
     const select = screen.getByLabelText<HTMLSelectElement>(
       "Tips on new screens",
     );
+    expect(select.value).toBe("default");
+    // From the default, "Only when I ask" is a real choice: it silences tips.
+    fireEvent.change(select, { target: { value: "off" } });
+    expect(loadGuidance()).toMatchObject({ mode: "off", chosen: true });
     expect(select.value).toBe("off");
     fireEvent.change(select, { target: { value: "offer" } });
     expect(loadGuidance()).toMatchObject({ mode: "offer", chosen: true });
