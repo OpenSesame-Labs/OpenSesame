@@ -1,7 +1,7 @@
 /**
  * Guidance — what this device has already been shown (ADR 0221).
  *
- * When enabled, a screen's first visit can offer its walkthrough,
+ * A person meeting a screen for the first time is walked through it,
  * and an act that an integration would make easier is followed by one
  * recommendation. Both need a memory, or they would be made on every visit:
  * this record is that memory, and nothing else.
@@ -37,12 +37,18 @@ export type GuidanceMode = "offer" | "auto" | "off";
 
 export const GUIDANCE_MODES: readonly GuidanceMode[] = ["offer", "auto", "off"];
 
-/** Tutorials stay on demand until a person opts in on this device. */
-export const DEFAULT_GUIDANCE_MODE: GuidanceMode = "off";
+/**
+ * A newcomer is walked through, not asked whether they would like to be: the
+ * people this is for did not know a walkthrough existed to ask for (ADR 0221).
+ */
+export const DEFAULT_GUIDANCE_MODE: GuidanceMode = "auto";
 
 export type GuidanceRecord = Readonly<{
   mode: GuidanceMode;
-  /** Whether a person explicitly selected this mode. */
+  /**
+   * The person set the mode themselves. False while it is only the default,
+   * which a driven browser reads as `offer` (`FirstVisitOffer`).
+   */
   chosen: boolean;
   /** Walkthrough goal ids the person started or declined from an offer. */
   tours: readonly string[];

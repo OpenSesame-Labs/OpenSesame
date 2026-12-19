@@ -47,12 +47,12 @@ describe("Settings › Guided tours", () => {
     expect(opened).toEqual(["tutorials"]);
   });
 
-  it("stays quiet by default and stores the mode a person chooses", () => {
+  it("starts tours by default and stores the mode a person chooses", () => {
     row();
     const select = screen.getByLabelText<HTMLSelectElement>(
       "Tips on new screens",
     );
-    expect(select.value).toBe("off");
+    expect(select.value).toBe("auto");
     fireEvent.change(select, { target: { value: "offer" } });
     expect(loadGuidance()).toMatchObject({ mode: "offer", chosen: true });
     fireEvent.change(select, { target: { value: "off" } });

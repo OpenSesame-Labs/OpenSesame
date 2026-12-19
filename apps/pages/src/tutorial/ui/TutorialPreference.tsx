@@ -12,9 +12,9 @@ import { type Ref, useSyncExternalStore } from "react";
 import { useGuidance } from "../../lib/use-guidance.js";
 
 const MODES: readonly { value: GuidanceMode; label: string }[] = [
-  { value: "off", label: "Only when I ask" },
-  { value: "offer", label: "Offer a tutorial" },
   { value: "auto", label: "Start automatically" },
+  { value: "offer", label: "Offer a tutorial" },
+  { value: "off", label: "Only when I ask" },
 ];
 
 export function TutorialPreference({

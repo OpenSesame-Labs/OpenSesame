@@ -74,12 +74,12 @@ describe("the Tutorials tab", () => {
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("can enable, pause and turn off tips without leaving the library", async () => {
+  it("can change, pause and turn off tips without leaving the library", async () => {
     const { user, library } = await openLibrary();
     const mode = within(library).getByRole<HTMLSelectElement>("combobox", {
       name: "Tips on new screens",
     });
-    expect(mode.value).toBe("off");
+    expect(mode.value).toBe("auto");
     await user.selectOptions(mode, "offer");
     await user.click(
       within(library).getByRole("switch", { name: "Pause tips until reload" }),
