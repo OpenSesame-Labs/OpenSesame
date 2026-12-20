@@ -218,6 +218,20 @@ async function exitTour(page) {
     .catch(() => {});
 }
 
+/** A step the walk only reads, then answers with Next. */
+async function passStep(page, info, { label, provider, check }) {
+  if (info.target === "connections.connect.complete")
+    check(
+      (await page
+        .locator('[data-guide-targets~="connections.connect.complete"]:visible')
+        .count()) > 0,
+      `${label}: the confirmation is on screen`,
+    );
+  if (info.target === "connections.page" && provider === "byo-ai")
+    await fillByoAi(page);
+  await page.locator(".coach__btn--go").click();
+}
+
 /** One connector tutorial, from the library to its close or its held commit. */
 async function walkConnector(page, entry, { check, phone, connected }) {
   const id = entry.id;
@@ -258,18 +272,7 @@ async function walkConnector(page, entry, { check, phone, connected }) {
         .click();
       connected.add(provider);
     } else {
-      if (info.target === "connections.connect.complete")
-        check(
-          (await page
-            .locator(
-              '[data-guide-targets~="connections.connect.complete"]:visible',
-            )
-            .count()) > 0,
-          `${label}: the confirmation is on screen`,
-        );
-      if (info.target === "connections.page" && provider === "byo-ai")
-        await fillByoAi(page);
-      await page.locator(".coach__btn--go").click();
+      await passStep(page, info, { label, provider, check });
     }
     await page
       .waitForFunction(

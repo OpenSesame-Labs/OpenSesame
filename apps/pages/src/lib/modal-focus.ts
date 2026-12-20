@@ -74,6 +74,21 @@ function canFocus(element: HTMLElement): boolean {
   return element.checkVisibility?.() ?? true;
 }
 
+/** One Tab step through a list that spans the sheet and the coach card. */
+function walkJoined(
+  focusable: readonly HTMLElement[],
+  active: Element | null,
+  backwards: boolean,
+): void {
+  const at = active instanceof HTMLElement ? focusable.indexOf(active) : -1;
+  if (at < 0) {
+    (backwards ? focusable.at(-1) : focusable[0])?.focus();
+    return;
+  }
+  const step = backwards ? -1 : 1;
+  focusable[(at + step + focusable.length) % focusable.length]?.focus();
+}
+
 function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
   // A tutorial's coach card guides the person through the sheet, so its
   // controls share the sheet's Tab cycle: Next stays reachable by keyboard.
@@ -95,14 +110,7 @@ function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
     // browser's own order would leave the sheet for the background. Walk
     // the joined list ourselves across both boundaries.
     event.preventDefault();
-    const at = active instanceof HTMLElement ? focusable.indexOf(active) : -1;
-    if (at < 0) {
-      (event.shiftKey ? last : first).focus();
-      return;
-    }
-    const step = event.shiftKey ? -1 : 1;
-    const next = (at + step + focusable.length) % focusable.length;
-    focusable[next]?.focus();
+    walkJoined(focusable, active, event.shiftKey);
     return;
   }
   if (active === pane) {
