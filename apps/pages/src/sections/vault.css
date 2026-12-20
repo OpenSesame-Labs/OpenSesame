@@ -1461,3 +1461,9 @@
   border: 1px solid var(--line);
   color: var(--ink);
 }
+
+/* The tally of a run of "Save and add another", just above the commit row. */
+.editor__batch {
+  display: block;
+  margin: 0;
+}

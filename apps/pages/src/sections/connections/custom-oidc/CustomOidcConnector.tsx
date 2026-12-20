@@ -1,281 +1,277 @@
-import {
-  type OidcDeviceAuthorization,
-  type OidcPending,
-  type OidcTokens,
-  beginOidcLogin,
-  completeOidcLogin,
-  discoverOidc,
-  oidcConnectorItem,
-} from "@opensesame/app-core/lib/custom-oidc.js";
-import { useState } from "react";
+import type { OidcTokenAuth } from "@opensesame/app-core/lib/custom-oidc.js";
 import { Link } from "react-router";
 import { FormCommit } from "../../../components/FormCommit.js";
 import { IconKey } from "../../../components/IconKey.js";
 import {
+  IconArrowRight,
   IconChevronLeft,
+  IconExternal,
   IconLock,
   IconPhone,
-  IconPlus,
+  IconSearch,
 } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
-import { useVaultStore } from "../../../lib/vault/hooks.js";
 import { useOptionalGuideTarget } from "../../../tutorial/registry/react.jsx";
 import { useConnectedTarget } from "../SettingsPageHeader.js";
 import {
-  startOidcDeviceAuthorization,
-  useCustomOidcConfig,
+  type CustomOidcEditor,
+  useCustomOidcEditor,
 } from "./custom-oidc-editor.js";
 
-function useCustomOidcEditor() {
-  const store = useVaultStore();
-  const { config, set, setConfig } = useCustomOidcConfig();
-  const [pending, setPending] = useState<OidcPending | null>(null);
-  const [device, setDevice] = useState<OidcDeviceAuthorization | null>(null);
-  const [callback, setCallback] = useState("");
-  const [tokens, setTokens] = useState<OidcTokens | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-
-  async function discover() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      const found = await discoverOidc(config.issuer);
-      setConfig((current) => ({ ...current, ...found }));
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : "Discovery failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function start() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      const started = await beginOidcLogin(config);
-      setPending(started.pending);
-      setCallback("");
-      window.open(started.url, "_blank", "noopener,noreferrer");
-    } catch (error) {
-      setFailure(
-        error instanceof Error ? error.message : "Could not start OIDC",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function finish() {
-    if (!pending) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const received = await completeOidcLogin(pending, callback);
-      setTokens(received);
-      await store.addItems([oidcConnectorItem(config, received)]);
-      setSaved(true);
-      setPending(null);
-    } catch (error) {
-      setFailure(
-        error instanceof Error ? error.message : "OIDC exchange failed",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function save() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      await store.addItems([oidcConnectorItem(config, tokens ?? undefined)]);
-      setSaved(true);
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : "Could not save");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return {
-    config,
-    set,
-    pending,
-    device,
-    startDevice: () =>
-      startOidcDeviceAuthorization(config, store, {
-        setBusy,
-        setFailure,
-        setDevice,
-        setTokens,
-        setSaved,
-      }),
-    callback,
-    setCallback,
-    failure,
-    busy,
-    saved,
-    signedIn: tokens !== null,
-    discover,
-    start,
-    finish,
-    save,
-  };
-}
-
-type CustomOidcEditor = ReturnType<typeof useCustomOidcEditor>;
-
-function OidcEndpointFields({ editor }: { editor: CustomOidcEditor }) {
-  const { config, set, busy, discover } = editor;
+/** A URL input: no capitalisation or correction on a phone. */
+export function OidcUrlField({
+  id,
+  label,
+  value,
+  placeholder,
+  title,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  title?: string;
+  onChange: (value: string) => void;
+}) {
   return (
-    <>
-      <div className="field">
-        <label htmlFor="oidc-issuer">Issuer URL</label>
-        <input
-          id="oidc-issuer"
-          value={config.issuer}
-          placeholder="https://accounts.example.com"
-          onChange={(event) => set("issuer", event.target.value)}
-        />
-      </div>
-      <button
-        type="button"
-        className="btn btn--sm"
-        disabled={busy}
-        onClick={() => void discover()}
-      >
-        Discover endpoints
-      </button>
-      <div className="field">
-        <label htmlFor="oidc-authorization">Authorization endpoint</label>
-        <input
-          id="oidc-authorization"
-          value={config.authorizationEndpoint}
-          onChange={(event) => set("authorizationEndpoint", event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="oidc-token">Token endpoint</label>
-        <input
-          id="oidc-token"
-          value={config.tokenEndpoint}
-          onChange={(event) => set("tokenEndpoint", event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="oidc-jwks">JWKS URI</label>
-        <input
-          id="oidc-jwks"
-          value={config.jwksUri}
-          onChange={(event) => set("jwksUri", event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="oidc-device">Device authorization endpoint</label>
-        <input
-          id="oidc-device"
-          value={config.deviceAuthorizationEndpoint ?? ""}
-          onChange={(event) =>
-            set("deviceAuthorizationEndpoint", event.target.value)
-          }
-        />
-      </div>
-    </>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="url"
+        inputMode="url"
+        spellCheck={false}
+        autoCapitalize="off"
+        value={value}
+        placeholder={placeholder}
+        title={title}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   );
 }
 
-function OidcClientFields({ editor }: { editor: CustomOidcEditor }) {
-  const { config, set } = editor;
+const ENDPOINTS = [
+  ["authorizationEndpoint", "oidc-authorization", "Authorization endpoint"],
+  ["tokenEndpoint", "oidc-token", "Token endpoint"],
+  ["jwksUri", "oidc-jwks", "JWKS URI"],
+  ["deviceAuthorizationEndpoint", "oidc-device", "Device endpoint"],
+] as const;
+
+/** Step 1: the provider, found from its issuer URL. */
+export function OidcProviderStep({ editor }: { editor: CustomOidcEditor }) {
+  const { config, set, busy, discover, discovery } = editor;
+  const found = ENDPOINTS.filter(([key]) => (config[key] ?? "").trim()).length;
   return (
-    <>
+    <fieldset className="oidc-step">
+      <legend className="oidc-step__title">
+        <span className="oidc-step__num" aria-hidden="true">
+          1
+        </span>
+        Provider
+      </legend>
+      <div className="field">
+        <label htmlFor="oidc-issuer">Issuer URL</label>
+        <div className="field-inline">
+          <input
+            id="oidc-issuer"
+            type="url"
+            inputMode="url"
+            spellCheck={false}
+            autoCapitalize="off"
+            value={config.issuer}
+            placeholder="https://accounts.example.com"
+            title="The provider's issuer. Its endpoints are read from /.well-known/openid-configuration."
+            onChange={(event) => set("issuer", event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              void discover();
+            }}
+          />
+          <IconKey
+            label="Find endpoints"
+            disabled={busy || !config.issuer.trim()}
+            onClick={() => void discover()}
+          >
+            <IconSearch size={16} />
+          </IconKey>
+        </div>
+        {discovery === "found" ? (
+          <p className="hint oidc-step__fact">
+            <StatusMark tone="ok" label="Endpoints found" />
+            Endpoints: {found} of 4
+          </p>
+        ) : null}
+        {discovery === "failed" ? (
+          <p className="hint oidc-step__fact">
+            <StatusMark tone="err" label="Endpoints not found" />
+            Endpoints: enter below
+          </p>
+        ) : null}
+      </div>
+      <div className="field">
+        <label htmlFor="oidc-name">Name</label>
+        <input
+          id="oidc-name"
+          value={config.name}
+          placeholder="accounts.example.com"
+          title="Only the label in this vault; the provider never sees it."
+          onChange={(event) => set("name", event.target.value)}
+        />
+      </div>
+      <details
+        className="conn-client-alt oidc-endpoints"
+        open={discovery === "failed" || undefined}
+      >
+        <summary>Endpoints</summary>
+        {ENDPOINTS.map(([key, id, label]) => (
+          <OidcUrlField
+            key={key}
+            id={id}
+            label={label}
+            value={config[key] ?? ""}
+            onChange={(value) => set(key, value)}
+          />
+        ))}
+      </details>
+    </fieldset>
+  );
+}
+
+const CLIENT_TYPES = [
+  {
+    id: "none",
+    label: "Public (PKCE, no secret)",
+    title: "The app has no client secret; PKCE protects the exchange.",
+  },
+  {
+    id: "client_secret_post",
+    label: "Confidential, secret in body",
+    title: "The client secret is sent in the token request body.",
+  },
+  {
+    id: "client_secret_basic",
+    label: "Confidential, secret in header",
+    title: "The client secret is sent as HTTP Basic authentication.",
+  },
+] as const satisfies readonly {
+  id: OidcTokenAuth;
+  label: string;
+  title: string;
+}[];
+
+function isTokenAuth(value: string): value is OidcTokenAuth {
+  return CLIENT_TYPES.some((type) => type.id === value);
+}
+
+/** Step 2: the application registered with the provider. */
+export function OidcApplicationStep({ editor }: { editor: CustomOidcEditor }) {
+  const { config, set, secretNeeded } = editor;
+  return (
+    <fieldset className="oidc-step">
+      <legend className="oidc-step__title">
+        <span className="oidc-step__num" aria-hidden="true">
+          2
+        </span>
+        Application
+      </legend>
+      <OidcUrlField
+        id="oidc-callback"
+        label="Redirect URI"
+        value={config.callbackUrl}
+        placeholder="https://your-tunnel.example/oidc/callback"
+        title="Register this exact URI with the provider; it receives the sign-in result."
+        onChange={(value) => set("callbackUrl", value)}
+      />
       <div className="field">
         <label htmlFor="oidc-client">Client ID</label>
         <input
           id="oidc-client"
+          spellCheck={false}
+          autoCapitalize="off"
+          autoComplete="off"
           value={config.clientId}
           onChange={(event) => set("clientId", event.target.value)}
         />
       </div>
       <div className="field">
-        <label htmlFor="oidc-secret">Client secret</label>
-        <input
-          id="oidc-secret"
-          type="password"
-          value={config.clientSecret}
-          onChange={(event) => set("clientSecret", event.target.value)}
-        />
+        <span className="label" id="oidc-client-type">
+          Client type
+        </span>
+        <div
+          className="conn-git-auth__modes oidc-client-types"
+          role="radiogroup"
+          aria-labelledby="oidc-client-type"
+        >
+          {CLIENT_TYPES.map((type) => (
+            <label
+              key={type.id}
+              className="conn-git-auth__mode"
+              title={type.title}
+            >
+              <input
+                type="radio"
+                name="oidc-token-auth"
+                value={type.id}
+                checked={config.tokenAuth === type.id}
+                onChange={(event) => {
+                  if (isTokenAuth(event.target.value))
+                    set("tokenAuth", event.target.value);
+                }}
+              />
+              <span>{type.label}</span>
+            </label>
+          ))}
+        </div>
       </div>
-      <div className="field">
-        <label htmlFor="oidc-callback">Callback URL</label>
-        <input
-          id="oidc-callback"
-          value={config.callbackUrl}
-          placeholder="https://your-tunnel.example/oidc/callback"
-          onChange={(event) => set("callbackUrl", event.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="oidc-relay">Token relay URL (optional)</label>
-        <input
+      {secretNeeded ? (
+        <div className="field">
+          <label htmlFor="oidc-secret">Client secret</label>
+          <input
+            id="oidc-secret"
+            type="password"
+            autoComplete="off"
+            value={config.clientSecret}
+            onChange={(event) => set("clientSecret", event.target.value)}
+          />
+        </div>
+      ) : null}
+      <details className="conn-client-alt">
+        <summary>Advanced</summary>
+        <div className="field">
+          <label htmlFor="oidc-scopes">Scopes</label>
+          <input
+            id="oidc-scopes"
+            spellCheck={false}
+            autoCapitalize="off"
+            value={config.scopes.join(" ")}
+            title="Space-separated."
+            onChange={(event) =>
+              set("scopes", event.target.value.split(/\s+/u).filter(Boolean))
+            }
+          />
+        </div>
+        <OidcUrlField
           id="oidc-relay"
+          label="Token relay URL"
           value={config.tokenRelayUrl}
           placeholder="https://relay.example/oidc/token"
           title="A relay you control performs the token exchange, so the client secret stays off this device."
-          onChange={(event) => set("tokenRelayUrl", event.target.value)}
+          onChange={(value) => set("tokenRelayUrl", value)}
         />
-      </div>
-      <div className="field">
-        <label htmlFor="oidc-scopes">Scopes</label>
-        <input
-          id="oidc-scopes"
-          value={config.scopes.join(" ")}
-          onChange={(event) =>
-            set("scopes", event.target.value.split(/\s+/u).filter(Boolean))
-          }
-        />
-      </div>
-    </>
+      </details>
+    </fieldset>
   );
 }
 
-function OidcTokenAuthentication({ editor }: { editor: CustomOidcEditor }) {
-  const { config, set } = editor;
-  return (
-    <>
-      <div className="field">
-        <label htmlFor="oidc-auth">Token endpoint authentication</label>
-        <select
-          id="oidc-auth"
-          value={config.tokenAuth}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (
-              value === "none" ||
-              value === "client_secret_basic" ||
-              value === "client_secret_post"
-            )
-              set("tokenAuth", value);
-          }}
-        >
-          <option value="none">Public client (PKCE)</option>
-          <option value="client_secret_basic">
-            Client secret in HTTP Basic
-          </option>
-          <option value="client_secret_post">
-            Client secret in request body
-          </option>
-        </select>
-      </div>
-    </>
-  );
-}
-
-function OidcActions({ editor }: { editor: CustomOidcEditor }) {
+/** Step 3: sign in at the provider, then seal the result in the vault. */
+export function OidcSignInStep({ editor }: { editor: CustomOidcEditor }) {
   const {
     config,
     busy,
+    missing,
     start,
     device,
     startDevice,
@@ -284,84 +280,100 @@ function OidcActions({ editor }: { editor: CustomOidcEditor }) {
     callback,
     setCallback,
     finish,
-    failure,
     saved,
     signedIn,
   } = editor;
+  const ready = missing.length === 0;
+  const needs = ready ? undefined : `Needs ${missing.join(", ")}`;
   return (
-    <>
+    <fieldset className="oidc-step">
+      <legend className="oidc-step__title">
+        <span className="oidc-step__num" aria-hidden="true">
+          3
+        </span>
+        Sign in
+      </legend>
       <FormCommit
-        label="Start sign-in"
+        label="Sign in at the provider"
         busy={busy}
-        disabled={busy}
-        icon={<IconPlus size={18} />}
+        disabled={busy || !ready}
+        disabledReason={needs}
+        icon={<IconExternal size={18} />}
         onClick={() => void start()}
       >
-        <IconKey
-          label="Save encrypted"
-          disabled={busy}
-          onClick={() => void save()}
-        >
-          <IconLock size={16} />
-        </IconKey>
         {config.deviceAuthorizationEndpoint ? (
           <IconKey
-            label="Use device code"
-            disabled={busy}
+            label="Sign in with a device code"
+            disabled={busy || !config.clientId.trim()}
             onClick={() => void startDevice()}
           >
             <IconPhone size={16} />
           </IconKey>
         ) : null}
+        <IconKey
+          label="Save without signing in"
+          disabled={busy || !config.issuer.trim()}
+          onClick={() => void save()}
+        >
+          <IconLock size={16} />
+        </IconKey>
       </FormCommit>
+      {needs ? <p className="hint">{needs}</p> : null}
       {device ? (
-        <output className="note note--ok">
-          Open {device.verificationUri} and enter{" "}
-          <strong>{device.userCode}</strong>. Waiting for approval…
+        <output className="oidc-step__device">
+          <span className="hint">{device.verificationUri}</span>
+          <strong className="oidc-step__code">{device.userCode}</strong>
         </output>
       ) : null}
       {pending ? (
         <div className="field">
-          <label htmlFor="oidc-callback-result">Paste the callback URL</label>
-          <input
-            id="oidc-callback-result"
-            value={callback}
-            onChange={(event) => setCallback(event.target.value)}
-          />
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={busy || !callback}
-            onClick={() => void finish()}
-          >
-            Complete exchange
-          </button>
+          <label htmlFor="oidc-callback-result">Returned URL</label>
+          <div className="field-inline">
+            <input
+              id="oidc-callback-result"
+              type="url"
+              spellCheck={false}
+              autoCapitalize="off"
+              value={callback}
+              placeholder={`${config.callbackUrl || "https://…"}?code=…`}
+              title="Paste the address the provider sent you back to."
+              onChange={(event) => setCallback(event.target.value)}
+            />
+            <IconKey
+              label="Finish sign-in"
+              disabled={busy || !callback}
+              onClick={() => void finish()}
+            >
+              <IconArrowRight size={16} />
+            </IconKey>
+          </div>
         </div>
       ) : null}
-      {failure ? <StatusMark tone="err" label={failure} /> : null}
-      {saved ? <SavedMark signedIn={signedIn} /> : null}
-    </>
+      {saved ? <SavedFact signedIn={signedIn} /> : null}
+    </fieldset>
+  );
+}
+
+// Only a sign-in that returned tokens makes the connection; a save asks nothing.
+function SavedFact({ signedIn }: { signedIn: boolean }) {
+  const ref = useConnectedTarget<HTMLParagraphElement>(signedIn);
+  return (
+    <p className="hint oidc-step__fact" ref={ref}>
+      <StatusMark tone="ok" label="Sealed in the vault" />
+      {signedIn ? "Signed in, sealed" : "Sealed"}
+    </p>
   );
 }
 
 /**
- * The sealed configuration. It says the connection is made only once a
- * sign-in returned tokens: saving a configuration alone asks the provider
- * nothing.
+ * Custom OIDC connector: three steps in the order a person does them. Find
+ * the provider from its issuer, describe the application registered there,
+ * then sign in and seal the result. Endpoints and token plumbing stay folded
+ * until discovery cannot fill them or the person asks.
  */
-function SavedMark({ signedIn }: { signedIn: boolean }) {
-  const ref = useConnectedTarget<HTMLSpanElement>(signedIn);
-  return (
-    <span ref={ref}>
-      <StatusMark tone="ok" label="Sealed in the vault" />
-    </span>
-  );
-}
-
 export function CustomOidcConnector() {
   const editor = useCustomOidcEditor();
   const pageRef = useOptionalGuideTarget<HTMLElement>("connections.page");
-  const { config, set } = editor;
   return (
     <div className="section__inner conn-settings">
       <Link className="conn-back" to="/connections">
@@ -370,28 +382,19 @@ export function CustomOidcConnector() {
       <header className="conn-settings__head" ref={pageRef}>
         <div className="conn-settings__title">
           <h1>Custom OIDC connector</h1>
-          <p>
-            Register an OIDC application with your provider, then keep its
-            configuration sealed in this vault.
-          </p>
         </div>
       </header>
-      <div className="panel">
-        <div className="panel__body">
-          <div className="field">
-            <label htmlFor="oidc-name">Connection name</label>
-            <input
-              id="oidc-name"
-              value={config.name}
-              onChange={(event) => set("name", event.target.value)}
-            />
-          </div>
-          <OidcEndpointFields editor={editor} />
-          <OidcClientFields editor={editor} />
-          <OidcTokenAuthentication editor={editor} />
-          <OidcActions editor={editor} />
+      <form
+        className="panel"
+        aria-label="Custom OIDC connector"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <div className="panel__body oidc-steps__body">
+          <OidcProviderStep editor={editor} />
+          <OidcApplicationStep editor={editor} />
+          <OidcSignInStep editor={editor} />
         </div>
-      </div>
+      </form>
     </div>
   );
 }
