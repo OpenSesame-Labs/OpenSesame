@@ -954,13 +954,14 @@ without Host, with Host policies presented independently.
 Each Applications row has a native Application registration disclosure. It
 leads with a plain view for people who do not know OpenID Connect: the
 Organization select; a Who can sign in radio group (Everyone in the
-organization, Owners and admins, Owners only) that applies one role set to
-every permission; and a Return address after sign-in field that edits the first
+organization, Owners and admins, Owners only) that sets the roles on
+`openid` alone; and a Return address after sign-in field that edits the first
 callback. It offers no scope toggles: local sign-in issues `openid` alone,
-so a plain "see your email" choice would save without effect. When roles
-differ per permission, no radio is checked and the group is disabled, so
-the plain view can never widen a narrower permission; the legend's title
-points to Technical settings. The plain view edits the same draft as the
+so a plain "see your email" choice would save without effect. Every other
+permission keeps its own rule, so the plain view can never widen what an
+app may read. When `openid`'s roles match no preset, no radio is checked
+and the group is disabled; the legend's title points to Technical
+settings. The plain view edits the same draft as the
 technical fields, so the two never disagree.
 
 The technical fields sit in a closed native Technical settings (OpenID

@@ -156,14 +156,13 @@ export function PlainRegistrationFields({
         value={draft.organizationId}
         onChange={(organizationId) => onChange({ ...draft, organizationId })}
       />
-      {/* While rules differ per permission, one choice here would silently
-          widen the narrower ones, so the choice waits for Technical settings. */}
+      {/* The choice sets sign-in alone; other permissions keep their rules. */}
       <fieldset className="registration-audience" disabled={audience === null}>
         <legend
           title={
             audience === null
-              ? "Rules differ per permission. Change them in Technical settings."
-              : "Applies to every permission the app asks for."
+              ? "Sign-in rules are custom. Change them in Technical settings."
+              : "Sets who may sign in. Other permissions keep their own rules in Technical settings."
           }
         >
           Who can sign in
@@ -274,37 +273,39 @@ function sameRoles(
 }
 
 /**
- * One audience when every permission admits the same people; `null` when
- * the rules differ per permission (only the technical view can show them).
+ * Who may sign in: the roles on `openid`, when they match a preset; `null`
+ * when they are custom (only the technical view can show them).
  */
 export function audienceOf(draft: RegistrationDraft): Audience | null {
-  const policy = effectivePolicy(draft);
-  const first = policy[0];
-  if (!first || !policy.every((row) => sameRoles(row.roles, first.roles)))
-    return null;
+  const signIn = effectivePolicy(draft).find((row) => row.scope === "openid");
+  if (!signIn) return null;
   return (
-    AUDIENCES.find((preset) => sameRoles(preset.roles, first.roles))?.value ??
+    AUDIENCES.find((preset) => sameRoles(preset.roles, signIn.roles))?.value ??
     null
   );
 }
 
-function rolesOf(audience: Audience | null): OrganizationRole[] {
+function rolesOf(audience: Audience): OrganizationRole[] {
   return [
     ...(AUDIENCES.find((preset) => preset.value === audience)?.roles ?? []),
   ];
 }
 
-/** The same audience for every permission the app asks for. */
+/**
+ * Sets who may sign in, on `openid` alone. Every other permission keeps its
+ * own rule, so the plain choice can never widen what an app may read.
+ */
 export function withAudience(
   draft: RegistrationDraft,
   audience: Audience,
 ): RegistrationDraft {
   return {
     ...draft,
-    scopeRoles: scopeNames(draft.scopes).map((scope) => ({
-      scope,
-      roles: rolesOf(audience),
-    })),
+    scopeRoles: effectivePolicy(draft).map((row) =>
+      row.scope === "openid"
+        ? { scope: row.scope, roles: rolesOf(audience) }
+        : row,
+    ),
   };
 }
 
