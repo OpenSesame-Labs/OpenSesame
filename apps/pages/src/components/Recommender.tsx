@@ -239,14 +239,25 @@ export function Recommender(): null {
   live.current = { device, navigate };
 
   useEffect(() => {
-    const quiet = () =>
-      sessionTutorialsPaused() ||
-      support?.view().guideReserved ||
+    const guiding = () =>
+      Boolean(support?.view().guideReserved) ||
       guideSnapshotActive(support?.view().guide ?? null);
+    const quiet = () => sessionTutorialsPaused() || guiding();
+    // The first sign-in is when a walkthrough is most likely to start, and
+    // it is also the one moment the vault-opened tip exists for. So that one
+    // signal is held while a walkthrough runs and heard when it is over,
+    // instead of being lost. Tips paused for the session still drop it.
+    let held: RecommendationTrigger | null = null;
+    const hold = (trigger: RecommendationTrigger): boolean => {
+      if (!quiet()) return false;
+      if (trigger === "vault.opened" && guiding() && !sessionTutorialsPaused())
+        held = trigger;
+      return true;
+    };
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let mounted = true;
     const consider = async (trigger: RecommendationTrigger) => {
-      if (quiet() || !tipsMaySpeak(loadGuidance())) return;
+      if (hold(trigger) || !tipsMaySpeak(loadGuidance())) return;
       // Readiness is asked only where a recommendation turns on it.
       const passwordResetBlocker =
         trigger === "password.generated" &&
@@ -260,7 +271,7 @@ export function Recommender(): null {
       // gone, is not answered with a recommendation recorded as made.
       if (!mounted) return;
       const guidance = loadGuidance();
-      if (quiet() || !tipsMaySpeak(guidance)) return;
+      if (hold(trigger) || !tipsMaySpeak(guidance)) return;
       const now = live.current;
       const facts: RecommendationFacts = {
         featureOn: now.device.featureOn,
@@ -278,18 +289,27 @@ export function Recommender(): null {
       rememberRecommendationMade(entry.id);
       make(entry, now.navigate);
     };
-    const stop = subscribeRecommendationSignals((trigger) => {
-      if (quiet()) return;
+    const hear = (trigger: RecommendationTrigger) => {
       const timer = setTimeout(() => {
         timers.delete(timer);
         // A readiness check that fails leaves nothing to recommend.
         void consider(trigger).then(undefined, () => undefined);
       }, recommenderSeams.delayMs);
       timers.add(timer);
+    };
+    const stop = subscribeRecommendationSignals((trigger) => {
+      if (!hold(trigger)) hear(trigger);
+    });
+    const release = support?.subscribe(() => {
+      if (held === null || quiet()) return;
+      const trigger = held;
+      held = null;
+      hear(trigger);
     });
     return () => {
       mounted = false;
       stop();
+      release?.();
       for (const timer of timers) clearTimeout(timer);
     };
   }, [support]);
