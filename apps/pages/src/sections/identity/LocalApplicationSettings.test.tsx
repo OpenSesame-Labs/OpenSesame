@@ -192,3 +192,19 @@ it("leads with plain choices that edit the same registration", async () => {
     expect(saved?.scopeRoles).toEqual([{ scope: "openid", roles: ["owner"] }]);
   });
 });
+
+it("keeps Technical settings open across Reload registration", async () => {
+  await open();
+  const summary = await screen.findByText(
+    "Technical settings (OpenID Connect)",
+  );
+  await userEvent.click(summary);
+  await userEvent.click(
+    screen.getByRole("button", { name: "Reload registration" }),
+  );
+  await screen.findByRole("button", { name: "Save registration" });
+  expect(
+    screen.getByText("Technical settings (OpenID Connect)").closest("details")
+      ?.open,
+  ).toBe(true);
+});

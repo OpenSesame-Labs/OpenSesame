@@ -160,6 +160,8 @@ function RegistrationEditor({
     (app) => app.applicationId === applicationId,
   );
   const [removing, setRemoving] = useState(false);
+  // Held here so a reload, which remounts the form, keeps it open.
+  const [technical, setTechnical] = useState(false);
   const removeButton = useRef<HTMLButtonElement>(null);
   return (
     <div aria-busy={model.busy}>
@@ -184,6 +186,8 @@ function RegistrationEditor({
           applicationId={applicationId}
           directory={directory}
           disabled={disabled}
+          technical={technical}
+          onTechnical={setTechnical}
         />
       ) : null}
       <RegistrationActions
@@ -226,11 +230,15 @@ function RegistrationForm({
   applicationId,
   directory,
   disabled,
+  technical,
+  onTechnical,
 }: {
   model: ReturnType<typeof useRegistration>;
   applicationId: string;
   directory: LocalDirectory;
   disabled: boolean;
+  technical: boolean;
+  onTechnical: (open: boolean) => void;
 }) {
   const id = useId();
   const saved = model.state?.applications.find(
@@ -267,7 +275,11 @@ function RegistrationForm({
           organizations={organizations}
           onChange={setDraft}
         />
-        <details className="registration-technical">
+        <details
+          className="registration-technical"
+          open={technical}
+          onToggle={(event) => onTechnical(event.currentTarget.open)}
+        >
           <summary>Technical settings (OpenID Connect)</summary>
           <div className="field">
             <label className="label" htmlFor={`${id}-redirects`}>
