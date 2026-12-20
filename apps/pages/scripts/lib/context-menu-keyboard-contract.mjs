@@ -35,18 +35,7 @@ export async function contextMenuKeyboardContract(page) {
   const toggle = menu.getByRole("menuitemcheckbox", {
     name: "Show hidden items",
   });
-  const explain = menu.getByRole("menuitem", { name: "Explain" });
-  const card = page.getByRole("note", { name: /^About / });
-  await page.keyboard.press("Shift+F10");
-  await page.keyboard.press("End");
-  await expect(explain).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(menu).toHaveCount(0);
-  await expect(card).toHaveCount(1);
-  await expect(rail).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(card).toHaveCount(0);
-  await expect(rail).toBeFocused();
+  const explain = await explainContract(page, rail, menu);
   for (const shown of [true, false]) {
     await page.keyboard.press("Shift+F10");
     await page.keyboard.press("End");
@@ -61,4 +50,21 @@ export async function contextMenuKeyboardContract(page) {
   console.log(
     "PASS keyboard-only context menu: Shift+F10, Shift+Enter, entries, Explain, Escape",
   );
+}
+
+/** The menu ends with Explain: Enter shows the card, Escape puts it away. */
+async function explainContract(page, rail, menu) {
+  const explain = menu.getByRole("menuitem", { name: "Explain" });
+  const card = page.getByRole("note", { name: /^About / });
+  await page.keyboard.press("Shift+F10");
+  await page.keyboard.press("End");
+  await expect(explain).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+  await expect(rail).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(rail).toBeFocused();
+  return explain;
 }

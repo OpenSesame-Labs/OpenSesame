@@ -85,4 +85,29 @@ describe("Explain: one way to ask any control what it is", () => {
       withExplain({ ...opening, type: "contextmenu" }, row, groups),
     ).toHaveLength(2);
   });
+  it("a checkbox or a select gets the page's menu with Explain; a text field keeps the browser's", () => {
+    render(
+      <MemoryRouter>
+        <input type="checkbox" aria-label="Sync" />
+        <select aria-label="Lock after">
+          <option>1 minute</option>
+        </select>
+        <input type="text" aria-label="Name" />
+        <ContextMenuLayer />
+        <ExplainCard />
+      </MemoryRouter>,
+    );
+    for (const name of ["Sync", "Lock after"]) {
+      fireEvent.contextMenu(screen.getByLabelText(name));
+      const menu = screen.getByRole("menu");
+      expect(
+        within(menu).getByRole("menuitem", { name: "Explain" }),
+      ).toBeTruthy();
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: "Escape",
+      });
+    }
+    fireEvent.contextMenu(screen.getByLabelText("Name"));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
 });

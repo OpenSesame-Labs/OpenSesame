@@ -49,10 +49,12 @@ export function explainFocused(): boolean {
   return explain(focusedControl());
 }
 
-export function closeExplanation(): void {
-  if (!open) return;
+/** Put the explanation away; true when one was showing. */
+export function closeExplanation(): boolean {
+  if (!open) return false;
   open = null;
   emit();
+  return true;
 }
 
 /** What a key press is about: the row a tree's cursor is on, or the focus. */

@@ -22,8 +22,13 @@ at all beyond their name ("grants", "policies", "config.yaml").
    other) on whatever holds the cursor, including a tree's current row, or by
    `Explain`, which `openContextMenu` adds as the last entry of every menu
    opened by `contextmenu` (right click, long press, `Shift+F10`, Menu key,
-   `Shift+Enter` on a tree). A key's own menu of choices (`⋯`, Add) is left
-   alone.
+   `Shift+Enter` on a tree). A long press opens that menu on any control,
+   not only tree rows and links, and a select, checkbox or switch gets this
+   menu instead of the browser's; a field that takes text keeps the
+   browser's menu (paste, spelling), and a control with its own hold
+   (`data-own-hold`) keeps it. A key's own menu of choices (`⋯`, Add) is left
+   alone. An open explanation is the first rung of the Escape ladder: Escape
+   closes it and nothing else.
 2. **The answer lives on the control.** `apps/pages/src/lib/explain/` reads
    `data-explain` first (a `TreeRow`'s `explain`, fed from a section
    contribution's or page-tree source's `explain`), then `aria-description`
