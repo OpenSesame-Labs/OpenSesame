@@ -26,6 +26,7 @@ import { useNarrow } from "../lib/use-narrow.js";
 import { useCopySecret, useVault, useVaultStore } from "../lib/vault/hooks.js";
 import {
   listContext,
+  listCreatePath,
   vaultListPath,
   vaultPane,
 } from "../lib/vault-list-path.js";
@@ -33,7 +34,7 @@ import { accountCopied, accountSecretToCopy } from "./vault/account-copy.js";
 import { credentialChoices } from "./vault/account-credentials.js";
 import { firstRunPlacement } from "./vault/FirstItemOffer.js";
 import { LiveSessionBanner } from "./vault/LiveSessionBanner.js";
-import { listCreatePath } from "./vault/list-create-path.js";
+
 import { NewItemFab } from "./vault/NewItemFab.js";
 import { TrashCommands, trashItemActions } from "./vault/TrashCommands.js";
 import { useSharedItems } from "./vault/use-shared-items.js";
