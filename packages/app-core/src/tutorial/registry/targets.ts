@@ -197,15 +197,12 @@ export function mountGuideTarget(
     return () => {};
   }
 
+  // Native buttons dispatch click for keyboard activation too. Enter can
+  // move focus before keyup, so its release can land on the next step.
   const onActivate = () => fireActivation(id);
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Enter" || event.key === " ") fireActivation(id);
-  };
   const observed = options.activation !== "manual";
-  if (observed) {
+  if (observed)
     element.addEventListener("click", onActivate, { capture: true });
-    element.addEventListener("keyup", onKey, { capture: true });
-  }
 
   const entry: MountedTarget = {
     descriptor,
@@ -213,7 +210,6 @@ export function mountGuideTarget(
     detach: () => {
       if (!observed) return;
       element.removeEventListener("click", onActivate, { capture: true });
-      element.removeEventListener("keyup", onKey, { capture: true });
     },
   };
   mounted.set(id, [...candidates, entry]);

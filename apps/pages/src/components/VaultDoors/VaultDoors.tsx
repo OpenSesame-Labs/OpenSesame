@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 import {
   injectedNowMs,
   prefersReducedMotion,
@@ -86,7 +86,7 @@ export function VaultDoors({
       <div
         className="vault-doors__seam vault-doors__seam--left"
         style={{
-          left: `calc(var(--unlock-door-split, ${splitX}px) - 1px)`,
+          left: `${splitX * (1 - progress) - 1}px`,
           opacity: 0.55 * (1 - progress * 0.6),
         }}
         aria-hidden="true"
@@ -94,7 +94,7 @@ export function VaultDoors({
       <div
         className="vault-doors__seam vault-doors__seam--right"
         style={{
-          left: `var(--unlock-door-split, ${splitX}px)`,
+          left: `calc(${splitX * (1 - progress)}px + ${progress * 100}%)`,
           opacity: 0.55 * (1 - progress * 0.6),
         }}
         aria-hidden="true"
@@ -110,27 +110,27 @@ function useDoorVars(
   splitX: number,
   progress: number,
 ): void {
-  useEffect(() => {
-    const pane = paneRef.current;
-    if (!pane) return;
-    const unlockEl = pane.closest(".unlock");
-    if (!(unlockEl instanceof HTMLElement)) return;
-    if (!active) {
-      unlockEl.classList.remove("unlock--doors");
-      unlockEl.style.removeProperty("--unlock-door-shift");
-      unlockEl.style.removeProperty("--unlock-door-split");
-      unlockEl.style.removeProperty("--unlock-door-progress");
-      return;
-    }
-    unlockEl.classList.add("unlock--doors");
-    unlockEl.style.setProperty("--unlock-door-split", `${splitX}px`);
-    unlockEl.style.setProperty("--unlock-door-shift", `${progress * 102}%`);
-    unlockEl.style.setProperty("--unlock-door-progress", `${progress}`);
+  // Keep the panels, wordmark and plate on the same painted frame.
+  // Attach the shell once, without tearing it down on every animation tick.
+  useLayoutEffect(() => {
+    if (!active) return;
+    const shell = paneRef.current?.closest(".unlock");
+    if (!(shell instanceof HTMLElement)) return;
+    shell.classList.add("unlock--doors");
     return () => {
-      unlockEl.classList.remove("unlock--doors");
-      unlockEl.style.removeProperty("--unlock-door-shift");
-      unlockEl.style.removeProperty("--unlock-door-split");
-      unlockEl.style.removeProperty("--unlock-door-progress");
+      shell.classList.remove("unlock--doors");
+      shell.style.removeProperty("--unlock-door-shift");
+      shell.style.removeProperty("--unlock-door-split");
+      shell.style.removeProperty("--unlock-door-progress");
     };
+  }, [active, paneRef]);
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    const shell = paneRef.current?.closest(".unlock");
+    if (!(shell instanceof HTMLElement)) return;
+    shell.style.setProperty("--unlock-door-split", `${splitX}px`);
+    shell.style.setProperty("--unlock-door-shift", `${progress * 102}%`);
+    shell.style.setProperty("--unlock-door-progress", `${progress}`);
   }, [active, paneRef, progress, splitX]);
 }

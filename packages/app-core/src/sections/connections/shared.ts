@@ -14,7 +14,12 @@ import { VERB_CHIP, VERB_LABEL } from "../../lib/identity-graph.js";
 import { nativeLocalCatalogConfiguration } from "../../lib/native-catalog-status.js";
 import type { NativeMethod } from "../../lib/native-connector-schema.js";
 
-export type Flash = { tone: "ok" | "warn" | "err"; text: string };
+export type Flash = {
+  tone: "ok" | "warn" | "err";
+  text: string;
+  /** Set where the flash reports a connection made (a tour waits for it). */
+  connected?: true;
+};
 
 export type LoadFailure = {
   message: string;

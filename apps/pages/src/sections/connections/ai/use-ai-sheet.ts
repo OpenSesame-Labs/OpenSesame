@@ -88,7 +88,8 @@ export function useAiSheet({
     target,
     close: () => navigate("/connections"),
     connected: (flash: Flash) => {
-      if (providerId) setLanding({ providerId, flash });
+      if (providerId)
+        setLanding({ providerId, flash: { ...flash, connected: true } });
       void reload();
       navigate("/connections");
     },

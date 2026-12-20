@@ -157,12 +157,8 @@ describe("the configuration choice (ADR 0154)", () => {
 
   it("describes custom as picking capabilities, apart from full", () => {
     render(<SetupScreen onDone={vi.fn()} />);
-    expect(
-      screen.getByText("Pick each capability yourself, one tab at a time."),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("Everything this build can run, switched on."),
-    ).toBeTruthy();
+    expect(screen.getByText("Choose which features to turn on.")).toBeTruthy();
+    expect(screen.getByText("Turn on all available features.")).toBeTruthy();
     expect(screen.queryByText("the full setup")).toBeNull();
   });
 

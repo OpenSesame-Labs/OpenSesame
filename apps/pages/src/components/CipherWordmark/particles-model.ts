@@ -73,10 +73,10 @@ export type DrawCalibration = {
 };
 
 export const DRAW_CALIBRATION: DrawCalibration = {
-  dmin: 0.52,
-  dmax: 0.82,
-  floor: 0.5,
-  alpha: 0.92,
+  dmin: 0.84,
+  dmax: 1.12,
+  floor: 0.76,
+  alpha: 1.12,
   cursorBoostLight: 1.35,
   cursorBoostDark: 1.48,
 };

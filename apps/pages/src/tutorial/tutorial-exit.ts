@@ -1,5 +1,5 @@
 /**
- * Leaving a tour on purpose queues it and asks about the rest of the session.
+ * Leaving a tour on purpose saves it quietly for later.
  * A stop the product takes itself (a screen changed, a lock) does not.
  */
 
