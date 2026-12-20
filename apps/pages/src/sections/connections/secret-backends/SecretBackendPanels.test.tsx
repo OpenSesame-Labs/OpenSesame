@@ -14,9 +14,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { SecretBackendPanels } from "./SecretBackendPanels.js";
+import { secretBackendDependencies as dependencies } from "./secret-backend-dependencies.js";
 
 declareConnectionsTutorial();
-import { secretBackendDependencies as dependencies } from "./secret-backend-dependencies.js";
 
 let stored: SecretBackendDraft | null;
 const locks = new Set<() => void>();
