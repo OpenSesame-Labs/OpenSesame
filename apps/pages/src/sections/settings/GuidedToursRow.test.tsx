@@ -47,16 +47,24 @@ describe("Settings › Guided tours", () => {
     expect(opened).toEqual(["tutorials"]);
   });
 
-  it("starts tours by default and stores the mode a person chooses", () => {
+  it("stays quiet by default and stores the mode a person chooses", () => {
     row();
     const select = screen.getByLabelText<HTMLSelectElement>(
       "Tips on new screens",
     );
-    expect(select.value).toBe("auto");
+    expect(select.value).toBe("default");
+    // From the default, "Only when I ask" is a real choice: it silences tips.
+    fireEvent.change(select, { target: { value: "off" } });
+    expect(loadGuidance()).toMatchObject({ mode: "off", chosen: true });
+    expect(select.value).toBe("off");
     fireEvent.change(select, { target: { value: "offer" } });
     expect(loadGuidance()).toMatchObject({ mode: "offer", chosen: true });
     fireEvent.change(select, { target: { value: "off" } });
     expect(loadGuidance().mode).toBe("off");
+    // The default stays reachable after a choice.
+    fireEvent.change(select, { target: { value: "default" } });
+    expect(loadGuidance()).toMatchObject({ chosen: false });
+    expect(select.value).toBe("default");
   });
 
   it("offers everything again only when something was answered", () => {
