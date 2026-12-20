@@ -9,6 +9,7 @@ import { effectiveBindings } from "@opensesame/app-core/lib/keymap/effective.js"
 import { tokenFromPress } from "@opensesame/app-core/lib/keymap/notation.js";
 import { loadKeymap } from "@opensesame/app-core/lib/keymap/store.js";
 import { handleCommandBarChord } from "./command-bar/focus.js";
+import { closeExplanation } from "./explain/explanation.js";
 import {
   type ChordState,
   clearPending,
@@ -27,8 +28,6 @@ import {
 import { sectionJumpKeys } from "./keymap-jumps.js";
 import { recordRun } from "./keymap-registers.js";
 import { type Fire, resolveToken } from "./keymap-resolve.js";
-import { handlePaneEscape } from "./pane-escape.js";
-
 import {
   capturingKeys,
   contextMenuOpen,
@@ -40,6 +39,7 @@ import {
   statusBubbleOpen,
   typing,
 } from "./keymap-targets.js";
+import { handlePaneEscape } from "./pane-escape.js";
 
 export {
   type ListingMotion,
@@ -59,8 +59,6 @@ type KeymapOptions = {
   showHelp: () => void;
 };
 
-export { sectionJumpKeys, sectionJumpPath } from "./keymap-jumps.js";
-
 export {
   KEYMAP_HELP_CORE,
   type KeymapHelpRow,
@@ -69,6 +67,7 @@ export {
   registerKeymapHelp,
   showKeymapHelp,
 } from "./keymap-help.js";
+export { sectionJumpKeys, sectionJumpPath } from "./keymap-jumps.js";
 
 /**
  * The sheet for the jumps and controls registered right now; with the keymap
@@ -296,12 +295,18 @@ function coachHoldsEscape(event: KeyboardEvent): boolean {
 }
 
 function heldElsewhere(event: KeyboardEvent): boolean {
-  if (capturingKeys(event.target)) return true;
+  if (capturingKeys(event.target, event.key)) return true;
+  // An open explanation is the first rung of the Escape ladder (ADR 0229).
+  if (event.key === "Escape" && closeExplanation()) {
+    event.preventDefault();
+    return true;
+  }
   if (handlePaneEscape(event)) return true;
   if (coachHoldsEscape(event)) return true;
   // An open context menu owns every key until it closes.
   return (
     !contextMenuOpen() &&
+    !document.querySelector('dialog[open], [aria-modal="true"]') &&
     commandBarChordBound(event) &&
     handleCommandBarChord(event)
   );
@@ -336,7 +341,7 @@ function standsDown(event: KeyboardEvent): boolean {
           "Home",
           "End",
         ].includes(event.key)) ||
-      document.querySelector('[role="dialog"][aria-modal="true"]'),
+      document.querySelector('dialog[open], [aria-modal="true"]'),
   );
 }
 

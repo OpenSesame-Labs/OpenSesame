@@ -227,7 +227,7 @@ describe("keyboard operability", () => {
     // Everything the trap can reach is a control the platform already makes
     // operable — no `div` wearing an onClick, no `role="button"` stand-in.
     const kinds = new Set(reachable(sheet).map((element) => element.tagName));
-    expect([...kinds].sort()).toEqual(["BUTTON", "INPUT", "SUMMARY"]);
+    expect([...kinds].sort()).toEqual(["BUTTON", "INPUT", "SELECT", "SUMMARY"]);
     const project = sheet.querySelector("details.support__project");
     expect(project).toBeInstanceOf(HTMLDetailsElement);
     if (!(project instanceof HTMLDetailsElement))

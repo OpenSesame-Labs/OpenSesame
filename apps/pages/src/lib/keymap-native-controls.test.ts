@@ -83,3 +83,19 @@ it.each(["railtree", "vtree__rows"])(
     }
   },
 );
+
+it("does not steal focus out of a modal for the command chord", () => {
+  document.body.innerHTML =
+    '<input id="command-bar-input"><section role="dialog" aria-modal="true"><button>Cancel</button></section>';
+  const cancel = document.querySelector("button");
+  cancel?.focus();
+  const handler = createKeymapHandler({ navigate: vi.fn(), showHelp: vi.fn() });
+  const chord = new KeyboardEvent("keydown", {
+    key: "l",
+    ctrlKey: true,
+    cancelable: true,
+  });
+  handler(chord);
+  expect(document.activeElement).toBe(cancel);
+  expect(chord.defaultPrevented).toBe(false);
+});

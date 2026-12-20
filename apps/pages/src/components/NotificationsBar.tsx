@@ -21,6 +21,7 @@ import {
   subscribeNotices,
 } from "@opensesame/app-core/lib/notices.js";
 import { loadQueue } from "@opensesame/app-core/lib/queue.js";
+import { dismissQueuedTutorials } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { buildHealthReport } from "@opensesame/app-core/lib/vault/health.js";
 import {
   useCallback,
@@ -35,6 +36,7 @@ import { tabAway } from "../lib/notice-desktop.js";
 import { useVault } from "../lib/vault/hooks.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { CeremonyShell } from "./CeremonyShell.js";
+import { FormCommit } from "./FormCommit.js";
 import { StatusNoticeCard } from "./StatusNoticeCard.js";
 
 export { StatusNoticeCard } from "./StatusNoticeCard.js";
@@ -105,6 +107,9 @@ function NotificationsBarDefault({
       setOpen(true);
     });
   }, []);
+  const tutorialCount = notices.filter((notice) =>
+    notice.id.startsWith("tutorial.queue."),
+  ).length;
   const healthPending = health.findings.length > 0;
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -171,6 +176,16 @@ function NotificationsBarDefault({
             </div>
             <div className="sheet__body">
               {count === 0 ? <p className="hint">Nothing waiting.</p> : null}
+              {tutorialCount > 1 ? (
+                <FormCommit
+                  label="Dismiss all tutorial reminders"
+                  icon={<IconX size={18} />}
+                  onClick={() => {
+                    dismissQueuedTutorials();
+                    closeRef.current?.focus();
+                  }}
+                />
+              ) : null}
               {healthPending ? (
                 <article className="notice-card notice-card--warn">
                   <h3>

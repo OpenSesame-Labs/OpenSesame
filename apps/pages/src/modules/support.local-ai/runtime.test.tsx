@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
+import { resetSpeechSeams } from "@opensesame/app-core/lib/command-bar/speech.js";
 import { kvDelete, kvSetDurable } from "@opensesame/app-core/lib/kv.js";
 import {
   MODEL_PROVIDER_KEY,
   loadModelProvider,
 } from "@opensesame/app-core/lib/model-provider.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { installFakeSpeech } from "../../components/command-bar-voice.test-support.js";
 import {
   resetSupportAgentLoadersForTest,
   supportAgentLoaders,
@@ -22,6 +24,7 @@ let runtime: typeof Runtime;
 
 describe("support.local-ai runtime", () => {
   afterEach(() => {
+    resetSpeechSeams();
     kvDelete(MODEL_PROVIDER_KEY);
     vi.restoreAllMocks();
     resetSupportAgentLoadersForTest();
@@ -49,6 +52,7 @@ describe("support.local-ai runtime", () => {
   });
 
   it("owns the command bar's model and voice, draft suggestions and the model picker", async () => {
+    installFakeSpeech(true);
     const t = createTestContext();
     const handle = await runtime.capabilityRuntime.activate(t.ctx);
     const [assist] = t.entries("command-assist");
@@ -60,6 +64,15 @@ describe("support.local-ai runtime", () => {
     expect(t.entries("settings-panel").map((p) => [p.id, p.category])).toEqual([
       ["model-provider", "features.feature-ai"],
     ]);
+    await handle.dispose();
+  });
+
+  it("keeps commands available without offering a dead microphone shortcut", async () => {
+    const t = createTestContext();
+    const handle = await runtime.capabilityRuntime.activate(t.ctx);
+    const [assist] = t.entries("command-assist");
+    expect(assist?.interpret).toBeTypeOf("function");
+    expect(assist?.Voice).toBeUndefined();
     await handle.dispose();
   });
 

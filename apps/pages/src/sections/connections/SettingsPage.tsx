@@ -32,7 +32,6 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { IconChevronLeft, IconConnection } from "../../components/Icons.js";
-import { StatusMark } from "../../components/StatusMark.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { BackupSyncControls } from "./BackupSyncControls.js";
 import { authKindLabel } from "./CatalogPanel.js";
@@ -45,7 +44,7 @@ import { GithubAppPresence } from "./GithubAppPresence.js";
 import { GithubWalkthroughSeat } from "./GithubWalkthroughSeat.js";
 import { isIdentityConnectionProvider } from "./identity/IdentityConnectionPanels.js";
 import * as SettingsPanels from "./SettingsPageConnectPanels.js";
-import { SettingsPageHeader } from "./SettingsPageHeader.js";
+import { ConnectionsFlash, SettingsPageHeader } from "./SettingsPageHeader.js";
 import {
   AuthorizedAccount,
   githubConnectorStatus,
@@ -242,14 +241,7 @@ export function ConnectorSettingsPage({
           !nativeExperience
         }
       />
-      {flash ? (
-        <StatusMark
-          tone={
-            flash.tone === "ok" ? "ok" : flash.tone === "warn" ? "warn" : "err"
-          }
-          label={flash.text}
-        />
-      ) : null}
+      <ConnectionsFlash flash={flash} />
 
       {providerId === "github" && !nativeExperience ? (
         <GithubAppPresence

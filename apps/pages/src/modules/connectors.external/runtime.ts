@@ -27,6 +27,7 @@
 import type {
   ApprovedCapabilityContext,
   CapabilityRuntime,
+  SectionContribution,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { applyConnectCallbackBase } from "@opensesame/app-core/lib/connect-callback.js";
 import {
@@ -78,6 +79,20 @@ import { bindProviderRuntime } from "./native-runtime.js";
 import { bindSecretBackendRuntime } from "./secret-backend-runtime.js";
 import { bindTailscaleRuntime } from "./tailscale-runtime.js";
 import { connectorUnlockEffects } from "./unlock-effects.js";
+
+/** The Connections directory in the rail. */
+const CONNECTIONS_SECTION: SectionContribution = {
+  id: "connections",
+  to: "/connections",
+  label: "Connections",
+  segment: "connections",
+  jump: "c",
+  icon: "connection",
+  order: 20,
+  explain:
+    "Connections link this vault to the services an agent or a person works with.",
+  Tree: ConnectionsTreeEntries,
+};
 
 export const CAPABILITY = "connectors.external";
 
@@ -171,16 +186,7 @@ export const capabilityRuntime: CapabilityRuntime = {
     activation.onDispose(releaseManagers);
     activation.onDispose(releaseLocal);
 
-    activation.register("section", {
-      id: "connections",
-      to: "/connections",
-      label: "Connections",
-      segment: "connections",
-      jump: "c",
-      icon: "connection",
-      order: 20,
-      Tree: ConnectionsTreeEntries,
-    });
+    activation.register("section", CONNECTIONS_SECTION);
     activation.register("route", {
       id: "connections",
       path: "/connections/:providerId?/:connectionId?",

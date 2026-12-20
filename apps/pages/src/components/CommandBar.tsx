@@ -1,45 +1,70 @@
+import {
+  activatedGeneration,
+  subscribeActivated,
+} from "@opensesame/app-core/lib/capabilities/change.js";
+import { leaseIsCurrent } from "@opensesame/app-core/lib/capabilities/lease.js";
+import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
 import { executeCommand } from "@opensesame/app-core/lib/command-bar/execute.js";
 import { readCommand } from "@opensesame/app-core/lib/command-bar/parse.js";
 import type { SlashSuggestion } from "@opensesame/app-core/lib/command-bar/slash.js";
 import { listedItems } from "@opensesame/vault-core";
-import { type FormEvent, useCallback, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useHref, useNavigate } from "react-router";
+import { useComposition } from "../bindings/capabilities.js";
 import { useContributions } from "../bindings/contributions.js";
+import { runScreenCommand } from "../lib/command-bar/screen-command.js";
 import { useFieldSearch } from "../lib/command-bar/use-field-search.js";
 import { useCopySecret, useVault } from "../lib/vault/hooks.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
+import { useSupportIfMounted } from "../tutorial/support-access.js";
+
 import {
   CommandSuggestions,
   useCommandSuggestions,
 } from "./CommandSuggestions.js";
-import { CommandBarForm } from "./command-bar-form.js";
-import { CommandBarNotice } from "./command-bar-notice.js";
-import { useSupportRoad } from "./command-bar-support.js";
+import {
+  CommandBarForm,
+  CommandBarNotice,
+  CommandGuide,
+} from "./command-bar-form.js";
+
 import { useCoarsePointer } from "./use-coarse-pointer.js";
-import { useCommandActivation } from "./use-command-activation.js";
+
 import "./command-bar.css";
 
-function useCommandRunner() {
-  const navigate = useNavigate();
-  const activation = useCommandActivation();
-  // The on-device model reads what the parser cannot, when it is on.
-  const [assist] = useContributions("command-assist");
-  const copy = useCopySecret();
-  const { items, status: vaultStatus } = useVault();
-  const [value, setValue] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const { canAsk, support } = useSupportRoad(assist != null);
-
-  const names = useMemo(
+function useCommandNames(items: ReturnType<typeof useVault>["items"]) {
+  return useMemo(
     () =>
       listedItems(items)
         .filter((item) => item.deletedAt === null)
         .map((item) => item.name),
     [items],
   );
+}
+function useCommandRunner() {
+  const navigate = useNavigate();
+  const base = useHref("/");
+  const activation = useCommandActivation();
+  // The on-device model reads what the parser cannot, when it is on.
+  const [assist] = useContributions("command-assist");
+  const copy = useCopySecret();
+  const { items, status: vaultStatus } = useVault();
+  const [value, setValue] = useState("");
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const { canAsk, support } = useSupportRoad(assist != null);
 
+  const names = useCommandNames(items);
   const ports = useMemo(
     () => ({
       navigate: (path: string) => navigate(path),
@@ -53,9 +78,20 @@ function useCommandRunner() {
   const run = useCallback(
     async (utterance: string) => {
       const text = utterance.trim();
-      if (text === "" || busy || !activation.ready) return;
+      if (!text || busy) return;
       const current = activation.capture();
       if (current === null || !current()) return;
+      const local = runScreenCommand(text, {
+        base,
+        navigate,
+        support,
+        guide: () => setGuideOpen(true),
+      });
+      if (local) {
+        if (local.ok) setValue("");
+        setNotice(local.message);
+        return;
+      }
       setBusy(true);
       setNotice("Working…");
       try {
@@ -91,7 +127,7 @@ function useCommandRunner() {
         setBusy(false);
       }
     },
-    [activation, assist, busy, canAsk, names, ports, support],
+    [activation, assist, base, busy, canAsk, names, navigate, ports, support],
   );
 
   return {
@@ -103,25 +139,47 @@ function useCommandRunner() {
     run,
     names,
     input,
+    guideOpen,
+    setGuideOpen,
     Voice: assist?.Voice,
     asks: assist != null,
   };
 }
 
-export { commandPlaceholder } from "./command-bar-placeholder.js";
+export { commandPlaceholder } from "./command-bar-form.js";
 
 /**
  * Shell omnibox. With no model it runs parsed commands: navigate, search,
  * copy. A model adds interpretation, the mic, and the ask road.
  */
-export function CommandBar() {
+function useCommandBar() {
   const runner = useCommandRunner();
-  const { value, setValue, notice, setNotice, busy, run, names } = runner;
-  const touch = useCoarsePointer();
-  const barRef = useGuideTarget<HTMLElement>("shell.command-bar");
-  const suggestions = useCommandSuggestions(value, names);
+  const { value, setValue, setNotice, busy, run, names } = runner;
+
+  const [recording, setRecording] = useState(false);
+  const listening = Boolean(runner.Voice) && recording;
+  // Tentative speech must not start a live search or open slash completions.
+  const typed = listening ? "" : value;
+  const suggestions = useCommandSuggestions(typed, names);
+  const { guideOpen, setGuideOpen } = runner;
+  const onListening = useCallback(
+    (active: boolean) => {
+      if (active) setGuideOpen(false);
+      setRecording(active);
+    },
+    [setGuideOpen],
+  );
+  const closeGuide = () => {
+    setGuideOpen(false);
+    runner.input.current?.focus();
+  };
+  const toggleGuide = () => {
+    if (guideOpen) return closeGuide();
+    setNotice(null);
+    setGuideOpen(true);
+  };
   const search = useFieldSearch({
-    value,
+    value: typed,
     setValue,
     // No stale notice from the last command, and the suggestions open again.
     onFill: () => {
@@ -152,8 +210,61 @@ export function CommandBar() {
     void run(value);
   };
 
+  return {
+    runner,
+    listening,
+    guideOpen,
+    setGuideOpen,
+    closeGuide,
+    toggleGuide,
+    search,
+    suggestions,
+    choose,
+    onSubmit,
+    onListening,
+  };
+}
+
+export function CommandBar() {
+  const {
+    runner,
+    listening,
+    guideOpen,
+    setGuideOpen,
+    closeGuide,
+    toggleGuide,
+    search,
+    suggestions,
+    choose,
+    onSubmit,
+    onListening,
+  } = useCommandBar();
+  const { value, setValue, notice, setNotice, busy, run } = runner;
+  const touch = useCoarsePointer();
+  const barRef = useGuideTarget<HTMLElement>("shell.command-bar");
   return (
-    <search className="command-bar" ref={barRef}>
+    <search
+      className="command-bar"
+      ref={barRef}
+      onFocus={(event) => {
+        if (event.target === runner.input.current) setGuideOpen(false);
+      }}
+      onBlur={(event) => {
+        if (guideOpen && !event.currentTarget.contains(event.relatedTarget))
+          setGuideOpen(false);
+      }}
+      onKeyDownCapture={(event) => {
+        if (
+          !guideOpen ||
+          event.key !== "Escape" ||
+          event.nativeEvent.isComposing
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeGuide();
+      }}
+    >
       <CommandBarForm
         inputRef={runner.input}
         value={value}
@@ -169,8 +280,23 @@ export function CommandBar() {
         choose={choose}
         onSubmit={onSubmit}
         Voice={runner.Voice}
+        listening={listening}
+        onListening={onListening}
+        guideOpen={guideOpen}
+        toggleGuide={toggleGuide}
       />
-      {suggestions.open ? (
+      {guideOpen && !listening ? (
+        <CommandGuide
+          voice={Boolean(runner.Voice)}
+          close={closeGuide}
+          fill={(example) => {
+            setValue(example);
+            suggestions.setDismissed(true);
+            closeGuide();
+          }}
+        />
+      ) : null}
+      {suggestions.open && !guideOpen ? (
         <CommandSuggestions
           suggestions={suggestions.suggestions}
           active={suggestions.active}
@@ -178,11 +304,67 @@ export function CommandBar() {
           onChoose={choose}
         />
       ) : null}
-      <CommandBarNotice
-        notice={notice}
-        setNotice={setNotice}
-        open={suggestions.open}
-      />
+      {listening ? (
+        <output className="command-bar__status command-bar__recording">
+          Listening… Press the mic to run. Never dictate secrets.
+        </output>
+      ) : (
+        <CommandBarNotice
+          notice={notice}
+          setNotice={setNotice}
+          open={suggestions.open}
+        />
+      )}
     </search>
   );
+}
+
+/**
+ * A model capability registers command-assist. Without one, the bar parses
+ * commands only: navigate, search, copy. With one, a sentence no verb claims
+ * is a question. Support learns whether that model can answer only once it is
+ * opened, so an unknown availability is still a road in; a known absence keeps
+ * the honest no-match.
+ */
+function useSupportRoad(hasAssist: boolean) {
+  const supportAccess = useSupportIfMounted();
+  const availability = supportAccess?.view.availability ?? null;
+  const canAsk =
+    hasAssist &&
+    supportAccess !== null &&
+    (availability === null || availability.kind === "ready") &&
+    !supportAccess.view.thinking;
+  return { canAsk, support: supportAccess?.support ?? null };
+}
+
+/** A command belongs to the completed activation pass in which it began. */
+
+function useCommandActivation() {
+  const snapshot = useComposition();
+  const activated = useSyncExternalStore(
+    subscribeActivated,
+    activatedGeneration,
+    activatedGeneration,
+  );
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const ready = snapshot.plan === null || snapshot.generation === activated;
+  const capture = () => {
+    const original = compositionStore.getSnapshot();
+    if (original.plan !== null && activatedGeneration() !== original.generation)
+      return null;
+    const lease =
+      original.plan === null ? null : compositionStore.currentLease();
+    return () =>
+      mounted.current &&
+      compositionStore.getSnapshot().generation === original.generation &&
+      (lease === null ||
+        leaseIsCurrent(lease, compositionStore.getSnapshot().generation));
+  };
+  return { ready, capture };
 }

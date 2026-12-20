@@ -15,6 +15,7 @@ import { FieldShell } from "../../../components/FieldShell.js";
 import { IconKey } from "../../../components/IconKey.js";
 import { IconConnection, IconPlay } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
+import { useGuideTarget } from "../../../tutorial/registry/react.jsx";
 import { NativeInputFields } from "../connect/NativeConnectorFields.js";
 import { nativeFieldValues } from "../connect/native-connector-ui-values.js";
 import { AiConnectionPanels } from "./AiConnectionPanels.js";
@@ -75,6 +76,8 @@ function LegacyAiProviderSheet({
 }) {
   const { provider, method } = target;
   const form = useAiProviderForm({ target, onConnected, onFlash });
+  // The sheet is this provider's page: a tour waits for it to open.
+  const pageRef = useGuideTarget<HTMLFormElement>("connections.page");
   const [keyRef, fieldsRef] = usePasswordInitialFocus();
   // The key is what the person came to paste, so it takes the focus — except
   // on a touch screen, where a keyboard that rises unasked covers the sheet.
@@ -96,6 +99,7 @@ function LegacyAiProviderSheet({
       initialFocus={keyRef}
     >
       <form
+        ref={pageRef}
         aria-label={`Connect ${provider.displayName}`}
         onSubmit={(event) => {
           event.preventDefault();
@@ -154,6 +158,15 @@ function SharedAiProviderSheet(
   props: Parameters<typeof LegacyAiProviderSheet>[0],
 ) {
   const [key, fields] = usePasswordInitialFocus();
+  // The sheet is this provider's page: a tour waits for it to open.
+  const page = useGuideTarget<HTMLDivElement>("connections.page");
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      fields(node);
+      page(node);
+    },
+    [fields, page],
+  );
   return (
     <CeremonySheet
       title="Connect a model provider"
@@ -161,7 +174,7 @@ function SharedAiProviderSheet(
       onClose={props.onClose}
       initialFocus={key}
     >
-      <div ref={fields}>
+      <div ref={ref}>
         <AiConnectionPanels
           providerId={props.target.provider.id}
           inSheet

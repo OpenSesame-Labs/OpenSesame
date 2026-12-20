@@ -4,8 +4,8 @@
 
 .door .unlock__card {
   width: min(calc(100% - 2.5rem), 30rem);
-  gap: 1.35rem;
-  padding-top: 2.4rem;
+  gap: 2rem;
+  padding-top: 4rem;
 }
 
 /* The two corner keys: Skip owns the top-right (unlock.css puts every skip
@@ -28,7 +28,7 @@
 .door__hero {
   display: grid;
   justify-items: center;
-  gap: 0.9rem;
+  gap: 1.25rem;
   text-align: center;
   /* Inline size so the LED board scales to the card, not the viewport. */
   container-type: inline-size;
@@ -48,18 +48,16 @@
   /* One sentence, one line where the card allows it; the card is the bound. */
   max-width: 60ch;
   color: var(--ink-2);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.5;
   text-wrap: balance;
 }
 
-/* Two roads, side by side where there is room, stacked on a phone. Both are
-   the object of a choice, so both wear the surface; the one a newcomer
-   should take is the lead (`road--lead`) and carries the ink on its edge. */
+/* Keep the order of the three choices consistent at every width. */
 .door__roads {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
 }
 
 /* Offers share the gate's flow and add no empty grid item when absent. */
@@ -81,25 +79,28 @@
   margin: 0;
 }
 
-/* The third road — a vault that begins from a file — sits under the pair,
-   across both columns: it is another kind of road, not a third of a row. */
-.road--wide {
-  grid-column: 1 / -1;
+/* Subgrid keeps the visible name and its separate description aligned
+   without duplicating either string or limiting how many lines can wrap. */
+.road-option {
+  --pad-x: 0.9rem;
+  --pad-y: 1rem;
+  --mark: 2.25rem;
+  --gap: 0.75rem;
+  display: grid;
+  grid-template-columns:
+    calc(var(--mark) + var(--pad-x)) minmax(0, 1fr)
+    calc(0.75rem + var(--pad-x));
+  gap: 0.15rem var(--gap);
 }
-
 .road {
   appearance: none;
   display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
+  grid-area: 1 / 1 / 3 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
   align-items: center;
-  /* Rows anchor to the top so the two names share a baseline even when one
-     kind line wraps; the padding, not slack, makes up the height. */
-  align-content: start;
-  column-gap: 0.75rem;
-  row-gap: 0.1rem;
   min-height: 4.5rem;
-  padding: 1.05rem 0.9rem;
+  padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
@@ -140,10 +141,11 @@
 }
 
 .road__mark {
-  grid-row: 1 / span 2;
+  grid-area: 1 / 1 / 3;
+  justify-self: end;
   display: grid;
   place-items: center;
-  width: 2.25rem;
+  width: var(--mark);
   height: 2.25rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -156,6 +158,9 @@
 }
 
 .road__name {
+  grid-area: 1 / 2;
+  align-self: end;
+  padding-top: var(--pad-y);
   min-height: 1.25rem; /* Impeccable pick floor (20px) */
   font-family: var(--mono);
   font-size: 0.9375rem;
@@ -164,17 +169,15 @@
 }
 
 .road__kind {
+  grid-area: 2 / 2;
+  pointer-events: none;
+  align-self: start;
+  padding-bottom: var(--pad-y);
   min-height: 1.25rem; /* Impeccable pick floor (20px) */
   font-family: var(--font);
   font-size: 0.75rem;
   line-height: 1.35;
   color: var(--ink-3);
-}
-
-@media (max-width: 30rem) {
-  .door__roads {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 1099px) {
@@ -184,16 +187,9 @@
   }
 }
 
-@media (pointer: coarse), (max-width: 900px) {
-  .door .unlock__card {
-    padding-top: 3.25rem;
-  }
-}
-
 @media (pointer: coarse) {
   .road {
     min-height: 4.75rem;
-    padding-block: 1.2rem;
   }
 }
 
@@ -226,11 +222,152 @@
      air around the words, not the size of the key. */
   .road {
     min-height: 3.75rem;
-    padding-block: 0.75rem;
   }
 }
 
 /* The door's roads and sign-in are centred; its foot follows them. */
 .door .unlock__foot {
   justify-items: center;
+}
+
+.door .road-option {
+  --gap: 1rem;
+  --pad-x: 1.25rem;
+}
+.door .road__mark {
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.door .road__kind {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.door .road--lead {
+  color: var(--canvas);
+  background: var(--ink);
+}
+.door .road--lead:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+.door .road--lead + .road__kind {
+  color: var(--canvas);
+}
+.door .road--lead:hover:not(:disabled) .road__mark,
+.door .road--lead .road__mark {
+  color: inherit;
+  background: transparent;
+}
+.door .signin__skip {
+  top: 0.35rem;
+  right: 0;
+  min-height: 44px;
+}
+
+.door__keys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  font: 0.8125rem / 1.5 var(--mono);
+  color: var(--ink-2);
+}
+.door__keys kbd {
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  padding: 0.16rem 0.4rem;
+  font: inherit;
+}
+.door .road::after,
+.setup .capset__roads .road::after {
+  content: "";
+  grid-area: 1 / 3 / 3;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  transform: rotate(45deg);
+  margin-right: 0.25rem;
+  transition: transform 150ms var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .road:is(:focus-visible, :hover)::after {
+    transform: translateX(3px) rotate(45deg);
+  }
+}
+.door .road__name {
+  font-size: 1rem;
+}
+.door .door__theme {
+  min-height: 44px;
+}
+@media (pointer: coarse) {
+  .door__keys {
+    display: none;
+  }
+}
+@media (max-width: 1099px) {
+  .door .unlock__card {
+    gap: 1.35rem;
+    padding-bottom: 0;
+  }
+  .door .door__hero {
+    gap: 0.75rem;
+  }
+  .door .door__lede {
+    font-size: 0.94rem;
+  }
+  .door .road-option {
+    --pad-y: 0.8rem;
+    --pad-x: 0.8rem;
+    --gap: 0.6rem;
+  }
+  .door .door__roads {
+    gap: 0.6rem;
+  }
+}
+@media (max-width: 380px), (max-height: 650px) {
+  .door .unlock__card {
+    gap: 0.85rem;
+    padding-top: 3.5rem;
+  }
+  .door .road-option {
+    --pad-y: 0.6rem;
+    --pad-x: 0.6rem;
+    --gap: 0.4rem;
+    --mark: 1.75rem;
+  }
+  .door .road__kind {
+    font-size: 0.8125rem;
+  }
+
+  .door .door__roads {
+    gap: 0.5rem;
+  }
+}
+
+.gate-support-label {
+  display: none;
+}
+@media (min-width: 440px) {
+  .door .gate-support-label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font: 600 0.875rem var(--mono);
+    padding-right: 0.5rem;
+    cursor: pointer;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .door .vault-face__dial {
+    transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .door:has(.road-option:nth-child(2) :focus-visible) .vault-face__dial {
+    transform: rotate(-18deg);
+  }
+  .door:has(.road-option:nth-child(3) :focus-visible) .vault-face__dial {
+    transform: rotate(-36deg);
+  }
 }

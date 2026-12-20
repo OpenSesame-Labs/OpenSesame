@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { FEATURES, isSwitchable } from "../../lib/capabilities/features.js";
 import { INTEGRATIONS } from "../../lib/capabilities/integrations.js";
 import { CAPABILITY_TUTORIALS } from "./capability-tutorials.js";
+import { CONNECTOR_WALK_GOALS } from "./connections-catalog.js";
+import { CONNECTIONS_GOALS } from "./connections-goals.js";
 import { FEATURE_GOALS, FEATURE_TUTORIALS } from "./feature-goals.js";
 import {
   INTEGRATION_GOALS,
@@ -88,6 +90,26 @@ describe("integration tours", () => {
         FEATURE_GOALS.some((goal) => goal.id === `feature.${retired}`),
         retired,
       ).toBe(false);
+    }
+  });
+});
+
+describe("the provider walk", () => {
+  // The goal files ship as data alone, so each repeats the walk.
+  const walk = (guide: string) =>
+    guide.slice(
+      guide.indexOf('wait target "connections.page"'),
+      guide.indexOf("success"),
+    );
+  it("is the same in every tour that connects a provider", () => {
+    const create = CONNECTIONS_GOALS.find((g) => g.id === "connection.create");
+    const expected = walk(create?.guide ?? "");
+    expect(expected).toContain("connections.connect.complete");
+    for (const id of CONNECTOR_WALK_GOALS) {
+      if (id.startsWith("integration."))
+        expect(
+          walk(INTEGRATION_GOALS.find((g) => g.id === id)?.guide ?? ""),
+        ).toBe(expected);
     }
   });
 });

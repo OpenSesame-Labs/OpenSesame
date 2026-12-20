@@ -3,8 +3,8 @@ import { useLocation, useNavigate } from "react-router";
 import { type PageTreeNode, pageTreeItemCount } from "../lib/page-to-tree.js";
 import { useOptionalGuideTarget } from "../tutorial/registry/react.jsx";
 import { IconChevronRight } from "./Icons.js";
-import { TreeRow } from "./RailRows.js";
 import { usePageBranchExpand } from "./page-tree-expansion.js";
+import { TreeRow } from "./RailRows.js";
 
 /**
  * Subtrees start closed. Right/click opens, Left/click closes. Arriving on
@@ -72,6 +72,7 @@ export function PageTreeLeafRow({
       to={node.href}
       label={node.title ?? node.label}
       title={node.title}
+      explain={node.explain}
       navRef={guideRef}
       selectTo={node.selectTo}
       selected={selected}
@@ -124,6 +125,7 @@ export function PageTreeBranch({
         level={level}
         to={node.href}
         label={node.label}
+        explain={node.explain}
         navRef={guideRef}
         expanded={expanded}
         selected={selected}
