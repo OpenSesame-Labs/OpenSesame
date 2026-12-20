@@ -10,7 +10,12 @@ import {
   saveItem,
   vault,
 } from "./account-editor.test-support.js";
-import { BACKUP_SETTINGS_TO, noBackupNoteSeams } from "./EditorActions.js";
+import {
+  BACKUP_SETTINGS_TO,
+  NoBackupNote,
+  noBackupNoteSeams,
+  takeSaveThen,
+} from "./EditorActions.js";
 import { ItemEditor } from "./ItemEditor.js";
 
 describe("account editor: optional fields", () => {
@@ -25,6 +30,8 @@ describe("account editor: optional fields", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Notes"));
   });
 });
+
+const SAVE_THEN_BACKUP_LABEL = "Save, then set up a backup";
 
 describe("item editor: no backup is set up", () => {
   installEditorHarness();
@@ -124,5 +131,44 @@ describe("item editor: no backup is set up", () => {
     };
     open("/vault/new/secret");
     expect(note()).not.toBeNull();
+  });
+
+  it("records no destination when the browser rejects a field", async () => {
+    const submitted: string[] = [];
+    render(
+      <MemoryRouter>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitted.push(takeSaveThen(event.currentTarget) ?? "item");
+          }}
+        >
+          <input aria-label="Publisher URL" type="url" required />
+          <NoBackupNote />
+          <button type="submit">Save item</button>
+        </form>
+      </MemoryRouter>,
+    );
+    const key = screen.getByRole("button", { name: SAVE_THEN_BACKUP_LABEL });
+    await userEvent.click(key);
+    expect(submitted).toEqual([]);
+    await userEvent.type(
+      screen.getByLabelText("Publisher URL"),
+      "https://a.example",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(submitted).toEqual(["item"]);
+  });
+
+  it("cannot start a second save while one is sealing", () => {
+    render(
+      <MemoryRouter>
+        <form>
+          <NoBackupNote busy />
+        </form>
+      </MemoryRouter>,
+    );
+    const key = screen.getByRole("button", { name: SAVE_THEN_BACKUP_LABEL });
+    expect(key.hasAttribute("disabled")).toBe(true);
   });
 });
