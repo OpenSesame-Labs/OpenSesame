@@ -1,14 +1,17 @@
 /** @vitest-environment jsdom */
 import { createItem } from "@opensesame/vault-core";
-import { act, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   installEditorHarness,
   open,
+  saveItem,
   vault,
 } from "./account-editor.test-support.js";
 import { BACKUP_SETTINGS_TO, noBackupNoteSeams } from "./EditorActions.js";
+import { ItemEditor } from "./ItemEditor.js";
 
 describe("account editor: optional fields", () => {
   installEditorHarness();
@@ -46,12 +49,34 @@ describe("item editor: no backup is set up", () => {
   });
   afterAll(() => Object.assign(noBackupNoteSeams, originalSeams));
 
-  it("warns on a new secret that it is lost forever, and links to backups", () => {
+  it("warns on a new secret that it is lost forever", () => {
     open("/vault/new/secret");
     expect(note()?.textContent).toMatch(/No backup is set up/);
     expect(note()?.textContent).toMatch(/gone forever/);
-    const link = screen.getByRole("link", { name: "Set up a backup" });
-    expect(link.getAttribute("href")).toBe(BACKUP_SETTINGS_TO);
+  });
+
+  it("saves the draft before it opens backup settings", async () => {
+    render(
+      <MemoryRouter initialEntries={["/vault/new/secret"]}>
+        <Routes>
+          <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
+          <Route path="/settings/integrations" element={<p>backups page</p>} />
+          <Route path="*" element={<p>somewhere else</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.clear(screen.getByLabelText("Secret value"));
+    await userEvent.type(screen.getByLabelText("Secret value"), "s3cret");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save, then set up a backup" }),
+    );
+    expect(await screen.findByText("backups page")).toBeTruthy();
+    expect(saveItem).toHaveBeenCalledTimes(1);
+    expect(saveItem.mock.calls[0]?.[0]).toMatchObject({
+      kind: "secret",
+      value: "s3cret",
+    });
+    expect(BACKUP_SETTINGS_TO).toMatch(/^\/settings\/integrations#/);
   });
 
   it("says nothing once a backup is configured", () => {
@@ -87,7 +112,9 @@ describe("item editor: no backup is set up", () => {
   it("points at an export when this device draws no backups section", () => {
     drawn = false;
     open("/vault/new/secret");
-    expect(screen.queryByRole("link", { name: "Set up a backup" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Save, then set up a backup" }),
+    ).toBeNull();
     expect(note()?.textContent).toMatch(/Export an encrypted copy/);
   });
 

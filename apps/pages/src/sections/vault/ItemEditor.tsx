@@ -34,7 +34,7 @@ import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultAllTo } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
 import { CredentialFields } from "./CredentialFields.js";
-import { EditorActions, NoBackupNote } from "./EditorActions.js";
+import { EditorActions, NoBackupNote, takeSaveThen } from "./EditorActions.js";
 import { EditorExtras } from "./EditorExtras.js";
 import { EditorTitle } from "./EditorTitle.js";
 import { UnknownItemType } from "./EditorType.js";
@@ -243,6 +243,8 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
     event.preventDefault();
     const current = draftRef.current;
     if (!current) return;
+    // The no-backup note's key saves first, so leaving keeps the item.
+    const then = takeSaveThen(formRef.current);
     const rejected = editorDraftError(current);
     if (rejected) {
       setError(rejected);
@@ -260,7 +262,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
         new Event("os-edit-committed", { bubbles: true }),
       );
       signalRecommendation("item.saved");
-      navigate(`/vault/${result.id}`);
+      navigate(then ?? `/vault/${result.id}`);
     } finally {
       setSaving(false);
     }

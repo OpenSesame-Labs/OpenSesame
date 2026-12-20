@@ -3,7 +3,7 @@ import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-his
 import { type VaultItem, passwordMethod } from "@opensesame/vault-core";
 import { useSyncExternalStore } from "react";
 import { Link } from "react-router";
-import { IconCheck, IconX } from "../../components/Icons.js";
+import { IconCheck, IconShield, IconX } from "../../components/Icons.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { useIntegrationsDrawn } from "../settings/use-integrations-drawn.js";
@@ -73,6 +73,18 @@ export function EditorActions({
  * notice's concern, not this one's. A guest vault is ephemeral by design and
  * is never warned about, the same rule the tray notice keeps.
  */
+/**
+ * Where the editor goes after this save, if the note asked: read once, so a
+ * later plain Save goes to the item as usual.
+ */
+export function takeSaveThen(form: HTMLFormElement | null): string | null {
+  const then = form?.dataset.then ?? null;
+  if (form) delete form.dataset.then;
+  return then;
+}
+
+const SAVE_THEN_BACKUP = "Save, then set up a backup";
+
 export const BACKUP_SETTINGS_TO = "/settings/integrations#integration-backups";
 
 export const noBackupNoteSeams = {
@@ -107,12 +119,28 @@ export function NoBackupNote() {
         <strong>No backup is set up.</strong> This item will be kept only in
         this browser. If this site's data is cleared or this device is lost, it
         is gone forever, with no way to recover it.{" "}
-        {drawn ? (
-          <Link to={BACKUP_SETTINGS_TO}>Set up a backup</Link>
-        ) : (
-          "Export an encrypted copy of the vault to keep it safe."
-        )}
+        {drawn
+          ? "Save it, then set up a backup to keep a copy."
+          : "Export an encrypted copy of the vault to keep it safe."}
       </span>
+      {drawn ? (
+        // Not a link: leaving the editor would drop the unsaved draft it
+        // warns about, so it submits the form, which opens Backups once saved.
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={(event) => {
+            const form = event.currentTarget.form;
+            if (!form) return;
+            form.dataset.then = BACKUP_SETTINGS_TO;
+            form.requestSubmit();
+          }}
+          aria-label={SAVE_THEN_BACKUP}
+          title={SAVE_THEN_BACKUP}
+        >
+          <IconShield size={17} />
+        </button>
+      ) : null}
     </output>
   );
 }
