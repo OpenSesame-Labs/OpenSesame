@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
-import { createItem } from "@opensesame/vault-core";
+import { type VaultItem, createItem } from "@opensesame/vault-core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -9,7 +9,7 @@ import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { ItemEditor } from "./ItemEditor.js";
 
 const original = { ...vaultHooksSeams };
-const saveItem = vi.fn();
+const saveItem = vi.fn<(item: VaultItem) => Promise<void>>();
 const existing = createItem("note", "Existing note");
 const folders = [{ id: "work", name: "Work", createdAt: "2026-01-01" }];
 
@@ -54,7 +54,7 @@ async function saveNamed(name: string) {
   await userEvent.type(screen.getByLabelText("Name"), name);
   await userEvent.click(screen.getByRole("button", { name: "Save item" }));
   await waitFor(() => expect(saveItem).toHaveBeenCalledOnce());
-  return saveItem.mock.calls[0][0] as { id: string };
+  return saveItem.mock.calls[0][0];
 }
 
 async function landed(): Promise<string | null> {
