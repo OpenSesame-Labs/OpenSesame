@@ -199,6 +199,32 @@ it("leads with plain choices that edit the same registration", async () => {
   });
 });
 
+it("never widens per-permission rules from the plain view", async () => {
+  const current = await readLocalApplications(tomb);
+  const registered = current.applications[0];
+  if (!registered) throw new Error("Missing registration");
+  await configureLocalApplication(tomb, current.revision, app, {
+    applicationId: app,
+    organizationId: registered.organizationId,
+    redirectUris: registered.redirectUris,
+    scopes: ["openid", "records:read"],
+    scopeRoles: [
+      { scope: "openid", roles: ["owner", "admin", "member"] },
+      { scope: "records:read", roles: ["owner"] },
+    ],
+  });
+  await open();
+  const everyone = await screen.findByRole("radio", {
+    name: "Everyone in the organization",
+  });
+  expect(everyone).toHaveProperty("checked", false);
+  expect(everyone.matches(":disabled")).toBe(true);
+  await userEvent.click(everyone);
+  expect(
+    screen.getByRole("checkbox", { name: "records:read: member" }),
+  ).toHaveProperty("checked", false);
+});
+
 it("keeps Technical settings open across Reload registration", async () => {
   await open();
   const summary = await screen.findByText(

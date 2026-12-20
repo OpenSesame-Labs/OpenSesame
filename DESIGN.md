@@ -958,8 +958,9 @@ organization, Owners and admins, Owners only) that applies one role set to
 every permission; and a Return address after sign-in field that edits the first
 callback. It offers no scope toggles: local sign-in issues `openid` alone,
 so a plain "see your email" choice would save without effect. When roles
-differ per permission, no radio is checked and the legend's title says
-choosing one replaces them. The plain view edits the same draft as the
+differ per permission, no radio is checked and the group is disabled, so
+the plain view can never widen a narrower permission; the legend's title
+points to Technical settings. The plain view edits the same draft as the
 technical fields, so the two never disagree.
 
 The technical fields sit in a closed native Technical settings (OpenID

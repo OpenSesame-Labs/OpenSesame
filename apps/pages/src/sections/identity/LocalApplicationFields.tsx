@@ -156,11 +156,13 @@ export function PlainRegistrationFields({
         value={draft.organizationId}
         onChange={(organizationId) => onChange({ ...draft, organizationId })}
       />
-      <fieldset>
+      {/* While rules differ per permission, one choice here would silently
+          widen the narrower ones, so the choice waits for Technical settings. */}
+      <fieldset disabled={audience === null}>
         <legend
           title={
             audience === null
-              ? "Rules differ per permission in Technical settings; choosing one here replaces them."
+              ? "Rules differ per permission. Change them in Technical settings."
               : "Applies to every permission the app asks for."
           }
         >
