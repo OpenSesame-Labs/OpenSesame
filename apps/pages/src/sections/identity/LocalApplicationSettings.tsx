@@ -23,7 +23,7 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { FormCommit } from "../../components/FormCommit.js";
 import { ApplicationSetupCard } from "./ApplicationSetupCard.js";
 import {
-  OrganizationField,
+  PlainRegistrationFields,
   ScopeRolesField,
 } from "./LocalApplicationFields.js";
 import { RegistrationActions } from "./RegistrationActions.js";
@@ -162,6 +162,8 @@ function RegistrationEditor({
     (app) => app.applicationId === applicationId,
   );
   const [removing, setRemoving] = useState(false);
+  // Held here so a reload, which remounts the form, keeps it open.
+  const [technical, setTechnical] = useState(false);
   const removeButton = useRef<HTMLButtonElement>(null);
   return (
     <div aria-busy={model.busy}>
@@ -186,6 +188,8 @@ function RegistrationEditor({
           applicationId={applicationId}
           directory={directory}
           disabled={disabled}
+          technical={technical}
+          onTechnical={setTechnical}
         />
       ) : null}
       <RegistrationActions
@@ -223,24 +227,9 @@ function RegistrationEditor({
   );
 }
 
-function RegistrationForm({
-  model,
-  applicationId,
-  directory,
-  disabled,
-}: {
-  model: ReturnType<typeof useRegistration>;
-  applicationId: string;
-  directory: LocalDirectory;
-  disabled: boolean;
-}) {
-  const id = useId();
-  const saved = model.state?.applications.find(
-    (app) => app.applicationId === applicationId,
-  );
-  const [draft, setDraft] = useRegistrationDraft(saved);
-  const { organizationId, redirects, scopes, scopeRoles } = draft;
-  const organizations = directory.entries.filter(
+/** The enabled organizations this person owns: where an application may live. */
+function ownedOrganizations(directory: LocalDirectory) {
+  return directory.entries.filter(
     (entry) =>
       entry.kind === "organization" &&
       entry.enabled &&
@@ -248,6 +237,30 @@ function RegistrationForm({
         (row) => row.organizationId === entry.id && row.role === "owner",
       ),
   );
+}
+
+function RegistrationForm({
+  model,
+  applicationId,
+  directory,
+  disabled,
+  technical,
+  onTechnical,
+}: {
+  model: ReturnType<typeof useRegistration>;
+  applicationId: string;
+  directory: LocalDirectory;
+  disabled: boolean;
+  technical: boolean;
+  onTechnical: (open: boolean) => void;
+}) {
+  const id = useId();
+  const saved = model.state?.applications.find(
+    (app) => app.applicationId === applicationId,
+  );
+  const [draft, setDraft] = useRegistrationDraft(saved);
+  const { organizationId, redirects, scopes, scopeRoles } = draft;
+  const organizations = ownedOrganizations(directory);
   return (
     <form
       onSubmit={(event) => {
@@ -263,50 +276,55 @@ function RegistrationForm({
     >
       <fieldset disabled={disabled || model.busy}>
         <legend>Local application configuration</legend>
-        <OrganizationField
+        <PlainRegistrationFields
           id={id}
+          draft={draft}
           organizations={organizations}
-          value={organizationId}
-          onChange={(organizationId) => setDraft({ ...draft, organizationId })}
+          onChange={setDraft}
         />
-        <div className="field">
-          <label className="label" htmlFor={`${id}-redirects`}>
-            Redirect URIs (one per line)
-          </label>
-          <textarea
-            id={`${id}-redirects`}
-            required
-            rows={3}
-            maxLength={32768}
-            title="Use exact HTTPS callbacks, or HTTP on loopback for development"
-            spellCheck={false}
-            value={redirects}
-            onChange={(event) =>
-              setDraft({ ...draft, redirects: event.target.value })
-            }
+        <details
+          className="registration-technical"
+          open={technical}
+          onToggle={(event) => onTechnical(event.currentTarget.open)}
+        >
+          <summary>Technical settings (OpenID Connect)</summary>
+          <div className="field">
+            <label className="label" htmlFor={`${id}-redirects`}>
+              Redirect URIs (one per line)
+            </label>
+            <textarea
+              id={`${id}-redirects`}
+              rows={3}
+              maxLength={32768}
+              title="Use exact HTTPS callbacks, or HTTP on loopback for development"
+              spellCheck={false}
+              value={redirects}
+              onChange={(event) =>
+                setDraft({ ...draft, redirects: event.target.value })
+              }
+            />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor={`${id}-scopes`}>
+              Allowed scopes (space separated)
+            </label>
+            <input
+              id={`${id}-scopes`}
+              maxLength={2079}
+              spellCheck={false}
+              value={scopes}
+              onChange={(event) =>
+                setDraft({ ...draft, scopes: event.target.value })
+              }
+            />
+          </div>
+          <ScopeRolesField
+            applicationId={applicationId}
+            scopes={scopes}
+            value={scopeRoles}
+            onChange={(scopeRoles) => setDraft({ ...draft, scopeRoles })}
           />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor={`${id}-scopes`}>
-            Allowed scopes (space separated)
-          </label>
-          <input
-            id={`${id}-scopes`}
-            required
-            maxLength={2079}
-            spellCheck={false}
-            value={scopes}
-            onChange={(event) =>
-              setDraft({ ...draft, scopes: event.target.value })
-            }
-          />
-        </div>
-        <ScopeRolesField
-          applicationId={applicationId}
-          scopes={scopes}
-          value={scopeRoles}
-          onChange={(scopeRoles) => setDraft({ ...draft, scopeRoles })}
-        />
+        </details>
         <FormCommit
           label="Save registration"
           disabled={!organizationId || !redirects.trim() || !scopes.trim()}

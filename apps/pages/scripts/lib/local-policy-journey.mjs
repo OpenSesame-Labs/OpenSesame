@@ -34,6 +34,7 @@ export async function localPolicyJourney({
   ).toBeVisible();
   const row = panel.locator(".vault__detail .detail");
   await row.getByText("Application registration", { exact: true }).click();
+  await row.getByText("Technical settings (OpenID Connect)").click();
   const owner = row.getByRole("checkbox", { name: "records:read: owner" });
   await expect(owner).toBeChecked();
   await owner.focus();
