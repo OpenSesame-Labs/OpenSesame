@@ -129,7 +129,7 @@ function readConfigured(): boolean {
  * notice's concern, not this one's. A guest vault is ephemeral by design and
  * is never warned about, the same rule the tray notice keeps.
  */
-export function NoBackupNote() {
+export function NoBackupNote({ busy = false }: { busy?: boolean }) {
   const { guest } = useVault();
   const configured = useSyncExternalStore(
     noBackupNoteSeams.subscribe,
@@ -153,9 +153,14 @@ export function NoBackupNote() {
         <button
           type="button"
           className="icon-btn"
+          disabled={busy}
+          aria-busy={busy}
           onClick={(event) => {
             const form = event.currentTarget.form;
-            if (!form) return;
+            // Record where to go only for a submit that will run: a field the
+            // browser rejects stops it, and a stale target would hijack the
+            // next plain Save.
+            if (!form || busy || !form.reportValidity()) return;
             form.dataset.afterSave = BACKUP_SETTINGS_TO;
             form.requestSubmit();
           }}

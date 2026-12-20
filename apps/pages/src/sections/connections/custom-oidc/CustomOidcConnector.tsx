@@ -11,6 +11,8 @@ import {
   IconSearch,
 } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
+import { useOptionalGuideTarget } from "../../../tutorial/registry/react.jsx";
+import { useConnectedTarget } from "../SettingsPageHeader.js";
 import {
   type CustomOidcEditor,
   useCustomOidcEditor,
@@ -347,13 +349,19 @@ export function OidcSignInStep({ editor }: { editor: CustomOidcEditor }) {
           </div>
         </div>
       ) : null}
-      {saved ? (
-        <p className="hint oidc-step__fact">
-          <StatusMark tone="ok" label="Sealed in the vault" />
-          {signedIn ? "Signed in, sealed" : "Sealed"}
-        </p>
-      ) : null}
+      {saved ? <SavedFact signedIn={signedIn} /> : null}
     </fieldset>
+  );
+}
+
+// Only a sign-in that returned tokens makes the connection; a save asks nothing.
+function SavedFact({ signedIn }: { signedIn: boolean }) {
+  const ref = useConnectedTarget<HTMLParagraphElement>(signedIn);
+  return (
+    <p className="hint oidc-step__fact" ref={ref}>
+      <StatusMark tone="ok" label="Sealed in the vault" />
+      {signedIn ? "Signed in, sealed" : "Sealed"}
+    </p>
   );
 }
 
@@ -365,12 +373,13 @@ export function OidcSignInStep({ editor }: { editor: CustomOidcEditor }) {
  */
 export function CustomOidcConnector() {
   const editor = useCustomOidcEditor();
+  const pageRef = useOptionalGuideTarget<HTMLElement>("connections.page");
   return (
     <div className="section__inner conn-settings">
       <Link className="conn-back" to="/connections">
         <IconChevronLeft size={16} /> Connections
       </Link>
-      <header className="conn-settings__head">
+      <header className="conn-settings__head" ref={pageRef}>
         <div className="conn-settings__title">
           <h1>Custom OIDC connector</h1>
         </div>
