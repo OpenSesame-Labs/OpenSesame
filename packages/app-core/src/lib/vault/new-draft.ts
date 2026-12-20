@@ -1,9 +1,13 @@
+import { isString } from "@opensesame/os-domain";
 import {
   type LegacyItemKind,
   type VaultItem,
   createCredential,
   createItem,
   createTypedItem,
+  definitionFor,
+  fileSummary,
+  itemTypeId,
   itemTypeRegistry,
   loginMethodTypeOf,
   mintRootSecret,
@@ -14,9 +18,12 @@ import {
 } from "@opensesame/vault-core";
 import {
   type FieldDefinition,
+  type FieldValue,
   definitionFields,
+  findField,
   resolveTypeId,
 } from "@opensesame/vault-item-types";
+import { FIELD_LIMITS } from "./field-limits.js";
 import { generateStored } from "./generators/index.js";
 import { defaultCharOptions, generateCharacters } from "./password.js";
 
@@ -289,4 +296,44 @@ export function prefillNewDraft(
     draft.values = { ...draft.values, connectionRef: prefill.ref };
   }
   return draft;
+}
+
+/** A picked file's name as an item name: no folder separator, within the limit. */
+function pickedName(value: FieldValue | undefined): string {
+  if (!isString(value)) return "";
+  // A folder separator would move the item; a file name never needs one.
+  return (fileSummary(value)?.name ?? "")
+    .trim()
+    .replaceAll("/", "-")
+    .slice(0, FIELD_LIMITS.name)
+    .trim();
+}
+
+/**
+ * The name a draft takes when a file is picked into one of its file fields.
+ *
+ * An imported file keeps the name it arrived with: the draft is renamed after
+ * it unless the person already named the draft themselves. A name the editor
+ * generated, an empty name, or the name of the file being replaced is not the
+ * person's, so it gives way; anything else they typed stays. `undefined` means
+ * leave the name alone.
+ */
+export function nameForPickedFile(
+  draft: VaultItem,
+  fieldId: string,
+  next: FieldValue,
+): string | undefined {
+  if (draft.kind !== "typed") return undefined;
+  const definition = definitionFor(draft);
+  if (definition === undefined) return undefined;
+  if (findField(definition, fieldId)?.type !== "blob") return undefined;
+  const picked = pickedName(next);
+  if (picked === "") return undefined;
+  const current = draft.name.trim();
+  const replaced = pickedName(draft.values[fieldId]);
+  const unclaimed =
+    current === "" ||
+    isGeneratedDraftName(draft.name, itemTypeId(draft)) ||
+    (replaced !== "" && current === replaced);
+  return unclaimed && picked !== current ? picked : undefined;
 }

@@ -82,6 +82,7 @@ export function useCoachFocus(
   card: RefObject<HTMLElement | null>,
   primary: RefObject<HTMLButtonElement | null>,
   actionOnly = false,
+  requiredTarget: string | null = null,
 ): void {
   useEffect(() => {
     const before = document.activeElement;
@@ -137,13 +138,18 @@ export function useCoachFocus(
       card.current?.contains(held) ||
       lastInputInCard.current
     ) {
-      const focus = actionOnly
-        ? card.current?.querySelector<HTMLButtonElement>(COACH_EXIT_SELECTOR)
-        : primary.current;
-      focus?.focus({ preventScroll: true });
+      if (!focusRequiredButton(requiredTarget)) {
+        const focus =
+          actionOnly || requiredTarget
+            ? card.current?.querySelector<HTMLButtonElement>(
+                COACH_EXIT_SELECTOR,
+              )
+            : primary.current;
+        focus?.focus({ preventScroll: true });
+      }
     }
     arrived.current = true;
-  }, [stepKey, placed, actionOnly]);
+  }, [stepKey, placed, actionOnly, requiredTarget]);
 }
 
 /**
@@ -246,4 +252,13 @@ export function observeScrollIntent(
     window.removeEventListener("pointermove", onPointerMove, true);
     window.removeEventListener("keydown", onKey, true);
   };
+}
+
+// Focus a single actionable target. Never guess a child in a group or open the software keyboard.
+function focusRequiredButton(id: string | null) {
+  if (!id) return false;
+  const target = resolveGuideTargetElement(id);
+  if (target instanceof HTMLButtonElement && !target.disabled)
+    target.focus({ preventScroll: true });
+  return target !== null && document.activeElement === target;
 }

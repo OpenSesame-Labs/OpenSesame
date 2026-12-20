@@ -117,9 +117,10 @@ export const PUBLIC_FILE_OWNERSHIP: Readonly<
   [tailscaleArtifacts.assets.license]: "networking.tailnet",
   [tailscaleArtifacts.assets.nativeHTTP]: "networking.tailnet",
   [tailscaleArtifacts.assets.notices]: "networking.tailnet",
+  // The build emits the entry document again for Pages deep links.
+  "404.html": null,
   // Static content pages served verbatim from `public/` with no module
   // graph: the web-score journeys crawl them (docs/validation/web-score.md).
-  "404.html": null,
   "about.html": null,
   "contact.html": null,
   "privacy.html": null,
@@ -162,6 +163,7 @@ export const GENERATED_PUBLIC_FILES: Readonly<Record<string, string>> =
     [tailscaleArtifacts.assets.license]: "scripts/tailscale-wasm-assets.mjs",
     [tailscaleArtifacts.assets.nativeHTTP]: "scripts/tailscale-wasm-assets.mjs",
     [tailscaleArtifacts.assets.notices]: "scripts/tailscale-wasm-assets.mjs",
+    "404.html": "scripts/capability-compose-plugin.mjs",
     "auth/native-client.json": "scripts/native-client-metadata-plugin.mjs",
     ".well-known/**": "scripts/write-authenticator-associations.mjs",
     // Emitted during the Vite build, for every deployment that can say which

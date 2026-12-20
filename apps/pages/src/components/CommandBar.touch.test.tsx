@@ -38,21 +38,23 @@ function placeholder(): string | null {
 describe("the command bar's hint", () => {
   it("keeps the whole desktop line with a mouse", () => {
     pointer(false);
-    expect(placeholder()).toBe("go to vault · search · copy password for …");
+    expect(placeholder()).toBe(
+      "Type a command or /help for keyboard and voice",
+    );
   });
 
   it("says a short line a phone's field can show whole", () => {
     pointer(true);
     const hint = placeholder();
-    expect(hint).toBe("go · search · copy");
+    expect(hint).toBe("Command · /help");
     // The 320px field is ~18 mono characters wide; the desktop line is cut.
     expect((hint ?? "").length).toBeLessThanOrEqual(18);
   });
 
   it("has a touch twin for the ask road too", () => {
     expect(commandPlaceholder(true, false)).toBe(
-      "Command or ask… copy password for github",
+      "Ask or type a command · /help for examples",
     );
-    expect(commandPlaceholder(true, true)).toBe("Command or ask…");
+    expect(commandPlaceholder(true, true)).toBe("Ask · /help");
   });
 });

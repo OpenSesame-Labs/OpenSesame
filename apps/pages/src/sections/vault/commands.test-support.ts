@@ -20,7 +20,7 @@ export function expectVaultCommands() {
   const commands = within(bar);
   for (const [role, name] of [
     ["link", "New item"],
-    ["button", "Import items"],
+    ["button", "Import passwords"],
     ["button", "Export items"],
   ]) {
     const control = commands.getByRole(role, { name });
@@ -31,7 +31,7 @@ export function expectVaultCommands() {
   // New, import, export — in that order (DESIGN.md: "+, import, export").
   const order = [
     commands.getByRole("link", { name: "New item" }),
-    commands.getByRole("button", { name: "Import items" }),
+    commands.getByRole("button", { name: "Import passwords" }),
     commands.getByRole("button", { name: "Export items" }),
   ];
   for (let index = 1; index < order.length; index += 1) {

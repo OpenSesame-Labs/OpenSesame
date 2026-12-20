@@ -12,10 +12,7 @@ import {
   listQueuedTutorials,
   setSessionTutorialsPaused,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
-import {
-  PAUSE_ALL_FOR_SESSION,
-  RESUME_WALKTHROUGH,
-} from "@opensesame/app-core/lib/tutorial-queue-present.js";
+import { RESUME_WALKTHROUGH } from "@opensesame/app-core/lib/tutorial-queue-present.js";
 import { GUIDE_LANG_VERSION, type GuideProgram } from "@opensesame/guide-lang";
 import type {
   GuideCancelReason,
@@ -133,11 +130,7 @@ describe("leaving a tour", () => {
     expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
     expect(
       listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
-    ).toBe(true);
-    expect(
-      listNotices().find((notice) => notice.id === TUTORIAL_PAUSE_NOTICE)?.act
-        ?.label,
-    ).toBe(PAUSE_ALL_FOR_SESSION);
+    ).toBe(false);
     controller.destroy();
 
     const moved = engineFor("settings.danger.review");

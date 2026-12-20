@@ -151,7 +151,7 @@ describe("CommandBar — command or ask", () => {
     renderBar(true);
     const field = screen.getByRole("combobox", { name: "Command" });
     expect(field.getAttribute("placeholder")).toBe(
-      "go to vault · search · copy password for …",
+      "Type a command or /help for keyboard and voice",
     );
     await user.type(field, "where are my connections?{Enter}");
     expect((await screen.findByRole("status")).textContent).toContain(
@@ -279,11 +279,30 @@ describe("CommandBar — command or ask", () => {
     expect(field.value).toBe("");
   });
 
+  it("opens a local command guide, stages examples and returns focus without running them", async () => {
+    const user = userEvent.setup();
+    renderBarAt("/vault");
+    const field = commandField();
+    await user.click(screen.getByRole("button", { name: "Command guide" }));
+    const close = screen.getByRole("button", { name: "Close command guide" });
+    expect(document.activeElement).toBe(close);
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(field);
+    await user.type(field, "/help{Enter}");
+    await user.click(
+      await screen.findByRole("button", { name: "Try New item" }),
+    );
+    expect(field.value).toBe("New item");
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole("region", { name: "Command guide" })).toBeNull();
+    expect(screen.getByTestId("where").textContent).toBe("/vault");
+  });
+
   it("Run is not offered for a search with no words yet", async () => {
     const user = userEvent.setup();
     renderBarAt("/vault");
-    const run = screen.getByRole("button", { name: "Run command" });
     await user.type(screen.getByRole("combobox", { name: "Command" }), "/? ");
+    const run = screen.getByRole("button", { name: "Run command" });
     expect(run).toHaveProperty("disabled", true);
     await user.keyboard("a");
     expect(run).toHaveProperty("disabled", false);
