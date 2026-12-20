@@ -16,12 +16,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
 import { installTestLocks } from "../../test-support/lock-manager.js";
-import { LocalApplicationSettings } from "./LocalApplicationSettings.js";
 import {
   audienceOf,
   withAudience,
   withReturnAddress,
-} from "./PlainRegistrationFields.js";
+} from "./LocalApplicationFields.js";
+import { LocalApplicationSettings } from "./LocalApplicationSettings.js";
 import type { RegistrationDraft } from "./registration-draft.js";
 
 let tomb: string;

@@ -22,8 +22,10 @@ import {
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { FormCommit } from "../../components/FormCommit.js";
 import { ApplicationSetupCard } from "./ApplicationSetupCard.js";
-import { ScopeRolesField } from "./LocalApplicationFields.js";
-import { PlainRegistrationFields } from "./PlainRegistrationFields.js";
+import {
+  PlainRegistrationFields,
+  ScopeRolesField,
+} from "./LocalApplicationFields.js";
 import { RegistrationActions } from "./RegistrationActions.js";
 import { RegistrationExtras } from "./RegistrationExtras.js";
 import { useRegistrationDraft } from "./registration-draft.js";
