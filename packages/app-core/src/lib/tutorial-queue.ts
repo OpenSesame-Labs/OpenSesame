@@ -10,12 +10,13 @@
 import {
   type BoundaryValue,
   isJsonObject,
+  isNumber,
   isString,
 } from "@opensesame/os-domain";
 import type { GuideGoalDescriptor } from "../tutorial/registry/goal-types.js";
 import { guideGoal } from "../tutorial/registry/goals.js";
 import { subscribeContributions } from "./contributions.js";
-import { kvGet, kvSet, kvSetDurable } from "./kv.js";
+import { kvDelete, kvGet, kvSet, kvSetDurable } from "./kv.js";
 import { hideToast } from "./notice-toast.js";
 import { dismissNotice } from "./notices.js";
 
@@ -289,4 +290,48 @@ export function resumeTutorialFromNotice(goalId: string): boolean {
 export function completeQueuedTutorial(goalId: string): void {
   dequeueTutorial(goalId);
   dropQueueNotice(goalId);
+}
+
+/**
+ * A tour that hands the page to another site — the GitHub App manifest form —
+ * leaves its goal id here, sealed like the queue, so the return can pick the
+ * walk back up. Only the id and a deadline; a stale note resumes nothing.
+ */
+export const TUTORIAL_HANDOFF_KEY = "tutorial-handoff.v1";
+export const TUTORIAL_HANDOFF_TTL_MS = 30 * 60_000;
+
+/** Settles once the note is on disk (or cannot be), so the caller may leave. */
+export async function noteTutorialHandoff(
+  goalId: string,
+  now = Date.now(),
+): Promise<void> {
+  if (!ID.test(goalId)) return;
+  const value = JSON.stringify({
+    goal: goalId,
+    until: now + TUTORIAL_HANDOFF_TTL_MS,
+  });
+  kvSet(TUTORIAL_HANDOFF_KEY, value);
+  await kvSetDurable(TUTORIAL_HANDOFF_KEY, value).catch(() => {
+    /* memory only: the return starts no tour */
+  });
+}
+
+/** True once, when a fresh note for this goal is waiting. The note is dropped. */
+export function takeTutorialHandoff(goalId: string, now = Date.now()): boolean {
+  const raw = kvGet(TUTORIAL_HANDOFF_KEY);
+  if (raw === null) return false;
+  kvDelete(TUTORIAL_HANDOFF_KEY);
+  try {
+    const parsed: BoundaryValue = JSON.parse(raw);
+    if (!isJsonObject(parsed)) return false;
+    const until = parsed.until;
+    return (
+      parsed.goal === goalId &&
+      until !== undefined &&
+      isNumber(until) &&
+      now <= until
+    );
+  } catch {
+    return false;
+  }
 }

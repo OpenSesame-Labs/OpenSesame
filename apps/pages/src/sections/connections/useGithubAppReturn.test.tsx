@@ -1,9 +1,32 @@
 /** @vitest-environment jsdom */
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { connectionSeams } from "@opensesame/app-core/lib/connections.js";
+import {
+  type TutorialResumeStart,
+  bindTutorialResume,
+  takeTutorialHandoff,
+} from "@opensesame/app-core/lib/tutorial-queue.js";
+import { CONNECTIONS_TARGETS } from "@opensesame/app-core/tutorial/registry/connections-catalog.js";
+import { CONNECTIONS_GOALS } from "@opensesame/app-core/tutorial/registry/connections-goals.js";
+import { guideGoalIds } from "@opensesame/app-core/tutorial/registry/goals.js";
+import { registerGuidePredicates } from "@opensesame/app-core/tutorial/registry/predicates.js";
+import { mergedGuideRoutes } from "@opensesame/app-core/tutorial/registry/routes.js";
+import { guidePredicateIds } from "@opensesame/app-core/tutorial/registry/state.js";
+import { guideTargetIds } from "@opensesame/app-core/tutorial/registry/targets.js";
+import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
+import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { type PropsWithChildren, StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { declareTutorialForTest } from "../../modules/tutorial-test-realm.js";
+import { SupportContext } from "../../tutorial/support-context.js";
+import { stubSupportController } from "../../tutorial/support-controller.test-support.js";
+import {
+  GITHUB_SETUP_GOAL,
+  useGithubAppRegistration,
+} from "./useGithubAppRegistration.js";
 import {
   githubAppReturnSeams,
+  resumeGithubSetupTour,
   useGithubAppReturn,
 } from "./useGithubAppReturn.js";
 
@@ -101,6 +124,7 @@ it("coalesces a deferred conversion across StrictMode replay and callback change
     expect(latest).toHaveBeenCalledWith({
       tone: "ok",
       text: "GitHub App registered.",
+      connected: true,
     }),
   );
   expect(latest).toHaveBeenCalledTimes(1);
@@ -220,3 +244,119 @@ it.each(["navigation", "unmount"])(
     expect(flash).not.toHaveBeenCalled();
   },
 );
+
+it("carries the GitHub setup tour across the App form and resumes it on return", async () => {
+  const undeclare = await declareTutorialForTest("connectors.external", {
+    goals: CONNECTIONS_GOALS,
+    targets: CONNECTIONS_TARGETS,
+  });
+  registerGuidePredicates();
+  vi.spyOn(connectionSeams, "startGithubAppRegistration").mockResolvedValue({
+    action: "https://github.com/settings/apps/new",
+    state: "test-state",
+    manifest: {},
+    redirectUrl: "https://host.example.test/callback",
+  });
+  const submit = vi
+    .spyOn(connectionSeams, "submitGithubAppManifest")
+    .mockImplementation(() => undefined);
+  const guide: GuideRuntimeSnapshot = {
+    status: "waiting",
+    goal: GITHUB_SETUP_GOAL,
+    index: 4,
+    total: 8,
+    runId: 1,
+    message: null,
+    error: null,
+    tour: null,
+  };
+  const { support: controller } = stubSupportController(
+    "/settings/connections/github",
+    { guide },
+  );
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <SupportContext.Provider value={controller}>
+      {children}
+    </SupportContext.Provider>
+  );
+  const leave = renderHook(
+    () =>
+      useGithubAppRegistration(
+        { id: "github", displayName: "GitHub" },
+        vi.fn(),
+        vi.fn(),
+      ),
+    { wrapper },
+  );
+  await act(() => leave.result.current());
+  expect(submit).toHaveBeenCalledOnce();
+  leave.unmount();
+
+  const start = vi.fn<TutorialResumeStart>(() => true);
+  const unbind = bindTutorialResume(start);
+  try {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/connections/github?code=code-back&state=state-back",
+    );
+    api.claim.mockResolvedValue("registered");
+    renderHook(() => useGithubAppReturn("github", vi.fn()), { wrapper });
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    const [goalId, resumed, home] = start.mock.calls[0] ?? [];
+    expect(goalId).toBe(GITHUB_SETUP_GOAL);
+    expect(home).toBe("/settings/connections/github");
+    expect(resumed).toContain('say "Back from GitHub.');
+    expect(resumed).toContain('wait state "connections.page-connected"');
+    expect(resumed).toContain('focus "connections.github.backup"');
+    expect(resumed).not.toContain('focus "connections.github.method"');
+    const compiled = compileGuide(
+      resumed ?? "",
+      {
+        goals: guideGoalIds(),
+        targets: guideTargetIds(),
+        routes: mergedGuideRoutes().map((route) => route.id),
+        predicates: guidePredicateIds(),
+      },
+      AUTHORED_GUIDE_LIMITS,
+    );
+    expect(compiled.ok ? null : compiled.errors).toBeNull();
+    // The note is spent: a second return starts nothing.
+    expect(resumeGithubSetupTour(controller)).toBe(false);
+  } finally {
+    unbind();
+    undeclare();
+  }
+});
+
+it("leaves no note when no setup tour is running", async () => {
+  vi.spyOn(connectionSeams, "startGithubAppRegistration").mockResolvedValue({
+    action: "https://github.com/settings/apps/new",
+    state: "test-state",
+    manifest: {},
+    redirectUrl: "https://host.example.test/callback",
+  });
+  vi.spyOn(connectionSeams, "submitGithubAppManifest").mockImplementation(
+    () => undefined,
+  );
+  const { support: controller } = stubSupportController(
+    "/settings/connections/github",
+  );
+  const leave = renderHook(
+    () =>
+      useGithubAppRegistration(
+        { id: "github", displayName: "GitHub" },
+        vi.fn(),
+        vi.fn(),
+      ),
+    {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <SupportContext.Provider value={controller}>
+          {children}
+        </SupportContext.Provider>
+      ),
+    },
+  );
+  await act(() => leave.result.current());
+  expect(takeTutorialHandoff(GITHUB_SETUP_GOAL)).toBe(false);
+});

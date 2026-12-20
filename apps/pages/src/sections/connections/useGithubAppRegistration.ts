@@ -3,17 +3,23 @@ import {
   startGithubAppRegistration,
   submitGithubAppManifest,
 } from "@opensesame/app-core/lib/connections.js";
+import { noteTutorialHandoff } from "@opensesame/app-core/lib/tutorial-queue.js";
 import {
   type Flash,
   errorText,
 } from "@opensesame/app-core/sections/connections/shared.js";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { SupportContext } from "../../tutorial/support-context.js";
+
+/** The tour that walks this form, carried across GitHub's round trip. */
+export const GITHUB_SETUP_GOAL = "connection.github.setup";
 
 export function useGithubAppRegistration(
   provider: Pick<Provider, "id" | "displayName">,
   onFlash: (flash: Flash) => void,
   setBusy: (busy: "app" | null) => void,
 ) {
+  const support = useContext(SupportContext);
   const generation = useRef(0);
   const timeout = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -43,6 +49,14 @@ export function useGithubAppRegistration(
         displayName: `OpenSesame ${provider.displayName}`,
       });
       if (run !== generation.current) return;
+      const guide = support?.view().guide;
+      if (
+        guide?.goal === GITHUB_SETUP_GOAL &&
+        ["running", "waiting", "paused"].includes(guide.status)
+      ) {
+        await noteTutorialHandoff(GITHUB_SETUP_GOAL);
+        if (run !== generation.current) return;
+      }
       submitGithubAppManifest(registration);
       timeout.current = window.setTimeout(() => {
         if (run !== generation.current) return;
