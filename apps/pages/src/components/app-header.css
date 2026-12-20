@@ -274,13 +274,14 @@
   }
 
   .header-prompt > .icon-btn:last-child,
-  .header-prompt > :not([data-vault-transfer]) + [data-vault-transfer] {
+  .header-prompt
+    > [data-vault-transfer]:not([data-vault-transfer] ~ [data-vault-transfer]) {
     margin-inline-start: auto;
   }
 
   /* The vault's keys and its lock stand together at the row's end. */
   .header-prompt > [data-vault-transfer] + .icon-btn:last-child {
-    margin-inline-start: 0;
+    margin-inline-start: 0.25rem;
   }
 }
 
