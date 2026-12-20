@@ -68,10 +68,9 @@ export function useVaultList(search: string): VaultListWay {
  * The list an editor was opened from, read from the editor's own query, and
  * the way back to it: saving or closing returns there.
  */
-export function useOpenedFromList(search: URLSearchParams): {
-  fromList: string;
-  listPath: string;
-} {
+export type OpenedFromList = { fromList: string; listPath: string };
+
+export function useOpenedFromList(search: URLSearchParams): OpenedFromList {
   const fromList = listContext(`?${search.toString()}`);
   return { fromList, listPath: useVaultList(fromList).listPath };
 }
