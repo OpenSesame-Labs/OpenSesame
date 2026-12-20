@@ -32,6 +32,7 @@ import { PageIndex } from "../components/PageIndex.js";
 import { StatusMark } from "../components/StatusMark.js";
 import { panelFromHash, scrollToPanel } from "../lib/scroll-panel.js";
 import { useOnline } from "../lib/use-online.js";
+import { GuideCommitScope } from "../tutorial/registry/commit-scope.jsx";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { AiProviderSheet } from "./connections/ai/AiProviderSheet.js";
 import { useAiSheet } from "./connections/ai/use-ai-sheet.js";
@@ -67,18 +68,30 @@ type ProviderSettingsProps = Omit<
   "connection"
 > & { connectionId?: string };
 
+/** The commit a tour points at, whichever form the provider draws. */
+const CONNECT_COMMIT = "connections.connect.commit";
+
 function ProviderSettingsPage({
   connectionId,
   ...props
 }: ProviderSettingsProps) {
-  if (props.providerId === "custom-oidc") return <CustomOidcConnector />;
+  if (props.providerId === "custom-oidc")
+    return (
+      <GuideCommitScope target={CONNECT_COMMIT}>
+        <CustomOidcConnector />
+      </GuideCommitScope>
+    );
   const connection = connectionId
     ? (props.connections.find((item) => item.connectionId === connectionId) ??
       null)
     : props.connections.length === 1
       ? (props.connections[0] ?? null)
       : null;
-  return <ConnectorSettingsPage {...props} connection={connection} />;
+  return (
+    <GuideCommitScope target={CONNECT_COMMIT}>
+      <ConnectorSettingsPage {...props} connection={connection} />
+    </GuideCommitScope>
+  );
 }
 
 export function ConnectionsSection() {
@@ -364,12 +377,14 @@ export function ConnectionsSection() {
 
       <CatalogPanel providers={providers} connections={connections ?? []} />
       {ai.target ? (
-        <AiProviderSheet
-          target={ai.target}
-          onFlash={setFlash}
-          onClose={ai.close}
-          onConnected={ai.connected}
-        />
+        <GuideCommitScope target={CONNECT_COMMIT}>
+          <AiProviderSheet
+            target={ai.target}
+            onFlash={setFlash}
+            onClose={ai.close}
+            onConnected={ai.connected}
+          />
+        </GuideCommitScope>
       ) : null}
     </div>
   );

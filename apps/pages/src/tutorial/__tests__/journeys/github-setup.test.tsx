@@ -16,6 +16,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConnectorSettingsPage } from "../../../sections/connections/SettingsPage.js";
 import { makeConnection } from "../../../sections/connections/section-fixtures.test-support.js";
 import { firstVisitSeams } from "../../first-visit/FirstVisitOffer.js";
+import { GuideCommitScope } from "../../registry/commit-scope.jsx";
 import {
   finishTutorial,
   nextStep,
@@ -57,21 +58,23 @@ function GithubPage({
   return (
     <>
       <output data-testid="route">{location.pathname}</output>
-      <ConnectorSettingsPage
-        provider={provider}
-        providerId="github"
-        connection={connection}
-        connections={connection ? [connection] : []}
-        loading={loading}
-        online
-        canConfigure
-        configureHint=""
-        flash={null}
-        rememberOffer={null}
-        onFlash={vi.fn()}
-        onRememberOffer={vi.fn()}
-        onChanged={vi.fn()}
-      />
+      <GuideCommitScope target="connections.connect.commit">
+        <ConnectorSettingsPage
+          provider={provider}
+          providerId="github"
+          connection={connection}
+          connections={connection ? [connection] : []}
+          loading={loading}
+          online
+          canConfigure
+          configureHint=""
+          flash={null}
+          rememberOffer={null}
+          onFlash={vi.fn()}
+          onRememberOffer={vi.fn()}
+          onChanged={vi.fn()}
+        />
+      </GuideCommitScope>
     </>
   );
 }
@@ -108,10 +111,17 @@ it.each(["/settings/connections/github", "/connections/github"])(
     await waitFor(() =>
       expect(journey.focused()).toEqual([
         "connections.github.method",
-        "connections.github.backup",
+        "connections.connect.commit",
       ]),
     );
     await nextStep(journey.user);
+    await waitFor(() =>
+      expect(journey.focused()).toEqual([
+        "connections.github.method",
+        "connections.connect.commit",
+        "connections.github.backup",
+      ]),
+    );
     await nextStep(journey.user);
     await finishTutorial(journey.user);
     expect(journey.navigations()).toEqual([]);

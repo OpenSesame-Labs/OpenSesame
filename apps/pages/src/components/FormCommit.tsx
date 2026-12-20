@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useCallback } from "react";
+import { useGuideCommitRef } from "../tutorial/registry/commit-scope.jsx";
 import { IconCheck } from "./Icons.js";
 
 /**
@@ -36,12 +37,21 @@ export function FormCommit({
   onClick?: () => void;
   children?: ReactNode;
 }) {
+  const guideRef = useGuideCommitRef();
+  const ref = useCallback(
+    (element: HTMLButtonElement | null) => {
+      guideRef(element);
+      if (typeof buttonRef === "function") buttonRef(element);
+      else if (buttonRef) buttonRef.current = element;
+    },
+    [guideRef, buttonRef],
+  );
   const named =
     disabled && disabledReason ? `${label}. ${disabledReason}` : label;
   return (
     <div className="go-row">
       <button
-        ref={buttonRef}
+        ref={ref}
         type={onClick ? "button" : "submit"}
         className="go"
         disabled={disabled}

@@ -3,6 +3,10 @@
  * (`tutorial-goal` and help-topic contributions, registered on activation).
  */
 
+import {
+  CONNECT_PROVIDER_STEPS,
+  chooseProviderStep,
+} from "./connector-walk.js";
 import type { GuideGoalDescriptor, HelpTopic } from "./goals.js";
 
 export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
@@ -16,10 +20,11 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "connection.github.setup"',
       'focus "connections.github.method" "Choose GitHub App or a personal access token. The controls below follow the method you choose." side=bottom',
-      'say "For a GitHub App, create and install the app, then choose the repository for your encrypted vault backup. For a token, fill in the token and repository details, then verify the connection."',
-      'focus "connections.github.backup" "Configure a repository, then turn on backups. Choose to restore or create the first backup. Automatic updates begin after that backup succeeds." side=bottom',
-      'say "A token connection has its own backup controls. You can continue configuring it on this page."',
-      'success "Continue configuring GitHub when ready."',
+      'say "For a GitHub App, name the app and the account that owns it; GitHub creates it and returns you here to install it. For a token, paste a fine-grained token and the repository for your encrypted backup."',
+      'focus "connections.connect.commit" "Select this to create the app or verify the token. Nothing is saved until GitHub accepts it, and the credential is sealed in your vault." side=top',
+      'wait state "connections.page-connected" is=true timeout=60000',
+      'focus "connections.github.backup" "Once a repository is chosen, turn on Backup here. Choose to restore or create the first backup. Automatic updates begin after that backup succeeds." side=bottom',
+      'success "GitHub is connected when its status says so, and backups run after the first one succeeds."',
       "end",
     ].join("\n"),
   },
@@ -30,11 +35,17 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "connection.create"',
-      'say "Connect a provider, then grant access to the projects and agents that need it."',
+      'say "Connect a provider from start to finish: choose it, give it what it asks for, and see it confirmed."',
       'navigate "/connections"',
       'wait route "/connections" timeout=15000',
-      'focus "connections.provider-picker" "Search for a provider by name, category or connector ID." side=bottom',
-      'wait target "connections.authorize" event=appear timeout=60000',
+      ...chooseProviderStep(
+        "connections.provider-picker",
+        "Search for the provider by name, category or connector ID, then select it below to open its page.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The provider is connected. It is listed under Connections, where you can open it again to re-authorize or revoke it."',
+      "end",
     ].join("\n"),
   },
   {
@@ -92,6 +103,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       'wait route "/connections" timeout=15000',
       'focus "connections.connected" "Find the connection you want to revoke and select Settings to open its page." side=top',
       'wait target "connections.revoke" event=appear timeout=60000',
+      'focus "connections.authorize" "This panel is the connection itself: its status, the permissions it holds, and the keys to re-authorize or revoke it." side=top',
       'focus "connections.revoke" "Select Revoke twice to confirm, or Keep it to cancel. Projects and agents using this connection will lose access." side=top',
       'focus "connections.back" "Back returns to the full list." side=bottom',
       'navigate "/connections"',
@@ -127,7 +139,13 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.backups"',
-      'focus "integration.backups" "Open a provider to configure its repository and turn on backup." side=bottom',
+      ...chooseProviderStep(
+        "integration.backups",
+        "Select where the encrypted backup goes, such as a git repository or a storage bucket, from the list below to open its page.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "Backup is connected. Choose the repository or bucket on this page, then turn on the Backup switch beside its name. The first backup runs when you turn it on, and later ones follow each change."',
       "end",
     ].join("\n"),
   },

@@ -1,5 +1,7 @@
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import type { DocLink } from "@opensesame/app-core/lib/doc-link.js";
+import { announceGuideStateChange } from "@opensesame/app-core/tutorial/registry/state.js";
+import { useEffect } from "react";
 import { IconExternal } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { useOptionalGuideTarget } from "../../tutorial/registry/react.jsx";
@@ -24,8 +26,19 @@ export function SettingsPageHeader({
   const githubRef = useOptionalGuideTarget<HTMLDivElement>(
     provider.id === "github" ? "connections.github.backup" : undefined,
   );
+  const pageRef = useOptionalGuideTarget<HTMLElement>("connections.page");
+  // The status line is the page's own word that the connection is made; a
+  // tour that walks connecting waits for it.
+  const connected = status.tone === "ok";
+  const completeRef = useOptionalGuideTarget<HTMLParagraphElement>(
+    connected ? "connections.connect.complete" : undefined,
+  );
+  // `connections.page-connected` reads that target: say when it changes.
+  useEffect(() => {
+    announceGuideStateChange();
+  }, [connected]);
   return (
-    <header className="conn-settings__head">
+    <header className="conn-settings__head" ref={pageRef}>
       <ConnectorMark
         providerId={provider.id}
         displayName={provider.displayName}
@@ -44,7 +57,7 @@ export function SettingsPageHeader({
           ) : null}
           {canForgetApp ? <GithubAppForgetButton /> : null}
         </div>
-        <p>{sentence}</p>
+        <p ref={completeRef}>{sentence}</p>
       </div>
       {docs ? (
         <a
