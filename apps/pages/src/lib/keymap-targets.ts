@@ -139,12 +139,17 @@ export function statusBubbleOpen(): boolean {
 }
 
 /**
- * A key-capture field (Settings › Keybindings) is recording presses: every
- * key is its own, Escape and Control-l included, until it lets go.
+ * A key recorder or a focused command guide handles its own keys.
+ * A combobox may instead handle only Escape while it has content to dismiss.
  */
-export function capturingKeys(target: EventTarget | null): boolean {
+export function capturingKeys(
+  target: EventTarget | null,
+  key?: string,
+): boolean {
   return (
-    target instanceof Element && target.closest("[data-key-capture]") !== null
+    target instanceof Element &&
+    (target.closest("[data-key-capture]") !== null ||
+      (key === "Escape" && target.closest("[data-owns-escape]") !== null))
   );
 }
 

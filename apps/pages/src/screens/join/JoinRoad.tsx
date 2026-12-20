@@ -20,6 +20,7 @@ import {
 import { holdLiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { RoadButton } from "../../components/GateTools.js";
 import { IconLogin } from "../../components/Icons.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { JoinScreen } from "../JoinScreen.js";
@@ -156,21 +157,14 @@ export function JoinRoadButton({
     );
   }
   return (
-    <button
+    <RoadButton
       ref={joinRef}
-      type="button"
       className="road"
-      aria-label="Join a session"
-      aria-describedby="door-join-kind"
+      descriptionId="door-join-kind"
       onClick={onOpen}
-    >
-      <span className="road__mark" aria-hidden="true">
-        <IconLogin size={20} />
-      </span>
-      <span className="road__name">Join a session</span>
-      <span className="road__kind" id="door-join-kind">
-        a link somebody shared
-      </span>
-    </button>
+      name="Join a session"
+      icon={<IconLogin size={20} />}
+      description="Use a link or code someone shared with you."
+    />
   );
 }

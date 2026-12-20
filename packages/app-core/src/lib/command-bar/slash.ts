@@ -34,6 +34,12 @@ const CORE_SECTIONS: readonly SlashSection[] = [
 const VERBS: readonly SlashSuggestion[] = [
   { id: "help", insert: "/help", label: "Help", run: true },
   { id: "search", insert: "/search ", label: "Search", run: false },
+  {
+    id: "focus",
+    insert: "/focus ",
+    label: "Focus a control by name",
+    run: false,
+  },
   { id: "open", insert: "/open ", label: "Open", run: false },
   {
     id: "copy-password",

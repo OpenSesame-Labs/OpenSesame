@@ -15,7 +15,7 @@
  * whole row is reachable without Tab-ing through every road.
  */
 
-import { type KeyboardEvent, useRef } from "react";
+import { RoadButton } from "../../components/GateTools.js";
 import {
   IconCheck,
   IconDownload,
@@ -54,13 +54,13 @@ const CHOICES: ReadonlyArray<{
   {
     id: "full",
     name: "Full",
-    kind: "Everything this build can run, switched on.",
+    kind: "Turn on all available features.",
     Icon: IconLayers,
   },
   {
     id: "custom",
     name: "Custom",
-    kind: "Pick each capability yourself, one tab at a time.",
+    kind: "Choose which features to turn on.",
     Icon: IconSettings,
   },
 ];
@@ -80,55 +80,28 @@ export function SetupConfiguration({
   pending: ConfigurationChoice | null;
   onChoose: (id: ConfigurationChoice) => void;
 }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const defaultRef = useGuideTarget<HTMLButtonElement>("setup.default");
-  const move = (event: KeyboardEvent, at: number) => {
-    const step =
-      event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    const edge =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? CHOICES.length - 1
-          : null;
-    if (step === 0 && edge === null) return;
-    event.preventDefault();
-    const next = edge ?? (at + step + CHOICES.length) % CHOICES.length;
-    const choice = CHOICES[next];
-    if (!choice) return;
-    refs.current[next]?.focus();
-  };
   return (
     <>
+      <h1 className="setup__title">Set up your vault</h1>
       <p className="door__lede capset__lede">
         Choose what this vault holds. Any choice can be changed later in
         Settings, under Features.
       </p>
       <fieldset className="capset__roads" aria-label="Setup configuration">
-        {CHOICES.map((choice, at) => (
-          <button
+        {CHOICES.map((choice) => (
+          <RoadButton
             key={choice.id}
-            ref={(node) => {
-              refs.current[at] = node;
-              if (choice.id === "default") defaultRef(node);
-            }}
-            type="button"
+            ref={choice.id === "default" ? defaultRef : undefined}
             className={roadClass(choice)}
-            aria-label={choice.name}
-            aria-describedby={`setup-config-${choice.id}`}
+            descriptionId={`setup-config-${choice.id}`}
             aria-busy={pending === choice.id}
             disabled={busy}
             onClick={() => onChoose(choice.id)}
-            onKeyDown={(event) => move(event, at)}
-          >
-            <span className="road__mark" aria-hidden="true">
-              <choice.Icon size={20} />
-            </span>
-            <span className="road__name">{choice.name}</span>
-            <span className="road__kind" id={`setup-config-${choice.id}`}>
-              {choice.kind}
-            </span>
-          </button>
+            name={choice.name}
+            icon={<choice.Icon size={20} />}
+            description={choice.kind}
+          />
         ))}
       </fieldset>
       <div

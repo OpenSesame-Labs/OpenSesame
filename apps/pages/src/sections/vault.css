@@ -1390,3 +1390,74 @@
     padding: 0;
   }
 }
+
+.buffer--ready {
+  min-height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+.buffer--ready .vault-face {
+  --steel: var(--canvas);
+  color: var(--ink-2);
+  width: min(13rem, 55%, 34dvh);
+  margin-bottom: 0.75rem;
+}
+.buffer--ready .buffer__line {
+  font-size: 1.375rem;
+  color: var(--ink);
+}
+.buffer--ready > p:not(.buffer__keys) {
+  font: 0.95rem / 1.6 var(--font);
+  max-width: 41ch;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+.vtree .empty:has(.empty__first) {
+  text-align: start;
+  justify-items: stretch;
+  padding: 2rem 1.25rem;
+}
+.vtree .empty__first-key {
+  padding: 0.8rem;
+  line-height: 1.4;
+}
+.vtree .empty__first-note {
+  margin-bottom: 0.5rem;
+}
+
+/* The empty desktop already has a keyboard legend in the preview pane.
+   Single-pane layouts retain their local hint. */
+@media (min-width: 901px) {
+  .vault:has(.buffer--ready) .empty__tip {
+    display: none;
+  }
+}
+.buffer__shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.buffer__shortcuts kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.65rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font: inherit;
+}
+@media (pointer: coarse) {
+  .buffer__shortcuts {
+    display: none;
+  }
+}
+.vtree .empty__first-key:not(.btn--primary) {
+  border: 1px solid var(--line);
+  color: var(--ink);
+}

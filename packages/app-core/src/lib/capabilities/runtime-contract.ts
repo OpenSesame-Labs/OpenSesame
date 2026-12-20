@@ -193,6 +193,8 @@ export type DraftAssistContribution = Readonly<{
 }>;
 
 export type CommandVoiceProps = Readonly<{
+  value?: string;
+  onListening?: (active: boolean) => void;
   setValue: (text: string) => void;
   setNotice: (text: string | null) => void;
   run: (utterance: string) => Promise<void>;

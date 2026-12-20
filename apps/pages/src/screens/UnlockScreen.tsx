@@ -130,7 +130,7 @@ export function UnlockScreen() {
       />
     );
   }
-  if (vaultsOpen) {
+  if (vaultsOpen && status !== "unlocked") {
     return (
       <VaultsScreen
         providers={providers}
@@ -293,7 +293,7 @@ function UnlockForm({
   const goRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const acceptRef = useRef<HTMLInputElement>(null);
-  const { stage: lockStage, beginCeremonyIfUnlocked } = useUnlockLockV5(status);
+  const { stage: lockStage } = useUnlockLockV5(status);
 
   const lockedFor = useCountdown(lockedOutUntil);
   const ceremony = usePasskeyCeremony(
@@ -364,7 +364,6 @@ function UnlockForm({
   }, [awaitingSecondStep, activeSecondStep, recoveryMode, store]);
 
   async function onSubmit(event: FormEvent) {
-    const before = status;
     await submitUnlockForm({
       event,
       busy,
@@ -400,7 +399,6 @@ function UnlockForm({
       totpRef,
       pendingFocus,
     });
-    beginCeremonyIfUnlocked(before, signInStage || showSignIn || firstRun);
   }
 
   const pinProblems =

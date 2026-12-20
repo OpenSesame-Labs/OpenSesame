@@ -243,9 +243,18 @@ export class SupportControllerCore {
     }
   }
 
+  private startSuperseded(era: number) {
+    return (
+      era !== this.generation ||
+      guideSnapshotActive(this.state.guide) ||
+      this.queuedResumeLoading
+    );
+  }
+
   async startGuide(
     source: string,
     origin: GuideOrigin = "model",
+    stillWanted?: () => boolean,
   ): Promise<void> {
     if (
       guideSnapshotActive(this.state.guide) ||
@@ -256,12 +265,10 @@ export class SupportControllerCore {
     }
     const era = this.generation;
     this.guideStartPending = true;
+    this.set({ guideReserved: true });
     try {
       const loaded = await this.ensureEngine();
-      if (era !== this.generation) return;
-      if (guideSnapshotActive(this.state.guide) || this.queuedResumeLoading) {
-        return;
-      }
+      if (this.startSuperseded(era)) return;
       // A rejected load already posted UNEXPECTED_TEXT. A generation bump
       // is silent. Neither is "nothing is available".
       if (!loaded) return;
@@ -276,16 +283,16 @@ export class SupportControllerCore {
       // The engine load and compile can outlast a queued Resume taking the
       // slot; a start that entered first must not run over the tour Resume
       // began and drop the queue row that belongs to it.
-      if (
-        era !== this.generation ||
-        guideSnapshotActive(this.state.guide) ||
-        this.queuedResumeLoading
-      ) {
-        return;
-      }
+      if (this.startSuperseded(era)) return;
+      // A walkthrough can navigate before its first visible step. Check
+      // again here so an obsolete auto-start never moves the user back.
+      if (stillWanted && !stillWanted()) return;
       await this.runProgram(program, origin);
     } finally {
-      if (era === this.generation) this.guideStartPending = false;
+      if (era === this.generation) {
+        this.guideStartPending = false;
+        this.set({ guideReserved: this.queuedResumeLoading });
+      }
     }
   }
 
@@ -327,10 +334,12 @@ export class SupportControllerCore {
       setPending: (value) => {
         this.pendingQueuedResume = value;
       },
-      guideRunning: () => guideSnapshotActive(this.state.guide),
+      guideRunning: () =>
+        this.guideStartPending || guideSnapshotActive(this.state.guide),
       queuedResumeLoading: () => this.queuedResumeLoading,
       setQueuedResumeLoading: (loading) => {
         this.queuedResumeLoading = loading;
+        this.set({ guideReserved: loading || this.guideStartPending });
       },
       notifyFailure: (body) => this.notifyFailure(body),
       runAuthoredProgram: (loaded, guide) => {
@@ -339,6 +348,7 @@ export class SupportControllerCore {
           this.notifyFailure(GUIDE_ERROR_TEXT.GUIDE_VALIDATION_ERROR);
           return false;
         }
+        if (this.queuedResumeLoading) completeQueuedTutorial(program.goal);
         void this.runProgram(program, "authored");
         return true;
       },

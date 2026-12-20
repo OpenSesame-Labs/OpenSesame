@@ -163,7 +163,9 @@ describe("passwords", () => {
   describe("an empty vault with no password type (ADR 0221)", () => {
     it("says why there are no passwords and offers the switch first", () => {
       offer();
-      expect(screen.getByText(/plain secrets and files only/)).toBeTruthy();
+      expect(
+        screen.getByText(/You can save private text and files now/),
+      ).toBeTruthy();
       const turnOn = screen.getByRole("button", {
         name: "Turn on passwords, cards and notes",
       });
@@ -172,7 +174,7 @@ describe("passwords", () => {
       expect(screen.queryByText(/Add your first password/)).toBeNull();
       expect(
         screen
-          .getByRole("link", { name: "Add a plain secret instead" })
+          .getByRole("link", { name: "Save private text" })
           .getAttribute("href"),
       ).toBe("/vault/new");
     });
@@ -212,7 +214,9 @@ describe("passwords", () => {
       firstItemOfferSeams.accountCreatable = () => true;
       offer();
       expect(screen.getByText(/Add your first password/)).toBeTruthy();
-      expect(screen.queryByText(/plain secrets and files only/)).toBeNull();
+      expect(
+        screen.queryByText(/You can save private text and files now/),
+      ).toBeNull();
     });
 
     it("lands focus on the road that replaces the switch", () => {
