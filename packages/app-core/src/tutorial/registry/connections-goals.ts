@@ -52,7 +52,7 @@ const CONNECT_PROVIDER_STEPS: readonly string[] = [
   'focus "connections.page" "This is the provider\'s page. Fill in the form below it: where there is more than one way to sign in, choose one first, then enter what the provider asks for. The links under the form open the provider\'s own console, where you create the key or app it needs." side=bottom',
   'focus "connections.connect.commit" "Select this to connect. The details are checked with the provider before anything is saved, and the credential is sealed in your vault. A provider that signs in with OAuth opens its own consent window first." side=top',
   'wait state "connections.page-connected" is=true timeout=60000',
-  'focus "connections.connect.complete" "Connected. The provider accepted the connection, and this line says so." side=bottom',
+  'focus "connections.connect.complete" "Done. This line is the page\'s word that the provider is set up: a connection the provider accepted, or credentials sealed on this device that are checked when they are first used." side=bottom',
 ];
 
 export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [

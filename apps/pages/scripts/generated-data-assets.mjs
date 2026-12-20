@@ -306,12 +306,12 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "connections-goals",
-    "25d350bd360634661e7bd16efdf46e9c0c8443596e2090496d37fed50e74e371",
+    "984b51901359238d6e6da6359052669f81c96739ba026a759602717c21a23638",
     ["CONNECTIONS_GOALS", "CONNECTIONS_HELP"],
   ),
   tutorialDataModule(
     "integration-goals",
-    "bcbebd5dd0d517d3dff4fd5110e199ec2cb373064a5b71a815037046c157e832",
+    "340015b877394cda788a5c47d3ccd564c6d8034514f815f6c8252fdeb6c96f89",
     ["INTEGRATION_GOALS", "INTEGRATION_TUTORIALS"],
   ),
   tutorialDataModule(

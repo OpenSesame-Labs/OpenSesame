@@ -301,7 +301,7 @@ function Coach({
     ["vault.item.first", "vault.item.find", "vault.item.accounts"].includes(
       guide.goal ?? "",
     ) ||
-    CONNECTOR_WALK_GOALS.has(guide.goal ?? "");
+    (CONNECTOR_WALK_GOALS.has(guide.goal ?? "") && !tour.degraded);
   const ready = guide.status === "waiting";
   const canBack = canReturn(guide, tour);
   const layout = useCoachLayout(
