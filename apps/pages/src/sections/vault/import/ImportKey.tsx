@@ -80,8 +80,8 @@ export function ImportKey() {
         ref={guideRef}
         type="button"
         className="icon-btn icon-btn--sm"
-        aria-label="Import items"
-        title="Import items"
+        aria-label="Import passwords"
+        title="Import passwords from another password manager's export or a vault backup"
         aria-haspopup="dialog"
         aria-expanded={flow.open}
         onClick={flow.pick}
@@ -102,7 +102,7 @@ export function ImportEntry() {
   const flow = useImportFlow();
   useAddEntry({
     id: "import",
-    label: "Import items",
+    label: "Import passwords",
     order: 10,
     slide: "up",
     run: flow.pick,

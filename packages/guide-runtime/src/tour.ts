@@ -197,10 +197,12 @@ async function runPreamble(
 async function restoreRoute(
   ctx: TourContext,
   route: GuideRouteId | null,
+  away = false,
 ): Promise<Entry | null> {
   const { host, run } = ctx;
   const { ports } = host;
-  if (route === null || ports.routes.current() === route) return null;
+  if (route === null || (!away && ports.routes.current() === route))
+    return null;
   if (!ports.routes.isKnown(route)) return null;
   ports.routes.navigate(route);
   const raced = await raceWith(
@@ -264,7 +266,16 @@ async function enter(
   const prepared = await runPreamble(ctx, beat);
   if (prepared !== null) return prepared;
   if (arrived === "back") {
-    const restored = await restoreRoute(ctx, beat.route);
+    // A step whose control is on screen is already where it expects to be:
+    // a connector page has no route of its own, so restoring the list it was
+    // opened from would take its form away. A control that is not on screen
+    // is somewhere the route does not name — the same connector page, seen
+    // from the list's step — so the route is entered again.
+    const onScreen =
+      beat.target !== null && host.ports.targets.isMounted(beat.target);
+    const restored = onScreen
+      ? null
+      : await restoreRoute(ctx, beat.route, beat.target !== null);
     if (restored !== null) return restored;
   }
   return beat.target === null

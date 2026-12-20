@@ -66,6 +66,13 @@ describe("editor item paths", () => {
       "/vault/new/login?folder=work",
     );
   });
+  it("keeps the list filter a New link was pressed on", () => {
+    expect(itemCreatePath("note", null, "note")).toBe("/vault/new/note?f=note");
+    expect(itemCreatePath(undefined, "work", "favorites")).toBe(
+      "/vault/new?folder=work&f=favorites",
+    );
+    expect(itemCreatePath(undefined, null, null)).toBe("/vault/new");
+  });
   it("writes an item and folder without mutating rollback snapshots", () => {
     const body = emptyBody();
     const oldItems = body.items;

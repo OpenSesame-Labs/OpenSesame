@@ -80,6 +80,9 @@ const pane = () =>
   document.querySelector<HTMLElement>(".vault")?.getAttribute("data-pane");
 const trees = () => screen.queryAllByRole("tree", { name: "Sections" });
 
+// The import key and its sheet share one accessible name.
+const IMPORT = { name: "Import passwords" };
+
 describe("the vault on a phone", () => {
   let revoke: readonly (() => void)[] = [];
   beforeEach(() => {
@@ -138,7 +141,7 @@ describe("the vault on a phone", () => {
     const tree = document.querySelector<HTMLElement>(".vault__tree");
     expect(tree?.querySelector(".vtree__pathbar")).toBeNull();
     expect(tree?.querySelector(".vtools")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Import items" })).toBeNull();
+    expect(screen.queryByRole("button", IMPORT)).toBeNull();
     expect(screen.queryByRole("button", { name: "Export items" })).toBeNull();
   });
 
@@ -161,7 +164,7 @@ describe("the vault on a phone", () => {
     fireEvent.contextMenu(plus);
     expect(
       screen.getAllByRole("menuitem").map((entry) => entry.textContent),
-    ).toEqual(["Import items", "Export items"]);
+    ).toEqual(["Import passwords", "Export items"]);
     expect(slideZones().up?.id).toBe("import");
     expect(slideZones().down?.id).toBe("export");
   });
@@ -180,7 +183,7 @@ describe("the vault on a phone", () => {
     ).toBeTruthy();
     // New is the corner button; Import and Export are on the landing; search
     // is the prompt. None is repeated in the header.
-    for (const name of ["New item", "Import items", "Export items"]) {
+    for (const name of ["New item", "Import passwords", "Export items"]) {
       expect(bar.querySelector(`[aria-label="${name}"]`)).toBeNull();
     }
     expect(bar.querySelector('[title="Search (/)"]')).toBeNull();
@@ -238,7 +241,7 @@ describe("the vault on a phone", () => {
     fireEvent.change(within(offer).getByLabelText("Choose a file to import"), {
       target: { files: [new File(["API_KEY=sk-123\n"], "app.env")] },
     });
-    const sheet = await screen.findByRole("dialog", { name: "Import items" });
+    const sheet = await screen.findByRole("dialog", IMPORT);
     expect(offer.contains(sheet)).toBe(false);
   });
 
@@ -250,9 +253,7 @@ describe("the vault on a phone", () => {
       // The tree draws no Add button, and the flows it starts are mounted all the same.
       expect(pane()).toBe("tree");
       expect(document.querySelector(".fab")).toBeNull();
-      expect(
-        await screen.findByRole("dialog", { name: "Import items" }),
-      ).toBeTruthy();
+      expect(await screen.findByRole("dialog", IMPORT)).toBeTruthy();
     } finally {
       discardPendingImport();
     }

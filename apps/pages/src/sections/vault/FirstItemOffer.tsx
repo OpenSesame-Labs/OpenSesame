@@ -1,19 +1,18 @@
+import type { ComponentProps, ReactNode } from "react";
+import type { VaultPane } from "../../lib/vault-list-path.js";
 /**
  * A truly empty vault's first-run offer: the one moment the empty state
  * carries acting keys (DESIGN.md § Empty states, first-run carve-out),
  * because there is no list to act on yet and the app is new to the person
  * looking at it.
  *
- * Two ways in, both real roads that already exist: the guided walkthrough
- * that adds a first password step by step, and the guided import for
- * passwords a browser already holds. Nothing starts on its own — the
- * offer is the initialization, and the press is the consent (ADR 0163:
- * nothing remembers a tour was run, so the offer simply stands while the
- * vault is empty and is gone once anything is sealed).
+ * Creating a password goes straight to the editor. The separate walkthrough
+ * is optional, and a browser export can start an import from the same pane.
+ * The offer disappears once anything is sealed.
  *
  * A Minimal vault has no password type at all (ADR 0153), so there the first
  * road is the switch that gives it one (`PasswordTypesRoad`, ADR 0221); the
- * guided first password follows once the types are on.
+ * first password action follows once the types are on.
  *
  * Import is the `vault.interop-formats` capability's (ADR 0130), so this
  * offer neither loads it nor owns its sheet: it stands only while that
@@ -104,8 +103,8 @@ export const firstItemOfferSeams = {
  * A Minimal vault's first road (ADR 0221): it holds plain secrets only, and a
  * person who came for a password manager finds no password in it. One press
  * switches the item types on — the same commit, with the same consent
- * receipt, as the switch in Settings › Features — and the guided first
- * password takes this road's place.
+ * receipt, as the switch in Settings › Features — and the first
+ * password action takes this road's place.
  */
 function PasswordTypesRoad({ createPath }: { createPath: string }) {
   const [busy, setBusy] = useState(false);
@@ -121,8 +120,8 @@ function PasswordTypesRoad({ createPath }: { createPath: string }) {
   return (
     <>
       <p className="empty__first-note">
-        This vault holds plain secrets and files only. There are no website,
-        username and password fields until item types are on.
+        You can save private text and files now. Turn on passwords to save
+        logins, too.
       </p>
       <button
         type="button"
@@ -134,7 +133,7 @@ function PasswordTypesRoad({ createPath }: { createPath: string }) {
         Turn on passwords, cards and notes
       </button>
       <Link className="btn btn--ghost choice empty__first-key" to={createPath}>
-        Add a plain secret instead
+        Save private text
       </Link>
       <FailureNotice
         id="vault:first-run-password-types"
@@ -203,23 +202,38 @@ export function FirstItemOffer({
   }
   return (
     <div className="empty__first" ref={roads}>
+      <Link
+        className="btn btn--primary choice empty__first-key"
+        to={createPath}
+      >
+        Add your first password
+      </Link>
       {support && first ? (
         <button
           type="button"
-          className="btn btn--primary choice empty__first-key"
+          className="btn btn--ghost choice empty__first-key"
           onClick={() => void support.startGuide(first.guide, "authored")}
         >
-          Add your first password — guided
+          Walk me through it
         </button>
-      ) : (
-        <Link
-          className="btn btn--primary choice empty__first-key"
-          to={createPath}
-        >
-          Add your first password
-        </Link>
-      )}
+      ) : null}
       {canImport ? <GuidedImportOffer /> : null}
     </div>
   );
+}
+
+/**
+ * Where the first-run offer stands among the vault's panes. Both panes stay
+ * mounted on a phone, so the roads are drawn in one only: on the section tree
+ * a phone lands on (ADR 0221), and in the list everywhere else.
+ */
+export function firstRunPlacement(
+  narrow: boolean,
+  showing: VaultPane,
+  offer: ComponentProps<typeof FirstItemOffer>,
+): { tree: ReactNode; list: ReactNode } {
+  const element = <FirstItemOffer {...offer} />;
+  return narrow && showing === "tree"
+    ? { tree: element, list: null }
+    : { tree: null, list: element };
 }
