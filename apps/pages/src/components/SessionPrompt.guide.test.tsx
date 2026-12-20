@@ -211,3 +211,23 @@ describe("session walkthroughs after consolidating phone controls", () => {
     },
   );
 });
+
+describe("the vault's own keys in the header", () => {
+  it("sets Import and Export beside the vault's name, just before its lock", () => {
+    render(
+      <MemoryRouter>
+        <SessionPrompt header />
+      </MemoryRouter>,
+    );
+    const lock = screen.getByRole("button", { name: "Lock vault" });
+    const exportKey = screen.getByRole("button", { name: "Export vault" });
+    expect(exportKey.getAttribute("title")).toBe(
+      "Export an encrypted backup of this vault",
+    );
+    expect(exportKey.nextElementSibling).toBe(lock);
+    expect(exportKey.parentElement?.classList.contains("header-prompt")).toBe(
+      true,
+    );
+    expect(resolveGuideTargetElement("vault.export")).toBe(exportKey);
+  });
+});

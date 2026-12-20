@@ -35,6 +35,7 @@ const vault: VaultFixture = {
 };
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, { useVault: () => vault.current });
 
 import { downloadSeams } from "../../screens/capabilities/download.js";
@@ -86,7 +87,7 @@ describe("Export key", () => {
     await passwordVault();
     vault.current.tomb = "prj_0000-work";
     render(<ExportKey />);
-    await userEvent.click(screen.getByRole("button", { name: "Export items" }));
+    await userEvent.click(screen.getByRole("button", { name: "Export vault" }));
     expect(screen.getByText("project · work")).toBeTruthy();
     vi.restoreAllMocks();
   });
@@ -94,9 +95,11 @@ describe("Export key", () => {
   it("is an icon key that opens the encrypted-backup sheet", async () => {
     await passwordVault();
     render(<ExportKey />);
-    const key = screen.getByRole("button", { name: "Export items" });
+    const key = screen.getByRole("button", { name: "Export vault" });
     expect(key.textContent).toBe("");
-    expect(key.getAttribute("title")).toBe("Export encrypted vault");
+    expect(key.getAttribute("title")).toBe(
+      "Export an encrypted backup of this vault",
+    );
     await userEvent.click(key);
     expect(
       screen.getByRole("dialog", { name: "Export encrypted vault" }),
@@ -112,7 +115,7 @@ describe("Export key", () => {
   it("saves a backup `opensesame-id vault verify` opens with the password", async () => {
     await passwordVault();
     render(<ExportKey />);
-    await userEvent.click(screen.getByRole("button", { name: "Export items" }));
+    await userEvent.click(screen.getByRole("button", { name: "Export vault" }));
     await userEvent.click(screen.getByRole("button", { name: "Save backup" }));
     expect(saved).toHaveLength(1);
     const [file] = saved;
@@ -137,7 +140,7 @@ describe("Export key", () => {
       items: [],
     };
     render(<ExportKey />);
-    await userEvent.click(screen.getByRole("button", { name: "Export items" }));
+    await userEvent.click(screen.getByRole("button", { name: "Export vault" }));
     expect(
       screen.getByRole("img", { name: "Export needs a master password" }),
     ).toBeTruthy();
@@ -147,7 +150,7 @@ describe("Export key", () => {
   it("refuses a guest vault", async () => {
     vault.current = { ...vault.current, guest: true, tomb: "guest" };
     render(<ExportKey />);
-    await userEvent.click(screen.getByRole("button", { name: "Export items" }));
+    await userEvent.click(screen.getByRole("button", { name: "Export vault" }));
     expect(
       screen.getByRole("img", { name: "A guest vault is not exported" }),
     ).toBeTruthy();
@@ -157,7 +160,7 @@ describe("Export key", () => {
     await passwordVault();
     offlineBackupFileSeams.readBody = () => null;
     render(<ExportKey />);
-    await userEvent.click(screen.getByRole("button", { name: "Export items" }));
+    await userEvent.click(screen.getByRole("button", { name: "Export vault" }));
     await userEvent.click(screen.getByRole("button", { name: "Save backup" }));
     expect(saved).toHaveLength(0);
     expect(
@@ -207,7 +210,7 @@ describe("Export key", () => {
       };
       render(<ExportKey />);
       await userEvent.click(
-        screen.getByRole("button", { name: "Export items" }),
+        screen.getByRole("button", { name: "Export vault" }),
       );
       expect(screen.getByText(opener)).toBeTruthy();
       expect(screen.getByRole("button", { name: "Save backup" })).toBeTruthy();
@@ -217,7 +220,7 @@ describe("Export key", () => {
   it("closes and hands focus back to the key", async () => {
     await passwordVault();
     render(<ExportKey />);
-    const key = screen.getByRole("button", { name: "Export items" });
+    const key = screen.getByRole("button", { name: "Export vault" });
     await userEvent.click(key);
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -268,7 +271,7 @@ describe("Export key", () => {
         </MemoryRouter>,
       );
       await userEvent.click(
-        screen.getByRole("button", { name: "Export items" }),
+        screen.getByRole("button", { name: "Export vault" }),
       );
       await userEvent.click(
         screen.getByRole("button", { name: "Backup actions" }),
@@ -328,7 +331,7 @@ describe("Export key", () => {
         .mockImplementation(() => undefined);
       render(<ExportKey />);
       await userEvent.click(
-        screen.getByRole("button", { name: "Export items" }),
+        screen.getByRole("button", { name: "Export vault" }),
       );
       await userEvent.click(
         screen.getByRole("button", { name: "Save backup" }),

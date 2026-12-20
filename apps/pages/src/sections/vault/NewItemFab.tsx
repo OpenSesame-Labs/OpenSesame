@@ -1,4 +1,3 @@
-import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { useContributions } from "../../bindings/contributions.js";
@@ -8,23 +7,16 @@ import {
 } from "../../components/context-menu/menu-model.js";
 import { IconPlus } from "../../components/Icons.js";
 import { useNarrow } from "../../lib/use-narrow.js";
-import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { AddSlide } from "./AddSlide.js";
 import { type AddEntry, addEntries } from "./add-menu.js";
 import { useAddSlide } from "./add-slide.js";
-import { ExportEntry } from "./ExportKey.js";
 import { PasswordsOnboardingOffer } from "./passwords-onboarding-offer.js";
+import { useListTypeScope } from "./VaultActions.js";
 import "./new-item-fab.css";
 
-/**
- * Run an entry the person chose, by the slide or by the menu, and tell the
- * guide: on a phone the guide's Import and Export keys are this button's, and
- * neither road clicks them.
- */
+/** Run an entry the person chose, by the slide or by the menu. */
 function chooseEntry(entry: AddEntry): void {
   entry.run();
-  if (entry.id === "import") reportGuideActivation("vault.import");
-  if (entry.id === "export") reportGuideActivation("vault.export");
 }
 
 /**
@@ -33,7 +25,9 @@ function chooseEntry(entry: AddEntry): void {
  * selecting a slide zone opens the same menu.
  */
 function openAddMenu(event: MenuOpening, anchor: Element | null): void {
-  const entries = addEntries().map((entry) => ({
+  const listed = addEntries();
+  if (listed.length === 0) return;
+  const entries = listed.map((entry) => ({
     id: entry.id,
     label: entry.label,
     run: () => chooseEntry(entry),
@@ -50,9 +44,10 @@ function openAddMenu(event: MenuOpening, anchor: Element | null): void {
  * pads its last row past it so nothing is ever stranded underneath.
  *
  * The `+` is one tap. Holding it draws a drag area around it, with the other
- * ways to add named on it: slide up to Import, down to Export, and let go
- * there (`AddSlide`). Letting go anywhere else opens those ways as a menu
- * that stays after the lift, to be tapped. It is a sharp
+ * ways to add named on it, slid to and let go there (`AddSlide`). Letting go
+ * anywhere else opens those ways as a menu that stays after the lift, to be
+ * tapped. The whole vault's Import and Export are not among them: they sit
+ * beside the vault's name and lock in the header. It is a sharp
  * square, like every control (DESIGN.md § Shapes).
  */
 export function NewItemFab({
@@ -77,15 +72,18 @@ export function NewItemFab({
 }
 
 /**
- * The flows the Add button starts, mounted for as long as a phone's vault is:
- * they draw nothing but their sheets. A file chosen at the door is read by
- * one of them (ADR 0188), and a new vault lands on the section tree, where
- * the button is not drawn — so the flows cannot live inside the button, or
- * the file would wait unread until the person happened to open a list.
+ * The flows the Add button starts in one type's list — that type's Import and
+ * Export — mounted beside it: they draw nothing but their sheets. A file
+ * chosen at the door is the whole vault's, taken by the header's Import key
+ * (ADR 0188), never by one of these.
  */
 function AddFlows() {
+  const scope = useListTypeScope();
   const flows = useContributions("vault-command");
-  return flows.map(({ id, Entry }) => (Entry ? <Entry key={id} /> : null));
+  if (scope === null) return null;
+  return flows.map(({ id, TypeEntry }) =>
+    TypeEntry ? <TypeEntry key={id} {...scope} /> : null,
+  );
 }
 
 function AddButton({
@@ -95,14 +93,6 @@ function AddButton({
   to: string;
   fabRef?: (element: HTMLAnchorElement | null) => void;
 }) {
-  // The button is not clicked to reach Import or Export, so the guide is told
-  // when one is chosen (`chooseEntry`) rather than when the `+` is tapped.
-  const importGuide = useGuideTarget<HTMLAnchorElement>("vault.import", {
-    activation: "manual",
-  });
-  const exportGuide = useGuideTarget<HTMLAnchorElement>("vault.export", {
-    activation: "manual",
-  });
   const openMenuOnLift = useCallback(
     (lift: { clientX: number; clientY: number; anchor: HTMLElement }) =>
       openAddMenu(
@@ -117,12 +107,8 @@ function AddButton({
   );
   const slide = useAddSlide(chooseEntry, openMenuOnLift);
   const plusRef = useCallback(
-    (element: HTMLAnchorElement | null) => {
-      importGuide(element);
-      exportGuide(element);
-      fabRef?.(element);
-    },
-    [importGuide, exportGuide, fabRef],
+    (element: HTMLAnchorElement | null) => fabRef?.(element),
+    [fabRef],
   );
   return (
     <>
@@ -151,7 +137,6 @@ function AddButton({
       </div>
       {slide.state ? <AddSlide slide={slide.state} /> : null}
       <PasswordsOnboardingOffer placement="add-menu" />
-      <ExportEntry />
     </>
   );
 }

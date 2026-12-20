@@ -17,6 +17,7 @@ const applyImport = vi.hoisted(() => vi.fn());
 const importSealed = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
   useVaultStore: () => ({ applyImport, importSealed }),
@@ -94,9 +95,9 @@ describe("Import key", () => {
 
   it("is an icon key that opens the file picker directly", async () => {
     renderKey();
-    const key = screen.getByRole("button", { name: "Import items" });
+    const key = screen.getByRole("button", { name: "Import into vault" });
     expect(key.textContent).toBe("");
-    expect(key.getAttribute("title")).toBe("Import items");
+    expect(key.getAttribute("title")).toBe("Import into this vault");
     const input = screen.getByLabelText<HTMLInputElement>(
       "Choose a file to import",
     );

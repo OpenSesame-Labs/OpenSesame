@@ -23,25 +23,35 @@ describe("vault.interop-formats runtime", () => {
     expect(runtime.capabilityRuntime.capability).toBe("vault.interop-formats");
   });
 
-  it("registers its Import key and disposes it (LOAD-09)", async () => {
+  it("registers its Import and type Export keys and disposes them (LOAD-09)", async () => {
     await expectLifecycle(runtimeOf(runtime), {
       capability: "vault.interop-formats",
       kinds: ["vault-command"],
-      count: 1,
+      count: 2,
     });
   });
 
-  it("puts the Import key in the vault path strip and revokes it on dispose", async () => {
+  it("puts Import beside the vault's name and a type's Import and Export in its list, and revokes them on dispose", async () => {
     const t = createTestContext();
     const handle = await runtime.capabilityRuntime.activate(t.ctx);
-    const record = t.registered.find((entry) => entry.kind === "vault-command");
-    expect(record?.entry).toBe(runtime.IMPORT_COMMAND);
+    const records = t.registered.filter(
+      (entry) => entry.kind === "vault-command",
+    );
+    expect(records.map((record) => record.entry)).toEqual([
+      runtime.IMPORT_COMMAND,
+      runtime.TYPE_EXPORT_COMMAND,
+    ]);
     expect(runtime.IMPORT_COMMAND).toMatchObject({ id: "import", order: 10 });
-    // The key reads nothing until a file is picked: activating fetched none.
+    expect(runtime.IMPORT_COMMAND.Command).toBeDefined();
+    expect(runtime.IMPORT_COMMAND.TypeCommand).toBeDefined();
+    // The whole vault's Export is the encrypted backup, never this one.
+    expect(runtime.TYPE_EXPORT_COMMAND.Command).toBeUndefined();
+    expect(runtime.TYPE_EXPORT_COMMAND.TypeCommand).toBeDefined();
+    // The keys read nothing until a file is picked: activating fetched none.
     expect(t.egressCalls).toEqual([]);
     await handle.dispose();
     expect(t.liveKinds()).not.toContain("vault-command");
-    expect(record?.revokeCalls).toBe(1);
+    for (const record of records) expect(record.revokeCalls).toBe(1);
   });
 
   it("draws no Settings panel: the Formats and Sealed store rows are gone", async () => {

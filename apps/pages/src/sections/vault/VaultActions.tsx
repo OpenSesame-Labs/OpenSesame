@@ -1,18 +1,35 @@
+import type { VaultTypeScope } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
+import { vaultFilterLabel } from "@opensesame/app-core/lib/crumbs.js";
+import { resolveFilterSlug } from "@opensesame/app-core/lib/vault-filter-slug.js";
+import { itemTypeRegistry } from "@opensesame/vault-core";
 import type { Ref } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useContributions } from "../../bindings/contributions.js";
 import { IconPlus } from "../../components/Icons.js";
 import { ExportKey } from "./ExportKey.js";
 import { PasswordsOnboardingOffer } from "./passwords-onboarding-offer.js";
 
 /**
- * The keys that add to a vault or take it out: New item, the fresh-vault
- * Passwords offer when this build asks for it, whatever a capability adds
- * beside them (Import, from the formats it reads), and Export.
+ * The item type the list on screen shows, or null for every other listing
+ * (all items, favourites, shared, the trash). A type's list keys its own
+ * Import and Export; the others leave both to the header's vault keys.
+ */
+export function useListTypeScope(): VaultTypeScope | null {
+  const [params] = useSearchParams();
+  const typeId = resolveFilterSlug(params.get("f") ?? "all");
+  if (!itemTypeRegistry().has(typeId)) return null;
+  return { typeId, label: vaultFilterLabel(typeId) ?? typeId };
+}
+
+/**
+ * The keys that add to the list on screen: New item, the fresh-vault
+ * Passwords offer when this build asks for it, and, in one type's list, that
+ * type's own Import and Export (whatever a capability contributes).
  *
- * A desktop's list carries the cluster in its command row. A phone does not
- * draw it: Add is `NewItemFab` — the `+` for a new item, with Import and
- * Export chosen by holding it and sliding up or down.
+ * A desktop's list carries them in its command row. A phone does not draw
+ * them: Add is `NewItemFab`. Bringing the whole vault in or taking it out is
+ * not the list's: those keys sit beside the vault's name and its lock in the
+ * header (`VaultTransferKeys`), so they read as acting on the vault itself.
  */
 export function VaultActions({
   createPath,
@@ -38,22 +55,33 @@ export function VaultActions({
         <IconPlus size={15} />
       </Link>
       <PasswordsOnboardingOffer placement="path" />
-      <VaultCommands />
+      <TypeCommands />
     </>
   );
 }
 
+/** One type's Import and Export keys, in that type's list. */
+function TypeCommands() {
+  const scope = useListTypeScope();
+  const commands = useContributions("vault-command");
+  if (scope === null) return null;
+  return commands.map(({ id, TypeCommand }) =>
+    TypeCommand ? <TypeCommand key={id} {...scope} /> : null,
+  );
+}
+
 /**
- * Whatever a capability adds beside New item (Import), then Export: the icon
- * keys of a desktop's command row.
+ * The whole vault's Import (whatever a capability adds: the formats it reads)
+ * then Export, drawn beside the vault's name and its lock in the header at
+ * every width. They act on the vault, not on the list or type on screen.
  */
-export function VaultCommands() {
+export function VaultTransferKeys() {
   const commands = useContributions("vault-command");
   return (
     <>
-      {commands.map(({ id, Command }) => (
-        <Command key={id} />
-      ))}
+      {commands.map(({ id, Command }) =>
+        Command ? <Command key={id} /> : null,
+      )}
       <ExportKey />
     </>
   );

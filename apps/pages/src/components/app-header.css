@@ -261,9 +261,11 @@
     flex: 0 1 auto;
   }
 
-  /* The vault owner's Share key joins the second row. The two decorative
-     glyphs stand in for the names they sit beside, so they yield first. */
-  .header-prompt:has(.live-share) .header-prompt__glyphs {
+  /* The vault owner's Share key and the vault's Import and Export keys join
+     the second row. The two decorative glyphs stand in for the names they
+     sit beside, so they yield first. */
+  .header-prompt:has(.live-share) .header-prompt__glyphs,
+  .header-prompt:has([data-vault-transfer]) .header-prompt__glyphs {
     display: none;
   }
 
@@ -271,8 +273,14 @@
     max-width: 100%;
   }
 
-  .header-prompt > .icon-btn:last-child {
+  .header-prompt > .icon-btn:last-child,
+  .header-prompt > :not([data-vault-transfer]) + [data-vault-transfer] {
     margin-inline-start: auto;
+  }
+
+  /* The vault's keys and its lock stand together at the row's end. */
+  .header-prompt > [data-vault-transfer] + .icon-btn:last-child {
+    margin-inline-start: 0;
   }
 }
 

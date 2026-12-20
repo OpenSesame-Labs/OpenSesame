@@ -1,5 +1,9 @@
 import { sealedExportUnlock } from "@opensesame/app-core/lib/vault/offline-backup-file.js";
 import { canTakeBackupIdentity } from "@opensesame/app-core/sections/vault/import/model.js";
+import {
+  type ImportScope,
+  typeProse,
+} from "@opensesame/app-core/sections/vault/import/preview.js";
 import type { ReactNode } from "react";
 import { useRef } from "react";
 import { IconDownload, IconFolder, IconX } from "../../../components/Icons.js";
@@ -115,8 +119,11 @@ export function ImportSheet({
   onRepick,
   onClose,
   onImported,
+  scope = null,
 }: {
   file: File;
+  /** One type's import, named in the head; null is the whole vault's. */
+  scope?: ImportScope | null;
   onRepick: () => void;
   onClose: () => void;
   /** Called once when what the file held has been written to the vault. */
@@ -125,7 +132,8 @@ export function ImportSheet({
   const sheetRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useModalFocus(true, sheetRef, closeRef, onClose);
-  const flow = useImportFlow(file, onImported);
+  const flow = useImportFlow(file, onImported, scope);
+  const title = scope ? `Import ${typeProse(scope.label)}` : "Import";
   return (
     <div className="sheet-layer">
       <button
@@ -139,7 +147,7 @@ export function ImportSheet({
         className="sheet imp"
         // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and paints a blank top-layer surface
         role="dialog"
-        aria-label="Import items"
+        aria-label={scope ? title : "Import items"}
         aria-modal="true"
       >
         <div className="sheet__head">
@@ -147,7 +155,7 @@ export function ImportSheet({
             <IconDownload size={20} />
           </span>
           <div className="sheet__grow">
-            <h2>Import</h2>
+            <h2>{title}</h2>
           </div>
           <button
             type="button"
