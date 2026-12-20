@@ -91,4 +91,44 @@ describe("useModalFocus Tab cycle", () => {
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(field);
   });
+
+  it("skips controls a closed details or hidden subtree holds", async () => {
+    const user = userEvent.setup();
+    function Sheet() {
+      const sheet = useRef<HTMLDivElement>(null);
+      const first = useRef<HTMLElement>(null);
+      useModalFocus(true, sheet, first, () => {});
+      return (
+        <div ref={sheet}>
+          <details>
+            <summary ref={first}>Connection setup</summary>
+            <select aria-label="Output token parameter">
+              <option>max_tokens</option>
+            </select>
+          </details>
+          <div hidden>
+            <button type="button">Hidden</button>
+          </div>
+          <button type="button">Save</button>
+        </div>
+      );
+    }
+    render(
+      <>
+        <Sheet />
+        <div className="coach">
+          <button type="button">Next</button>
+        </div>
+      </>,
+    );
+    expect(document.activeElement?.textContent).toBe("Connection setup");
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Save" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Next" }),
+    );
+  });
 });

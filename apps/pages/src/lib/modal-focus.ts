@@ -59,6 +59,21 @@ export function useModalFocus(
   }, [container, fallback, initial, open]);
 }
 
+/**
+ * Whether Tab can land here now. A control inside a closed `<details>` (other
+ * than its summary), a `hidden` or `inert` subtree, or one not rendered keeps
+ * its tabIndex but takes no focus; walking onto it would stall the cycle.
+ */
+function canFocus(element: HTMLElement): boolean {
+  if (element.closest("[hidden], [inert]")) return false;
+  const closed = element.closest("details:not([open])");
+  if (closed) {
+    const summary = element.closest("summary");
+    if (summary?.parentElement !== closed) return false;
+  }
+  return element.checkVisibility?.() ?? true;
+}
+
 function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
   // A tutorial's coach card guides the person through the sheet, so its
   // controls share the sheet's Tab cycle: Next stays reachable by keyboard.
@@ -67,7 +82,7 @@ function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
     .flatMap((root) =>
       Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []),
     )
-    .filter((element) => element.tabIndex >= 0);
+    .filter((element) => element.tabIndex >= 0 && canFocus(element));
   const first = focusable[0];
   const last = focusable.at(-1);
   if (!first || !last) {
