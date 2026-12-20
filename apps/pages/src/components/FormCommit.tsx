@@ -22,6 +22,7 @@ export function FormCommit({
   busy = false,
   icon,
   buttonRef,
+  connects = true,
   onClick,
   children,
 }: {
@@ -33,6 +34,8 @@ export function FormCommit({
   busy?: boolean;
   icon?: ReactNode;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** False for a commit that saves without connecting: a tour's connect step skips it. */
+  connects?: boolean;
   /** A commit that is not a submit (opening a provider's own page). */
   onClick?: () => void;
   children?: ReactNode;
@@ -40,12 +43,12 @@ export function FormCommit({
   const guideRef = useGuideCommitRef();
   const ref = useCallback(
     (element: HTMLButtonElement | null) => {
-      guideRef(element);
+      if (connects) guideRef(element);
       if (!buttonRef) return;
       if ("current" in buttonRef) buttonRef.current = element;
       else buttonRef(element);
     },
-    [guideRef, buttonRef],
+    [guideRef, buttonRef, connects],
   );
   const named =
     disabled && disabledReason ? `${label}. ${disabledReason}` : label;

@@ -26,13 +26,13 @@ export function useConnectedTarget<T extends HTMLElement>(ok: boolean) {
 }
 
 /**
- * What the last action on a Connections page said. Its success is also a word
- * a tour waits for: a first AI connection lands on the list, and a provider
- * that seals its configuration on this device (AWS or GCP KMS) makes no
- * connection for the header's status to show.
+ * What the last action on a Connections page said. A flash that reports a
+ * connection made is also a word a tour waits for: a first AI connection
+ * lands on the list, and a provider that seals its configuration on this
+ * device (AWS or GCP KMS) makes no connection for the header's status to show.
  */
 export function ConnectionsFlash({ flash }: { flash: Flash | null }) {
-  const ref = useConnectedTarget<HTMLSpanElement>(flash?.tone === "ok");
+  const ref = useConnectedTarget<HTMLSpanElement>(flash?.connected === true);
   if (!flash) return null;
   return (
     <span ref={ref}>
