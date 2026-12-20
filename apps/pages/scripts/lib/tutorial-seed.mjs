@@ -258,6 +258,15 @@ async function walkConnector(page, entry, { check, phone, connected }) {
         .click();
       connected.add(provider);
     } else {
+      if (info.target === "connections.connect.complete")
+        check(
+          (await page
+            .locator(
+              '[data-guide-targets~="connections.connect.complete"]:visible',
+            )
+            .count()) > 0,
+          `${label}: the confirmation is on screen`,
+        );
       if (info.target === "connections.page" && provider === "byo-ai")
         await fillByoAi(page);
       await page.locator(".coach__btn--go").click();

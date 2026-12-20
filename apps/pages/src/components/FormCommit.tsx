@@ -41,8 +41,9 @@ export function FormCommit({
   const ref = useCallback(
     (element: HTMLButtonElement | null) => {
       guideRef(element);
-      if (typeof buttonRef === "function") buttonRef(element);
-      else if (buttonRef) buttonRef.current = element;
+      if (!buttonRef) return;
+      if ("current" in buttonRef) buttonRef.current = element;
+      else buttonRef(element);
     },
     [guideRef, buttonRef],
   );

@@ -1,5 +1,6 @@
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import type { DocLink } from "@opensesame/app-core/lib/doc-link.js";
+import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
 import { announceGuideStateChange } from "@opensesame/app-core/tutorial/registry/state.js";
 import { useEffect } from "react";
 import { IconExternal } from "../../components/Icons.js";
@@ -9,6 +10,42 @@ import { BackupEnableSwitch, canBackupEnable } from "./BackupEnableSwitch.js";
 import { ConnectorMark } from "./ConnectorMark.js";
 import { GithubAppForgetButton } from "./GithubAppConfigRows.js";
 import type { ConnectorTitleStatus } from "./SettingsPageStatus.js";
+
+/**
+ * Binds `connections.connect.complete` to the element that says a connection
+ * was made, while it does, and says so: `connections.page-connected` reads it.
+ */
+export function useConnectedTarget<T extends HTMLElement>(ok: boolean) {
+  const ref = useOptionalGuideTarget<T>(
+    ok ? "connections.connect.complete" : undefined,
+  );
+  useEffect(() => {
+    if (ok) announceGuideStateChange();
+  }, [ok]);
+  return ref;
+}
+
+/**
+ * The Connections list's flash. A first AI connection lands here, not on a
+ * provider page, so on the list its success is the word a tour waits for.
+ */
+export function ConnectionsFlash({
+  flash,
+  onList,
+}: {
+  flash: Flash | null;
+  onList: boolean;
+}) {
+  const ref = useConnectedTarget<HTMLSpanElement>(
+    onList && flash?.tone === "ok",
+  );
+  if (!flash) return null;
+  return (
+    <span ref={ref}>
+      <StatusMark tone={flash.tone} label={flash.text} />
+    </span>
+  );
+}
 
 export function SettingsPageHeader({
   provider,
@@ -29,14 +66,9 @@ export function SettingsPageHeader({
   const pageRef = useOptionalGuideTarget<HTMLElement>("connections.page");
   // The status line is the page's own word that the connection is made; a
   // tour that walks connecting waits for it.
-  const connected = status.tone === "ok";
-  const completeRef = useOptionalGuideTarget<HTMLParagraphElement>(
-    connected ? "connections.connect.complete" : undefined,
+  const completeRef = useConnectedTarget<HTMLParagraphElement>(
+    status.tone === "ok",
   );
-  // `connections.page-connected` reads that target: say when it appears.
-  useEffect(() => {
-    if (connected) announceGuideStateChange();
-  }, [connected]);
   return (
     <header className="conn-settings__head" ref={pageRef}>
       <ConnectorMark

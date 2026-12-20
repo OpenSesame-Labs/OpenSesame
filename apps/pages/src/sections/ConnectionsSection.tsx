@@ -29,7 +29,6 @@ import { usePublishConnections } from "../components/ConnectionsNavigation.js";
 import { FailureNotice } from "../components/FailureNotice.js";
 import { IconRefresh } from "../components/Icons.js";
 import { PageIndex } from "../components/PageIndex.js";
-import { StatusMark } from "../components/StatusMark.js";
 import { panelFromHash, scrollToPanel } from "../lib/scroll-panel.js";
 import { useOnline } from "../lib/use-online.js";
 import {
@@ -51,6 +50,7 @@ import {
 import { NeedsAttention } from "./connections/NeedsAttention.js";
 import { connectionsPageSources } from "./connections/page-tree.js";
 import { ConnectorSettingsPage } from "./connections/SettingsPage.js";
+import { ConnectionsFlash } from "./connections/SettingsPageHeader.js";
 import {
   currentTailscaleConnections,
   useTailscaleConnections,
@@ -304,14 +304,7 @@ export function ConnectionsSection() {
         )}
       />
 
-      {flash ? (
-        <StatusMark
-          tone={
-            flash.tone === "ok" ? "ok" : flash.tone === "warn" ? "warn" : "err"
-          }
-          label={flash.text}
-        />
-      ) : null}
+      <ConnectionsFlash flash={flash} onList={!providerId} />
 
       <FailureNotice
         id="connections:offline"

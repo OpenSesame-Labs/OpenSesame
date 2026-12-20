@@ -19,6 +19,8 @@ import {
 } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
 import { useVaultStore } from "../../../lib/vault/hooks.js";
+import { useOptionalGuideTarget } from "../../../tutorial/registry/react.jsx";
+import { useConnectedTarget } from "../SettingsPageHeader.js";
 import {
   startOidcDeviceAuthorization,
   useCustomOidcConfig,
@@ -335,20 +337,31 @@ function OidcActions({ editor }: { editor: CustomOidcEditor }) {
         </div>
       ) : null}
       {failure ? <StatusMark tone="err" label={failure} /> : null}
-      {saved ? <StatusMark tone="ok" label="Sealed in the vault" /> : null}
+      {saved ? <SavedMark /> : null}
     </>
+  );
+}
+
+/** The saved configuration is this connector's word that it is made. */
+function SavedMark() {
+  const ref = useConnectedTarget<HTMLSpanElement>(true);
+  return (
+    <span ref={ref}>
+      <StatusMark tone="ok" label="Sealed in the vault" />
+    </span>
   );
 }
 
 export function CustomOidcConnector() {
   const editor = useCustomOidcEditor();
+  const pageRef = useOptionalGuideTarget<HTMLElement>("connections.page");
   const { config, set } = editor;
   return (
     <div className="section__inner conn-settings">
       <Link className="conn-back" to="/connections">
         <IconChevronLeft size={16} /> Connections
       </Link>
-      <header className="conn-settings__head">
+      <header className="conn-settings__head" ref={pageRef}>
         <div className="conn-settings__title">
           <h1>Custom OIDC connector</h1>
           <p>
