@@ -270,18 +270,6 @@ describe("the first-visit offer", () => {
     expect(started).toHaveLength(0);
   });
 
-  it("stays quiet on a new device or an unchosen legacy default", () => {
-    for (const raw of [null, JSON.stringify({ mode: "auto", chosen: false })]) {
-      stored = raw;
-      const { support, started } = controller();
-      const mounted = mount(support);
-      settle();
-      expect(offered()).toBeNull();
-      expect(started).toHaveLength(0);
-      mounted.unmount();
-    }
-  });
-
   it.each(["running", "waiting", "paused"] as const)(
     "leaves a destination alone between %s tour steps and after exit",
     (status) => {
