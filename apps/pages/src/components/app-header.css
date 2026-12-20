@@ -311,6 +311,13 @@
     flex-wrap: wrap;
     row-gap: 0.25rem;
   }
+
+  /* The second row then holds two lines of keys: it grows to fit them. */
+  .app-header:has(.header-prompt .live-share):has(
+    .header-prompt__keys [data-vault-transfer]
+  ) {
+    grid-template-rows: 44px auto;
+  }
 }
 
 /* Short landscape keeps a single header row and returns height to content. */
