@@ -185,11 +185,12 @@ export async function addSlide(page, label, harness, { stop, audit }) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
 
-  // The default is still one tap: the + goes to the editor.
+  // The default is still one tap: the + goes to the editor (inside a type's
+  // list, that type's editor).
   await page.locator(".fab__add").tap();
   await page.waitForTimeout(600);
   harness.check(
-    (await where()).endsWith("/vault/new"),
+    /\/vault\/new(\/[a-z0-9.-]+)?$/.test(await where()),
     `${label}: a tap on the + opens the editor (${await where()})`,
   );
   await page.goBack();
