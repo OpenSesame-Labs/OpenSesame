@@ -994,7 +994,10 @@ only if it is still connected and focus fell to the document body; after
 removal, the disclosure summary provides that fallback. Focus moved elsewhere
 is preserved.
 
-Setup and test names Returns to and Can see in plain words; the authority,
+Setup and test names Returns to and Can see in plain words. Can see states
+only what local sign-in shares (who you are); any other scope a registration
+lists is named as asked for but not shared. On a phone or coarse pointer each
+Who can sign in choice is a full 2.75rem row. The authority,
 raw scopes and the unsigned synthetic claim preview sit in a closed native
 Technical details disclosure.
 

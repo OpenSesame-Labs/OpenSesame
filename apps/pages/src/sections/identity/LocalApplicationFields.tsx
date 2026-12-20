@@ -158,7 +158,7 @@ export function PlainRegistrationFields({
       />
       {/* While rules differ per permission, one choice here would silently
           widen the narrower ones, so the choice waits for Technical settings. */}
-      <fieldset disabled={audience === null}>
+      <fieldset className="registration-audience" disabled={audience === null}>
         <legend
           title={
             audience === null
@@ -214,35 +214,29 @@ export function PlainRegistrationFields({
 
 /**
  * Plain names for scopes, for reading a registration back. Local sign-in
- * issues `openid` alone, so the plain view offers no scope toggles: one
- * that saved but did nothing would promise what sign-in does not deliver.
+ * issues `openid` alone, so the plain view offers no scope toggles, and a
+ * read-back names any other scope as asked for, never as shared.
  */
-export const PLAIN_SCOPES: readonly {
-  scope: string;
-  title: string;
-  detail: string;
-}[] = [
-  {
-    scope: "openid",
-    title: "Confirm who you are",
-    detail: "Always on: sign-in needs it. The app gets an ID only it can use.",
-  },
-  {
-    scope: "profile",
-    title: "See your name",
-    detail: "Your display name, nothing more.",
-  },
-  {
-    scope: "email",
-    title: "See your email address",
-    detail: "The address on your account.",
-  },
-  {
-    scope: "offline_access",
-    title: "Stay signed in",
-    detail: "Keep access while you are not using the app.",
-  },
+export const PLAIN_SCOPES: readonly { scope: string; title: string }[] = [
+  { scope: "openid", title: "who you are" },
+  { scope: "profile", title: "your name" },
+  { scope: "email", title: "your email address" },
+  { scope: "offline_access", title: "staying signed in" },
 ];
+
+/** What a registration's scopes give the app through local sign-in. */
+export function plainScopes(scopes: readonly string[]): string {
+  const shared = "Who you are, as an ID only this app can use.";
+  const asked = scopes
+    .filter((scope) => scope !== "openid")
+    .map(
+      (scope) =>
+        PLAIN_SCOPES.find((plain) => plain.scope === scope)?.title ?? scope,
+    );
+  return asked.length
+    ? `${shared} It also asks for ${asked.join(", ")}, which local sign-in does not share.`
+    : shared;
+}
 
 export type Audience = "everyone" | "admins" | "owners";
 

@@ -36,6 +36,16 @@ export async function localApplicationContract(page, tabTo) {
   });
   await tabTo(page, organization);
   for (const key of ["Home", "ArrowDown"]) await page.keyboard.press(key);
+  // A phone's "Who can sign in" choices are whole 44px rows, measured.
+  if (page.viewportSize().width <= 900) {
+    const heights = await row
+      .locator(".registration-audience .check")
+      .evaluateAll((labels) =>
+        labels.map((label) => label.getBoundingClientRect().height),
+      );
+    expect(heights).toHaveLength(3);
+    for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+  }
   const technical = row.locator("summary", {
     hasText: "Technical settings (OpenID Connect)",
   });

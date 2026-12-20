@@ -3,16 +3,7 @@ import type { LocalApplicationRegistration } from "@opensesame/app-core/lib/loca
 import { useState } from "react";
 import { FormCommit } from "../../components/FormCommit.js";
 import { IconLogin } from "../../components/Icons.js";
-import { PLAIN_SCOPES } from "./LocalApplicationFields.js";
-
-function plainScopes(scopes: readonly string[]): string {
-  return scopes
-    .map(
-      (scope) =>
-        PLAIN_SCOPES.find((plain) => plain.scope === scope)?.title ?? scope,
-    )
-    .join(", ");
-}
+import { plainScopes } from "./LocalApplicationFields.js";
 
 export function ApplicationSetupCard(props: {
   registration: LocalApplicationRegistration | undefined;
