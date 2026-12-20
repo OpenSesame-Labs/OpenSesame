@@ -63,6 +63,12 @@ export type SectionContribution = Readonly<{
   jump: string;
   icon: IconName;
   order: number;
+  /**
+   * What the section is, in one sentence, for whoever asks (ADR 0229): the
+   * `K` key or `Explain` on its rail row. Absent, the row explains itself
+   * from its role alone.
+   */
+  explain?: string;
   Tree?: ComponentType<TreeProps>;
 }>;
 

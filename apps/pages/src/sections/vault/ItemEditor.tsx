@@ -35,7 +35,7 @@ import { useWebMcpLoginDraft } from "../../bindings/webmcp-login-draft.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
-import { useVaultAllTo } from "../../lib/vault-list-path.js";
+import { useOpenedFromList } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
 import { CredentialFields } from "./CredentialFields.js";
 import {
@@ -87,7 +87,7 @@ function useLatest<T>(value: T): { readonly current: T } {
 function EditorForm({ mode }: { mode: "new" | "edit" }) {
   const { kind: kindParam, itemId } = useParams();
   const [search] = useSearchParams();
-  const allItemsTo = useVaultAllTo();
+  const { fromList, listPath } = useOpenedFromList(search);
   const navigate = useNavigate();
   const { items, folders } = useVault();
   const store = useVaultStore();
@@ -288,7 +288,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
       );
       signalRecommendation("item.saved");
       if (another && then === null) batch.next(draftTypeId, result);
-      else navigate(then ?? `/vault/${result.id}`);
+      else navigate(then ?? `/vault/${result.id}${fromList}`);
     } finally {
       setSaving(false);
     }
@@ -385,7 +385,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
         <EditorActions
           busy={saving}
           label={saveVerb}
-          closeTo={mode === "edit" ? `/vault/${draft.id}` : allItemsTo}
+          closeTo={mode === "edit" ? `/vault/${draft.id}${fromList}` : listPath}
           item={draft}
           onAnother={batch.start}
         />

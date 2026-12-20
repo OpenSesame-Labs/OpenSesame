@@ -17,7 +17,10 @@ import {
 } from "@opensesame/app-core/lib/local-guest.js";
 import { PROJECTS_KEY } from "@opensesame/app-core/lib/projects.js";
 import { TRAVEL_SAFE_KEY } from "@opensesame/app-core/lib/travel/safe-flags.js";
-import { TUTORIAL_QUEUE_KEY } from "@opensesame/app-core/lib/tutorial-queue.js";
+import {
+  TUTORIAL_HANDOFF_KEY,
+  TUTORIAL_QUEUE_KEY,
+} from "@opensesame/app-core/lib/tutorial-queue.js";
 import { HELD_PACKS_KEY } from "@opensesame/app-core/lib/type-packs/held-cache.js";
 import { PACKS_KEY } from "@opensesame/app-core/lib/type-packs/persist.js";
 import {
@@ -67,6 +70,8 @@ export const CORE_BOOT_KEYS: readonly string[] = [
   GUIDANCE_KEY,
   // Queued walkthroughs the person opted out of — restored after reload.
   TUTORIAL_QUEUE_KEY,
+  // A tour that left for GitHub's App form, resumed on the return.
+  TUTORIAL_HANDOFF_KEY,
   // Installation id, selection, receipt, policies, generation counter.
   ...CAPABILITY_BOOT_KEYS,
 ];
