@@ -20,7 +20,10 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { SecretBackendPanels } from "./SecretBackendPanels.js";
+
+declareConnectionsTutorial();
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   cleanup();

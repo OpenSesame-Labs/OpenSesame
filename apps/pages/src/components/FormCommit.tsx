@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useCallback } from "react";
+import { useGuideCommitRef } from "../tutorial/registry/react.jsx";
 import { IconCheck } from "./Icons.js";
 
 /**
@@ -21,6 +22,7 @@ export function FormCommit({
   busy = false,
   icon,
   buttonRef,
+  connects = true,
   onClick,
   children,
 }: {
@@ -32,16 +34,28 @@ export function FormCommit({
   busy?: boolean;
   icon?: ReactNode;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** False for a commit that saves without connecting: a tour's connect step skips it. */
+  connects?: boolean;
   /** A commit that is not a submit (opening a provider's own page). */
   onClick?: () => void;
   children?: ReactNode;
 }) {
+  const guideRef = useGuideCommitRef();
+  const ref = useCallback(
+    (element: HTMLButtonElement | null) => {
+      if (connects) guideRef(element);
+      if (!buttonRef) return;
+      if ("current" in buttonRef) buttonRef.current = element;
+      else buttonRef(element);
+    },
+    [guideRef, buttonRef, connects],
+  );
   const named =
     disabled && disabledReason ? `${label}. ${disabledReason}` : label;
   return (
     <div className="go-row">
       <button
-        ref={buttonRef}
+        ref={ref}
         type={onClick ? "button" : "submit"}
         className="go"
         disabled={disabled}

@@ -874,3 +874,65 @@ button.conn-tile__link {
   max-width: 22rem;
   margin-bottom: 1rem;
 }
+
+/* Custom OIDC: three numbered steps, each a fieldset with a ruled head. */
+.oidc-steps__body {
+  display: grid;
+  gap: 2rem;
+}
+
+.oidc-step {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.oidc-step__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.oidc-step__num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--ink);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.oidc-step__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.35rem 0 0;
+}
+
+.field > .oidc-step__fact {
+  grid-column: 2;
+}
+
+.oidc-client-types {
+  margin: 0;
+  max-width: var(--field-max);
+}
+
+.oidc-step__device {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.oidc-step__code {
+  font-family: var(--mono);
+  font-size: 1.25rem;
+  letter-spacing: 0.15em;
+}

@@ -3,15 +3,14 @@ import type {
   LocalIdentityKind,
 } from "@opensesame/app-core/lib/local-directory.js";
 import {
+  IDENTITY_LABELS,
+  IDENTITY_VIEWS,
+} from "@opensesame/app-core/lib/section-view-names.js";
+import {
   type PageTreeLeaf,
   type PageTreeSource,
   pageTabTree,
 } from "../../lib/page-to-tree.js";
-
-import {
-  IDENTITY_LABELS,
-  IDENTITY_VIEWS,
-} from "@opensesame/app-core/lib/section-view-names.js";
 import type { DeviceWorkspaceExtras } from "./device-workspace-rows.js";
 import { deviceWorkspaceRows } from "./device-workspace-rows.js";
 import type { HostedIdentityRows } from "./hosted-identity-rail.js";
@@ -74,6 +73,19 @@ function itemsFor(
     .map((entry) => leaf(view, entry.id, entry.name));
 }
 
+/** What each Identity tab is, for `K` and `Explain` on its row (ADR 0229). */
+export const IDENTITY_EXPLAIN = {
+  people: "People known to this device. A person can be given a grant.",
+  agents: "Agents known to this device. An agent can be given a grant.",
+  providers:
+    "Identity providers this device can sign in with. Register one before using it to sign in.",
+  devices: "Devices known to this identity.",
+  "service-accounts":
+    "Applications registered to request sign-in. Each request still requires approval.",
+  organization:
+    "An organization groups people and agents. Its roles control who can manage it; they do not grant access to applications or connectors.",
+} satisfies Record<(typeof IDENTITY_VIEWS)[number], string>;
+
 /** Identity page: each tab is a subtree of the records that tab shows. */
 export function identityPageSources(
   snapshot: IdentityRailSnapshot = {},
@@ -82,6 +94,7 @@ export function identityPageSources(
   return views.map((id) => ({
     id,
     label: IDENTITY_LABELS[id],
+    explain: IDENTITY_EXPLAIN[id],
     guide: `identity.${id}`,
     href: `/identity?view=${id}`,
     items: itemsFor(id, snapshot),

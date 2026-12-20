@@ -8,6 +8,8 @@ export type PageTreeLeaf = {
    * The row still prints `label`; this is the tooltip and the accessible name.
    */
   title?: string;
+  /** What the entry is, for `K` and `Explain` (ADR 0229). */
+  explain?: string;
   /** Keyboard preview; activation still follows `href`. */
   selectTo?: string;
   count?: number;
@@ -86,6 +88,7 @@ export function pageToTree(
       id: section.id,
       label: section.label,
       href: section.href,
+      explain: section.explain,
       selectTo: section.selectTo,
       dir: section.dir,
       count: section.count,

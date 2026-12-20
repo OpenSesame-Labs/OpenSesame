@@ -6,8 +6,16 @@ import {
 } from "@opensesame/app-core/lib/github-app-manifest.js";
 import { hasPendingGithubAppSecret } from "@opensesame/app-core/lib/github-app-secret.js";
 import { captureGithubAuthority } from "@opensesame/app-core/lib/github-app-vault-transport.js";
+import {
+  takeTutorialHandoff,
+  tutorialResumeSeams,
+} from "@opensesame/app-core/lib/tutorial-queue.js";
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
-import { type RefObject, useEffect, useRef } from "react";
+import { guideGoal } from "@opensesame/app-core/tutorial/registry/goals.js";
+import { type RefObject, useContext, useEffect, useRef } from "react";
+import type { SupportController } from "../../tutorial/session.js";
+import { SupportContext } from "../../tutorial/support-context.js";
+import { CONNECTED_WAIT } from "./useGithubAppRegistration.js";
 
 /** Callback service boundary: verification is distinct from cached presence. */
 export const githubAppReturnSeams = {
@@ -28,6 +36,7 @@ type GithubVerificationRequest = {
 };
 type ReturnContext = {
   arrival: string;
+  resume(): void;
   active(): boolean;
   finish(): void;
   failed(): void;
@@ -57,13 +66,16 @@ function announceClaim(
     const app = githubAppReturnSeams.readLocalGithubApp();
     if (!app) return;
     const pending = githubAppReturnSeams.hasPendingGithubAppSecret(app.id);
-    context.flash({
-      tone: "ok",
-      text: pending
-        ? "GitHub App registered. Unlock your vault to save its key."
-        : "GitHub App registered.",
-    });
+    context.flash(
+      pending
+        ? {
+            tone: "ok",
+            text: "GitHub App registered. Unlock your vault to save its key.",
+          }
+        : { tone: "ok", text: "GitHub App registered.", connected: true },
+    );
     void githubAppReturnSeams.refreshGithubAppInstallations();
+    context.resume();
   } else if (outcome === "failed")
     context.flash({ tone: "err", text: "GitHub App registration failed." });
   context.finish();
@@ -142,6 +154,30 @@ function startVerification(
   return operation.close;
 }
 
+/**
+ * A connector tour left with the manifest form. Pick it up where it waited —
+ * for the page's word that the provider is connected — on the page it left.
+ */
+export function resumeGithubSetupTour(
+  support: SupportController | null,
+): boolean {
+  if (!support) return false;
+  const id = takeTutorialHandoff();
+  const goal = id ? guideGoal(id) : null;
+  if (!goal) return false;
+  const lines = goal.guide.split("\n");
+  const wait = lines.findIndex((line) => line.startsWith(CONNECTED_WAIT));
+  if (wait < 0 || !lines[1]?.startsWith("goal ")) return false;
+  const guide = [
+    ...lines.slice(0, 2),
+    'say "Back from GitHub. It created the App and returned you here."',
+    ...lines.slice(wait),
+  ].join("\n");
+  return (
+    tutorialResumeSeams.start(goal.id, guide, support.view().route) !== false
+  );
+}
+
 /** One same-origin return, coalesced across StrictMode replay and changing callbacks. */
 export function useGithubAppReturn(
   providerId: string,
@@ -149,6 +185,9 @@ export function useGithubAppReturn(
 ): void {
   const flash = useRef(onFlash);
   flash.current = onFlash;
+  const controller = useContext(SupportContext);
+  const support = useRef(controller);
+  support.current = controller;
   const claim = useRef<GithubClaimRequest | null>(null);
   const verification = useRef<GithubVerificationRequest | null>(null);
   useEffect(() => {
@@ -162,6 +201,7 @@ export function useGithubAppReturn(
     };
     const context: ReturnContext = {
       arrival,
+      resume: () => void resumeGithubSetupTour(support.current),
       active,
       finish,
       flash: (next) => flash.current(next),

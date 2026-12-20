@@ -59,10 +59,45 @@ export function useModalFocus(
   }, [container, fallback, initial, open]);
 }
 
+/**
+ * Whether Tab can land here now. A control inside a closed `<details>` (other
+ * than its summary), a `hidden` or `inert` subtree, or one not rendered keeps
+ * its tabIndex but takes no focus; walking onto it would stall the cycle.
+ */
+function canFocus(element: HTMLElement): boolean {
+  if (element.closest("[hidden], [inert]")) return false;
+  const closed = element.closest("details:not([open])");
+  if (closed) {
+    const summary = element.closest("summary");
+    if (summary?.parentElement !== closed) return false;
+  }
+  return element.checkVisibility?.() ?? true;
+}
+
+/** One Tab step through a list that spans the sheet and the coach card. */
+function walkJoined(
+  focusable: readonly HTMLElement[],
+  active: Element | null,
+  backwards: boolean,
+): void {
+  const at = active instanceof HTMLElement ? focusable.indexOf(active) : -1;
+  if (at < 0) {
+    (backwards ? focusable.at(-1) : focusable[0])?.focus();
+    return;
+  }
+  const step = backwards ? -1 : 1;
+  focusable[(at + step + focusable.length) % focusable.length]?.focus();
+}
+
 function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
-  const focusable = Array.from(
-    pane?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
-  ).filter((element) => element.tabIndex >= 0);
+  // A tutorial's coach card guides the person through the sheet, so its
+  // controls share the sheet's Tab cycle: Next stays reachable by keyboard.
+  const coach = document.querySelector<HTMLElement>(".coach");
+  const focusable = [pane, coach]
+    .flatMap((root) =>
+      Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []),
+    )
+    .filter((element) => element.tabIndex >= 0 && canFocus(element));
   const first = focusable[0];
   const last = focusable.at(-1);
   if (!first || !last) {
@@ -70,6 +105,14 @@ function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
     return;
   }
   const active = document.activeElement;
+  if (coach) {
+    // The coach is drawn after the shell, not after the sheet, so the
+    // browser's own order would leave the sheet for the background. Walk
+    // the joined list ourselves across both boundaries.
+    event.preventDefault();
+    walkJoined(focusable, active, event.shiftKey);
+    return;
+  }
   if (active === pane) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
