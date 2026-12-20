@@ -158,7 +158,9 @@ function branchActions(
         row.click();
         return;
       }
-      const kids = row.nextElementSibling;
+      // A section shares a wrapper with its shortcut. Nested rows stand alone.
+      const kids = (row.closest(".railtree__section") ?? row)
+        .nextElementSibling;
       if (
         kids instanceof HTMLElement &&
         kids.classList.contains("railtree__kids")

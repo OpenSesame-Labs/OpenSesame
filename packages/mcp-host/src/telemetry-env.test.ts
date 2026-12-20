@@ -7,8 +7,10 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { type Telemetry, createTelemetry } from "@opensesame/telemetry";
+import type { PostHogOptions } from "posthog-node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { posthogSeams } from "./posthog.js";
+import { DEFAULT_POSTHOG_HOST } from "./posthog-options.js";
 import { wrapServerWithTelemetry } from "./telemetry.js";
 
 type ToolReturn = BoundaryValue | Promise<BoundaryValue>;
@@ -20,7 +22,7 @@ class FakePostHog {
   shutdowns = 0;
   constructor(
     public key: string,
-    public options: { host: string },
+    public options: PostHogOptions,
   ) {
     instances.push(this);
   }
@@ -130,7 +132,8 @@ describe("wrapServerWithTelemetry env-driven path", () => {
     expect(instances.length).toBe(before + 1);
     const client = instances[before];
     expect(client?.key).toBe("phc_test");
-    expect(client?.options.host).toBe("https://us.i.posthog.com");
+    expect(client?.options.host).toBe(DEFAULT_POSTHOG_HOST);
+    expect(client?.options.disableGeoip).toBe(true);
 
     expect(client?.captures).toHaveLength(1);
     const event = client?.captures[0];
@@ -161,6 +164,7 @@ describe("wrapServerWithTelemetry env-driven path", () => {
 
     expect(instances.length).toBe(before + 1);
     expect(instances[before]?.options.host).toBe("https://eu.i.posthog.com");
+    expect(instances[before]?.options.disableGeoip).toBe(true);
   });
 
   it("flushes on SIGINT/SIGTERM and swallows a failed flush", async () => {

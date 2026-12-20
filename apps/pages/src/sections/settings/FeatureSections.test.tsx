@@ -8,9 +8,9 @@ import {
 import { FIXTURE_MANAGED_POLICY } from "@opensesame/app-core/lib/configuration/doubles/composition-fixture.js";
 import {
   double,
+  installDoublePorts,
   resetDouble,
 } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
-import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import {
   guestsAllowed,
   setGuestsAllowed,
@@ -19,8 +19,16 @@ import {
   loadSettings,
   saveSettings,
 } from "@opensesame/app-core/lib/settings.js";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import { FeaturesPanel } from "./FeaturesPanel.js";
 import {
   PERSONAL_SELECTION,
   installPanelFixture,
@@ -62,6 +70,28 @@ describe("sections — one list, one style, a switch only where something is opt
     expect(marked[0]?.getAttribute("data-guide-targets")).toContain(
       `feature.${first?.id.replace("feature-", "")}`,
     );
+  });
+
+  it("focuses the requested AI switch without changing the selection", () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/settings/features",
+            hash: "#feature-ai",
+            state: { focusCapability: "agents.webmcp" },
+          },
+        ]}
+      >
+        <FeaturesPanel />
+      </MemoryRouter>,
+    );
+    const requested = screen.getByRole("switch", {
+      name: "Agent tools (WebMCP)",
+    });
+    expect(document.activeElement).toBe(requested);
+    expect(requested.getAttribute("aria-checked")).toBe("true");
+    expect(double.commits).toHaveLength(0);
   });
 
   it("draws every section once, as a subheader, never as a card row", () => {

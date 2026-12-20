@@ -1,4 +1,4 @@
-import { type ReactElement, Suspense, lazy, useRef } from "react";
+import { type ReactElement, Suspense, lazy, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { IconHelp, IconX } from "../../components/Icons.js";
 import { useModalFocus } from "../../lib/modal-focus.js";
@@ -117,25 +117,38 @@ export function SupportLauncher({
   const touring = view.guide?.tour != null;
   const label = guiding ? "Support — tutorial in progress" : "Support";
 
+  const markId = useId();
   const mark = (
-    <button
-      ref={ref}
-      type="button"
-      className={markClass(chrome, guiding, view.open)}
-      aria-label={label}
-      title={label}
-      aria-haspopup="dialog"
-      aria-expanded={view.open}
-      tabIndex={view.open ? -1 : undefined}
-      onClick={() => (view.open ? support.close() : support.open())}
-    >
-      <IconHelp size={chrome && !gate ? 15 : 18} />
-    </button>
+    <>
+      <button
+        id={gate ? markId : undefined}
+        ref={ref}
+        type="button"
+        className={markClass(chrome, guiding, view.open)}
+        aria-label={label}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={view.open}
+        tabIndex={view.open ? -1 : undefined}
+        onClick={() => (view.open ? support.close() : support.open())}
+      >
+        <IconHelp size={chrome && !gate ? 15 : 18} />
+      </button>
+      {gate && (
+        <label
+          className="gate-support-label"
+          htmlFor={markId}
+          aria-hidden="true"
+        >
+          Support
+        </label>
+      )}
+    </>
   );
 
   return (
     <>
-      {slot ? createPortal(mark, slot) : gate ? null : mark}
+      {placeMark(mark, slot, gate)}
       <FirstVisitOffer gateScreen={gate} />
       {touring ? (
         <Suspense fallback={null}>
@@ -151,4 +164,8 @@ export function SupportLauncher({
       ) : null}
     </>
   );
+}
+
+function placeMark(mark: ReactElement, slot: Element | null, gate: boolean) {
+  return slot ? createPortal(mark, slot) : gate ? null : mark;
 }

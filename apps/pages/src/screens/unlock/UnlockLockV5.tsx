@@ -57,20 +57,26 @@ export function UnlockLockV5({
   }, []);
 
   useEffect(() => {
-    if (!vaultUnlocked || ceremonyToken === 0) return;
+    // A lock during the reveal must cancel it and re-arm the next unlock.
+    if (!vaultUnlocked) {
+      if (lastToken.current !== 0) {
+        lastToken.current = 0;
+        finishCeremony();
+      }
+      return;
+    }
+    if (ceremonyToken === 0) return;
     if (lastToken.current === ceremonyToken) return;
     lastToken.current = ceremonyToken;
     const reduce = prefersReducedMotion();
     if (reduce) {
-      setDoorsActive(true);
-      setPhase("open");
-      setOpenStartMs(nowMs());
+      finishCeremony();
       return;
     }
     setPhase("align");
     const t0 = nowMs();
     setAlignStartMs(t0);
-  }, [ceremonyToken, vaultUnlocked]);
+  }, [ceremonyToken, vaultUnlocked, finishCeremony]);
 
   useEffect(() => {
     if (phase !== "align" || alignStartMs === null) return;
@@ -103,7 +109,7 @@ export function UnlockLockV5({
         onSplitX={setSplitX}
       />
       <VaultDoors
-        active={doorsActive}
+        active={vaultUnlocked && doorsActive}
         openStartMs={openStartMs}
         splitX={splitX}
         paneRef={paneRef}

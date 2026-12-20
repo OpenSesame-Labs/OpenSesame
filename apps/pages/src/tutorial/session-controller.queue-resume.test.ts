@@ -9,6 +9,7 @@ import {
   dequeueTutorial,
   listQueuedTutorials,
   queueTutorial,
+  resumeTutorialFromNotice,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupportEngine } from "./engine.js";
@@ -105,7 +106,7 @@ describe("resumeQueuedWalkthrough", () => {
     controller.destroy();
   });
 
-  it("keeps the queue when the route changes before the engine loads", async () => {
+  it("retains a reminder if the route changes while Resume loads", async () => {
     let resolver: (engine: SupportEngine) => void = () => {};
     const pending = new Promise<SupportEngine>((resolve) => {
       resolver = resolve;
@@ -118,13 +119,10 @@ describe("resumeQueuedWalkthrough", () => {
     controller.setRoute("/vault");
     controller.setNavigator(() => true);
     queueTutorial("settings.danger.review", { title: "Danger" });
-    expect(
-      controller.resumeQueuedWalkthrough(
-        "settings.danger.review",
-        "guide",
-        "/settings",
-      ),
-    ).toBe(true);
+    controller.bindTutorialResume((id, guide, home) =>
+      controller.resumeQueuedWalkthrough(id, guide, home),
+    );
+    expect(resumeTutorialFromNotice("settings.danger.review")).toBe(true);
     controller.setRoute("/vault/item");
     resolver(stubQueuedResumeEngine(false));
     await Promise.resolve();

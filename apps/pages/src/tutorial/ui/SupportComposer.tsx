@@ -70,7 +70,9 @@ export function SupportComposer({
   const { view, support } = useSupport();
   const askId = useId();
   const [question, setQuestion] = useState("");
-  const modelReady = view.availability?.kind === "ready";
+  // Do not turn a partially typed local search into a model question if
+  // readiness arrives while the person is typing.
+  const modelReady = view.availability?.kind === "ready" && query.length === 0;
   const label = modelReady
     ? "Ask about this screen"
     : "Search the written help";
@@ -84,7 +86,15 @@ export function SupportComposer({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!modelReady) return;
+    if (!modelReady) {
+      // Enter moves to the first visible match. Starting a tour or sending
+      // a question always takes a separate activation.
+      const result = event.currentTarget
+        .closest(".support")
+        ?.querySelector<HTMLElement>("[data-tutorial], .support__topic-open");
+      (result ?? inputRef?.current)?.focus();
+      return;
+    }
     const asked = question.trim();
     if (!asked) return;
     setQuestion("");
