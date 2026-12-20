@@ -1,3 +1,4 @@
+import type { PasswordResetReadinessSnapshot } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
 import type {
   rotationEventFor,
   rotationScheduleFor,
@@ -9,8 +10,8 @@ import { IconKey } from "../../components/IconKey.js";
 import { IconRefresh } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
-  PASSWORD_RESET_SETTINGS,
-  rotationNextStep,
+  ROTATION_GAP,
+  ROTATION_READY,
   rotationSummary,
 } from "./rotation-copy.js";
 import { useRotationPanel } from "./use-rotation-panel.js";
@@ -66,21 +67,29 @@ function Schedule({
  */
 function Explainer({
   mode,
-  passwordResetOn,
+  readiness,
 }: {
   mode: "automatic" | "manual";
-  passwordResetOn: boolean;
+  /** `null` while Password reset's readiness is still being read. */
+  readiness: PasswordResetReadinessSnapshot | null;
 }) {
+  const gap =
+    mode === "automatic" && readiness?.ok === false
+      ? ROTATION_GAP[readiness.reason]
+      : null;
   return (
     <>
       <p className="hint">{rotationSummary(mode)}</p>
-      {mode === "automatic" ? (
-        <p className="hint">{rotationNextStep(passwordResetOn)}</p>
+      {mode === "automatic" && readiness?.ok ? (
+        <p className="hint">{ROTATION_READY}</p>
       ) : null}
-      {mode === "automatic" && !passwordResetOn ? (
-        <Link className="btn btn--sm" to={PASSWORD_RESET_SETTINGS}>
-          Turn on password reset
-        </Link>
+      {gap ? (
+        <>
+          <p className="hint">{gap.text}</p>
+          <Link className="btn btn--sm" to={gap.to}>
+            {gap.action}
+          </Link>
+        </>
       ) : null}
     </>
   );
@@ -127,7 +136,7 @@ export function RotationPanel({
   const {
     mode,
     eligible,
-    passwordResetOn,
+    readiness,
     warning,
     schedule,
     event,
@@ -167,7 +176,7 @@ export function RotationPanel({
   return (
     <section className="detail__group" aria-label="Rotation">
       <h2 className="detail__grouphead">Rotation</h2>
-      <Explainer mode={mode} passwordResetOn={passwordResetOn} />
+      <Explainer mode={mode} readiness={readiness} />
       {schedule ? <Schedule schedule={schedule} onToggle={toggle} /> : null}
 
       <QueueState

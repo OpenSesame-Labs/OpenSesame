@@ -84,16 +84,51 @@ describe("RotationPanel", () => {
     ).toBe("/settings/features#feature-password-reset");
   });
 
-  it("says password reset will change it once that capability is on", () => {
+  it("says what is still missing when password reset is on but not ready", async () => {
+    const approved = snapshotApproving(["ai.password-reset"]);
+    Object.assign(capabilityPorts, {
+      compositionStore: { ...double, getSnapshot: () => approved },
+    });
+    const restore = installPasswordResetVaultUi({
+      subscribeRuns: () => () => undefined,
+      runPhaseFor: () => null,
+      evaluateReadiness: async () => ({ ok: false, reason: "runtime" }),
+    });
+    try {
+      renderPanel(account());
+      expect(await screen.findByText(/no computer-use runtime/u)).toBeTruthy();
+      expect(screen.queryByText(/Password reset changes it/u)).toBeNull();
+      expect(
+        screen
+          .getByRole("link", { name: "Connect a runtime" })
+          .getAttribute("href"),
+      ).toBe("/settings/integrations#integration-password-reset");
+    } finally {
+      restore();
+    }
+  });
+
+  it("says password reset will change it once it is ready", async () => {
     const ready = snapshotApproving(["ai.password-reset"]);
     Object.assign(capabilityPorts, {
       compositionStore: { ...double, getSnapshot: () => ready },
     });
-    renderPanel(account());
-    expect(screen.getByText(/Password reset changes it/u)).toBeTruthy();
-    expect(
-      screen.queryByRole("link", { name: "Turn on password reset" }),
-    ).toBeNull();
+    const restore = installPasswordResetVaultUi({
+      subscribeRuns: () => () => undefined,
+      runPhaseFor: () => null,
+      evaluateReadiness: async () => ({ ok: true }),
+    });
+    try {
+      renderPanel(account());
+      expect(
+        await screen.findByText(/Password reset changes it/u),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("link", { name: /password reset|runtime|model/iu }),
+      ).toBeNull();
+    } finally {
+      restore();
+    }
   });
 
   it("prompts to configure password reset when the capability is off", async () => {

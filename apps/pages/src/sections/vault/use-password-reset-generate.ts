@@ -1,4 +1,7 @@
-import { passwordResetVaultUiSeams } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
+import {
+  type PasswordResetReadinessSnapshot,
+  passwordResetVaultUiSeams,
+} from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
 import {
   accountWebLoginOrigin,
   enqueueManualRotation,
@@ -8,6 +11,7 @@ import {
   itemRotationMode,
   itemTypeId,
 } from "@opensesame/vault-core";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { promptConfigurePasswordReset } from "./rotation-password-reset-prompt.js";
@@ -32,6 +36,39 @@ export function isPasswordResetEligible(item: VaultItem): boolean {
  * prompts through the bell tray; configured queues a manual rotation for the
  * caller to offer to the relay. Never touches a secret.
  */
+/**
+ * Whether Password reset can change a website password now: approval alone is
+ * not enough, the relay also needs a runtime and a model. `null` while an
+ * approved capability's readiness is still being read.
+ */
+function usePasswordResetReadiness(
+  approved: readonly string[] | undefined,
+): PasswordResetReadinessSnapshot | null {
+  const on = approved?.includes("ai.password-reset") === true;
+  // A string key: the plan's array may be a new object on every snapshot.
+  const key = on ? (approved ?? []).join("\n") : "";
+  const [ready, setReady] = useState<PasswordResetReadinessSnapshot | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    setReady(null);
+    void passwordResetVaultUiSeams
+      .evaluateReadiness(key.split("\n"))
+      .then((value) => {
+        if (live) setReady(value);
+      })
+      .catch(() => {
+        if (live) setReady(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return on ? ready : { ok: false, reason: "feature-off" };
+}
+
 export function usePasswordResetGenerate(item: VaultItem, scope: string) {
   const navigate = useNavigate();
   const { plan } = useComposition();
@@ -58,7 +95,6 @@ export function usePasswordResetGenerate(item: VaultItem, scope: string) {
     return "queued";
   };
 
-  const passwordResetOn =
-    plan?.approvedCapabilities.includes("ai.password-reset") === true;
-  return { eligible, passwordResetOn, generate };
+  const readiness = usePasswordResetReadiness(plan?.approvedCapabilities);
+  return { eligible, readiness, generate };
 }

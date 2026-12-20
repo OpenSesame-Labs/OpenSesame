@@ -1,6 +1,13 @@
+import type { PasswordResetReadinessSnapshot } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
 import type { itemRotationMode } from "@opensesame/vault-core";
 
 type ItemRotationMode = ReturnType<typeof itemRotationMode>;
+
+/** Why Password reset cannot change a website password yet. */
+export type PasswordResetGap = Extract<
+  PasswordResetReadinessSnapshot,
+  { ok: false }
+>["reason"];
 
 /** What rotation is, said once at the top of the panel in every mode. */
 export function rotationSummary(mode: ItemRotationMode): string | null {
@@ -11,15 +18,32 @@ export function rotationSummary(mode: ItemRotationMode): string | null {
   return null;
 }
 
-/**
- * What happens next with what is installed now. Default installs no password
- * reset, so a schedule that is on still changes nothing until it is turned on.
- */
-export function rotationNextStep(passwordResetOn: boolean): string {
-  return passwordResetOn
-    ? "When a rotation comes due, Password reset changes it on the website for you."
-    : "Password reset is off, so nothing changes the password yet. A rotation that comes due waits here until you turn it on.";
-}
+/** Password reset is ready: a due rotation is changed at the website. */
+export const ROTATION_READY =
+  "When a rotation comes due, Password reset changes it on the website for you.";
 
-export const PASSWORD_RESET_SETTINGS =
-  "/settings/features#feature-password-reset";
+/**
+ * What is still missing before Password reset can change the password, and
+ * the Settings row that fixes it — the same rows the bell-tray prompt opens.
+ * Default installs no password reset, so `feature-off` is what most see.
+ */
+export const ROTATION_GAP: Record<
+  PasswordResetGap,
+  { text: string; action: string; to: string }
+> = {
+  "feature-off": {
+    text: "Password reset is off, so nothing changes the password yet. A rotation that comes due waits here until you turn it on.",
+    action: "Turn on password reset",
+    to: "/settings/features#feature-password-reset",
+  },
+  runtime: {
+    text: "Password reset has no computer-use runtime to sign in with yet, so a rotation that comes due waits here.",
+    action: "Connect a runtime",
+    to: "/settings/integrations#integration-password-reset",
+  },
+  model: {
+    text: "Password reset has no model chosen yet, so a rotation that comes due waits here.",
+    action: "Choose a model",
+    to: "/settings/features#feature-ai",
+  },
+};
