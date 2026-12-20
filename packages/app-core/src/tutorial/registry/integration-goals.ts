@@ -6,7 +6,7 @@
  * reference on the connector's own page, so every tour here is the same walk:
  * it navigates to the page, has the person choose a provider from the
  * section, and walks the provider's page until the connection is made
- * (`connector-walk.ts`), then says in a closing step what a connection holds. None of them depends on the feature
+ * (`connections-goals.ts`), then says in a closing step what a connection holds. None of them depends on the feature
  * it extends being on. The sections that already have a task-shaped tour —
  * Backups — are not repeated here; `INTEGRATION_TUTORIALS` below says
  * which tutorial an integration opens. The switches are Settings › Features,
@@ -20,7 +20,7 @@ import type { IntegrationId } from "../../lib/capabilities/integrations.js";
 import {
   CONNECT_PROVIDER_STEPS,
   chooseProviderStep,
-} from "./connector-walk.js";
+} from "./connections-goals.js";
 import type { GuideGoalDescriptor } from "./goals.js";
 
 export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [

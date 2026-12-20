@@ -16,7 +16,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConnectorSettingsPage } from "../../../sections/connections/SettingsPage.js";
 import { makeConnection } from "../../../sections/connections/section-fixtures.test-support.js";
 import { firstVisitSeams } from "../../first-visit/FirstVisitOffer.js";
-import { GuideCommitScope } from "../../registry/commit-scope.jsx";
+import { GuideCommitScope } from "../../registry/react.jsx";
 import {
   finishTutorial,
   nextStep,

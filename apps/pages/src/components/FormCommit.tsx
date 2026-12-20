@@ -1,5 +1,5 @@
 import { type ReactNode, type Ref, useCallback } from "react";
-import { useGuideCommitRef } from "../tutorial/registry/commit-scope.jsx";
+import { useGuideCommitRef } from "../tutorial/registry/react.jsx";
 import { IconCheck } from "./Icons.js";
 
 /**

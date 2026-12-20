@@ -48,10 +48,6 @@ import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { inShard, isFirstShard, parseShard } from "./lib/shard.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 import {
-  CONNECTOR_WALK_GOALS,
-  walkConnectors,
-} from "./lib/tutorial-connector.mjs";
-import {
   runFirstVaultPass,
   walkFirstItem,
 } from "./lib/tutorial-first-vault.mjs";
@@ -62,7 +58,11 @@ import {
   moveAdvancesTheTour,
 } from "./lib/tutorial-interact.mjs";
 import { createTutorialPageFactory, isPhone } from "./lib/tutorial-page.mjs";
-import { seedVault } from "./lib/tutorial-seed.mjs";
+import {
+  CONNECTOR_WALK_GOALS,
+  seedVault,
+  walkConnectors,
+} from "./lib/tutorial-seed.mjs";
 import {
   listTutorials,
   resetToVault,

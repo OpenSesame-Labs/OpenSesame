@@ -32,8 +32,10 @@ import { PageIndex } from "../components/PageIndex.js";
 import { StatusMark } from "../components/StatusMark.js";
 import { panelFromHash, scrollToPanel } from "../lib/scroll-panel.js";
 import { useOnline } from "../lib/use-online.js";
-import { GuideCommitScope } from "../tutorial/registry/commit-scope.jsx";
-import { useGuideTarget } from "../tutorial/registry/react.jsx";
+import {
+  GuideCommitScope,
+  useGuideTarget,
+} from "../tutorial/registry/react.jsx";
 import { AiProviderSheet } from "./connections/ai/AiProviderSheet.js";
 import { useAiSheet } from "./connections/ai/use-ai-sheet.js";
 import { CatalogPanel } from "./connections/CatalogPanel.js";
