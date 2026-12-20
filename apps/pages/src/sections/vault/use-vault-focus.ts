@@ -24,7 +24,34 @@ const hidden = (pane: HTMLElement) => getComputedStyle(pane).display === "none";
  */
 function focusTree(pane: HTMLElement, tree: HTMLElement, idle: boolean) {
   const active = document.activeElement;
-  if (idle || (active !== null && !pane.contains(active))) landFocus(tree);
+  if (!idle && (!active || pane.contains(active))) return;
+  if (!landFocus(tree)) return;
+  // A live session banner and the first-run actions can change height as
+  // the vault opens. Keep the navigation cursor visible without moving
+  // focus to an action or scrolling the rest of the document.
+  const reveal = () => {
+    if (document.activeElement !== tree) return;
+    const bounds = pane.getBoundingClientRect();
+    // Reveal the full keyboard focus ring when it fits. On a touch arrival
+    // there is no ring, and scrolling to the last filter can hide the first
+    // action even though the active row is already visible.
+    const target =
+      tree.matches(":focus-visible") && tree.clientHeight <= pane.clientHeight
+        ? tree
+        : (tree.querySelector('[aria-selected="true"]') ?? tree);
+    const rect = target.getBoundingClientRect();
+    if (rect.top < bounds.top) pane.scrollTop += rect.top - bounds.top;
+    else if (rect.bottom > bounds.bottom)
+      pane.scrollTop += Math.ceil(rect.bottom - bounds.bottom);
+  };
+  reveal();
+  if (globalThis.ResizeObserver === undefined) return;
+  const observer = new ResizeObserver(reveal);
+  observer.observe(pane);
+  observer.observe(tree);
+  if (tree.previousElementSibling)
+    observer.observe(tree.previousElementSibling);
+  return () => observer.disconnect();
 }
 
 /** The keyboard is on a pane this arrival just hid, where nothing can hold it. */

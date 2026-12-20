@@ -30,7 +30,7 @@ describe("AppShell rail navigation", () => {
     revokeShell = [];
   });
   it("collapses and reopens a section with the arrow keys", () => {
-    renderShell("/vault?f=favorites");
+    const { container } = renderShell("/vault?f=favorites");
     const tree = screen.getByRole("tree", { name: "Sections" });
     const row = screen.getByRole("treeitem", { name: "Vault" });
     tree.focus();
@@ -39,6 +39,10 @@ describe("AppShell rail navigation", () => {
     fireEvent.keyDown(tree, { key: "ArrowRight" });
     expect(row.getAttribute("aria-expanded")).toBe("true");
     expect(row.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tree, { key: "ArrowRight" });
+    const first = filterLink(container, "/vault", "all");
+    expect(tree.getAttribute("aria-activedescendant")).toBe(first.id);
+    expect(first.getAttribute("aria-selected")).toBe("true");
   });
   it("collapses and reopens a page subtree with the arrow keys", () => {
     renderShell("/access?view=grants");
@@ -194,7 +198,7 @@ describe("AppShell rail navigation", () => {
       "is-active",
     );
     expect(
-      container.querySelector('a[href="/vault"] + .railtree__kids'),
+      filterLink(container, "/vault", "all").closest(".railtree__kids"),
     ).toBeTruthy();
     expect(document.getElementById("connections-tree")).toBeNull();
     fireEvent.keyDown(tree, { key: "5" });

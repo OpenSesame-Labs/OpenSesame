@@ -61,7 +61,12 @@ describe("support with nothing to answer", () => {
     const field = await screen.findByLabelText<HTMLInputElement>(
       "Search the written help",
     );
-    await user.type(field, "healthy");
+    await user.type(field, "healthy{Enter}");
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", {
+        name: "How do I tell whether OpenSesame is healthy?",
+      }),
+    );
     expect(
       await screen.findByRole("button", {
         name: "How do I tell whether OpenSesame is healthy?",

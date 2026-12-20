@@ -12,8 +12,11 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { SecretBackendPanels } from "./SecretBackendPanels.js";
 import { secretBackendDependencies as dependencies } from "./secret-backend-dependencies.js";
+
+declareConnectionsTutorial();
 
 let stored: SecretBackendDraft | null;
 const locks = new Set<() => void>();

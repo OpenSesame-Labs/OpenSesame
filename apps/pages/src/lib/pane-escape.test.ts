@@ -49,6 +49,17 @@ describe("pane Escape", () => {
     },
   );
 
+  it("lets a combobox dismiss its own content before leaving its pane", () => {
+    const { pane, field } = fixture();
+    field.dataset.ownsEscape = "";
+    field.focus();
+    expect(pressEscape(field).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(field);
+    delete field.dataset.ownsEscape;
+    expect(pressEscape(field).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(pane);
+  });
+
   it("runs blur without clearing the field or submitting", () => {
     const { pane, field } = fixture("textarea");
     field.textContent = "draft to keep";

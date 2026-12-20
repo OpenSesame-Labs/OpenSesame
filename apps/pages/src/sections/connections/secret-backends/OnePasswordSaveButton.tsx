@@ -137,7 +137,9 @@ function useOnePasswordSave(onFlash: (flash: Flash) => void) {
 
 export function OnePasswordSaveButton({
   onFlash,
-}: { onFlash: (flash: Flash) => void }) {
+}: {
+  onFlash: (flash: Flash) => void;
+}) {
   const id = useId();
   const {
     container,
@@ -200,6 +202,7 @@ export function OnePasswordSaveButton({
         </div>
         <FormCommit
           label="Prepare official 1Password save button"
+          connects={false}
           busy={status.busy}
           disabled={status.busy || !selected}
           onClick={prepare}
