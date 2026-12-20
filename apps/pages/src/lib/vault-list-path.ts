@@ -16,15 +16,40 @@ export const PHONE_ALL_ITEMS = "/vault?f=all";
  */
 export function vaultListPath(search: string, narrow: boolean): string {
   if (!narrow) return `/vault${search}`;
-  const params = new URLSearchParams(search);
-  const kept = new URLSearchParams();
-  for (const key of ["f", "folder", "q"]) {
-    const value = params.get(key);
-    if (value !== null) kept.set(key, value);
-  }
+  const kept = listParams(search);
   // A search narrows a list; on its own it names none.
   if (!kept.has("f") && !kept.has("folder")) kept.set("f", "all");
   return `/vault?${kept.toString()}`;
+}
+
+/** The query keys that name a list: its filter, folder and search. */
+const LIST_KEYS = ["f", "folder", "q"] as const;
+
+function listParams(search: string): URLSearchParams {
+  const params = new URLSearchParams(search);
+  const kept = new URLSearchParams();
+  for (const key of LIST_KEYS) {
+    const value = params.get(key);
+    if (value !== null) kept.set(key, value);
+  }
+  return kept;
+}
+
+/**
+ * The list a page was reached from, as a query string (`?f=note`, or empty).
+ * Creating or editing an item carries it, so saving lands on the new item
+ * with the list it was made from still chosen, not back on "all items".
+ */
+export function listContext(search: string): string {
+  const kept = listParams(search).toString();
+  return kept ? `?${kept}` : "";
+}
+
+/** A link search without the list keys: what a creation link may prefill. */
+export function withoutListContext(search: URLSearchParams): URLSearchParams {
+  const rest = new URLSearchParams(search);
+  for (const key of LIST_KEYS) if (key !== "folder") rest.delete(key);
+  return rest;
 }
 
 /** The way back from an item: where it goes, and what the key says. */

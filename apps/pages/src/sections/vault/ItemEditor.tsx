@@ -31,7 +31,7 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconEye, IconEyeOff } from "../../components/Icons.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
-import { useVaultAllTo } from "../../lib/vault-list-path.js";
+import { listContext, useVaultList } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
 import { CredentialFields } from "./CredentialFields.js";
 import { EditorActions } from "./EditorActions.js";
@@ -69,7 +69,9 @@ function useLatest<T>(value: T): { readonly current: T } {
 function EditorForm({ mode }: { mode: "new" | "edit" }) {
   const { kind: kindParam, itemId } = useParams();
   const [search] = useSearchParams();
-  const allItemsTo = useVaultAllTo();
+  // The list this editor was opened from: saving or closing returns to it.
+  const fromList = listContext(`?${search.toString()}`);
+  const { listPath } = useVaultList(fromList);
   const navigate = useNavigate();
   const { items, folders } = useVault();
   const store = useVaultStore();
@@ -260,13 +262,13 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
         new Event("os-edit-committed", { bubbles: true }),
       );
       signalRecommendation("item.saved");
-      navigate(`/vault/${result.id}`);
+      navigate(`/vault/${result.id}${fromList}`);
     } finally {
       setSaving(false);
     }
   }
 
-  const closeTo = mode === "edit" ? `/vault/${draft.id}` : allItemsTo;
+  const closeTo = mode === "edit" ? `/vault/${draft.id}${fromList}` : listPath;
   const saveVerb = saving
     ? draft.kind === "certificate" && !draft.certificatePem
       ? "Issuing…"
