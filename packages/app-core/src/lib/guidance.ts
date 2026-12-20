@@ -1,7 +1,7 @@
 /**
  * Guidance — what this device has already been shown (ADR 0221).
  *
- * When enabled, a screen's first visit can offer its walkthrough,
+ * A person meeting a screen for the first time is walked through it,
  * and an act that an integration would make easier is followed by one
  * recommendation. Both need a memory, or they would be made on every visit:
  * this record is that memory, and nothing else.
@@ -31,18 +31,26 @@ export const GUIDANCE_KEY = "guidance.v1";
 /**
  * `auto` starts a screen's walkthrough the first time the screen is met;
  * `offer` puts a one-press card there instead; `off` does neither. The
- * library in the Support sheet is unaffected by all three.
+ * library in the Support sheet is unaffected by all three. Helpful tips
+ * (the one recommendation after an act) follow `tipsMaySpeak`, not the mode
+ * alone: see there.
  */
 export type GuidanceMode = "offer" | "auto" | "off";
 
 export const GUIDANCE_MODES: readonly GuidanceMode[] = ["offer", "auto", "off"];
 
-/** Tutorials stay on demand until a person opts in on this device. */
-export const DEFAULT_GUIDANCE_MODE: GuidanceMode = "off";
+/**
+ * A newcomer is walked through, not asked whether they would like to be: the
+ * people this is for did not know a walkthrough existed to ask for (ADR 0221).
+ */
+export const DEFAULT_GUIDANCE_MODE: GuidanceMode = "auto";
 
 export type GuidanceRecord = Readonly<{
   mode: GuidanceMode;
-  /** Whether a person explicitly selected this mode. */
+  /**
+   * The person set the mode themselves. False while it is only the default,
+   * which a driven browser reads as `offer` (`FirstVisitOffer`).
+   */
   chosen: boolean;
   /** Walkthrough goal ids the person started or declined from an offer. */
   tours: readonly string[];
@@ -139,10 +147,26 @@ export function subscribeGuidance(listener: Listener): () => void {
   };
 }
 
+/**
+ * Whether a helpful tip may be shown. Tips are on by default, whatever the
+ * mode: a stored `off` nobody chose (left by an earlier default) must not
+ * silence them. Only a person who chose "Only when I ask" does.
+ */
+export function tipsMaySpeak(record: GuidanceRecord): boolean {
+  return !(record.chosen && record.mode === "off");
+}
+
 export function setGuidanceMode(mode: GuidanceMode): void {
   const current = loadGuidance();
   if (current.mode === mode && current.chosen) return;
   store({ ...current, mode, chosen: true });
+}
+
+/** Back to the default nobody chose: tips speak, tours start themselves. */
+export function resetGuidanceMode(): void {
+  const current = loadGuidance();
+  if (!current.chosen) return;
+  store({ ...current, mode: DEFAULT_GUIDANCE_MODE, chosen: false });
 }
 
 function remember(field: "tours" | "recommendations", id: string): void {
