@@ -3,20 +3,16 @@ import { OrganizationField } from "./LocalApplicationFields.js";
 import type { RegistrationDraft } from "./registration-draft.js";
 import {
   AUDIENCES,
-  PLAIN_SCOPES,
   audienceOf,
-  otherScopes,
   redirectLines,
-  scopeNames,
   withAudience,
   withReturnAddress,
-  withScope,
 } from "./registration-plain.js";
 
 /**
  * The default, non-technical view of an application registration: which
- * organization uses the app, who in it may sign in, where sign-in returns,
- * and what the app may see. The technical fields edit the same draft.
+ * organization uses the app, who in it may sign in, and where sign-in returns.
+ * The technical fields edit the same draft, including scopes.
  */
 export function PlainRegistrationFields({
   id,
@@ -32,8 +28,6 @@ export function PlainRegistrationFields({
   const audience = audienceOf(draft);
   const [address = "", ...more] = redirectLines(draft.redirects);
   const extraCallbacks = more.filter((line) => line.trim()).length;
-  const names = scopeNames(draft.scopes);
-  const others = otherScopes(draft.scopes);
   return (
     <>
       <OrganizationField
@@ -86,34 +80,6 @@ export function PlainRegistrationFields({
           }
         />
       </div>
-      <fieldset>
-        <legend
-          title={
-            others.length > 0
-              ? `Also asks for ${others.join(", ")}; change these in Technical settings.`
-              : undefined
-          }
-        >
-          What the app can see
-        </legend>
-        {PLAIN_SCOPES.map((plain) => (
-          <label key={plain.scope} className="check">
-            <input
-              type="checkbox"
-              checked={names.includes(plain.scope)}
-              disabled={plain.scope === "openid"}
-              aria-describedby={`${id}-scope-${plain.scope}`}
-              onChange={(event) =>
-                onChange(withScope(draft, plain.scope, event.target.checked))
-              }
-            />
-            <span>{plain.title}</span>
-            <span className="hint" id={`${id}-scope-${plain.scope}`}>
-              {plain.detail}
-            </span>
-          </label>
-        ))}
-      </fieldset>
     </>
   );
 }

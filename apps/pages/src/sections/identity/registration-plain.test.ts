@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { RegistrationDraft } from "./registration-draft.js";
 import {
   audienceOf,
-  otherScopes,
   withAudience,
   withReturnAddress,
-  withScope,
 } from "./registration-plain.js";
 
 const base: RegistrationDraft = {
@@ -35,29 +33,6 @@ describe("plain registration view", () => {
     expect(audienceOf({ ...base, scopes: "openid records:read" })).toBeNull();
   });
 
-  it("gives an added permission the app's audience, and drops a removed one", () => {
-    const admins = withAudience(base, "admins");
-    const added = withScope(admins, "email", true);
-    expect(added.scopes).toBe("openid email");
-    expect(added.scopeRoles).toContainEqual({
-      scope: "email",
-      roles: ["owner", "admin"],
-    });
-    expect(audienceOf(added)).toBe("admins");
-    const removed = withScope(added, "email", false);
-    expect(removed.scopes).toBe("openid");
-    expect(removed.scopeRoles.map((row) => row.scope)).toEqual(["openid"]);
-  });
-
-  it("admits nobody to an added permission while rules differ", () => {
-    const custom = withScope(
-      { ...base, scopes: "openid records:read" },
-      "email",
-      true,
-    );
-    expect(custom.scopeRoles).toContainEqual({ scope: "email", roles: [] });
-  });
-
   it("edits the first return address and keeps the others", () => {
     const draft = {
       ...base,
@@ -66,9 +41,5 @@ describe("plain registration view", () => {
     expect(withReturnAddress(draft, "https://c.test/cb").redirects).toBe(
       "https://c.test/cb\nhttps://b.test/cb",
     );
-  });
-
-  it("names the permissions it has no plain words for", () => {
-    expect(otherScopes("openid email records:read")).toEqual(["records:read"]);
   });
 });

@@ -953,13 +953,11 @@ Each Applications row has a native Application registration disclosure. It
 leads with a plain view for people who do not know OpenID Connect: the
 Organization select; a Who can sign in radio group (Everyone in the
 organization, Owners and admins, Owners only) that applies one role set to
-every permission; a Return address after sign-in field that edits the first
-callback; and What the app can see checkboxes in plain words (Confirm who you
-are, always on; See your name; See your email address; Stay signed in), each
-with a one-line hint. A permission added here admits the app's current
-audience. When roles differ per permission, no radio is checked and a hint
-says choosing one replaces them; scopes without plain words are named and
-left to the technical view. The plain view edits the same draft as the
+every permission; and a Return address after sign-in field that edits the first
+callback. It offers no scope toggles: local sign-in issues `openid` alone,
+so a plain "see your email" choice would save without effect. When roles
+differ per permission, no radio is checked and the legend's title says
+choosing one replaces them. The plain view edits the same draft as the
 technical fields, so the two never disagree.
 
 The technical fields sit in a closed native Technical settings (OpenID

@@ -6,12 +6,16 @@ import type { OrganizationRole } from "@opensesame/os-domain";
 import type { RegistrationDraft } from "./registration-draft.js";
 
 /**
- * The plain-language reading of a registration draft: who may use the app,
- * where sign-in returns, and what the app may see. It edits the same draft as
- * the technical fields, so the two views can never disagree.
+ * The plain-language reading of a registration draft: who may use the app
+ * and where sign-in returns. It edits the same draft as the technical fields,
+ * so the two views can never disagree.
  */
 
-/** Scopes a person meets, in plain words. Unlisted scopes stay technical. */
+/**
+ * Plain names for scopes, for reading a registration back. Local sign-in
+ * issues `openid` alone, so the plain view offers no scope toggles: one
+ * that saved but did nothing would promise what sign-in does not deliver.
+ */
 export const PLAIN_SCOPES: readonly {
   scope: string;
   title: string;
@@ -109,29 +113,6 @@ export function withAudience(
   };
 }
 
-/**
- * Adds or removes one permission. A new one admits the app's current
- * audience; when the rules differ per permission it admits nobody until a
- * role is chosen, the same as a new technical scope.
- */
-export function withScope(
-  draft: RegistrationDraft,
-  scope: string,
-  on: boolean,
-): RegistrationDraft {
-  const audience = audienceOf(draft);
-  const policy = effectivePolicy(draft);
-  const names = scopeNames(draft.scopes).filter((name) => name !== scope);
-  if (on) names.push(scope);
-  return {
-    ...draft,
-    scopes: names.join(" "),
-    scopeRoles: on
-      ? [...policy, { scope, roles: rolesOf(audience) }]
-      : policy.filter((row) => row.scope !== scope),
-  };
-}
-
 export function redirectLines(redirects: string): string[] {
   return redirects.split("\n");
 }
@@ -143,10 +124,4 @@ export function withReturnAddress(
 ): RegistrationDraft {
   const [, ...rest] = redirectLines(draft.redirects);
   return { ...draft, redirects: [address, ...rest].join("\n") };
-}
-
-export function otherScopes(scopes: string): string[] {
-  return scopeNames(scopes).filter(
-    (scope) => !PLAIN_SCOPES.some((plain) => plain.scope === scope),
-  );
 }

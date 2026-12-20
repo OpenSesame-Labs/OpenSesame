@@ -171,31 +171,24 @@ it("leads with plain choices that edit the same registration", async () => {
   expect(
     screen.getByRole("radio", { name: "Everyone in the organization" }),
   ).toHaveProperty("checked", true);
-  expect(
-    screen.getByRole("checkbox", { name: /Confirm who you are/ }),
-  ).toHaveProperty("disabled", true);
+  // Local sign-in issues openid alone, so the plain view offers no scope toggles.
+  expect(screen.queryByRole("checkbox", { name: /See your email/ })).toBeNull();
   const technical = screen
     .getByText("Technical settings (OpenID Connect)")
     .closest("details");
   expect(technical?.open).toBe(false);
   await userEvent.click(screen.getByRole("radio", { name: "Owners only" }));
-  await userEvent.click(
-    screen.getByRole("checkbox", { name: /See your email address/ }),
-  );
   await userEvent.clear(address);
   await userEvent.type(address, "https://rp.example.test/return");
   expect(
     screen.getByLabelText("Allowed scopes (space separated)"),
-  ).toHaveProperty("value", "openid email");
+  ).toHaveProperty("value", "openid");
   await userEvent.click(
     screen.getByRole("button", { name: "Save registration" }),
   );
   await waitFor(async () => {
     const saved = (await readLocalApplications(tomb)).applications[0];
     expect(saved?.redirectUris).toEqual(["https://rp.example.test/return"]);
-    expect(saved?.scopeRoles).toEqual([
-      { scope: "openid", roles: ["owner"] },
-      { scope: "email", roles: ["owner"] },
-    ]);
+    expect(saved?.scopeRoles).toEqual([{ scope: "openid", roles: ["owner"] }]);
   });
 });
