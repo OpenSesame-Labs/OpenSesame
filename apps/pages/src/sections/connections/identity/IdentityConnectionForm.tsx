@@ -103,6 +103,9 @@ function ConfigurationCommit({
   return (
     <FormCommit
       label={busy ? "Saving identity connection…" : "Save identity connection"}
+      // Saving configures; signing in connects. Until it is saved, saving
+      // is the step toward the connection.
+      connects={!saved}
       busy={busy}
       disabled={busy}
     >

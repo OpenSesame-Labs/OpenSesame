@@ -131,6 +131,8 @@ export const capabilityRuntime: CapabilityRuntime = {
       jump: "i",
       icon: "user",
       order: 40,
+      explain:
+        "How people and applications are known to this device: accounts, sign-in providers and the devices you trust.",
       Tree: IdentityRailTree,
     });
     activation.register("route", {

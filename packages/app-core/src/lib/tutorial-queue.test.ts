@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { guideGoalIds } from "../tutorial/registry/goals.js";
 import { clearNotices, listNotices, setStatusNotice } from "./notices.js";
 import {
+  TUTORIAL_HANDOFF_TTL_MS,
   TUTORIAL_PAUSE_NOTICE,
   TUTORIAL_QUEUE_LIMIT,
   bindTutorialResume,
   completeQueuedTutorial,
   dequeueTutorial,
   listQueuedTutorials,
+  noteTutorialHandoff,
   queueTutorial,
   resumeTutorialFromNotice,
   sessionTutorialsPaused,
@@ -15,6 +17,7 @@ import {
   setSessionTutorialsPaused,
   storedQueuedGoalIds,
   subscribeSessionTutorialsPaused,
+  takeTutorialHandoff,
   tutorialQueueSeams,
   tutorialsMaySpeak,
 } from "./tutorial-queue.js";
@@ -364,5 +367,18 @@ describe("tutorial queue", () => {
     expect(
       listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
     ).toBe(false);
+  });
+});
+
+describe("tutorial handoff", () => {
+  it("returns its goal once, and only while fresh", async () => {
+    await noteTutorialHandoff("connection.create", 1_000);
+    expect(takeTutorialHandoff(2_000)).toBe("connection.create");
+    expect(takeTutorialHandoff(2_000)).toBeNull();
+
+    await noteTutorialHandoff("connection.github.setup", 1_000);
+    const late = 1_000 + TUTORIAL_HANDOFF_TTL_MS + 1;
+    expect(takeTutorialHandoff(late)).toBeNull();
+    expect(takeTutorialHandoff(2_000)).toBeNull();
   });
 });

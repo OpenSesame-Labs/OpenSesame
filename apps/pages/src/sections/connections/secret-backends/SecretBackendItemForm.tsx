@@ -74,6 +74,7 @@ export function SecretBackendItemForm(props: Props) {
       {editing ? (
         <FormCommit
           label={item ? "Update backend item" : "Create backend item"}
+          connects={false}
           disabled={busy}
           busy={busy}
         >

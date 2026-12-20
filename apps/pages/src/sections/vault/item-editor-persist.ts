@@ -27,7 +27,7 @@ import {
 } from "./account-secrets.js";
 
 export type EditorPersistResult =
-  | { ok: true; id: string }
+  | { ok: true; id: string; folderId: string | null }
   | { ok: false; message: string };
 
 type Located = {
@@ -82,6 +82,18 @@ export function editorDraftError(draft: VaultItem): string | null {
     }
   }
   return null;
+}
+
+/** The commit's verb: what pressing it does now, for this draft. */
+export function editorSaveVerb(
+  draft: VaultItem,
+  mode: "new" | "edit",
+  saving: boolean,
+): string {
+  const issuing = draft.kind === "certificate" && !draft.certificatePem;
+  if (saving) return issuing ? "Issuing…" : "Sealing…";
+  if (!issuing) return "Save item";
+  return mode === "new" ? "Create certificate" : "Issue now";
 }
 
 function splitList(value: string): string[] {
@@ -167,7 +179,11 @@ export async function persistEditorDraft(
       await acknowledgeCertificateDelivery(prepared.deliveryId);
       input.clearDelivery();
     }
-    return { ok: true, id: prepared.next.id };
+    return {
+      ok: true,
+      id: prepared.next.id,
+      folderId: prepared.next.folderId,
+    };
   } catch (caught) {
     return {
       ok: false,
