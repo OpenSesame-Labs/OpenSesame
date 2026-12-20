@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   closeExplanation,
   explainFocused,
@@ -16,7 +16,8 @@ import {
   explanationFor,
 } from "../../lib/explain/explanation.js";
 import { ContextMenuLayer } from "../context-menu/ContextMenuLayer.js";
-import { withExplain } from "../context-menu/menu-model.js";
+import { ContextMenuList } from "../context-menu/ContextMenuList.js";
+import { type MenuGroup, withExplain } from "../context-menu/menu-model.js";
 import { ExplainCard } from "./ExplainCard.js";
 
 afterEach(() => {
@@ -191,5 +192,60 @@ describe("the explanation of a control", () => {
         "Sync is on. Space changes it.",
       );
     });
+  });
+});
+
+const shared = vi.fn();
+const groups: MenuGroup[] = [
+  [
+    { id: "open", label: "Open", run: vi.fn() },
+    {
+      id: "share",
+      label: "Share",
+      run: vi.fn(),
+      submenu: [[{ id: "drop", label: "Temporary drop", run: shared }]],
+    },
+  ],
+];
+
+describe("a phone's action sheet", () => {
+  it("drills into a submenu: the parent's rows stand down and a back row names it", () => {
+    render(
+      <ContextMenuList
+        groups={groups}
+        label="Actions"
+        className="ctxmenu ctxmenu--sheet"
+        sheet
+        onClose={vi.fn()}
+      />,
+    );
+    const list = screen.getByRole("menu", { name: "Actions" });
+    expect(list.classList.contains("is-drilled")).toBe(false);
+    expect(screen.queryByRole("button", { name: /^Back from/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: /Share/ }));
+    expect(list.classList.contains("is-drilled")).toBe(true);
+    expect(
+      screen.getByRole("menuitem", { name: "Temporary drop" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back from Share" }));
+    expect(list.classList.contains("is-drilled")).toBe(false);
+    expect(
+      screen.queryByRole("menuitem", { name: "Temporary drop" }),
+    ).toBeNull();
+  });
+
+  it("a floating menu keeps its submenu beside the row, with no back row", () => {
+    render(
+      <ContextMenuList groups={groups} label="Actions" onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /Share/ }));
+    expect(screen.queryByRole("button", { name: /^Back from/ })).toBeNull();
+    expect(
+      screen
+        .getByRole("menu", { name: "Actions" })
+        .classList.contains("is-drilled"),
+    ).toBe(false);
   });
 });
