@@ -55,7 +55,7 @@ export function useGithubAppRegistration(
       // The form leaves the app; a tour carried across resumes on return.
       const tour = connectorHandoffGoal(support?.view().guide);
       if (tour) {
-        await noteTutorialHandoff(tour);
+        await noteTutorialHandoff(tour, support?.view().route ?? "");
         if (run !== generation.current) return;
       }
       submitGithubAppManifest(registration);

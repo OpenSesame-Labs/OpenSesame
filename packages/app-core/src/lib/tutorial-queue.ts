@@ -293,21 +293,25 @@ export function completeQueuedTutorial(goalId: string): void {
 }
 
 /**
- * A tour that hands the page to another site — the GitHub App manifest form —
- * leaves its goal id here, sealed like the queue, so the return can pick the
- * walk back up. Only the id and a deadline; a stale note resumes nothing.
+ * A tour that hands the page to another site — the GitHub App manifest form,
+ * a broker sign-in — leaves its goal id, the page it left and a deadline
+ * here, sealed like the queue. Only that page's return picks the walk back
+ * up; a stale note resumes nothing.
  */
 export const TUTORIAL_HANDOFF_KEY = "tutorial-handoff.v1";
 export const TUTORIAL_HANDOFF_TTL_MS = 30 * 60_000;
+const ROUTE = /^\/[A-Za-z0-9._~/-]{0,199}$/;
 
 /** Settles once the note is on disk (or cannot be), so the caller may leave. */
 export async function noteTutorialHandoff(
   goalId: string,
+  route: string,
   now = Date.now(),
 ): Promise<void> {
-  if (!ID.test(goalId)) return;
+  if (!ID.test(goalId) || !ROUTE.test(route)) return;
   const value = JSON.stringify({
     goal: goalId,
+    route,
     until: now + TUTORIAL_HANDOFF_TTL_MS,
   });
   kvSet(TUTORIAL_HANDOFF_KEY, value);
@@ -316,21 +320,37 @@ export async function noteTutorialHandoff(
   });
 }
 
-/** The noted goal, once, while fresh. The note is dropped either way. */
-export function takeTutorialHandoff(now = Date.now()): string | null {
-  const raw = kvGet(TUTORIAL_HANDOFF_KEY);
-  if (raw === null) return null;
-  kvDelete(TUTORIAL_HANDOFF_KEY);
+type Handoff = { goal: string; route: string; until: number };
+
+function readHandoff(raw: string): Handoff | null {
   try {
     const parsed: BoundaryValue = JSON.parse(raw);
     if (!isJsonObject(parsed)) return null;
-    const { goal, until } = parsed;
+    const { goal, route, until } = parsed;
     if (goal === undefined || !isString(goal) || !ID.test(goal)) return null;
-    if (until === undefined || !isNumber(until) || now > until) return null;
-    return goal;
+    if (route === undefined || !isString(route)) return null;
+    if (until === undefined || !isNumber(until)) return null;
+    return { goal, route, until };
   } catch {
     return null;
   }
+}
+
+/**
+ * The noted goal, once, when `route` is the page it left and the note is
+ * fresh. Another page leaves the note for its own return; a stale or
+ * unreadable note is dropped.
+ */
+export function takeTutorialHandoff(
+  route: string,
+  now = Date.now(),
+): string | null {
+  const raw = kvGet(TUTORIAL_HANDOFF_KEY);
+  if (raw === null) return null;
+  const note = readHandoff(raw);
+  if (note !== null && now <= note.until && note.route !== route) return null;
+  kvDelete(TUTORIAL_HANDOFF_KEY);
+  return note !== null && now <= note.until ? note.goal : null;
 }
 
 /** A walk that finishes a provider waits here; a handed-off walk resumes here. */
@@ -354,7 +374,7 @@ export function resumeConnectorHandoff(
   route: string,
   welcome: string,
 ): boolean {
-  const id = takeTutorialHandoff();
+  const id = takeTutorialHandoff(route);
   const goal = id ? guideGoal(id) : null;
   if (!goal) return false;
   const lines = goal.guide.split("\n");

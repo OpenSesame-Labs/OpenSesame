@@ -195,12 +195,17 @@ function useIdentityAuthentication(
   async function signIn(credentials?: IdentityConnectionCredentials) {
     await status.run(async () => {
       if (!editor.saved) return;
-      // A broker sign-in leaves the app; a connector walk resumes on return.
+      // A broker sign-in leaves the app. It comes back to this page, where a
+      // connector walk noted here resumes at the connected confirmation.
       const tour = connectorHandoffGoal(support?.view().guide);
-      if (tour) await noteTutorialHandoff(tour);
+      if (tour) await noteTutorialHandoff(tour, support?.view().route ?? "");
+      const returnTo =
+        window.location.pathname +
+        window.location.search +
+        window.location.hash;
       await dependencies.beginIdentityConnectionSignIn(
         editor.saved.connectionId,
-        { credentials },
+        { credentials, returnTo },
       );
       status.setResult("Signed in");
       props.onChanged();

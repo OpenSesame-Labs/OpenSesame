@@ -175,12 +175,11 @@ it("carries the identity walk across a sign-in that leaves the app, and resumes 
   const provider = getBundledProviders().find((row) => row.id === "auth0");
   if (!provider) throw new Error("Auth0 is not bundled");
   let noted: string | null = null;
-  vi.spyOn(
-    identityConnectionDependencies,
-    "beginIdentityConnectionSignIn",
-  ).mockImplementation(async () => {
-    noted = disk.get(TUTORIAL_HANDOFF_KEY) ?? null;
-  });
+  const signIn = vi
+    .spyOn(identityConnectionDependencies, "beginIdentityConnectionSignIn")
+    .mockImplementation(async () => {
+      noted = disk.get(TUTORIAL_HANDOFF_KEY) ?? null;
+    });
   const user = userEvent.setup();
   render(
     <SupportContext.Provider value={support}>
@@ -201,6 +200,9 @@ it("carries the identity walk across a sign-in that leaves the app, and resumes 
   );
   // The note is on disk before the sign-in may navigate away.
   await vi.waitFor(() => expect(noted).toContain('"integration.identity"'));
+  expect(noted).toContain('"/connections/auth0"');
+  // The sign-in comes back to this page, where the walk resumes.
+  expect(signIn.mock.calls[0]?.[1]?.returnTo).toBe("/");
   cleanup();
 
   const undeclare = await declareTutorialForTest("connectors.external", {
@@ -209,6 +211,17 @@ it("carries the identity walk across a sign-in that leaves the app, and resumes 
   const start = vi.fn<TutorialResumeStart>(() => true);
   const unbind = bindTutorialResume(start);
   try {
+    // Another provider's connected page is not this walk's return.
+    const elsewhere = stubSupportController("/connections/github").support;
+    render(
+      <SupportContext.Provider value={elsewhere}>
+        <ConnectionsFlash
+          flash={{ tone: "ok", text: "Connected", connected: true }}
+        />
+      </SupportContext.Provider>,
+    );
+    expect(start).not.toHaveBeenCalled();
+    cleanup();
     render(
       <SupportContext.Provider value={support}>
         <ConnectionsFlash

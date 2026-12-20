@@ -369,5 +369,5 @@ it("leaves no note when no setup tour is running", async () => {
     },
   );
   await act(() => leave.result.current());
-  expect(takeTutorialHandoff()).toBeNull();
+  expect(takeTutorialHandoff("/settings/connections/github")).toBeNull();
 });
