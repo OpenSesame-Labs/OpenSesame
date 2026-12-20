@@ -9,6 +9,7 @@ import { effectiveBindings } from "@opensesame/app-core/lib/keymap/effective.js"
 import { tokenFromPress } from "@opensesame/app-core/lib/keymap/notation.js";
 import { loadKeymap } from "@opensesame/app-core/lib/keymap/store.js";
 import { handleCommandBarChord } from "./command-bar/focus.js";
+import { closeExplanation } from "./explain/explanation.js";
 import {
   type ChordState,
   clearPending,
@@ -295,6 +296,11 @@ function coachHoldsEscape(event: KeyboardEvent): boolean {
 
 function heldElsewhere(event: KeyboardEvent): boolean {
   if (capturingKeys(event.target, event.key)) return true;
+  // An open explanation is the first rung of the Escape ladder (ADR 0229).
+  if (event.key === "Escape" && closeExplanation()) {
+    event.preventDefault();
+    return true;
+  }
   if (handlePaneEscape(event)) return true;
   if (coachHoldsEscape(event)) return true;
   // An open context menu owns every key until it closes.
