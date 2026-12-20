@@ -2,7 +2,6 @@ import { type RefObject, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   type BatchRun,
-  type BatchSaved,
   batchNextPath,
   continueBatch,
   readBatchRun,
@@ -18,7 +17,7 @@ export type BatchAdd = Readonly<{
   /** Open the next draft of the run, after `saved` was sealed. */
   next: (
     typeId: string,
-    saved: BatchSaved & { folderId: string | null },
+    saved: { id: string; folderId: string | null },
   ) => void;
 }>;
 
@@ -39,8 +38,12 @@ export function useBatchAdd(
     start:
       mode === "new"
         ? () => {
+            // A field the browser refuses stops the submit before onSubmit
+            // runs, so the intent is only recorded for a submit that starts.
+            const element = form.current;
+            if (!element?.reportValidity()) return;
             requested.current = true;
-            form.current?.requestSubmit();
+            element.requestSubmit();
           }
         : undefined,
     take: () => {
@@ -51,7 +54,7 @@ export function useBatchAdd(
     next: (typeId, saved) =>
       navigate(batchNextPath(typeId, saved.folderId), {
         state: {
-          batch: continueBatch(run, { id: saved.id, name: saved.name }),
+          batch: continueBatch(run, saved.id),
         },
       }),
   };

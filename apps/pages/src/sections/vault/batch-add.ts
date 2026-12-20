@@ -6,24 +6,24 @@
  * than save, back, New item, pick the type, pick the folder. The run is
  * carried in the history entry's state, never in the link: a link may only
  * hold public prefill values, and the tally is the person's own.
+ *
+ * History state is browser storage the vault does not seal (a browser may
+ * keep it for session restore), so it carries item ids only, which every
+ * `/vault/<id>` link already puts there. Names are read from the open vault
+ * when the tally is drawn, never written into history (ADR 0149).
  */
 import type { useLocation } from "react-router";
 import { z } from "zod";
 
-const batchSavedSchema = z.object({ id: z.string(), name: z.string() });
-
 const batchRunSchema = z.object({
   round: z.number().int().nonnegative(),
-  saved: z.array(batchSavedSchema).readonly(),
+  saved: z.array(z.string()).readonly(),
 });
 
 /** The history entry's state, as far as a run is concerned. */
 const batchStateSchema = z.object({ batch: batchRunSchema });
 
-/** One sealed item of the run: enough to name it and open it again. */
-export type BatchSaved = Readonly<z.infer<typeof batchSavedSchema>>;
-
-/** The run so far, newest last. Each save adds one and opens a new round. */
+/** The run so far: the ids of the items it sealed, newest last. */
 export type BatchRun = Readonly<z.infer<typeof batchRunSchema>>;
 
 const RECENT = 3;
@@ -43,11 +43,11 @@ export function readBatchRun(
 /** The run after one more save. */
 export function continueBatch(
   run: BatchRun | undefined,
-  saved: BatchSaved,
+  savedId: string,
 ): BatchRun {
   return {
     round: (run?.round ?? 0) + 1,
-    saved: [...(run?.saved ?? []), saved],
+    saved: [...(run?.saved ?? []), savedId],
   };
 }
 
@@ -62,7 +62,7 @@ export function batchNextPath(typeId: string, folderId: string | null): string {
     : base;
 }
 
-/** The newest few names of the run, newest first, for the tally line. */
-export function recentBatchNames(run: BatchRun): readonly BatchSaved[] {
+/** The newest few ids of the run, newest first, for the tally line. */
+export function recentBatchIds(run: BatchRun): readonly string[] {
   return run.saved.slice(-RECENT).reverse();
 }

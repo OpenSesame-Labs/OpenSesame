@@ -3,28 +3,33 @@ import { type VaultItem, createItem } from "@opensesame/vault-core";
 /** @vitest-environment jsdom */
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
   batchNextPath,
   continueBatch,
   readBatchRun,
-  recentBatchNames,
+  recentBatchIds,
 } from "./batch-add.js";
 import { ItemEditor } from "./ItemEditor.js";
 
 const original = { ...vaultHooksSeams };
-const saveItem = vi.fn(async (_item: VaultItem) => undefined);
+/** The vault as the editor sees it: every sealed item lands here. */
+let items: VaultItem[] = [];
+const saveItem = vi.fn(async (item: VaultItem) => {
+  items = [...items.filter((entry) => entry.id !== item.id), item];
+});
 const folders = [{ id: "work", name: "Work", createdAt: "2026-01-01" }];
 let revokeItemKinds: () => void;
 
 beforeEach(() => {
   revokeItemKinds = registerLegacyItemKinds();
   Object.assign(vaultHooksSeams, {
-    useVault: () => ({ items: [createItem("note", "Existing")], folders }),
+    useVault: () => ({ items, folders }),
     useVaultStore: () => ({ saveItem }),
   });
+  items = [createItem("note", "Existing")];
 });
 afterEach(() => {
   revokeItemKinds();
@@ -33,9 +38,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** What the router's history entry holds, as the browser would keep it. */
+let historyState: unknown;
+function HistoryProbe() {
+  historyState = useLocation().state;
+  return null;
+}
+
 function open(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <HistoryProbe />
       <Routes>
         <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
         <Route
@@ -88,6 +101,27 @@ describe("save and add another", () => {
     expect(
       screen.getByRole("link", { name: "Second" }).getAttribute("href"),
     ).toBe(`/vault/${sealed[1]?.id}`);
+    // History is browser storage the vault does not seal: ids only.
+    expect(historyState).toEqual({
+      batch: { round: 2, saved: [sealed[0]?.id, sealed[1]?.id] },
+    });
+    expect(JSON.stringify(historyState)).not.toMatch(/First|Second/);
+  });
+
+  it("does not carry the intent past a submit the browser refused", async () => {
+    const { container } = open("/vault/new/note");
+    const blocker = document.createElement("input");
+    blocker.required = true;
+    blocker.setAttribute("aria-label", "Blocker");
+    container.querySelector("form")?.append(blocker);
+    await userEvent.type(screen.getByLabelText("Name"), "Held");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save and add another" }),
+    );
+    expect(saveItem).not.toHaveBeenCalled();
+    blocker.remove();
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(await screen.findByText("saved")).toBeTruthy();
   });
 
   it("keeps the plain save landing on the item", async () => {
@@ -98,12 +132,7 @@ describe("save and add another", () => {
   });
 
   it("is not offered when editing an existing item", () => {
-    const item = createItem("note", "Existing");
-    Object.assign(vaultHooksSeams, {
-      useVault: () => ({ items: [item], folders }),
-      useVaultStore: () => ({ saveItem }),
-    });
-    open(`/vault/${item.id}/edit`);
+    open(`/vault/${items[0]?.id}/edit`);
     expect(
       screen.queryByRole("button", { name: "Save and add another" }),
     ).toBeNull();
@@ -115,21 +144,16 @@ describe("batch run state", () => {
     expect(readBatchRun(undefined)).toBeUndefined();
     expect(readBatchRun({ batch: { round: "1", saved: [] } })).toBeUndefined();
     expect(
-      readBatchRun({ batch: { round: 1, saved: [{ id: 1 }] } }),
+      readBatchRun({ batch: { round: 1, saved: [{ id: "a" }] } }),
     ).toBeUndefined();
   });
 
-  it("counts rounds and keeps the newest names first", () => {
-    let run = continueBatch(undefined, { id: "a", name: "A" });
-    for (const name of ["B", "C", "D"])
-      run = continueBatch(run, { id: name.toLowerCase(), name });
+  it("counts rounds and keeps the newest ids first", () => {
+    let run = continueBatch(undefined, "a");
+    for (const id of ["b", "c", "d"]) run = continueBatch(run, id);
     expect(readBatchRun({ batch: run })).toEqual(run);
     expect(run.round).toBe(4);
-    expect(recentBatchNames(run).map((entry) => entry.name)).toEqual([
-      "D",
-      "C",
-      "B",
-    ]);
+    expect(recentBatchIds(run)).toEqual(["d", "c", "b"]);
   });
 
   it("carries only the type and folder in the link", () => {

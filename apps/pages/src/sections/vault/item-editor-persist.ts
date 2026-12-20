@@ -27,7 +27,7 @@ import {
 } from "./account-secrets.js";
 
 export type EditorPersistResult =
-  | { ok: true; id: string; name: string; folderId: string | null }
+  | { ok: true; id: string; folderId: string | null }
   | { ok: false; message: string };
 
 type Located = {
@@ -182,7 +182,6 @@ export async function persistEditorDraft(
     return {
       ok: true,
       id: prepared.next.id,
-      name: prepared.next.name,
       folderId: prepared.next.folderId,
     };
   } catch (caught) {

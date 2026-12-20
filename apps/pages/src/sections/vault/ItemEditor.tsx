@@ -368,7 +368,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
           title="Item"
           message={error}
         />
-        <BatchAddNote run={batch.run} />
+        <BatchAddNote run={batch.run} items={items} />
         <EditorActions
           busy={saving}
           label={saveVerb}
