@@ -101,8 +101,9 @@ describe("what an act recommends", () => {
     ).toBeNull();
   });
 
-  it("offers backups after a save, an export and an import", () => {
+  it("offers backups on opening the vault, a save, an export and an import", () => {
     for (const act of [
+      "vault.opened",
       "item.saved",
       "vault.exported",
       "vault.imported",
@@ -114,9 +115,15 @@ describe("what an act recommends", () => {
   it("does not offer backups that are already saved", () => {
     const saved = facts({ backupSaved: true });
     expect(pickRecommendation("vault.exported", saved, new Set())).toBeNull();
+    expect(pickRecommendation("vault.opened", saved, new Set())).toBeNull();
     expect(pickRecommendation("item.saved", saved, new Set())?.id).toBe(
       "breach-checks",
     );
+  });
+
+  it("offers backups on opening the vault only the first time", () => {
+    const made = new Set(["backups"]);
+    expect(pickRecommendation("vault.opened", facts(), made)).toBeNull();
   });
 
   it("makes each recommendation once", () => {

@@ -4,8 +4,9 @@
  *
  * An integration is a third party a feature connects to, configured by
  * reference on the connector's own page, so every tour here is the same walk:
- * it navigates to the page, points at the section heading, and says in a
- * closing step what a connection holds. None of them depends on the feature
+ * it navigates to the page, has the person choose a provider from the
+ * section, and walks the provider's page until the connection is made
+ * (`connections-goals.ts`), then says in a closing step what a connection holds. None of them depends on the feature
  * it extends being on. The sections that already have a task-shaped tour —
  * Backups — are not repeated here; `INTEGRATION_TUTORIALS` below says
  * which tutorial an integration opens. The switches are Settings › Features,
@@ -17,6 +18,27 @@
 
 import type { IntegrationId } from "../../lib/capabilities/integrations.js";
 import type { GuideGoalDescriptor } from "./goals.js";
+
+// The provider walk of `connections-goals.ts`. This file ships as data alone,
+// so it cannot import it; `feature-goals.test.ts` holds the copies equal.
+function chooseProviderStep(
+  head: string,
+  message: string,
+  side: "top" | "bottom",
+): string[] {
+  return [
+    `focus "${head}" "${message}" side=${side}`,
+    'wait target "connections.page" event=appear timeout=60000',
+  ];
+}
+
+/** On the provider's page: the form, the commit, and the confirmation. */
+const CONNECT_PROVIDER_STEPS: readonly string[] = [
+  'focus "connections.page" "This is the provider\'s page. Fill in the form below it: where there is more than one way to sign in, choose one first, then enter what the provider asks for. The links under the form open the provider\'s own console, where you create the key or app it needs." side=bottom',
+  'focus "connections.connect.commit" "Select this to connect. The details are checked with the provider before anything is saved, and the credential is sealed in your vault. A provider that signs in with OAuth opens its own consent window first." side=top',
+  'wait state "connections.page-connected" is=true timeout=60000',
+  'focus "connections.connect.complete" "Done. This line is the page\'s word that the provider is set up: a connection the provider accepted, or credentials sealed on this device that are checked when they are first used." side=bottom',
+];
 
 export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
   {
@@ -31,8 +53,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.services"',
-      'focus "integration.services" "Each tile opens the service configuration page. Choose its documented authentication method and permissions there." side=bottom',
-      'success "Opening this list does not authorize provider access. The connection uses its approved route when you authorize or request a provider operation."',
+      ...chooseProviderStep(
+        "integration.services",
+        "Each tile opens the service configuration page. Choose its documented authentication method and permissions there.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The service is connected. Its credential is sealed in your vault, and the connection is used only through its approved route when you or an agent you grant it to asks for a provider operation."',
       "end",
     ].join("\n"),
   },
@@ -48,8 +75,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.identity"',
-      'focus "integration.identity" "Select a provider to open its configuration." side=bottom',
-      'success "A connection\'s credential is sealed in the vault. Nothing is sent to a provider until you connect it."',
+      ...chooseProviderStep(
+        "integration.identity",
+        "Select a provider to open its configuration.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The identity provider is connected and its credential is sealed in the vault. People can now choose it when they sign in."',
       "end",
     ].join("\n"),
   },
@@ -65,8 +97,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.encryption"',
-      'focus "integration.encryption" "Select a provider to open its configuration." side=bottom',
-      'success "Credentials for cloud key services are encrypted in your vault. Nothing is sent until you connect a provider."',
+      ...chooseProviderStep(
+        "integration.encryption",
+        "Select a provider to open its configuration.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The key service is set up. Its credentials are encrypted in your vault; enroll it in Settings › Security as a key that opens this vault, which is when the key service is first asked to unwrap a key."',
       "end",
     ].join("\n"),
   },
@@ -82,8 +119,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.certificates"',
-      'focus "integration.certificates" "Select an authority to open its configuration." side=bottom',
-      'success "Nothing is sent to an authority until you connect it. Certificates themselves are vault items, added from the vault."',
+      ...chooseProviderStep(
+        "integration.certificates",
+        "Select an authority to open its configuration.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The authority is connected. Certificates themselves are vault items, added from the vault."',
       "end",
     ].join("\n"),
   },
@@ -99,8 +141,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.password-managers"',
-      'focus "integration.password-managers" "Select a password manager to open its configuration." side=bottom',
-      'success "Nothing is read from the manager until you connect it. Agents cannot read its values."',
+      ...chooseProviderStep(
+        "integration.password-managers",
+        "Select a password manager to open its configuration.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The password manager is connected. Its items can be used alongside your vault, and agents cannot read its values."',
       "end",
     ].join("\n"),
   },
@@ -116,8 +163,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.cloud-secret-storage"',
-      'focus "integration.cloud-secret-storage" "Select a store to open its configuration." side=bottom',
-      'success "The connection credential is encrypted in your vault. Nothing is sent to the store until you connect it."',
+      ...chooseProviderStep(
+        "integration.cloud-secret-storage",
+        "Select a store to open its configuration.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The secret store is connected, and the credential that reaches it is encrypted in your vault."',
       "end",
     ].join("\n"),
   },
@@ -133,8 +185,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.payments"',
-      'focus "integration.payments" "Select a provider to open its configuration." side=bottom',
-      'success "Nothing is sent to a provider until you connect it, and its credential is sealed in the vault."',
+      ...chooseProviderStep(
+        "integration.payments",
+        "Select a provider to open its configuration.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The provider is connected, and its credential is sealed in the vault."',
       "end",
     ].join("\n"),
   },
@@ -150,8 +207,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.password-reset"',
-      'focus "integration.password-reset" "Choose Vercel Sandbox, E2B or Browserbase CDP here. Each runtime opens its own configuration page." side=bottom',
-      'success "Opening this list does not contact a provider. Configuration and each reset require your approval."',
+      ...chooseProviderStep(
+        "integration.password-reset",
+        "Choose Vercel Sandbox, E2B or Browserbase CDP here. Each runtime opens its own configuration page.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The runtime is connected. Each password reset that uses it still asks for your approval."',
       "end",
     ].join("\n"),
   },
@@ -166,8 +228,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.ai"',
-      'focus "integration.ai" "Connect an agent harness or AI model provider here. Voice and inference model choices are in Settings › Features › AI." side=bottom',
-      'success "A provider connection holds its configuration and a credential sealed in this vault. Nothing is sent until you connect it."',
+      ...chooseProviderStep(
+        "integration.ai",
+        "Connect an agent harness or AI model provider here. Voice and inference model choices are in Settings › Features › AI.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The provider is connected. The connection holds its configuration and a credential sealed in this vault."',
       "end",
     ].join("\n"),
   },
@@ -183,8 +250,13 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.networking"',
-      'focus "integration.networking" "Select a provider to open its configuration." side=bottom',
-      'success "Nothing is sent to a provider until you connect it, and its credential is sealed in the vault."',
+      ...chooseProviderStep(
+        "integration.networking",
+        "Select a provider to open its configuration.",
+        "bottom",
+      ),
+      ...CONNECT_PROVIDER_STEPS,
+      'success "The provider is connected, and its credential is sealed in the vault."',
       "end",
     ].join("\n"),
   },

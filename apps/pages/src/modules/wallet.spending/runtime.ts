@@ -25,11 +25,11 @@ import {
   type FeatureOperation,
   runListedFeature,
 } from "@opensesame/app-core/lib/feature-connector-operation.js";
+import type { FeatureRequest } from "@opensesame/app-core/lib/feature-request.js";
 import {
   performSavedConnector,
   registerCategorySend,
 } from "@opensesame/app-core/lib/feature-request-send.js";
-import type { FeatureRequest } from "@opensesame/app-core/lib/feature-request.js";
 
 import { watchSpendingLeaseScope } from "@opensesame/app-core/lib/spending-leases.js";
 import { watchSpendingLedgerScope } from "@opensesame/app-core/lib/spending-ledger.js";
@@ -105,6 +105,8 @@ export const capabilityRuntime: CapabilityRuntime = {
       jump: "w",
       icon: "card",
       order: 50,
+      explain:
+        "Budgets, payment methods and spending passes that an agent may spend against with your approval.",
       Tree: WalletTree,
     });
     activation.register("route", {
