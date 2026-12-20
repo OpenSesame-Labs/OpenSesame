@@ -1,0 +1,64 @@
+/* The answer to "what is this?" (ADR 0229). Elevated like a menu, because
+   it floats over the page the same way; prose in the system sans, because
+   the sentence is the content asked for (DESIGN.md § Explain). */
+.explain-card {
+  position: fixed;
+  z-index: 61;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 0.5rem;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 16px));
+  padding: 0.5rem 0.5rem 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.explain-card__subject {
+  grid-column: 1;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.explain-card__text,
+.explain-card__keys {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.explain-card__keys kbd {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.explain-card__close {
+  grid-column: 2;
+  grid-row: 1;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* Under a finger: along the bottom edge, in reach of the thumb, the same
+   edge the context menu's sheet uses, and a close key a thumb can hit. */
+.explain-card--sheet {
+  inset: auto 0 0;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  padding: 0.5rem 0.5rem calc(0.75rem + env(safe-area-inset-bottom, 0px)) 1rem;
+  border-width: 1px 0 0;
+}
+
+.explain-card--sheet .explain-card__close {
+  width: 2.75rem;
+  height: 2.75rem;
+}

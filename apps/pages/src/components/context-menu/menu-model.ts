@@ -8,6 +8,8 @@
  */
 
 import type { ReactNode } from "react";
+import { explain } from "../../lib/explain/explain-store.js";
+import { explainTarget } from "../../lib/explain/explanation.js";
 
 export type MenuItem = {
   id: string;
@@ -43,6 +45,8 @@ export type MenuOpening = {
   clientX: number;
   clientY: number;
   preventDefault: () => void;
+  /** `contextmenu` when the menu was asked for on a thing, not a key's own. */
+  type?: string;
 };
 
 /** Where a measured menu is drawn, kept inside the viewport. */
@@ -99,7 +103,9 @@ export function openContextMenu(
   groups: readonly MenuGroup[],
 ): void {
   event.preventDefault();
-  const visible = groups.filter((group) => group.length > 0);
+  const visible = withExplain(event, anchor, groups).filter(
+    (group) => group.length > 0,
+  );
   if (visible.length === 0) return;
   const point = openedByKeyboard()
     ? anchorPoint(anchor)
@@ -112,6 +118,26 @@ export function openContextMenu(
     returnFocus: active instanceof HTMLElement ? active : null,
   };
   emit();
+}
+
+/**
+ * A menu asked for on a control — a right click, a long press, the Menu
+ * key — always ends with `Explain`, the one way every control answers "what
+ * is this?" (ADR 0229). A menu a key opens for its own choices (`⋯`, Add)
+ * is a list of those choices, and is left as it is.
+ */
+export function withExplain(
+  event: MenuOpening,
+  anchor: Element | null,
+  groups: readonly MenuGroup[],
+): readonly MenuGroup[] {
+  if (event.type !== "contextmenu") return groups;
+  const about = explainTarget(anchor);
+  if (!about) return groups;
+  return [
+    ...groups,
+    [{ id: "explain", label: "Explain", hint: "K", run: () => explain(about) }],
+  ];
 }
 
 export function closeContextMenu(): void {

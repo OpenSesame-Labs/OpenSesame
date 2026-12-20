@@ -49,6 +49,7 @@ export const KEYMAP_TUTORIALS = {
   "listing.search": item("vault.item.find", "Press / to start a search"),
   "command.palette": bar("Press : or Ctrl-l and the cursor jumps here"),
   "help.keymap": bar("Press ? to see the current keyboard shortcuts"),
+  "help.explain": bar("Press K on any row or control to explain"),
   "voice.toggle": bar("Press m to start voice input"),
   "item.copy-secret": item(
     "vault.item.copy",

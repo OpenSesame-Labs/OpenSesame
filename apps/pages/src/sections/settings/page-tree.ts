@@ -2,14 +2,15 @@ import { FEATURES } from "@opensesame/app-core/lib/capabilities/features.js";
 import { INTEGRATIONS } from "@opensesame/app-core/lib/capabilities/integrations.js";
 import { settingsPath } from "@opensesame/app-core/lib/crumbs.js";
 import {
-  type SettingsTab,
-  settingsTabsSnapshot,
-} from "@opensesame/app-core/sections/settings-section-nav-model.js";
-import {
   SETTINGS_CONFIG_FILE,
   settingsConfigRoute,
 } from "@opensesame/app-core/sections/settings/settings-files.js";
+import {
+  type SettingsTab,
+  settingsTabsSnapshot,
+} from "@opensesame/app-core/sections/settings-section-nav-model.js";
 import { type PageTreeSource, pageTabTree } from "../../lib/page-to-tree.js";
+import { SETTINGS_CONFIG_EXPLAIN, settingsExplain } from "./explain.js";
 
 /** Live lists a Settings tab may mirror (Vaults on this device). */
 export type SettingsRailSnapshot = {
@@ -65,6 +66,7 @@ function panel(category: string, id: string, label: string): PageTreeSource {
     id,
     label,
     href: settingsPath(category, id),
+    explain: settingsExplain(id),
     keepEmpty: true,
   };
 }
@@ -223,6 +225,7 @@ export function settingsPageSources(
     id: tab.id,
     label: tab.label,
     href: settingsPath(tab.id),
+    explain: settingsExplain(tab.id),
     keepEmpty: true,
     config: settingsConfigRoute(tab.id),
     sections: sectionsFor(tab, snapshot),
@@ -236,6 +239,7 @@ export function settingsPageSources(
               hidden: true,
               first: true,
               kind: "file",
+              explain: SETTINGS_CONFIG_EXPLAIN,
             },
           ]
         : undefined,

@@ -21,6 +21,7 @@ import {
 } from "@opensesame/app-core/lib/keymap/config.js";
 import { loadKeymap } from "@opensesame/app-core/lib/keymap/store.js";
 import { focusCommandBar, toggleCommandBarMic } from "./command-bar/focus.js";
+import { explainFocused } from "./explain/explain-store.js";
 import { sectionCommandPath } from "./keymap-jumps.js";
 import {
   type ListingMotion,
@@ -122,6 +123,7 @@ const VERBS: ReadonlyMap<string, (run: CommandRun) => void> = new Map<
   ],
   ["command.palette", () => focusCommandBar()],
   ["help.keymap", ({ showHelp }) => showHelp()],
+  ["help.explain", () => explainFocused()],
   ["voice.toggle", () => toggleCommandBarMic()],
   ["item.copy-secret", () => currentVaultTarget()?.copySecret()],
   ["item.copy-username", () => currentVaultTarget()?.copyUsername()],
