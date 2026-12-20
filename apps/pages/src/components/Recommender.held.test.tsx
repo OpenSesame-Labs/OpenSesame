@@ -11,24 +11,19 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupportController } from "../tutorial/session.js";
 import { SupportContext } from "../tutorial/support-context.js";
+import { stubSupportController } from "../tutorial/support-controller.test-support.js";
 import { Recommender, recommenderSeams } from "./Recommender.js";
 
-/** Just the two parts of the support controller the recommender reads. */
+/**
+ * A support controller whose walkthrough slot can be held and let go: a held
+ * slot is what the recommender reads as a walkthrough in progress.
+ */
 function fakeSupport() {
-  const listeners = new Set<() => void>();
-  let guide: { status: string } | null = null;
-  const controller = {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    view: () => ({ guideReserved: false, guide }),
-  } as unknown as SupportController;
-  const set = (status: string | null) => {
-    guide = status === null ? null : { status };
-    for (const listener of [...listeners]) listener();
+  const { support, set } = stubSupportController("/vault");
+  return {
+    controller: support,
+    set: (running: boolean) => set({ guideReserved: running }),
   };
-  return { controller, set };
 }
 
 const originalGuidance = { ...guidanceSeams };
@@ -80,11 +75,11 @@ describe("a vault opened under a walkthrough", () => {
   it("holds the backups tip until the walkthrough is over", async () => {
     const support = fakeSupport();
     mount(support.controller);
-    act(() => support.set("running"));
+    act(() => support.set(true));
     act(() => signalRecommendation("vault.opened"));
     await settle();
     expect(listNotices()).toEqual([]);
-    act(() => support.set("completed"));
+    act(() => support.set(false));
     await settle();
     expect(listNotices().map((n) => n.id)).toEqual(["recommend.backups"]);
   });
@@ -93,10 +88,10 @@ describe("a vault opened under a walkthrough", () => {
     const support = fakeSupport();
     mount(support.controller);
     act(() => signalRecommendation("vault.opened"));
-    act(() => support.set("running"));
+    act(() => support.set(true));
     await settle();
     expect(listNotices()).toEqual([]);
-    act(() => support.set(null));
+    act(() => support.set(false));
     await settle();
     expect(listNotices().map((n) => n.id)).toEqual(["recommend.backups"]);
   });
@@ -104,9 +99,9 @@ describe("a vault opened under a walkthrough", () => {
   it("still drops other acts made during a walkthrough", async () => {
     const support = fakeSupport();
     mount(support.controller);
-    act(() => support.set("running"));
+    act(() => support.set(true));
     act(() => signalRecommendation("item.saved"));
-    act(() => support.set(null));
+    act(() => support.set(false));
     await settle();
     expect(listNotices()).toEqual([]);
   });
@@ -115,11 +110,11 @@ describe("a vault opened under a walkthrough", () => {
     const support = fakeSupport();
     mount(support.controller);
     setSessionTutorialsPaused(true);
-    act(() => support.set("running"));
+    act(() => support.set(true));
     act(() => signalRecommendation("vault.opened"));
-    act(() => support.set(null));
+    act(() => support.set(false));
     setSessionTutorialsPaused(false);
-    act(() => support.set(null));
+    act(() => support.set(false));
     await settle();
     expect(listNotices()).toEqual([]);
   });
