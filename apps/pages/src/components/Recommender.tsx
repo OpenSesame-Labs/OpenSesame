@@ -28,6 +28,7 @@ import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabili
 import {
   loadGuidance,
   rememberRecommendationMade,
+  tipsMaySpeak,
 } from "@opensesame/app-core/lib/guidance.js";
 import {
   type AppendStatusNoticeInput,
@@ -245,7 +246,7 @@ export function Recommender(): null {
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let mounted = true;
     const consider = async (trigger: RecommendationTrigger) => {
-      if (quiet() || loadGuidance().mode === "off") return;
+      if (quiet() || !tipsMaySpeak(loadGuidance())) return;
       // Readiness is asked only where a recommendation turns on it.
       const passwordResetBlocker =
         trigger === "password.generated" &&
@@ -259,7 +260,7 @@ export function Recommender(): null {
       // gone, is not answered with a recommendation recorded as made.
       if (!mounted) return;
       const guidance = loadGuidance();
-      if (quiet() || guidance.mode === "off") return;
+      if (quiet() || !tipsMaySpeak(guidance)) return;
       const now = live.current;
       const facts: RecommendationFacts = {
         featureOn: now.device.featureOn,

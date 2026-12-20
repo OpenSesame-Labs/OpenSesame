@@ -79,7 +79,11 @@ describe("the Tutorials tab", () => {
     const mode = within(library).getByRole<HTMLSelectElement>("combobox", {
       name: "Tips on new screens",
     });
-    expect(mode.value).toBe("off");
+    expect(mode.value).toBe("default");
+    // Tips already speak in the default, so the pause is there from the start.
+    expect(
+      within(library).getByRole("switch", { name: "Pause tips until reload" }),
+    ).toBeTruthy();
     await user.selectOptions(mode, "offer");
     await user.click(
       within(library).getByRole("switch", { name: "Pause tips until reload" }),

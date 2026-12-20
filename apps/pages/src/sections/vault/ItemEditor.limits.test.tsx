@@ -2,7 +2,7 @@
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
 import { switchCredentialPacksOn } from "@opensesame/app-core/lib/type-packs/credential-packs.test-support.js";
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
-import { createItem } from "@opensesame/vault-core";
+import { type VaultItem, createItem } from "@opensesame/vault-core";
 import {
   act,
   cleanup,
@@ -13,10 +13,17 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLayoutEffect } from "react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+import {
+  batchNextPath,
+  continueBatch,
+  noBackupNoteSeams,
+  readBatchRun,
+  recentBatchIds,
+} from "./EditorActions.js";
 import { ItemEditor } from "./ItemEditor.js";
 
 const original = { ...vaultHooksSeams };
@@ -149,5 +156,157 @@ describe("the most an item's fields hold", () => {
     expect(field("Name").value).toHaveLength(FIELD_LIMITS.name + 9);
     await userEvent.type(field("Name"), "x");
     expect(field("Name").value).toHaveLength(FIELD_LIMITS.name);
+  });
+});
+
+// "Save and add another": a run of new items, one keystroke each.
+describe("a run of new items", () => {
+  // A backup is set up, so the no-backup note does not draw a second status.
+  const backupConfigured = noBackupNoteSeams.backupConfigured;
+  /** The vault as the editor sees it: every sealed item lands here. */
+  let runItems: VaultItem[] = [];
+  const saveRunItem = vi.fn(async (item: VaultItem) => {
+    runItems = [...runItems.filter((entry) => entry.id !== item.id), item];
+  });
+  const runFolders = [{ id: "work", name: "Work", createdAt: "2026-01-01" }];
+
+  beforeEach(() => {
+    noBackupNoteSeams.backupConfigured = () => true;
+    Object.assign(vaultHooksSeams, {
+      useVault: () => ({ items: runItems, folders: runFolders }),
+      useVaultStore: () => ({ saveItem: saveRunItem }),
+    });
+    runItems = [createItem("note", "Existing")];
+  });
+  afterEach(() => {
+    noBackupNoteSeams.backupConfigured = backupConfigured;
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  /** What the router's history entry holds, as the browser would keep it. */
+  let historyState: unknown;
+  function HistoryProbe() {
+    historyState = useLocation().state;
+    return null;
+  }
+
+  function openRun(path: string) {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <HistoryProbe />
+        <Routes>
+          <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
+          <Route
+            path="/vault/:itemId/edit"
+            element={<ItemEditor mode="edit" />}
+          />
+          <Route path="/vault/:itemId" element={<div>saved</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  async function addAnother(name: string) {
+    const nameField = screen.getByLabelText("Name");
+    await userEvent.clear(nameField);
+    await userEvent.type(nameField, name);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save and add another" }),
+    );
+  }
+
+  describe("save and add another", () => {
+    it("seals each draft and opens a fresh one of the same type and folder", async () => {
+      openRun("/vault/new/note?folder=work");
+      await addAnother("First");
+      await waitFor(() => expect(saveRunItem).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(screen.getByRole("status").textContent).toBe(
+          "Saved First. 1 added in this run.",
+        ),
+      );
+      expect(screen.queryByText("saved")).toBeNull();
+      expect(screen.queryByDisplayValue("First")).toBeNull();
+
+      await addAnother("Second");
+      await waitFor(() => expect(saveRunItem).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByRole("status").textContent).toBe(
+          "Saved Second. 2 added in this run. Before that: First.",
+        ),
+      );
+      const sealed = saveRunItem.mock.calls.map(([item]) => item);
+      expect(
+        sealed.map((item) => [item.kind, item.name, item.folderId]),
+      ).toEqual([
+        ["note", "First", "work"],
+        ["note", "Second", "work"],
+      ]);
+      expect(sealed[0]?.id).not.toBe(sealed[1]?.id);
+      expect(
+        screen.getByRole("link", { name: "Second" }).getAttribute("href"),
+      ).toBe(`/vault/${sealed[1]?.id}`);
+      // History is browser storage the vault does not seal: ids only.
+      expect(historyState).toEqual({
+        batch: { round: 2, saved: [sealed[0]?.id, sealed[1]?.id] },
+      });
+      expect(JSON.stringify(historyState)).not.toMatch(/First|Second/);
+    });
+
+    it("does not carry the intent past a submit the browser refused", async () => {
+      const { container } = openRun("/vault/new/note");
+      const blocker = document.createElement("input");
+      blocker.required = true;
+      blocker.setAttribute("aria-label", "Blocker");
+      container.querySelector("form")?.append(blocker);
+      await userEvent.type(screen.getByLabelText("Name"), "Held");
+      await userEvent.click(
+        screen.getByRole("button", { name: "Save and add another" }),
+      );
+      expect(saveRunItem).not.toHaveBeenCalled();
+      blocker.remove();
+      await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+      expect(await screen.findByText("saved")).toBeTruthy();
+    });
+
+    it("keeps the plain save landing on the item", async () => {
+      openRun("/vault/new/note");
+      await userEvent.type(screen.getByLabelText("Name"), "Solo");
+      await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+      expect(await screen.findByText("saved")).toBeTruthy();
+    });
+
+    it("is not offered when editing an existing item", () => {
+      openRun(`/vault/${runItems[0]?.id}/edit`);
+      expect(
+        screen.queryByRole("button", { name: "Save and add another" }),
+      ).toBeNull();
+    });
+  });
+
+  describe("batch run state", () => {
+    it("ignores state that is not a run", () => {
+      expect(readBatchRun(undefined)).toBeUndefined();
+      expect(
+        readBatchRun({ batch: { round: "1", saved: [] } }),
+      ).toBeUndefined();
+      expect(
+        readBatchRun({ batch: { round: 1, saved: [{ id: "a" }] } }),
+      ).toBeUndefined();
+    });
+
+    it("counts rounds and keeps the newest ids first", () => {
+      let run = continueBatch(undefined, "a");
+      for (const id of ["b", "c", "d"]) run = continueBatch(run, id);
+      expect(readBatchRun({ batch: run })).toEqual(run);
+      expect(run.round).toBe(4);
+      expect(recentBatchIds(run)).toEqual(["d", "c", "b"]);
+    });
+
+    it("carries only the type and folder in the link", () => {
+      expect(batchNextPath("note", null)).toBe("/vault/new/note");
+      expect(batchNextPath("note", "work")).toBe("/vault/new/note?folder=work");
+    });
   });
 });

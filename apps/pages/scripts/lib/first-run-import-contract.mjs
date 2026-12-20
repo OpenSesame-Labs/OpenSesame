@@ -89,7 +89,7 @@ async function sealAt(page, pin) {
 }
 
 const importSheet = (page) =>
-  page.getByRole("dialog", { name: "Import items" });
+  page.getByRole("dialog", { name: "Import passwords" });
 
 /** The sheet the held file opens, with no Import key pressed. */
 async function sheetOpensByItself(page, check, what) {
