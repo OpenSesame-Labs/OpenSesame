@@ -9,9 +9,13 @@ import {
   connectorIntegration,
   installConnectorIntegration,
 } from "../connect/native-connector-integration.test-support.js";
+import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { AiProviderSheet } from "./AiProviderSheet.js";
 import { aiProviderSheetTarget } from "./ai-provider-sheet-target.js";
 import { aiConnectionUiDependencies } from "./useAiConnection.js";
+
+// The sheet marks itself as the provider's page for a tutorial.
+declareConnectionsTutorial();
 
 installConnectorIntegration();
 const SECRET = "private-ai-sheet-credential";

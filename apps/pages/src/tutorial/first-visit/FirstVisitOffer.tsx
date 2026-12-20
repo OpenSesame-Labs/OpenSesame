@@ -1,6 +1,7 @@
 /**
- * Optional first-visit help. A device can offer a walkthrough in the page
- * or start it automatically. The library remains available in every mode.
+ * First-visit help (ADR 0221). By default a screen's walkthrough starts
+ * itself the first time it is met; a device can choose to be offered it
+ * instead, or to be asked never. The library remains available in every mode.
  * Answers live in sealed device preferences. An active tutorial owns every
  * route it visits, even between visible steps.
  */
@@ -10,6 +11,7 @@ import {
   hasDraftSaver,
 } from "@opensesame/app-core/lib/dirty-edit.js";
 import {
+  type GuidanceMode,
   loadGuidance,
   noteScreenAnswered,
   rememberTourAnswered,
@@ -61,9 +63,27 @@ export const firstVisitSeams = {
    * screen does not speak until the edit is saved or closed.
    */
   editing: (): boolean => hasDraftSaver() || anyDirtyEdit(),
+  /**
+   * A script is driving this browser (WebDriver). Nobody is meeting the
+   * screen for the first time, and a tour that starts itself dims the page
+   * the script is about to press, so the default there is the offer, which
+   * blocks nothing. A mode somebody chose is honoured either way (ADR 0221).
+   */
+  driven: (): boolean => navigator.webdriver === true,
   /** The library's own gate: what is drawn, what holds, what is installed. */
   useGate: useTutorialGate,
 };
+
+/** The mode this device acts on: an unchosen default reads as `offer` when driven. */
+export function effectiveMode(
+  guidance: Readonly<{ mode: GuidanceMode; chosen: boolean }>,
+): GuidanceMode {
+  return guidance.mode === "auto" &&
+    !guidance.chosen &&
+    firstVisitSeams.driven()
+    ? "offer"
+    : guidance.mode;
+}
 
 const githubSetupReady = () =>
   isMountedGuideTarget("connections.github.method");
@@ -234,7 +254,7 @@ function useFirstVisitPlacement({
         const stillWanted = () =>
           support.view().route === route &&
           !support.view().open &&
-          loadGuidance().mode === "auto" &&
+          effectiveMode(loadGuidance()) === "auto" &&
           !sessionTutorialsPaused() &&
           !firstVisitSeams.modalOpen() &&
           !firstVisitSeams.editing() &&
@@ -318,7 +338,7 @@ export function FirstVisitOffer({
     if (active || view.guideReserved) noteScreenAnswered(route);
   }, [active, view.guideReserved, route]);
   const answered = useMemo(() => new Set(guidance.tours), [guidance.tours]);
-  const { mode } = guidance;
+  const mode = effectiveMode(guidance);
   const running = view.guide?.tour != null ? (view.guide?.goal ?? null) : null;
   const asked = usePendingFirstVisit(route, mode, running, support);
 

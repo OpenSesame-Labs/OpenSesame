@@ -100,6 +100,7 @@ function RestoreForm({ handle, onFlash, fixedReference }: Props) {
       />
       <FormCommit
         label="Restore encrypted vault backup"
+        connects={false}
         disabled={status.busy || !reference || !secret}
         busy={status.busy}
         icon={<IconDownload size={18} />}
@@ -151,6 +152,7 @@ function BackupForm({ handle, onFlash }: Props) {
       ) : null}
       <FormCommit
         label="Back up encrypted vault"
+        connects={false}
         disabled={status.busy || !name}
         busy={status.busy}
         icon={<IconUpload size={18} />}

@@ -99,6 +99,7 @@ export function useAwsKmsConnect(onFlash: (flash: Flash) => void) {
       onFlash({
         tone: "ok",
         text: "AWS KMS credentials sealed on this device.",
+        connected: true,
       });
     } catch (error) {
       onFlash({ tone: "err", text: errorText(error) });

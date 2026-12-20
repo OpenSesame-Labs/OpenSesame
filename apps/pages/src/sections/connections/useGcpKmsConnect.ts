@@ -106,6 +106,7 @@ export function useGcpKmsConnect(onFlash: (flash: Flash) => void) {
       onFlash({
         tone: "ok",
         text: "Google Cloud KMS credentials sealed on this device.",
+        connected: true,
       });
     } catch (error) {
       onFlash({ tone: "err", text: errorText(error) });
