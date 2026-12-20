@@ -57,7 +57,7 @@
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "4.1.12",
-    "ws": "8.23.0"
+    "ws": "8.23.1"
   },
   "license": "MIT",
   "repository": {
