@@ -266,7 +266,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/lib/keymap/commands.ts`,
-    hash: "f3f7cfbfc642d726825c5821197c6bb850bc31551f9624af4e1b2678790ea01e",
+    hash: "506e1981ef19d5a6302b9b065e8c7dae7a7c9a1781eae60e418cec3c5b559831",
     exportName: "COMMANDS",
     assetName: "generated-data/keymap-commands.json",
     declaration: "const COMMANDS: readonly KeymapCommand[] =",
