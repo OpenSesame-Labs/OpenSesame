@@ -2,17 +2,18 @@ import { expect } from "@playwright/test";
 import { openIdentityView } from "./local-directory-navigation.mjs";
 import { expectTrayRaised } from "./tray-contract.mjs";
 
+// A disclosure keeps its state while its editor stays mounted, so open it
+// only when it is closed rather than toggling blindly.
+async function openDisclosure(summary, activate) {
+  const open = () => summary.evaluate((node) => node.parentElement.open);
+  if (!(await open())) await activate(summary);
+  await expect.poll(open).toBe(true);
+}
+
 export async function localApplicationContract(page, tabTo) {
   async function activate(control) {
     await tabTo(page, control);
     await page.keyboard.press("Enter");
-  }
-  // A disclosure keeps its state while its editor stays mounted, so open it
-  // only when it is closed rather than toggling blindly.
-  async function openDisclosure(summary) {
-    const open = () => summary.evaluate((node) => node.parentElement.open);
-    if (!(await open())) await activate(summary);
-    await expect.poll(open).toBe(true);
   }
   await openIdentityView(page, tabTo, "Applications");
   const panel = page.locator('.record-workspace[data-section="Identity"]');
@@ -34,12 +35,11 @@ export async function localApplicationContract(page, tabTo) {
     exact: true,
   });
   await tabTo(page, organization);
-  await page.keyboard.press("Home");
-  await page.keyboard.press("ArrowDown");
+  for (const key of ["Home", "ArrowDown"]) await page.keyboard.press(key);
   const technical = row.locator("summary", {
     hasText: "Technical settings (OpenID Connect)",
   });
-  await openDisclosure(technical);
+  await openDisclosure(technical, activate);
   const redirects = row.getByRole("textbox", {
     name: "Redirect URIs (one per line)",
     exact: true,
@@ -68,7 +68,7 @@ export async function localApplicationContract(page, tabTo) {
   await expect(save).toBeFocused();
   await activate(disclosure);
   await activate(disclosure);
-  await openDisclosure(technical);
+  await openDisclosure(technical, activate);
   await expect(redirects).toHaveValue("https://rp.example.test/callback");
   await expect(ownerRead).toBeChecked();
   await expect(

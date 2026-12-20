@@ -227,6 +227,18 @@ function RegistrationEditor({
   );
 }
 
+/** The enabled organizations this person owns: where an application may live. */
+function ownedOrganizations(directory: LocalDirectory) {
+  return directory.entries.filter(
+    (entry) =>
+      entry.kind === "organization" &&
+      entry.enabled &&
+      directory.memberships.some(
+        (row) => row.organizationId === entry.id && row.role === "owner",
+      ),
+  );
+}
+
 function RegistrationForm({
   model,
   applicationId,
@@ -248,14 +260,7 @@ function RegistrationForm({
   );
   const [draft, setDraft] = useRegistrationDraft(saved);
   const { organizationId, redirects, scopes, scopeRoles } = draft;
-  const organizations = directory.entries.filter(
-    (entry) =>
-      entry.kind === "organization" &&
-      entry.enabled &&
-      directory.memberships.some(
-        (row) => row.organizationId === entry.id && row.role === "owner",
-      ),
-  );
+  const organizations = ownedOrganizations(directory);
   return (
     <form
       onSubmit={(event) => {
