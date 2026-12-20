@@ -169,6 +169,6 @@ describe("item editor: no backup is set up", () => {
       </MemoryRouter>,
     );
     const key = screen.getByRole("button", { name: SAVE_THEN_BACKUP_LABEL });
-    expect((key as HTMLButtonElement).disabled).toBe(true);
+    expect(key.hasAttribute("disabled")).toBe(true);
   });
 });
