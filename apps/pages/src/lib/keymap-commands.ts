@@ -21,7 +21,7 @@ import {
 } from "@opensesame/app-core/lib/keymap/config.js";
 import { loadKeymap } from "@opensesame/app-core/lib/keymap/store.js";
 import { focusCommandBar, toggleCommandBarMic } from "./command-bar/focus.js";
-import { explainFocused } from "./explain/explain-store.js";
+import { explainFocused } from "./explain/explanation.js";
 import { sectionCommandPath } from "./keymap-jumps.js";
 import {
   type ListingMotion,

@@ -9,7 +9,7 @@ import { effectiveBindings } from "@opensesame/app-core/lib/keymap/effective.js"
 import { tokenFromPress } from "@opensesame/app-core/lib/keymap/notation.js";
 import { loadKeymap } from "@opensesame/app-core/lib/keymap/store.js";
 import { handleCommandBarChord } from "./command-bar/focus.js";
-import { closeExplanation } from "./explain/explain-store.js";
+import { closeExplanation } from "./explain/explanation.js";
 import {
   type ChordState,
   clearPending,

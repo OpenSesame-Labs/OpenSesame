@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from "react";
-import { explain } from "../../lib/explain/explain-store.js";
+import { explain } from "../../lib/explain/explanation.js";
 import { explainTarget } from "../../lib/explain/explanation.js";
 
 export type MenuItem = {

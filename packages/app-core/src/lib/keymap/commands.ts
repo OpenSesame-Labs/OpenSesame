@@ -361,4 +361,4 @@ export function commandById(
   return commands.find((command) => command.id === id);
 }
 
-export { FIXED_ROWS, RESERVED_KEYS } from "./reserved-keys.js";
+export { FIXED_ROWS, RESERVED_KEYS } from "./notation.js";
