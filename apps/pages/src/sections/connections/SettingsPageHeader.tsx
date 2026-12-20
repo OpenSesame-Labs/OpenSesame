@@ -33,9 +33,9 @@ export function SettingsPageHeader({
   const completeRef = useOptionalGuideTarget<HTMLParagraphElement>(
     connected ? "connections.connect.complete" : undefined,
   );
-  // `connections.page-connected` reads that target: say when it changes.
+  // `connections.page-connected` reads that target: say when it appears.
   useEffect(() => {
-    announceGuideStateChange();
+    if (connected) announceGuideStateChange();
   }, [connected]);
   return (
     <header className="conn-settings__head" ref={pageRef}>

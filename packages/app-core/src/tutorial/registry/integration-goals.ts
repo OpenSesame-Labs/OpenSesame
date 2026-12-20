@@ -17,11 +17,28 @@
  */
 
 import type { IntegrationId } from "../../lib/capabilities/integrations.js";
-import {
-  CONNECT_PROVIDER_STEPS,
-  chooseProviderStep,
-} from "./connections-goals.js";
 import type { GuideGoalDescriptor } from "./goals.js";
+
+// The provider walk of `connections-goals.ts`. This file ships as data alone,
+// so it cannot import it; `feature-goals.test.ts` holds the copies equal.
+function chooseProviderStep(
+  head: string,
+  message: string,
+  side: "top" | "bottom",
+): string[] {
+  return [
+    `focus "${head}" "${message}" side=${side}`,
+    'wait target "connections.page" event=appear timeout=60000',
+  ];
+}
+
+/** On the provider's page: the form, the commit, and the confirmation. */
+const CONNECT_PROVIDER_STEPS: readonly string[] = [
+  'focus "connections.page" "This is the provider\'s page. Fill in the form below it: where there is more than one way to sign in, choose one first, then enter what the provider asks for. The links under the form open the provider\'s own console, where you create the key or app it needs." side=bottom',
+  'focus "connections.connect.commit" "Select this to connect. The details are checked with the provider before anything is saved, and the credential is sealed in your vault. A provider that signs in with OAuth opens its own consent window first." side=top',
+  'wait state "connections.page-connected" is=true timeout=60000',
+  'focus "connections.connect.complete" "Connected. The provider accepted the connection, and this line says so." side=bottom',
+];
 
 export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
   {

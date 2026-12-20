@@ -121,12 +121,12 @@ export async function seedVault(page, base) {
  * service, so there the pass ends the tour once the commit it is waiting on is
  * lit and held.
  */
-/** The goals `connections-goals.ts` holds Next on, read from the source so the two cannot drift. */
+/** The goals `connections-catalog.ts` holds Next on, read from the source so the two cannot drift. */
 export const CONNECTOR_WALK_GOALS = (() => {
   const source = readFileSync(
     fileURLToPath(
       new URL(
-        "../../../../packages/app-core/src/tutorial/registry/connections-goals.ts",
+        "../../../../packages/app-core/src/tutorial/registry/connections-catalog.ts",
         import.meta.url,
       ),
     ),

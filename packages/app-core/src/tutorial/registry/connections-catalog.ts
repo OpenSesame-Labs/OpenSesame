@@ -139,3 +139,23 @@ export const CONNECTIONS_ROUTES: readonly GuideRouteDescriptor[] = [
     title: "Settings — GitHub setup",
   },
 ];
+
+/**
+ * The goals whose action steps wait for the person: Next stays held until
+ * they have chosen a provider and the connection is made. It lives here, not
+ * beside the goals, because the goal files ship as data alone.
+ */
+export const CONNECTOR_WALK_GOALS: ReadonlySet<string> = new Set([
+  "connection.create",
+  "settings.backup",
+  "integration.identity",
+  "integration.encryption",
+  "integration.certificates",
+  "integration.password-managers",
+  "integration.cloud-secret-storage",
+  "integration.payments",
+  "integration.password-reset",
+  "integration.ai",
+  "integration.networking",
+  "integration.services",
+]);

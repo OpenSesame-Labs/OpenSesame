@@ -15,7 +15,7 @@
  * while the caret is in the card.
  */
 
-import { CONNECTOR_WALK_GOALS } from "@opensesame/app-core/tutorial/registry/connections-goals.js";
+import { CONNECTOR_WALK_GOALS } from "@opensesame/app-core/tutorial/registry/connections-catalog.js";
 import { guideGoal } from "@opensesame/app-core/tutorial/registry/goals.js";
 import type {
   GuideRuntimeSnapshot,
