@@ -7,6 +7,12 @@ function mount(html: string): HTMLElement {
   return document.body;
 }
 
+function byId(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (!(element instanceof HTMLElement)) throw new Error(`no #${id}`);
+  return element;
+}
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -34,7 +40,7 @@ describe("explanationFor", () => {
     mount(
       '<a href="/vault" id="r" role="treeitem" aria-label="Vault" aria-description="Press g then v" data-explain="Your encrypted items.">vault/</a>',
     );
-    const row = document.getElementById("r") as HTMLElement;
+    const row = byId("r");
     expect(explanationFor(row)).toEqual({
       subject: "Vault",
       text: "Your encrypted items. Press g then v.",
@@ -46,7 +52,7 @@ describe("explanationFor", () => {
     mount(
       '<a href="/x" id="r" role="treeitem" aria-expanded="false" aria-label="Grants">grants</a>',
     );
-    const row = document.getElementById("r") as HTMLElement;
+    const row = byId("r");
     expect(explanationFor(row).text).toBe(
       "Grants is a directory. Right arrow opens it; Enter goes there.",
     );
@@ -56,7 +62,7 @@ describe("explanationFor", () => {
     mount(
       '<button id="b" aria-label="Revoke" title="Revoke every session">x</button>',
     );
-    const button = document.getElementById("b") as HTMLElement;
+    const button = byId("b");
     expect(explanationFor(button)).toMatchObject({
       subject: "Revoke",
       text: "Revoke. Revoke every session.",
@@ -67,8 +73,8 @@ describe("explanationFor", () => {
     mount(
       '<button id="s" role="switch" aria-checked="true" aria-label="Sync">s</button>',
     );
-    expect(
-      explanationFor(document.getElementById("s") as HTMLElement).text,
-    ).toBe("Sync is on. Space changes it.");
+    expect(explanationFor(byId("s")).text).toBe(
+      "Sync is on. Space changes it.",
+    );
   });
 });

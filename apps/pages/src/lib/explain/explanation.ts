@@ -122,25 +122,23 @@ const toggleSentence: RoleSentence = (name, element) =>
 const choiceSentence: RoleSentence = (name) => `One choice: ${name}.`;
 
 /** What each role already promises, as a sentence a person can act on. */
-const ROLE_SENTENCES: Readonly<Record<string, RoleSentence>> = {
-  treeitem: treeitemSentence,
-  switch: toggleSentence,
-  checkbox: toggleSentence,
-  radio: choiceSentence,
-  option: choiceSentence,
-  tab: (name) => `A tab. Selecting it shows ${name}.`,
-  link: (name) => `Opens ${name}.`,
-  textbox: (name) => `A field for ${name}.`,
-  combobox: (name) => `Choose ${name}.`,
-  button: buttonSentence,
-};
+const ROLE_SENTENCES = new Map<string, RoleSentence>([
+  ["treeitem", treeitemSentence],
+  ["switch", toggleSentence],
+  ["checkbox", toggleSentence],
+  ["radio", choiceSentence],
+  ["option", choiceSentence],
+  ["tab", (name) => `A tab. Selecting it shows ${name}.`],
+  ["link", (name) => `Opens ${name}.`],
+  ["textbox", (name) => `A field for ${name}.`],
+  ["combobox", (name) => `Choose ${name}.`],
+  ["button", buttonSentence],
+]);
 
 function roleSentence(element: HTMLElement, subject: string): string {
   const role = element.getAttribute("role") ?? implicitRole(element);
   const name = subject || "This";
-  const sentence = Object.hasOwn(ROLE_SENTENCES, role)
-    ? ROLE_SENTENCES[role]
-    : undefined;
+  const sentence = ROLE_SENTENCES.get(role);
   return sentence ? sentence(name, element) : `${name}.`;
 }
 
