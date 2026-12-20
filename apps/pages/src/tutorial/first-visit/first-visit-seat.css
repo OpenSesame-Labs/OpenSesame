@@ -29,6 +29,10 @@
   margin: 0;
 }
 
+[data-first-visit-offer] .go-row {
+  flex-wrap: wrap;
+}
+
 /* Preserve the existing gate layout until a guide actually has a row. */
 .gate-offer-frame,
 .gate-offer-frame__body {

@@ -6,10 +6,14 @@ import {
 } from "@opensesame/app-core/lib/command-bar/speech.js";
 import { voiceRecognitionLang } from "@opensesame/app-core/lib/model-provider.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { registerCommandBarMic } from "../lib/command-bar/focus.js";
+import {
+  focusCommandBar,
+  registerCommandBarMic,
+} from "../lib/command-bar/focus.js";
+
 import { FailureNotice } from "./FailureNotice.js";
+import { IconX } from "./Icons.js";
 import { StatusMark } from "./StatusMark.js";
-import { MicButton } from "./command-bar-mic.js";
 import { useCoarsePointer } from "./use-coarse-pointer.js";
 
 /**
@@ -18,21 +22,43 @@ import { useCoarsePointer } from "./use-coarse-pointer.js";
  * the mic starts listening, a second press runs what was heard.
  */
 export function CommandBarVoice({
+  value = "",
+  onListening,
   setValue,
   setNotice,
   run,
   busy,
 }: CommandVoiceProps) {
-  const mic = useVoiceListenBar(setValue, setNotice, run, busy);
+  const button = useRef<HTMLButtonElement>(null);
+  const mic = useVoiceListenBar(setValue, setNotice, run, busy, value);
+  useEffect(() => {
+    onListening?.(mic.listening);
+    return () => onListening?.(false);
+  }, [mic.listening, onListening]);
   return (
     <>
       {mic.speechOk ? (
         <MicButton
+          buttonRef={button}
           listening={mic.listening}
           disabled={busy || mic.talk === null}
           onToggle={() => void mic.onMicToggle()}
         />
       ) : null}
+      {mic.listening && (
+        <button
+          type="button"
+          className="command-bar__go"
+          aria-label="Cancel listening"
+          title="Cancel listening (Esc)"
+          onClick={() => {
+            mic.cancelListening();
+            button.current?.focus();
+          }}
+        >
+          <IconX size={18} />
+        </button>
+      )}
       {mic.failure ? (
         <StatusMark tone={mic.failure.tone} label={mic.failure.message} />
       ) : null}
@@ -110,25 +136,25 @@ function useEscapeToCancel(listening: boolean, onCancel: () => void) {
   useEffect(() => {
     if (!listening) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       onCancel();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [listening, onCancel]);
 }
 
-function useVoiceListenBar(
+function useRecognition(
   setValue: (text: string) => void,
   setNotice: (text: string | null) => void,
-  run: (utterance: string) => Promise<void>,
-  busy: boolean,
 ) {
   const [listening, setListening] = useState(false);
   const [failure, setFailure] = useState<VoiceFailure | null>(null);
   const listeningRef = useRef(false);
-  const draftRef = useRef("");
+
+  const previous = useRef("");
   const speechOk = detectSpeechRecognition() !== null;
   // The same reactive read the placeholder uses, so a hybrid device cannot
   // show one voice in the field and the other in the notice. A ref keeps the
@@ -141,23 +167,24 @@ function useVoiceListenBar(
       createPushToTalk({
         lang: () => voiceRecognitionLang(),
         onInterim: (text) => {
-          draftRef.current = text;
           setValue(text);
         },
         onEngineEnd: (text) => {
           listeningRef.current = false;
           setListening(false);
           if (text.trim() !== "") {
-            draftRef.current = text;
             setValue(text);
+            if (!touchRef.current) focusCommandBar();
             setNotice(endedNotice(touchRef.current));
             return;
           }
+          setValue(previous.current);
           setNotice("Listening ended before speech. Tap mic, then speak.");
         },
         onError: (code) => {
           listeningRef.current = false;
           setListening(false);
+          setValue(previous.current);
           setNotice(null);
           setFailure({ message: startErrorNotice(code), tone: "err" });
         },
@@ -165,21 +192,60 @@ function useVoiceListenBar(
     [setNotice, setValue],
   );
 
-  useEffect(() => () => talk?.cancel(), [talk]);
+  useEffect(
+    () => () => {
+      if (listeningRef.current) setValue(previous.current);
+      listeningRef.current = false;
+      talk?.cancel();
+    },
+    [talk, setValue],
+  );
 
+  return {
+    listening,
+    setListening,
+    failure,
+    setFailure,
+    listeningRef,
+    previous,
+    speechOk,
+    talk,
+  };
+}
+function useVoiceListenBar(
+  setValue: (text: string) => void,
+  setNotice: (text: string | null) => void,
+  run: (utterance: string) => Promise<void>,
+  busy: boolean,
+  value: string,
+) {
+  const {
+    listening,
+    setListening,
+    failure,
+    setFailure,
+    listeningRef,
+    previous,
+    speechOk,
+    talk,
+  } = useRecognition(setValue, setNotice);
+  const releasing = useRef(false);
   const onMicToggle = useCallback(async () => {
-    if (talk === null || busy) return;
+    if (talk === null || busy || releasing.current) return;
     if (listeningRef.current) {
+      // Keep Escape active until the browser's last result has settled.
+      releasing.current = true;
+      const text = (await talk.release()).trim();
+      releasing.current = false;
+      if (!listeningRef.current) return;
       listeningRef.current = false;
       setListening(false);
-      const released = await talk.release();
-      const text = (released !== "" ? released : draftRef.current).trim();
-      draftRef.current = "";
       if (text !== "") {
         setValue(text);
         await run(text);
         return;
       }
+      setValue(previous.current);
       const heard = silence(talk.diagnostics());
       if (heard.failed) {
         setNotice(null);
@@ -189,13 +255,24 @@ function useVoiceListenBar(
       }
       return;
     }
-    draftRef.current = "";
+    previous.current = value;
     setFailure(null);
-    talk.press();
     listeningRef.current = true;
     setListening(true);
-    setNotice("Listening… tap the mic again when done.");
-  }, [busy, run, setNotice, setValue, talk]);
+    setNotice(null);
+    talk.press();
+  }, [
+    busy,
+    run,
+    setNotice,
+    setValue,
+    talk,
+    value,
+    listeningRef,
+    previous,
+    setListening,
+    setFailure,
+  ]);
 
   useEffect(
     () => registerCommandBarMic(() => void onMicToggle()),
@@ -205,10 +282,10 @@ function useVoiceListenBar(
   const cancelListening = useCallback(() => {
     talk?.cancel();
     listeningRef.current = false;
-    draftRef.current = "";
+    setValue(previous.current);
     setListening(false);
     setNotice("Listening cancelled.");
-  }, [setNotice, talk]);
+  }, [setNotice, setValue, talk, listeningRef, previous, setListening]);
   useEscapeToCancel(listening, cancelListening);
 
   return {
@@ -217,5 +294,58 @@ function useVoiceListenBar(
     talk,
     failure,
     onMicToggle,
+    cancelListening,
   };
+}
+
+/** Local mic mark — kept out of Icons.tsx so that ledger does not rise. */
+export function MicIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3.5a3.2 3.2 0 0 0-3.2 3.2v5.6a3.2 3.2 0 0 0 6.4 0V6.7A3.2 3.2 0 0 0 12 3.5Z" />
+      <path d="M7.2 12.2a4.8 4.8 0 0 0 9.6 0" />
+      <path d="M12 17v3.5" />
+    </svg>
+  );
+}
+
+export function MicButton({
+  buttonRef,
+  listening,
+  disabled,
+  onToggle,
+}: {
+  buttonRef?: import("react").Ref<HTMLButtonElement>;
+  listening: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className={`command-bar__mic${listening ? " is-hot" : ""}`}
+      aria-label={listening ? "Stop listening" : "Start listening"}
+      aria-pressed={listening}
+      title={
+        listening
+          ? "Stop listening and run command"
+          : "Start listening. Your browser may process audio online. Never dictate secrets."
+      }
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <MicIcon />
+    </button>
+  );
 }

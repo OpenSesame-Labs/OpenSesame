@@ -79,6 +79,8 @@ export type SupportView = {
   /** The remote-transport warning, present only when answers leave the device. */
   readonly warning: string | null;
   readonly transcript: readonly SupportEntry[];
+  /** The slot is held during a cold start or a resume across routes. */
+  readonly guideReserved: boolean;
   readonly guide: GuideRuntimeSnapshot | null;
   readonly route: GuideRouteId;
 };
@@ -97,7 +99,12 @@ export interface SupportController {
   acquireModel(): Promise<void>;
   /** Puts an authored question and its checked-in answer into the transcript. */
   answerFromAuthoredHelp(question: string, answer: string): void;
-  startGuide(source: string, origin?: GuideOrigin): Promise<void>;
+  /** An automatic request may become stale while its engine is loading. */
+  startGuide(
+    source: string,
+    origin?: GuideOrigin,
+    stillWanted?: () => boolean,
+  ): Promise<void>;
   pauseGuide(): void;
   /** Tour controls: each is a no-op when no tour is on a step. */
   nextStep(): void;

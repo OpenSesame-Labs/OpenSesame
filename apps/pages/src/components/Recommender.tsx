@@ -28,6 +28,7 @@ import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabili
 import {
   loadGuidance,
   rememberRecommendationMade,
+  tipsMaySpeak,
 } from "@opensesame/app-core/lib/guidance.js";
 import {
   type AppendStatusNoticeInput,
@@ -40,18 +41,23 @@ import {
   type RecommendationFacts,
   type RecommendationTrigger,
   pickRecommendation,
+  signalRecommendation,
   subscribeRecommendationSignals,
 } from "@opensesame/app-core/lib/recommendations.js";
+import { sessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-history.js";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
 import { useIdentityConfigured } from "../lib/use-configured.js";
+import { useVault } from "../lib/vault/hooks.js";
 import { useIntegrationsDrawn } from "../sections/settings/use-integrations-drawn.js";
 import {
   commitProposal,
   currentRoots,
 } from "../sections/settings/useCapabilityChange.js";
+import { guideSnapshotActive } from "../tutorial/guide-snapshot-active.js";
+import { SupportContext } from "../tutorial/support-context.js";
 
 /**
  * What the recommender needs to know about this device, read at the moment a
@@ -226,16 +232,32 @@ function make(entry: Recommendation, navigate: (to: string) => void): void {
 export function Recommender(): null {
   const navigate = useNavigate();
   const device = recommenderSeams.useDevice();
+  const support = useContext(SupportContext);
   // Read at signal time: a signal must see the device as it is then, and the
   // subscription must not be torn down and rebuilt on every plan change.
   const live = useRef({ device, navigate });
   live.current = { device, navigate };
 
   useEffect(() => {
+    const guiding = () =>
+      Boolean(support?.view().guideReserved) ||
+      guideSnapshotActive(support?.view().guide ?? null);
+    const quiet = () => sessionTutorialsPaused() || guiding();
+    // The first sign-in is when a walkthrough is most likely to start, and
+    // it is also the one moment the vault-opened tip exists for. So that one
+    // signal is held while a walkthrough runs and heard when it is over,
+    // instead of being lost. Tips paused for the session still drop it.
+    let held: RecommendationTrigger | null = null;
+    const hold = (trigger: RecommendationTrigger): boolean => {
+      if (!quiet()) return false;
+      if (trigger === "vault.opened" && guiding() && !sessionTutorialsPaused())
+        held = trigger;
+      return true;
+    };
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let mounted = true;
     const consider = async (trigger: RecommendationTrigger) => {
-      if (loadGuidance().mode === "off") return;
+      if (hold(trigger) || !tipsMaySpeak(loadGuidance())) return;
       // Readiness is asked only where a recommendation turns on it.
       const passwordResetBlocker =
         trigger === "password.generated" &&
@@ -249,7 +271,7 @@ export function Recommender(): null {
       // gone, is not answered with a recommendation recorded as made.
       if (!mounted) return;
       const guidance = loadGuidance();
-      if (guidance.mode === "off") return;
+      if (hold(trigger) || !tipsMaySpeak(guidance)) return;
       const now = live.current;
       const facts: RecommendationFacts = {
         featureOn: now.device.featureOn,
@@ -267,20 +289,50 @@ export function Recommender(): null {
       rememberRecommendationMade(entry.id);
       make(entry, now.navigate);
     };
-    const stop = subscribeRecommendationSignals((trigger) => {
+    const hear = (trigger: RecommendationTrigger) => {
       const timer = setTimeout(() => {
         timers.delete(timer);
         // A readiness check that fails leaves nothing to recommend.
         void consider(trigger).then(undefined, () => undefined);
       }, recommenderSeams.delayMs);
       timers.add(timer);
+    };
+    const stop = subscribeRecommendationSignals((trigger) => {
+      if (!hold(trigger)) hear(trigger);
+    });
+    const release = support?.subscribe(() => {
+      if (held === null || quiet()) return;
+      const trigger = held;
+      held = null;
+      hear(trigger);
     });
     return () => {
       mounted = false;
       stop();
+      release?.();
       for (const timer of timers) clearTimeout(timer);
     };
-  }, []);
+  }, [support]);
 
+  return null;
+}
+
+/**
+ * Opening a vault is an act (ADR 0221 §5): it is the first thing a person
+ * does with one, and the moment to say that nothing keeps a copy of it
+ * anywhere but this browser. The shell says it happened, once per vault it
+ * opens, and the recommender above decides whether that earns the backups
+ * recommendation: only while no backup is saved, and only once per device.
+ *
+ * A guest session is not a vault a person keeps, so it says nothing; a guest
+ * vault that gains its first key becomes one, and says it then. Mounted
+ * after the recommender, so the signal is heard. It draws nothing.
+ */
+export function VaultOpenedSignal(): null {
+  const { status, guest } = useVault();
+  const kept = status === "unlocked" && guest !== true;
+  useEffect(() => {
+    if (kept) signalRecommendation("vault.opened");
+  }, [kept]);
   return null;
 }

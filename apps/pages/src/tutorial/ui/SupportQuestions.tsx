@@ -92,7 +92,9 @@ export function SupportQuestions({
   return (
     <section className="support__help" aria-label="Questions">
       <p className="support__section-label">Questions</p>
-      {questions.length === 0 ? <p className="hint">No matches.</p> : null}
+      {questions.length === 0 ? (
+        <output className="hint">No matching questions.</output>
+      ) : null}
       {questions.map((question) => (
         <article key={question.id} className="support__topic">
           <button

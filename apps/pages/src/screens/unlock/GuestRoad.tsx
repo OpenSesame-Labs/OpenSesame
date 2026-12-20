@@ -11,7 +11,7 @@
  * off. Every placement reads that switch here, so none can drift from it.
  *
  * One pattern, two placements, both reading the switch. The front door's
- * corner says "Skip". Beside a sealed vault the unlock footer says "Skip to
+ * corner says "Continue as guest". The unlock footer says "Skip to
  * the guest vault" — the same tomb, not a second sign-in phrase. The sign-in
  * panel carries neither: its only no-account road is the local seal ("Use
  * without an account"). A keyless guest tomb does not draw the footer link
@@ -32,6 +32,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useGuestsAllowed } from "../../bindings/guest-access.js";
 import { landFocus } from "../../lib/focus.js";
+import { withUnlockCeremony } from "../../lib/unlock-ceremony-arm.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 
 /** Beside a sealed vault: the guest tomb, in the unlock form's footer. */
@@ -68,7 +69,7 @@ function useGuestArrivalFocus(
 }
 
 /**
- * First run only: the "Skip" in the card's corner where a skip lives. On the
+ * First run only: the guest action in the corner of the card. On the
  * front door it is the one guest placement (ADR 0150 §1), so a `/guest` link
  * `lands` on it there.
  */
@@ -92,7 +93,7 @@ export function GuestSkip({
       disabled={busy}
       onClick={onGuest}
     >
-      Skip
+      {lands ? "Continue as guest" : "Skip"}
     </button>
   );
 }
@@ -126,7 +127,7 @@ export function GuestUnlockSwitch({
     setError(null);
     setAdmissionFailure(null);
     setBusy(true);
-    void continueAsGuest()
+    void withUnlockCeremony(continueAsGuest)
       .catch((caught) => {
         const message =
           caught instanceof Error ? caught.message : "Guest login failed.";

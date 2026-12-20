@@ -101,7 +101,6 @@ beforeEach(() => {
     stored = value;
   };
   firstVisitSeams.modalOpen = () => false;
-  firstVisitSeams.driven = () => false;
   firstVisitSeams.editing = () => false;
   firstVisitSeams.useGate = () => GATE;
   // Most of this suite is about the card, which is what `offer` draws.
@@ -129,7 +128,7 @@ describe("the first-visit offer", () => {
     expect(offered()?.getAttribute("aria-label")).toBe(
       "Tour Settings: Danger walkthrough",
     );
-    expect(offered()?.textContent).toContain("complete this task");
+    expect(offered()?.textContent).toContain("Replay anytime in Support");
     expect(
       within(seat).getByRole("button", { name: "Start tutorial" }),
     ).toBeTruthy();
@@ -271,37 +270,24 @@ describe("the first-visit offer", () => {
     expect(started).toHaveLength(0);
   });
 
-  it("starts the tour itself by default, with nothing chosen", () => {
-    stored = null;
-    const { support, started } = controller();
-    mount(support);
-    settle();
-    expect(offered()).toBeNull();
-    expect(started).toHaveLength(1);
-    expect(started[0]?.origin).toBe("authored");
-  });
-
-  it("offers instead while a script drives the browser", () => {
-    stored = null;
-    firstVisitSeams.driven = () => true;
-    const { support, started } = controller();
-    mount(support);
-    settle();
-    // A tour would dim the page the script is about to press.
-    expect(started).toHaveLength(0);
-    expect(offered()?.getAttribute("aria-label")).toBe(
-      "Tour Settings: Danger walkthrough",
-    );
-  });
-
-  it("honours a chosen auto mode even in a driven browser", () => {
-    setGuidanceMode("auto");
-    firstVisitSeams.driven = () => true;
-    const { support, started } = controller();
-    mount(support);
-    settle();
-    expect(started).toHaveLength(1);
-  });
+  it.each(["running", "waiting", "paused"] as const)(
+    "leaves a destination alone between %s tour steps and after exit",
+    (status) => {
+      setGuidanceMode("auto");
+      const { support, set, started } = controller();
+      mount(support);
+      const guide = { ...touring("vault.lock"), status, tour: null };
+      act(() => set({ guide, route: "/settings/security" }));
+      settle();
+      expect(started).toHaveLength(0);
+      act(() => set({ guide: null }));
+      settle();
+      expect(started).toHaveLength(0);
+      act(() => set({ route: "/settings/vaults" }));
+      settle();
+      expect(started).toHaveLength(1);
+    },
+  );
 
   it("waits for a continuing vault tutorial before offering sign-in help", async () => {
     setGuidanceMode("auto");
@@ -391,7 +377,7 @@ describe("the first-visit offer", () => {
   });
 
   it("counts steps in plain words", () => {
-    expect(offerBody(1)).toBe("Follow 1 step to complete this task.");
-    expect(offerBody(6)).toBe("Follow 6 steps to complete this task.");
+    expect(offerBody(1)).toBe("1 step. Replay anytime in Support.");
+    expect(offerBody(6)).toBe("6 steps. Replay anytime in Support.");
   });
 });

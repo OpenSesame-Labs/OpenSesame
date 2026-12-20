@@ -37,7 +37,7 @@ import {
   sectionForPath,
   useSections,
 } from "./RailRows.js";
-import { Recommender } from "./Recommender.js";
+import { Recommender, VaultOpenedSignal } from "./Recommender.js";
 import { Statusline } from "./Statusline.js";
 import { ToastStack } from "./ToastStack.js";
 
@@ -153,6 +153,8 @@ function Shell({ children }: { children?: ReactNode }) {
       <ToastStack inlineSeat={recommendationSeat} active={!gatePresent} />
       {/* What the person just did may be worth one recommendation (ADR 0221). */}
       <Recommender />
+      {/* After the recommender, so it is listening when the vault opens. */}
+      <VaultOpenedSignal />
       {/* After the toast stack, so its arrival subscription is already up. */}
       <LegacyIdentityNotice />
 

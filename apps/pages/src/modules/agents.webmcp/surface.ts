@@ -19,7 +19,10 @@ import {
   contributionsSnapshot,
   subscribeContributions,
 } from "@opensesame/app-core/lib/contributions.js";
-import { webmcpNavigationSeam } from "@opensesame/app-core/webmcp/navigation.js";
+import {
+  navigationTool,
+  webmcpNavigationSeam,
+} from "@opensesame/app-core/webmcp/navigation.js";
 import type { WebMcpToolSpec } from "@opensesame/webmcp";
 import { readOperationIds } from "../ports-b.js";
 import { type WebMcpScope, registerWebMcpScope } from "./registrar.js";
@@ -51,14 +54,26 @@ export function approvedTool(
 export function contributedTools(scope: WebMcpScope): WebMcpToolSpec[] {
   const approved =
     compositionStore.getSnapshot().plan?.approvedOperations ?? [];
-  return contributionsSnapshot("webmcp-tool").filter(
-    (tool) => scopeOf(tool) === scope && approvedTool(tool, approved),
-  );
+  // Tagging the boot tool takes a snapshot of its schema. Re-read the
+  // destination list here so later activations reach the browser too.
+  return contributionsSnapshot("webmcp-tool")
+    .filter((tool) => scopeOf(tool) === scope && approvedTool(tool, approved))
+    .map((tool) =>
+      tool.name === navigationTool.name
+        ? { ...tool, inputSchema: navigationTool.inputSchema }
+        : tool,
+    );
 }
 
 /** A stable identity for a tool set, so a re-register only happens on change. */
 export function toolSetKey(tools: readonly WebMcpToolSpec[]): string {
-  return tools.map((tool) => tool.name).join("\u0000");
+  return tools
+    .map((tool) =>
+      tool.name === navigationTool.name
+        ? JSON.stringify([tool.name, tool.inputSchema])
+        : tool.name,
+    )
+    .join("\u0000");
 }
 
 /**
@@ -74,7 +89,7 @@ export function holdScope(
   if (signal.aborted) return;
   let unregister: (() => void) | null = null;
   let key: string | null = null;
-  let generation = 0;
+  let request: AbortController | null = null;
 
   const sync = () => {
     if (signal.aborted) return;
@@ -84,19 +99,23 @@ export function holdScope(
     key = next;
     unregister?.();
     unregister = null;
+    // A schema change during SDK loading must prevent the old registration
+    // itself, before it has a chance to claim the new registration's names.
+    request?.abort();
     if (tools.length === 0) return;
-    const mine = ++generation;
-    void registerWebMcpScope(scope, tools, signal).then(
+    request = new AbortController();
+    const current = request.signal;
+    void registerWebMcpScope(scope, tools, current).then(
       (off) => {
         // A later sync (or the abort) won the race: drop this registration
         // rather than leaving two of the same names on the page.
-        if (signal.aborted || mine !== generation) off();
+        if (current.aborted) off();
         else unregister = off;
       },
       () => {
         // No model context, or an SDK that refused to load: the page is
         // unchanged, which is what a browser without WebMCP already sees.
-        key = null;
+        if (!current.aborted) key = null;
       },
     );
   };
@@ -109,7 +128,7 @@ export function holdScope(
     () => {
       stopContributions();
       stopPlan();
-      generation += 1;
+      request?.abort();
       unregister?.();
       unregister = null;
     },

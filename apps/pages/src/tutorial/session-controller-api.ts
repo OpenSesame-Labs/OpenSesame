@@ -111,8 +111,11 @@ function buildSupportModelApi(core: SupportControllerCore) {
 
 function buildSupportGuideApi(core: SupportControllerCore) {
   return {
-    startGuide: (source: string, origin?: GuideOrigin) =>
-      core.startGuide(source, origin),
+    startGuide: (
+      source: string,
+      origin?: GuideOrigin,
+      stillWanted?: () => boolean,
+    ) => core.startGuide(source, origin, stillWanted),
     pauseGuide() {
       core.engine?.pauseGuide();
     },
@@ -136,7 +139,10 @@ function bindSupportTutorialResume(
   start: TutorialResumeStart,
 ): () => void {
   core.unbindResume?.();
-  core.unbindResume = bindTutorialResume(start);
+  core.unbindResume = bindTutorialResume((goal, guide, home) => {
+    const accepted = start(goal, guide, home);
+    return accepted && core.queuedResumeLoading ? "pending" : accepted;
+  });
   return () => {
     if (core.unbindResume) {
       core.unbindResume();
