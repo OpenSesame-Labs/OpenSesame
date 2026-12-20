@@ -41,7 +41,9 @@ import { CredentialFields } from "./CredentialFields.js";
 import {
   BatchAddNote,
   EditorActions,
+  NoBackupNote,
   readBatchRun,
+  takeSaveThen,
   useBatchAdd,
 } from "./EditorActions.js";
 import { EditorExtras } from "./EditorExtras.js";
@@ -266,6 +268,8 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
     const another = batch.take();
     const current = draftRef.current;
     if (!current) return;
+    // The no-backup note's key saves first, so leaving keeps the item.
+    const then = takeSaveThen(formRef.current);
     const rejected = editorDraftError(current);
     if (rejected) {
       setError(rejected);
@@ -283,8 +287,8 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
         new Event("os-edit-committed", { bubbles: true }),
       );
       signalRecommendation("item.saved");
-      if (another) batch.next(draftTypeId, result);
-      else navigate(`/vault/${result.id}`);
+      if (another && then === null) batch.next(draftTypeId, result);
+      else navigate(then ?? `/vault/${result.id}`);
     } finally {
       setSaving(false);
     }
@@ -376,6 +380,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
           title="Item"
           message={error}
         />
+        {mode === "new" ? <NoBackupNote /> : null}
         <BatchAddNote run={batch.run} items={items} />
         <EditorActions
           busy={saving}

@@ -194,6 +194,7 @@ describe("ItemEditor certificates", () => {
         "Add IP addresses",
         "Add notes",
         "Add custom field",
+        "Save, then set up a backup",
         "Create certificate",
         "Save and add another",
       ],

@@ -20,6 +20,7 @@ import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
   batchNextPath,
   continueBatch,
+  noBackupNoteSeams,
   readBatchRun,
   recentBatchIds,
 } from "./EditorActions.js";
@@ -160,6 +161,8 @@ describe("the most an item's fields hold", () => {
 
 // "Save and add another": a run of new items, one keystroke each.
 describe("a run of new items", () => {
+  // A backup is set up, so the no-backup note does not draw a second status.
+  const backupConfigured = noBackupNoteSeams.backupConfigured;
   /** The vault as the editor sees it: every sealed item lands here. */
   let runItems: VaultItem[] = [];
   const saveRunItem = vi.fn(async (item: VaultItem) => {
@@ -168,6 +171,7 @@ describe("a run of new items", () => {
   const runFolders = [{ id: "work", name: "Work", createdAt: "2026-01-01" }];
 
   beforeEach(() => {
+    noBackupNoteSeams.backupConfigured = () => true;
     Object.assign(vaultHooksSeams, {
       useVault: () => ({ items: runItems, folders: runFolders }),
       useVaultStore: () => ({ saveItem: saveRunItem }),
@@ -175,6 +179,7 @@ describe("a run of new items", () => {
     runItems = [createItem("note", "Existing")];
   });
   afterEach(() => {
+    noBackupNoteSeams.backupConfigured = backupConfigured;
     cleanup();
     vi.clearAllMocks();
   });
