@@ -26,19 +26,13 @@ export function useConnectedTarget<T extends HTMLElement>(ok: boolean) {
 }
 
 /**
- * The Connections list's flash. A first AI connection lands here, not on a
- * provider page, so on the list its success is the word a tour waits for.
+ * What the last action on a Connections page said. Its success is also a word
+ * a tour waits for: a first AI connection lands on the list, and a provider
+ * that seals its configuration on this device (AWS or GCP KMS) makes no
+ * connection for the header's status to show.
  */
-export function ConnectionsFlash({
-  flash,
-  onList,
-}: {
-  flash: Flash | null;
-  onList: boolean;
-}) {
-  const ref = useConnectedTarget<HTMLSpanElement>(
-    onList && flash?.tone === "ok",
-  );
+export function ConnectionsFlash({ flash }: { flash: Flash | null }) {
+  const ref = useConnectedTarget<HTMLSpanElement>(flash?.tone === "ok");
   if (!flash) return null;
   return (
     <span ref={ref}>

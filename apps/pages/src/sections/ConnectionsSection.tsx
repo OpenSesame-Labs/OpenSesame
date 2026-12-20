@@ -304,7 +304,7 @@ export function ConnectionsSection() {
         )}
       />
 
-      <ConnectionsFlash flash={flash} onList={!providerId} />
+      <ConnectionsFlash flash={flash} />
 
       <FailureNotice
         id="connections:offline"
