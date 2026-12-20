@@ -7,6 +7,13 @@ export async function localApplicationContract(page, tabTo) {
     await tabTo(page, control);
     await page.keyboard.press("Enter");
   }
+  // A disclosure keeps its state while its editor stays mounted, so open it
+  // only when it is closed rather than toggling blindly.
+  async function openDisclosure(summary) {
+    const open = () => summary.evaluate((node) => node.parentElement.open);
+    if (!(await open())) await activate(summary);
+    await expect.poll(open).toBe(true);
+  }
   await openIdentityView(page, tabTo, "Applications");
   const panel = page.locator('.record-workspace[data-section="Identity"]');
   await activate(
@@ -32,7 +39,7 @@ export async function localApplicationContract(page, tabTo) {
   const technical = row.locator("summary", {
     hasText: "Technical settings (OpenID Connect)",
   });
-  await activate(technical);
+  await openDisclosure(technical);
   const redirects = row.getByRole("textbox", {
     name: "Redirect URIs (one per line)",
     exact: true,
@@ -61,7 +68,7 @@ export async function localApplicationContract(page, tabTo) {
   await expect(save).toBeFocused();
   await activate(disclosure);
   await activate(disclosure);
-  await activate(technical);
+  await openDisclosure(technical);
   await expect(redirects).toHaveValue("https://rp.example.test/callback");
   await expect(ownerRead).toBeChecked();
   await expect(
