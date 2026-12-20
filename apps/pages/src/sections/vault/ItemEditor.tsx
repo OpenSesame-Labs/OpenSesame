@@ -4,6 +4,7 @@ import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import {
   acceptsDraftUsername,
   isGeneratedDraftName,
+  nameForPickedFile,
   newItemDraft,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
 import { overlapCast } from "@opensesame/os-domain";
@@ -204,12 +205,17 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
   const typedDefinition =
     draft.kind === "typed" ? definitionFor(draft) : undefined;
 
+  // A picked file names the draft after itself unless the person named it.
   const patchValue = (fieldId: string, value: FieldValue) =>
-    setDraft((current) =>
-      current === null || current.kind !== "typed"
-        ? current
-        : { ...current, values: { ...current.values, [fieldId]: value } },
-    );
+    setDraft((current) => {
+      if (current === null || current.kind !== "typed") return current;
+      const name = nameForPickedFile(current, fieldId, value) ?? current.name;
+      return {
+        ...current,
+        name,
+        values: { ...current.values, [fieldId]: value },
+      };
+    });
 
   persistRef.current = () => {
     const current = draftRef.current;

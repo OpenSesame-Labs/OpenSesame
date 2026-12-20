@@ -1,8 +1,11 @@
 import {
+  type VaultItem,
   accountTotp,
   createItem,
   installItemType,
   itemTypeRegistry,
+  memoryObjectStore,
+  sealFile,
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
@@ -11,6 +14,7 @@ import {
   acceptsDraftUsername,
   generateDraftLabels,
   isGeneratedDraftName,
+  nameForPickedFile,
   newItemDraft,
   prefillNewDraft,
   readDraftPrefill,
@@ -303,5 +307,69 @@ describe("public link prefills", () => {
     expect(() => readDraftPrefill(new URLSearchParams(query))).toThrow(
       "invalid_prefill",
     );
+  });
+});
+
+function sealed(name: string): Promise<string> {
+  return sealFile({
+    name,
+    mediaType: "text/plain",
+    bytes: new TextEncoder().encode("contents"),
+    stores: [memoryObjectStore()],
+  });
+}
+
+function fileDraft(name?: string): VaultItem {
+  return newItemDraft("file", name);
+}
+
+describe("nameForPickedFile", () => {
+  it("names a new file item after the file it imports", async () => {
+    const draft = fileDraft();
+    expect(draft.name).toMatch(/^File [0-9a-f]{8}$/);
+    expect(nameForPickedFile(draft, "bytes", await sealed("report.pdf"))).toBe(
+      "report.pdf",
+    );
+  });
+
+  it("renames again when a second file replaces the first", async () => {
+    const first = await sealed("report.pdf");
+    const base = fileDraft("report.pdf");
+    if (base.kind !== "typed") throw new Error("fixture");
+    const draft = { ...base, values: { ...base.values, bytes: first } };
+    expect(nameForPickedFile(draft, "bytes", await sealed("invoice.pdf"))).toBe(
+      "invoice.pdf",
+    );
+  });
+
+  it("keeps a name the person typed", async () => {
+    const draft = fileDraft("Tax return 2026");
+    expect(
+      nameForPickedFile(draft, "bytes", await sealed("report.pdf")),
+    ).toBeUndefined();
+  });
+
+  it("takes the name when the name field was cleared", async () => {
+    const draft = { ...fileDraft(), name: "  " };
+    expect(nameForPickedFile(draft, "bytes", await sealed("id.png"))).toBe(
+      "id.png",
+    );
+  });
+
+  it("ignores fields that are not files and values that are not files", async () => {
+    const draft = fileDraft();
+    expect(
+      nameForPickedFile(draft, "nope", await sealed("a.txt")),
+    ).toBeUndefined();
+    expect(nameForPickedFile(draft, "bytes", "plain text")).toBeUndefined();
+    expect(
+      nameForPickedFile(newItemDraft("secret"), "bytes", await sealed("a.txt")),
+    ).toBeUndefined();
+  });
+
+  it("keeps the name inside the name limit and out of folder paths", async () => {
+    const long = `${"x".repeat(200)}.txt`;
+    const named = nameForPickedFile(fileDraft(), "bytes", await sealed(long));
+    expect(named?.length).toBe(120);
   });
 });
