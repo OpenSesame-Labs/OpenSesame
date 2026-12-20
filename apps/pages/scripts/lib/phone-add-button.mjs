@@ -114,8 +114,9 @@ async function verifyRestMenu(page, label, harness, before) {
     (await page.locator(".add-slide").count()) === 0 &&
       where === before &&
       (await menu.count()) === 1 &&
-      (await menu.getByRole("menuitem", { name: "Import items" }).count()) ===
-        1 &&
+      (await menu
+        .getByRole("menuitem", { name: "Import passwords" })
+        .count()) === 1 &&
       (await menu.getByRole("menuitem", { name: "Export items" }).count()) ===
         1,
     `${label}: letting go in the middle opens the named Import and Export menu without navigating (${where})`,
@@ -136,7 +137,7 @@ export async function addSlide(page, label, harness, { stop, audit }) {
   // Held, not yet slid: the drag area is drawn and both zones are named.
   const rest = await holdAndSlide(page, 0);
   harness.check(
-    names(rest.held) === "Import items|Export items" &&
+    names(rest.held) === "Import passwords|Export items" &&
       rest.held.every(
         (zone) => zone.height >= 28 && zone.sharp && zone.onScreen,
       ) &&
