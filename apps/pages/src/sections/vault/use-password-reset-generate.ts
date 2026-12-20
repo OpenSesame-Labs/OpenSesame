@@ -33,12 +33,6 @@ export function isPasswordResetEligible(item: VaultItem): boolean {
 }
 
 /**
- * Request a provider-side reset from the rotation panel. Not configured
- * (capability off or readiness not ok)
- * prompts through the bell tray; configured queues a manual rotation for the
- * caller to offer to the relay. Never touches a secret.
- */
-/**
  * Whether Password reset can change a website password now: approval alone is
  * not enough, the relay also needs a runtime and a model. `null` while an
  * approved capability's readiness is still being read.
@@ -78,6 +72,12 @@ function usePasswordResetReadiness(
   return on ? ready : { ok: false, reason: "feature-off" };
 }
 
+/**
+ * Request a provider-side reset from the rotation panel. Not configured
+ * (capability off or readiness not ok)
+ * prompts through the bell tray; configured queues a manual rotation for the
+ * caller to offer to the relay. Never touches a secret.
+ */
 export function usePasswordResetGenerate(item: VaultItem, scope: string) {
   const navigate = useNavigate();
   const { plan } = useComposition();

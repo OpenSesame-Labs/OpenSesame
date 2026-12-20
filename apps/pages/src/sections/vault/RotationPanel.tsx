@@ -13,7 +13,7 @@ import {
   ROTATION_GAP,
   ROTATION_READY,
   rotationSummary,
-} from "./rotation-copy.js";
+} from "./rotation-password-reset-prompt.js";
 import { useRotationPanel } from "./use-rotation-panel.js";
 
 function date(iso: string): string {
