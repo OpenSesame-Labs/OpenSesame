@@ -226,6 +226,7 @@ describe("the vault listing's context menu", () => {
       "Favorite",
       "Share",
       "Trash",
+      "Explain",
     ]);
     const copy = within(menu).getByRole("menuitem", {
       name: "Copy to Clipboard",

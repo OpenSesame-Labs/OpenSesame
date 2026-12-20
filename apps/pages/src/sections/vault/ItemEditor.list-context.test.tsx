@@ -1,0 +1,119 @@
+/** @vitest-environment jsdom */
+import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
+import { type VaultItem, createItem } from "@opensesame/vault-core";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+import {
+  listContext,
+  vaultListPath,
+  withoutListContext,
+} from "../../lib/vault-list-path.js";
+import { ItemEditor } from "./ItemEditor.js";
+
+const original = { ...vaultHooksSeams };
+const saveItem = vi.fn<(item: VaultItem) => Promise<void>>();
+const existing = createItem("note", "Existing note");
+const folders = [{ id: "work", name: "Work", createdAt: "2026-01-01" }];
+
+let revokeItemKinds: () => void;
+beforeEach(() => {
+  revokeItemKinds = registerLegacyItemKinds();
+  Object.assign(vaultHooksSeams, {
+    useVault: () => ({ items: [existing], folders }),
+    useVaultStore: () => ({ saveItem }),
+  });
+});
+afterEach(() => {
+  revokeItemKinds();
+  cleanup();
+  Object.assign(vaultHooksSeams, original);
+  vi.clearAllMocks();
+});
+
+/** Where the editor sent the person, path and query both. */
+function Landed() {
+  const location = useLocation();
+  return <output>{`${location.pathname}${location.search}`}</output>;
+}
+
+function open(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
+        <Route
+          path="/vault/:itemId/edit"
+          element={<ItemEditor mode="edit" />}
+        />
+        <Route path="*" element={<Landed />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+async function saveNamed(name: string) {
+  await userEvent.clear(screen.getByLabelText("Name"));
+  await userEvent.type(screen.getByLabelText("Name"), name);
+  await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+  await waitFor(() => expect(saveItem).toHaveBeenCalledOnce());
+  return saveItem.mock.calls[0][0];
+}
+
+async function landed(): Promise<string | null> {
+  return (await screen.findByRole("status")).textContent;
+}
+
+describe("saving keeps the list it was made from", () => {
+  it("lands on the new item with the list filter still chosen", async () => {
+    open("/vault/new/note?f=note");
+    // The filter names a list; it is not a value the link fills in.
+    expect(screen.queryByText(/Link values were refused/)).toBeNull();
+    const saved = await saveNamed("Wifi");
+    expect(await landed()).toBe(`/vault/${saved.id}?f=note`);
+  });
+
+  it("keeps a folder and filter, and files the item in the folder", async () => {
+    open("/vault/new?folder=work&f=favorites");
+    const saved = await saveNamed("Door code");
+    expect(saveItem.mock.calls[0][0]).toMatchObject({ folderId: "work" });
+    expect(await landed()).toBe(`/vault/${saved.id}?f=favorites&folder=work`);
+  });
+
+  it("lands on the bare item when no list was chosen", async () => {
+    open("/vault/new/note");
+    const saved = await saveNamed("Plain");
+    expect(await landed()).toBe(`/vault/${saved.id}`);
+  });
+
+  it("returns an edit to the list it was opened from", async () => {
+    open(`/vault/${existing.id}/edit?f=note`);
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(await landed()).toBe(`/vault/${existing.id}?f=note`);
+  });
+});
+
+describe("list context", () => {
+  it("keeps only the keys that name a list", () => {
+    expect(listContext("?f=note&name=Wifi&folder=work&q=door")).toBe(
+      "?f=note&folder=work&q=door",
+    );
+    expect(listContext("?name=Wifi")).toBe("");
+    expect(listContext("")).toBe("");
+  });
+
+  it("leaves a creation link's prefill and folder, without the list keys", () => {
+    const rest = withoutListContext(
+      new URLSearchParams("f=note&q=door&folder=work&name=Wifi"),
+    );
+    expect(rest.toString()).toBe("folder=work&name=Wifi");
+  });
+
+  it("goes back to the chosen list on a phone and a desktop", () => {
+    expect(vaultListPath("?f=note", true)).toBe("/vault?f=note");
+    expect(vaultListPath("", true)).toBe("/vault?f=all");
+    expect(vaultListPath("?f=note", false)).toBe("/vault?f=note");
+  });
+});

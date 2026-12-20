@@ -7,8 +7,10 @@ import {
   parseGuidance,
   rememberRecommendationMade,
   rememberTourAnswered,
+  resetGuidanceMode,
   setGuidanceMode,
   subscribeGuidance,
+  tipsMaySpeak,
 } from "./guidance.js";
 
 const original = { ...guidanceSeams };
@@ -26,14 +28,14 @@ afterEach(() => {
 });
 
 describe("guidance record", () => {
-  it("starts empty and quiet", () => {
+  it("starts empty, starting tours itself, with nothing chosen", () => {
     expect(loadGuidance()).toEqual({
       mode: DEFAULT_GUIDANCE_MODE,
       chosen: false,
       tours: [],
       recommendations: [],
     });
-    expect(DEFAULT_GUIDANCE_MODE).toBe("off");
+    expect(DEFAULT_GUIDANCE_MODE).toBe("auto");
   });
 
   it("keeps a mode only when somebody chose it", () => {
@@ -49,6 +51,20 @@ describe("guidance record", () => {
     expect(loadGuidance()).toMatchObject({ mode: "off", chosen: true });
     setGuidanceMode("auto");
     expect(loadGuidance()).toMatchObject({ mode: "auto", chosen: true });
+  });
+
+  it("lets tips speak unless somebody chose off", () => {
+    // The default keeps tours on demand; it must not silence helpful tips.
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
+    setGuidanceMode("offer");
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
+    setGuidanceMode("auto");
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
+    setGuidanceMode("off");
+    expect(tipsMaySpeak(loadGuidance())).toBe(false);
+    resetGuidanceMode();
+    expect(loadGuidance()).toMatchObject({ mode: "auto", chosen: false });
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
   });
 
   it("remembers an answered tour once", () => {
@@ -71,7 +87,7 @@ describe("guidance record", () => {
         JSON.stringify({ mode: "loud", tours: ["ok.id", 4, "Not An Id"] }),
       ),
     ).toEqual({
-      mode: "off",
+      mode: "auto",
       chosen: false,
       tours: ["ok.id"],
       recommendations: [],
@@ -115,6 +131,6 @@ describe("guidance record", () => {
       throw new Error("no storage");
     };
     expect(() => rememberTourAnswered("vault.lock")).not.toThrow();
-    expect(loadGuidance().mode).toBe("off");
+    expect(loadGuidance().mode).toBe("auto");
   });
 });

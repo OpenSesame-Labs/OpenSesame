@@ -36,7 +36,13 @@ function StageBody({
     case "reading":
       return <ReadingCard fileName={stage.fileName} />;
     case "unreadable":
-      return <UnreadableCard fileName={stage.fileName} error={error} />;
+      return (
+        <UnreadableCard
+          fileName={stage.fileName}
+          error={error}
+          onLeave={onClose}
+        />
+      );
     case "failed":
       return (
         <FailedCard
@@ -44,6 +50,7 @@ function StageBody({
           error={error}
           busy={busy}
           onPick={flow.reparse}
+          onLeave={onClose}
         />
       );
     case "locked":

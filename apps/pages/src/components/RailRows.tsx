@@ -42,6 +42,8 @@ export type SectionRowModel = Readonly<{
   jump: string;
   order: number;
   Icon: ComponentType<IconProps>;
+  /** What the directory is, for `K` and `Explain` (ADR 0229). */
+  explain?: string;
   /**
    * The entries under the row (module contract `TreeProps`: `{ pathname }`).
    * The shell draws the row, keeps its open state and toggles it; absent, the
@@ -65,6 +67,8 @@ export const SECTIONS: readonly SectionRowModel[] = [
     jump: "v",
     order: 0,
     Icon: IconVault,
+    explain:
+      "Your encrypted items: passwords, keys, notes and anything else you keep.",
   },
   {
     id: "settings",
@@ -75,6 +79,8 @@ export const SECTIONS: readonly SectionRowModel[] = [
     jump: "s",
     order: 1000,
     Icon: IconSettings,
+    explain:
+      "How this app behaves on this device: vaults, appearance, keybindings, features and backups. Every page is also a file you can edit.",
   },
 ];
 
@@ -104,6 +110,7 @@ function rowFromContribution(entry: SectionContribution): SectionRowModel {
     jump: entry.jump,
     order: entry.order,
     Icon: ICONS_BY_NAME[entry.icon],
+    explain: entry.explain,
     Tree: entry.Tree,
   };
 }
@@ -158,6 +165,11 @@ type TreeRowProps = {
   description?: string;
   /** Tooltip. Set when `label` is the longer accessible name. */
   title?: string;
+  /**
+   * What the row is, in a sentence, shown when someone asks (`K`, or
+   * `Explain` in its menu; ADR 0229). Never drawn under the row.
+   */
+  explain?: string;
   end?: boolean;
   /** Set only on rows the tutorial registry names, so a guide can point here. */
   navRef?: (element: HTMLAnchorElement | null) => void;
@@ -186,6 +198,7 @@ export function TreeRow({
   label,
   description,
   title,
+  explain,
   end,
   navRef,
   move = true,
@@ -216,6 +229,7 @@ export function TreeRow({
       aria-label={label}
       aria-description={description}
       title={title}
+      data-explain={explain}
       aria-level={level ?? (child ? 2 : 1)}
       aria-selected={shownSelected}
       aria-expanded={expanded}
@@ -280,6 +294,7 @@ export function SectionRow({
         to={section.to}
         label={section.label}
         description={`Press g then ${section.jump}`}
+        explain={section.explain}
         navRef={ref}
         selected={!branch && active}
         isActive={active}

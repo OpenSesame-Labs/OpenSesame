@@ -2,6 +2,7 @@
 import type { VaultItem } from "@opensesame/vault-core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const applyImport = vi.hoisted(() => vi.fn());
@@ -19,12 +20,12 @@ Object.assign(vaultHooksSeams, {
 import { downloadSeams } from "../../../screens/capabilities/download.js";
 import { makeAccount } from "../account.test-support.js";
 import { makeDrop, makeNote } from "../section-items.test-support.js";
-import { TypeImportKey } from "./ImportKey.js";
+import { ImportKey, TypeImportKey } from "./ImportKey.js";
 import { ImportSheet } from "./ImportSheet.js";
 import { TypeExportKey } from "./TypeExport.js";
 
-function makeFile(name: string, contents: string): File {
-  const file = new File([contents], name, { type: "text/plain" });
+function makeFile(name: string, contents: string, type = "text/plain"): File {
+  const file = new File([contents], name, { type });
   // jsdom's File does not implement Blob#text; the pipeline awaits it.
   Object.defineProperty(file, "text", {
     value: () => Promise.resolve(contents),
@@ -100,7 +101,11 @@ describe("a type's own Import and Export, in that type's list", () => {
   });
 
   it("narrows the picker to the type's files and lands only that type", async () => {
-    render(<TypeImportKey typeId="account" label="Accounts" />);
+    render(
+      <MemoryRouter>
+        <TypeImportKey typeId="account" label="Accounts" />
+      </MemoryRouter>,
+    );
     const key = screen.getByRole("button", { name: "Import accounts" });
     expect(key.getAttribute("title")).toBe("Import accounts");
     const input = screen.getByLabelText<HTMLInputElement>(
@@ -167,5 +172,39 @@ describe("a type's own Import and Export, in that type's list", () => {
       screen.queryByRole("button", { name: "Save plain file" }),
     ).toBeNull();
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Import is for exports and backups; keeping a file itself is a File item.
+ * A file Import cannot read says so and points there, rather than leaving
+ * the person on a list of password-manager formats.
+ */
+describe("Import sheet: a file that is not an export", () => {
+  afterEach(() => {
+    cleanup();
+    applyImport.mockReset();
+  });
+
+  it("points to the File item and closes behind the pointer", async () => {
+    render(
+      <MemoryRouter initialEntries={["/vault"]}>
+        <Routes>
+          <Route path="/vault" element={<ImportKey />} />
+          <Route path="/vault/new/file" element={<p>New file item</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText("Choose a file to import"), {
+      target: {
+        files: [makeFile("passport-scan.pdf", "%PDF-1.4\n", "application/pdf")],
+      },
+    });
+    expect(await screen.findByText("Not recognised")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Import items" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Add as a file" }));
+    expect(await screen.findByText("New file item")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Import items" })).toBe(null);
+    expect(applyImport).not.toHaveBeenCalled();
   });
 });

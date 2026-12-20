@@ -13,7 +13,7 @@ import { VAULT_ITEM_GOALS } from "./vault-item-goals.js";
 export const SHELL_GOALS: readonly GuideGoalDescriptor[] = [
   {
     id: "vault.import",
-    title: "Import items from another password manager",
+    title: "Import passwords from another password manager",
     routes: [],
     guide: [
       "guide/1",

@@ -83,6 +83,8 @@ const pane = () =>
   document.querySelector<HTMLElement>(".vault")?.getAttribute("data-pane");
 const trees = () => screen.queryAllByRole("tree", { name: "Sections" });
 
+const IMPORT = { name: "Import items" };
+
 describe("the vault on a phone", () => {
   let revoke: readonly (() => void)[] = [];
   beforeEach(() => {
@@ -240,7 +242,7 @@ describe("the vault on a phone", () => {
     fireEvent.change(within(offer).getByLabelText("Choose a file to import"), {
       target: { files: [new File(["API_KEY=sk-123\n"], "app.env")] },
     });
-    const sheet = await screen.findByRole("dialog", { name: "Import items" });
+    const sheet = await screen.findByRole("dialog", IMPORT);
     expect(offer.contains(sheet)).toBe(false);
   });
 
@@ -252,9 +254,7 @@ describe("the vault on a phone", () => {
       // The tree draws no Add button; the header's Import key takes the file.
       expect(pane()).toBe("tree");
       expect(document.querySelector(".fab")).toBeNull();
-      expect(
-        await screen.findByRole("dialog", { name: "Import items" }),
-      ).toBeTruthy();
+      expect(await screen.findByRole("dialog", IMPORT)).toBeTruthy();
     } finally {
       discardPendingImport();
     }

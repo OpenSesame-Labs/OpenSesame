@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,7 +72,13 @@ function pickFile(file: File) {
 }
 
 function renderKey() {
-  return render(<ImportKey />);
+  return render(
+    <MemoryRouter initialEntries={["/vault"]}>
+      <Routes>
+        <Route path="/vault" element={<ImportKey />} />
+      </Routes>
+    </MemoryRouter>,
+  );
 }
 
 async function preview() {
