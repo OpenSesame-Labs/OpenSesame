@@ -1,6 +1,8 @@
 import {
   type GuidanceMode,
+  resetGuidanceMode,
   setGuidanceMode,
+  tipsMaySpeak,
 } from "@opensesame/app-core/lib/guidance.js";
 import {
   sessionTutorialsPaused,
@@ -17,6 +19,9 @@ const MODES: readonly { value: GuidanceMode; label: string }[] = [
   { value: "auto", label: "Start automatically" },
 ];
 
+/** The unchosen default: tips on, tours on request. */
+const DEFAULT_VALUE = "default";
+
 export function TutorialPreference({
   id,
   modeRef,
@@ -24,7 +29,11 @@ export function TutorialPreference({
   id: string;
   modeRef?: Ref<HTMLSelectElement>;
 }) {
-  const { mode } = useGuidance();
+  const guidance = useGuidance();
+  // Tips speak and tours wait unless chosen otherwise. Drawn as its own
+  // option, always selectable, so "Only when I ask" silences tips too and
+  // a person can come back to the default.
+  const value = guidance.chosen ? guidance.mode : DEFAULT_VALUE;
   const paused = useSyncExternalStore(
     subscribeSessionTutorialsPaused,
     sessionTutorialsPaused,
@@ -39,22 +48,23 @@ export function TutorialPreference({
         id={id}
         ref={modeRef}
         className="sw__select"
-        value={mode}
+        value={value}
         onChange={(event) => {
           const next = MODES.find((item) => item.value === event.target.value);
-          if (next) {
-            setGuidanceMode(next.value);
-            setSessionTutorialsPaused(false);
-          }
+          if (next) setGuidanceMode(next.value);
+          else if (event.target.value === DEFAULT_VALUE) resetGuidanceMode();
+          else return;
+          setSessionTutorialsPaused(false);
         }}
       >
+        <option value={DEFAULT_VALUE}>Tips only</option>
         {MODES.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
       </select>
-      {mode !== "off" ? (
+      {tipsMaySpeak(guidance) ? (
         <div className="sw">
           <label className="sw__name" htmlFor={`${id}-pause`}>
             Pause tips until reload
