@@ -372,4 +372,20 @@ describe("nameForPickedFile", () => {
     const named = nameForPickedFile(fileDraft(), "bytes", await sealed(long));
     expect(named?.length).toBe(120);
   });
+
+  it("renames again after a long file name was clipped", async () => {
+    const first = await sealed(`${"x".repeat(200)}.txt`);
+    const base = fileDraft();
+    const clipped = nameForPickedFile(base, "bytes", first);
+    if (base.kind !== "typed" || clipped === undefined)
+      throw new Error("fixture");
+    const draft = {
+      ...base,
+      name: clipped,
+      values: { ...base.values, bytes: first },
+    };
+    expect(nameForPickedFile(draft, "bytes", await sealed("b.txt"))).toBe(
+      "b.txt",
+    );
+  });
 });

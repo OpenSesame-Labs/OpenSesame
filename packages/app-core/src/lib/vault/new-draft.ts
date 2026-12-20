@@ -298,9 +298,15 @@ export function prefillNewDraft(
   return draft;
 }
 
+/** A picked file's name as an item name: no folder separator, within the limit. */
 function pickedName(value: FieldValue | undefined): string {
   if (!isString(value)) return "";
-  return fileSummary(value)?.name.trim() ?? "";
+  // A folder separator would move the item; a file name never needs one.
+  return (fileSummary(value)?.name ?? "")
+    .trim()
+    .replaceAll("/", "-")
+    .slice(0, FIELD_LIMITS.name)
+    .trim();
 }
 
 /**
@@ -321,11 +327,7 @@ export function nameForPickedFile(
   const definition = definitionFor(draft);
   if (definition === undefined) return undefined;
   if (findField(definition, fieldId)?.type !== "blob") return undefined;
-  // A folder separator would move the item; a file name never needs one.
-  const picked = pickedName(next)
-    .replaceAll("/", "-")
-    .slice(0, FIELD_LIMITS.name)
-    .trim();
+  const picked = pickedName(next);
   if (picked === "") return undefined;
   const current = draft.name.trim();
   const replaced = pickedName(draft.values[fieldId]);
