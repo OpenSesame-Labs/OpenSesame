@@ -371,17 +371,14 @@ describe("tutorial queue", () => {
 });
 
 describe("tutorial handoff", () => {
-  it("resumes once, only its own goal, and only while fresh", async () => {
-    await noteTutorialHandoff("connection.github.setup", 1_000);
-    expect(takeTutorialHandoff("connection.github.setup", 2_000)).toBe(true);
-    expect(takeTutorialHandoff("connection.github.setup", 2_000)).toBe(false);
-
-    await noteTutorialHandoff("connection.github.setup", 1_000);
-    expect(takeTutorialHandoff("connection.create", 2_000)).toBe(false);
-    expect(takeTutorialHandoff("connection.github.setup", 2_000)).toBe(false);
+  it("returns its goal once, and only while fresh", async () => {
+    await noteTutorialHandoff("connection.create", 1_000);
+    expect(takeTutorialHandoff(2_000)).toBe("connection.create");
+    expect(takeTutorialHandoff(2_000)).toBeNull();
 
     await noteTutorialHandoff("connection.github.setup", 1_000);
     const late = 1_000 + TUTORIAL_HANDOFF_TTL_MS + 1;
-    expect(takeTutorialHandoff("connection.github.setup", late)).toBe(false);
+    expect(takeTutorialHandoff(late)).toBeNull();
+    expect(takeTutorialHandoff(2_000)).toBeNull();
   });
 });

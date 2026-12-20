@@ -8,7 +8,6 @@ import { hasPendingGithubAppSecret } from "@opensesame/app-core/lib/github-app-s
 import { captureGithubAuthority } from "@opensesame/app-core/lib/github-app-vault-transport.js";
 import {
   takeTutorialHandoff,
-  tutorialHomeRoute,
   tutorialResumeSeams,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
@@ -16,7 +15,7 @@ import { guideGoal } from "@opensesame/app-core/tutorial/registry/goals.js";
 import { type RefObject, useContext, useEffect, useRef } from "react";
 import type { SupportController } from "../../tutorial/session.js";
 import { SupportContext } from "../../tutorial/support-context.js";
-import { GITHUB_SETUP_GOAL } from "./useGithubAppRegistration.js";
+import { CONNECTED_WAIT } from "./useGithubAppRegistration.js";
 
 /** Callback service boundary: verification is distinct from cached presence. */
 export const githubAppReturnSeams = {
@@ -156,27 +155,27 @@ function startVerification(
 }
 
 /**
- * The setup tour left with the manifest form. Pick it up where it waited —
- * for the page's word that GitHub is connected — and walk on to Backup.
+ * A connector tour left with the manifest form. Pick it up where it waited —
+ * for the page's word that the provider is connected — on the page it left.
  */
 export function resumeGithubSetupTour(
   support: SupportController | null,
 ): boolean {
-  const goal = guideGoal(GITHUB_SETUP_GOAL);
-  if (!support || !goal || !takeTutorialHandoff(goal.id)) return false;
+  if (!support) return false;
+  const id = takeTutorialHandoff();
+  const goal = id ? guideGoal(id) : null;
+  if (!goal) return false;
   const lines = goal.guide.split("\n");
-  const wait = lines.findIndex((line) =>
-    line.startsWith('wait state "connections.page-connected"'),
-  );
-  if (wait < 0) return false;
+  const wait = lines.findIndex((line) => line.startsWith(CONNECTED_WAIT));
+  if (wait < 0 || !lines[1]?.startsWith("goal ")) return false;
   const guide = [
     ...lines.slice(0, 2),
     'say "Back from GitHub. It created the App and returned you here."',
     ...lines.slice(wait),
   ].join("\n");
-  const route = support.view().route;
-  const home = goal.routes.includes(route) ? route : tutorialHomeRoute(goal);
-  return tutorialResumeSeams.start(goal.id, guide, home) !== false;
+  return (
+    tutorialResumeSeams.start(goal.id, guide, support.view().route) !== false
+  );
 }
 
 /** One same-origin return, coalesced across StrictMode replay and changing callbacks. */

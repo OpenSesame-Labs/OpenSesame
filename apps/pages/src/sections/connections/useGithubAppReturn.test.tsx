@@ -245,89 +245,100 @@ it.each(["navigation", "unmount"])(
   },
 );
 
-it("carries the GitHub setup tour across the App form and resumes it on return", async () => {
-  const undeclare = await declareTutorialForTest("connectors.external", {
-    goals: CONNECTIONS_GOALS,
-    targets: CONNECTIONS_TARGETS,
-  });
-  registerGuidePredicates();
-  vi.spyOn(connectionSeams, "startGithubAppRegistration").mockResolvedValue({
-    action: "https://github.com/settings/apps/new",
-    state: "test-state",
-    manifest: {},
-    redirectUrl: "https://host.example.test/callback",
-  });
-  const submit = vi
-    .spyOn(connectionSeams, "submitGithubAppManifest")
-    .mockImplementation(() => undefined);
-  const guide: GuideRuntimeSnapshot = {
-    status: "waiting",
-    goal: GITHUB_SETUP_GOAL,
-    index: 4,
-    total: 8,
-    runId: 1,
-    message: null,
-    error: null,
-    tour: null,
-  };
-  const { support: controller } = stubSupportController(
-    "/settings/connections/github",
-    { guide },
-  );
-  const wrapper = ({ children }: PropsWithChildren) => (
-    <SupportContext.Provider value={controller}>
-      {children}
-    </SupportContext.Provider>
-  );
-  const leave = renderHook(
-    () =>
-      useGithubAppRegistration(
-        { id: "github", displayName: "GitHub" },
-        vi.fn(),
-        vi.fn(),
-      ),
-    { wrapper },
-  );
-  await act(() => leave.result.current());
-  expect(submit).toHaveBeenCalledOnce();
-  leave.unmount();
+it.each([GITHUB_SETUP_GOAL, "connection.create", "settings.backup"])(
+  "carries the %s tour across the App form and resumes it on return",
+  async (tourGoal) => {
+    const undeclare = await declareTutorialForTest("connectors.external", {
+      goals: CONNECTIONS_GOALS,
+      targets: CONNECTIONS_TARGETS,
+    });
+    registerGuidePredicates();
+    vi.spyOn(connectionSeams, "startGithubAppRegistration").mockResolvedValue({
+      action: "https://github.com/settings/apps/new",
+      state: "test-state",
+      manifest: {},
+      redirectUrl: "https://host.example.test/callback",
+    });
+    const submit = vi
+      .spyOn(connectionSeams, "submitGithubAppManifest")
+      .mockImplementation(() => undefined);
+    const guide: GuideRuntimeSnapshot = {
+      status: "waiting",
+      goal: tourGoal,
+      index: 4,
+      total: 8,
+      runId: 1,
+      message: null,
+      error: null,
+      tour: null,
+    };
+    const { support: controller } = stubSupportController(
+      "/settings/connections/github",
+      { guide },
+    );
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <SupportContext.Provider value={controller}>
+        {children}
+      </SupportContext.Provider>
+    );
+    const leave = renderHook(
+      () =>
+        useGithubAppRegistration(
+          { id: "github", displayName: "GitHub" },
+          vi.fn(),
+          vi.fn(),
+        ),
+      { wrapper },
+    );
+    await act(() => leave.result.current());
+    expect(submit).toHaveBeenCalledOnce();
+    leave.unmount();
 
-  const start = vi.fn<TutorialResumeStart>(() => true);
-  const unbind = bindTutorialResume(start);
-  try {
-    window.history.replaceState(
-      {},
-      "",
-      "/settings/connections/github?code=code-back&state=state-back",
-    );
-    api.claim.mockResolvedValue("registered");
-    renderHook(() => useGithubAppReturn("github", vi.fn()), { wrapper });
-    await waitFor(() => expect(start).toHaveBeenCalledOnce());
-    const [goalId, resumed, home] = start.mock.calls[0] ?? [];
-    expect(goalId).toBe(GITHUB_SETUP_GOAL);
-    expect(home).toBe("/settings/connections/github");
-    expect(resumed).toContain('say "Back from GitHub.');
-    expect(resumed).toContain('wait state "connections.page-connected"');
-    expect(resumed).toContain('focus "connections.github.backup"');
-    expect(resumed).not.toContain('focus "connections.github.method"');
-    const compiled = compileGuide(
-      resumed ?? "",
-      {
-        goals: guideGoalIds(),
-        targets: guideTargetIds(),
-        routes: mergedGuideRoutes().map((route) => route.id),
-        predicates: guidePredicateIds(),
-      },
-      AUTHORED_GUIDE_LIMITS,
-    );
-    expect(compiled.ok ? null : compiled.errors).toBeNull();
-    // The note is spent: a second return starts nothing.
-    expect(resumeGithubSetupTour(controller)).toBe(false);
-  } finally {
-    unbind();
-    undeclare();
-  }
-});
+    const start = vi.fn<TutorialResumeStart>(() => true);
+    const unbind = bindTutorialResume(start);
+    try {
+      window.history.replaceState(
+        {},
+        "",
+        "/settings/connections/github?code=code-back&state=state-back",
+      );
+      api.claim.mockResolvedValue("registered");
+      renderHook(() => useGithubAppReturn("github", vi.fn()), { wrapper });
+      await waitFor(() => expect(start).toHaveBeenCalledOnce());
+      const [goalId, resumed, home] = start.mock.calls[0] ?? [];
+      expect(goalId).toBe(tourGoal);
+      expect(home).toBe("/settings/connections/github");
+      // Header, the welcome back, then the authored walk from its wait on.
+      const authored = CONNECTIONS_GOALS.find((goal) => goal.id === tourGoal);
+      const lines = authored?.guide.split("\n") ?? [];
+      const wait = lines.findIndex((line) =>
+        line.startsWith('wait state "connections.page-connected"'),
+      );
+      expect(wait).toBeGreaterThan(1);
+      expect(resumed?.split("\n")).toEqual([
+        ...lines.slice(0, 2),
+        'say "Back from GitHub. It created the App and returned you here."',
+        ...lines.slice(wait),
+      ]);
+      const compiled = compileGuide(
+        resumed ?? "",
+        {
+          goals: guideGoalIds(),
+          targets: guideTargetIds(),
+          routes: mergedGuideRoutes().map((route) => route.id),
+          predicates: guidePredicateIds(),
+        },
+        AUTHORED_GUIDE_LIMITS,
+      );
+      expect(compiled.ok ? null : compiled.errors).toBeNull();
+      // The note is spent: a second return starts nothing.
+      expect(resumeGithubSetupTour(controller)).toBe(false);
+    } finally {
+      unbind();
+      undeclare();
+    }
+  },
+);
 
 it("leaves no note when no setup tour is running", async () => {
   vi.spyOn(connectionSeams, "startGithubAppRegistration").mockResolvedValue({
@@ -358,5 +369,5 @@ it("leaves no note when no setup tour is running", async () => {
     },
   );
   await act(() => leave.result.current());
-  expect(takeTutorialHandoff(GITHUB_SETUP_GOAL)).toBe(false);
+  expect(takeTutorialHandoff()).toBeNull();
 });

@@ -8,11 +8,24 @@ import {
   type Flash,
   errorText,
 } from "@opensesame/app-core/sections/connections/shared.js";
+import { guideGoal } from "@opensesame/app-core/tutorial/registry/goals.js";
+import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import { useContext, useEffect, useRef } from "react";
 import { SupportContext } from "../../tutorial/support-context.js";
 
-/** The tour that walks this form, carried across GitHub's round trip. */
+/** The tour that walks this form. */
 export const GITHUB_SETUP_GOAL = "connection.github.setup";
+
+/** A walk that finishes a provider waits here; it resumes from this line. */
+export const CONNECTED_WAIT = 'wait state "connections.page-connected"';
+
+/** The running tour, when it walks a connection to its confirmation. */
+function connectingTour(guide: GuideRuntimeSnapshot | null | undefined) {
+  if (!guide?.goal) return null;
+  if (!["running", "waiting", "paused"].includes(guide.status)) return null;
+  const goal = guideGoal(guide.goal);
+  return goal?.guide.includes(CONNECTED_WAIT) ? goal.id : null;
+}
 
 export function useGithubAppRegistration(
   provider: Pick<Provider, "id" | "displayName">,
@@ -49,12 +62,10 @@ export function useGithubAppRegistration(
         displayName: `OpenSesame ${provider.displayName}`,
       });
       if (run !== generation.current) return;
-      const guide = support?.view().guide;
-      if (
-        guide?.goal === GITHUB_SETUP_GOAL &&
-        ["running", "waiting", "paused"].includes(guide.status)
-      ) {
-        await noteTutorialHandoff(GITHUB_SETUP_GOAL);
+      // The form leaves the app; a tour carried across resumes on return.
+      const tour = connectingTour(support?.view().guide);
+      if (tour) {
+        await noteTutorialHandoff(tour);
         if (run !== generation.current) return;
       }
       submitGithubAppManifest(registration);

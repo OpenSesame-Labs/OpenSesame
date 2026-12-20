@@ -316,22 +316,19 @@ export async function noteTutorialHandoff(
   });
 }
 
-/** True once, when a fresh note for this goal is waiting. The note is dropped. */
-export function takeTutorialHandoff(goalId: string, now = Date.now()): boolean {
+/** The noted goal, once, while fresh. The note is dropped either way. */
+export function takeTutorialHandoff(now = Date.now()): string | null {
   const raw = kvGet(TUTORIAL_HANDOFF_KEY);
-  if (raw === null) return false;
+  if (raw === null) return null;
   kvDelete(TUTORIAL_HANDOFF_KEY);
   try {
     const parsed: BoundaryValue = JSON.parse(raw);
-    if (!isJsonObject(parsed)) return false;
-    const until = parsed.until;
-    return (
-      parsed.goal === goalId &&
-      until !== undefined &&
-      isNumber(until) &&
-      now <= until
-    );
+    if (!isJsonObject(parsed)) return null;
+    const { goal, until } = parsed;
+    if (goal === undefined || !isString(goal) || !ID.test(goal)) return null;
+    if (until === undefined || !isNumber(until) || now > until) return null;
+    return goal;
   } catch {
-    return false;
+    return null;
   }
 }
