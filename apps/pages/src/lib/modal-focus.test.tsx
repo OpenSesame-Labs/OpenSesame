@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { type RefObject, useRef } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useModalFocus } from "./modal-focus.js";
@@ -8,13 +9,7 @@ afterEach(cleanup);
 
 type Wanted = "field" | "absent";
 
-function Modal({
-  wanted,
-  fallback,
-}: {
-  wanted: Wanted;
-  fallback: boolean;
-}) {
+function Modal({ wanted, fallback }: { wanted: Wanted; fallback: boolean }) {
   const sheet = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const absent = useRef<HTMLInputElement>(null);
@@ -48,5 +43,27 @@ describe("useModalFocus arrival", () => {
   it("leaves focus alone when there is no element and no fallback", () => {
     render(<Modal wanted="absent" fallback={false} />);
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("useModalFocus Tab cycle", () => {
+  it("lets Tab reach an open tutorial coach and come back to the sheet", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Modal wanted="field" fallback />
+        <div className="coach">
+          <button type="button">Next</button>
+        </div>
+      </>,
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Next" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close" }),
+    );
   });
 });

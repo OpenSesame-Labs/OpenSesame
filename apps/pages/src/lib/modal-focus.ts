@@ -60,9 +60,14 @@ export function useModalFocus(
 }
 
 function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
-  const focusable = Array.from(
-    pane?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
-  ).filter((element) => element.tabIndex >= 0);
+  // A tutorial's coach card guides the person through the sheet, so its
+  // controls share the sheet's Tab cycle: Next stays reachable by keyboard.
+  const coach = document.querySelector<HTMLElement>(".coach");
+  const focusable = [pane, coach]
+    .flatMap((root) =>
+      Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []),
+    )
+    .filter((element) => element.tabIndex >= 0);
   const first = focusable[0];
   const last = focusable.at(-1);
   if (!first || !last) {
@@ -73,7 +78,7 @@ function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
   if (active === pane) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
-  } else if (!pane?.contains(active)) {
+  } else if (!pane?.contains(active) && !coach?.contains(active)) {
     event.preventDefault();
     first.focus();
   } else if (event.shiftKey && active === first) {
