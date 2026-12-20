@@ -8,10 +8,15 @@ import type {
 } from "@opensesame/app-core/lib/identity-connections-schema.js";
 import type { OrgSignInOrganization } from "@opensesame/app-core/lib/org-signin.js";
 import {
+  connectorHandoffGoal,
+  noteTutorialHandoff,
+} from "@opensesame/app-core/lib/tutorial-queue.js";
+import {
   type Flash,
   errorText,
 } from "@opensesame/app-core/sections/connections/shared.js";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useContext, useState } from "react";
+import { SupportContext } from "../../../tutorial/support-context.js";
 import {
   currentIdentityConnection,
   identityConnectionDependencies as dependencies,
@@ -186,9 +191,13 @@ function useIdentityAuthentication(
   props: IdentityConnectionPanelProps,
 ) {
   const [confirming, setConfirming] = useState(false);
+  const support = useContext(SupportContext);
   async function signIn(credentials?: IdentityConnectionCredentials) {
     await status.run(async () => {
       if (!editor.saved) return;
+      // A broker sign-in leaves the app; a connector walk resumes on return.
+      const tour = connectorHandoffGoal(support?.view().guide);
+      if (tour) await noteTutorialHandoff(tour);
       await dependencies.beginIdentityConnectionSignIn(
         editor.saved.connectionId,
         { credentials },

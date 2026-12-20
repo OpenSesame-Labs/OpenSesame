@@ -332,3 +332,38 @@ export function takeTutorialHandoff(now = Date.now()): string | null {
     return null;
   }
 }
+
+/** A walk that finishes a provider waits here; a handed-off walk resumes here. */
+export const CONNECTED_WAIT = 'wait state "connections.page-connected"';
+
+/** The running tour's goal, when it walks a connection to its confirmation. */
+export function connectorHandoffGoal(
+  guide: Readonly<{ goal: string | null; status: string }> | null | undefined,
+): string | null {
+  if (!guide?.goal) return null;
+  if (!["running", "waiting", "paused"].includes(guide.status)) return null;
+  const goal = guideGoal(guide.goal);
+  return goal?.guide.includes(CONNECTED_WAIT) ? goal.id : null;
+}
+
+/**
+ * Take a handed-off connector walk back up from its wait for the page's
+ * word that the provider is connected, on `route`, after one `welcome` line.
+ */
+export function resumeConnectorHandoff(
+  route: string,
+  welcome: string,
+): boolean {
+  const id = takeTutorialHandoff();
+  const goal = id ? guideGoal(id) : null;
+  if (!goal) return false;
+  const lines = goal.guide.split("\n");
+  const wait = lines.findIndex((line) => line.startsWith(CONNECTED_WAIT));
+  if (wait < 0 || !lines[1]?.startsWith("goal ")) return false;
+  const guide = [
+    ...lines.slice(0, 2),
+    `say ${JSON.stringify(welcome)}`,
+    ...lines.slice(wait),
+  ].join("\n");
+  return tutorialResumeSeams.start(goal.id, guide, route) !== false;
+}
