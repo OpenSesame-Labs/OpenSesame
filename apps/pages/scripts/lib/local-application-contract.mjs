@@ -29,6 +29,10 @@ export async function localApplicationContract(page, tabTo) {
   await tabTo(page, organization);
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowDown");
+  const technical = row.locator("summary", {
+    hasText: "Technical settings (OpenID Connect)",
+  });
+  await activate(technical);
   const redirects = row.getByRole("textbox", {
     name: "Redirect URIs (one per line)",
     exact: true,
@@ -57,6 +61,7 @@ export async function localApplicationContract(page, tabTo) {
   await expect(save).toBeFocused();
   await activate(disclosure);
   await activate(disclosure);
+  await activate(technical);
   await expect(redirects).toHaveValue("https://rp.example.test/callback");
   await expect(ownerRead).toBeChecked();
   await expect(

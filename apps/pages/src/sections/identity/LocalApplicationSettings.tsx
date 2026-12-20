@@ -22,10 +22,8 @@ import {
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { FormCommit } from "../../components/FormCommit.js";
 import { ApplicationSetupCard } from "./ApplicationSetupCard.js";
-import {
-  OrganizationField,
-  ScopeRolesField,
-} from "./LocalApplicationFields.js";
+import { ScopeRolesField } from "./LocalApplicationFields.js";
+import { PlainRegistrationFields } from "./PlainRegistrationFields.js";
 import { RegistrationActions } from "./RegistrationActions.js";
 import { RegistrationExtras } from "./RegistrationExtras.js";
 import { useRegistrationDraft } from "./registration-draft.js";
@@ -263,50 +261,51 @@ function RegistrationForm({
     >
       <fieldset disabled={disabled || model.busy}>
         <legend>Local application configuration</legend>
-        <OrganizationField
+        <PlainRegistrationFields
           id={id}
+          draft={draft}
           organizations={organizations}
-          value={organizationId}
-          onChange={(organizationId) => setDraft({ ...draft, organizationId })}
+          onChange={setDraft}
         />
-        <div className="field">
-          <label className="label" htmlFor={`${id}-redirects`}>
-            Redirect URIs (one per line)
-          </label>
-          <textarea
-            id={`${id}-redirects`}
-            required
-            rows={3}
-            maxLength={32768}
-            title="Use exact HTTPS callbacks, or HTTP on loopback for development"
-            spellCheck={false}
-            value={redirects}
-            onChange={(event) =>
-              setDraft({ ...draft, redirects: event.target.value })
-            }
+        <details className="registration-technical">
+          <summary>Technical settings (OpenID Connect)</summary>
+          <div className="field">
+            <label className="label" htmlFor={`${id}-redirects`}>
+              Redirect URIs (one per line)
+            </label>
+            <textarea
+              id={`${id}-redirects`}
+              rows={3}
+              maxLength={32768}
+              title="Use exact HTTPS callbacks, or HTTP on loopback for development"
+              spellCheck={false}
+              value={redirects}
+              onChange={(event) =>
+                setDraft({ ...draft, redirects: event.target.value })
+              }
+            />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor={`${id}-scopes`}>
+              Allowed scopes (space separated)
+            </label>
+            <input
+              id={`${id}-scopes`}
+              maxLength={2079}
+              spellCheck={false}
+              value={scopes}
+              onChange={(event) =>
+                setDraft({ ...draft, scopes: event.target.value })
+              }
+            />
+          </div>
+          <ScopeRolesField
+            applicationId={applicationId}
+            scopes={scopes}
+            value={scopeRoles}
+            onChange={(scopeRoles) => setDraft({ ...draft, scopeRoles })}
           />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor={`${id}-scopes`}>
-            Allowed scopes (space separated)
-          </label>
-          <input
-            id={`${id}-scopes`}
-            required
-            maxLength={2079}
-            spellCheck={false}
-            value={scopes}
-            onChange={(event) =>
-              setDraft({ ...draft, scopes: event.target.value })
-            }
-          />
-        </div>
-        <ScopeRolesField
-          applicationId={applicationId}
-          scopes={scopes}
-          value={scopeRoles}
-          onChange={(scopeRoles) => setDraft({ ...draft, scopeRoles })}
-        />
+        </details>
         <FormCommit
           label="Save registration"
           disabled={!organizationId || !redirects.trim() || !scopes.trim()}

@@ -949,10 +949,26 @@ wraps beneath the name using the existing muted reference treatment. The panel
 introduction keeps the established readable prose measure. Local policies work
 without Host, with Host policies presented independently.
 
-Each Applications row has a native Application registration disclosure. Its
-record form uses a labeled Organization select, a bordered, vertically
+Each Applications row has a native Application registration disclosure. It
+leads with a plain view for people who do not know OpenID Connect: the
+Organization select; a Who can sign in radio group (Everyone in the
+organization, Owners and admins, Owners only) that applies one role set to
+every permission; a Return address after sign-in field that edits the first
+callback; and What the app can see checkboxes in plain words (Confirm who you
+are, always on; See your name; See your email address; Stay signed in), each
+with a one-line hint. A permission added here admits the app's current
+audience. When roles differ per permission, no radio is checked and a hint
+says choosing one replaces them; scopes without plain words are named and
+left to the technical view. The plain view edits the same draft as the
+technical fields, so the two never disagree.
+
+The technical fields sit in a closed native Technical settings (OpenID
+Connect) disclosure before Save registration. Its
+record form uses a bordered, vertically
 resizable Redirect URIs textarea (one exact callback per line), and an
-Allowed scopes input (space separated, including `openid`). Organizations
+Allowed scopes input (space separated, including `openid`); emptiness is
+refused by the disabled Save key rather than native `required`, so a closed
+disclosure never hides a validation bubble. Organizations
 must be enabled and have an owner; when none qualify, the hint reads `No
 organizations yet.` The controls
 reuse the existing mono labels, ruled fields, hairlines, and focus treatment.
@@ -976,6 +992,10 @@ to Remove registration. After a save, focus returns to the initiating control
 only if it is still connected and focus fell to the document body; after
 removal, the disclosure summary provides that fallback. Focus moved elsewhere
 is preserved.
+
+Setup and test names Returns to and Can see in plain words; the authority,
+raw scopes and the unsigned synthetic claim preview sit in a closed native
+Technical details disclosure.
 
 Inline status distinguishes registration from authorization. Exact HTTPS
 callbacks (or loopback HTTP for development) and allowed scopes configure
