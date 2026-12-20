@@ -129,7 +129,7 @@ async function backupFrom(browser, name, { connectFirst }) {
  */
 async function restore(page, file, shot) {
   await page.getByLabel("Choose a file to import").first().setInputFiles(file);
-  const sheet = page.getByRole("dialog", { name: "Import items" });
+  const sheet = page.getByRole("dialog", { name: "Import passwords" });
   await sheet.waitFor({ timeout: 15000 });
   await sheet.getByLabel("PIN", { exact: true }).fill(PIN);
   // The card offers the backup's device identity to a vault that has done
@@ -142,7 +142,7 @@ async function restore(page, file, shot) {
     await page.waitForTimeout(500);
     card = await page.evaluate(() => {
       const dialog = document.querySelector(
-        '[role="dialog"][aria-label="Import items"]',
+        '[role="dialog"][aria-label="Import passwords"]',
       );
       const box = (el) => {
         const r = el.getBoundingClientRect();

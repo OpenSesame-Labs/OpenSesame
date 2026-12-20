@@ -9,6 +9,7 @@ import { IconSignOut, IconTrash, IconX } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
 import { firstControl, keyboardIsIdle, landFocus } from "../../../lib/focus.js";
 import { ConnectorPanel } from "../connect/ConnectorPanel.js";
+import { useConnectedTarget } from "../SettingsPageHeader.js";
 import { OnePasswordSaveButton } from "./OnePasswordSaveButton.js";
 import { SecretBackendBackupControls } from "./SecretBackendBackupControls.js";
 import { SecretBackendFileFields } from "./SecretBackendFileFields.js";
@@ -129,6 +130,15 @@ function ConfigurationPanel({
     </ConnectorPanel>
   );
 }
+/** The live session is this connector's word that it is connected. */
+function SessionConnected() {
+  const ref = useConnectedTarget<HTMLSpanElement>(true);
+  return (
+    <span ref={ref}>
+      <StatusMark tone="ok" label="Secret backend session connected" />
+    </span>
+  );
+}
 function SessionPanel({ editor }: { editor: SecretBackendConnectionEditor }) {
   return (
     <ConnectorPanel
@@ -139,7 +149,7 @@ function SessionPanel({ editor }: { editor: SecretBackendConnectionEditor }) {
       actions={
         editor.active ? (
           <>
-            <StatusMark tone="ok" label="Secret backend session connected" />
+            <SessionConnected />
             <IconKey
               label="Disconnect secret backend"
               disabled={editor.busy}
@@ -166,6 +176,7 @@ function SessionPanel({ editor }: { editor: SecretBackendConnectionEditor }) {
           {editor.draft.mode === "encrypted-remote" ? (
             <FormCommit
               label="Initialize empty encrypted remote"
+              connects={false}
               disabled={editor.busy || !editor.saved}
               onClick={editor.initialize}
             />

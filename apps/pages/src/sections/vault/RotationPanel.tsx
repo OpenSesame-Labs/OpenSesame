@@ -1,3 +1,4 @@
+import type { PasswordResetReadinessSnapshot } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
 import type {
   rotationEventFor,
   rotationScheduleFor,
@@ -8,6 +9,11 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconRefresh } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import {
+  ROTATION_GAP,
+  ROTATION_READY,
+  rotationSummary,
+} from "./rotation-password-reset-prompt.js";
 import { useRotationPanel } from "./use-rotation-panel.js";
 
 function date(iso: string): string {
@@ -53,6 +59,42 @@ function Schedule({
   );
 }
 
+/**
+ * Says what rotation is before any control, and — for a website password —
+ * whether anything installed will actually change it. Default installs no
+ * password reset, so without this line "Automatic rotation: On" reads as a
+ * promise the build cannot keep.
+ */
+function Explainer({
+  mode,
+  readiness,
+}: {
+  mode: "automatic" | "manual";
+  /** `null` while Password reset's readiness is still being read. */
+  readiness: PasswordResetReadinessSnapshot | null;
+}) {
+  const gap =
+    mode === "automatic" && readiness?.ok === false
+      ? ROTATION_GAP[readiness.reason]
+      : null;
+  return (
+    <>
+      <p className="hint">{rotationSummary(mode)}</p>
+      {mode === "automatic" && readiness?.ok ? (
+        <p className="hint">{ROTATION_READY}</p>
+      ) : null}
+      {gap ? (
+        <>
+          <p className="hint">{gap.text}</p>
+          <Link className="btn btn--sm" to={gap.to}>
+            {gap.action}
+          </Link>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 function QueueState({
   warning,
   event,
@@ -94,6 +136,7 @@ export function RotationPanel({
   const {
     mode,
     eligible,
+    readiness,
     warning,
     schedule,
     event,
@@ -121,6 +164,7 @@ export function RotationPanel({
     return (
       <section className="detail__group" aria-label="Rotation">
         <h2 className="detail__grouphead">Rotation</h2>
+        <p className="hint">{rotationSummary(mode)}</p>
         <p className="hint">{warning}</p>
         <Link className="btn btn--sm" to={`/vault/${item.id}/edit`}>
           Add website
@@ -132,6 +176,7 @@ export function RotationPanel({
   return (
     <section className="detail__group" aria-label="Rotation">
       <h2 className="detail__grouphead">Rotation</h2>
+      <Explainer mode={mode} readiness={readiness} />
       {schedule ? <Schedule schedule={schedule} onToggle={toggle} /> : null}
 
       <QueueState
