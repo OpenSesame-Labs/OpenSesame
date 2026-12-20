@@ -82,7 +82,7 @@ function AddFlows() {
   const flows = useContributions("vault-command");
   if (scope === null) return null;
   return flows.map(({ id, TypeEntry }) =>
-    TypeEntry ? <TypeEntry key={id} {...scope} /> : null,
+    TypeEntry ? <TypeEntry key={`${id}:${scope.typeId}`} {...scope} /> : null,
   );
 }
 

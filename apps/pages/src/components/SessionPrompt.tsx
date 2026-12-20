@@ -50,6 +50,11 @@ export function SessionPrompt({
       className={header ? "rail__prompt header-prompt" : "rail__prompt"}
       onContextMenu={(event) => {
         if (roots.length === 0) return;
+        // A sheet the vault's keys open is drawn inside the prompt: its fields
+        // keep the browser's own menu (paste), never the Session one.
+        const target = event.target;
+        if (target instanceof Element && target.closest('[role="dialog"]'))
+          return;
         openContextMenu(event, event.currentTarget, "Session", [
           roots.map((root) => ({
             id: root.id,

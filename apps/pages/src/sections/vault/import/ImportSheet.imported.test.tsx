@@ -18,7 +18,7 @@ Object.assign(vaultHooksSeams, {
 
 import { downloadSeams } from "../../../screens/capabilities/download.js";
 import { makeAccount } from "../account.test-support.js";
-import { makeNote } from "../section-items.test-support.js";
+import { makeDrop, makeNote } from "../section-items.test-support.js";
 import { TypeImportKey } from "./ImportKey.js";
 import { ImportSheet } from "./ImportSheet.js";
 import { TypeExportKey } from "./TypeExport.js";
@@ -154,5 +154,18 @@ describe("a type's own Import and Export, in that type's list", () => {
     expect(text).toContain("Wifi at home");
     expect(text).not.toContain("GitHub");
     expect(await screen.findByText("Saved")).toBeTruthy();
+  });
+  it("says what CXF cannot carry instead of saving an empty file", async () => {
+    shown.items = [makeDrop({ id: "itm_drop", name: "Handoff" })];
+    const save = vi.spyOn(downloadSeams, "save");
+    render(<TypeExportKey typeId="drop" label="Drops" />);
+    await userEvent.click(screen.getByRole("button", { name: "Export drops" }));
+    expect(
+      screen.getByRole("img", { name: "CXF cannot carry drops." }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Save plain file" }),
+    ).toBeNull();
+    expect(save).not.toHaveBeenCalled();
   });
 });

@@ -66,7 +66,11 @@ function TypeCommands() {
   const commands = useContributions("vault-command");
   if (scope === null) return null;
   return commands.map(({ id, TypeCommand }) =>
-    TypeCommand ? <TypeCommand key={id} {...scope} /> : null,
+    // Keyed by the type too: another type's list is a fresh flow, never the
+    // last type's open sheet relabelled.
+    TypeCommand ? (
+      <TypeCommand key={`${id}:${scope.typeId}`} {...scope} />
+    ) : null,
   );
 }
 

@@ -65,6 +65,15 @@ function useTypeExport(scope: VaultTypeScope) {
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const items = itemsOfType(vault.items, scope.typeId);
+  // What the writer would carry, before anything is written: a type CXF
+  // cannot hold, or passwords it withholds, are said, never silently dropped.
+  const preview = buildCxfExport(
+    { v: 1, items, folders: vault.folders },
+    { humanConfirmed: true },
+  );
+  const carried = preview.document.accounts[0]?.items.length ?? 0;
+  const left = preview.skipped.length;
+  const withheld = preview.withheld;
   const save = useCallback(async () => {
     try {
       const chosen = itemsOfType(vault.items, scope.typeId);
@@ -72,6 +81,9 @@ function useTypeExport(scope: VaultTypeScope) {
         { v: 1, items: chosen, folders: vault.folders },
         { humanConfirmed: true },
       );
+      if ((document.accounts[0]?.items.length ?? 0) === 0) {
+        throw new Error("CXF cannot carry any of these items.");
+      }
       const fileName = typeExportFileName(scope.typeId);
       const outcome = await withWakeLock(() =>
         Promise.resolve(
@@ -97,7 +109,39 @@ function useTypeExport(scope: VaultTypeScope) {
       });
     }
   }, [vault.items, vault.folders, scope.typeId]);
-  return { count: items.length, saved, error, save };
+  return { count: items.length, carried, left, withheld, saved, error, save };
+}
+
+type TypeExportState = {
+  count: number;
+  carried: number;
+  left: number;
+  withheld: number;
+  saved: string | null;
+  error: string | null;
+};
+
+function typeExportSummary(scope: VaultTypeScope, state: TypeExportState) {
+  const { count, carried, left, withheld, saved, error } = state;
+  const words = typeProse(scope.label);
+  const facts: CeremonyFact[] = [
+    { key: "Vault", value: openVaultLabel() },
+    { key: "Type", value: scope.label },
+    { key: "Items", value: String(carried) },
+    { key: "Format", value: "CXF, not encrypted" },
+  ];
+  if (left > 0) facts.push({ key: "Left out", value: String(left) });
+  if (withheld > 0)
+    facts.push({ key: "Passwords held back", value: String(withheld) });
+  if (saved) facts.push({ key: "File", value: saved });
+  const problem =
+    error ??
+    (count === 0
+      ? `There are no ${words} to export.`
+      : carried === 0
+        ? `CXF cannot carry ${words}.`
+        : null);
+  return { facts, problem };
 }
 
 function TypeExportSheet({
@@ -111,18 +155,18 @@ function TypeExportSheet({
   const closeRef = useRef<HTMLButtonElement>(null);
   useModalFocus(true, sheetRef, closeRef, onClose);
   const [understood, setUnderstood] = useState(false);
-  const { count, saved, error, save } = useTypeExport(scope);
+  const { count, carried, left, withheld, saved, error, save } =
+    useTypeExport(scope);
   const words = typeProse(scope.label);
   const title = `Export ${words}`;
-  const facts: CeremonyFact[] = [
-    { key: "Vault", value: openVaultLabel() },
-    { key: "Type", value: scope.label },
-    { key: "Items", value: String(count) },
-    { key: "Format", value: "CXF, not encrypted" },
-  ];
-  if (saved) facts.push({ key: "File", value: saved });
-  const problem =
-    error ?? (count === 0 ? `There are no ${words} to export.` : null);
+  const { facts, problem } = typeExportSummary(scope, {
+    count,
+    carried,
+    left,
+    withheld,
+    saved,
+    error,
+  });
   return (
     <div className="sheet-layer">
       <button
@@ -164,7 +208,7 @@ function TypeExportSheet({
             name="Plain CXF file"
             facts={facts}
             primary={
-              count > 0
+              carried > 0
                 ? {
                     label: saved ? "Save again" : "Save plain file",
                     disabled: !understood,
