@@ -262,7 +262,7 @@ async function capturePauseOnlyOne(page, href, profileId, check, dir) {
   await exitVaultLockTutorial(page, href, profileId, check, dir);
   const sheet = await openLibrary(page);
   const mode = sheet.getByRole("combobox", { name: "Tips on new screens" });
-  check((await mode.inputValue()) === "off", "tips are opt-in");
+  check((await mode.inputValue()) === "default", "the default is unchosen");
   await mode.selectOption("offer");
   await sheet.getByRole("switch", { name: "Pause tips until reload" }).click();
   await sheet
