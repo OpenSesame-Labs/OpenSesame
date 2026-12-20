@@ -47,7 +47,7 @@ export function useContextMenuInput(navigate: (to: string) => void): void {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || !isMenuKey(event)) return;
       noteKeyboardContextMenu();
-      if (typing(event.target)) return;
+      if (textEntry(event.target)) return;
       const target = keyboardTarget();
       if (!target) return;
       event.preventDefault();
@@ -73,7 +73,7 @@ export function useContextMenuInput(navigate: (to: string) => void): void {
     const last = (event: MouseEvent) => {
       if (event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (typing(target)) return;
+      if (textEntry(target)) return;
       if (target?.closest(".ctxmenu, .ctxmenu-layer")) {
         event.preventDefault();
         return;
@@ -123,16 +123,60 @@ function keyboardTarget(): Element | null {
   return (row ? document.getElementById(row) : null) ?? focused;
 }
 
+/** Inputs that take no typing: their menu is ours, not the browser's. */
+const CHOICE_INPUTS = new Set([
+  "checkbox",
+  "radio",
+  "range",
+  "color",
+  "file",
+  "button",
+  "submit",
+  "reset",
+  "image",
+]);
+
 /**
- * What a finger may hold for a menu: a row of a listing, or a link. Anything
- * else — body text, a value in the detail pane — a held finger is selecting,
- * and that press-and-hold belongs to the platform (select, copy, look up).
+ * Where the browser keeps its own menu and keys: a field that takes text,
+ * whose paste and spelling suggestions a page cannot offer. A select, a
+ * checkbox or a switch takes no text, so its menu (and Explain) is ours.
+ */
+function textEntry(target: EventTarget | null): boolean {
+  if (target instanceof HTMLSelectElement) return false;
+  if (target instanceof HTMLInputElement && CHOICE_INPUTS.has(target.type))
+    return false;
+  return typing(target);
+}
+
+/** What a held finger asks about rather than selects (ADR 0229). */
+const HOLDABLE = [
+  '[role="tree"]',
+  "a[href]",
+  "[data-explain]",
+  "button",
+  "select",
+  "input",
+  "summary",
+  '[role="button"]',
+  '[role="switch"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  '[role="tab"]',
+  '[role="option"]',
+].join(", ");
+
+/**
+ * What a finger may hold for a menu: a row of a listing, a link, or any
+ * control, so a held control can always be explained. Anything else — body
+ * text, a value in the detail pane — a held finger is selecting, and that
+ * press-and-hold belongs to the platform (select, copy, look up).
  */
 function holdable(target: Element | null): boolean {
   if (!target || target.closest(".ctxmenu, .ctxmenu-layer")) return false;
   // A control that answers its own hold (the Add button slides to choose).
   if (target.closest("[data-own-hold]")) return false;
-  return target.closest('[role="tree"], a[href]') !== null;
+  if (textEntry(target)) return false;
+  return target.closest(HOLDABLE) !== null;
 }
 
 /**
@@ -149,7 +193,7 @@ function longPressRecognizer(
 
   const hold = (event: PointerEvent) => {
     const at = event.target instanceof Element ? event.target : null;
-    if (!at?.isConnected || typing(at) || !holdable(at)) return;
+    if (!at?.isConnected || textEntry(at) || !holdable(at)) return;
     held = true;
     if (performance.now() - nativeAt < 700) return;
     navigator.vibrate?.(8);

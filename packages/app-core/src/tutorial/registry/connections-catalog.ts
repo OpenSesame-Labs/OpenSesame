@@ -32,6 +32,30 @@ export const CONNECTIONS_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: "backup.target.set",
   },
   {
+    id: "connections.page",
+    description:
+      "A provider's own page: its name, what it signs in with and its connection status, above the form that connects it.",
+    role: "surface",
+    routes: [],
+    capabilityId: "providers.list",
+  },
+  {
+    id: "connections.connect.commit",
+    description:
+      "Connect the provider: the details are checked with the provider, then the credential is sealed in the vault.",
+    role: "action",
+    routes: [],
+    capabilityId: "connections.create",
+  },
+  {
+    id: "connections.connect.complete",
+    description:
+      "A provider page's status line once its connection is verified and saved.",
+    role: "status",
+    routes: [],
+    capabilityId: "connections.list",
+  },
+  {
     id: "connections.reload",
     description:
       "Reload the connection list after completing an authorization.",
@@ -115,3 +139,23 @@ export const CONNECTIONS_ROUTES: readonly GuideRouteDescriptor[] = [
     title: "Settings — GitHub setup",
   },
 ];
+
+/**
+ * The goals whose action steps wait for the person: Next stays held until
+ * they have chosen a provider and the connection is made. It lives here, not
+ * beside the goals, because the goal files ship as data alone.
+ */
+export const CONNECTOR_WALK_GOALS: ReadonlySet<string> = new Set([
+  "connection.create",
+  "settings.backup",
+  "integration.identity",
+  "integration.encryption",
+  "integration.certificates",
+  "integration.password-managers",
+  "integration.cloud-secret-storage",
+  "integration.payments",
+  "integration.password-reset",
+  "integration.ai",
+  "integration.networking",
+  "integration.services",
+]);

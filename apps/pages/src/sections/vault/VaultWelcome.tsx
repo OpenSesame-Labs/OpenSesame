@@ -4,8 +4,9 @@ import { itemTypeId, listedItems } from "@opensesame/vault-core";
 import { useSearchParams } from "react-router";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
-import { WelcomeKeys } from "./WelcomeKeys.js";
+import { VaultFace } from "../../screens/unlock/VaultFace.js";
 import { useSharedItems } from "./use-shared-items.js";
+import { WelcomeKeys } from "./WelcomeKeys.js";
 
 /**
  * The buffer before the cursor lands on a file. No dashboard: moving the
@@ -37,6 +38,29 @@ export function VaultWelcome() {
           ? "owned items"
           : (vaultFilterLabel(filter) ?? filter).toLowerCase();
 
+  if (filter === "all" && shown.length === 0) {
+    return (
+      <div className="buffer buffer--ready">
+        <VaultFace />
+        <h2 className="buffer__line">Vault unlocked</h2>
+        <p>
+          Choose New item (+) to get started. Select a saved item to see its
+          details here.
+        </p>
+        <div className="buffer__shortcuts">
+          <span>
+            <kbd>n</kbd> New item
+          </span>
+          <span>
+            <kbd>/</kbd> Search
+          </span>
+          <span>
+            <kbd>?</kbd> Shortcuts
+          </span>
+        </div>
+      </div>
+    );
+  }
   if (shown.length === 0) {
     // The list pane states the empty list and carries the actions that fill
     // it. The buffer says what is there and hands over the keys — the same

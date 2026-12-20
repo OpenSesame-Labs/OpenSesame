@@ -92,7 +92,7 @@ it("holds what connecting says until the list is showing, and raises it there on
   expect(onFlash).not.toHaveBeenCalled();
   view.rerender({ providerId: undefined, connections: [] });
   expect(onFlash).toHaveBeenCalledTimes(1);
-  expect(onFlash).toHaveBeenCalledWith(saved);
+  expect(onFlash).toHaveBeenCalledWith({ ...saved, connected: true });
   view.rerender({ providerId: undefined, connections: [live] });
   expect(onFlash).toHaveBeenCalledTimes(1);
 });

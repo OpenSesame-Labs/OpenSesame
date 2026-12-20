@@ -67,6 +67,22 @@ describe("how a guide target is activated", () => {
     detach();
   });
 
+  it("ignores Enter released on the next screen after a keyboard click", async () => {
+    const next = document.createElement("button");
+    document.body.append(next);
+    const detach = mountGuideTarget("vault.import", next);
+    next.focus();
+    expect(
+      await activated("vault.import", () =>
+        next.dispatchEvent(
+          new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+        ),
+      ),
+    ).toBe(false);
+    expect(await activated("vault.import", () => next.click())).toBe(true);
+    detach();
+  });
+
   it("is only what its own code reports when it is mounted manual", async () => {
     const element = attached();
     const detach = mountGuideTarget("vault.import", element, {

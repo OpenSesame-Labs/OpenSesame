@@ -10,6 +10,7 @@ import {
   recommendationById,
   signalRecommendation,
 } from "@opensesame/app-core/lib/recommendations.js";
+import { setSessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
 import {
   act,
   cleanup,
@@ -85,6 +86,7 @@ beforeEach(() => {
   guidanceSeams.write = (value) => {
     stored = value;
   };
+  setGuidanceMode("offer");
   recommenderSeams.useDevice = device;
   recommenderSeams.backupSaved = () => false;
   recommenderSeams.turnOn = vi.fn(() => Promise.resolve(null));
@@ -92,6 +94,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearNotices();
+  setSessionTutorialsPaused(false);
   Object.assign(guidanceSeams, originalGuidance);
   Object.assign(recommenderSeams, originalSeams);
   vi.useRealTimers();
@@ -374,6 +377,18 @@ describe("the recommender", () => {
     expect(listNotices()).toHaveLength(0);
   });
 
+  it("does not queue recommendations while tips are paused", async () => {
+    setSessionTutorialsPaused(true);
+    render(
+      <MemoryRouter>
+        <Preview />
+      </MemoryRouter>,
+    );
+    signalRecommendation("item.saved");
+    await settle();
+    expect(listNotices()).toEqual([]);
+    expect(loadGuidance().recommendations).toEqual([]);
+  });
   it("is silent when guidance is off", async () => {
     setGuidanceMode("off");
     mount();

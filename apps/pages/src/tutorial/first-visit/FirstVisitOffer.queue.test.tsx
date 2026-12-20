@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 import {
-  forgetGuidanceAnswers,
   forgetSessionAnswers,
   guidanceSeams,
   loadGuidance,
@@ -8,26 +7,17 @@ import {
 } from "@opensesame/app-core/lib/guidance.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import {
-  TUTORIAL_PAUSE_NOTICE,
-  bindTutorialResume,
-  completeQueuedTutorial,
   dequeueTutorial,
   listQueuedTutorials,
   sessionTutorialsPaused,
   setSessionTutorialsPaused,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
-import {
-  ONLY_THIS_TUTORIAL,
-  PAUSE_ALL_FOR_SESSION,
-  RESUME_WALKTHROUGH,
-} from "@opensesame/app-core/lib/tutorial-queue-present.js";
 import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import {
   act,
   cleanup,
   fireEvent,
   render,
-  screen,
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -66,7 +56,6 @@ beforeEach(() => {
     stored = value;
   };
   firstVisitSeams.modalOpen = () => false;
-  firstVisitSeams.driven = () => false;
   firstVisitSeams.editing = () => false;
   firstVisitSeams.useGate = () => GATE;
   setGuidanceMode("offer");
@@ -116,54 +105,28 @@ function touring(goal: string): GuideRuntimeSnapshot {
 }
 
 describe("declining a first-visit offer", () => {
-  it("queues the tour and asks whether to pause the session", () => {
+  it("declines just this story without sending a notification", () => {
     const { support, started } = stubSupportController("/settings/danger");
-    // The shell's controller binds this. The stub does not load one.
-    const unbind = bindTutorialResume((goalId, guide) => {
-      void support.startGuide(guide, "authored");
-      completeQueuedTutorial(goalId);
-      return true;
-    });
-    try {
-      mount(support);
-      settle();
-      fireEvent.click(within(seat).getByRole("button", { name: "Not now" }));
-      expect(listQueuedTutorials()).toEqual([
-        { goalId: "settings.danger.review" },
-      ]);
-      expect(
-        screen.getByRole("button", { name: RESUME_WALKTHROUGH }),
-      ).toBeTruthy();
-      expect(
-        screen.getByRole("button", { name: PAUSE_ALL_FOR_SESSION }),
-      ).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: ONLY_THIS_TUTORIAL }));
-      expect(sessionTutorialsPaused()).toBe(false);
-      expect(
-        listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
-      ).toBe(false);
-      expect(started).toHaveLength(0);
-      fireEvent.click(screen.getByRole("button", { name: RESUME_WALKTHROUGH }));
-      expect(started).toHaveLength(1);
-      expect(started[0]?.origin).toBe("authored");
-      expect(listQueuedTutorials()).toEqual([]);
-    } finally {
-      unbind();
-    }
-  });
-
-  it("pauses every tour for this session", () => {
-    const first = stubSupportController("/settings/danger");
-    mount(first.support);
+    mount(support);
     settle();
     fireEvent.click(within(seat).getByRole("button", { name: "Not now" }));
+    expect(listNotices()).toEqual([]);
+    expect(listQueuedTutorials()).toEqual([]);
+    expect(loadGuidance().tours).toEqual(["settings.danger.review"]);
+    expect(sessionTutorialsPaused()).toBe(false);
+    expect(started).toHaveLength(0);
+  });
+
+  it("turns tips off for all screens and remembers the preference", () => {
+    const first = mount(stubSupportController("/settings/danger").support);
+    settle();
     fireEvent.click(
-      screen.getByRole("button", { name: PAUSE_ALL_FOR_SESSION }),
+      within(seat).getByRole("button", { name: "Turn off tips" }),
     );
-    expect(sessionTutorialsPaused()).toBe(true);
-    expect(listQueuedTutorials().length).toBeGreaterThan(1);
-    cleanup();
-    setGuidanceMode("auto");
+    expect(loadGuidance()).toMatchObject({ mode: "off", chosen: true });
+    expect(listQueuedTutorials()).toEqual([]);
+    expect(listNotices()).toEqual([]);
+    first.unmount();
     forgetSessionAnswers();
     const again = stubSupportController("/settings/security");
     mount(again.support);
@@ -172,19 +135,19 @@ describe("declining a first-visit offer", () => {
     expect(again.started).toHaveLength(0);
   });
 
-  it("queues the same tour once when it is declined again", () => {
-    const view = mount(stubSupportController("/settings/danger").support);
+  it("never shows a card during a cold resume onto another page", () => {
+    const { support, set } = stubSupportController("/settings/danger", {
+      guideReserved: true,
+    });
+    mount(support);
     settle();
-    fireEvent.click(within(seat).getByRole("button", { name: "Not now" }));
-    view.unmount();
-    // Settings › Guided tours › Offer again: the mode is kept, the answers go.
-    forgetGuidanceAnswers();
-    mount(stubSupportController("/settings/danger").support);
+    expect(within(seat).queryByRole("complementary")).toBeNull();
+    act(() => set({ route: "/settings/security" }));
     settle();
-    fireEvent.click(within(seat).getByRole("button", { name: "Not now" }));
-    expect(listQueuedTutorials()).toEqual([
-      { goalId: "settings.danger.review" },
-    ]);
+    expect(within(seat).queryByRole("complementary")).toBeNull();
+    act(() => set({ guideReserved: false }));
+    settle();
+    expect(within(seat).queryByRole("complementary")).toBeNull();
   });
 
   it("pause-all does not supersede a tour this row never asked for", () => {
@@ -275,5 +238,64 @@ describe("declining a first-visit offer", () => {
     settle();
     expect(off.started).toHaveLength(0);
     expect(listQueuedTutorials()).toEqual([]);
+  });
+});
+
+/**
+ * What a device that never chose a mode gets (ADR 0221): the screen's tour
+ * starts itself, except in a browser a script drives, where it is offered.
+ */
+const offered = () => within(seat).queryByRole("complementary");
+
+function visit() {
+  const { support, started } = stubSupportController("/settings/danger");
+  const mounted = render(
+    <SupportContext.Provider value={support}>
+      <FirstVisitOffer />
+    </SupportContext.Provider>,
+  );
+  act(() => {
+    vi.advanceTimersByTime(firstVisitSeams.delayMs + 5);
+  });
+  return { started, mounted };
+}
+
+describe("the first-visit default", () => {
+  beforeEach(() => {
+    // Undo the outer chosen "offer": these cases start from nothing chosen.
+    stored = null;
+    firstVisitSeams.driven = () => false;
+  });
+
+  it.each([
+    ["a new device", null],
+    ["an unchosen auto", { mode: "auto", chosen: false }],
+    // Left behind by the build that made tutorials opt-in by default.
+    ["an unchosen off", { mode: "off", chosen: false }],
+  ])("starts the screen's tour itself on %s", (_name, record) => {
+    stored = record && JSON.stringify(record);
+    const { started } = visit();
+    expect(offered()).toBeNull();
+    expect(started).toHaveLength(1);
+  });
+
+  it("offers instead of starting when a script drives the browser", () => {
+    firstVisitSeams.driven = () => true;
+    const { started } = visit();
+    expect(started).toHaveLength(0);
+    expect(offered()).not.toBeNull();
+  });
+
+  it("honours a chosen auto even in a driven browser", () => {
+    firstVisitSeams.driven = () => true;
+    setGuidanceMode("auto");
+    expect(visit().started).toHaveLength(1);
+  });
+
+  it("stays quiet when a person chose to be asked first", () => {
+    setGuidanceMode("off");
+    const { started } = visit();
+    expect(started).toHaveLength(0);
+    expect(offered()).toBeNull();
   });
 });

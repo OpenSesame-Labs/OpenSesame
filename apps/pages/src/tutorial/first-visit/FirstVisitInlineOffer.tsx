@@ -1,3 +1,4 @@
+import { setGuidanceMode } from "@opensesame/app-core/lib/guidance.js";
 import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -73,6 +74,18 @@ export function FirstVisitInlineOffer({
             onClick={() => finish(offer.dismiss)}
           >
             Not now
+          </button>
+          <button
+            type="button"
+            className="btn btn--sm btn--ghost"
+            onClick={() =>
+              finish(() => {
+                offer.dismiss();
+                setGuidanceMode("off");
+              })
+            }
+          >
+            Turn off tips
           </button>
         </FormCommit>
       </div>
