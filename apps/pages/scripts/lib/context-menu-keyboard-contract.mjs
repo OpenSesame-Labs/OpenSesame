@@ -7,7 +7,9 @@ import { expect } from "@playwright/test";
  * first entry focused; the menu owns every key while open — a `j` must not
  * move the tree beneath it — and Escape hands focus back to the tree. An
  * entry runs from the keyboard: End, Enter on "Show hidden items" lists
- * `trash/`, and the same again hides it.
+ * `trash/`, and the same again hides it. The menu always ends with Explain
+ * (ADR 0229): Enter on it shows the row's explanation and leaves focus on the
+ * tree, and Escape puts the explanation away.
  */
 export async function contextMenuKeyboardContract(page) {
   const rail = page.locator(".railtree");
@@ -33,9 +35,23 @@ export async function contextMenuKeyboardContract(page) {
   const toggle = menu.getByRole("menuitemcheckbox", {
     name: "Show hidden items",
   });
+  const explain = menu.getByRole("menuitem", { name: "Explain" });
+  const card = page.getByRole("note", { name: /^About / });
+  await page.keyboard.press("Shift+F10");
+  await page.keyboard.press("End");
+  await expect(explain).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+  await expect(rail).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(rail).toBeFocused();
   for (const shown of [true, false]) {
     await page.keyboard.press("Shift+F10");
     await page.keyboard.press("End");
+    await expect(explain).toBeFocused();
+    await page.keyboard.press("ArrowUp");
     await expect(toggle).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(menu).toHaveCount(0);
@@ -43,6 +59,6 @@ export async function contextMenuKeyboardContract(page) {
     await expect(rail).toBeFocused();
   }
   console.log(
-    "PASS keyboard-only context menu: Shift+F10, Shift+Enter, entries, Escape",
+    "PASS keyboard-only context menu: Shift+F10, Shift+Enter, entries, Explain, Escape",
   );
 }
