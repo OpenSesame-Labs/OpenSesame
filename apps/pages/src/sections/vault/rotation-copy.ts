@@ -27,10 +27,7 @@ export const ROTATION_READY =
  * the Settings row that fixes it — the same rows the bell-tray prompt opens.
  * Default installs no password reset, so `feature-off` is what most see.
  */
-export const ROTATION_GAP: Record<
-  PasswordResetGap,
-  { text: string; action: string; to: string }
-> = {
+export const ROTATION_GAP = {
   "feature-off": {
     text: "Password reset is off, so nothing changes the password yet. A rotation that comes due waits here until you turn it on.",
     action: "Turn on password reset",
@@ -46,4 +43,7 @@ export const ROTATION_GAP: Record<
     action: "Choose a model",
     to: "/settings/features#feature-ai",
   },
-};
+} satisfies Record<
+  PasswordResetGap,
+  { text: string; action: string; to: string }
+>;
