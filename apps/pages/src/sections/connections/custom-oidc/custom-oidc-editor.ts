@@ -101,7 +101,10 @@ export function signInNeeds(config: OidcConnectorConfig): string[] {
   const secretNeeded = config.tokenAuth !== "none";
   return [
     config.authorizationEndpoint.trim() ? null : "an authorization endpoint",
-    config.tokenEndpoint.trim() ? null : "a token endpoint",
+    // A relay performs the exchange itself, so the direct endpoint is unused.
+    config.tokenEndpoint.trim() || config.tokenRelayUrl.trim()
+      ? null
+      : "a token endpoint",
     config.clientId.trim() ? null : "a client ID",
     config.callbackUrl.trim() ? null : "a redirect URI",
     secretNeeded && !config.clientSecret.trim() && !config.tokenRelayUrl.trim()

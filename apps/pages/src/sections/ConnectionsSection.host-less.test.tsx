@@ -193,6 +193,17 @@ describe("the custom OIDC connector", () => {
     });
     expect(signIn).toHaveProperty("disabled", true);
     expect(signIn.getAttribute("aria-label")).toContain("a client ID");
+    expect(signIn.getAttribute("aria-label")).toContain("a token endpoint");
+    await userEvent.click(screen.getByText("Advanced"));
+    await userEvent.type(
+      screen.getByLabelText("Token relay URL"),
+      "https://relay.example/oidc/token",
+    );
+    expect(
+      screen
+        .getByRole("button", { name: /^Sign in at the provider\. Needs/u })
+        .getAttribute("aria-label"),
+    ).not.toMatch(/token endpoint|client secret/u);
   });
 
   it("fills the endpoints and the name from the issuer", async () => {
