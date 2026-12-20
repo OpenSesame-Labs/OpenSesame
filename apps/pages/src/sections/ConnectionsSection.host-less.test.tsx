@@ -1,7 +1,8 @@
 /**
  * The connector pages on a device with no Host (the static deployment): what a
  * person is offered, and what they are told when something they do fails.
- * Nothing here opens a Host road; that is the point.
+ * Nothing here opens a Host road; that is the point. The custom OIDC
+ * connector is browser-local end to end, so its layout is pinned here too.
  */
 /** @vitest-environment jsdom */
 import { connectionSeams } from "@opensesame/app-core/lib/connections.js";
@@ -139,5 +140,100 @@ describe("a connector page on a device with no Host", () => {
     expect(fixture.requests[0]?.url).toBe("https://api.github.com/user");
     page.unmount();
     expect(listNotices()).toEqual([]);
+  });
+});
+
+describe("the custom OIDC connector", () => {
+  const ISSUER = "https://accounts.example.com";
+  const addItems = vi.fn(async () => undefined);
+  const discovery = {
+    issuer: ISSUER,
+    authorization_endpoint: `${ISSUER}/authorize`,
+    token_endpoint: `${ISSUER}/token`,
+    jwks_uri: `${ISSUER}/jwks`,
+  };
+
+  beforeEach(() => {
+    Object.assign(vaultHooksSeams, { useVaultStore: () => ({ addItems }) });
+  });
+
+  afterEach(() => {
+    vaultHooksSeams.useVaultStore = originalVault.useVaultStore;
+    vi.unstubAllGlobals();
+  });
+
+  async function open() {
+    renderAt("/connections/custom-oidc");
+    await screen.findByRole("heading", { name: "Custom OIDC connector" });
+  }
+
+  it("reads as three steps, with endpoints and token plumbing folded", async () => {
+    await open();
+    const legends = [
+      ...document.querySelectorAll("fieldset.oidc-step > legend"),
+    ].map((legend) => legend.textContent);
+    expect(legends).toEqual(["1Provider", "2Application", "3Sign in"]);
+    for (const folded of ["Authorization endpoint", "Scopes"])
+      expect(screen.getByLabelText(folded).closest("details")?.open).toBe(
+        false,
+      );
+  });
+
+  it("asks for a client secret only for a confidential client", async () => {
+    await open();
+    expect(screen.getByLabelText("Client secret")).toBeTruthy();
+    await userEvent.click(screen.getByLabelText("Public (PKCE, no secret)"));
+    expect(screen.queryByLabelText("Client secret")).toBeNull();
+  });
+
+  it("names what sign-in still needs on the disabled key", async () => {
+    await open();
+    const signIn = screen.getByRole("button", {
+      name: /^Sign in at the provider\. Needs/u,
+    });
+    expect(signIn).toHaveProperty("disabled", true);
+    expect(signIn.getAttribute("aria-label")).toContain("a client ID");
+  });
+
+  it("fills the endpoints and the name from the issuer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(discovery))),
+    );
+    await open();
+    await userEvent.type(screen.getByLabelText("Issuer URL"), ISSUER);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find endpoints" }),
+    );
+    expect(await screen.findByText("Endpoints: 3 of 4")).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toHaveProperty(
+      "value",
+      "accounts.example.com",
+    );
+    expect(screen.getByLabelText("Token endpoint")).toHaveProperty(
+      "value",
+      `${ISSUER}/token`,
+    );
+  });
+
+  it("opens the endpoints and tells the bell when discovery fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 404 })),
+    );
+    await open();
+    await userEvent.type(
+      screen.getByLabelText("Issuer URL"),
+      `${ISSUER}{Enter}`,
+    );
+    expect(await screen.findByText("Endpoints: enter below")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Authorization endpoint").closest("details")?.open,
+    ).toBe(true);
+    await waitFor(() =>
+      expect(listNotices()).toMatchObject([
+        { id: "custom-oidc", tone: "err", title: "Custom OIDC" },
+      ]),
+    );
   });
 });
