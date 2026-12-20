@@ -10,6 +10,26 @@ async function openDisclosure(summary, activate) {
   await expect.poll(open).toBe(true);
 }
 
+async function chooseOrganization(page, row, tabTo) {
+  await tabTo(
+    page,
+    row.getByRole("combobox", { name: "Organization", exact: true }),
+  );
+  for (const key of ["Home", "ArrowDown"]) await page.keyboard.press(key);
+}
+
+// A phone's "Who can sign in" choices are whole 44px rows, measured.
+async function expectAudienceTouchRows(page, row) {
+  if (page.viewportSize().width > 900) return;
+  const heights = await row
+    .locator(".registration-audience .check")
+    .evaluateAll((labels) =>
+      labels.map((label) => label.getBoundingClientRect().height),
+    );
+  expect(heights).toHaveLength(3);
+  for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+}
+
 export async function localApplicationContract(page, tabTo) {
   async function activate(control) {
     await tabTo(page, control);
@@ -30,22 +50,8 @@ export async function localApplicationContract(page, tabTo) {
     hasText: "Application registration",
   });
   await activate(disclosure);
-  const organization = row.getByRole("combobox", {
-    name: "Organization",
-    exact: true,
-  });
-  await tabTo(page, organization);
-  for (const key of ["Home", "ArrowDown"]) await page.keyboard.press(key);
-  // A phone's "Who can sign in" choices are whole 44px rows, measured.
-  if (page.viewportSize().width <= 900) {
-    const heights = await row
-      .locator(".registration-audience .check")
-      .evaluateAll((labels) =>
-        labels.map((label) => label.getBoundingClientRect().height),
-      );
-    expect(heights).toHaveLength(3);
-    for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
-  }
+  await chooseOrganization(page, row, tabTo);
+  await expectAudienceTouchRows(page, row);
   const technical = row.locator("summary", {
     hasText: "Technical settings (OpenID Connect)",
   });
