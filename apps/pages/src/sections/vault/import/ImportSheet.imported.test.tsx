@@ -1,20 +1,23 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const applyImport = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, {
   useVault: () => ({ items: [], folders: [] }),
   useVaultStore: () => ({ applyImport, importSealed: vi.fn() }),
 });
 
+import { ImportKey } from "./ImportKey.js";
 import { ImportSheet } from "./ImportSheet.js";
 
-function makeFile(name: string, contents: string): File {
-  const file = new File([contents], name, { type: "text/plain" });
+function makeFile(name: string, contents: string, type = "text/plain"): File {
+  const file = new File([contents], name, { type });
   // jsdom's File does not implement Blob#text; the pipeline awaits it.
   Object.defineProperty(file, "text", {
     value: () => Promise.resolve(contents),
@@ -79,5 +82,43 @@ describe("the Import sheet tells whoever opened it when the items are in the vau
       await screen.findByRole("button", { name: /Import 1 item/i }),
     );
     expect(await screen.findByText("Imported")).toBeTruthy();
+  });
+});
+
+/**
+ * Import is for exports and backups; keeping a file itself is a File item.
+ * A file Import cannot read says so and points there, rather than leaving
+ * the person on a list of password-manager formats.
+ */
+describe("Import sheet: a file that is not an export", () => {
+  afterEach(() => {
+    cleanup();
+    applyImport.mockReset();
+  });
+
+  it("points to the File item and closes behind the pointer", async () => {
+    render(
+      <MemoryRouter initialEntries={["/vault"]}>
+        <Routes>
+          <Route path="/vault" element={<ImportKey />} />
+          <Route path="/vault/new/file" element={<p>New file item</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText("Choose a file to import"), {
+      target: {
+        files: [makeFile("passport-scan.pdf", "%PDF-1.4\n", "application/pdf")],
+      },
+    });
+    expect(await screen.findByText("Not recognised")).toBeTruthy();
+    expect(
+      screen.getByRole("dialog", { name: "Import passwords" }),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Add as a file" }));
+    expect(await screen.findByText("New file item")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Import passwords" })).toBe(
+      null,
+    );
+    expect(applyImport).not.toHaveBeenCalled();
   });
 });
