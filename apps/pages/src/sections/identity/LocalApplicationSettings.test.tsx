@@ -13,10 +13,16 @@ import {
 import { mintVaultKey } from "@opensesame/vault-core";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
 import { installTestLocks } from "../../test-support/lock-manager.js";
 import { LocalApplicationSettings } from "./LocalApplicationSettings.js";
+import {
+  audienceOf,
+  withAudience,
+  withReturnAddress,
+} from "./PlainRegistrationFields.js";
+import type { RegistrationDraft } from "./registration-draft.js";
 
 let tomb: string;
 let app: string;
@@ -207,4 +213,44 @@ it("keeps Technical settings open across Reload registration", async () => {
     screen.getByText("Technical settings (OpenID Connect)").closest("details")
       ?.open,
   ).toBe(true);
+});
+
+const plainBase: RegistrationDraft = {
+  organizationId: "org",
+  redirects: "https://rp.example.test/callback",
+  scopes: "openid",
+  scopeRoles: [{ scope: "openid", roles: ["owner", "admin", "member"] }],
+};
+
+describe("plain registration view", () => {
+  it("reads one audience when every permission admits the same roles", () => {
+    expect(audienceOf(plainBase)).toBe("everyone");
+    expect(audienceOf(withAudience(plainBase, "owners"))).toBe("owners");
+  });
+
+  it("reports custom rules instead of guessing an audience", () => {
+    const custom: RegistrationDraft = {
+      ...plainBase,
+      scopes: "openid records:read",
+      scopeRoles: [
+        { scope: "openid", roles: ["owner", "admin", "member"] },
+        { scope: "records:read", roles: ["owner"] },
+      ],
+    };
+    expect(audienceOf(custom)).toBeNull();
+    // A technical scope with no explicit rule admits nobody, so it is custom too.
+    expect(
+      audienceOf({ ...plainBase, scopes: "openid records:read" }),
+    ).toBeNull();
+  });
+
+  it("edits the first return address and keeps the others", () => {
+    const draft = {
+      ...plainBase,
+      redirects: "https://a.test/cb\nhttps://b.test/cb",
+    };
+    expect(withReturnAddress(draft, "https://c.test/cb").redirects).toBe(
+      "https://c.test/cb\nhttps://b.test/cb",
+    );
+  });
 });
