@@ -78,8 +78,8 @@ export function EditorActions({
  * later plain Save goes to the item as usual.
  */
 export function takeSaveThen(form: HTMLFormElement | null): string | null {
-  const then = form?.dataset.then ?? null;
-  if (form) delete form.dataset.then;
+  const then = form?.dataset.afterSave ?? null;
+  if (form) delete form.dataset.afterSave;
   return then;
 }
 
@@ -132,7 +132,7 @@ export function NoBackupNote() {
           onClick={(event) => {
             const form = event.currentTarget.form;
             if (!form) return;
-            form.dataset.then = BACKUP_SETTINGS_TO;
+            form.dataset.afterSave = BACKUP_SETTINGS_TO;
             form.requestSubmit();
           }}
           aria-label={SAVE_THEN_BACKUP}
