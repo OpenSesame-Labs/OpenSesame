@@ -66,4 +66,29 @@ describe("useModalFocus Tab cycle", () => {
       screen.getByRole("button", { name: "Close" }),
     );
   });
+
+  it("crosses both boundaries when the shell draws controls between them", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Modal wanted="field" fallback />
+        <button type="button">Background command</button>
+        <div className="coach">
+          <button type="button">Next</button>
+        </div>
+      </>,
+    );
+    const field = screen.getByRole("textbox", { name: "Field" });
+    const next = screen.getByRole("button", { name: "Next" });
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(document.activeElement).toBe(field);
+    await user.tab();
+    expect(document.activeElement).toBe(next);
+    await user.tab();
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(next);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(field);
+  });
 });

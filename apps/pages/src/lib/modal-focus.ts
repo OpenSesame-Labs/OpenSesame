@@ -75,10 +75,25 @@ function trapTab(event: KeyboardEvent, pane: HTMLElement | null): void {
     return;
   }
   const active = document.activeElement;
+  if (coach) {
+    // The coach is drawn after the shell, not after the sheet, so the
+    // browser's own order would leave the sheet for the background. Walk
+    // the joined list ourselves across both boundaries.
+    event.preventDefault();
+    const at = active instanceof HTMLElement ? focusable.indexOf(active) : -1;
+    if (at < 0) {
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
+    const step = event.shiftKey ? -1 : 1;
+    const next = (at + step + focusable.length) % focusable.length;
+    focusable[next]?.focus();
+    return;
+  }
   if (active === pane) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
-  } else if (!pane?.contains(active) && !coach?.contains(active)) {
+  } else if (!pane?.contains(active)) {
     event.preventDefault();
     first.focus();
   } else if (event.shiftKey && active === first) {
