@@ -32,7 +32,13 @@ function StageBody({
     case "reading":
       return <ReadingCard fileName={stage.fileName} />;
     case "unreadable":
-      return <UnreadableCard fileName={stage.fileName} error={error} />;
+      return (
+        <UnreadableCard
+          fileName={stage.fileName}
+          error={error}
+          onLeave={onClose}
+        />
+      );
     case "failed":
       return (
         <FailedCard
@@ -40,6 +46,7 @@ function StageBody({
           error={error}
           busy={busy}
           onPick={flow.reparse}
+          onLeave={onClose}
         />
       );
     case "locked":
@@ -139,7 +146,7 @@ export function ImportSheet({
         className="sheet imp"
         // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and paints a blank top-layer surface
         role="dialog"
-        aria-label="Import items"
+        aria-label="Import passwords"
         aria-modal="true"
       >
         <div className="sheet__head">
@@ -147,7 +154,7 @@ export function ImportSheet({
             <IconDownload size={20} />
           </span>
           <div className="sheet__grow">
-            <h2>Import</h2>
+            <h2>Import passwords</h2>
           </div>
           <button
             type="button"

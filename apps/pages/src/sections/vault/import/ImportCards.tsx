@@ -1,3 +1,4 @@
+import { isCreatableItemKind } from "@opensesame/app-core/lib/item-kinds.js";
 import type { SourceId } from "@opensesame/app-core/lib/vault/import/index.js";
 import {
   type Fact,
@@ -8,6 +9,7 @@ import {
 } from "@opensesame/app-core/sections/vault/import/preview.js";
 import { overlapCast } from "@opensesame/os-domain";
 import { type ReactNode, useId, useState } from "react";
+import { Link } from "react-router";
 import { CeremonyShell } from "../../../components/CeremonyShell.js";
 import { FieldShell } from "../../../components/FieldShell.js";
 import { IconLock, IconPasskey } from "../../../components/Icons.js";
@@ -53,6 +55,27 @@ export function FormatField({
   );
 }
 
+/**
+ * Import reads exports and backups; a file it cannot read is often one the
+ * person meant to keep, not to import (a scan, a key file, a PDF). Point at
+ * the File item, which stores any file as it is, rather than leave them on a
+ * format list that cannot help.
+ */
+export function KeepAsFileHint({ onLeave }: { onLeave?: () => void }) {
+  if (!isCreatableItemKind("file")) return null;
+  return (
+    <div className="imp__elsewhere">
+      <p>
+        Import reads password exports and vault backups. To keep this file
+        itself in the vault, add it as a file instead.
+      </p>
+      <Link className="btn btn--sm" to="/vault/new/file" onClick={onLeave}>
+        Add as a file
+      </Link>
+    </div>
+  );
+}
+
 export function ReadingCard({ fileName }: { fileName: string }) {
   return (
     <div className="imp__reading" aria-busy="true">
@@ -68,15 +91,18 @@ export function ReadingCard({ fileName }: { fileName: string }) {
 export function UnreadableCard({
   fileName,
   error,
+  onLeave,
 }: {
   fileName: string;
   error: string | null;
+  onLeave?: () => void;
 }) {
   return (
     <CeremonyShell ok={false} top="Not read" name={fileName}>
       <p className="imp__marks">
         <ErrorMark error={error} />
       </p>
+      <KeepAsFileHint onLeave={onLeave} />
     </CeremonyShell>
   );
 }
@@ -86,11 +112,13 @@ export function FailedCard({
   error,
   busy,
   onPick,
+  onLeave,
 }: {
   fileName: string;
   error: string | null;
   busy: boolean;
   onPick: (source: SourceId) => void;
+  onLeave?: () => void;
 }) {
   return (
     <CeremonyShell ok={false} top="Not recognised" name={fileName}>
@@ -101,6 +129,7 @@ export function FailedCard({
           onPick={onPick}
         />
       </fieldset>
+      <KeepAsFileHint onLeave={onLeave} />
     </CeremonyShell>
   );
 }

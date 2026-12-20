@@ -14,7 +14,7 @@ import {
 import * as rotationRelay from "@opensesame/app-core/lib/vault/rotation-relay.js";
 import { rotationSeams } from "@opensesame/app-core/lib/vault/rotation-relay.js";
 import { type VaultItem, createItem } from "@opensesame/vault-core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 /** @vitest-environment jsdom */
@@ -73,6 +73,88 @@ describe("RotationPanel", () => {
     ).toBe("true");
   });
 
+  it("explains rotation and that nothing changes it while password reset is off", () => {
+    renderPanel(account());
+    expect(screen.getByText(/swaps this password for a new one/u)).toBeTruthy();
+    expect(screen.getByText(/Password reset is off/u)).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Turn on password reset" })
+        .getAttribute("href"),
+    ).toBe("/settings/features#feature-password-reset");
+  });
+
+  it("says what is still missing when password reset is on but not ready", async () => {
+    const approved = snapshotApproving(["ai.password-reset"]);
+    Object.assign(capabilityPorts, {
+      compositionStore: { ...double, getSnapshot: () => approved },
+    });
+    const restore = installPasswordResetVaultUi({
+      subscribeRuns: () => () => undefined,
+      runPhaseFor: () => null,
+      evaluateReadiness: async () => ({ ok: false, reason: "runtime" }),
+    });
+    try {
+      renderPanel(account());
+      expect(await screen.findByText(/no computer-use runtime/u)).toBeTruthy();
+      expect(screen.queryByText(/Password reset changes it/u)).toBeNull();
+      expect(
+        screen
+          .getByRole("link", { name: "Connect a runtime" })
+          .getAttribute("href"),
+      ).toBe("/settings/integrations#integration-password-reset");
+    } finally {
+      restore();
+    }
+  });
+
+  it("reads readiness again when the module installs its seam after mount", async () => {
+    const approved = snapshotApproving(["ai.password-reset"]);
+    Object.assign(capabilityPorts, {
+      compositionStore: { ...double, getSnapshot: () => approved },
+    });
+    renderPanel(account());
+    expect(await screen.findByText(/Password reset is off/u)).toBeTruthy();
+    let restore = () => {};
+    act(() => {
+      restore = installPasswordResetVaultUi({
+        subscribeRuns: () => () => undefined,
+        runPhaseFor: () => null,
+        evaluateReadiness: async () => ({ ok: true }),
+      });
+    });
+    try {
+      expect(
+        await screen.findByText(/Password reset changes it/u),
+      ).toBeTruthy();
+    } finally {
+      act(() => restore());
+    }
+  });
+
+  it("says password reset will change it once it is ready", async () => {
+    const ready = snapshotApproving(["ai.password-reset"]);
+    Object.assign(capabilityPorts, {
+      compositionStore: { ...double, getSnapshot: () => ready },
+    });
+    const restore = installPasswordResetVaultUi({
+      subscribeRuns: () => () => undefined,
+      runPhaseFor: () => null,
+      evaluateReadiness: async () => ({ ok: true }),
+    });
+    try {
+      renderPanel(account());
+      expect(
+        await screen.findByText(/Password reset changes it/u),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("link", { name: /password reset|runtime|model/iu }),
+      ).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
   it("prompts to configure password reset when the capability is off", async () => {
     renderPanel(account());
     await userEvent.click(
@@ -110,6 +192,7 @@ describe("RotationPanel", () => {
 
   it("warns on a generator-backed type with no provider path", () => {
     renderPanel(createItem("card", "Test card"));
+    expect(screen.getByText(/replaces this secret/u)).toBeTruthy();
     expect(screen.getByText(/does not generate a new value/u)).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Automatic rotation" }),
