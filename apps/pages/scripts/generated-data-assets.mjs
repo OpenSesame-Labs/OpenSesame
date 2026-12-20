@@ -266,7 +266,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/lib/keymap/commands.ts`,
-    hash: "14dd939d6d698e216936c46347d4c4e0453c7985b4a67d969a99add80bd77fd3",
+    hash: "f3f7cfbfc642d726825c5821197c6bb850bc31551f9624af4e1b2678790ea01e",
     exportName: "COMMANDS",
     assetName: "generated-data/keymap-commands.json",
     declaration: "const COMMANDS: readonly KeymapCommand[] =",
@@ -326,7 +326,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "keyboard-goals",
-    "f2713f15765192eff63b93dbbbf8de15f58eb0407b893e462efb9f53f927a8ee",
+    "9c781e4f8a0fb3cdc7c95391b3022f7876e6246b488aea62dad07cb1aee5a697",
     ["KEYBOARD_GOALS"],
   ),
   tutorialDataModule(
