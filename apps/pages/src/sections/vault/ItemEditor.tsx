@@ -36,10 +36,13 @@ import { FailureNotice } from "../../components/FailureNotice.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultAllTo } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
-import { BatchAddNote } from "./BatchAddNote.js";
-import { readBatchRun } from "./batch-add.js";
 import { CredentialFields } from "./CredentialFields.js";
-import { EditorActions } from "./EditorActions.js";
+import {
+  BatchAddNote,
+  EditorActions,
+  readBatchRun,
+  useBatchAdd,
+} from "./EditorActions.js";
 import { EditorExtras } from "./EditorExtras.js";
 import { EditorTitle } from "./EditorTitle.js";
 import { UnknownItemType } from "./EditorType.js";
@@ -51,10 +54,9 @@ import {
   persistEditorDraft,
 } from "./item-editor-persist.js";
 import { NativeItemFields } from "./NativeItemFields.js";
-import { SecretValueField } from "./SecretValueField.js";
+import { SecretValueField } from "./SecretInput.js";
 import { seedDraft } from "./seed-draft.js";
 import { TypedFieldInputs } from "./TypedFields.js";
-import { useBatchAdd } from "./use-batch-add.js";
 import { useEditorPath } from "./useEditorPath.js";
 
 export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
