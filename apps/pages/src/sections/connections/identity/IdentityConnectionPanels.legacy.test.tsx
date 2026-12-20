@@ -12,11 +12,26 @@ import {
   saveSettingsDurable,
   signInMethods,
 } from "@opensesame/app-core/lib/settings.js";
+import {
+  CONNECTED_WAIT,
+  TUTORIAL_HANDOFF_KEY,
+  type TutorialResumeStart,
+  bindTutorialResume,
+} from "@opensesame/app-core/lib/tutorial-queue.js";
 import { createTestHost } from "@opensesame/app-core/test-host.js";
+import { CONNECTIONS_TARGETS } from "@opensesame/app-core/tutorial/registry/connections-catalog.js";
+import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { IdentityConnectionPanels } from "./IdentityConnectionPanels.js";
+import { declareTutorialForTest } from "../../../modules/tutorial-test-realm.js";
+import { SupportContext } from "../../../tutorial/support-context.js";
+import { stubSupportController } from "../../../tutorial/support-controller.test-support.js";
+import { ConnectionsFlash } from "../SettingsPageHeader.js";
+import {
+  IdentityConnectionPanels,
+  identityConnectionDependencies,
+} from "./IdentityConnectionPanels.js";
 
 const legacy: OperatorIdp = {
   providerId: "auth0",
@@ -143,4 +158,86 @@ it("retains working legacy Auth0 trust when discovery rejects the edited setting
     "value",
     "updated-spa",
   );
+});
+
+it("carries the identity walk across a sign-in that leaves the app, and resumes it on the connected return", async () => {
+  const guide: GuideRuntimeSnapshot = {
+    status: "waiting",
+    goal: "integration.identity",
+    index: 6,
+    total: 12,
+    runId: 1,
+    message: null,
+    error: null,
+    tour: null,
+  };
+  const { support } = stubSupportController("/connections/auth0", { guide });
+  const provider = getBundledProviders().find((row) => row.id === "auth0");
+  if (!provider) throw new Error("Auth0 is not bundled");
+  let noted: string | null = null;
+  const signIn = vi
+    .spyOn(identityConnectionDependencies, "beginIdentityConnectionSignIn")
+    .mockImplementation(async () => {
+      noted = disk.get(TUTORIAL_HANDOFF_KEY) ?? null;
+    });
+  const user = userEvent.setup();
+  render(
+    <SupportContext.Provider value={support}>
+      <IdentityConnectionPanels
+        provider={provider}
+        connection={null}
+        online
+        onFlash={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    </SupportContext.Provider>,
+  );
+  await user.click(
+    screen.getByRole("button", { name: "Save identity connection" }),
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Sign in to Company Auth0" }),
+  );
+  // The note is on disk before the sign-in may navigate away.
+  await vi.waitFor(() => expect(noted).toContain('"integration.identity"'));
+  expect(noted).toContain('"/connections/auth0"');
+  // The sign-in comes back to this page, where the walk resumes.
+  expect(signIn.mock.calls[0]?.[1]?.returnTo).toBe("/");
+  cleanup();
+
+  const undeclare = await declareTutorialForTest("connectors.external", {
+    targets: CONNECTIONS_TARGETS,
+  });
+  const start = vi.fn<TutorialResumeStart>(() => true);
+  const unbind = bindTutorialResume(start);
+  try {
+    // Another provider's connected page is not this walk's return.
+    const elsewhere = stubSupportController("/connections/github").support;
+    render(
+      <SupportContext.Provider value={elsewhere}>
+        <ConnectionsFlash
+          flash={{ tone: "ok", text: "Connected", connected: true }}
+        />
+      </SupportContext.Provider>,
+    );
+    expect(start).not.toHaveBeenCalled();
+    cleanup();
+    render(
+      <SupportContext.Provider value={support}>
+        <ConnectionsFlash
+          flash={{ tone: "ok", text: "Signed in", connected: true }}
+        />
+      </SupportContext.Provider>,
+    );
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    const [goalId, resumed, route] = start.mock.calls[0] ?? [];
+    expect(goalId).toBe("integration.identity");
+    expect(route).toBe("/connections/auth0");
+    expect(resumed).toContain('say "Welcome back.');
+    expect(resumed).toContain(CONNECTED_WAIT);
+    expect(resumed).not.toContain('navigate "/settings/integrations"');
+  } finally {
+    unbind();
+    undeclare();
+  }
 });
