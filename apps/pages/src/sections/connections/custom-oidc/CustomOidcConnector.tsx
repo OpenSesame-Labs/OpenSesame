@@ -117,6 +117,7 @@ function useCustomOidcEditor() {
     failure,
     busy,
     saved,
+    signedIn: tokens !== null,
     discover,
     start,
     finish,
@@ -285,6 +286,7 @@ function OidcActions({ editor }: { editor: CustomOidcEditor }) {
     finish,
     failure,
     saved,
+    signedIn,
   } = editor;
   return (
     <>
@@ -337,14 +339,18 @@ function OidcActions({ editor }: { editor: CustomOidcEditor }) {
         </div>
       ) : null}
       {failure ? <StatusMark tone="err" label={failure} /> : null}
-      {saved ? <SavedMark /> : null}
+      {saved ? <SavedMark signedIn={signedIn} /> : null}
     </>
   );
 }
 
-/** The saved configuration is this connector's word that it is made. */
-function SavedMark() {
-  const ref = useConnectedTarget<HTMLSpanElement>(true);
+/**
+ * The sealed configuration. It says the connection is made only once a
+ * sign-in returned tokens: saving a configuration alone asks the provider
+ * nothing.
+ */
+function SavedMark({ signedIn }: { signedIn: boolean }) {
+  const ref = useConnectedTarget<HTMLSpanElement>(signedIn);
   return (
     <span ref={ref}>
       <StatusMark tone="ok" label="Sealed in the vault" />
