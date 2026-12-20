@@ -1,3 +1,4 @@
+import { isString } from "@opensesame/os-domain";
 import {
   type LegacyItemKind,
   type VaultItem,
@@ -298,7 +299,7 @@ export function prefillNewDraft(
 }
 
 function pickedName(value: FieldValue | undefined): string {
-  if (typeof value !== "string") return "";
+  if (!isString(value)) return "";
   return fileSummary(value)?.name.trim() ?? "";
 }
 
