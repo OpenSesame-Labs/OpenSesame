@@ -240,3 +240,62 @@ describe("declining a first-visit offer", () => {
     expect(listQueuedTutorials()).toEqual([]);
   });
 });
+
+/**
+ * What a device that never chose a mode gets (ADR 0221): the screen's tour
+ * starts itself, except in a browser a script drives, where it is offered.
+ */
+const offered = () => within(seat).queryByRole("complementary");
+
+function visit() {
+  const { support, started } = stubSupportController("/settings/danger");
+  const mounted = render(
+    <SupportContext.Provider value={support}>
+      <FirstVisitOffer />
+    </SupportContext.Provider>,
+  );
+  act(() => {
+    vi.advanceTimersByTime(firstVisitSeams.delayMs + 5);
+  });
+  return { started, mounted };
+}
+
+describe("the first-visit default", () => {
+  beforeEach(() => {
+    // Undo the outer chosen "offer": these cases start from nothing chosen.
+    stored = null;
+    firstVisitSeams.driven = () => false;
+  });
+
+  it.each([
+    ["a new device", null],
+    ["an unchosen auto", { mode: "auto", chosen: false }],
+    // Left behind by the build that made tutorials opt-in by default.
+    ["an unchosen off", { mode: "off", chosen: false }],
+  ])("starts the screen's tour itself on %s", (_name, record) => {
+    stored = record && JSON.stringify(record);
+    const { started } = visit();
+    expect(offered()).toBeNull();
+    expect(started).toHaveLength(1);
+  });
+
+  it("offers instead of starting when a script drives the browser", () => {
+    firstVisitSeams.driven = () => true;
+    const { started } = visit();
+    expect(started).toHaveLength(0);
+    expect(offered()).not.toBeNull();
+  });
+
+  it("honours a chosen auto even in a driven browser", () => {
+    firstVisitSeams.driven = () => true;
+    setGuidanceMode("auto");
+    expect(visit().started).toHaveLength(1);
+  });
+
+  it("stays quiet when a person chose to be asked first", () => {
+    setGuidanceMode("off");
+    const { started } = visit();
+    expect(started).toHaveLength(0);
+    expect(offered()).toBeNull();
+  });
+});
