@@ -431,11 +431,11 @@ describe("VaultSection", () => {
       vault.current = { items: [makeAccount()], folders: [], header: null };
       const view = renderSection(`/vault?f=${kind}`);
       // Non-empty filters carry the path-strip verb; empty ones offer the
-      // same kind through the empty state's New item link.
+      // same kind through the empty state's New item link, filter kept.
       const hrefs = screen
         .getAllByRole("link")
         .map((link) => link.getAttribute("href"));
-      expect(hrefs).toContain(`/vault/new/${kind}`);
+      expect(hrefs).toContain(`/vault/new/${kind}?f=${kind}`);
       view.unmount();
     }
   });
