@@ -9,8 +9,7 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { FieldRow } from "../../components/FieldRow.js";
-import { IconFileAdd } from "../../components/Icons.files.js";
-import { IconDownload } from "../../components/Icons.js";
+import { IconDownload, IconFileAdd } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
   originPrivateFilesAvailable,
