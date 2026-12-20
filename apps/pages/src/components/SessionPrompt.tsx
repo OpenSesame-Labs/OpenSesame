@@ -77,8 +77,10 @@ export function SessionPrompt({
           </span>
           <AccountSwitcher glyphHost={accountGlyphHost} />
           <VaultShareSeat />
-          <VaultTransferKeys />
-          {showLock ? <LockKey /> : null}
+          <span className="header-prompt__keys">
+            <VaultTransferKeys />
+            {showLock ? <LockKey /> : null}
+          </span>
         </>
       ) : (
         <>

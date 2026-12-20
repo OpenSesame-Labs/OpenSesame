@@ -225,9 +225,9 @@ describe("the vault's own keys in the header", () => {
       "Export an encrypted backup of this vault",
     );
     expect(exportKey.nextElementSibling).toBe(lock);
-    expect(exportKey.parentElement?.classList.contains("header-prompt")).toBe(
-      true,
-    );
+    const keys = exportKey.parentElement;
+    expect(keys?.classList.contains("header-prompt__keys")).toBe(true);
+    expect(keys?.parentElement?.classList.contains("header-prompt")).toBe(true);
     expect(resolveGuideTargetElement("vault.export")).toBe(exportKey);
   });
 });
