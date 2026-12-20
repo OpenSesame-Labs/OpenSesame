@@ -135,7 +135,7 @@ describe("holding the Add button on a phone", () => {
     act(() => {
       vi.advanceTimersByTime(gestureLimits.longPressMs + 20);
     });
-    expect(labels()).toEqual(["Import items", "Export items"]);
+    expect(labels()).toEqual(["Import passwords", "Export items"]);
     expect(zone("up")).not.toBeNull();
     expect(zone("down")).not.toBeNull();
     // Nothing is chosen until the finger is over a zone.
@@ -217,7 +217,7 @@ describe("holding the Add button on a phone", () => {
       contextMenuSnapshot()
         ?.groups.flat()
         .map((entry) => entry.label),
-    ).toEqual(["Import items", "Export items"]);
+    ).toEqual(["Import passwords", "Export items"]);
     // And tapping one now runs it.
     const entry = contextMenuSnapshot()
       ?.groups.flat()
@@ -279,7 +279,7 @@ describe("holding the Add button on a phone", () => {
       contextMenuSnapshot()
         ?.groups.flat()
         .map((entry) => entry.label),
-    ).toEqual(["Import items", "Export items"]);
+    ).toEqual(["Import passwords", "Export items"]);
     closeContextMenu();
   });
 
