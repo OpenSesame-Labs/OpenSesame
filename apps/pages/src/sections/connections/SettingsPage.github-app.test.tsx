@@ -228,6 +228,7 @@ it("keeps the verified callback mounted when saved App hides create and the toke
     expect(flash).toHaveBeenCalledWith({
       tone: "ok",
       text: "GitHub App registered.",
+      connected: true,
     }),
   );
   expect(window.location.search).toBe("");
