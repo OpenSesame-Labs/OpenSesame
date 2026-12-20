@@ -14,7 +14,7 @@ import {
 import * as rotationRelay from "@opensesame/app-core/lib/vault/rotation-relay.js";
 import { rotationSeams } from "@opensesame/app-core/lib/vault/rotation-relay.js";
 import { type VaultItem, createItem } from "@opensesame/vault-core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 /** @vitest-environment jsdom */
@@ -105,6 +105,30 @@ describe("RotationPanel", () => {
       ).toBe("/settings/integrations#integration-password-reset");
     } finally {
       restore();
+    }
+  });
+
+  it("reads readiness again when the module installs its seam after mount", async () => {
+    const approved = snapshotApproving(["ai.password-reset"]);
+    Object.assign(capabilityPorts, {
+      compositionStore: { ...double, getSnapshot: () => approved },
+    });
+    renderPanel(account());
+    expect(await screen.findByText(/Password reset is off/u)).toBeTruthy();
+    let restore = () => {};
+    act(() => {
+      restore = installPasswordResetVaultUi({
+        subscribeRuns: () => () => undefined,
+        runPhaseFor: () => null,
+        evaluateReadiness: async () => ({ ok: true }),
+      });
+    });
+    try {
+      expect(
+        await screen.findByText(/Password reset changes it/u),
+      ).toBeTruthy();
+    } finally {
+      act(() => restore());
     }
   });
 

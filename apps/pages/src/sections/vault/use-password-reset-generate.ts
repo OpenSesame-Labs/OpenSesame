@@ -1,6 +1,8 @@
 import {
   type PasswordResetReadinessSnapshot,
   passwordResetVaultUiSeams,
+  passwordResetVaultUiVersion,
+  subscribePasswordResetVaultUi,
 } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
 import {
   accountWebLoginOrigin,
@@ -11,7 +13,7 @@ import {
   itemRotationMode,
   itemTypeId,
 } from "@opensesame/vault-core";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { promptConfigurePasswordReset } from "./rotation-password-reset-prompt.js";
@@ -45,8 +47,15 @@ function usePasswordResetReadiness(
   approved: readonly string[] | undefined,
 ): PasswordResetReadinessSnapshot | null {
   const on = approved?.includes("ai.password-reset") === true;
+  // The module installs the real seam as it activates, after approval; read
+  // again when it does, or the default seam's `feature-off` would stick.
+  const seam = useSyncExternalStore(
+    subscribePasswordResetVaultUi,
+    passwordResetVaultUiVersion,
+    passwordResetVaultUiVersion,
+  );
   // A string key: the plan's array may be a new object on every snapshot.
-  const key = on ? (approved ?? []).join("\n") : "";
+  const key = on ? `${seam}\n${(approved ?? []).join("\n")}` : "";
   const [ready, setReady] = useState<PasswordResetReadinessSnapshot | null>(
     null,
   );
@@ -55,7 +64,7 @@ function usePasswordResetReadiness(
     let live = true;
     setReady(null);
     void passwordResetVaultUiSeams
-      .evaluateReadiness(key.split("\n"))
+      .evaluateReadiness(key.split("\n").slice(1))
       .then((value) => {
         if (live) setReady(value);
       })
