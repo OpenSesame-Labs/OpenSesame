@@ -7,33 +7,37 @@
  * carried in the history entry's state, never in the link: a link may only
  * hold public prefill values, and the tally is the person's own.
  */
+import type { useLocation } from "react-router";
+import { z } from "zod";
+
+const batchSavedSchema = z.object({ id: z.string(), name: z.string() });
+
+const batchRunSchema = z.object({
+  round: z.number().int().nonnegative(),
+  saved: z.array(batchSavedSchema).readonly(),
+});
+
+/** The history entry's state, as far as a run is concerned. */
+const batchStateSchema = z.object({ batch: batchRunSchema });
 
 /** One sealed item of the run: enough to name it and open it again. */
-export type BatchSaved = Readonly<{ id: string; name: string }>;
+export type BatchSaved = Readonly<z.infer<typeof batchSavedSchema>>;
 
 /** The run so far, newest last. Each save adds one and opens a new round. */
-export type BatchRun = Readonly<{
-  round: number;
-  saved: readonly BatchSaved[];
-}>;
+export type BatchRun = Readonly<z.infer<typeof batchRunSchema>>;
 
 const RECENT = 3;
 
-function isSaved(value: unknown): value is BatchSaved {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Record<string, unknown>;
-  return typeof entry.id === "string" && typeof entry.name === "string";
-}
-
-/** The run a history entry carries, or none when this draft starts one. */
-export function readBatchRun(state: unknown): BatchRun | undefined {
-  if (typeof state !== "object" || state === null) return undefined;
-  const batch = (state as { batch?: unknown }).batch;
-  if (typeof batch !== "object" || batch === null) return undefined;
-  const { round, saved } = batch as { round?: unknown; saved?: unknown };
-  if (typeof round !== "number" || !Array.isArray(saved)) return undefined;
-  if (!saved.every(isSaved)) return undefined;
-  return { round, saved };
+/**
+ * The run a history entry carries, or none when this draft starts one.
+ * History state is input from outside this module (any navigation may set
+ * it), so it is parsed here, at the boundary, before anything reads it.
+ */
+export function readBatchRun(
+  state: ReturnType<typeof useLocation>["state"],
+): BatchRun | undefined {
+  const parsed = batchStateSchema.safeParse(state);
+  return parsed.success ? parsed.data.batch : undefined;
 }
 
 /** The run after one more save. */

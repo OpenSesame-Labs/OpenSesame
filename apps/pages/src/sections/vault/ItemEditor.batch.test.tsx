@@ -68,9 +68,7 @@ describe("save and add another", () => {
       ),
     );
     expect(screen.queryByText("saved")).toBeNull();
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).not.toBe(
-      "First",
-    );
+    expect(screen.queryByDisplayValue("First")).toBeNull();
 
     await addAnother("Second");
     await waitFor(() => expect(saveItem).toHaveBeenCalledTimes(2));
