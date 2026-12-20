@@ -156,6 +156,13 @@ export function setGuidanceMode(mode: GuidanceMode): void {
   store({ ...current, mode, chosen: true });
 }
 
+/** Back to the default nobody chose: tips speak, tours wait to be asked. */
+export function resetGuidanceMode(): void {
+  const current = loadGuidance();
+  if (!current.chosen) return;
+  store({ ...current, mode: DEFAULT_GUIDANCE_MODE, chosen: false });
+}
+
 function remember(field: "tours" | "recommendations", id: string): void {
   if (!ID.test(id)) return;
   const current = loadGuidance();

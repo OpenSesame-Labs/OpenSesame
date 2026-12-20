@@ -7,6 +7,7 @@ import {
   parseGuidance,
   rememberRecommendationMade,
   rememberTourAnswered,
+  resetGuidanceMode,
   setGuidanceMode,
   subscribeGuidance,
   tipsMaySpeak,
@@ -61,6 +62,9 @@ describe("guidance record", () => {
     expect(tipsMaySpeak(loadGuidance())).toBe(true);
     setGuidanceMode("off");
     expect(tipsMaySpeak(loadGuidance())).toBe(false);
+    resetGuidanceMode();
+    expect(loadGuidance()).toMatchObject({ mode: "off", chosen: false });
+    expect(tipsMaySpeak(loadGuidance())).toBe(true);
   });
 
   it("remembers an answered tour once", () => {

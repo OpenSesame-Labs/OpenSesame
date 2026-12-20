@@ -1,5 +1,6 @@
 import {
   type GuidanceMode,
+  resetGuidanceMode,
   setGuidanceMode,
   tipsMaySpeak,
 } from "@opensesame/app-core/lib/guidance.js";
@@ -29,8 +30,9 @@ export function TutorialPreference({
   modeRef?: Ref<HTMLSelectElement>;
 }) {
   const guidance = useGuidance();
-  // Nobody chose yet: tips speak and tours wait. Drawn as its own option so
-  // "Only when I ask" is a real change that silences tips too.
+  // Tips speak and tours wait unless chosen otherwise. Drawn as its own
+  // option, always selectable, so "Only when I ask" silences tips too and
+  // a person can come back to the default.
   const value = guidance.chosen ? guidance.mode : DEFAULT_VALUE;
   const paused = useSyncExternalStore(
     subscribeSessionTutorialsPaused,
@@ -49,15 +51,13 @@ export function TutorialPreference({
         value={value}
         onChange={(event) => {
           const next = MODES.find((item) => item.value === event.target.value);
-          if (next) {
-            setGuidanceMode(next.value);
-            setSessionTutorialsPaused(false);
-          }
+          if (next) setGuidanceMode(next.value);
+          else if (event.target.value === DEFAULT_VALUE) resetGuidanceMode();
+          else return;
+          setSessionTutorialsPaused(false);
         }}
       >
-        {guidance.chosen ? null : (
-          <option value={DEFAULT_VALUE}>Tips only</option>
-        )}
+        <option value={DEFAULT_VALUE}>Tips only</option>
         {MODES.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

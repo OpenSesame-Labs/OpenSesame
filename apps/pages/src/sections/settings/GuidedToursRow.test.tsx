@@ -61,6 +61,10 @@ describe("Settings › Guided tours", () => {
     expect(loadGuidance()).toMatchObject({ mode: "offer", chosen: true });
     fireEvent.change(select, { target: { value: "off" } });
     expect(loadGuidance().mode).toBe("off");
+    // The default stays reachable after a choice.
+    fireEvent.change(select, { target: { value: "default" } });
+    expect(loadGuidance()).toMatchObject({ chosen: false });
+    expect(select.value).toBe("default");
   });
 
   it("offers everything again only when something was answered", () => {
