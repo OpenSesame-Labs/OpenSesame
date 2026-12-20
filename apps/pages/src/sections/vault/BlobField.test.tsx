@@ -39,6 +39,8 @@ describe("BlobInput", () => {
       <BlobInput id="bytes" value="" onChange={() => undefined} />,
     );
     expect(screen.getByRole("button", { name: "Choose file" })).toBeTruthy();
+    // An empty field says what it is waiting for beside its key.
+    expect(screen.getByText("No file chosen")).toBeTruthy();
     const picker = container.querySelector("input[type='file']");
     expect(picker).toBeInstanceOf(HTMLInputElement);
     expect(picker?.hasAttribute("tabindex")).toBe(false);
