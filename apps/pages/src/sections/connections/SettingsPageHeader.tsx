@@ -1,11 +1,13 @@
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import type { DocLink } from "@opensesame/app-core/lib/doc-link.js";
+import { resumeConnectorHandoff } from "@opensesame/app-core/lib/tutorial-queue.js";
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
 import { announceGuideStateChange } from "@opensesame/app-core/tutorial/registry/state.js";
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { IconExternal } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { useOptionalGuideTarget } from "../../tutorial/registry/react.jsx";
+import { SupportContext } from "../../tutorial/support-context.js";
 import { BackupEnableSwitch, canBackupEnable } from "./BackupEnableSwitch.js";
 import { ConnectorMark } from "./ConnectorMark.js";
 import { GithubAppForgetButton } from "./GithubAppConfigRows.js";
@@ -14,14 +16,22 @@ import type { ConnectorTitleStatus } from "./SettingsPageStatus.js";
 /**
  * Binds `connections.connect.complete` to the element that says a connection
  * was made, while it does, and says so: `connections.page-connected` reads it.
+ * A connector walk handed off to a provider's sign-in page resumes here.
  */
 export function useConnectedTarget<T extends HTMLElement>(ok: boolean) {
+  const support = useContext(SupportContext);
   const ref = useOptionalGuideTarget<T>(
     ok ? "connections.connect.complete" : undefined,
   );
   useEffect(() => {
-    if (ok) announceGuideStateChange();
-  }, [ok]);
+    if (!ok) return;
+    announceGuideStateChange();
+    if (support)
+      resumeConnectorHandoff(
+        support.view().route,
+        "Welcome back. The provider returned you here.",
+      );
+  }, [ok, support]);
   return ref;
 }
 
