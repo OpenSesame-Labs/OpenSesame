@@ -16,6 +16,7 @@ import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabili
 import type { CapabilityId } from "@opensesame/capability-composition";
 import { useEffect, useRef } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
+import { RoadButton } from "../../components/GateTools.js";
 import {
   IconAuthority,
   IconCheck,
@@ -29,10 +30,10 @@ import { StatusMark } from "../../components/StatusMark.js";
 import { landFocus } from "../../lib/focus.js";
 import { CapabilityCard } from "./CapabilityCard.js";
 import { CapabilityReview } from "./CapabilityReview.js";
-import { InstallationRequirements } from "./InstallationRequirements.js";
-import { PurposeCards } from "./PurposeCards.js";
 import { deploymentConfigurationYaml } from "./deployment-config.js";
 import { saveTextFile } from "./download.js";
+import { InstallationRequirements } from "./InstallationRequirements.js";
+import { PurposeCards } from "./PurposeCards.js";
 import {
   type CapabilitySetupModel,
   useCapabilitySetup,
@@ -78,22 +79,16 @@ function Roads({
   return (
     <fieldset className="capset__roads" aria-label="Roads in">
       {offered.map((road, at) => (
-        <button
+        <RoadButton
           key={road.id}
           ref={at === 0 ? firstRoad : undefined}
-          type="button"
           className="road"
-          aria-describedby={`caproad-${road.id}`}
+          descriptionId={`caproad-${road.id}`}
           onClick={model.roads[road.id]}
-        >
-          <span className="road__mark" aria-hidden="true">
-            <road.Icon size={20} />
-          </span>
-          <span className="road__name">{road.name}</span>
-          <span className="road__kind" id={`caproad-${road.id}`}>
-            {road.kind}
-          </span>
-        </button>
+          name={road.name}
+          icon={<road.Icon size={20} />}
+          description={road.kind}
+        />
       ))}
     </fieldset>
   );

@@ -74,6 +74,35 @@ describe("the Tutorials tab", () => {
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
   });
 
+  it("can enable, pause and turn off tips without leaving the library", async () => {
+    const { user, library } = await openLibrary();
+    const mode = within(library).getByRole<HTMLSelectElement>("combobox", {
+      name: "Tips on new screens",
+    });
+    expect(mode.value).toBe("default");
+    // Tips already speak in the default, so the pause is there from the start.
+    expect(
+      within(library).getByRole("switch", { name: "Pause tips until reload" }),
+    ).toBeTruthy();
+    await user.selectOptions(mode, "offer");
+    await user.click(
+      within(library).getByRole("switch", { name: "Pause tips until reload" }),
+    );
+    expect(
+      within(library).getByRole("switch", {
+        name: "Pause tips until reload",
+        checked: true,
+      }),
+    ).toBeTruthy();
+    await user.selectOptions(mode, "off");
+    expect(
+      within(library).queryByRole("switch", {
+        name: "Pause tips until reload",
+      }),
+    ).toBeNull();
+    expect(library.querySelector('[data-tutorial="vault.lock"]')).toBeTruthy();
+  });
+
   it("lists every tutorial that can start here, grouped, with its length", async () => {
     const { library } = await openLibrary();
     const groups = within(library)
@@ -86,8 +115,25 @@ describe("the Tutorials tab", () => {
     expect(lock?.textContent).toContain("Lock the vault");
     expect(lock?.textContent).toContain("2 steps");
     // Every core goal that navigates is offered; each row is a button.
-    const offered = library.querySelectorAll("[data-tutorial]").length;
-    expect(offered).toBeGreaterThanOrEqual(20);
+    const offered = [
+      ...library.querySelectorAll<HTMLElement>("[data-tutorial]"),
+    ].map((row) => row.dataset.tutorial);
+    expect(offered.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(offered).size).toBe(offered.length);
+  });
+
+  it("moves focus from search to the first result without starting it", async () => {
+    const { user, library, sheet } = await openLibrary();
+    const search = within(sheet).getByLabelText("Search the written help");
+    await user.type(search, "no-such-tutorial{Enter}");
+    expect(document.activeElement).toBe(search);
+    expect(within(library).getByText("No matching tutorials.")).toBeTruthy();
+    await user.clear(search);
+    await user.type(search, "Lock the vault{Enter}");
+    expect(document.activeElement).toBe(
+      library.querySelector('[data-tutorial="vault.lock"]'),
+    );
+    expect(sheet.isConnected).toBe(true);
   });
 
   it("offers no tutorial for a gate, which has no Support sheet to start one", async () => {

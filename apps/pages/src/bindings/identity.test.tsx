@@ -8,7 +8,7 @@ import {
 import { saveSettings } from "@opensesame/app-core/lib/settings.js";
 import type { BoundaryValue } from "@opensesame/os-domain";
 /** @vitest-environment jsdom */
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,6 +16,7 @@ import {
   useIdentitySession,
   useOrphanSession,
 } from "./identity.js";
+
 const IDENTITY = "https://identity.example.test";
 
 function jsonResponse(body: BoundaryValue, status = 200): Response {
@@ -70,6 +71,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   clearSession();
   clearHostSession();
   vi.unstubAllGlobals();
@@ -107,10 +109,13 @@ describe("useIdentitySession", () => {
 });
 
 describe("useOrphanSession", () => {
-  it("flips on when a leftover cookie authenticates", async () => {
+  it("follows a leftover cookie through authentication and expiry", async () => {
+    let expired = false;
     stubFetch((url) => {
       if (url === `${IDENTITY}/v1/principals/me`) {
-        return jsonResponse({ id: "principal_leftover" });
+        return expired
+          ? jsonResponse({}, 401)
+          : jsonResponse({ id: "principal_leftover" });
       }
       return jsonResponse({}, 500);
     });
@@ -121,6 +126,12 @@ describe("useOrphanSession", () => {
       await probeOrphanSession();
     });
     expect(screen.getByText("orphan")).toBeTruthy();
+
+    expired = true;
+    await act(async () => {
+      await probeOrphanSession();
+    });
+    expect(screen.getByText("clean")).toBeTruthy();
   });
 });
 

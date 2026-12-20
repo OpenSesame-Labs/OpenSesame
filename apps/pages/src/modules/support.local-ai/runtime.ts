@@ -28,6 +28,7 @@
 import { browserInference } from "@opensesame/app-core/lib/browser-inference.js";
 import type { CapabilityRuntime } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { interpretCommand } from "@opensesame/app-core/lib/command-bar/interpret.js";
+import { detectSpeechRecognition } from "@opensesame/app-core/lib/command-bar/speech.js";
 import {
   MODEL_PROVIDER_KEY,
   autonomousResetAvailable,
@@ -77,7 +78,7 @@ export const capabilityRuntime: CapabilityRuntime = {
       id: "on-device",
       order: 10,
       interpret: interpretCommand,
-      Voice: CommandBarVoice,
+      Voice: detectSpeechRecognition() ? CommandBarVoice : undefined,
     });
     activation.register("item-draft-assist", {
       id: "on-device",

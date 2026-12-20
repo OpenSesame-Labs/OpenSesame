@@ -70,10 +70,40 @@ describe("session generation around engine load", () => {
       clearTargets: () => {},
     });
     const first = controller.startGuide("vault.lock", "authored");
+    expect(controller.view().guideReserved).toBe(true);
+    expect(controller.resumeQueuedWalkthrough("vault.lock", "guide", "")).toBe(
+      false,
+    );
     const second = controller.startGuide("vault.lock", "authored");
     resolver(engine);
     await Promise.all([first, second]);
     expect(runs).toBe(1);
+    expect(controller.view().guideReserved).toBe(false);
+    controller.destroy();
+  });
+
+  it("drops an obsolete automatic tour before it can navigate", async () => {
+    const engine = stubQueuedResumeEngine(false);
+    let runs = 0;
+    engine.runGuide = async () => {
+      runs += 1;
+      return { kind: "completed", goal: "vault.lock" };
+    };
+    const controller = createSupportController({
+      loadEngine: async () => engine,
+      onLock: () => () => {},
+      clearTargets: () => {},
+    });
+    const starting = controller.startGuide(
+      "vault.lock",
+      "authored",
+      () => controller.view().route === "/vault",
+    );
+    controller.setRoute("/settings");
+    await starting;
+    expect(runs).toBe(0);
+    expect(controller.view().guideReserved).toBe(false);
+    expect(failures()).toEqual([]);
     controller.destroy();
   });
 
@@ -102,6 +132,7 @@ describe("session generation around engine load", () => {
     resolver(engine);
     await starting;
     expect(runs).toBe(0);
+    expect(controller.view().guideReserved).toBe(false);
     expect(destroyed).toBe(1);
     expect(failures()).toEqual([]);
     controller.destroy();

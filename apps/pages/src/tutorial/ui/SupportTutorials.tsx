@@ -4,8 +4,7 @@
  *
  * One row is one tutorial and starting it is the row's only action — the
  * title is the choice, the step count is its length, the glyph is its
- * direction. Replaying is starting again: nothing remembers that a tutorial
- * was run, because the transcript is memory and only memory (ADR 0088).
+ * direction. Replaying starts again, even after dismissing an offer.
  */
 
 import {
@@ -15,6 +14,7 @@ import {
 import { type ReactElement, useMemo } from "react";
 import { IconPlay } from "../../components/Icons.js";
 import type { SupportController } from "../session.js";
+import { TutorialPreference } from "./TutorialPreference.js";
 import { useTutorialGate } from "./use-tutorial-gate.js";
 
 /** The library, narrowed to titles that contain `query` (blank keeps all). */
@@ -53,46 +53,35 @@ export function SupportTutorials({
 }): ReactElement {
   // The one gate the Ask tab reads too: sections drawn, requirements held.
   const gate = useTutorialGate();
-  const groups = useMemo(
-    () => filterLibrary(tutorialLibrary(route, gate), query),
-    [query, route, gate],
-  );
-  const startHere = useMemo(() => {
-    if (query.trim() !== "") return [];
+  const groups = useMemo(() => {
+    const matches = filterLibrary(tutorialLibrary(route, gate), query);
+    if (query.trim() !== "") return matches;
     const offered = new Map(
-      groups.flatMap((group) =>
+      matches.flatMap((group) =>
         group.tutorials.map((entry) => [entry.goal.id, entry] as const),
       ),
     );
-    return START_HERE.flatMap((id) => offered.get(id) ?? []);
-  }, [groups, query]);
+    const first = START_HERE.flatMap((id) => offered.get(id) ?? []);
+    if (first.length === 0) return matches;
+    // Promote these rows instead of duplicating them. Speech users can
+    // name a single control and Tab visits each walkthrough just once.
+    return [
+      { id: "featured", title: "Start here", tutorials: first },
+      ...matches
+        .map((group) => ({
+          ...group,
+          tutorials: group.tutorials.filter(
+            ({ goal }) => !START_HERE.includes(goal.id),
+          ),
+        }))
+        .filter((group) => group.tutorials.length > 0),
+    ];
+  }, [query, route, gate]);
   return (
     <section className="support__library" aria-label="Tutorials">
-      {groups.length === 0 ? <p className="hint">No matches.</p> : null}
-      {startHere.length > 0 ? (
-        <div className="support__group">
-          <h3 className="support__section-label">Start here</h3>
-          <ul className="support__tutorials">
-            {startHere.map(({ goal, steps }) => (
-              <li key={`start:${goal.id}`}>
-                <button
-                  type="button"
-                  className="support__tutorial"
-                  data-tutorial={goal.id}
-                  onClick={() =>
-                    void support.startGuide(goal.guide, "authored")
-                  }
-                >
-                  <span className="support__tutorial-title">{goal.title}</span>
-                  <span className="support__tutorial-steps">
-                    {steps} {steps === 1 ? "step" : "steps"}
-                  </span>
-                  <IconPlay size={14} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <TutorialPreference id="support-guidance-mode" />
+      {groups.length === 0 ? (
+        <output className="hint">No matching tutorials.</output>
       ) : null}
       {groups.map((group) => (
         <div key={group.id} className="support__group">

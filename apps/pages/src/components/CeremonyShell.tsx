@@ -1,4 +1,11 @@
-import { Fragment, type ReactNode, type RefObject, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useState,
+} from "react";
+import { useGuideCommitRef } from "../tutorial/registry/react.jsx";
 
 import {
   IconAlert,
@@ -167,12 +174,23 @@ function CeremonyKeys({
 }
 
 function PrimaryKey({ primary }: { primary: CeremonyPrimary }) {
-  if (primary.choice) return <ChoiceKey entry={primary} primary />;
+  // Inside a connector's commit scope, the primary key is what connects
+  // (never a destructive one).
   const danger = primary.tone === "danger";
+  const guideRef = useGuideCommitRef();
+  const { keyRef } = primary;
+  const ref = useCallback(
+    (element: HTMLButtonElement | null) => {
+      if (!danger) guideRef(element);
+      if (keyRef) keyRef.current = element;
+    },
+    [guideRef, keyRef, danger],
+  );
+  if (primary.choice) return <ChoiceKey entry={primary} primary />;
   return (
     <>
       <button
-        ref={primary.keyRef}
+        ref={ref}
         type={primary.submit ? "submit" : "button"}
         className="go"
         disabled={primary.disabled || primary.busy}

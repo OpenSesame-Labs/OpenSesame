@@ -1,9 +1,9 @@
 // The front door's roads, for the browser walks (ADR 0150 §1): a device with
 // no vault offers "Set up your own" and "Join a session", with the guest road
-// as the card's corner Skip. Sign-in — and its "Use without an account" —
+// in the corner. Sign-in — and its "Use without an account" —
 // comes once setup has been answered or skipped.
 
-/** The door's one guest road: the corner Skip. */
+/** The door's one guest road: Continue as guest. */
 export function doorGuest(page) {
   return page.getByRole("button", {
     name: "Skip sign-in and continue as guest",

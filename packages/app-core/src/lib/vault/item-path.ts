@@ -9,12 +9,21 @@ import {
 } from "@opensesame/vault-core";
 import { FIELD_LIMITS, isFolderPath } from "./field-limits.js";
 
+/**
+ * A New item link. It keeps the folder (the draft is filed there) and the
+ * list filter it was pressed on, so saving returns to that list.
+ */
 export function itemCreatePath(
   kind: string | undefined,
   folderId: string | null,
+  filter?: string | null,
 ) {
   const route = kind ? `/vault/new/${encodeURIComponent(kind)}` : "/vault/new";
-  return folderId ? `${route}?folder=${encodeURIComponent(folderId)}` : route;
+  const query = new URLSearchParams();
+  if (folderId) query.set("folder", folderId);
+  if (filter) query.set("f", filter);
+  const search = query.toString();
+  return search ? `${route}?${search}` : route;
 }
 
 /** Slash paths are relative to the chosen folder; a leading slash means root. */

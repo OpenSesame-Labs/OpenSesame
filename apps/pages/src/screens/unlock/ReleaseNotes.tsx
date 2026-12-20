@@ -6,6 +6,7 @@ import {
   IconClock,
   IconX,
 } from "../../components/Icons.js";
+import { VaultFace } from "./VaultFace.js";
 
 /**
  * Release notes beside the gate: what a person can do in this build, what
@@ -13,7 +14,7 @@ import {
  * UI impact, never plane names, ADRs, or implementer jargon. Shown on the
  * front door and the unlock form, never past them.
  *
- * One accordion row per build. On wide layouts the newest opens on arrival
+ * One accordion row per build. On wide layouts the newest opens on request
  * beside the form. On narrow, rows start collapsed so release history
  * stays available without pushing the unlocking controls away.
  */
@@ -148,23 +149,42 @@ function initialOpenVersion(): string | null {
 export const ReleaseNotes = forwardRef<HTMLElement>(
   function ReleaseNotes(_props, ref) {
     const [active, setActive] = useState<string | null>(initialOpenVersion);
+    const [expanded, setExpanded] = useState(false);
     return (
       <aside ref={ref} className="unlock__notes" aria-label="Release notes">
-        <h2 className="unlock__notes-title">Release Notes</h2>
-        <div className="unlock__notes-stack">
-          {RELEASES.map((release, index) => (
-            <ReleasePanel
-              key={release.version}
-              release={release}
-              newest={index === 0}
-              open={active === release.version}
-              onToggle={() =>
-                setActive((current) =>
-                  current === release.version ? null : release.version,
-                )
-              }
-            />
-          ))}
+        <div className="vault-plate">
+          <VaultFace />
+        </div>
+        <div className="unlock__log">
+          <button
+            type="button"
+            aria-controls="release-history"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span className="unlock__notes-title">Release Notes</span>
+            <span>v{version}</span>
+            <IconChevronRight size={16} />
+          </button>
+          <div
+            id="release-history"
+            className="unlock__notes-stack"
+            hidden={!expanded}
+          >
+            {RELEASES.map((release, index) => (
+              <ReleasePanel
+                key={release.version}
+                release={release}
+                newest={index === 0}
+                open={active === release.version}
+                onToggle={() =>
+                  setActive((current) =>
+                    current === release.version ? null : release.version,
+                  )
+                }
+              />
+            ))}
+          </div>
         </div>
       </aside>
     );

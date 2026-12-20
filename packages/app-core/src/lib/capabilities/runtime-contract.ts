@@ -63,6 +63,12 @@ export type SectionContribution = Readonly<{
   jump: string;
   icon: IconName;
   order: number;
+  /**
+   * What the section is, in one sentence, for whoever asks (ADR 0229): the
+   * `K` key or `Explain` on its rail row. Absent, the row explains itself
+   * from its role alone.
+   */
+  explain?: string;
   Tree?: ComponentType<TreeProps>;
 }>;
 
@@ -193,6 +199,8 @@ export type DraftAssistContribution = Readonly<{
 }>;
 
 export type CommandVoiceProps = Readonly<{
+  value?: string;
+  onListening?: (active: boolean) => void;
   setValue: (text: string) => void;
   setNotice: (text: string | null) => void;
   run: (utterance: string) => Promise<void>;

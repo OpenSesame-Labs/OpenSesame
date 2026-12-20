@@ -5,6 +5,7 @@ import {
   type CipherWordmarkHandle,
 } from "../../components/CipherWordmark/index.js";
 import { GateTools } from "../../components/GateTools.js";
+import { IconCheck } from "../../components/Icons.js";
 import { InstallMark } from "../../components/InstallMark.js";
 import { GateNoticeSeat } from "../../components/Notices.js";
 import type { WordmarkHandle } from "../../components/Wordmark.js";
@@ -45,7 +46,12 @@ export function UnlockStage({
     [],
   );
   return (
-    <div className="unlock unlock--lock-v5" ref={paneRef}>
+    <div
+      className="unlock unlock--lock-v5"
+      inert={vaultUnlocked}
+      data-opening={vaultUnlocked || undefined}
+      ref={paneRef}
+    >
       <UnlockLockV5
         paneRef={paneRef}
         cardRef={cardRef}
@@ -83,7 +89,12 @@ export function UnlockStage({
         {children}
         <div className="first-visit-host" data-first-visit-offer />
       </div>
-      {vaultUnlocked ? null : <ReleaseNotes ref={notesRef} />}
+      {vaultUnlocked && (
+        <div aria-hidden="true" className="unlock__confirmed">
+          <IconCheck size={26} /> Vault unlocked
+        </div>
+      )}
+      <ReleaseNotes ref={notesRef} />
     </div>
   );
 }
