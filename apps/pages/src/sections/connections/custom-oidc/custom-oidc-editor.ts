@@ -88,10 +88,6 @@ export async function startOidcDeviceAuthorization(
 /** Where discovery stands: not run, ran and filled the endpoints, or failed. */
 export type OidcDiscoveryState = "idle" | "found" | "failed";
 
-function message(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
-
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname;
@@ -125,7 +121,7 @@ function useOidcRunner() {
     try {
       await work();
     } catch (error) {
-      setFailure(message(error, fallback));
+      setFailure(error instanceof Error ? error.message : fallback);
     } finally {
       setBusy(false);
     }

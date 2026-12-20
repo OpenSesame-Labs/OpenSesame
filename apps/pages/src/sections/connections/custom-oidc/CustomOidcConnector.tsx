@@ -138,7 +138,7 @@ export function OidcProviderStep({ editor }: { editor: CustomOidcEditor }) {
   );
 }
 
-const CLIENT_TYPES: { id: OidcTokenAuth; label: string; title: string }[] = [
+const CLIENT_TYPES = [
   {
     id: "none",
     label: "Public (PKCE, no secret)",
@@ -154,7 +154,11 @@ const CLIENT_TYPES: { id: OidcTokenAuth; label: string; title: string }[] = [
     label: "Confidential, secret in header",
     title: "The client secret is sent as HTTP Basic authentication.",
   },
-];
+] as const satisfies readonly {
+  id: OidcTokenAuth;
+  label: string;
+  title: string;
+}[];
 
 function isTokenAuth(value: string): value is OidcTokenAuth {
   return CLIENT_TYPES.some((type) => type.id === value);
