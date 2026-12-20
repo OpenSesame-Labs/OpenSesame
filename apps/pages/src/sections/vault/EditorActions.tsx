@@ -1,6 +1,8 @@
 import { type VaultItem, passwordMethod } from "@opensesame/vault-core";
-import { Link } from "react-router";
-import { IconCheck, IconX } from "../../components/Icons.js";
+import { type RefObject, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { z } from "zod";
+import { IconCheck, IconPlus, IconX } from "../../components/Icons.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { hasNoGeneratedPassword } from "./account-secrets.js";
 
@@ -14,11 +16,17 @@ export function EditorActions({
   label,
   closeTo,
   item,
+  onAnother,
 }: {
   busy: boolean;
   label: string;
   closeTo: string;
   item: VaultItem;
+  /**
+   * A new draft offers a second commit: seal this one and open a fresh draft
+   * of the same type in the same folder, for adding several in a row.
+   */
+  onAnother?: () => void;
 }) {
   // A walkthrough may point at Save; it never presses it.
   const guideRef = useGuideTarget<HTMLButtonElement>("item.editor.save");
@@ -42,6 +50,18 @@ export function EditorActions({
       <span className="go-verb" aria-hidden="true">
         {label}
       </span>
+      {onAnother ? (
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={busy}
+          onClick={onAnother}
+          aria-label="Save and add another"
+          title="Save and add another: a fresh one of this type, in this folder"
+        >
+          <IconPlus size={17} />
+        </button>
+      ) : null}
       <Link
         data-pane-close={busy ? undefined : ""}
         className="icon-btn"
@@ -52,5 +72,174 @@ export function EditorActions({
         <IconX size={17} />
       </Link>
     </div>
+  );
+}
+
+/**
+ * Adding several items in a row.
+ *
+ * "Save and add another" seals the draft and opens a fresh one of the same
+ * type in the same folder, so a run of entries is one keystroke each rather
+ * than save, back, New item, pick the type, pick the folder. The run is
+ * carried in the history entry's state, never in the link: a link may only
+ * hold public prefill values, and the tally is the person's own.
+ *
+ * History state is browser storage the vault does not seal (a browser may
+ * keep it for session restore), so it carries item ids only, which every
+ * `/vault/<id>` link already puts there. Names are read from the open vault
+ * when the tally is drawn, never written into history (ADR 0149).
+ */
+
+const batchRunSchema = z.object({
+  round: z.number().int().nonnegative(),
+  saved: z.array(z.string()).readonly(),
+});
+
+/** The history entry's state, as far as a run is concerned. */
+const batchStateSchema = z.object({ batch: batchRunSchema });
+
+/** The run so far: the ids of the items it sealed, newest last. */
+export type BatchRun = Readonly<z.infer<typeof batchRunSchema>>;
+
+const RECENT = 3;
+
+/**
+ * The run a history entry carries, or none when this draft starts one.
+ * History state is input from outside this module (any navigation may set
+ * it), so it is parsed here, at the boundary, before anything reads it.
+ */
+export function readBatchRun(
+  state: ReturnType<typeof useLocation>["state"],
+): BatchRun | undefined {
+  const parsed = batchStateSchema.safeParse(state);
+  return parsed.success ? parsed.data.batch : undefined;
+}
+
+/** The run after one more save. */
+export function continueBatch(
+  run: BatchRun | undefined,
+  savedId: string,
+): BatchRun {
+  return {
+    round: (run?.round ?? 0) + 1,
+    saved: [...(run?.saved ?? []), savedId],
+  };
+}
+
+/**
+ * Where the next draft of the run opens: this type, in the folder the last
+ * item went to. The folder is the one public prefill the link may carry.
+ */
+export function batchNextPath(typeId: string, folderId: string | null): string {
+  const base = `/vault/new/${encodeURIComponent(typeId)}`;
+  return folderId
+    ? `${base}?${new URLSearchParams({ folder: folderId })}`
+    : base;
+}
+
+/** The newest few ids of the run, newest first, for the tally line. */
+export function recentBatchIds(run: BatchRun): readonly string[] {
+  return run.saved.slice(-RECENT).reverse();
+}
+
+export type BatchAdd = Readonly<{
+  /** The run this draft continues, or none when it is the first. */
+  run: BatchRun | undefined;
+  /** The second commit's handler; absent where there is no new draft. */
+  start: (() => void) | undefined;
+  /** Whether the submit under way was started by "Save and add another". */
+  take: () => boolean;
+  /** Open the next draft of the run, after `saved` was sealed. */
+  next: (
+    typeId: string,
+    saved: { id: string; folderId: string | null },
+  ) => void;
+}>;
+
+/**
+ * "Save and add another" for one editor form. The key submits the form the
+ * same way Save does, so validation and sealing stay one path; only where the
+ * person lands afterwards differs.
+ */
+export function useBatchAdd(
+  mode: "new" | "edit",
+  form: RefObject<HTMLFormElement | null>,
+): BatchAdd {
+  const run = readBatchRun(useLocation().state);
+  const navigate = useNavigate();
+  const requested = useRef(false);
+  return {
+    run: mode === "new" ? run : undefined,
+    start:
+      mode === "new"
+        ? () => {
+            // A field the browser refuses stops the submit before onSubmit
+            // runs, so the intent is only recorded for a submit that starts.
+            const element = form.current;
+            if (!element?.reportValidity()) return;
+            requested.current = true;
+            element.requestSubmit();
+          }
+        : undefined,
+    take: () => {
+      const another = mode === "new" && requested.current;
+      requested.current = false;
+      return another;
+    },
+    next: (typeId, saved) =>
+      navigate(batchNextPath(typeId, saved.folderId), {
+        state: {
+          batch: continueBatch(run, saved.id),
+        },
+      }),
+  };
+}
+
+/** The run's last few items still in the vault, newest first, by name. */
+function recentSaved(run: BatchRun, items: readonly VaultItem[]) {
+  return recentBatchIds(run).flatMap((id) => {
+    const item = items.find((candidate) => candidate.id === id);
+    return item ? [{ id, name: item.name }] : [];
+  });
+}
+
+/**
+ * The tally of a run of "Save and add another": what was just sealed, so a
+ * person adding several in a row sees each one land without leaving the
+ * form, and can open any of the last few. Names come from the open vault;
+ * the run itself holds ids only. Polite, so a screen reader hears the save
+ * once without losing its place in the fresh draft.
+ */
+export function BatchAddNote({
+  run,
+  items,
+}: {
+  run: BatchRun | undefined;
+  items: readonly VaultItem[];
+}) {
+  if (!run || run.saved.length === 0) return null;
+  const [latest, ...earlier] = recentSaved(run, items);
+  if (!latest) return null;
+  const count = run.saved.length;
+  return (
+    <output className="editor__batch hint" aria-live="polite">
+      <span>
+        Saved <Link to={`/vault/${latest.id}`}>{latest.name}</Link>.{" "}
+        {count === 1 ? "1 added" : `${count} added`} in this run.
+      </span>
+      {earlier.length > 0 ? (
+        <span className="editor__batch-earlier">
+          {" "}
+          Before that:{" "}
+          {earlier.map((entry, index) => (
+            <span key={entry.id}>
+              {index > 0 ? ", " : null}
+              <Link to={`/vault/${entry.id}`}>{entry.name}</Link>
+            </span>
+          ))}
+          .
+        </span>
+      ) : null}
+    </output>
   );
 }

@@ -1,6 +1,5 @@
 import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
 import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
-import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import {
   acceptsDraftUsername,
   isGeneratedDraftName,
@@ -25,17 +24,26 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { useWebMcpLoginDraft } from "../../bindings/webmcp-login-draft.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
-import { IconKey } from "../../components/IconKey.js";
-import { IconEye, IconEyeOff } from "../../components/Icons.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useVaultAllTo } from "../../lib/vault-list-path.js";
 import { AccountFields } from "./AccountFields.js";
 import { CredentialFields } from "./CredentialFields.js";
-import { EditorActions } from "./EditorActions.js";
+import {
+  BatchAddNote,
+  EditorActions,
+  readBatchRun,
+  useBatchAdd,
+} from "./EditorActions.js";
 import { EditorExtras } from "./EditorExtras.js";
 import { EditorTitle } from "./EditorTitle.js";
 import { UnknownItemType } from "./EditorType.js";
@@ -43,20 +51,27 @@ import { useEditorContributions } from "./item-contributions.js";
 import {
   type EditorPersistResult,
   editorDraftError,
+  editorSaveVerb,
   persistEditorDraft,
 } from "./item-editor-persist.js";
 import { NativeItemFields } from "./NativeItemFields.js";
+import { SecretValueField } from "./SecretInput.js";
 import { seedDraft } from "./seed-draft.js";
 import { TypedFieldInputs } from "./TypedFields.js";
 import { useEditorPath } from "./useEditorPath.js";
 
 export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
   const { kind, itemId } = useParams();
+  // Each "Save and add another" is a new round: a whole fresh form.
+  const round = readBatchRun(useLocation().state)?.round ?? 0;
   if (mode === "new" && kind !== undefined && !itemTypeRegistry().has(kind)) {
     return <UnknownItemType />;
   }
   return (
-    <EditorForm key={`${mode}:${kind ?? ""}:${itemId ?? ""}`} mode={mode} />
+    <EditorForm
+      key={`${mode}:${kind ?? ""}:${itemId ?? ""}:${round}`}
+      mode={mode}
+    />
   );
 }
 
@@ -106,6 +121,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
 
   const draftRef = useLatest(draft);
   const formRef = useRef<HTMLFormElement>(null);
+  const batch = useBatchAdd(mode, formRef);
   const persistRef = useRef<() => Promise<EditorPersistResult>>(async () => ({
     ok: false,
     message: "Nothing to edit",
@@ -247,6 +263,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    const another = batch.take();
     const current = draftRef.current;
     if (!current) return;
     const rejected = editorDraftError(current);
@@ -266,22 +283,14 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
         new Event("os-edit-committed", { bubbles: true }),
       );
       signalRecommendation("item.saved");
-      navigate(`/vault/${result.id}`);
+      if (another) batch.next(draftTypeId, result);
+      else navigate(`/vault/${result.id}`);
     } finally {
       setSaving(false);
     }
   }
 
-  const closeTo = mode === "edit" ? `/vault/${draft.id}` : allItemsTo;
-  const saveVerb = saving
-    ? draft.kind === "certificate" && !draft.certificatePem
-      ? "Issuing…"
-      : "Sealing…"
-    : draft.kind === "certificate" && !draft.certificatePem
-      ? mode === "new"
-        ? "Create certificate"
-        : "Issue now"
-      : "Save item";
+  const saveVerb = editorSaveVerb(draft, mode, saving);
 
   return (
     <div className="detail">
@@ -333,28 +342,12 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
         ) : null}
 
         {draft.kind === "secret" ? (
-          <div className="editor__grid">
-            <div className="field">
-              <label htmlFor="secret-value">Secret value</label>
-              <div className="editor__inline editor__inline--adorned">
-                <input
-                  id="secret-value"
-                  type={reveal ? "text" : "password"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={FIELD_LIMITS.secret}
-                  value={draft.value}
-                  onChange={(event) => patch({ value: event.target.value })}
-                />
-                <IconKey
-                  label={reveal ? "Hide secret" : "Show secret"}
-                  onClick={() => setReveal((value) => !value)}
-                >
-                  {reveal ? <IconEyeOff size={17} /> : <IconEye size={17} />}
-                </IconKey>
-              </div>
-            </div>
-          </div>
+          <SecretValueField
+            value={draft.value}
+            reveal={reveal}
+            onReveal={() => setReveal((value) => !value)}
+            onChange={(value) => patch({ value })}
+          />
         ) : null}
 
         <NativeItemFields
@@ -383,11 +376,13 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
           title="Item"
           message={error}
         />
+        <BatchAddNote run={batch.run} items={items} />
         <EditorActions
           busy={saving}
           label={saveVerb}
-          closeTo={closeTo}
+          closeTo={mode === "edit" ? `/vault/${draft.id}` : allItemsTo}
           item={draft}
+          onAnother={batch.start}
         />
       </form>
     </div>

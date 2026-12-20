@@ -195,6 +195,7 @@ describe("ItemEditor certificates", () => {
         "Add notes",
         "Add custom field",
         "Create certificate",
+        "Save and add another",
       ],
       guidance: [],
       labels: ["Common name", "TTL (hours)"],
