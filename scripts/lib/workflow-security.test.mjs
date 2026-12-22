@@ -51,12 +51,17 @@ describe("checked-in workflows", () => {
   });
 });
 
+const draftGuard =
+  "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+
 const conforming = `
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 permissions: {}
 jobs:
   build:
+    if: ${draftGuard}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -101,16 +106,23 @@ describe("negative controls: permissions and triggers", () => {
   });
 
   it("rejects pull_request_target and an unfiltered workflow_run", () => {
+    // The pull_request draft guard is true for every pull_request_target
+    // event, including drafts. Types and the job guard both fail.
+    const targetFindings = [
+      "uses the privileged pull_request_target trigger",
+      "pull_request_target types must be exactly [opened, synchronize, reopened, ready_for_review, converted_to_draft]",
+      "job build is missing the pull request draft guard",
+    ];
     expect(
       findingsFor((doc) => {
         doc.on = { pull_request_target: null };
       }),
-    ).toEqual(["uses the privileged pull_request_target trigger"]);
+    ).toEqual(targetFindings);
     expect(
       findingsFor((doc) => {
         doc.on = ["pull_request_target"];
       }),
-    ).toEqual(["uses the privileged pull_request_target trigger"]);
+    ).toEqual(targetFindings);
     expect(
       findingsFor((doc) => {
         doc.on = { workflow_run: { workflows: ["CI"], types: ["completed"] } };
