@@ -40,6 +40,7 @@ export async function createApplication(page, name) {
   await detail
     .locator("summary", { hasText: "Application registration" })
     .click();
+  await openTechnicalSettings(detail);
   return detail;
 }
 
@@ -49,5 +50,13 @@ export async function openApplication(page, name) {
   await detail
     .locator("summary", { hasText: "Application registration" })
     .click();
+  await openTechnicalSettings(detail);
   return detail;
+}
+
+/** The registration form leads with plain choices; OIDC fields sit behind this. */
+export async function openTechnicalSettings(row) {
+  await row
+    .locator("summary", { hasText: "Technical settings (OpenID Connect)" })
+    .click();
 }

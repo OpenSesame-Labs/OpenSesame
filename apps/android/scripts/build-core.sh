@@ -31,6 +31,17 @@ generate_bindings() {
     cargo run -p "$core_package" --features bindgen --bin uniffi-bindgen --target-dir "$bindgen_target" -- \
     generate "$host_library" --language swift \
     --out-dir "$native_root/ios/Sources/OpenSesameAuthenticatorCore" --no-format
+  # Bindgen succeeds on a library that exports nothing, and no CI job compiles
+  # the Swift package, so an empty interface would otherwise ship unnoticed.
+  local bindings
+  for bindings in \
+    "$native_root/generated/kotlin/uniffi/$library_name/$library_name.kt" \
+    "$native_root/ios/Sources/OpenSesameAuthenticatorCore/$library_name.swift"; do
+    grep -q "uniffi_${library_name}_fn_func_" "$bindings" || {
+      echo "generated bindings export no functions: $bindings" >&2
+      exit 1
+    }
+  done
 }
 
 case "${1:-}" in
