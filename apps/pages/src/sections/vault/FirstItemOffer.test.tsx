@@ -115,15 +115,13 @@ describe("FirstItemOffer", () => {
         target: { files: [makeFile("app.env", "API_KEY=sk-123\n")] },
       });
       expect(
-        await screen.findByRole("dialog", { name: "Import passwords" }),
+        await screen.findByRole("dialog", { name: "Import items" }),
       ).toBeTruthy();
 
       // The import seals its first item: the offer is gone, the sheet is not.
       view.rerender(vault(1));
       expect(screen.queryByText(/Import passwords instead/)).toBeNull();
-      expect(
-        screen.getByRole("dialog", { name: "Import passwords" }),
-      ).toBeTruthy();
+      expect(screen.getByRole("dialog", { name: "Import items" })).toBeTruthy();
     });
   });
 });

@@ -4,7 +4,8 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # ready_for_review starts the full CI gate set when a draft becomes ready.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
   push:
     branches: [main]
@@ -35,12 +36,13 @@ jobs:
   workflow-inventory-gate:
     # typescript-build is optional, so a pull request that does not select
     # TypeScript never reached this file (#2440, #2441). This job starts with
-    # the workflow, in parallel with changes, on every pull_request and
-    # merge_group. It restores install caches only on a trusted ref.
+    # the workflow, in parallel with changes, on every non-draft pull_request
+    # and on merge_group. It restores install caches only on a trusted ref.
     # contents: read cannot save, and untrusted refs get no cache restore/save
     # via `if: env.TRUSTED_CACHE_SAVE == 'true'`.
     name: Workflow inventory
     needs: []
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -108,6 +110,7 @@ jobs:
 
   changes:
     name: Affected build graph
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -205,7 +208,7 @@ jobs:
     # so the two graphs start together.
     name: Build affected TypeScript graph
     needs: [changes]
-    if: needs.changes.outputs.typescript == 'true'
+    if: needs.changes.outputs.typescript == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ${{ fromJSON(needs.changes.outputs.typescript_runner) }}
     timeout-minutes: 45
     # Untrusted refs cannot restore or save. actions: read cannot evict caches.
@@ -378,7 +381,7 @@ jobs:
     # Package shards stay disjoint. Workspace feature edges share a shard.
     name: Build affected Rust graph
     needs: [changes]
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     # GitHub-hosted larger runners stay off. Tyler has not approved them.
     # Opt-in, default off: runs-on ubuntu-latest-4-cores or ubuntu-latest-8-cores,
     # and raise CARGO_BUILD_JOBS to that core count. Do not enable this.
@@ -526,7 +529,13 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Fail closed on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+        run: |
+          echo "CI required result: draft or missing draft admission" >&2
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -535,8 +544,9 @@ jobs:
           sparse-checkout: |
             scripts/lib
       - name: Report the required build check
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         env:
-          DRAFT: ${{ needs.changes.outputs.draft }}
+          DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
           # A cancelled preflight passes only when a newer push replaced this
           # pull request run; the reporter compares these with the live head.
@@ -560,7 +570,13 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Fail closed on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+        run: |
+          echo "CI required result: draft or missing draft admission" >&2
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -569,8 +585,9 @@ jobs:
           sparse-checkout: |
             scripts/lib
       - name: Report the required build check
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         env:
-          DRAFT: ${{ needs.changes.outputs.draft }}
+          DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
           # A cancelled preflight passes only when a newer push replaced this
           # pull request run; the reporter compares these with the live head.
@@ -593,7 +610,13 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Fail closed on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+        run: |
+          echo "CI required result: draft or missing draft admission" >&2
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -602,8 +625,9 @@ jobs:
           sparse-checkout: |
             scripts/lib
       - name: Report the required build check
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         env:
-          DRAFT: ${{ needs.changes.outputs.draft }}
+          DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}
           PREFLIGHT_RESULT: ${{ needs.changes.result }}
           # A cancelled preflight passes only when a newer push replaced this
           # pull request run; the reporter compares these with the live head.

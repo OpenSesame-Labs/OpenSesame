@@ -21,7 +21,7 @@ export const SHELL_GOALS: readonly GuideGoalDescriptor[] = [
       'say "Import takes a .env, .csv, .json, .1pux, .zip or .kdbx export and merges it into this vault. Nothing leaves the device."',
       'navigate "/vault/list"',
       'wait route "/vault/list" timeout=15000',
-      'focus "vault.import" "Select Import and choose a file. On a phone, hold +, slide up to Import, then release. Review the preview before importing." side=bottom',
+      'focus "vault.import" "Select Import into vault, beside the vault name, and choose a file. A type list has its own Import for that type alone. Review the preview before importing." side=bottom',
       'wait target "vault.import" event=activate timeout=60000',
       'success "Choose a file and confirm the import to add its items to your vault."',
       "end",

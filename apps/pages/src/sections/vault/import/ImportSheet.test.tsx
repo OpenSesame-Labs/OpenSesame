@@ -102,11 +102,9 @@ describe("Import key", () => {
 
   it("is an icon key that opens the file picker directly", async () => {
     renderKey();
-    const key = screen.getByRole("button", { name: "Import passwords" });
+    const key = screen.getByRole("button", { name: "Import into vault" });
     expect(key.textContent).toBe("");
-    expect(key.getAttribute("title")).toBe(
-      "Import passwords from another password manager's export or a vault backup",
-    );
+    expect(key.getAttribute("title")).toBe("Import into this vault");
     const input = screen.getByLabelText<HTMLInputElement>(
       "Choose a file to import",
     );
@@ -122,7 +120,7 @@ describe("Import key", () => {
     renderKey();
     pickFile(makeFile("app.env", "API_KEY=sk-123\nOTHER_TOKEN=abc\n"));
     expect(
-      await screen.findByRole("dialog", { name: "Import passwords" }),
+      await screen.findByRole("dialog", { name: "Import items" }),
     ).toBeTruthy();
     await preview();
     expect(screen.getByText("Format").nextElementSibling?.textContent).toBe(
@@ -247,7 +245,7 @@ describe("Import key", () => {
     renderKey();
     pickFile(makeFile("app.env", "API_KEY=sk-123\n"));
     await preview();
-    const sheet = screen.getByRole("dialog", { name: "Import passwords" });
+    const sheet = screen.getByRole("dialog", { name: "Import items" });
     await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(applyImport).not.toHaveBeenCalled();

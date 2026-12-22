@@ -1,8 +1,15 @@
+import type { VaultTypeScope } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import {
   subscribePendingImport,
   takePendingImport,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
-import { IMPORT_ACCEPT } from "@opensesame/app-core/sections/vault/import/preview.js";
+import {
+  IMPORT_ACCEPT,
+  type ImportScope,
+  importScopeFor,
+  scopedAccept,
+  typeProse,
+} from "@opensesame/app-core/sections/vault/import/preview.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconDownload } from "../../../components/Icons.js";
 import { useGuideTarget } from "../../../tutorial/registry/react.jsx";
@@ -13,9 +20,10 @@ import { ImportSheet } from "./ImportSheet.js";
  * The import flow: the OS file picker, and the sheet the chosen file opens
  * beside the list, where it is previewed and merged under a second, explicit
  * action (ADR 0052 §6). Nothing is read until a file is picked, and nothing is
- * written until the sheet commits.
+ * written until the sheet commits. Without a scope it is the whole vault's,
+ * and it takes a file chosen at the door; with one, it is one type's own.
  */
-function useImportFlow() {
+function useImportFlow(scope: ImportScope | null = null) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const fileNow = useRef<File | null>(file);
@@ -23,7 +31,9 @@ function useImportFlow() {
   const queued = useRef(false);
   // A file chosen at the door waited for this vault (ADR 0188): whichever Import
   // key mounts first takes it, so its sheet is open as soon as the vault is.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a key's scope is fixed for its life
   useEffect(() => {
+    if (scope !== null) return;
     const take = () => {
       if (fileNow.current !== null) {
         queued.current = true;
@@ -48,7 +58,7 @@ function useImportFlow() {
       <input
         ref={fileRef}
         type="file"
-        accept={IMPORT_ACCEPT}
+        accept={scope ? scopedAccept(scope) : IMPORT_ACCEPT}
         className="visually-hidden"
         tabIndex={-1}
         aria-label="Choose a file to import"
@@ -60,7 +70,12 @@ function useImportFlow() {
         }}
       />
       {file ? (
-        <ImportSheet file={file} onRepick={pick} onClose={close} />
+        <ImportSheet
+          file={file}
+          scope={scope}
+          onRepick={pick}
+          onClose={close}
+        />
       ) : null}
     </>
   );
@@ -68,8 +83,9 @@ function useImportFlow() {
 }
 
 /**
- * The vault path strip's Import key (`vault.interop-formats`). It opens the
- * OS file picker directly — the one click before the dialog.
+ * The vault's Import key (`vault.interop-formats`), beside its name and lock
+ * in the header: it brings files into the whole vault. It opens the OS file
+ * picker directly — the one click before the dialog.
  */
 export function ImportKey() {
   const guideRef = useGuideTarget<HTMLButtonElement>("vault.import");
@@ -79,9 +95,43 @@ export function ImportKey() {
       <button
         ref={guideRef}
         type="button"
+        className="icon-btn"
+        data-vault-transfer=""
+        aria-label="Import into vault"
+        title="Import into this vault"
+        aria-haspopup="dialog"
+        aria-expanded={flow.open}
+        onClick={flow.pick}
+      >
+        <IconDownload size={18} />
+      </button>
+      {flow.element}
+    </>
+  );
+}
+
+type TypeScope = VaultTypeScope;
+
+/**
+ * Import in one type's list (`vault.interop-formats`): the picker offers only
+ * the files that carry that type, and only that type lands. Absent for a type
+ * no import can bring in.
+ */
+export function TypeImportKey({ typeId, label }: TypeScope) {
+  const scope = importScopeFor(typeId, label);
+  return scope ? <ScopedImportKey scope={scope} /> : null;
+}
+
+function ScopedImportKey({ scope }: { scope: ImportScope }) {
+  const flow = useImportFlow(scope);
+  const name = `Import ${typeProse(scope.label)}`;
+  return (
+    <>
+      <button
+        type="button"
         className="icon-btn icon-btn--sm"
-        aria-label="Import passwords"
-        title="Import passwords from another password manager's export or a vault backup"
+        aria-label={name}
+        title={name}
         aria-haspopup="dialog"
         aria-expanded={flow.open}
         onClick={flow.pick}
@@ -94,15 +144,19 @@ export function ImportKey() {
 }
 
 /**
- * Import as one of the Add button's other ways to add, on a phone: the same
- * flow, chosen by holding the button and sliding up instead of a key of its
- * own.
+ * The same import as one of the Add button's other ways on a phone: held and
+ * slid up, in the list of the type it brings in.
  */
-export function ImportEntry() {
-  const flow = useImportFlow();
+export function TypeImportEntry({ typeId, label }: TypeScope) {
+  const scope = importScopeFor(typeId, label);
+  return scope ? <ScopedImportEntry scope={scope} /> : null;
+}
+
+function ScopedImportEntry({ scope }: { scope: ImportScope }) {
+  const flow = useImportFlow(scope);
   useAddEntry({
     id: "import",
-    label: "Import passwords",
+    label: `Import ${typeProse(scope.label)}`,
     order: 10,
     slide: "up",
     run: flow.pick,

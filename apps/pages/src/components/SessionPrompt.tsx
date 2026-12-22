@@ -2,12 +2,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { lockAfterDraft } from "../lib/sw-update-guard.js";
 import { useVaultStore } from "../lib/vault/hooks.js";
+import { VaultTransferKeys } from "../sections/vault/VaultActions.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { AccountSwitcher } from "./AccountSwitcher.js";
+import { openContextMenu } from "./context-menu/menu-model.js";
 import { IconLock } from "./Icons.js";
 import { ProjectSwitcher } from "./ProjectSwitcher.js";
 import { sessionSections, useSections } from "./RailRows.js";
-import { openContextMenu } from "./context-menu/menu-model.js";
 import { VaultShareSeat } from "./vault-share-seat.js";
 
 export function LockKey() {
@@ -30,7 +31,10 @@ export function LockKey() {
 export function SessionPrompt({
   showLock = true,
   header = false,
-}: { showLock?: boolean; header?: boolean }) {
+}: {
+  showLock?: boolean;
+  header?: boolean;
+}) {
   const [vaultGlyphHost, setVaultGlyphHost] = useState<HTMLElement | null>(
     null,
   );
@@ -41,10 +45,16 @@ export function SessionPrompt({
   const sections = useSections();
   const roots = sessionSections(sections);
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the prompt only offers its sections as a context menu; every action stays on its own keys
     <div
       className={header ? "rail__prompt header-prompt" : "rail__prompt"}
       onContextMenu={(event) => {
         if (roots.length === 0) return;
+        // A sheet the vault's keys open is drawn inside the prompt: its fields
+        // keep the browser's own menu (paste), never the Session one.
+        const target = event.target;
+        if (target instanceof Element && target.closest('[role="dialog"]'))
+          return;
         openContextMenu(event, event.currentTarget, "Session", [
           roots.map((root) => ({
             id: root.id,
@@ -67,7 +77,10 @@ export function SessionPrompt({
           </span>
           <AccountSwitcher glyphHost={accountGlyphHost} />
           <VaultShareSeat />
-          {showLock ? <LockKey /> : null}
+          <span className="header-prompt__keys">
+            <VaultTransferKeys />
+            {showLock ? <LockKey /> : null}
+          </span>
         </>
       ) : (
         <>

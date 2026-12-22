@@ -15,7 +15,14 @@ import {
   type CeremonyFact,
   CeremonyShell,
 } from "../../components/CeremonyShell.js";
-import { IconUpload, IconX } from "../../components/Icons.js";
+import { openContextMenu } from "../../components/context-menu/menu-model.js";
+import { IconKey } from "../../components/IconKey.js";
+import {
+  IconDots,
+  IconDownload,
+  IconUpload,
+  IconX,
+} from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
   directoryPickerAvailable,
@@ -28,8 +35,6 @@ import { useVault } from "../../lib/vault/hooks.js";
 import { withWakeLock } from "../../lib/wake-lock.js";
 import { downloadSeams } from "../../screens/capabilities/download.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
-import { useAddEntry } from "./add-menu.js";
-import { ExportBackupMenu } from "./ExportKey.menu.js";
 
 const NOTICE = "vault-export";
 
@@ -127,6 +132,49 @@ function useExportActions(vault: ReturnType<typeof useVault>) {
   }, [vault]);
 
   return { saved, folderSaved, error, save, saveToFolder, download };
+}
+
+/** Explicit browser delivery is distinct from the primary native save picker. */
+function ExportBackupMenu({
+  disabled,
+  onDownload,
+}: {
+  disabled: boolean;
+  onDownload: () => void;
+}) {
+  return (
+    <IconKey
+      small
+      label="Backup actions"
+      disabled={disabled}
+      aria-haspopup="menu"
+      onClick={(event) => {
+        const anchor = event.currentTarget;
+        const rect = anchor.getBoundingClientRect();
+        openContextMenu(
+          {
+            clientX: rect.right,
+            clientY: rect.bottom,
+            preventDefault: () => event.preventDefault(),
+          },
+          anchor,
+          "Backup actions",
+          [
+            [
+              {
+                id: "download-encrypted-backup",
+                label: "Download backup",
+                icon: <IconDownload size={16} />,
+                run: onDownload,
+              },
+            ],
+          ],
+        );
+      }}
+    >
+      <IconDots size={16} />
+    </IconKey>
+  );
 }
 
 /**
@@ -227,7 +275,10 @@ export function useExportFlow() {
   };
 }
 
-/** The path strip's Export key: opens the encrypted-backup sheet. */
+/**
+ * The vault's Export key, beside its name and lock in the header: opens the
+ * whole vault's encrypted-backup sheet.
+ */
 export function ExportKey() {
   const guideRef = useGuideTarget<HTMLButtonElement>("vault.export");
   const flow = useExportFlow();
@@ -236,33 +287,17 @@ export function ExportKey() {
       <button
         ref={guideRef}
         type="button"
-        className="icon-btn icon-btn--sm"
-        aria-label="Export items"
-        title="Export encrypted vault"
+        className="icon-btn"
+        data-vault-transfer=""
+        aria-label="Export vault"
+        title="Export an encrypted backup of this vault"
         aria-haspopup="dialog"
         aria-expanded={flow.open}
         onClick={flow.show}
       >
-        <IconUpload size={15} />
+        <IconUpload size={18} />
       </button>
       {flow.element}
     </>
   );
-}
-
-/**
- * Export as one of the Add button's other ways to add, on a phone: the same
- * sheet, chosen by holding the button and sliding down instead of a key of its
- * own.
- */
-export function ExportEntry() {
-  const flow = useExportFlow();
-  useAddEntry({
-    id: "export",
-    label: "Export items",
-    order: 20,
-    slide: "down",
-    run: flow.show,
-  });
-  return flow.element;
 }
