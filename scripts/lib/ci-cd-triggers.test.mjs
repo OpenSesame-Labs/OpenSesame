@@ -41,6 +41,17 @@ describe("delivery authorization qualification", () => {
     );
     expect(read("ci.yml")).not.toContain("agent-sandboxes test:e2e");
   });
+  it("starts agent-browser with the real node, not a shim that needs more environment", () => {
+    // The driver hands the browser only HOME and PATH (packages/cua-password-reset).
+    const setup = [
+      'PATH="$(dirname "$(node -p process.execPath)"):$PATH"',
+      'AGENT_BROWSER="$(cd packages/cua-password-reset && realpath "$(npm exec -- which agent-browser)")"',
+    ].join("\n          ");
+    for (const name of ["full-suite.yml", "ci-prerelease-checks.yml"]) {
+      expect(read(name).split("AGENT_BROWSER=")).toHaveLength(3);
+      expect(read(name).split(setup)).toHaveLength(3);
+    }
+  });
   it("pins sync authorization to the candidate without cancelling another delivery", () => {
     const workflow = read("sync-target-security.yml");
     expect(workflow).toContain("workflow_call:");
