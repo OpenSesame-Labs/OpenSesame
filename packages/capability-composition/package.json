@@ -16,12 +16,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@noble/hashes": "2.4.0",
+    "@noble/hashes": "2.5.0",
     "@opensesame/os-domain": "*"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
-    "fast-check": "4.10.3",
+    "@types/node": "26.6.12",
+    "fast-check": "4.11.0",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },

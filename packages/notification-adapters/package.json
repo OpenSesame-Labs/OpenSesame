@@ -26,10 +26,10 @@
   },
   "devDependencies": {
     "@types/jws": "3.2.11",
-    "@types/node": "26.6.6",
-    "http_ece": "1.2.1",
+    "@types/node": "26.6.12",
+    "http_ece": "1.2.2",
     "jws": "4.0.1",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },
