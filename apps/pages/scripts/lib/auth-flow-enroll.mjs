@@ -113,6 +113,10 @@ export async function finishUnlockWithCode(
   name,
   { check, snap, totp },
 ) {
+  // The key derivation runs first, and takes as long as the machine takes.
+  await page
+    .getByLabel("Authenticator code", { exact: true })
+    .waitFor({ timeout: 20_000 });
   const asked = await snap(page, `${name}-code-asked`);
   check(/Confirm it is you/.test(asked), "the code is asked for after the key");
   check(/Authenticator code/.test(asked), "code field on screen");

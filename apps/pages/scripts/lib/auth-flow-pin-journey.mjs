@@ -8,6 +8,13 @@ import { lock } from "./auth-flow-nav.mjs";
 import { passTheDoor } from "./front-door.mjs";
 import { waitOpen } from "./pages-journey.mjs";
 
+/** The vault screen, given the time a cold route takes to draw it. */
+async function vaultShown(page) {
+  const vault = page.locator(".vault");
+  await vault.waitFor({ timeout: 15_000 });
+  return vault.isVisible();
+}
+
 /** Journey 2: a PIN-sealed vault enrolls MFA directly. */
 export async function pinMfaJourney({
   browser,
@@ -36,10 +43,7 @@ export async function pinMfaJourney({
     .check();
   await page.getByRole("button", { name: "Seal with PIN" }).click();
   await waitOpen(page);
-  check(
-    await page.locator(".vault").isVisible(),
-    "sealed device landed inside the app",
-  );
+  check(await vaultShown(page), "sealed device landed inside the app");
   await goSecurity(page);
   await page
     .locator(".sw--method", { hasText: "Authenticator app" })

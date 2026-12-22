@@ -120,5 +120,8 @@ export async function checkEditorRoutes(page, check) {
       await page.getByRole("link", { name: "Cancel", exact: true }).click();
     }
   }
+  // Cancel returns to the list the editor was opened from, so the pane is
+  // still on `account`, where the type is fixed. Leave it on everything.
+  await page.locator('.railtree__kids a[href$="/vault"]').first().click();
   await setShowHidden(page, false);
 }
