@@ -13,8 +13,9 @@
 // differs from the local commit, or it lacks recognised attribution.
 //
 // Default is a DRY RUN that prints the plan and touches nothing (no gh call).
-// It never force-pushes, never deletes a branch and never merges; open the
-// PRs from the `-signed` branches yourself.
+// It force-pushes only when --reset-signed rewinds an existing `-signed` ref,
+// never deletes a branch and never merges; open the PRs from the `-signed`
+// branches yourself.
 //
 // Branches must incorporate --base (rebase first). Rolling replay onto a stale
 // fork can encode reversions of base-only changes; use --allow-stale-base only
