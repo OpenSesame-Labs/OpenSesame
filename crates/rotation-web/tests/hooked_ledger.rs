@@ -62,7 +62,7 @@ async fn a_refused_ledger_read_fails_the_capture_run_at_either_seam() {
             "{wanted}: no report is emitted for a run that did not finish"
         );
         assert_eq!(seen.last().unwrap()["summary"]["reason"], "error");
-        let refusal = hooked.session().last_refusal().await.unwrap();
+        let refusal = hooked.session().last_refusal().unwrap();
         assert_eq!(refusal.reason.as_deref(), Some("acme:no_ledger"));
     }
 }

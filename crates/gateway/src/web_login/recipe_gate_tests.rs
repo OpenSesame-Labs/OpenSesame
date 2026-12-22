@@ -184,13 +184,16 @@ async fn a_signature_without_a_canary_is_for_a_person_to_drive_only() {
         "{:?}",
         jobs[0].detail
     );
-    assert!(world
-        .state
-        .db
-        .list_observation_runs(&org, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        world
+            .state
+            .db
+            .list_observation_runs(&org, 10)
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
 }
 
 #[tokio::test]

@@ -545,6 +545,9 @@ mod tests {
     #[test]
     fn an_organization_with_no_sinks_reports_none() {
         let loud = notice("breach.password.compromised", Severity::Critical);
-        assert!(alert_sinks(&[hook(Delivery::Webhook, Severity::Info)], &loud).is_empty());
+        assert_eq!(
+            alert_sinks(&[hook(Delivery::Webhook, Severity::Info)], &loud).len(),
+            0
+        );
     }
 }

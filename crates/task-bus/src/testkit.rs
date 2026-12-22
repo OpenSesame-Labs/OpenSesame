@@ -121,11 +121,11 @@ mod tests {
     }
 
     async fn assert_fifo_contract(bus: &dyn TaskBus) {
-        assert!(bus.drain(1).await.unwrap().is_empty());
+        assert_eq!(bus.drain(1).await.unwrap(), [] as [BusEvent; 0]);
         for id in ["first", "second", "third"] {
             bus.publish(event(id)).await.unwrap();
         }
-        assert!(bus.drain(0).await.unwrap().is_empty());
+        assert_eq!(bus.drain(0).await.unwrap(), [] as [BusEvent; 0]);
         let first_batch = bus.drain(2).await.unwrap();
         assert_eq!(first_batch.len(), 2);
         assert_eq!(first_batch[0].id, "first");
@@ -133,7 +133,7 @@ mod tests {
         let rest = bus.drain(10).await.unwrap();
         assert_eq!(rest.len(), 1);
         assert_eq!(rest[0].id, "third");
-        assert!(bus.drain(1).await.unwrap().is_empty());
+        assert_eq!(bus.drain(1).await.unwrap(), [] as [BusEvent; 0]);
     }
 
     #[tokio::test]
@@ -154,10 +154,10 @@ mod tests {
         bus.publish(event("second")).await.unwrap();
         bus.script_drain([ScriptedOutcome::Fail]);
         assert!(bus.drain(1).await.is_err());
-        assert!(bus.drain(0).await.unwrap().is_empty());
+        assert_eq!(bus.drain(0).await.unwrap(), [] as [BusEvent; 0]);
         assert_eq!(bus.drain(1).await.unwrap()[0].id, "first");
         assert_eq!(bus.drain(10).await.unwrap()[0].id, "second");
-        assert!(bus.drain(10).await.unwrap().is_empty());
+        assert_eq!(bus.drain(10).await.unwrap(), [] as [BusEvent; 0]);
     }
 
     struct FailsOnce(AtomicUsize);
@@ -178,7 +178,7 @@ mod tests {
         let handler = FailsOnce(AtomicUsize::new(0));
         let error = bus.process(1, &handler).await.unwrap_err();
         assert!(error.to_string().contains("work"));
-        assert!(bus.drain(10).await.unwrap().is_empty());
+        assert_eq!(bus.drain(10).await.unwrap(), [] as [BusEvent; 0]);
 
         bus.publish(event("retry")).await.unwrap();
         let retrying = FailsOnce(AtomicUsize::new(0));
@@ -195,7 +195,7 @@ mod tests {
         bus.script_publish([ScriptedOutcome::Fail]);
         bus.script_drain([ScriptedOutcome::Fail]);
         bus.reset().await.unwrap();
-        assert!(bus.drain(1).await.unwrap().is_empty());
+        assert_eq!(bus.drain(1).await.unwrap(), [] as [BusEvent; 0]);
         bus.publish(event("after-reset")).await.unwrap();
         assert_eq!(bus.drain(1).await.unwrap()[0].id, "after-reset");
         assert_eq!(other.drain(1).await.unwrap()[0].id, "other");

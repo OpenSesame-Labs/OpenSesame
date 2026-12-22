@@ -44,7 +44,7 @@ async fn in_memory_publish_drain_fifo() {
     let rest = bus.drain(10).await.unwrap();
     assert_eq!(rest.len(), 1);
     assert_eq!(rest[0].id, "2");
-    assert!(bus.drain(10).await.unwrap().is_empty());
+    assert_eq!(bus.drain(10).await.unwrap(), [] as [BusEvent; 0]);
 }
 
 #[test]

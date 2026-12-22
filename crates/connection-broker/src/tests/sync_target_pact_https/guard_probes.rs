@@ -92,7 +92,7 @@ fn kimi_council_r3_turbofish_map_and_then_do_not_cover_dest() {
 }
 
 /// Mutating the parsed subject between `Url::parse` and the predicate checks
-/// a value the sent URL no longer has (Codex PRRT_kwDOTwzAKs65ukv0).
+/// a value the sent URL no longer has (Codex `PRRT_kwDOTwzAKs65ukv0`).
 #[test]
 fn codex_thread_mutated_parsed_subject_does_not_cover_dest() {
     let voided = [
@@ -177,7 +177,7 @@ fn glm_chunk03_commented_rebind_is_not_last_rhs() {
 }
 
 /// A `return` token inside a macro invocation's token tree does not fail-close
-/// the branch — the macro may never emit it (Codex PRRT_kwDOTwzAKs65wAMY).
+/// the branch — the macro may never emit it (Codex `PRRT_kwDOTwzAKs65wAMY`).
 #[test]
 fn codex_thread_macro_return_token_is_not_fail_closed() {
     let open = [

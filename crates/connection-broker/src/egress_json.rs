@@ -308,7 +308,9 @@ mod tests {
     #[test]
     fn reflected_credential_headers_are_dropped_and_safe_headers_remain() {
         let token = "network-token-do-not-return";
-        let encoded: String = token.bytes().map(|byte| format!("%{byte:02X}")).collect();
+        let encoded = token.bytes().fold(String::new(), |encoded, byte| {
+            format!("{encoded}%{byte:02X}")
+        });
         let mut headers = HeaderMap::new();
         headers.insert("x-request-id", HeaderValue::from_static("req-1"));
         headers.insert("x-note", HeaderValue::from_static("plain"));

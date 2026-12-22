@@ -271,7 +271,7 @@ async fn an_envelope_sealed_to_another_key_is_refused_without_being_opened() {
         0,
         "a misaddressed envelope was opened anyway"
     );
-    assert!(vault.stored_slots().is_empty());
+    assert_eq!(vault.stored_slots(), [] as [opensesame_ceremony::Slot; 0]);
     assert!(transport.outstanding().await.contains(&Slot::AppId));
 }
 
@@ -288,7 +288,10 @@ async fn a_transport_built_without_a_vault_cannot_capture() {
         .expect_err("there is nowhere for this to go");
 
     assert_eq!(error, CaptureError::Step(StepError::Transport));
-    assert!(transport.outstanding().await.is_empty());
+    assert_eq!(
+        transport.outstanding().await,
+        [] as [opensesame_ceremony::Slot; 0]
+    );
 }
 
 #[tokio::test]

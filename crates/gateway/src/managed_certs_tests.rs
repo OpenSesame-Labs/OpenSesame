@@ -78,10 +78,10 @@ fn sans_round_trip_through_the_stored_document() {
 
 #[test]
 fn a_malformed_san_document_yields_no_names_rather_than_a_panic() {
-    assert!(san_names("not json").is_empty());
-    assert!(san_ips("not json").is_empty());
-    assert!(san_names(r#"{"dns_names":"not-an-array"}"#).is_empty());
-    assert!(san_ips(r#"{"ip_addrs":["not-an-ip"]}"#).is_empty());
+    assert_eq!(san_names("not json").len(), 0);
+    assert_eq!(san_ips("not json").len(), 0);
+    assert_eq!(san_names(r#"{"dns_names":"not-an-array"}"#).len(), 0);
+    assert_eq!(san_ips(r#"{"ip_addrs":["not-an-ip"]}"#).len(), 0);
 }
 
 #[test]

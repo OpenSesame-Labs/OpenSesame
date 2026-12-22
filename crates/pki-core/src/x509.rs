@@ -407,7 +407,7 @@ mod tests {
             let (tag, decoded, rest) = read_tlv(&encoded).unwrap();
             assert_eq!(tag, 0x04);
             assert_eq!(decoded, &value[..]);
-            assert!(rest.is_empty());
+            assert_eq!(rest.len(), 0);
         }
     }
 

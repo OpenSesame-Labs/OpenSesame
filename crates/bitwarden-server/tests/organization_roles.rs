@@ -175,10 +175,10 @@ async fn a_member_who_leaves_or_is_revoked_loses_access() {
         .await;
     assert_eq!(member.get(&format!("/ciphers/{cipher}")).await.0, 404);
     let sync = member.ok("GET", "/sync", None).await;
-    assert!(sync["profile"]["organizations"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        sync["profile"]["organizations"].as_array().unwrap().len(),
+        0
+    );
 }
 
 #[tokio::test]

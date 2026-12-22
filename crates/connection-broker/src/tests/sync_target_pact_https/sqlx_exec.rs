@@ -1,4 +1,4 @@
-//! `.execute` is a Reqwest send unless the receiver is a SQLx query.
+//! `.execute` is a Reqwest send unless the receiver is a `SQLx` query.
 //!
 //! `let pool = request.build()?; query.execute(pool)` is HTTP. The names
 //! `query` and `pool` do not make it a database call. `sqlx::query(...).execute`
@@ -25,8 +25,8 @@ pub(super) fn receiver_is_sqlx(source: &str, execute_at: usize) -> bool {
     !head.is_empty() && binding_is_sqlx(&source[..execute_at], &head)
 }
 
-/// The binding's value is a SQLx query. `wrap(sqlx::query(…))` only mentions
-/// SQLx inside the wrapper, so the bound value is still an HTTP client.
+/// The binding's value is a `SQLx` query. `wrap(sqlx::query(…))` only mentions
+/// `SQLx` inside the wrapper, so the bound value is still an HTTP client.
 fn initializer_is_sqlx(expr: &str) -> bool {
     sqlx_query_at(query_head(expr.trim()), 0)
 }
@@ -246,22 +246,14 @@ fn statement_receiver(source: &str, end: usize) -> &str {
     while index > 0 {
         index -= 1;
         match bytes[index] {
-            b')' | b']' => depth += 1,
-            // A finished block is the previous statement, not this receiver.
-            b'}' if depth == 0 => {
+            // An opening bracket, a semicolon or a finished block (the previous
+            // statement) starts this receiver.
+            b'(' | b'[' | b'{' | b'}' | b';' if depth == 0 => {
                 start = index + 1;
                 break;
             }
-            b'}' => depth += 1,
-            b'(' | b'[' | b'{' if depth == 0 => {
-                start = index + 1;
-                break;
-            }
-            b'(' | b'[' | b'{' => depth -= 1,
-            b';' if depth == 0 => {
-                start = index + 1;
-                break;
-            }
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
             _ => {}
         }
     }

@@ -225,7 +225,7 @@ impl Harness for MockLoopHarness {
                 HostedRunError::Refused(_) | HostedRunError::Withheld(_) | HostedRunError::Run(_),
             ) => ("blocked", Value::Null),
         };
-        let records = session.records().await;
+        let records = session.records();
         RunRecord {
             outcome: outcome.to_owned(),
             final_output,

@@ -9,7 +9,7 @@ use opensesame_authz::PolicyEngine;
 use opensesame_connector_host::HostRuntime;
 use opensesame_domain::{
     ActorId, AuthorityContext, AuthorityContextId, AuthorityContextMode, CapabilitySet,
-    CeilingInput, IntentId, OrganizationId, PrincipalId, TaskTemplateId,
+    CeilingInput, IntentId, OrganizationId, PrincipalId, ResourceSelector, TaskTemplateId,
     FROZEN_INTENT_SCHEMA_VERSION,
 };
 use opensesame_storage::Db;

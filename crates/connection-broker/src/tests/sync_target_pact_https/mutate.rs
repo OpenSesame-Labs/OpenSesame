@@ -116,13 +116,12 @@ fn tuple_lhs_binds(before_eq: &str, name: &str) -> bool {
     while index > 0 {
         index -= 1;
         match bytes[index] {
-            b')' | b']' => depth += 1,
             // A finished block is the previous statement, not this LHS.
             b'}' if depth == 0 => {
                 start = index + 1;
                 break;
             }
-            b'}' => depth += 1,
+            b')' | b']' | b'}' => depth += 1,
             b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
             b';' | b'{' if depth == 0 => {
                 start = index + 1;
@@ -347,7 +346,7 @@ mod probes {
     }
 
     /// Read-only URL inspection (`as_str`, `host_str`, `path`, …) after the
-    /// guard keeps it: the checked value is unchanged (Codex PRRT_kwDOTwzAKs65i9UU).
+    /// guard keeps it: the checked value is unchanged (Codex `PRRT_kwDOTwzAKs65i9UU`).
     #[test]
     fn codex_thread_read_only_url_methods_keep_the_guard() {
         let kept = [
@@ -356,7 +355,7 @@ mod probes {
                 (1, 0),
             ),
             (
-                r#"async fn f() { let _ = url.as_str(); client.get(url).send().await?; }"#,
+                r"async fn f() { let _ = url.as_str(); client.get(url).send().await?; }",
                 (1, 1),
             ),
             (

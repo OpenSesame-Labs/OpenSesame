@@ -150,6 +150,11 @@ pub(crate) fn seal_with_nonce(
     Ok(out)
 }
 
+/// Seal bytes under the device key with a fresh random nonce.
+///
+/// # Errors
+///
+/// Returns an error when encryption fails.
 pub fn seal(key: &DeviceKey, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, ClientCoreError> {
     let mut nonce_bytes = [0u8; 24];
     rand::rng().fill_bytes(&mut nonce_bytes);
@@ -237,7 +242,7 @@ impl SyncStore {
             .cursor
             .epoch
             .checked_add(1)
-            .filter(|value| *value <= i64::MAX as u64)
+            .filter(|value| i64::try_from(*value).is_ok())
             .ok_or(ClientCoreError::EpochExhausted)?;
         let blob = sync_auth::seal_blob(key, id, epoch, plaintext)?;
         sync_limits::validate_capacity(&self.entries, std::slice::from_ref(&blob))?;
@@ -262,7 +267,7 @@ impl SyncStore {
             .cursor
             .epoch
             .checked_add(1)
-            .filter(|value| *value <= i64::MAX as u64)
+            .filter(|value| i64::try_from(*value).is_ok())
             .ok_or(ClientCoreError::EpochExhausted)?;
         let blob = sync_auth::seal_blob_deterministic(key, id.clone(), epoch, plaintext)?;
         self.remember_key(guard)?;

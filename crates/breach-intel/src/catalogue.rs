@@ -306,7 +306,10 @@ mod tests {
     #[test]
     fn a_watermark_suppresses_history_and_admits_what_is_new() {
         let entries = catalogue();
-        assert!(matches(&entries, "adobe.com", Some(at("2020-01-01T00:00:00Z"))).is_empty());
+        assert_eq!(
+            matches(&entries, "adobe.com", Some(at("2020-01-01T00:00:00Z"))).len(),
+            0
+        );
         assert_eq!(
             matches(&entries, "adobe.com", Some(at("2013-01-01T00:00:00Z"))).len(),
             1,
@@ -340,6 +343,9 @@ mod tests {
             ..Breach::default()
         }];
         assert_eq!(matches(&undated, "example.com", None).len(), 1);
-        assert!(matches(&undated, "example.com", Some(at("2020-01-01T00:00:00Z"))).is_empty());
+        assert_eq!(
+            matches(&undated, "example.com", Some(at("2020-01-01T00:00:00Z"))).len(),
+            0
+        );
     }
 }

@@ -86,7 +86,7 @@ async fn a_rotation_is_startup_input_verbs_output_shutdown_in_that_order() {
             "verify_login"
         ]
     );
-    let records = hooked.session().records().await;
+    let records = hooked.session().records();
     assert_eq!(records.len(), seen.len(), "one record per emission");
     let sequences: Vec<i64> = records.iter().map(|r| r.sequence).collect();
     assert_eq!(sequences, (0..).take(records.len()).collect::<Vec<i64>>());
@@ -106,8 +106,8 @@ async fn a_startup_deny_processes_nothing_and_still_shuts_down_with_error() {
         panic!("a denied startup must refuse the run");
     };
     assert_eq!(refusal.reason.as_deref(), Some("acme:not_today"));
-    assert!(hooked.inner().calls().is_empty());
-    let records = hooked.session().records().await;
+    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
+    let records = hooked.session().records();
     assert_eq!(points_of(&records), ["agent_startup", "agent_shutdown"]);
     assert_eq!(interceptor.seen()[1]["summary"]["reason"], "error");
 }
@@ -126,8 +126,8 @@ async fn an_input_deny_means_the_turn_never_begins() {
         rotate(&hooked).await,
         Err(HostedRunError::Refused(_))
     ));
-    assert!(hooked.inner().calls().is_empty());
-    let records = hooked.session().records().await;
+    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
+    let records = hooked.session().records();
     assert_eq!(
         points_of(&records),
         ["agent_startup", "input", "agent_shutdown"]
@@ -151,7 +151,7 @@ async fn an_input_transform_that_changes_the_request_is_refused() {
         refusal.reason.as_deref(),
         Some("host_error:transform_invalid")
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
 }
 
 #[tokio::test]
@@ -245,7 +245,7 @@ async fn an_output_transform_cannot_restate_what_the_run_did() {
         refusal.reason.as_deref(),
         Some("host_error:transform_invalid")
     );
-    let records = wire(&hooked.session().records().await);
+    let records = wire(&hooked.session().records());
     let output = records
         .iter()
         .find(|r| r["interception_point"] == "output")
@@ -344,7 +344,7 @@ async fn a_capture_run_reports_digests_and_a_refused_capture_fails_the_run() {
         "abnormal end: no output"
     );
     assert_eq!(seen.last().unwrap()["summary"]["reason"], "error");
-    let records = serde_json::to_string(&wire(&hooked.session().records().await)).unwrap();
+    let records = serde_json::to_string(&wire(&hooked.session().records())).unwrap();
     assert!(!records.contains("#id"), "records carry no arguments");
 }
 
@@ -363,5 +363,5 @@ async fn a_refused_navigation_is_named_as_a_refusal_not_a_broken_runner() {
         report.outcome,
         RunOutcome::Blocked(BlockedReason::HookRefused)
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
 }

@@ -180,13 +180,13 @@ async fn sequences_are_unique_and_records_leave_in_sequence_order() {
 
     // `wait_for` finished first but was sequenced second: its records are held
     // until the earlier emission's record can go out ahead of them.
-    assert_eq!(sequences(&rig.hooked.session().records().await), [0, 1]);
+    assert_eq!(sequences(&rig.hooked.session().records()), [0, 1]);
     assert_eq!(*rig.delivered.lock().unwrap(), [0, 1]);
 
     tokio::time::advance(HELD).await;
     parked.await.unwrap().unwrap();
 
-    let records = rig.hooked.session().records().await;
+    let records = rig.hooked.session().records();
     assert_eq!(sequences(&records), [0, 1, 2, 3, 4, 5]);
     assert_eq!(*rig.delivered.lock().unwrap(), [0, 1, 2, 3, 4, 5]);
     assert_eq!(
@@ -239,7 +239,7 @@ async fn labels_persist_per_emission_while_another_is_parked() {
     );
     // An emission that was never labelled by the parked one stays unlabelled
     // by it: only `wait_for`'s permitted result introduced a label.
-    let records = rig.hooked.session().records().await;
+    let records = rig.hooked.session().records();
     let labelled: Vec<i64> = records
         .iter()
         .filter(|r| !r.verdict.result_labels.is_empty())
@@ -260,7 +260,7 @@ async fn shutdown_waits_for_the_parked_emission_and_nothing_follows_it() {
     settle().await;
     // §3.1: `agent_shutdown` follows everything already sequenced.
     assert!(!closing.is_finished());
-    assert_eq!(sequences(&rig.hooked.session().records().await), [0, 1]);
+    assert_eq!(sequences(&rig.hooked.session().records()), [0, 1]);
 
     // A verb that arrives behind the shutdown finds the session closed and is
     // refused without an emission.
@@ -275,7 +275,7 @@ async fn shutdown_waits_for_the_parked_emission_and_nothing_follows_it() {
     let record = closing.await.unwrap().expect("shutdown was emitted");
     assert_eq!(late.await.unwrap(), Err(StepError::Refused));
 
-    let records = rig.hooked.session().records().await;
+    let records = rig.hooked.session().records();
     assert_eq!(
         points_of(&records),
         ["agent_startup", "input", "pre_tool_call", "agent_shutdown"]
@@ -291,7 +291,7 @@ async fn an_abandoned_emission_does_not_stall_the_records_behind_it() {
     let rig = rig().await;
     let parked = parked_navigate(&rig).await;
     rig.hooked.wait_for("#new").await.unwrap();
-    assert_eq!(sequences(&rig.hooked.session().records().await), [0, 1]);
+    assert_eq!(sequences(&rig.hooked.session().records()), [0, 1]);
 
     // The caller gives up on the parked verb. Nothing waits for it, and the
     // attempt does not vanish: its sequence carries a record that it was cut
@@ -299,7 +299,7 @@ async fn an_abandoned_emission_does_not_stall_the_records_behind_it() {
     parked.abort();
     assert!(parked.await.unwrap_err().is_cancelled());
 
-    let records = rig.hooked.session().records().await;
+    let records = rig.hooked.session().records();
     assert_eq!(sequences(&records), [0, 1, 2, 3, 4]);
     assert_eq!(*rig.delivered.lock().unwrap(), [0, 1, 2, 3, 4]);
     let abandoned = &records[2];
@@ -314,6 +314,6 @@ async fn an_abandoned_emission_does_not_stall_the_records_behind_it() {
     // And the session keeps going, with the next sequence after every one
     // already handed out.
     rig.hooked.submit("#save").await.unwrap();
-    let records = rig.hooked.session().records().await;
+    let records = rig.hooked.session().records();
     assert_eq!(sequences(&records), [0, 1, 2, 3, 4, 5, 6]);
 }

@@ -327,7 +327,7 @@ fn locking_refuses_every_later_read() {
         Err(BridgeError::Locked)
     ));
     // Listing names is not a plaintext read and stays available.
-    assert!(!access.list("").unwrap().is_empty());
+    assert_ne!(access.list("").unwrap().len(), 0);
 }
 
 #[test]

@@ -57,7 +57,7 @@ async fn run(session: HookSession, verbs: usize) -> HookedTransport<FakeBrowser>
 #[tokio::test]
 async fn without_a_sink_every_record_is_kept() {
     let hooked = run(session(), 3).await;
-    let records = hooked.session().records().await;
+    let records = hooked.session().records();
     assert_eq!(records.len(), 9);
     let sequences: Vec<i64> = records.iter().map(|r| r.sequence).collect();
     assert_eq!(sequences, (0..9).collect::<Vec<_>>());
@@ -68,7 +68,7 @@ async fn without_a_sink_every_record_is_kept() {
 async fn with_a_sink_the_session_keeps_nothing_and_the_sink_gets_everything() {
     let (seen, sink) = recording();
     let hooked = run(session().with_record_sink(sink), 3).await;
-    assert!(hooked.session().records().await.is_empty());
+    assert!(hooked.session().records().is_empty());
     assert_eq!(*seen.lock().unwrap(), (0..9).collect::<Vec<_>>());
 }
 
@@ -76,12 +76,12 @@ async fn with_a_sink_the_session_keeps_nothing_and_the_sink_gets_everything() {
 async fn a_sink_and_retention_can_be_asked_for_together() {
     let (seen, sink) = recording();
     let hooked = run(session().with_record_sink(sink).with_retained_records(), 3).await;
-    assert_eq!(hooked.session().records().await.len(), 9);
+    assert_eq!(hooked.session().records().len(), 9);
     assert_eq!(seen.lock().unwrap().len(), 9);
     // Asking for retention before the sink says the same thing.
     let (seen, sink) = recording();
     let hooked = run(session().with_retained_records().with_record_sink(sink), 1).await;
-    assert_eq!(hooked.session().records().await.len(), 5);
+    assert_eq!(hooked.session().records().len(), 5);
     assert_eq!(seen.lock().unwrap().len(), 5);
 }
 
@@ -99,7 +99,6 @@ async fn a_limit_keeps_the_newest_and_counts_the_rest_while_the_sink_sees_all() 
     let kept: Vec<i64> = hooked
         .session()
         .records()
-        .await
         .iter()
         .map(|r| r.sequence)
         .collect();
@@ -182,7 +181,7 @@ async fn every_emission_gets_the_approval_redactor_and_the_identity_provider() {
             Some(format!("acme:{sequence}").as_str())
         );
     }
-    let records = hooked.session().records().await;
+    let records = hooked.session().records();
     assert!(records
         .iter()
         .all(|r| r.identity_provider.as_deref() == Some("acme-id")));

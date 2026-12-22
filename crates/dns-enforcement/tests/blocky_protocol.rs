@@ -109,7 +109,7 @@ async fn the_instance_is_reachable_and_enforcing() {
         .await
         .expect("preflight should find an enforcing instance");
     assert!(status.enabled);
-    assert!(status.disabled_groups.is_empty());
+    assert_eq!(status.disabled_groups, [] as [String; 0]);
     assert!(!status.is_indefinitely_disabled());
 }
 

@@ -1,5 +1,6 @@
 use super::*;
 use std::cell::{Cell, RefCell};
+use std::future::Future;
 #[derive(PartialEq, Eq)]
 enum SendBehavior {
     Success,
@@ -19,21 +20,24 @@ struct Fake {
     claim_check: Option<(std::path::PathBuf, String)>,
 }
 impl Backend for Fake {
-    async fn addresses(&self, _: &policy::Binding) -> anyhow::Result<Vec<SocketAddr>> {
+    fn addresses(
+        &self,
+        _: &policy::Binding,
+    ) -> impl Future<Output = anyhow::Result<Vec<SocketAddr>>> {
         self.events.borrow_mut().push("dns");
-        Ok(self.addresses.clone())
+        std::future::ready(Ok(self.addresses.clone()))
     }
-    async fn inspect(&self, _: &str) -> anyhow::Result<lease::Resource> {
+    fn inspect(&self, _: &str) -> impl Future<Output = anyhow::Result<lease::Resource>> {
         self.events.borrow_mut().push("inspect");
         self.inspections.set(self.inspections.get() + 1);
-        Ok(lease::Resource {
+        std::future::ready(Ok(lease::Resource {
             id: "a".repeat(26),
             version: if self.rotated && self.inspections.get() > 1 {
                 8
             } else {
                 7
             },
-        })
+        }))
     }
     async fn read(&self, _: &str) -> anyhow::Result<zeroize::Zeroizing<Vec<u8>>> {
         self.events.borrow_mut().push("read");

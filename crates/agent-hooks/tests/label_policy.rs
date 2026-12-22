@@ -82,9 +82,9 @@ fn labelled_rules_parse_and_match() {
     assert_eq!(policy.refuse_labels, ["opensesame:credential_material"]);
     let crm = policy.tool("crm.contacts.get");
     assert_eq!(crm.labels, ["acme:pii"]);
-    assert!(crm.refuse_labels.is_empty());
+    assert_eq!(crm.refuse_labels.len(), 0);
     let email = policy.tool("email.send");
-    assert!(email.labels.is_empty());
+    assert_eq!(email.labels.len(), 0);
     assert_eq!(email.refuse_labels, ["acme:pii"]);
     let unlisted = policy.tool("other");
     assert_eq!(unlisted.decision, ToolDecision::Escalate);
@@ -94,7 +94,7 @@ fn labelled_rules_parse_and_match() {
 #[test]
 fn the_empty_document_refuses_no_label() {
     let policy = HookPolicy::parse(r#"{"version": 1}"#).expect("parses");
-    assert!(policy.refuse_labels.is_empty());
+    assert_eq!(policy.refuse_labels.len(), 0);
     assert_eq!(policy, HookPolicy::default());
     // `hooks check` prints the policy-wide list with its default.
     let printed = serde_json::to_value(&policy).expect("serializes");

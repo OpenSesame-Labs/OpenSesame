@@ -201,7 +201,7 @@ mod tests {
         anonymous.subject_id = String::new();
         let body = render(&anonymous, ROUTING_KEY);
         assert_eq!(body["payload"]["source"], json!("store_path"));
-        assert!(!body["payload"]["source"].as_str().unwrap().is_empty());
+        assert_ne!(body["payload"]["source"].as_str().unwrap(), "");
     }
 
     #[test]

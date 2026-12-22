@@ -58,7 +58,7 @@ fn a_csr_signed_leaf_chains_to_its_issuer_for_every_algorithm() {
         let chain = format!("{}{}", leaf.certificate_pem, leaf.chain_pem);
         assert_eq!(bundle::normalize_chain(&chain).unwrap().len(), 2);
         assert_eq!(leaf.fingerprint_sha256.len(), 64);
-        assert!(!leaf.serial_hex.is_empty());
+        assert_ne!(leaf.serial_hex.len(), 0);
     }
 }
 
@@ -80,7 +80,7 @@ fn a_managed_key_leaf_matches_the_key_it_was_issued_for() {
 #[test]
 fn a_self_signed_leaf_has_no_issuer_chain() {
     let (leaf, key) = issue_self_signed(&params(), KeyAlgorithm::EcdsaP256).unwrap();
-    assert!(leaf.chain_pem.is_empty());
+    assert_eq!(leaf.chain_pem.len(), 0);
     bundle::verify_key_match(&leaf.certificate_pem, &key).unwrap();
 }
 

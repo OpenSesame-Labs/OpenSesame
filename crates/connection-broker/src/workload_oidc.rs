@@ -31,7 +31,7 @@ const MAX_TOKEN_BYTES: usize = 8192;
 const MAX_DOCUMENT_BYTES: usize = 64 * 1024;
 const KEYS_TTL: Duration = Duration::from_secs(600);
 const REFETCH_FLOOR: Duration = Duration::from_secs(30);
-const LEEWAY_SECONDS: u64 = 30;
+const LEEWAY_SECONDS: u8 = 30;
 /// Longest token lifetime accepted. Platform tokens live minutes to an hour.
 const MAX_LIFETIME_SECONDS: i64 = 2 * 3600;
 
@@ -290,12 +290,12 @@ pub(crate) async fn verify(
     policy.set_issuer(&[&workload.issuer]);
     policy.set_audience(&[&workload.audience]);
     policy.set_required_spec_claims(&["exp", "iat", "iss", "aud", "sub"]);
-    policy.leeway = LEEWAY_SECONDS;
+    policy.leeway = u64::from(LEEWAY_SECONDS);
     policy.validate_nbf = true;
     let claims = decode::<WorkloadClaims>(token, &key, &policy)
         .map_err(|_| Refused)?
         .claims;
-    let leeway = LEEWAY_SECONDS as i64;
+    let leeway = i64::from(LEEWAY_SECONDS);
     if claims.iat > now + leeway
         || claims.exp <= now - leeway
         || claims.exp.saturating_sub(claims.iat) > MAX_LIFETIME_SECONDS

@@ -151,6 +151,45 @@ async fn matching_owner_retry_reuses_receipt_without_spending_again() {
     assert_eq!(budget(&state, org, &grant).await, (1, 0));
 }
 
+async fn text(response: Response) -> String {
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+/// Neither the stored receipt nor the routes that serve it reveal the opening.
+async fn assert_stored_receipt_hides(
+    state: &AppState,
+    headers: &HeaderMap,
+    receipt: &opensesame_domain::InvocationReceipt,
+    [opening, raw_digest]: [&str; 2],
+) {
+    let stored = state.db.get_receipt(&receipt.id).await.unwrap().unwrap();
+    let stored_json = serde_json::to_string(&stored.receipt).unwrap();
+    assert!(!stored_json.contains(opening));
+    assert!(!stored_json.contains(raw_digest));
+    let fetched = crate::routes::receipts::get(
+        State(state.clone()),
+        headers.clone(),
+        axum::extract::Path(receipt.id.to_string()),
+    )
+    .await;
+    assert_eq!(fetched.status(), StatusCode::OK);
+    let fetched = text(fetched).await;
+    assert!(!fetched.contains(opening));
+    assert!(!fetched.contains(raw_digest));
+    assert!(!fetched.contains("intent_opening"));
+    let verification = crate::routes::receipts::verify(
+        State(state.clone()),
+        headers.clone(),
+        axum::extract::Path(receipt.id.to_string()),
+    )
+    .await;
+    assert_eq!(verification.status(), StatusCode::OK);
+    assert!(!text(verification).await.contains(opening));
+}
+
 #[tokio::test]
 async fn private_opening_is_bound_to_original_receipt_and_caller() {
     let (state, headers, org, grant) = fixture().await;
@@ -162,12 +201,7 @@ async fn private_opening_is_bound_to_original_receipt_and_caller() {
     .await;
     assert_eq!(first_response.status(), StatusCode::OK);
     assert_eq!(first_response.headers()["cache-control"], "no-store");
-    let first: Value = serde_json::from_slice(
-        &axum::body::to_bytes(first_response.into_body(), 1 << 20)
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let first: Value = serde_json::from_str(&text(first_response).await).unwrap();
     let receipt: opensesame_domain::InvocationReceipt =
         serde_json::from_value(first.clone()).unwrap();
     state.receipt_verifier.verify(&receipt).unwrap();
@@ -186,12 +220,7 @@ async fn private_opening_is_bound_to_original_receipt_and_caller() {
     .await;
     assert_eq!(replay.status(), StatusCode::OK);
     assert_eq!(replay.headers()["cache-control"], "no-store");
-    let replay: Value = serde_json::from_slice(
-        &axum::body::to_bytes(replay.into_body(), 1 << 20)
-            .await
-            .unwrap(),
-    )
-    .unwrap();
+    let replay: Value = serde_json::from_str(&text(replay).await).unwrap();
     assert_eq!(first["id"], replay["id"]);
     assert_eq!(first["intent_opening"], replay["intent_opening"]);
 
@@ -218,45 +247,12 @@ async fn private_opening_is_bound_to_original_receipt_and_caller() {
         )
         .await;
         assert_eq!(response.status(), StatusCode::OK);
-        let value: Value = serde_json::from_slice(
-            &axum::body::to_bytes(response.into_body(), 1 << 20)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
+        let value: Value = serde_json::from_str(&text(response).await).unwrap();
         assert_eq!(value["intent_opening"], first["intent_opening"]);
     }
     assert_eq!(budget(&state, org, &grant).await, (1, 0));
 
-    let stored = state.db.get_receipt(&receipt.id).await.unwrap().unwrap();
-    let stored_json = serde_json::to_string(&stored.receipt).unwrap();
-    assert!(!stored_json.contains(opening));
-    assert!(!stored_json.contains(raw_digest));
-    let get_response = crate::routes::receipts::get(
-        State(state.clone()),
-        headers.clone(),
-        axum::extract::Path(receipt.id.to_string()),
-    )
-    .await;
-    assert_eq!(get_response.status(), StatusCode::OK);
-    let get_body = axum::body::to_bytes(get_response.into_body(), 1 << 20)
-        .await
-        .unwrap();
-    let get_text = std::str::from_utf8(&get_body).unwrap();
-    assert!(!get_text.contains(opening));
-    assert!(!get_text.contains(raw_digest));
-    assert!(!get_text.contains("intent_opening"));
-    let verification = crate::routes::receipts::verify(
-        State(state.clone()),
-        headers.clone(),
-        axum::extract::Path(receipt.id.to_string()),
-    )
-    .await;
-    assert_eq!(verification.status(), StatusCode::OK);
-    let verified = axum::body::to_bytes(verification.into_body(), 1 << 20)
-        .await
-        .unwrap();
-    assert!(!std::str::from_utf8(&verified).unwrap().contains(opening));
+    assert_stored_receipt_hides(&state, &headers, &receipt, [opening, raw_digest]).await;
 
     let stranger = crate::app_state::test_session_headers(
         &state,
@@ -271,10 +267,7 @@ async fn private_opening_is_bound_to_original_receipt_and_caller() {
     )
     .await;
     assert!(!refused.status().is_success());
-    let refusal = axum::body::to_bytes(refused.into_body(), 1 << 20)
-        .await
-        .unwrap();
-    assert!(!std::str::from_utf8(&refusal).unwrap().contains(opening));
+    assert!(!text(refused).await.contains(opening));
 
     // The invocation's outbox and connection events must not gain the secret.
     let events: Vec<String> = sqlx::query_scalar(

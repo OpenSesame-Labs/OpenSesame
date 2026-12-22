@@ -28,10 +28,17 @@ impl FakeIssuer {
         self.fetches.load(Ordering::SeqCst)
     }
 
+    #[must_use]
     pub fn sign(&self, claims: &Value) -> String {
         self.sign_with("test-key", claims)
     }
 
+    /// Sign claims under a chosen key id.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the claims cannot be encoded.
+    #[must_use]
     pub fn sign_with(&self, kid: &str, claims: &Value) -> String {
         let mut header = Header::new(Algorithm::RS256);
         header.kid = Some(kid.into());
@@ -39,6 +46,7 @@ impl FakeIssuer {
     }
 
     /// Fresh claims that satisfy [`workload`].
+    #[must_use]
     pub fn claims(&self, now: i64) -> Value {
         json!({"iss": self.issuer, "aud": "https://vercel.com/acme",
             "sub": "owner:acme:project:api:environment:production",
@@ -107,6 +115,7 @@ pub async fn fake_issuer() -> FakeIssuer {
     fake_issuer_with(None).await
 }
 
+#[must_use]
 pub fn workload(issuer: &str) -> WorkloadIdentity {
     WorkloadIdentity {
         id: "wl_test".into(),

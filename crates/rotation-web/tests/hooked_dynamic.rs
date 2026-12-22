@@ -162,7 +162,7 @@ async fn a_model_point_outside_a_turn_is_refused_without_an_emission() {
         .unwrap_err();
     assert_eq!(refusal.reason.as_deref(), Some(OUT_OF_ORDER));
     assert!(interceptor.seen().is_empty(), "nothing was emitted");
-    assert!(session.records().await.is_empty());
+    assert!(session.records().is_empty());
 }
 
 fn user_message() -> Vec<Value> {

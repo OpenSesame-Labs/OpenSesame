@@ -5,7 +5,9 @@ use super::*;
 use opensesame_audit::ReceiptSigner;
 use opensesame_authz::PolicyEngine;
 use opensesame_connector_host::HostRuntime;
-use opensesame_domain::{OrganizationId, PrincipalId, FROZEN_INTENT_SCHEMA_VERSION};
+use opensesame_domain::{
+    OrganizationId, PrincipalId, ResourceSelector, FROZEN_INTENT_SCHEMA_VERSION,
+};
 use opensesame_storage::Db;
 use opensesame_task_access::InMemoryTaskStore;
 

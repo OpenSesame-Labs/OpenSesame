@@ -116,11 +116,12 @@ async fn two_step_login_and_single_organization_revoke_and_refuse() {
         .find(|m| m["email"] == "member@example.com")
         .unwrap();
     assert_eq!(revoked["status"], -1);
-    assert!(
+    assert_eq!(
         member.ok("GET", "/sync", None).await["profile"]["organizations"]
             .as_array()
             .unwrap()
-            .is_empty()
+            .len(),
+        0
     );
     // And one without it is not confirmed.
     owner

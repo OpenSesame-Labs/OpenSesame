@@ -26,7 +26,7 @@ async fn precedence_is_env_file_then_store_then_empty() {
     let db = Db::connect_memory().await.expect("db");
     let empty = bindings::load(&db, None).await.expect("default");
     assert_eq!(empty.source, BindingsSource::Default);
-    assert!(empty.set.bindings.is_empty());
+    assert_eq!(empty.set.bindings.len(), 0);
 
     db.set_host_kv(KV_SERVICE_BINDINGS, &serde_json::to_string(&one()).unwrap())
         .await
@@ -44,7 +44,7 @@ async fn precedence_is_env_file_then_store_then_empty() {
     .unwrap();
     let from_env = bindings::load(&db, Some(&path)).await.expect("env");
     assert_eq!(from_env.source, BindingsSource::Env);
-    assert!(from_env.set.bindings.is_empty());
+    assert_eq!(from_env.set.bindings.len(), 0);
 }
 
 #[tokio::test]
@@ -259,5 +259,5 @@ async fn refresh_adopts_a_newer_stored_set_and_never_moves_backwards() {
     assert!(!bindings::refresh(&db, BindingsSource::Env, &pinned)
         .await
         .expect("refresh"));
-    assert!(pinned.read().unwrap().bindings.is_empty());
+    assert_eq!(pinned.read().unwrap().bindings.len(), 0);
 }

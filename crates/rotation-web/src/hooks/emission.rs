@@ -305,10 +305,10 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(refusal.reason.as_deref(), Some(OUT_OF_ORDER));
-        assert_eq!(session.last_refusal().await, Some(refusal));
-        assert!(session.records().await.is_empty());
+        assert_eq!(session.last_refusal(), Some(refusal));
+        assert!(session.records().is_empty());
         // Nothing was emitted, so the session is exactly as it was.
         session.startup(&[]).await.unwrap();
-        assert_eq!(session.records().await[0].sequence, 0);
+        assert_eq!(session.records()[0].sequence, 0);
     }
 }

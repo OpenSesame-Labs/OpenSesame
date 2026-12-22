@@ -323,5 +323,5 @@ async fn another_organization_cannot_use_this_connection() {
         .await
         .expect_err("a connection in another org must not be reachable");
     assert_eq!(error.code(), "connection_not_found");
-    assert!(seen.lock().unwrap().auth.is_empty());
+    assert_eq!(seen.lock().unwrap().auth.len(), 0);
 }

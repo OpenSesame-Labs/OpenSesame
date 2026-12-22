@@ -39,6 +39,41 @@ async fn revoke(
     super::super::session::revoke(State(st.clone()), operator(st), Json(input)).await
 }
 
+async fn issue_device(st: &AppState) -> serde_json::Value {
+    let response = authorize(
+        State(st.clone()),
+        Json(DeviceAuthorizeRequest {
+            client_id: "opensesame-cli".into(),
+            scope: None,
+        }),
+    )
+    .await
+    .into_response();
+    assert_eq!(response.status(), StatusCode::OK);
+    response_json(response).await
+}
+
+async fn post(
+    router: &axum::Router,
+    state: &AppState,
+    path: &str,
+    value: serde_json::Value,
+    operator: bool,
+) -> Response {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/json");
+    if operator {
+        request = request.header("x-opensesame-operator", &state.operator_token);
+    }
+    router
+        .clone()
+        .oneshot(request.body(Body::from(value.to_string())).unwrap())
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn replica_withdrawal_blocks_late_approval_and_old_device_redemption() {
     let first = test_demo_state().await;
@@ -51,16 +86,7 @@ async fn replica_withdrawal_blocks_late_approval_and_old_device_redemption() {
     let new = uuid::Uuid::new_v4().to_string();
     let withdrawal = uuid::Uuid::new_v4().to_string();
     let new_withdrawal = uuid::Uuid::new_v4().to_string();
-    let result = authorize(
-        State(first.clone()),
-        Json(DeviceAuthorizeRequest {
-            client_id: "opensesame-cli".into(),
-            scope: None,
-        }),
-    )
-    .await
-    .into_response();
-    let issued = response_json(result).await;
+    let issued = issue_device(&first).await;
     let code = issued["user_code"].as_str().unwrap();
     let device = issued["device_code"].as_str().unwrap();
     let approval = |revision: &str| DeviceApproveRequest {
@@ -149,18 +175,7 @@ async fn replica_withdrawal_blocks_late_approval_and_old_device_redemption() {
 #[tokio::test]
 async fn remote_untagged_approval_is_rejected_while_local_bootstrap_is_kept() {
     let st = test_demo_state().await;
-    let issued = response_json(
-        authorize(
-            State(st.clone()),
-            Json(DeviceAuthorizeRequest {
-                client_id: "opensesame-cli".into(),
-                scope: None,
-            }),
-        )
-        .await
-        .into_response(),
-    )
-    .await;
+    let issued = issue_device(&st).await;
     let principal = st
         .bootstrap
         .lock()
@@ -211,39 +226,9 @@ async fn legacy_revision_withdrawal_is_scoped_to_one_principal_and_organization(
     let o1 = OrganizationId::new().to_string();
     let o2 = OrganizationId::new().to_string();
 
-    async fn post(
-        router: &axum::Router,
-        state: &AppState,
-        path: &str,
-        value: serde_json::Value,
-        operator: bool,
-    ) -> Response {
-        let mut request = Request::builder()
-            .method("POST")
-            .uri(path)
-            .header(header::CONTENT_TYPE, "application/json");
-        if operator {
-            request = request.header("x-opensesame-operator", &state.operator_token);
-        }
-        router
-            .clone()
-            .oneshot(request.body(Body::from(value.to_string())).unwrap())
-            .await
-            .unwrap()
-    }
-
     let mut tokens = Vec::new();
     for (principal, organization) in [(&p1, &o1), (&p2, &o1), (&p1, &o2)] {
-        let issued = post(
-            &router,
-            &state,
-            "/api/v1/device/authorize",
-            json!({"client_id":"opensesame-cli"}),
-            false,
-        )
-        .await;
-        assert_eq!(issued.status(), StatusCode::OK);
-        let issued = response_json(issued).await;
+        let issued = issue_device(&state).await;
         let approved = post(&router, &state, "/api/v1/device/approve", json!({
             "user_code": issued["user_code"], "principal": principal, "organization_id": organization,
             "organization_role":"member", "membership_incarnation":INCARNATION, "authority_revision":REVISION
@@ -296,20 +281,10 @@ async fn legacy_revision_withdrawal_is_scoped_to_one_principal_and_organization(
             }
         );
     }
-    let issued = response_json(
-        post(
-            &router,
-            &state,
-            "/api/v1/device/authorize",
-            json!({"client_id":"opensesame-cli"}),
-            false,
-        )
-        .await,
-    )
-    .await;
-    let stale = post(&router, &state, "/api/v1/device/approve", json!({
+    let issued = issue_device(&state).await;
+    let late = post(&router, &state, "/api/v1/device/approve", json!({
         "user_code":issued["user_code"], "principal":p1, "organization_id":o1, "organization_role":"member",
         "membership_incarnation":INCARNATION, "authority_revision":REVISION
     }), true).await;
-    assert_eq!(stale.status(), StatusCode::CONFLICT);
+    assert_eq!(late.status(), StatusCode::CONFLICT);
 }

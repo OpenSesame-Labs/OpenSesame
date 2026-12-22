@@ -163,7 +163,7 @@ impl Harness for RotationWebHarness {
                 Some("a tool router is not handed model-proposed tool calls".to_owned()),
             ),
         };
-        let records = hooked.session().records().await;
+        let records = hooked.session().records();
         RunRecord {
             outcome: outcome.to_owned(),
             final_output,

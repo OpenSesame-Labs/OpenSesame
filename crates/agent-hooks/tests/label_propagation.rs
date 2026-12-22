@@ -95,7 +95,7 @@ async fn a_tool_result_label_survives_the_model_hop_to_the_next_tool_call() {
         blocked.record.verdict.reason.as_deref(),
         Some(REASON_LABEL_FLOW_DENIED)
     );
-    assert!(labels(&blocked.record).is_empty());
+    assert_eq!(labels(&blocked.record), [] as [&str; 0]);
 }
 
 #[tokio::test]
@@ -148,7 +148,7 @@ async fn a_liftable_deny_carries_no_label() {
     let mut call = resurface(builder().pre_tool_call("c1", "deploy", json!({})), &pii);
     let blocked = emitter.emit(&mut call).await.expect_err("escalated");
     assert!(blocked.record.verdict.is_liftable());
-    assert!(labels(&blocked.record).is_empty());
+    assert_eq!(labels(&blocked.record), [] as [&str; 0]);
 }
 
 #[tokio::test]
@@ -159,7 +159,7 @@ async fn a_label_the_policy_never_names_is_not_echoed() {
     let foreign = ["acme:unknown".to_owned(), format!("x:{}", github_token())];
     let mut ctx = resurface(builder().pre_model_call("m", messages("hi")), &foreign);
     let record = emitter.emit(&mut ctx).await.expect("allowed").record;
-    assert!(labels(&record).is_empty());
+    assert_eq!(labels(&record), [] as [&str; 0]);
     let text = serde_json::to_string(&record).expect("record serializes");
     assert!(!text.contains("acme:unknown"));
     assert!(!text.contains(&github_token()));
@@ -184,6 +184,6 @@ fn malformed_source_labels_fail_closed_at_every_content_seam() {
         let verdict = interceptor.decide(&ctx);
         assert_eq!(verdict.reason.as_deref(), Some(REASON_CONTEXT_UNREADABLE));
         assert!(!verdict.is_liftable());
-        assert!(verdict.result_labels.is_empty());
+        assert_eq!(verdict.result_labels, [] as [String; 0]);
     }
 }

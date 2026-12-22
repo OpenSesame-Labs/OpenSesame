@@ -53,63 +53,125 @@ fn every_network_catalog_connector_has_a_generic_execution_contract() {
     }
 }
 
+async fn token(Form(_form): Form<HashMap<String, String>>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "access_token": "network-token-do-not-return",
+        "token_type": "Bearer"
+    }))
+}
+
+async fn fixture(headers: axum::http::HeaderMap) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "authorized": headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            == Some("Bearer network-token-do-not-return")
+    }))
+}
+
+async fn leak(headers: axum::http::HeaderMap) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "echo": headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+    }))
+}
+
+async fn base64_leak(headers: axum::http::HeaderMap) -> Json<serde_json::Value> {
+    use base64::Engine as _;
+
+    let token = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    Json(serde_json::json!({
+        "echo": base64::engine::general_purpose::STANDARD.encode(token)
+    }))
+}
+
+async fn percent_leak_error(headers: axum::http::HeaderMap) -> impl axum::response::IntoResponse {
+    let token = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    (
+        axum::http::StatusCode::BAD_REQUEST,
+        format!("provider detail: {}", percent_encode_all(token)),
+    )
+}
+
+async fn oversized_response() -> String {
+    "A".repeat(1024 * 1024 + 1)
+}
+
+async fn header_leak(headers: axum::http::HeaderMap) -> impl axum::response::IntoResponse {
+    let token = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default()
+        .to_owned();
+    let encoded = percent_encode_all(&token);
+    let mut response = (
+        axum::http::StatusCode::OK,
+        Json(serde_json::json!({"ok": true})),
+    )
+        .into_response();
+    let header_map = response.headers_mut();
+    header_map.insert("x-request-id", "req-safe".parse().unwrap());
+    header_map.insert(
+        "location",
+        format!("https://app.example/cb?access_token={token}")
+            .parse()
+            .unwrap(),
+    );
+    header_map.insert("cookie", format!("session={token}").parse().unwrap());
+    header_map.insert("x-next", format!("next={encoded}").parse().unwrap());
+    header_map.insert("set-cookie", "sid=1".parse().unwrap());
+    response
+}
+
+/// A connected mock connection whose token endpoint is the given provider.
+async fn connected_mock(
+    provider: std::net::SocketAddr,
+    owner: Option<&str>,
+) -> (Db, ConnectionBroker, OrganizationId, String) {
+    let config = BrokerConfig::in_memory(Some(KEY), "http://127.0.0.1:8787").with_provider(
+        "mock",
+        ProviderConfig {
+            client_id: Some("mock-client".into()),
+            client_secret: Some("mock-secret".into()),
+            token_url: Some(format!("http://{provider}/token")),
+            ..Default::default()
+        },
+    );
+    let (db, broker) = broker_with(config).await;
+    let organization = OrganizationId::new();
+    let connection = broker
+        .create_connection(
+            &organization,
+            CreateConnection {
+                owner_subject: owner.map(str::to_owned),
+                ..create("mock")
+            },
+        )
+        .await
+        .expect("create connection");
+    let start = broker
+        .start_authorization(&organization, &connection.connection_id, None, None)
+        .await
+        .expect("start authorization");
+    broker
+        .complete_authorization("mock", "code", &start.state)
+        .await
+        .expect("complete authorization");
+    (db, broker, organization, connection.connection_id)
+}
+
 #[tokio::test]
 async fn catalog_connection_executes_real_credentialed_egress() {
-    async fn token(Form(_form): Form<HashMap<String, String>>) -> Json<serde_json::Value> {
-        Json(serde_json::json!({
-            "access_token": "network-token-do-not-return",
-            "token_type": "Bearer"
-        }))
-    }
-
-    async fn fixture(headers: axum::http::HeaderMap) -> Json<serde_json::Value> {
-        Json(serde_json::json!({
-            "authorized": headers
-                .get("authorization")
-                .and_then(|value| value.to_str().ok())
-                == Some("Bearer network-token-do-not-return")
-        }))
-    }
-
-    async fn leak(headers: axum::http::HeaderMap) -> Json<serde_json::Value> {
-        Json(serde_json::json!({
-            "echo": headers
-                .get("authorization")
-                .and_then(|value| value.to_str().ok())
-        }))
-    }
-
-    async fn base64_leak(headers: axum::http::HeaderMap) -> Json<serde_json::Value> {
-        use base64::Engine as _;
-
-        let token = headers
-            .get("authorization")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .unwrap_or_default();
-        Json(serde_json::json!({
-            "echo": base64::engine::general_purpose::STANDARD.encode(token)
-        }))
-    }
-
-    async fn percent_leak_error(
-        headers: axum::http::HeaderMap,
-    ) -> impl axum::response::IntoResponse {
-        let token = headers
-            .get("authorization")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .unwrap_or_default();
-        (
-            axum::http::StatusCode::BAD_REQUEST,
-            format!("provider detail: {}", percent_encode_all(token)),
-        )
-    }
-
-    async fn oversized_response() -> String {
-        "A".repeat(1024 * 1024 + 1)
-    }
-
     // Port 0, not a fixed one: the mock provider used to bind 9090, which is
     // also `mock-upstream-idp`'s port, so this test failed against a running
     // dev stack and against any second `cargo test` on the same machine.
@@ -135,66 +197,30 @@ async fn catalog_connection_executes_real_credentialed_egress() {
         .await;
     });
 
-    let config = BrokerConfig::in_memory(Some(KEY), "http://127.0.0.1:8787").with_provider(
-        "mock",
-        ProviderConfig {
-            client_id: Some("mock-client".into()),
-            client_secret: Some("mock-secret".into()),
-            token_url: Some(format!("http://{provider}/token")),
-            ..Default::default()
-        },
-    );
-    let (_db, broker) = broker_with(config).await;
-    let organization = OrganizationId::new();
-    let connection = broker
-        .create_connection(&organization, create("mock"))
-        .await
-        .expect("create connection");
-    let start = broker
-        .start_authorization(&organization, &connection.connection_id, None, None)
-        .await
-        .expect("start authorization");
-    broker
-        .complete_authorization("mock", "code", &start.state)
-        .await
-        .expect("complete authorization");
+    let (_db, broker, organization, connection) = connected_mock(provider, None).await;
+    let read_fixture = async |path: &str| {
+        broker
+            .invoke_network_json(
+                &organization,
+                &connection,
+                "fixture.read",
+                "GET",
+                &format!("http://{provider}/{path}"),
+                None,
+            )
+            .await
+    };
 
-    let response = broker
-        .invoke_network_json(
-            &organization,
-            &connection.connection_id,
-            "fixture.read",
-            "GET",
-            &format!("http://{provider}/fixture"),
-            None,
-        )
-        .await
-        .expect("invoke provider");
+    let response = read_fixture("fixture").await.expect("invoke provider");
     assert_eq!(response, serde_json::json!({"authorized": true}));
     assert!(!response.to_string().contains("network-token"));
 
-    let leak = broker
-        .invoke_network_json(
-            &organization,
-            &connection.connection_id,
-            "fixture.read",
-            "GET",
-            &format!("http://{provider}/leak"),
-            None,
-        )
+    let leak = read_fixture("leak")
         .await
         .expect_err("credential-echoing upstream must fail closed");
     assert!(!leak.to_string().contains("network-token"));
 
-    let base64_leak = broker
-        .invoke_network_json(
-            &organization,
-            &connection.connection_id,
-            "fixture.read",
-            "GET",
-            &format!("http://{provider}/base64-leak"),
-            None,
-        )
+    let base64_leak = read_fixture("base64-leak")
         .await
         .expect_err("base64 credential reflection must fail closed");
     assert_eq!(
@@ -202,15 +228,7 @@ async fn catalog_connection_executes_real_credentialed_egress() {
         "token exchange failed: upstream response contained the injected credential"
     );
 
-    let percent_leak = broker
-        .invoke_network_json(
-            &organization,
-            &connection.connection_id,
-            "fixture.read",
-            "GET",
-            &format!("http://{provider}/percent-leak-error"),
-            None,
-        )
+    let percent_leak = read_fixture("percent-leak-error")
         .await
         .expect_err("encoded credential in an error must be refused like a success body");
     let percent_error = percent_leak.to_string();
@@ -223,15 +241,7 @@ async fn catalog_connection_executes_real_credentialed_egress() {
     assert!(!percent_error.contains(&percent_encode_all("network-token-do-not-return")));
     assert!(percent_error.len() < 600);
 
-    let oversized = broker
-        .invoke_network_json(
-            &organization,
-            &connection.connection_id,
-            "fixture.read",
-            "GET",
-            &format!("http://{provider}/oversized"),
-            None,
-        )
+    let oversized = read_fixture("oversized")
         .await
         .expect_err("oversized response must be refused before JSON parsing");
     let oversized_error = oversized.to_string();
@@ -241,40 +251,6 @@ async fn catalog_connection_executes_real_credentialed_egress() {
 
 #[tokio::test]
 async fn reflected_credential_in_response_headers_is_not_returned() {
-    async fn token(Form(_form): Form<HashMap<String, String>>) -> Json<serde_json::Value> {
-        Json(serde_json::json!({
-            "access_token": "network-token-do-not-return",
-            "token_type": "Bearer"
-        }))
-    }
-
-    async fn header_leak(headers: axum::http::HeaderMap) -> impl axum::response::IntoResponse {
-        let token = headers
-            .get("authorization")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .unwrap_or_default()
-            .to_owned();
-        let encoded = percent_encode_all(&token);
-        let mut response = (
-            axum::http::StatusCode::OK,
-            Json(serde_json::json!({"ok": true})),
-        )
-            .into_response();
-        let header_map = response.headers_mut();
-        header_map.insert("x-request-id", "req-safe".parse().unwrap());
-        header_map.insert(
-            "location",
-            format!("https://app.example/cb?access_token={token}")
-                .parse()
-                .unwrap(),
-        );
-        header_map.insert("cookie", format!("session={token}").parse().unwrap());
-        header_map.insert("x-next", format!("next={encoded}").parse().unwrap());
-        header_map.insert("set-cookie", "sid=1".parse().unwrap());
-        response
-    }
-
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind header-leak provider");
@@ -290,44 +266,16 @@ async fn reflected_credential_in_response_headers_is_not_returned() {
     });
 
     let owner = "user:header-owner";
-    let config = BrokerConfig::in_memory(Some(KEY), "http://127.0.0.1:8787").with_provider(
-        "mock",
-        ProviderConfig {
-            client_id: Some("mock-client".into()),
-            client_secret: Some("mock-secret".into()),
-            token_url: Some(format!("http://{provider}/token")),
-            ..Default::default()
-        },
-    );
-    let (_db, broker) = broker_with(config).await;
-    let organization = OrganizationId::new();
-    let connection = broker
-        .create_connection(
-            &organization,
-            CreateConnection {
-                owner_subject: Some(owner.into()),
-                ..create("mock")
-            },
-        )
-        .await
-        .expect("create connection");
-    let start = broker
-        .start_authorization(&organization, &connection.connection_id, None, None)
-        .await
-        .expect("start authorization");
-    broker
-        .complete_authorization("mock", "code", &start.state)
-        .await
-        .expect("complete authorization");
+    let (_db, broker, organization, connection) = connected_mock(provider, Some(owner)).await;
     let grant = broker
-        .owner_invocation_grant(&organization, &connection.connection_id, owner)
+        .owner_invocation_grant(&organization, &connection, owner)
         .await
         .expect("owner grant");
     let response = broker
         .authorized_http_for_owner(
             crate::egress::OwnerConnectionExpectation {
                 organization_id: &organization,
-                connection_id: &connection.connection_id,
+                connection_id: &connection,
                 provider_id: "mock",
                 owner_subject: owner,
                 grant: &grant,

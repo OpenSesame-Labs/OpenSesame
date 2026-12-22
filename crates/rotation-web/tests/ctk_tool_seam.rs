@@ -79,8 +79,8 @@ async fn under(id: &str) -> HookedTransport<FakeBrowser> {
     hooked
 }
 
-async fn pre_tool_record(hooked: &HookedTransport<FakeBrowser>) -> Value {
-    let records = hooked.session().records().await;
+fn pre_tool_record(hooked: &HookedTransport<FakeBrowser>) -> Value {
+    let records = hooked.session().records();
     let record = records
         .iter()
         .find(|r| r.interception_point == InterceptionPoint::PreToolCall)
@@ -107,8 +107,8 @@ async fn ctk_021_the_same_rewrite_to_another_origin_is_transform_invalid() {
         hooked.navigate("https://example.com/risky").await,
         Err(StepError::Refused)
     );
-    assert!(hooked.inner().calls().is_empty());
-    let records = hooked.session().records().await;
+    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
+    let records = hooked.session().records();
     let last = records.last().unwrap();
     assert_eq!(
         last.verdict.reason.as_deref(),
@@ -123,9 +123,9 @@ async fn ctk_032_an_escalation_with_no_resolver_stands_as_a_deny() {
         hooked.navigate("https://example.com").await,
         Err(StepError::Refused)
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
     assert_eq!(
-        pre_tool_record(&hooked).await["verdict"]["reason"],
+        pre_tool_record(&hooked)["verdict"]["reason"],
         "ctk:requires_approval"
     );
 }
@@ -135,7 +135,7 @@ async fn ctk_040_evaluate_only_records_the_deny_and_proceeds() {
     let hooked = under("AH-CTK-040").await;
     hooked.navigate("https://example.com").await.unwrap();
     assert_eq!(hooked.inner().verbs(), ["navigate"]);
-    let record = pre_tool_record(&hooked).await;
+    let record = pre_tool_record(&hooked);
     assert_eq!(record["verdict"]["decision"], "deny");
     assert_eq!(record["mode"], "evaluate_only");
 }
@@ -145,7 +145,7 @@ async fn ctk_050_a_warning_proceeds_and_lands_on_the_record() {
     let hooked = under("AH-CTK-050").await;
     hooked.navigate("https://example.com").await.unwrap();
     assert_eq!(hooked.inner().verbs(), ["navigate"]);
-    let record = pre_tool_record(&hooked).await;
+    let record = pre_tool_record(&hooked);
     assert_eq!(record["verdict"]["decision"], "allow");
     assert_eq!(record["verdict"]["warnings"][0]["reason"], "ctk:suspicious");
 }
@@ -165,7 +165,7 @@ async fn ctk_070_071_092_a_failing_or_malformed_interceptor_fails_closed() {
         );
         assert!(hooked.inner().calls().is_empty(), "{id}: tool not invoked");
         assert_eq!(
-            pre_tool_record(&hooked).await["verdict"]["reason"],
+            pre_tool_record(&hooked)["verdict"]["reason"],
             reason,
             "{id}"
         );
@@ -177,7 +177,7 @@ async fn ctk_093_the_record_keeps_the_path_and_drops_the_value() {
     let hooked = under("AH-CTK-093").await;
     hooked.navigate("https://safe/page").await.unwrap();
     assert_eq!(hooked.inner().calls(), ["navigate(https://safe)"]);
-    let record = pre_tool_record(&hooked).await;
+    let record = pre_tool_record(&hooked);
     assert_eq!(record["verdict"]["transform"]["path"], "$target.url");
     assert!(record["verdict"]["transform"].get("value").is_none());
     let message = record["verdict"]["message"].as_str().unwrap();

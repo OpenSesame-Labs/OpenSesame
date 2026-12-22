@@ -179,7 +179,7 @@ fn jwks_endpoints_are_fenced() {
     assert!(parse_issuer_jwks("https://idp.test=https://idp.test./jwks", false).is_err());
     assert!(parse_issuer_jwks("no-equals-sign", false).is_err());
     assert!(parse_issuer_jwks("=https://idp.test/jwks", false).is_err());
-    assert!(parse_issuer_jwks("", false).unwrap().is_empty());
+    assert_eq!(parse_issuer_jwks("", false).unwrap().len(), 0);
 }
 
 #[test]

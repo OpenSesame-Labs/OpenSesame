@@ -33,13 +33,13 @@ fn rewriting(verb: &'static str, path: &'static str, value: Value) -> Scripted {
 
 /// The verb was refused before it reached the transport, and the record is
 /// the one every other unapplicable transform leaves.
-async fn assert_refused_as_invalid(hooked: &HookedTransport<FakeBrowser>, seen: &Scripted) {
+fn assert_refused_as_invalid(hooked: &HookedTransport<FakeBrowser>, seen: &Scripted) {
     assert!(
         hooked.inner().calls().is_empty(),
         "the verb was called with an altered value: {:?}",
         hooked.inner().calls()
     );
-    let records = hooked.session().records().await;
+    let records = hooked.session().records();
     let last = records.last().expect("the refusal is recorded");
     assert_eq!(last.interception_point, InterceptionPoint::PreToolCall);
     assert_eq!(
@@ -51,7 +51,7 @@ async fn assert_refused_as_invalid(hooked: &HookedTransport<FakeBrowser>, seen: 
         last.enforced_identity, last.input_identity,
         "§10.3: nothing was applied"
     );
-    let refusal = hooked.session().last_refusal().await.expect("a refusal");
+    let refusal = hooked.session().last_refusal().expect("a refusal");
     assert_eq!(
         refusal.reason.as_deref(),
         Some("host_error:transform_invalid")
@@ -70,7 +70,7 @@ async fn a_fill_cannot_be_pointed_at_another_credential() {
         .fill_credential(&CredentialRef::new("conn:example"), "#new")
         .await;
     assert_eq!(result, Err(StepError::Refused));
-    assert_refused_as_invalid(&hooked, &interceptor).await;
+    assert_refused_as_invalid(&hooked, &interceptor);
 }
 
 #[tokio::test]
@@ -81,7 +81,7 @@ async fn a_presence_assertion_cannot_be_pointed_at_another_credential() {
         .assert_present(&CredentialRef::new("conn:example"), "#new")
         .await;
     assert_eq!(result, Err(StepError::Refused));
-    assert_refused_as_invalid(&hooked, &interceptor).await;
+    assert_refused_as_invalid(&hooked, &interceptor);
 }
 
 #[tokio::test]
@@ -92,7 +92,7 @@ async fn a_login_check_cannot_be_pointed_at_another_credential() {
         .verify_login(&CredentialRef::new("conn:example"))
         .await;
     assert_eq!(result, Err(StepError::Refused));
-    assert_refused_as_invalid(&hooked, &interceptor).await;
+    assert_refused_as_invalid(&hooked, &interceptor);
 }
 
 #[tokio::test]
@@ -106,7 +106,7 @@ async fn a_candidate_handle_cannot_be_swapped_for_another_candidate() {
         .fill_credential(&handle.as_credential_ref(), "#new")
         .await;
     assert_eq!(result, Err(StepError::Refused));
-    assert_refused_as_invalid(&hooked, &interceptor).await;
+    assert_refused_as_invalid(&hooked, &interceptor);
 }
 
 #[tokio::test]
@@ -121,7 +121,7 @@ async fn replacing_the_whole_argument_object_cannot_smuggle_a_credential_in() {
         .fill_credential(&CredentialRef::new("conn:example"), "#new")
         .await;
     assert_eq!(result, Err(StepError::Refused));
-    assert_refused_as_invalid(&hooked, &interceptor).await;
+    assert_refused_as_invalid(&hooked, &interceptor);
 }
 
 #[tokio::test]
@@ -130,7 +130,7 @@ async fn a_capture_cannot_be_sealed_into_another_slot() {
     let hooked = opened(FakeBrowser::default(), &interceptor).await;
     let result = hooked.capture_credential(Slot::ClientId, "#id").await;
     assert_eq!(result, Err(CaptureError::Step(StepError::Refused)));
-    assert_refused_as_invalid(&hooked, &interceptor).await;
+    assert_refused_as_invalid(&hooked, &interceptor);
 }
 
 #[tokio::test]
@@ -141,7 +141,7 @@ async fn a_download_cannot_be_sealed_into_another_slot() {
         .capture_download(Slot::PrivateKey, "application/x-pem-file")
         .await;
     assert_eq!(result, Err(CaptureError::Step(StepError::Refused)));
-    assert_refused_as_invalid(&hooked, &interceptor).await;
+    assert_refused_as_invalid(&hooked, &interceptor);
 }
 
 #[tokio::test]
@@ -160,7 +160,7 @@ async fn a_navigation_cannot_leave_the_origin_the_executor_named() {
         let hooked = opened(FakeBrowser::default(), &interceptor).await;
         let result = hooked.navigate("https://example.com/login").await;
         assert_eq!(result, Err(StepError::Refused), "{destination}");
-        assert_refused_as_invalid(&hooked, &interceptor).await;
+        assert_refused_as_invalid(&hooked, &interceptor);
     }
 }
 
@@ -174,7 +174,7 @@ async fn a_relative_navigation_cannot_become_an_absolute_one() {
         let interceptor = rewriting("navigate", "$target.url", json!(destination));
         let hooked = opened(FakeBrowser::default(), &interceptor).await;
         assert_eq!(hooked.navigate("/settings").await, Err(StepError::Refused));
-        assert_refused_as_invalid(&hooked, &interceptor).await;
+        assert_refused_as_invalid(&hooked, &interceptor);
     }
 }
 

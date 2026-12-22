@@ -164,7 +164,7 @@ fn a_guest_cannot_emit_more_than_its_budget() {
     let sandbox = sandbox_with(profile, Arc::clone(&broker) as Arc<_>);
     let outcome = sandbox.spawn(&guest).expect("an oversized emit is refused");
     assert_eq!(outcome.status, -2, "Oversized");
-    assert!(outcome.emitted.is_empty());
+    assert_eq!(outcome.emitted, [] as [u8; 0]);
     assert_eq!(broker.emitted().len(), 0);
 }
 

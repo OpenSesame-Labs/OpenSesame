@@ -98,7 +98,7 @@ async fn bw_answers_an_authenticator_challenge() {
             "--raw",
         ])
         .await;
-    assert!(!session.is_empty());
+    assert_ne!(session, "");
     bw.session = Some(session);
     assert_eq!(bw.json(&["status"]).await["status"], "unlocked");
     assert!(harness.unrouted().is_empty(), "{:?}", harness.unrouted());

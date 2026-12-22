@@ -99,7 +99,7 @@ pub(super) fn timestamp(raw: Option<String>) -> Option<DateTime<Utc>> {
             ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f"]
                 .iter()
                 .find_map(|format| NaiveDateTime::parse_from_str(raw, format).ok())
-                .map(|naive| naive.and_utc())
+                .map(opensesame_time::NaiveDateTime::and_utc)
         })
 }
 

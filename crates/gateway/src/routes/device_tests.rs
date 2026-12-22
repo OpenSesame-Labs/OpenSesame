@@ -150,9 +150,12 @@ fn failure_window_prunes_and_caps() {
     for _ in 0..MAX_APPROVE_FAILURES {
         failures.push(now);
     }
-    assert_eq!(prune_failures(&mut failures, now), MAX_APPROVE_FAILURES);
+    assert_eq!(
+        prune_failures(&mut failures, now),
+        usize::from(MAX_APPROVE_FAILURES)
+    );
     assert!(
-        prune_failures(&mut failures, now) >= MAX_APPROVE_FAILURES,
+        prune_failures(&mut failures, now) >= usize::from(MAX_APPROVE_FAILURES),
         "locked out"
     );
 
@@ -321,7 +324,10 @@ async fn authorize_capacity_fence_holds_under_interleaving() {
     .unwrap();
     assert_eq!(retained, 500);
     assert_eq!(created + fenced, 32);
-    assert_eq!(pending_count(&state).await, MAX_PENDING_DEVICE_CODES as i64);
+    assert_eq!(
+        usize::try_from(pending_count(&state).await).unwrap(),
+        MAX_PENDING_DEVICE_CODES
+    );
 }
 
 #[tokio::test]
@@ -349,7 +355,7 @@ async fn approve_failure_fence_holds_under_interleaving() {
         }
     }
     assert!(
-        unknown <= MAX_APPROVE_FAILURES,
+        unknown <= usize::from(MAX_APPROVE_FAILURES),
         "concurrent misses must not exceed the fence: {unknown}"
     );
     assert_eq!(unknown + limited, 32);
@@ -357,5 +363,5 @@ async fn approve_failure_fence_holds_under_interleaving() {
         .fetch_one(state.db.pool())
         .await
         .unwrap();
-    assert!(failures <= MAX_APPROVE_FAILURES as i64);
+    assert!(failures <= i64::from(MAX_APPROVE_FAILURES));
 }

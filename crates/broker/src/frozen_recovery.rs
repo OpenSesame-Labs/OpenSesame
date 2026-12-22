@@ -1,11 +1,12 @@
-//! Recover evidence for an already-settled frozen invocation without dispatch.
+//! Admit a frozen invocation, and recover evidence for an already-settled one
+//! without dispatch.
 
 use opensesame_domain::{
     AvailabilityClass, Capability, DomainError, InvocationReceipt, ReceiptId, ResourceSelector,
     FROZEN_INTENT_SCHEMA_VERSION,
 };
 use opensesame_task_access::{TaskAccessEngine, TaskStore};
-use opensesame_time::Utc;
+use opensesame_time::{DateTime, Utc};
 
 use crate::{
     frozen::{frozen_authz_request, legacy_intent},
@@ -14,36 +15,43 @@ use crate::{
 };
 
 impl Broker {
-    /// Re-prove the exact frozen intent, original subject and authority binding,
-    /// then return the existing authenticated receipt. This cannot execute work.
-    ///
-    /// Replay uses the same freshness, grant, task, quorum, and policy gates as
-    /// [`Broker::invoke_frozen`] before a stored receipt is disclosed.
+    /// The gates that running and recovering a frozen intent share: freshness,
+    /// the grant, the frozen snapshot, the task it was frozen for and the
+    /// authority quorum. Policy is decided afterwards.
     ///
     /// # Errors
-    /// Returns an error for any mismatched, unavailable or unverifiable evidence.
-    pub async fn recover_frozen_receipt<S: TaskStore>(
+    ///
+    /// Returns an error naming the first gate the input fails.
+    pub(crate) async fn admit_frozen<S: TaskStore>(
         &self,
         tasks: &TaskAccessEngine<S>,
-        input: FrozenInvokeInput,
-    ) -> anyhow::Result<InvocationReceipt> {
-        let now = Utc::now();
+        input: &FrozenInvokeInput,
+        now: DateTime<Utc>,
+    ) -> anyhow::Result<()> {
         input.intent.assert_fresh(now)?;
         input.grant.assert_active(now)?;
-        // The frozen snapshot is evidence. Recomputing the digest would accept
-        // a mutated intent that was never executed.
+
+        // The authority already froze this intent. Verify that snapshot before
+        // using it; recomputing in place would accept post-freeze mutation.
         input.intent.assert_digest()?;
         let intent = &input.intent;
+        // A well-digest intent of an unknown schema version is not one this
+        // broker froze.
         anyhow::ensure!(
             intent.schema_version == FROZEN_INTENT_SCHEMA_VERSION,
             "unsupported frozen intent"
         );
+
         crate::assert_grant_covers_frozen_intent(&input.grant, intent)?;
+
         let required = Capability::new(
             intent.operation.clone(),
             ResourceSelector::exact(intent.resource.clone()),
         );
-        anyhow::ensure!(input.required_capability == required, "capability mismatch");
+        anyhow::ensure!(
+            input.required_capability == required,
+            "required capability does not match the frozen operation"
+        );
         let run = tasks.assert_capability(
             intent.task_run_id,
             &required,
@@ -58,11 +66,30 @@ impl Broker {
             .into());
         }
         tasks.assert_ceiling_unchanged(&run)?;
+
         if !self.db.authority_quorum_ok().await? {
             return Err(
                 DomainError::AuthorityUnavailable(AvailabilityClass::A3ExternalSideEffect).into(),
             );
         }
+        Ok(())
+    }
+
+    /// Re-prove the exact frozen intent, original subject and authority binding,
+    /// then return the existing authenticated receipt. This cannot execute work.
+    ///
+    /// Replay uses the same freshness, grant, task, quorum, and policy gates as
+    /// [`Broker::invoke_frozen`] before a stored receipt is disclosed.
+    ///
+    /// # Errors
+    /// Returns an error for any mismatched, unavailable or unverifiable evidence.
+    pub async fn recover_frozen_receipt<S: TaskStore>(
+        &self,
+        tasks: &TaskAccessEngine<S>,
+        input: FrozenInvokeInput,
+    ) -> anyhow::Result<InvocationReceipt> {
+        self.admit_frozen(tasks, &input, Utc::now()).await?;
+        let intent = &input.intent;
         let fingerprint = frozen_fingerprint(&input, intent)?;
         let decision = self.policy.decide(
             &frozen_authz_request(&input, intent),

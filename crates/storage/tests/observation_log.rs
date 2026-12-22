@@ -259,11 +259,12 @@ async fn retention_takes_the_log_with_the_run() {
         .await
         .unwrap()
         .is_none());
-    assert!(db
-        .read_observation_events(ORG, "run:old", -1, 100)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.read_observation_events(ORG, "run:old", -1, 100)
+            .await
+            .unwrap(),
+        [] as [opensesame_storage::StoredObservationEvent; 0]
+    );
     assert_eq!(
         db.read_observation_events(ORG, "run:live", -1, 100)
             .await
@@ -286,11 +287,12 @@ async fn a_run_is_scoped_to_its_tenant() {
         .await
         .unwrap()
         .is_none());
-    assert!(db
-        .read_observation_events("org:two", "run:1", -1, 100)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.read_observation_events("org:two", "run:1", -1, 100)
+            .await
+            .unwrap(),
+        [] as [opensesame_storage::StoredObservationEvent; 0]
+    );
     assert!(db
         .append_observation_event(&ObservationAppend {
             organization_id: "org:two",

@@ -211,7 +211,10 @@ mod tests {
 
     #[test]
     fn only_what_was_asked_for_reaches_the_query() {
-        assert!(DecisionsArgs::default().query(None).is_empty());
+        assert_eq!(
+            DecisionsArgs::default().query(None),
+            [] as [(&str, String); 0]
+        );
         let args = DecisionsArgs {
             limit: Some(20),
             decision: Some("deny".into()),

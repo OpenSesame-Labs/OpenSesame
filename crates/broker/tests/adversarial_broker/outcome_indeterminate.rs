@@ -75,13 +75,13 @@ async fn independent_executor_on_a_real_connection_stays_indeterminate() {
 struct IndeterminateConnector;
 
 impl opensesame_connector_host::Connector for IndeterminateConnector {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "outcome-fixture"
     }
-    fn version(&self) -> &str {
+    fn version(&self) -> &'static str {
         "1"
     }
-    fn component_digest(&self) -> &str {
+    fn component_digest(&self) -> &'static str {
         "sha256:outcome-fixture"
     }
     fn operations(&self) -> &[&str] {
@@ -101,13 +101,13 @@ const MARKER: &str = "provider-marker-1-ssecca-ecar";
 struct ProviderConnector(&'static str);
 
 impl opensesame_connector_host::Connector for ProviderConnector {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "provider-fixture"
     }
-    fn version(&self) -> &str {
+    fn version(&self) -> &'static str {
         "1"
     }
-    fn component_digest(&self) -> &str {
+    fn component_digest(&self) -> &'static str {
         "sha256:provider-fixture"
     }
     fn operations(&self) -> &[&str] {

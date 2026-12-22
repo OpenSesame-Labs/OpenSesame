@@ -123,7 +123,7 @@ async fn binary_accepts_the_exact_cap_and_empty_or_unbounded_caller_limits() {
         assert_eq!(binary(&peer, 3).await.unwrap(), b"abc");
     }
     let peer = stub::spawn(200, Framing::Length(0), Vec::new(), false).await;
-    assert!(binary(&peer, 0).await.unwrap().is_empty());
+    assert_eq!(binary(&peer, 0).await.unwrap(), [] as [u8; 0]);
     let peer = stub::spawn(200, Framing::Length(3), b"abc".to_vec(), false).await;
     assert_eq!(binary(&peer, usize::MAX).await.unwrap(), b"abc");
 }

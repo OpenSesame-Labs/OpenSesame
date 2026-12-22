@@ -1,5 +1,10 @@
 //! Validation and atomic publication of an operator-approved device grant.
-use super::*;
+use super::{
+    approved_organization, hash_eq, json, require_demo_bootstrap, require_operator,
+    user_code_digest, AppState, ApprovedDevice, DeviceApproveRequest, IntoResponse, Json, Response,
+    StatusCode, Utc, APPROVE_FAILURE_WINDOW_SECS, MAX_APPROVE_FAILURES,
+};
+use opensesame_domain::{OrganizationId, OrganizationRole, PrincipalId};
 use sqlx::Row;
 
 pub(super) fn membership_revision(
@@ -57,7 +62,7 @@ async fn attempt(
     let failures: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM host_device_approval_failures")
         .fetch_one(&mut *tx)
         .await?;
-    if failures >= MAX_APPROVE_FAILURES as i64 {
+    if failures >= i64::from(MAX_APPROVE_FAILURES) {
         tx.commit().await?;
         return Ok((
             StatusCode::TOO_MANY_REQUESTS,
@@ -71,96 +76,24 @@ async fn attempt(
         .bind(now)
         .execute(&mut *tx)
         .await?;
-    let rows =
-        sqlx::query("SELECT device_digest,user_code_hash,client_id,scope FROM host_device_codes")
-            .fetch_all(&mut *tx)
-            .await?;
-    for row in rows {
-        let digest: String = row.try_get("device_digest")?;
-        let stored: String = row.try_get("user_code_hash")?;
-        if !hash_eq(
-            &user_code_digest(&st.claim_pepper, &digest, &req.user_code),
-            &stored,
-        ) {
-            continue;
-        }
-        let operator_default = if req.organization_id.is_none() && req.organization_role.is_none() {
-            match require_demo_bootstrap(st) {
-                Ok(boot) => Some(boot.org),
-                Err(resp) => return Ok(resp),
-            }
-        } else {
-            None
+    if let Some(device) = matching_device(st, &mut tx, &req.user_code).await? {
+        let target = match approval_target(st, req) {
+            Ok(target) => target,
+            Err(response) => return Ok(response),
         };
-        let (organization, role) = match approved_organization(
-            req.organization_id.as_deref(),
-            req.organization_role,
-            operator_default,
-        ) {
-            Ok(organization) => organization,
-            Err(error) => {
-                return Ok((StatusCode::BAD_REQUEST, Json(json!({"error":error}))).into_response())
-            }
-        };
-        let Some(principal) = req
-            .principal
-            .as_deref()
-            .and_then(crate::session_claims::parse_principal)
-        else {
+        if !publish_approval(&mut tx, &device, &target, revision.as_ref()).await? {
             return Ok((
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error":"principal_required"})),
+                StatusCode::CONFLICT,
+                Json(json!({"error":"membership_withdrawn"})),
             )
                 .into_response());
-        };
-        if let Some(value) = revision.as_ref() {
-            if !crate::native_authority::revision_live(
-                &mut tx,
-                &organization.to_string(),
-                &principal.to_string(),
-                Some(value),
-            )
-            .await?
-            {
-                return Ok((
-                    StatusCode::CONFLICT,
-                    Json(json!({"error":"membership_withdrawn"})),
-                )
-                    .into_response());
-            }
         }
-        opensesame_connection_broker::config_access::provision_native_role_in_transaction(
-            &mut tx,
-            &organization,
-            &principal,
-            role,
-        )
-        .await?;
-        if let Some(value) = revision.as_ref() {
-            sqlx::query("INSERT INTO host_membership_current
-                (organization_id,principal_id,membership_incarnation,authority_revision) VALUES (?,?,?,?)
-                ON CONFLICT(organization_id,principal_id) DO UPDATE SET
-                  membership_incarnation=excluded.membership_incarnation,authority_revision=excluded.authority_revision")
-                .bind(organization.to_string()).bind(principal.to_string())
-                .bind(&value.incarnation).bind(&value.revision).execute(&mut *tx).await?;
-        }
-        let approval = ApprovedDevice {
-            principal: principal.to_string(),
-            organization_id: organization,
-            organization_role: role,
-            membership_revision: revision.clone(),
-        };
-        sqlx::query("UPDATE host_device_codes SET approved_json=?,organization_id=?,principal_id=?,membership_incarnation=?,authority_revision=? WHERE device_digest=?")
-            .bind(serde_json::to_string(&approval)?).bind(organization.to_string()).bind(principal.to_string())
-            .bind(revision.as_ref().map(|value| value.incarnation.as_str()))
-            .bind(revision.as_ref().map(|value| value.revision.as_str()))
-            .bind(digest).execute(&mut *tx).await?;
-        let client_id: String = row.try_get("client_id")?;
-        let scope: String = row.try_get("scope")?;
         tx.commit().await?;
         return Ok((
             StatusCode::OK,
-            Json(json!({"status":"approved","client_id":client_id,"scope":scope})),
+            Json(json!({
+                "status":"approved","client_id":device.client_id,"scope":device.scope,
+            })),
         )
             .into_response());
     }
@@ -175,4 +108,121 @@ async fn attempt(
         Json(json!({"error":"unknown_user_code"})),
     )
         .into_response())
+}
+
+type WriteTransaction = sqlx::Transaction<'static, sqlx::Sqlite>;
+
+/// The pending grant that a user code names.
+struct PendingDevice {
+    digest: String,
+    client_id: String,
+    scope: String,
+}
+
+/// Who the operator approves the device for.
+struct ApprovalTarget {
+    organization: OrganizationId,
+    role: OrganizationRole,
+    principal: PrincipalId,
+}
+
+async fn matching_device(
+    st: &AppState,
+    tx: &mut WriteTransaction,
+    user_code: &str,
+) -> anyhow::Result<Option<PendingDevice>> {
+    let rows =
+        sqlx::query("SELECT device_digest,user_code_hash,client_id,scope FROM host_device_codes")
+            .fetch_all(&mut **tx)
+            .await?;
+    for row in rows {
+        let digest: String = row.try_get("device_digest")?;
+        let stored: String = row.try_get("user_code_hash")?;
+        if hash_eq(
+            &user_code_digest(&st.claim_pepper, &digest, user_code),
+            &stored,
+        ) {
+            return Ok(Some(PendingDevice {
+                digest,
+                client_id: row.try_get("client_id")?,
+                scope: row.try_get("scope")?,
+            }));
+        }
+    }
+    Ok(None)
+}
+
+fn approval_target(st: &AppState, req: &DeviceApproveRequest) -> Result<ApprovalTarget, Response> {
+    let operator_default = if req.organization_id.is_none() && req.organization_role.is_none() {
+        Some(require_demo_bootstrap(st)?.org)
+    } else {
+        None
+    };
+    let (organization, role) = approved_organization(
+        req.organization_id.as_deref(),
+        req.organization_role,
+        operator_default,
+    )
+    .map_err(|error| (StatusCode::BAD_REQUEST, Json(json!({"error":error}))).into_response())?;
+    let principal = req
+        .principal
+        .as_deref()
+        .and_then(crate::session_claims::parse_principal)
+        .ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error":"principal_required"})),
+            )
+                .into_response()
+        })?;
+    Ok(ApprovalTarget {
+        organization,
+        role,
+        principal,
+    })
+}
+
+/// Writes the role, the current revision and the approval in the caller's
+/// transaction. Returns `false`, having written nothing, when the membership
+/// revision was withdrawn.
+async fn publish_approval(
+    tx: &mut WriteTransaction,
+    device: &PendingDevice,
+    target: &ApprovalTarget,
+    revision: Option<&crate::session_claims::MembershipRevision>,
+) -> anyhow::Result<bool> {
+    let organization = target.organization.to_string();
+    let principal = target.principal.to_string();
+    if revision.is_some()
+        && !crate::native_authority::revision_live(tx, &organization, &principal, revision).await?
+    {
+        return Ok(false);
+    }
+    opensesame_connection_broker::config_access::provision_native_role_in_transaction(
+        tx,
+        &target.organization,
+        &target.principal,
+        target.role,
+    )
+    .await?;
+    if let Some(value) = revision {
+        sqlx::query("INSERT INTO host_membership_current
+            (organization_id,principal_id,membership_incarnation,authority_revision) VALUES (?,?,?,?)
+            ON CONFLICT(organization_id,principal_id) DO UPDATE SET
+              membership_incarnation=excluded.membership_incarnation,authority_revision=excluded.authority_revision")
+            .bind(&organization).bind(&principal)
+            .bind(&value.incarnation).bind(&value.revision).execute(&mut **tx).await?;
+    }
+    let approval = ApprovedDevice {
+        principal: principal.clone(),
+        organization_id: target.organization,
+        organization_role: target.role,
+        membership_revision: revision.cloned(),
+    };
+    sqlx::query("UPDATE host_device_codes SET approved_json=?,organization_id=?,principal_id=?,membership_incarnation=?,authority_revision=? WHERE device_digest=?")
+        .bind(serde_json::to_string(&approval)?).bind(&organization).bind(&principal)
+        .bind(revision.map(|value| value.incarnation.as_str()))
+        .bind(revision.map(|value| value.revision.as_str()))
+        .bind(&device.digest).execute(&mut **tx).await?;
+    Ok(true)
 }

@@ -234,7 +234,7 @@ mod probes {
             (1, 0),
             "{gaps}"
         );
-        let bare = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; if cond { dispatch = other_fn; } dispatch(request).await?; }"#;
+        let bare = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; if cond { dispatch = other_fn; } dispatch(request).await?; }";
         assert_eq!(
             crate::tests::sync_target_pact_https::credentialed_send_https_gaps(bare),
             (1, 1),
@@ -244,7 +244,7 @@ mod probes {
 
     /// A send alias shadowed in a nested scope by a harmless closure is not a
     /// dispatch at the inner call site; the alias is resolved as visible
-    /// there (Codex PRRT_kwDOTwzAKs65dW9j).
+    /// there (Codex `PRRT_kwDOTwzAKs65dW9j`).
     #[test]
     fn codex_thread_shadowed_dispatch_alias_at_call_site() {
         let inner = "fn f() { let dispatch = RequestBuilder::send; { let dispatch = |_| (); dispatch(request); } }";
@@ -314,7 +314,7 @@ mod probes {
             (1, 0),
             "{gaps}"
         );
-        let bare = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; obj.dispatch = other_fn; dispatch(request).await?; }"#;
+        let bare = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; obj.dispatch = other_fn; dispatch(request).await?; }";
         assert_eq!(
             crate::tests::sync_target_pact_https::credentialed_send_https_gaps(bare),
             (1, 1),
@@ -359,7 +359,7 @@ mod probes {
             (1, 0),
             "{gaps}"
         );
-        let bare = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; match x { 0 => dispatch = other_fn, _ => dispatch(request).await? } }"#;
+        let bare = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; match x { 0 => dispatch = other_fn, _ => dispatch(request).await? } }";
         assert_eq!(
             crate::tests::sync_target_pact_https::credentialed_send_https_gaps(bare),
             (1, 1),

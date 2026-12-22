@@ -176,7 +176,7 @@ async fn a_dead_authority_is_not_an_apply() {
         plan_apply(&scene.registration, &revoked, &observed, now()).unwrap_err(),
         Refusal::AuthorityRevoked
     );
-    assert!(scene.fixture.mutations().is_empty());
+    assert_eq!(scene.fixture.mutations(), [] as [String; 0]);
 }
 
 /// A role at or above the bot's own position is refused with the position in the

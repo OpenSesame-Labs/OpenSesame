@@ -93,7 +93,8 @@ pub(super) async fn dispatch_or_hold(
         )
             .into_response();
     }
-    finish_dispatch(
+    // Boxed: the dispatch state would otherwise sit in every caller's frame.
+    Box::pin(finish_dispatch(
         st,
         org,
         resolved,
@@ -101,7 +102,7 @@ pub(super) async fn dispatch_or_hold(
         constrained_http,
         authority_hold,
         level,
-    )
+    ))
     .await
 }
 
@@ -114,7 +115,8 @@ pub(super) async fn drain(st: &AppState) -> Response {
         )
             .into_response();
     };
-    finish_dispatch(
+    // Boxed: the dispatch state would otherwise sit in every caller's frame.
+    Box::pin(finish_dispatch(
         st,
         job.org,
         job.resolved,
@@ -122,7 +124,7 @@ pub(super) async fn drain(st: &AppState) -> Response {
         job.constrained_http,
         job.authority_hold,
         job.level,
-    )
+    ))
     .await
 }
 
@@ -210,12 +212,9 @@ async fn finish_dispatch(
     } else {
         invoke_input.intent.clone()
     };
-    let opening_digest = match opening_intent.digest() {
-        Ok(digest) => digest,
-        Err(_) => {
-            release_authority_budget_hold(st, authority_hold).await;
-            return opening_unavailable();
-        }
+    let Ok(opening_digest) = opening_intent.digest() else {
+        release_authority_budget_hold(st, authority_hold).await;
+        return opening_unavailable();
     };
     if st
         .broker

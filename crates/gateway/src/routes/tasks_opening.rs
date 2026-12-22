@@ -43,18 +43,16 @@ pub async fn recover(State(st): State<AppState>, headers: HeaderMap, request: Re
         Ok(subject) => subject,
         Err(response) => return response,
     };
-    let bytes = match tokio::time::timeout(
+    let Ok(Ok(bytes)) = tokio::time::timeout(
         std::time::Duration::from_secs(5),
         to_bytes(request.into_body(), MAX_RECOVERY_BODY_BYTES),
     )
     .await
-    {
-        Ok(Ok(bytes)) => bytes,
-        _ => return unavailable(),
+    else {
+        return unavailable();
     };
-    let wire: Value = match serde_json::from_slice(&bytes) {
-        Ok(wire) => wire,
-        Err(_) => return unavailable(),
+    let Ok(wire) = serde_json::from_slice::<Value>(&bytes) else {
+        return unavailable();
     };
     let request: RecoverOpening = match serde_json::from_value(wire.clone()) {
         Ok(request) => request,
@@ -64,9 +62,8 @@ pub async fn recover(State(st): State<AppState>, headers: HeaderMap, request: Re
         Ok(intent) if intent.intent_digest == request.intent_digest => intent,
         _ => return unavailable(),
     };
-    let mut canonical = match serde_json::to_value(&intent) {
-        Ok(value) => value,
-        Err(_) => return unavailable(),
+    let Ok(mut canonical) = serde_json::to_value(&intent) else {
+        return unavailable();
     };
     let Some(object) = canonical.as_object_mut() else {
         return unavailable();
@@ -78,15 +75,14 @@ pub async fn recover(State(st): State<AppState>, headers: HeaderMap, request: Re
     if !caller.owns(&intent.principal_id) || !caller.in_organization(&intent.organization_id) {
         return unavailable();
     }
-    let boot = match super::tasks::active_execution_bootstrap_for_organization(
+    let Ok(boot) = super::tasks::active_execution_bootstrap_for_organization(
         &st,
         &intent.organization_id,
         &intent.principal_id,
     )
     .await
-    {
-        Ok(boot) => boot,
-        Err(_) => return unavailable(),
+    else {
+        return unavailable();
     };
     let required = Capability::new(
         intent.operation.clone(),
@@ -97,7 +93,7 @@ pub async fn recover(State(st): State<AppState>, headers: HeaderMap, request: Re
             Ok(id) => id,
             Err(response) => return response,
         };
-    let receipt = match st
+    let Ok(receipt) = st
         .broker
         .recover_frozen_receipt(
             st.task_engine.as_ref(),
@@ -111,13 +107,11 @@ pub async fn recover(State(st): State<AppState>, headers: HeaderMap, request: Re
             },
         )
         .await
-    {
-        Ok(receipt) => receipt,
-        Err(_) => return unavailable(),
+    else {
+        return unavailable();
     };
-    let opening = match st.broker.signer.open_receipt_intent(&receipt) {
-        Ok(opening) => opening,
-        Err(_) => return unavailable(),
+    let Ok(opening) = st.broker.signer.open_receipt_intent(&receipt) else {
+        return unavailable();
     };
     super::receipts::private_response(StatusCode::OK, json!({"opening": opening}))
 }

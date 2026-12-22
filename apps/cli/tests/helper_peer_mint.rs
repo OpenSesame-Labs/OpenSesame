@@ -248,7 +248,7 @@ fn a_helper_mints_only_what_the_operator_allowed_through_the_real_daemon() {
     // allowed.
     let refused = run(&HELPERS[0], &sock);
     assert!(!refused.status.success());
-    assert!(refused.stdout.is_empty());
+    assert_eq!(refused.stdout, [] as [u8; 0]);
     assert!(
         String::from_utf8_lossy(&refused.stderr).contains("403"),
         "{}",
@@ -318,7 +318,7 @@ fn a_grant_mints_only_the_installation_the_operator_named() {
         &[("OPENSESAME_GITHUB_INSTALLATION_ID", "778")],
     );
     assert!(!other.status.success());
-    assert!(other.stdout.is_empty());
+    assert_eq!(other.stdout, [] as [u8; 0]);
     assert!(
         String::from_utf8_lossy(&other.stderr).contains("403"),
         "{}",

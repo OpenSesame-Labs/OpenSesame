@@ -22,10 +22,10 @@ fn installed(dir: &std::path::Path) -> (PluginSettings, std::path::PathBuf) {
 #[test]
 fn every_catalog_plugin_is_off_by_default_and_names_a_capability() {
     let plugins = catalog();
-    assert!(!plugins.is_empty());
+    assert_ne!(plugins, [] as [catalog::CatalogPlugin; 0]);
     for plugin in &plugins {
         assert!(!plugin.default_enabled, "{} must default off", plugin.id);
-        assert!(!plugin.capability.is_empty());
+        assert_ne!(plugin.capability, "");
         assert_eq!(plugin.adr, "0150");
         match plugin.kind {
             PluginKind::NativeBinary => assert!(plugin.binary.is_some()),

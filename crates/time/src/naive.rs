@@ -13,6 +13,12 @@ use crate::{DateTime, Duration, Formatted, ParseError, Utc};
 pub struct NaiveDateTime(pub(crate) PrimitiveDateTime);
 
 impl NaiveDateTime {
+    /// Parse text in one of the supported formats.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the format is not supported or the text does not
+    /// match it.
     pub fn parse_from_str(input: &str, format: &str) -> Result<Self, ParseError> {
         let compact;
         let with_seconds;
@@ -93,6 +99,7 @@ impl NaiveDateTime {
         DateTime::from_primitive(self.0, Utc)
     }
 
+    #[must_use]
     pub fn checked_add_signed(self, duration: Duration) -> Option<Self> {
         let total = self
             .0
@@ -174,6 +181,11 @@ impl<'de> serde::Deserialize<'de> for NaiveDateTime {
 pub struct NaiveDate(pub(crate) Date);
 
 impl NaiveDate {
+    /// Parse a `%Y-%m-%d` date.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for any other format or an invalid date.
     pub fn parse_from_str(input: &str, format: &str) -> Result<Self, ParseError> {
         if format != "%Y-%m-%d" || !valid_date(input) {
             return Err(ParseError::new("invalid date"));

@@ -74,7 +74,10 @@ async fn a_vaultwarden_server_moves_over_and_the_same_password_opens_the_same_va
     assert_eq!(login.username.as_deref(), Some("alice"));
     // The trashed note stays in the trash.
     assert_eq!(vault.skipped_deleted, 1);
-    assert!(vault.unreadable.is_empty());
+    assert_eq!(
+        vault.unreadable,
+        [] as [opensesame_provider_bitwarden::UnreadableItem; 0]
+    );
 
     // The first sign-in replaced vaultwarden's PBKDF2 with Argon2id.
     let stored = target

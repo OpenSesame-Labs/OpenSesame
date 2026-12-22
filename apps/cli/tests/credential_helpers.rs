@@ -81,7 +81,7 @@ fn git_daemon_denial_exits_nonzero_with_empty_stdout() {
         ],
     );
     assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("denied"), "{stderr}");
     assert!(!stderr.contains(CANARY), "{stderr}");
@@ -96,7 +96,7 @@ fn git_without_connection_id_fails_closed() {
         &[],
     );
     assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
     assert!(String::from_utf8_lossy(&out.stderr).contains("OPENSESAME_GIT_CONNECTION_ID"));
 }
 
@@ -179,7 +179,7 @@ fn docker_daemon_5xx_exits_nonzero_with_empty_stdout() {
         ],
     );
     assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
 }
 
 // ——— opensesame-kube-exec —————————————————————————————————————————
@@ -228,7 +228,7 @@ fn kube_unmintable_fails_closed_with_a_clear_message() {
         ],
     );
     assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("no mint path"), "{stderr}");
     assert!(!stderr.contains(CANARY), "{stderr}");
@@ -238,6 +238,6 @@ fn kube_unmintable_fails_closed_with_a_clear_message() {
 fn kube_without_connection_id_fails_closed() {
     let out = run_helper(&kube_bin(), &[], "", &[]);
     assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
     assert!(String::from_utf8_lossy(&out.stderr).contains("OPENSESAME_KUBE_CONNECTION_ID"));
 }

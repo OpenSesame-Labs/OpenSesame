@@ -227,8 +227,8 @@ impl HookSession {
     /// here once every record sequenced before it has — so while an earlier
     /// emission is still parked on an approval, a later one that already
     /// finished is not listed yet, and no record is ever listed out of order.
-    #[allow(clippy::unused_async)] // The public signature predates the split lock.
-    pub async fn records(&self) -> Vec<InterceptionRecord> {
+    #[must_use]
+    pub fn records(&self) -> Vec<InterceptionRecord> {
         self.lock().log.retained()
     }
 
@@ -241,8 +241,8 @@ impl HookSession {
     /// The most recent refusal, so a caller holding only a `StepError` can
     /// learn the verdict's reason. Never content: a reason or a fixed marker.
     /// With several verbs in flight, "most recent" is the last to settle.
-    #[allow(clippy::unused_async)] // The public signature predates the split lock.
-    pub async fn last_refusal(&self) -> Option<Refusal> {
+    #[must_use]
+    pub fn last_refusal(&self) -> Option<Refusal> {
         self.lock().last_refusal.clone()
     }
 

@@ -85,11 +85,9 @@ async fn a_rejected_conversion_discards_a_reflected_code() {
 async fn a_successful_conversion_reflecting_the_code_fails_closed() {
     // The code is percent-encoded into the name field: a single-use secret
     // must never be parsed into sealed credentials in any encoding.
-    let encoded = CODE
-        .bytes()
-        .map(|byte| format!("%{byte:02X}"))
-        .collect::<Vec<_>>()
-        .join("");
+    let encoded = CODE.bytes().fold(String::new(), |encoded, byte| {
+        format!("{encoded}%{byte:02X}")
+    });
     let body = format!(
         r#"{{"id":7,"name":"{encoded}","client_id":"Iv1.public","client_secret":"secret"}}"#
     );

@@ -243,7 +243,7 @@ mod secret_config_store {
                 .fetch_all(&pool)
                 .await
                 .expect("outbox");
-        assert!(!backup.is_empty());
+        assert_ne!(backup.len(), 0);
         assert!(backup
             .iter()
             .all(|payload| !payload.contains("sw0rdf1sh-plaintext")));

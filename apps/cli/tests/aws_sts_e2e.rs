@@ -331,7 +331,7 @@ fn an_sts_refusal_reaches_the_helper_as_a_class_and_no_credential() {
     allow_helpers(&stack, &id);
     let out = helper(&stack, &id);
     assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, [] as [u8; 0]);
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
     assert!(
         stderr.contains("502") && stderr.contains("aws.sts.access_denied"),

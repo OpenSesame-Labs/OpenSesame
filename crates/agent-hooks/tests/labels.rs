@@ -113,7 +113,7 @@ async fn clean_content_and_unlabelled_tools_carry_no_label() {
     for ctx in &mut contexts {
         let outcome = emitter.emit(ctx).await.expect("allowed");
         assert_eq!(outcome.record.verdict.decision, Decision::Allow);
-        assert!(labels(&outcome.record).is_empty());
+        assert_eq!(labels(&outcome.record), [] as [&str; 0]);
     }
 }
 
@@ -193,7 +193,7 @@ async fn a_deny_carries_no_result_labels() {
         blocked.record.verdict.reason.as_deref(),
         Some(REASON_RAW_SECRET)
     );
-    assert!(labels(&blocked.record).is_empty());
+    assert_eq!(labels(&blocked.record), [] as [&str; 0]);
     let persisted = serde_json::to_string(&blocked.record).expect("record");
     assert!(!persisted.contains("result_labels"), "{persisted}");
 }
@@ -206,7 +206,7 @@ async fn a_refused_label_in_the_inputs_is_a_plain_deny() {
     let verdict = &blocked.record.verdict;
     assert_eq!(verdict.reason.as_deref(), Some(REASON_LABEL_FLOW_DENIED));
     assert!(!verdict.is_liftable());
-    assert!(labels(&blocked.record).is_empty());
+    assert_eq!(labels(&blocked.record), [] as [&str; 0]);
     let message = verdict.message.as_deref().expect("message");
     // Named in the policy's order; a label only the context holds is never
     // repeated back.
@@ -321,7 +321,7 @@ async fn malformed_source_labels_fail_closed() {
             "{ours}"
         );
         assert!(!verdict.is_liftable(), "{ours}");
-        assert!(labels(&blocked.record).is_empty());
+        assert_eq!(labels(&blocked.record), [] as [&str; 0]);
     }
     // Other namespaces are not ours to read.
     let mut ctx = builder().pre_tool_call("c1", "notes.write", json!({}));
@@ -346,5 +346,5 @@ fn a_tool_result_without_a_tool_name_fails_closed() {
     ctx.remove("tool_call");
     let verdict = interceptor.decide(&ctx);
     assert_eq!(verdict.reason.as_deref(), Some(REASON_CONTEXT_UNREADABLE));
-    assert!(verdict.result_labels.is_empty());
+    assert_eq!(verdict.result_labels, [] as [String; 0]);
 }

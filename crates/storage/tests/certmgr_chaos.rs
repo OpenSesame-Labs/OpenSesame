@@ -215,11 +215,12 @@ async fn chaos_a_failed_renewal_link_leaves_no_partial_write() {
         })
         .await
         .is_err());
-    assert!(db
-        .list_revocations_for_ca(ORG_ONE, &authority)
-        .await
-        .expect("revocations")
-        .is_empty());
+    assert_eq!(
+        db.list_revocations_for_ca(ORG_ONE, &authority)
+            .await
+            .expect("revocations"),
+        [] as [opensesame_storage::StoredCertificateRevocation; 0]
+    );
 }
 
 #[tokio::test]
@@ -253,11 +254,10 @@ async fn chaos_oversized_inputs_are_rejected_rather_than_stored() {
     let query = filter.to_query();
     assert!(!query.sql.contains(&long_cn));
     assert_eq!(query.text_binds.len(), 1);
-    assert!(db
-        .list_certificates(ORG_ONE, &filter)
-        .await
-        .expect("list")
-        .is_empty());
+    assert_eq!(
+        db.list_certificates(ORG_ONE, &filter).await.expect("list"),
+        [] as [opensesame_storage::StoredManagedCertificate; 0]
+    );
 
     // A key count far past the bound is refused without panicking.
     let many_keys: String = format!(

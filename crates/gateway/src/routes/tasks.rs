@@ -386,12 +386,9 @@ pub async fn invoke_task(
         intent.operation.clone(),
         ResourceSelector::exact(intent.resource.clone()),
     );
-    let mut opening_intent = match serde_json::to_value(&intent) {
-        Ok(value) => value,
-        Err(_) => {
-            restore_frozen_intent(&st, intent);
-            return Err(internal("intent encoding"));
-        }
+    let Ok(mut opening_intent) = serde_json::to_value(&intent) else {
+        restore_frozen_intent(&st, intent);
+        return Err(internal("intent encoding"));
     };
     let Some(object) = opening_intent.as_object_mut() else {
         restore_frozen_intent(&st, intent);
