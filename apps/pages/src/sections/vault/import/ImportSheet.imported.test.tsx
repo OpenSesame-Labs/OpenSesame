@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+
+import { cxfExportSeams } from "@opensesame/app-core/lib/vault/export/cxf.js";
 import type { VaultItem } from "@opensesame/vault-core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -139,6 +141,7 @@ describe("a type's own Import and Export, in that type's list", () => {
     const save = vi
       .spyOn(downloadSeams, "save")
       .mockResolvedValue("downloaded");
+    const build = vi.spyOn(cxfExportSeams, "buildCxfExport");
     render(<TypeExportKey typeId="note" label="Secure notes" />);
     await userEvent.click(
       screen.getByRole("button", { name: "Export secure notes" }),
@@ -147,6 +150,8 @@ describe("a type's own Import and Export, in that type's list", () => {
     const commit = screen.getByRole("button", { name: "Save plain file" });
     expect(commit.hasAttribute("disabled")).toBe(true);
     expect(sheet.textContent).toContain("CXF, not encrypted");
+    // The sheet has its counts, and no plain document exists yet.
+    expect(build).not.toHaveBeenCalled();
     await userEvent.click(
       screen.getByRole("checkbox", {
         name: "I understand this file is not encrypted",

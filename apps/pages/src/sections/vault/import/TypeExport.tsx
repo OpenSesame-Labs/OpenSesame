@@ -17,6 +17,7 @@ import {
 } from "@opensesame/app-core/lib/notices.js";
 import {
   buildCxfExport,
+  countCxfExport,
   serializeCxfExport,
 } from "@opensesame/app-core/lib/vault/export/cxf.js";
 import { openVaultLabel } from "@opensesame/app-core/lib/vaults.js";
@@ -60,26 +61,23 @@ function messageOf<Thrown>(caught: Thrown): string {
   return caught instanceof Error ? caught.message : "Export failed.";
 }
 
-function useTypeExport(scope: VaultTypeScope) {
+function useTypeExport(scope: VaultTypeScope, understood: boolean) {
   const vault = useVault();
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const items = itemsOfType(vault.items, scope.typeId);
   // What the writer would carry, before anything is written: a type CXF
   // cannot hold, or passwords it withholds, are said, never silently dropped.
-  const preview = buildCxfExport(
-    { v: 1, items, folders: vault.folders },
-    { humanConfirmed: true },
-  );
-  const carried = preview.document.accounts[0]?.items.length ?? 0;
-  const left = preview.skipped.length;
-  const withheld = preview.withheld;
+  // Counting makes no document: the plain text exists only once confirmed.
+  const { carried, skipped: left, withheld } = countCxfExport(items);
   const save = useCallback(async () => {
+    // The narrowed tick is the `true` the writer's type demands.
+    if (!understood) return;
     try {
       const chosen = itemsOfType(vault.items, scope.typeId);
       const { document } = buildCxfExport(
         { v: 1, items: chosen, folders: vault.folders },
-        { humanConfirmed: true },
+        { humanConfirmed: understood },
       );
       if ((document.accounts[0]?.items.length ?? 0) === 0) {
         throw new Error("CXF cannot carry any of these items.");
@@ -108,7 +106,7 @@ function useTypeExport(scope: VaultTypeScope) {
         body: message,
       });
     }
-  }, [vault.items, vault.folders, scope.typeId]);
+  }, [vault.items, vault.folders, scope.typeId, understood]);
   return { count: items.length, carried, left, withheld, saved, error, save };
 }
 
@@ -155,8 +153,10 @@ function TypeExportSheet({
   const closeRef = useRef<HTMLButtonElement>(null);
   useModalFocus(true, sheetRef, closeRef, onClose);
   const [understood, setUnderstood] = useState(false);
-  const { count, carried, left, withheld, saved, error, save } =
-    useTypeExport(scope);
+  const { count, carried, left, withheld, saved, error, save } = useTypeExport(
+    scope,
+    understood,
+  );
   const words = typeProse(scope.label);
   const title = `Export ${words}`;
   const { facts, problem } = typeExportSummary(scope, {
@@ -178,7 +178,6 @@ function TypeExportSheet({
       <div
         ref={sheetRef}
         className="sheet"
-        // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and paints a blank top-layer surface
         role="dialog"
         aria-label={title}
         aria-modal="true"
