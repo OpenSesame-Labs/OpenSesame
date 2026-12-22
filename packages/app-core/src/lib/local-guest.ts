@@ -12,7 +12,8 @@ import {
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
-import { lockManager, sessionStore } from "../ports.js";
+import { sessionStore } from "../ports.js";
+import { withGuestOrdinalLock } from "./guest-ordinal-lock.js";
 import { kvDelete, kvGet, kvRefresh, kvSet, kvSetDurable } from "./kv.js";
 
 /** @deprecated Legacy singleton — detect only; never mint again. */
@@ -94,12 +95,16 @@ function nextGuestOrdinal(): number {
   return next;
 }
 
+/** A label for a guest who could not take a turn at the shared ordinal. */
+function unsharedGuestPerson(): GuestSessionPerson {
+  const ordinal = (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) + 1;
+  return { id: `local_${crypto.randomUUID()}`, name: `guest-${ordinal}` };
+}
+
 /** Prepare a fresh actor without replacing another guest's stored identity. */
-export async function prepareIsolatedGuestPerson(): Promise<GuestSessionPerson> {
-  const locks = lockManager();
-  const mint = async () => {
+export function prepareIsolatedGuestPerson(): Promise<GuestSessionPerson> {
+  return withGuestOrdinalLock(async () => {
     try {
-      if (!locks) throw new Error("No shared ordinal lock.");
       await kvRefresh(GUEST_ORDINAL_KEY, 64);
       const current = Number.parseInt(kvGet(GUEST_ORDINAL_KEY) ?? "0", 10);
       const next =
@@ -109,11 +114,9 @@ export async function prepareIsolatedGuestPerson(): Promise<GuestSessionPerson> 
     } catch {
       // The label is only display metadata. An unreadable disk must not block
       // an otherwise isolated, memory-only guest.
-      const ordinal = (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) + 1;
-      return { id: `local_${crypto.randomUUID()}`, name: `guest-${ordinal}` };
+      return unsharedGuestPerson();
     }
-  };
-  return locks ? locks.request("opensesame-guest-ordinal", mint) : mint();
+  }, unsharedGuestPerson);
 }
 
 /** Activate only after the guest's vault has successfully acquired its lease. */
@@ -174,35 +177,45 @@ async function persistGuestOrdinal(): Promise<void> {
   if (ordinal !== null) await kvSetDurable(GUEST_ORDINAL_KEY, ordinal);
 }
 
+/** Mint without a turn: never advance an ordinal another tab may be holding. */
+function mintOutOfTurn(reason: "no_locks" | "timed_out"): GuestSessionPerson {
+  if (reason === "no_locks") return mintGuestSessionPerson();
+  clearGuestSessionPerson();
+  const person = unsharedGuestPerson();
+  persistSessionPerson(person);
+  return person;
+}
+
 /**
  * Mint under the cross-tab ordinal lock: the durable ordinal is refreshed
  * inside the lock so two tabs can never mint the same `guest-N`. Browsers
  * without Web Locks fall back to the sync mint — memory-only storage is
- * single-copy anyway.
+ * single-copy anyway. A lock that is never granted falls back too.
  */
-export async function mintGuestSessionPersonLocked(
+export function mintGuestSessionPersonLocked(
   validate?: () => void,
 ): Promise<GuestSessionPerson> {
-  const locks = lockManager();
-  if (!locks) {
-    validate?.();
-    return mintGuestSessionPerson();
-  }
-  return locks.request("opensesame-guest-ordinal", async () => {
-    await kvRefresh(GUEST_ORDINAL_KEY, 64);
-    // The lock acquisition yields. Revalidate at the actual person-mint
-    // boundary so a sign-in that landed while waiting wins instead.
-    validate?.();
-    const person = mintGuestSessionPerson();
-    await persistGuestOrdinal();
-    return person;
-  });
+  return withGuestOrdinalLock(
+    async () => {
+      await kvRefresh(GUEST_ORDINAL_KEY, 64);
+      // The lock acquisition yields. Revalidate at the actual person-mint
+      // boundary so a sign-in that landed while waiting wins instead.
+      validate?.();
+      const person = mintGuestSessionPerson();
+      await persistGuestOrdinal();
+      return person;
+    },
+    (reason) => {
+      validate?.();
+      return mintOutOfTurn(reason);
+    },
+  );
 }
 
 /**
  * Active guest for this tab, minting under the cross-tab ordinal lock when
  * none is stored yet — concurrent first-boot tabs can never mint the same
- * `guest-N`. The lock is re-checked inside so a concurrent same-tab caller
+ * `guest-N`. The store is re-read inside so a concurrent same-tab caller
  * resumes the mint it raced instead of replacing it.
  */
 export async function guestSessionPersonLocked(): Promise<GuestSessionPerson> {
@@ -210,16 +223,17 @@ export async function guestSessionPersonLocked(): Promise<GuestSessionPerson> {
   if (stored) return stored;
   if (isolatedActive)
     throw new Error("The guest vault's identity could not be verified.");
-  const locks = lockManager();
-  if (!locks) return mintGuestSessionPerson();
-  return locks.request("opensesame-guest-ordinal", async () => {
-    await kvRefresh(GUEST_ORDINAL_KEY, 64);
-    const existing = readGuestSessionPerson();
-    if (existing) return existing;
-    const person = mintGuestSessionPerson();
-    await persistGuestOrdinal();
-    return person;
-  });
+  return withGuestOrdinalLock(
+    async () => {
+      await kvRefresh(GUEST_ORDINAL_KEY, 64);
+      const existing = readGuestSessionPerson();
+      if (existing) return existing;
+      const person = mintGuestSessionPerson();
+      await persistGuestOrdinal();
+      return person;
+    },
+    (reason) => readGuestSessionPerson() ?? mintOutOfTurn(reason),
+  );
 }
 
 /** Read the tab's guest principal without minting one. */

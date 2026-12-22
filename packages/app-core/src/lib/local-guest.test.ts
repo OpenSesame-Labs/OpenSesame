@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import { sessionStore } from "../ports.js";
 import { createTestHost } from "../test-host.js";
@@ -17,6 +17,7 @@ import {
   isGuestPersonEntry,
   mintGuestSessionPerson,
   mintGuestSessionPersonLocked,
+  prepareIsolatedGuestPerson,
   readGuestSessionPerson,
 } from "./local-guest.js";
 
@@ -224,5 +225,76 @@ describe("cross-tab guest ordinal minting", () => {
     const person = await guestSessionPersonLocked();
     expect(person.name).toBe("guest-1");
     expect(await guestSessionPersonLocked()).toEqual(person);
+  });
+
+  describe("when the lock is not granted", () => {
+    let grantLate = async () => {};
+    let admissionChecks = 0;
+    const stuck = (settle: "never" | "on abort") => ({
+      request: <T>(
+        _name: string,
+        ...rest: [Granted<T>] | [LockOptions, Granted<T>]
+      ) =>
+        new Promise<T>((_resolve, reject) => {
+          const [options, action] = rest.length === 1 ? [{}, rest[0]] : rest;
+          grantLate = async () => {
+            await action(null);
+          };
+          if (settle === "on abort")
+            options.signal?.addEventListener("abort", () =>
+              reject(new DOMException("Aborted", "AbortError")),
+            );
+        }),
+    });
+    const useLocks = (lockDouble: ReturnType<typeof stuck>) =>
+      configureHost(createTestHost({ locks: lockDouble }));
+    beforeEach(() => {
+      vi.useFakeTimers();
+      admissionChecks = 0;
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it.each(["never", "on abort"] as const)(
+      "still starts a guest when the request settles %s",
+      async (settle) => {
+        useLocks(stuck(settle));
+        for (const start of [
+          mintGuestSessionPersonLocked,
+          guestSessionPersonLocked,
+          prepareIsolatedGuestPerson,
+        ]) {
+          clearGuestSessionPerson();
+          const pending = start();
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect((await pending).name).toMatch(/^guest-[1-9]\d*$/);
+        }
+        expect(kvGet(ORDINAL_KEY)).toBeNull();
+      },
+    );
+
+    it("ignores a grant that arrives after the guest started", async () => {
+      useLocks(stuck("never"));
+      const pending = mintGuestSessionPersonLocked(() => {
+        admissionChecks += 1;
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      const person = await pending;
+      await grantLate();
+      expect(admissionChecks).toBe(1);
+      expect(readGuestSessionPerson()).toEqual(person);
+      expect(kvGet(ORDINAL_KEY)).toBeNull();
+    });
+
+    it("refuses at the mint when a sign-in landed while waiting", async () => {
+      useLocks(stuck("never"));
+      const refused = expect(
+        mintGuestSessionPersonLocked(() => {
+          throw new Error("Sign out first.");
+        }),
+      ).rejects.toThrow("Sign out first.");
+      await vi.advanceTimersByTimeAsync(5_000);
+      await refused;
+      expect(readGuestSessionPerson()).toBeNull();
+    });
   });
 });

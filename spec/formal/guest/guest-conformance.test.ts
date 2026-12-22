@@ -110,9 +110,13 @@ it("admission: continueAsGuest agrees with `admit` on every case", async () => {
   let phase = 2;
   let created = false;
   const seen = () => row[phase] ?? "";
-  // SAFETY: a fixture lock seam; mintGuestSessionPersonLocked only calls request(name, task).
+  // SAFETY: a fixture lock seam; mintGuestSessionPersonLocked only calls request(name, options, task).
   const locks = {
-    request: async <T>(_name: string, task: () => Promise<T>) => {
+    request: async <T>(
+      _name: string,
+      _options: LockOptions,
+      task: () => Promise<T>,
+    ) => {
       phase = 4;
       return task();
     },

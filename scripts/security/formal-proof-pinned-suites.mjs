@@ -368,6 +368,7 @@ export const PINNED_FORMAL_SUITES = [
     implementation: [
       ...appCore(["guest-auth", "local-guest", "identity", "identity-probe"]),
       ...appCore(["identity-cookie-inspection", "browser-pairing"]),
+      ...appCore(["guest-ordinal-lock"]),
       ...appCore(["guest-session-context", "identity-shared-signout"]),
       ...appCore(["auth-generation", "vfs-transient-guest"]),
       ...appCore(["vault/store-guest-material", "vault/guest-vault-promotion"]),
