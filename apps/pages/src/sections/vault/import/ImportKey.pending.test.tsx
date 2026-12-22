@@ -43,7 +43,7 @@ describe("a file chosen at the door, once the vault it was for is open", () => {
     render(<ImportKey />);
 
     expect(
-      await screen.findByRole("dialog", { name: "Import passwords" }),
+      await screen.findByRole("dialog", { name: "Import items" }),
     ).toBeTruthy();
     expect(
       await screen.findByRole("combobox", { name: "Read it as" }),
@@ -66,9 +66,7 @@ describe("a file chosen at the door, once the vault it was for is open", () => {
     render(<ImportKey />);
     holdPendingImport(makeFile("app.env", "API_KEY=sk-123\n"));
     await waitFor(() =>
-      expect(
-        screen.getByRole("dialog", { name: "Import passwords" }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("dialog", { name: "Import items" })).toBeTruthy(),
     );
   });
 
@@ -76,7 +74,7 @@ describe("a file chosen at the door, once the vault it was for is open", () => {
     render(<ImportKey />);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Import passwords" }),
+      screen.getByRole("button", { name: "Import into vault" }),
     ).toBeTruthy();
   });
 });
