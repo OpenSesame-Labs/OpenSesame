@@ -4,8 +4,11 @@ import { test } from "node:test";
 import { pinnedSharpVersion } from "./cd-pwa-proof-sharp-install.mjs";
 
 test("pinnedSharpVersion matches root package.json override pin", () => {
-  const version = pinnedSharpVersion();
-  assert.equal(version, "0.35.5");
+  const { overrides } = JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  assert.match(overrides.sharp, /^\d+\.\d+\.\d+$/u);
+  assert.equal(pinnedSharpVersion(), overrides.sharp);
 });
 
 test("cd-pwa-proof-sharp-install uses legacy-peer-deps for isolated sharp link", () => {
