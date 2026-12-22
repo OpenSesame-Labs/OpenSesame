@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import type { EventMessage } from "posthog-node";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,11 +8,11 @@ import {
   createPosthogClientOptions,
 } from "./posthog-options.js";
 
-const nodeModules = join(
-  fileURLToPath(new URL(".", import.meta.url)),
-  "../../../node_modules",
+// Resolve what this package loads, wherever the installer placed it.
+const clientEntry = createRequire(import.meta.url).resolve("posthog-node");
+const captureV1 = dirname(
+  createRequire(clientEntry).resolve("@posthog/core/capture-v1"),
 );
-const posthogNodeRoot = join(nodeModules, "posthog-node");
 
 describe("posthog-node v6 API shapes", () => {
   it("builds client options accepted by PostHog v6", () => {
@@ -25,14 +25,11 @@ describe("posthog-node v6 API shapes", () => {
     expect(custom.disableGeoip).toBe(true);
   });
 
-  it("documents posthog-node 6.9.2 default analytics capture v1 path", () => {
-    const typesSource = readFileSync(
-      join(nodeModules, "@posthog/core/dist/capture-v1/types.js"),
-      "utf8",
-    );
+  it("sends through the default analytics capture v1 path", () => {
+    const typesSource = readFileSync(join(captureV1, "types.js"), "utf8");
     expect(typesSource).toContain("/i/v1/analytics/events");
     const clientSource = readFileSync(
-      join(posthogNodeRoot, "dist/client.js"),
+      join(dirname(clientEntry), "../client.js"),
       "utf8",
     );
     expect(clientSource).toContain('require("@posthog/core/capture-v1")');

@@ -93,7 +93,7 @@ describe("1Password worker engine IPC/lifetime (fake SDK, no positive authentica
       expect(JSON.parse(config)).toEqual({
         serviceAccountToken: initialize.settings.serviceAccountToken,
         programmingLanguage: "JS",
-        sdkVersion: "0050002",
+        sdkVersion: "0060001",
         integrationName: "OpenSesame",
         integrationVersion: "0.1.0",
         requestLibraryName: "Fetch API",
