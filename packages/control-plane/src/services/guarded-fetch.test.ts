@@ -67,7 +67,7 @@ it("expires while DNS is pending and does not dial after its late answer", async
     signal,
   }).then(
     () => undefined,
-    (error: unknown) => error,
+    (error: Error) => error,
   );
 
   try {
@@ -154,6 +154,7 @@ it("still aborts the real pinned transport after DNS succeeds", async () => {
   });
   const server = createServer(() => markReceived());
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  // SAFETY: Node's contract: a server listening on TCP reports an AddressInfo.
   const port = (server.address() as AddressInfo).port;
   const controller = new AbortController();
   guardedFetchSeams.lookup = async () => records;
@@ -168,7 +169,7 @@ it("still aborts the real pinned transport after DNS succeeds", async () => {
     signal: controller.signal,
   }).then(
     () => undefined,
-    (error: unknown) => error,
+    (error: Error) => error,
   );
 
   try {
