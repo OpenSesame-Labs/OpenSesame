@@ -29,8 +29,8 @@ import {
   useSecretBackendAction,
 } from "../secret-backends/useSecretBackendAction.js";
 import { useLocalAudioInput } from "./AudioFields.js";
-import { replicateVerificationInput } from "./PredictionFields.js";
 import { runAiWork } from "./ai-work-lifetime.js";
+import { replicateVerificationInput } from "./PredictionFields.js";
 
 export const aiConnectionUiDependencies = {
   save: saveAiConnection,
@@ -211,11 +211,15 @@ export function useAiOperation(
   }
   return { ...action, runAi, onCancel: () => prediction.current?.abort() };
 }
+type AiSaveEvents = {
+  onSaved?: (saved?: string) => void;
+  onSaving?: (saving: boolean) => void;
+};
 export function useAiConnection(
   providerId: string,
   connectionId: string | undefined,
   onFlash: (flash: Flash) => void,
-  onSaved?: () => void,
+  { onSaved, onSaving }: AiSaveEvents = {},
 ) {
   const [draft, setDraft] = useState(() =>
     initialDraft(providerId, connectionId),
@@ -241,11 +245,9 @@ export function useAiConnection(
       setPredictionInput("");
   }
   async function run(save: boolean) {
+    if (save) onSaving?.(true);
     await pending.runAi(async (owner, signal) => {
-      const input =
-        draft.family === "replicate_predictions"
-          ? replicateVerificationInput(draft, predictionInput)
-          : undefined;
+      const input = verificationInput(draft, predictionInput);
       const options = verificationOptions(
         draft,
         predictionInput,
@@ -271,7 +273,7 @@ export function useAiConnection(
         setSavedId(view.connectionId);
         withdraw();
         window.dispatchEvent(new Event("opensesame:ai-connections-changed"));
-        onSaved?.();
+        onSaved?.(view.connectionId);
         return "AI connection verified and saved in this vault";
       } catch (error) {
         throw aiOperationFailure(
@@ -282,6 +284,7 @@ export function useAiConnection(
         );
       }
     });
+    if (save) onSaving?.(false);
   }
   return {
     ...pending,
@@ -309,6 +312,12 @@ export function useAiConnection(
         onSaved,
       ),
   };
+}
+
+function verificationInput(draft: AiConnectionDraft, prompt: string) {
+  return draft.family === "replicate_predictions"
+    ? replicateVerificationInput(draft, prompt)
+    : undefined;
 }
 
 function verificationOptions(
