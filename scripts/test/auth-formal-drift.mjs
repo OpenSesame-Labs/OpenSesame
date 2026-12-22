@@ -39,6 +39,8 @@ const authC1Paths = [
   "apps/pages/src/screens/FrontDoor.tsx",
   "apps/pages/src/screens/door.css",
   "apps/pages/src/screens/unlock/GuestRoad.tsx",
+  "apps/pages/src/lib/unlock-ceremony-arm.ts",
+  "apps/pages/src/lib/unlock-ceremony-store.ts",
 ];
 const revisionEvidence =
   coverage.version === 1 && /^[0-9a-f]{40}$/.test(coverage.reviewed_revision);

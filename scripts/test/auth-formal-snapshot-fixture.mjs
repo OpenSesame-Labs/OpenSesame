@@ -29,6 +29,8 @@ const paths = [
   "apps/pages/src/screens/FrontDoor.tsx",
   "apps/pages/src/screens/door.css",
   "apps/pages/src/screens/unlock/GuestRoad.tsx",
+  "apps/pages/src/lib/unlock-ceremony-arm.ts",
+  "apps/pages/src/lib/unlock-ceremony-store.ts",
 ];
 
 function blobHash(root, path) {
