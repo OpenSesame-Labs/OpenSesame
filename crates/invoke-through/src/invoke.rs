@@ -14,7 +14,7 @@
 //! cert store, no reqwest, no cookie store — the ADR 0048 D5 budget), or the
 //! scoped profile the authority plane injects through [`Invoker::with_tls`].
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -247,7 +247,8 @@ impl Invoker {
     /// returns `127.0.0.1:4443` for an implicit `:443` request would otherwise
     /// dial the approved IP on an unapproved port. Requiring every returned
     /// socket to agree also prevents a mixed-port pin set from being widened
-    /// by that rewrite.
+    /// by that rewrite. Hyper dials a literal IP without asking the resolver,
+    /// so a literal host must itself be one of the pinned addresses.
     pub fn validate_pinned_destination(
         &self,
         prepared: &PreparedRequest,
@@ -262,8 +263,10 @@ impl Invoker {
                 80
             }
         });
+        let literal: Option<IpAddr> = prepared.host.trim_matches(['[', ']']).parse().ok();
         if !prepared.host.eq_ignore_ascii_case(host)
             || addresses.is_empty()
+            || literal.is_some_and(|ip| !addresses.iter().any(|address| address.ip() == ip))
             || addresses
                 .iter()
                 .any(|address| address.port() != requested_port)
@@ -375,3 +378,7 @@ fn scrub_all(needles: &[Needles], value: String) -> (String, bool) {
 #[cfg(test)]
 #[path = "invoke_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "invoke_pinned_tests.rs"]
+mod pinned_tests;
