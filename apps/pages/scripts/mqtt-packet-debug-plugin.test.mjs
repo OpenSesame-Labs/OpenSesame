@@ -22,8 +22,8 @@ test("guards only the pinned MQTT browser module in builds and development", () 
   assert.equal(plugin.transform(code, `${sdk}?v=test`), guarded);
   assert.equal(plugin.transform(code, sdk.replaceAll("/", "\\")), guarded);
   assert.ok(guarded);
-  assert.ok(!guarded.includes('Gt()("mqtt-packet:writeToStream")'));
-  assert.ok(!guarded.includes('Gt()("mqtt-packet:parser")'));
+  assert.ok(!guarded.includes('Yt()("mqtt-packet:writeToStream")'));
+  assert.ok(!guarded.includes('Yt()("mqtt-packet:parser")'));
   assert.throws(
     () => plugin.transform(`${code}\n// changed`, sdk),
     /reviewed browser SDK/,

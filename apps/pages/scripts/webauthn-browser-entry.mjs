@@ -30,11 +30,11 @@ const verificationLeaves = Object.freeze([
 
 const pins = Object.freeze({
   "package.json":
-    "2ecc3776356abc3180e27f16fd32b3680daaa68183f9716533d086dd326e903b",
+    "cfc7494c689dc9fec1f4be68a773b130609c54f25c355e083bd73590150eed42",
   "esm/index.js":
     "eb81c4ce867adf3f51feea07eea2c1721373e4f0182eaaca00a402dec31b4ad9",
   "esm/authentication/verifyAuthenticationResponse.js":
-    "f81ad465889e3bef9931191f3dbcb1f786828a8baf7571242c8889c65e373278",
+    "0bc9f8291d03f700e45c1c85a0715b1d35b31afbf3c37c640ba79655d159b785",
   "esm/errors/index.js":
     "9f45b801a3e6e8591fc64707d891c161579565ff7552a19d9c81a5dd00afb166",
   "esm/helpers/assertValidExpectedOrigin.js":
@@ -54,7 +54,7 @@ const pins = Object.freeze({
   "esm/helpers/cose.js":
     "91da47c289c3d6aa09b6e1b8d0bff801dbe1b5462000a2c338c8ddec8af1f7c4",
   "esm/helpers/decodeAttestationObject.js":
-    "0050c2992a0f70af7bf6f830a6de648cd05d202a452d85301aea22288205d96a",
+    "5769e2b28cf73eaef5c7ca8150be20e145be8f690cbe7f97724784eda839dbd5",
   "esm/helpers/decodeAuthenticatorExtensions.js":
     "5c806a3164793a10635d40a145b6bfc2ba026198d689a91053984c44edefbebc",
   "esm/helpers/decodeClientDataJSON.js":
@@ -126,11 +126,13 @@ const pins = Object.freeze({
   "esm/helpers/toHash.js":
     "b66f273f2d0a0973570b1886cdc6c391e967def5ad649b9fb0aa76f5dce00646",
   "esm/helpers/validateCertificatePath.js":
-    "d9d42ffe4d65458591a3c0c002ade28e0b665761f65504cb3833004ab70517a4",
+    "a974e1b26730cc084e1e894bfcede7e311518573e9fdc97f5eb4ddcab89884f0",
   "esm/helpers/validateExtFIDOGenCEAAGUID.js":
-    "5ed42afa8a43104630a3817dbfe0563f9629c398a55cbf404c6ab7072a555d2b",
+    "6adecc9e5fcdd5b33c6f18014fffd024c592659812f3d67d0927a942930752b7",
   "esm/helpers/verifySignature.js":
     "2a3773967ddda8f044afa1e3419e70c2f94936f5f2da86bdb22d5731f93d0ba1",
+  "esm/helpers/verifyTopOrigin.js":
+    "83922c3d895b9005441262f112ec02b64c4ad778264b8ea4a79a49fddfaff845",
   "esm/metadata/parseJWT.js":
     "9da5376585c861d3033c0a99a9f9d24dc3c761ef0e2f092571eeed7d344ec41a",
   "esm/metadata/verifyAttestationWithMetadata.js":
@@ -140,7 +142,7 @@ const pins = Object.freeze({
   "esm/metadata/verifyMDSBlob.js":
     "ecd0654833be5dcf542daa37360b724d55d6baf48be16d94e7b3a711bcb77a18",
   "esm/registration/generateRegistrationOptions.js":
-    "155ae163749d61dfb831bd780c290ec3c1bd63e7ddc726f15da09818ad3491b1",
+    "8a4a28d237e1cc1d0c6a47570661c4273fc9bf92b2ef1b5a227737bc5f7254f8",
   "esm/registration/verifications/tpm/constants.js":
     "cb9dc43aacfbd3647b56556a0bb38ca60eb6545d061aed8f4429bf0bb813bc40",
   "esm/registration/verifications/tpm/isValidTPMManufacturerID.js":
@@ -160,9 +162,9 @@ const pins = Object.freeze({
   "esm/registration/verifications/verifyAttestationFIDOU2F.js":
     "c9cc1942b576a524138d590a7e30ee51126bc1e48492c55d9beea79f7a2be4a8",
   "esm/registration/verifications/verifyAttestationPacked.js":
-    "9e8663200d02ac2292397b321333f12bfbc25265f219113b77625e1a89685cc8",
+    "8a5f0631077780f3994989b91cc456366afad6c0570b40edce7acba35426cf95",
   "esm/registration/verifyRegistrationResponse.js":
-    "50e8d2e162f479841c3b1acca693d73ab53cdef0234520d4626366ff934761db",
+    "5df22da864263b943490a729d490444a62565837af4c10ae12e8fd99f7668dec",
   "esm/services/convenienceMetadataService.js":
     "dcd0178e1bc68007f16534aeee43ba6939ff01f5e09ead9e17a88da449b31405",
   "esm/services/defaultRootCerts/android-key.js":
@@ -264,7 +266,7 @@ export function readWebAuthnBrowserInputs() {
   const manifest = JSON.parse(sources["package.json"].source);
   if (
     manifest.name !== "@simplewebauthn/server" ||
-    manifest.version !== "14.1.0"
+    manifest.version !== "14.2.0"
   ) {
     throw new Error("WebAuthn browser entry package pin mismatch");
   }

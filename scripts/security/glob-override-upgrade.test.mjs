@@ -72,7 +72,6 @@ test("every glob and minimatch range resolves to a published release", () => {
     "sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==",
   );
   for (const owner of [
-    "archiver-utils",
     "workbox-build",
     "promptfoo",
     "@joshwooding/vite-plugin-react-docgen-typescript",
@@ -102,6 +101,15 @@ test("no glob or minimatch copy is inside the GHSA-3g3m, GHSA-g3hv or GHSA-3924 
   for (const [path, entry] of minimatches) {
     assert.equal(within(entry.version, "7.0.0", "11.0.0"), false, path);
     assert.equal(within(entry.version, "11.0.6", "11.0.9"), false, path);
+  }
+});
+
+// testcontainers 12.2.3 packs with tar-stream and no longer installs Archiver.
+// If any of these returns, restore its glob and minimatch behavior tests too.
+test("Archiver and its glob consumers are not installed", () => {
+  for (const name of ["archiver", "archiver-utils", "readdir-glob"]) {
+    assert.deepEqual(lockEntries(name), [], name);
+    assert.equal(manifest.overrides[name], undefined, name);
   }
 });
 

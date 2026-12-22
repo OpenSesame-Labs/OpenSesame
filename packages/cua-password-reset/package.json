@@ -16,8 +16,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "2.0.94",
-    "agent-browser": "0.43.0",
+    "@ai-sdk/openai-compatible": "2.0.96",
+    "agent-browser": "0.45.1",
     "@opensesame/os-domain": "*",
     "@opensesame/vault-core": "*",
     "ai": "7.0.177",
@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
   },

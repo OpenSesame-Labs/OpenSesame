@@ -118,13 +118,13 @@ Because telemetry is off-by-default no-op code, an environment with none of
 these variables set simply sends nothing — that's the expected state for
 any environment that hasn't opted in.
 
-### posthog-node 6.x capture endpoint (verified on **6.0.5**)
+### posthog-node 6.x capture endpoint (verified on **6.9.2**)
 
-`packages/mcp-host` pins **posthog-node 6.x**. The published **6.0.5** client
+`packages/mcp-host` pins **posthog-node 6.x**. The published **6.9.2** client
 always uses **capture v1** for analytics (not the legacy **`/batch/`** pipeline
 from 5.x):
 
-- HTTP path: **`/i/v1/analytics/events`** (see `posthog-node` `dist/capture-v1/types.js`, `ANALYTICS_CAPTURE_ENDPOINT`).
+- HTTP path: **`/i/v1/analytics/events`** (see `@posthog/core` `dist/capture-v1/types.js`, `ANALYTICS_CAPTURE_ENDPOINT`).
 - `POSTHOG_CAPTURE_MODE` is **ignored**; if set, the client logs that capture
   always uses v1 (`dist/client.js`).
 

@@ -134,8 +134,7 @@ describe("drizzle 0029 sector_key backfill parity with sectorKeyOf", () => {
       const row = rows.get(`p${i}`);
       expect(row, JSON.stringify(spelling)).toBeDefined();
       if (!row) continue;
-      // The driver's TextDecoder drops a leading BOM when it reads a field.
-      expect(row.sector_identifier).toBe(spelling.replace(/^\ufeff/, ""));
+      expect(row.sector_identifier).toBe(spelling);
       if (row.sector_key_blocked === "unparsed_legacy_spelling") {
         if (row.sector_key !== `unparsed:${sqlTrim(spelling)}`)
           wrong.push(spelling);
