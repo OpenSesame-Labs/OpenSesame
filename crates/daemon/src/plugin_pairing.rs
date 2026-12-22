@@ -67,10 +67,6 @@ fn pairings(st: &App) -> Result<&PluginPairings, Response> {
 
 /// Admit a plugin-route caller: a browser holding the bearer paired to its
 /// exact origin, or — with no `Origin` at all — the operator.
-#[expect(
-    clippy::result_large_err,
-    reason = "axum::Response is intentionally the Err payload"
-)]
 pub(crate) fn require_plugin_caller(
     st: &App,
     headers: &HeaderMap,

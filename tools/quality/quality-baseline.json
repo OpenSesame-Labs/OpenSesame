@@ -18,7 +18,7 @@
   "totals": {
     "files": 435,
     "violations": 690,
-    "oversizedLines": 205768
+    "oversizedLines": 205767
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -386,7 +386,7 @@
       "max-lines": 3491
     },
     "crates/gateway/src/routes/certmgr_policy.rs": {
-      "max-lines": 1664
+      "max-lines": 1663
     },
     "crates/gateway/src/routes/certmgr_profile.rs": {
       "max-lines": 1426
