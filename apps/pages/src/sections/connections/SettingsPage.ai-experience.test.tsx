@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { aiConnectionDraft } from "@opensesame/app-core/lib/ai-connections/presets.js";
 import { commitAiConnection } from "@opensesame/app-core/lib/ai-connections/store.js";
 import type { Connection } from "@opensesame/app-core/lib/connections.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
@@ -63,11 +64,11 @@ it.each([true, false])(
   },
 );
 
-it("keeps the panel until its save ends, though the saved row arrives first", async () => {
+function aiPage() {
   connectorIntegration();
   const provider = getBundledProviders().find((row) => row.id === "byo-ai");
   if (!provider) throw new Error("Missing BYO AI provider");
-  const page = (connection: Connection | null) => (
+  return (connection: Connection | null) => (
     <MemoryRouter>
       <SettingsPageConnectPanels
         provider={provider}
@@ -82,6 +83,20 @@ it("keeps the panel until its save ends, though the saved row arrives first", as
       />
     </MemoryRouter>
   );
+}
+async function fillConnection() {
+  const user = userEvent.setup();
+  await user.type(
+    screen.getByLabelText("API base URL"),
+    "https://custom.example/v1",
+  );
+  await user.type(screen.getByLabelText("Model ID"), "custom-model");
+  await user.type(screen.getByLabelText("API key"), "private-ui-key");
+  return user;
+}
+
+it("keeps the panel until its save ends, though the saved row arrives first", async () => {
+  const page = aiPage();
   const view = render(page(null));
   let finish = () => {};
   let signal: AbortSignal | undefined;
@@ -106,13 +121,7 @@ it("keeps the panel until its save ends, though the saved row arrives first", as
       return saved;
     },
   );
-  const user = userEvent.setup();
-  await user.type(
-    screen.getByLabelText("API base URL"),
-    "https://custom.example/v1",
-  );
-  await user.type(screen.getByLabelText("Model ID"), "custom-model");
-  await user.type(screen.getByLabelText("API key"), "private-ui-key");
+  const user = await fillConnection();
   const form = screen.getByRole("form", {
     name: "AI connection configuration",
   });
@@ -138,3 +147,49 @@ it("keeps the panel until its save ends, though the saved row arrives first", as
     screen.queryByRole("button", { name: "Forget AI connection" }),
   ).toBeNull();
 });
+
+it.each(["an earlier connection", "a new form"])(
+  "ends the save when %s is opened during it",
+  async (target) => {
+    const page = aiPage();
+    const commit = (name: string) =>
+      commitAiConnection(
+        {
+          ...aiConnectionDraft("byo-ai"),
+          name,
+          baseUrl: "https://custom.example/v1",
+          model: "custom-model",
+          apiKey: "private-ui-key",
+        },
+        "fixture-vault",
+        "",
+        vi.fn(),
+      );
+    const listed = (id: string) => {
+      const row = readDeviceRows().find((each) => each.connectionId === id);
+      if (!row) throw new Error("The connection has no row");
+      return deviceConnectorView(row);
+    };
+    const earlier = listed((await commit("Earlier")).connectionId);
+    const shown = target === "a new form" ? earlier : null;
+    const view = render(page(shown));
+    let signal: AbortSignal | undefined;
+    vi.spyOn(aiConnectionUiDependencies, "save").mockImplementation(
+      (_draft, _id, _input, options) => {
+        signal = options?.signal;
+        return new Promise(() => {});
+      },
+    );
+    const user = await fillConnection();
+    const form = screen.getByRole("form", {
+      name: "AI connection configuration",
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Save AI connection" }),
+    );
+    await waitFor(() => expect(signal).toBeDefined());
+    view.rerender(page(shown ? null : earlier));
+    expect(form.isConnected).toBe(false);
+    expect(signal?.aborted).toBe(true);
+  },
+);
