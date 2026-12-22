@@ -67,20 +67,6 @@
       "upstreamIntegrity": "sha512-smX8/gNP8Kjq+CWTBMZQLQ912vOQjiWExzwzvMO+eujPB5RY8IbtF0AGdUUXHKN7KoDWK9dIcuW0WG269kiP6w==",
       "upstreamTarball": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.42.tgz"
     },
-    "@joshwooding/vite-plugin-react-docgen-typescript@0.7.0": {
-      "patch": "patches/@joshwooding__vite-plugin-react-docgen-typescript@0.7.0.patch",
-      "tarball": "patches/vendor/joshwooding-vite-plugin-react-docgen-typescript-0.7.0.tgz",
-      "upstreamIntegrity": "sha512-qvsTEwEFefhdirGOPnu9Wp6ChfIwy2dBCRuETU3uE+4cC+PFoxMSiiEhxk4lOluA34eARHA0OxqsEUYDqRMgeQ==",
-      "rootDependency": "docgen-plugin-patched",
-      "override": "@joshwooding/vite-plugin-react-docgen-typescript"
-    },
-    "react-docgen-typescript@2.4.0": {
-      "patch": "patches/react-docgen-typescript@2.4.0.patch",
-      "tarball": "patches/vendor/react-docgen-typescript-2.4.0.tgz",
-      "upstreamIntegrity": "sha512-ZtAp5XTO5HRzQctjPU0ybY0RRCQO19X/8fxn3w7y2VVTUbGHDKULPTL4ky3vB05euSgG5NpALhEhDPvQ56wvXg==",
-      "rootDependency": "react-docgen-patched",
-      "override": "react-docgen-typescript"
-    },
     "node-turn@0.0.6": {
       "patch": "patches/node-turn@0.0.6.patch",
       "tarball": "patches/vendor/node-turn-0.0.6.tgz",

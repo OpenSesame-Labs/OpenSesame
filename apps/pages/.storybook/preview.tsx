@@ -52,19 +52,6 @@ const preview: Preview = {
     backgrounds: { disable: true },
     controls: { matchers: { date: /Date$/i } },
     a11y: { test: "todo" },
-    options: {
-      storySort: {
-        order: [
-          "Design system",
-          "Gates",
-          "Brand",
-          "Controls",
-          "Status",
-          "Shell",
-          "*",
-        ],
-      },
-    },
   },
 };
 

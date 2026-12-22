@@ -65,7 +65,6 @@ def proven_indirect_import(root, lock, name, path):
         if proof == {"kind": "patched-package-regression"}:
             aliases = {
                 "@noble/post-quantum": "noble-post-quantum-patched",
-                "@joshwooding/vite-plugin-react-docgen-typescript": "docgen-plugin-patched",
             }
             alias = aliases.get(name)
             manifest = json.loads((root / "package.json").read_text())

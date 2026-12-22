@@ -216,8 +216,6 @@
     "nostr-tools": "2.26.1",
     "@aws-sdk/xml-builder": "file:patches/vendor/aws-sdk-xml-builder-3.972.42.tgz",
     "gcp-metadata": "9.3.0",
-    "docgen-plugin-patched": "file:patches/vendor/joshwooding-vite-plugin-react-docgen-typescript-0.7.0.tgz",
-    "react-docgen-patched": "file:patches/vendor/react-docgen-typescript-2.4.0.tgz",
     "noble-post-quantum-patched": "file:patches/vendor/noble-post-quantum-0.5.4.tgz"
   },
   "overrides": {
@@ -308,11 +306,6 @@
     "glob@^11.0.1": "14.0.7",
     "glob@^13.0.1": "14.0.7",
     "glob@^13.0.6": "14.0.7",
-    "@joshwooding/vite-plugin-react-docgen-typescript": {
-      ".": "$docgen-plugin-patched",
-      "glob": "14.0.7"
-    },
-    "react-docgen-typescript": "$react-docgen-patched",
     "@stryker-mutator/core": {
       "minimatch": "11.0.13"
     },
@@ -347,8 +340,6 @@
     "nunjucks@3.2.4": "patches/nunjucks@3.2.4.patch",
     "kdbxweb@2.1.1": "patches/kdbxweb@2.1.1.patch",
     "@aws-sdk/xml-builder@3.972.42": "patches/@aws-sdk__xml-builder@3.972.42.patch",
-    "@joshwooding/vite-plugin-react-docgen-typescript@0.7.0": "patches/@joshwooding__vite-plugin-react-docgen-typescript@0.7.0.patch",
-    "react-docgen-typescript@2.4.0": "patches/react-docgen-typescript@2.4.0.patch",
     "node-turn@0.0.6": "patches/node-turn@0.0.6.patch",
     "@noble/post-quantum@0.5.4": "patches/@noble__post-quantum@0.5.4.patch"
   }
