@@ -31,13 +31,12 @@ import {
   capabilityOnSwitch,
   capabilitySwitch,
 } from "./lib/always-on.mjs";
-import { doorGuest } from "./lib/front-door.mjs";
 import {
   addCapabilities,
   openSettingsCategory,
-  waitOpen,
+  sealWithPin,
+  unlockWithPin,
 } from "./lib/pages-journey.mjs";
-import { openGuestAgain } from "./lib/push-worker-guest.mjs";
 import {
   notificationsOf as notificationsFrom,
   sameScript as same,
@@ -175,9 +174,9 @@ try {
     (s) => same(s.active, core) && same(s.controller, core),
     "the core worker should be active and controlling after first load",
   );
-  await doorGuest(page).waitFor({ timeout: 20_000 });
-  await doorGuest(page).click();
-  await waitOpen(page);
+  // A PIN vault, not a guest: the named Identity API never answers, and a
+  // guest is refused until Identity confirms nobody is signed in (AUTH-C1).
+  await sealWithPin(page);
   // The first install reloads the page once, by design; count from here.
   await page.waitForTimeout(500);
   const documentBefore = await documentOrigin();
@@ -198,8 +197,7 @@ try {
     (s) => same(s.controller, core),
     "the second tab should be controlled by the core worker",
   );
-  await openGuestAgain(other);
-  await waitOpen(other);
+  await unlockWithPin(other);
   await other.waitForTimeout(500);
   const otherBefore = await other.evaluate(() => performance.timeOrigin);
   const otherStillOpen = async () =>
@@ -315,9 +313,8 @@ try {
   );
 
   // Taking the capability away reverts to the core worker. A load locks the
-  // vault, so come back in as the guest the walk began as.
-  await openGuestAgain(page);
-  await waitOpen(page);
+  // vault, so unlock it again.
+  await unlockWithPin(page);
   await openSettingsCategory(page, "Features");
   await capabilityOnSwitch(page, TITLE).waitFor({ timeout: 15_000 });
   // The browser holds a push subscription made under the push worker.

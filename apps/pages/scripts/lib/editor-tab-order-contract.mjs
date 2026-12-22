@@ -55,9 +55,12 @@ export async function checkEditorTabOrder(page, check) {
       (await controls.first().getAttribute("aria-label")) === "Folder",
       `${kind}: folder starts the title before the name`,
     );
+    // A new item ends Save, "Save and add another" (#3020), Cancel.
     check(
-      (await controls.nth(count - 2).getAttribute("type")) === "submit",
-      `${kind}: save follows all fields`,
+      (await controls.nth(count - 3).getAttribute("type")) === "submit" &&
+        (await controls.nth(count - 2).getAttribute("aria-label")) ===
+          "Save and add another",
+      `${kind}: save follows all fields, then save and add another`,
     );
     check(
       (await controls.last().getAttribute("aria-label")) === "Cancel",

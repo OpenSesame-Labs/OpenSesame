@@ -70,6 +70,13 @@ async function createPersonPasskey(name) {
     .waitFor({ timeout: 15_000 });
 }
 
+/** The approval line shows this count; checking a signature takes a while. */
+const counted = (count) =>
+  page
+    .locator(".unlock__trusted-line")
+    .filter({ hasText: count })
+    .waitFor({ timeout: 15_000 });
+
 async function openCircleEditor() {
   await openSettingsCategory(page, "Features");
   await page
@@ -133,7 +140,7 @@ try {
     "the vault parks at 0 of 2 approvals",
   );
   await page.getByRole("button", { name: "Approve as Ada" }).click();
-  await page.waitForTimeout(900);
+  await counted("1 of");
   check(
     (await text(".unlock__trusted-line")).includes("1 of 2 approvals"),
     "one approval is counted",
@@ -163,9 +170,9 @@ try {
     timeout: 15_000,
   });
   await page.getByRole("button", { name: "Approve as Ada" }).click();
-  await page.waitForTimeout(900);
+  await counted("1 of");
   await page.getByRole("button", { name: "Approve as Ben" }).click();
-  await page.waitForTimeout(900);
+  await counted("2 of");
   check(
     (await text(".unlock__trusted-line")).includes("2 of 3 approvals"),
     "two approvals are counted toward three",
