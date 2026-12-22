@@ -92,29 +92,29 @@ class ConsumerEdgeTests(unittest.TestCase):
                             consumer_edges(self.root, manifest, lock, self.executable)))
 
     def test_promptfoo_hono_exception_is_bound_to_exact_provenance(self):
-        manifest = {"overrides": {"promptfoo": {"@hono/node-server": "2.1.6"}}}
-        parent = {"name": "promptfoo", "version": "0.126.0",
-                  "dependencies": {"@hono/node-server": "2.1.6"}}
-        child = {"name": "@hono/node-server", "version": "2.1.6"}
+        manifest = {"overrides": {"promptfoo": {"@hono/node-server": "2.1.11"}}}
+        parent = {"name": "promptfoo", "version": "0.128.0",
+                  "dependencies": {"@hono/node-server": "2.1.11"}}
+        child = {"name": "@hono/node-server", "version": "2.1.11"}
         write_json(self.root / "package.json", manifest)
         write_json(self.root / "node_modules/promptfoo/package.json", parent)
         write_json(self.root / "node_modules/@hono/node-server/package.json", child)
         lock = {"packages": {
             "": manifest,
             "node_modules/promptfoo": {
-                "version": "0.126.0",
-                "resolved": "https://registry.npmjs.org/promptfoo/-/promptfoo-0.126.0.tgz",
-                "integrity": "sha512-GllbvPz5KCur5KhOSXrgKCJ+6ofXNpeLowRxuyRaKRZL/gAB5pdxukwj4t8V9+rS3nclq9Qx1LbT3YEm8sxEXg==",
-                "dependencies": {"@hono/node-server": "2.1.6"},
+                "version": "0.128.0",
+                "resolved": "https://registry.npmjs.org/promptfoo/-/promptfoo-0.128.0.tgz",
+                "integrity": "sha512-+c17BKaVzPvDZsBDt6JK8RB3v/ll2Wu9y3dNmIYLFEpovl2Z5CHbK3C+ErdWaEqIzo2Tsu8JHddge6oB7aRTeg==",
+                "dependencies": {"@hono/node-server": "2.1.11"},
             },
             "node_modules/@hono/node-server": {
-                "version": "2.1.6",
-                "resolved": "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.6.tgz",
-                "integrity": "sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ==",
+                "version": "2.1.11",
+                "resolved": "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.11.tgz",
+                "integrity": "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==",
             },
         }}
         self.assertEqual(consumer_edges(self.root, manifest, lock, self.executable), [])
-        retired = {"name": "promptfoo", "version": "0.126.0",
+        retired = {"name": "promptfoo", "version": "0.128.0",
                    "dependencies": {"@hono/node-server": "2.1.5"}}
         write_json(self.root / "node_modules/promptfoo/package.json", retired)
         lock["packages"]["node_modules/promptfoo"]["dependencies"]["@hono/node-server"] = "2.1.5"
