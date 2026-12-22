@@ -201,13 +201,12 @@ mod tests {
 
     #[test]
     fn spec_debug_never_prints_the_config() {
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("versions")
-        .with_root_certificates(rustls::RootCertStore::empty())
-        .with_no_client_auth();
+        let config =
+            rustls::ClientConfig::builder_with_provider(opensesame_transport_security::provider())
+                .with_safe_default_protocol_versions()
+                .expect("versions")
+                .with_root_certificates(rustls::RootCertStore::empty())
+                .with_no_client_auth();
         let spec = TlsClientSpec {
             config: Arc::new(config),
             server_name: Some(ServerName::try_from("connector.example").unwrap()),

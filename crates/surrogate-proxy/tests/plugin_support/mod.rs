@@ -223,13 +223,12 @@ pub async fn through_proxy_at(
     let der = CertificateDer::from_pem_slice(&ca).ok()?;
     let mut roots = rustls::RootCertStore::empty();
     roots.add(der).ok()?;
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .ok()?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    let mut config =
+        rustls::ClientConfig::builder_with_provider(opensesame_transport_security::provider())
+            .with_safe_default_protocol_versions()
+            .ok()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     let name = ServerName::try_from(host.to_owned()).ok()?;
     let mut tls = tokio_rustls::TlsConnector::from(Arc::new(config))

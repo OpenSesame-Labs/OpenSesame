@@ -246,13 +246,11 @@ fn anchored(pem: &str) -> Result<PassthroughClient, LoginError> {
     let der = CertificateDer::from_pem_slice(pem.as_bytes()).map_err(|_| LoginError::Trust)?;
     let mut roots = rustls::RootCertStore::empty();
     roots.add(der).map_err(|_| LoginError::Trust)?;
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| LoginError::Trust)?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    let config = rustls::ClientConfig::builder_with_provider(crate::passthrough::tls_provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|_| LoginError::Trust)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     Ok(PassthroughClient::with_tls(config, None))
 }
 

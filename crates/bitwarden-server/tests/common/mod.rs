@@ -83,6 +83,10 @@ fn tls_config() -> (Arc<rustls::ServerConfig>, String) {
         .unwrap()
         .signed_by(&leaf_key, &issuer)
         .unwrap();
+    #[expect(
+        deprecated,
+        reason = "the workspace links one rustls provider, ring; rustls discourages it for lacking post-quantum key exchange"
+    )]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

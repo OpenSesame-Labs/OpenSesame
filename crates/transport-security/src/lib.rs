@@ -87,6 +87,10 @@ pub const MAX_CHAIN_DEPTH: usize = 5;
 /// `ServerConfig` is built with `builder_with_provider(provider())`, so the
 /// process-wide rustls default is never consulted.
 #[must_use]
+#[expect(
+    deprecated,
+    reason = "the workspace links one rustls provider, ring; rustls discourages it for lacking post-quantum key exchange"
+)]
 pub fn provider() -> std::sync::Arc<rustls::crypto::CryptoProvider> {
     std::sync::Arc::new(rustls::crypto::ring::default_provider())
 }

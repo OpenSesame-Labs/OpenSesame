@@ -74,13 +74,11 @@ impl PassthroughClient {
     /// default protocol versions.
     #[must_use]
     pub fn webpki() -> Self {
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("the ring provider supports the default protocol versions")
-        .with_webpki_roots()
-        .with_no_client_auth();
+        let config = rustls::ClientConfig::builder_with_provider(tls_provider())
+            .with_safe_default_protocol_versions()
+            .expect("the ring provider supports the default protocol versions")
+            .with_webpki_roots()
+            .with_no_client_auth();
         Self::with_tls(config, None)
     }
 
@@ -172,6 +170,15 @@ pub(crate) fn end_to_end(headers: &HeaderMap) -> HeaderMap {
         }
     }
     kept
+}
+
+/// The one crypto provider this crate's TLS uses, named at every config.
+#[expect(
+    deprecated,
+    reason = "the workspace links one rustls provider, ring; rustls discourages it for lacking post-quantum key exchange"
+)]
+pub(crate) fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 #[cfg(test)]
