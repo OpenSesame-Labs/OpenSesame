@@ -1,0 +1,51 @@
+/** Fixed first-page Stripe Vault inventory; card and billing details never enter its result. */
+import type { BoundaryValue } from "@opensesame/os-domain";
+import { z } from "zod";
+import { NativeApiError } from "./native-api-http.js";
+import type { NativeApiReadResult } from "./native-api-verify.js";
+import { zodJitless } from "./zod-jitless.js";
+
+zodJitless();
+const cards = z.object({
+  object: z.literal("list"),
+  url: z.literal("/v1/payment_methods"),
+  has_more: z.boolean(),
+  data: z
+    .array(
+      z.object({
+        object: z.literal("payment_method"),
+        // Cards saved before PaymentMethods keep their card_ or src_ id.
+        id: z.string().regex(/^(?:pm|card|src)_[A-Za-z0-9]{1,128}$/),
+        type: z.literal("card"),
+        livemode: z.boolean(),
+        card: z.object({ brand: z.string().regex(/^[a-z0-9_]{1,64}$/) }),
+      }),
+    )
+    .max(20),
+  error: z.never().optional(),
+  errors: z.never().optional(),
+});
+
+export function parseNativeStripeVaultCards(body: BoundaryValue) {
+  const parsed = cards.safeParse(body);
+  if (!parsed.success) throw new NativeApiError("response");
+  if (
+    new Set(parsed.data.data.map((card) => card.id)).size !==
+    parsed.data.data.length
+  )
+    throw new NativeApiError("response");
+  return parsed.data;
+}
+
+export function projectNativeStripeVaultCards(
+  body: BoundaryValue,
+): NativeApiReadResult {
+  const value = parseNativeStripeVaultCards(body);
+  return {
+    label: `Showing ${value.data.length} saved cards${value.has_more ? " from first page; more available" : ""}`,
+    items: value.data.map((card) => ({
+      id: card.id,
+      label: `${card.id} — ${card.card.brand} (${card.livemode ? "live" : "sandbox"})`,
+    })),
+  };
+}

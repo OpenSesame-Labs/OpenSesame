@@ -7,6 +7,7 @@ import {
   PRIVACY_PROBE_REPLY,
   PRIVACY_READ,
 } from "./native-browser-privacy-fixture.mjs";
+
 const PAYMENT_PROBE_REPLIES = {
   agentcard: {
     object: "api_v2",
@@ -46,6 +47,20 @@ const PAYMENT_PROBE_REPLIES = {
         status: "active",
         type: "virtual",
         currency: "usd",
+      },
+    ],
+  },
+  "stripe-vault": {
+    object: "list",
+    url: "/v1/payment_methods",
+    has_more: false,
+    data: [
+      {
+        object: "payment_method",
+        id: "pm_contract",
+        type: "card",
+        livemode: false,
+        card: { brand: "visa" },
       },
     ],
   },
@@ -119,6 +134,20 @@ const PAYMENT_READS = {
     result: {
       label: "Showing 1 Issuing cards",
       items: [{ id: "ic_contract", label: "ic_contract — active (virtual)" }],
+    },
+    excludedText: [],
+  },
+  "stripe-vault": {
+    id: "provider.saved-cards.read",
+    label: "List saved cards",
+    method: "GET",
+    url: "https://api.stripe.com/v1/payment_methods?type=card&limit=20",
+    headers: { "Stripe-Version": "2026-09-30.endive" },
+    absentHeaders: ["stripe-account"],
+    reply: PAYMENT_PROBE_REPLIES["stripe-vault"],
+    result: {
+      label: "Showing 1 saved cards",
+      items: [{ id: "pm_contract", label: "pm_contract — visa (sandbox)" }],
     },
     excludedText: [],
   },

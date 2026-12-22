@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { renderPlanJson } from "../../scripts/emit-connect-presets.mjs";
+import { catalogProvider } from "./connector-catalog.js";
+import { nativeApiResourceActions } from "./native-api-resources.js";
+import {
+  parseNativeStripeVaultCards,
+  projectNativeStripeVaultCards,
+} from "./native-api-stripe-vault.js";
+
+const card = {
+  object: "payment_method",
+  id: "pm_first",
+  type: "card",
+  livemode: true,
+  card: { brand: "visa" },
+};
+const cards = {
+  object: "list",
+  url: "/v1/payment_methods",
+  has_more: false,
+  data: [card],
+};
+const verify = {
+  method: "GET",
+  url: "https://api.stripe.com/v1/payment_methods?type=card&limit=20",
+  headers: { "Stripe-Version": "2026-09-30.endive" },
+};
+type Read = { method: string; url: string; headers: Record<string, string> };
+function plan(read: Read | null) {
+  return renderPlanJson(
+    { services: [] },
+    {
+      oauth: [],
+      api_key: [
+        {
+          service: "stripe-vault",
+          header: "Authorization",
+          scheme: "Bearer",
+          verify: read,
+        },
+      ],
+    },
+    {
+      providers: [
+        { id: "stripe-vault", category: "wallet", auth: { kind: "api_key" } },
+      ],
+    },
+  )
+    .map((row) => JSON.parse(row))
+    .find((row) => row.id === "stripe-vault");
+}
+
+describe("Stripe Vault read-only contract", () => {
+  it("is a wallet row reaching only PaymentMethods", () => {
+    const row = catalogProvider("stripe-vault");
+    expect(row?.category).toBe("wallet");
+    expect(row?.egress).toMatchObject({
+      authorities: ["api.stripe.com"],
+      pathPrefixes: ["/v1/payment_methods"],
+    });
+  });
+
+  it("offers one action, and it reads", () => {
+    expect(nativeApiResourceActions("stripe-vault", "api-key")).toEqual([
+      { id: "provider.saved-cards.read", label: "List saved cards" },
+    ]);
+  });
+
+  it("admits only the exact compiled read", () => {
+    expect(plan(verify).refused).toBe(false);
+    for (const read of [
+      null,
+      { ...verify, method: "POST" },
+      { ...verify, headers: {} },
+      { ...verify, url: `${verify.url}&expand[]=data.card` },
+      { ...verify, url: "https://api.stripe.com/v1/forwarding/requests" },
+      {
+        ...verify,
+        url: "https://api.stripe.com/v1/shared_payment/issued_tokens",
+      },
+    ])
+      expect(plan(read)).toMatchObject({ refused: true, methods: [] });
+  });
+
+  it("projects ID, brand and mode, and drops every other card and billing field", () => {
+    const result = projectNativeStripeVaultCards({
+      ...cards,
+      has_more: true,
+      data: [
+        {
+          ...card,
+          customer: "cus_private",
+          billing_details: { email: "private-holder@example.test" },
+          metadata: { note: "private-metadata" },
+          card: {
+            brand: "visa",
+            last4: "4242",
+            exp_month: 8,
+            exp_year: 2031,
+            fingerprint: "private-fingerprint",
+          },
+        },
+        { ...card, id: "card_legacy", livemode: false },
+      ],
+    });
+    expect(result).toEqual({
+      label: "Showing 2 saved cards from first page; more available",
+      items: [
+        { id: "pm_first", label: "pm_first — visa (live)" },
+        { id: "card_legacy", label: "card_legacy — visa (sandbox)" },
+      ],
+    });
+  });
+
+  it("reads an empty vault", () => {
+    expect(projectNativeStripeVaultCards({ ...cards, data: [] })).toEqual({
+      label: "Showing 0 saved cards",
+      items: [],
+    });
+  });
+
+  it.each([
+    { ...cards, object: "account" },
+    { ...cards, url: "/v1/issuing/cards" },
+    { ...cards, has_more: "false" },
+    { ...cards, data: null },
+    { ...cards, data: [card, card] },
+    { ...cards, data: [{ ...card, id: "ic_first" }] },
+    { ...cards, data: [{ ...card, type: "link" }] },
+    { ...cards, data: [{ ...card, card: { brand: "visa\n" } }] },
+    { ...cards, data: [{ ...card, card: null }] },
+    {
+      ...cards,
+      data: Array.from({ length: 21 }, (_, i) => ({ ...card, id: `pm_${i}` })),
+    },
+    { ...cards, error: { message: "denied" } },
+  ])("refuses a response that is not the documented list %#", (body) => {
+    expect(() => parseNativeStripeVaultCards(body)).toThrow(
+      "expected response",
+    );
+  });
+});

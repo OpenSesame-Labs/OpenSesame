@@ -1,6 +1,6 @@
 # Browser connector support matrix
 
-Snapshot of the compiled browser catalog (refreshed 2026-10-12): **225 provider identities**. Add a connection draws a curated browse list; this matrix covers every identity.
+Snapshot of the compiled browser catalog (refreshed 2026-10-12): **226 provider identities**. Add a connection draws a curated browse list; this matrix covers every identity.
 Feature-bound categories route to settings rather than adding duplicate browse tiles.
 A listed method is a protocol implementation, subject to provider CORS, current metadata,
 operator policy, account permissions and successful live verification. It is not a claim
@@ -258,6 +258,7 @@ fnox's documentation (where fnox is the only source), or MCP server metadata.
 | Streak (`streak`) | MCP DCR | Provider CORS, permissions and deployment policy must admit the actual requests. | [Docs](https://support.streak.com/en/articles/13931874-integrating-streak-with-gemini-claude-chatgpt-and-other-ai-tools) |
 | Stripe (`stripe`) | Policy unavailable | Payment connection refused; no credentials collected. | [MCP metadata](https://mcp.stripe.com/.well-known/oauth-protected-resource) |
 | Stripe Issuing (`stripe-issuing`) | Policy unavailable | Payment connection refused; no credentials collected. | [Docs](https://docs.stripe.com/issuing) |
+| Stripe Vault (`stripe-vault`) | API key | A restricted key with Read on PaymentMethods, verified by a real call before it is saved: `GET https://api.stripe.com/v1/payment_methods?type=card&limit=20`. Lists saved cards by ID, brand and mode only; it cannot save, charge, forward or tokenize a card. | [Docs](https://docs.stripe.com/payments/vault) |
 | Supabase (`supabase`) | Browser unavailable | MCP lacks a complete advertised public none/S256/registration contract; no secret exchange in the browser. | [MCP metadata](https://mcp.supabase.com/.well-known/oauth-protected-resource/mcp) |
 | Superhuman Mail (`superhuman-mail`) | MCP CIMD | Provider CORS, permissions and deployment policy must admit the actual requests. | [Website](https://superhuman.com) |
 | Synthetic (`synthetic`) | API key | Your API key, verified by a real call before it is saved: `GET https://api.synthetic.new/v2/quotas`. Never repeated or kept in the clear. | [Docs](https://synthetic.new/pricing) |

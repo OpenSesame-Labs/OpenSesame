@@ -1,12 +1,12 @@
 # Compiled API-key verification contracts
 
-The browser contains **75 API-key provider plans**. Railway has account, workspace
-and project credential variants, producing **77 credential profiles** in total.
+The browser contains **76 API-key provider plans**. Railway has account, workspace
+and project credential variants, producing **78 credential profiles** in total.
 Four compiled entries (Lithic, Marqeta, Privacy.com and Stripe Issuing) are refused
 by product policy. The [audited browser preflight policy](native-browser-preflight-policy.md)
 disables another **27 provider IDs / 29 profiles**, including all three Railway variants.
-This leaves **44 provider IDs / 44 profiles** admitted by this route policy; **five**
-use tenant/key-dependent URLs with untested CORS. The other 39 static profiles have
+This leaves **45 provider IDs / 45 profiles** admitted by this route policy; **five**
+use tenant/key-dependent URLs with untested CORS. The other 40 static profiles have
 unauthenticated preflight admission evidence, including Anthropic's required browser
 opt-in header. This is not an authenticated-account or operation-success claim.
 The table preserves every compiled contract, including unavailable ones, for review.
@@ -93,6 +93,7 @@ invalidate other uses. [Operator guide](native-browser-connectors.md).
 | Similarweb | api_key **private** | query api_key | GET `https://api.similarweb.com/user-capabilities?api_key={key}` | CORS untested for tenant/key URL | [Setup](https://developers.similarweb.com/docs/check-user-usage) |
 | Stability AI | api_key **private** | header Authorization / Bearer | GET `https://api.stability.ai/v1/user/account` | Preflight admitted; actual access required | [Setup](https://platform.stability.ai/account/keys) |
 | Stripe Issuing **policy unavailable** | api_key **private** | header Authorization / Bearer | GET `https://api.stripe.com/v1/issuing/cards?limit=1` | Product policy refused | [Setup](https://dashboard.stripe.com/apikeys) |
+| Stripe Vault | api_key **private** | header Authorization / Bearer | GET `https://api.stripe.com/v1/payment_methods?type=card&limit=20` | Preflight admitted; actual access required | [Setup](https://dashboard.stripe.com/apikeys) |
 | Telegram Bot | api_key **private** | path | GET `https://api.telegram.org/bot{key}/getMe` | CORS untested for tenant/key URL | [Setup](https://t.me/BotFather) |
 | Tinybird | api_key **private** | header Authorization / Bearer | GET `https://api.tinybird.co/v0/sql?q=SELECT+1` | Preflight admitted; actual access required | [Setup](https://cloud.tinybird.co/tokens) |
 | Together AI | api_key **private** | header Authorization / Bearer | GET `https://api.together.xyz/v1/models` | Preflight admitted; actual access required | [Setup](https://api.together.ai/settings/api-keys) |

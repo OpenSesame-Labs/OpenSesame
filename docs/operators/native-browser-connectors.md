@@ -2,7 +2,7 @@
 
 The Connections page configures the selected provider and verifies real access.
 It runs directly in the browser, without a connector relay or a browser client
-secret. The [support matrix](native-connector-support.md) covers all 225 listed
+secret. The [support matrix](native-connector-support.md) covers all 226 listed
 provider identities, including unavailable native and confidential methods.
 Add a connection draws the curated browse list; the linked support matrix covers
 every provider identity. Feature-bound provider categories route to their
