@@ -9,7 +9,7 @@
 // console error, failed request or loopback request.
 //
 //   A. A guest seals a secret. With no Identity API the drop is portable: the
-//      card says any browser with the link, and the fragment carries the
+//      card says any browser with the link and code, and the fragment carries the
 //      bearer, the drop key and the sealed packet. The query string stays empty.
 //   B. A second context, with its own storage, opens that link, enters the
 //      user code on the drop ceremony, and reads the payload. The bearer has
@@ -96,7 +96,7 @@ await sender.page
   .getByRole("menuitem", { name: "Temporary drop", exact: true })
   .click();
 await sender.page
-  .getByText("Any browser with the link", { exact: true })
+  .getByText("Any browser with the link and code", { exact: true })
   .waitFor({ timeout: 15_000 });
 await sender.page.getByRole("button", { name: "Seal and share" }).click();
 const ready = sender.page.getByRole("region", { name: "Drop ready" });
@@ -115,13 +115,17 @@ check(
 );
 check((params.get("key") ?? "") !== "", "the fragment carries the drop key");
 check(
-  (params.get("pkt") ?? "").startsWith("ospd1."),
+  (params.get("pkt") ?? "").startsWith("ospd2."),
   "the fragment carries the sealed packet",
 );
-check(/^[\dA-Z]{4}-[\dA-Z]{4}$/.test(userCode), "the card shows a user code");
+// Four groups of four base32 characters: the 80 bits ADR 0062 asks for.
 check(
-  (await ready.innerText()).includes("Any browser with the link"),
-  "the card says any browser with the link can open it",
+  /^[\dA-Z]{4}(?:-[\dA-Z]{4}){3}$/.test(userCode),
+  "the card shows an 80-bit user code",
+);
+check(
+  (await ready.innerText()).includes("Any browser with the link and code"),
+  "the card says any browser with the link and code can open it",
 );
 
 setStep("recipient-open");
@@ -150,7 +154,7 @@ check(
   !openedAt.search.includes("token") && !openedAt.search.includes("pkt"),
   "the ceremony address has no bearer in the query",
 );
-await recipient.page.getByLabel("One-time code").fill(userCode);
+await recipient.page.getByLabel("Code", { exact: true }).fill(userCode);
 await recipient.page.getByRole("button", { name: "Open drop" }).click();
 const opened = recipient.page.getByRole("region", { name: "Opened drop" });
 await opened.waitFor({ timeout: 30_000 });

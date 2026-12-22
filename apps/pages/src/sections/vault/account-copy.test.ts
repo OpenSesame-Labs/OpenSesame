@@ -1,7 +1,16 @@
+import {
+  type RecommendationTrigger,
+  subscribeRecommendationSignals,
+} from "@opensesame/app-core/lib/recommendations.js";
 import type { AccountItem, LoginMethod } from "@opensesame/vault-core";
-import { describe, expect, it } from "vitest";
-import { accountSecretToCopy, canCopySecret } from "./account-copy.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeAccount } from "./account.test-support.js";
+import {
+  accountCopied,
+  accountSecretToCopy,
+  canCopySecret,
+} from "./account-copy.js";
+import { makeAccount as makeListed } from "./section-items.test-support.js";
 
 function withMethods(methods: LoginMethod[]): AccountItem {
   return { ...makeAccount({ id: "itm_c" }), methods };
@@ -49,5 +58,32 @@ describe("copying an account from the list", () => {
     expect(accountSecretToCopy(empty)).toBeNull();
     expect(canCopySecret(empty)).toBe(false);
     expect(canCopySecret(withMethods([]))).toBe(false);
+  });
+});
+
+describe("what an account's copy says to the recommender (ADR 0221)", () => {
+  let heard: RecommendationTrigger[] = [];
+  let stop = () => {};
+
+  beforeEach(() => {
+    heard = [];
+    stop = subscribeRecommendationSignals((trigger) => heard.push(trigger));
+  });
+  afterEach(() => stop());
+
+  it("says a password was copied when the account has one", () => {
+    accountCopied(makeListed({ id: "a", name: "GitHub" }))("copied");
+    expect(heard).toEqual(["password.copied"]);
+  });
+
+  it("says nothing when the copy failed", () => {
+    accountCopied(makeListed({ id: "a", name: "GitHub" }))("failed");
+    expect(heard).toEqual([]);
+  });
+
+  it("says nothing for an account with no password: autofill fills none", () => {
+    // Its copy falls back to an API key or token line.
+    accountCopied(makeListed({ id: "a", name: "API", methods: [] }))("copied");
+    expect(heard).toEqual([]);
   });
 });

@@ -20,16 +20,13 @@ const nodeBootstrap = "bash scripts/lib/install-mise-locked.sh node@24";
 const hurlBootstrap =
   "bash scripts/lib/install-mise-locked.sh node@24 hurl@8.1.0";
 const cachePin = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
+const misePath = "~/.local/share/mise";
 const primaryKey =
   "mise-v2-${{ runner.os }}-node-lock-${{ hashFiles('mise.toml', 'mise.lock') }}";
 const seedKey = "mise-v2-${{ runner.os }}-seed-main-node-";
 const legacyKey = "mise-v1-linux-";
-const nativeDistributionPath = ".cache/pwa-tailscale-native-http/distributions";
-const nativeDistributionKey =
-  "pwa-native-distribution-${{ hashFiles('tools/pwa-tailscale-native-http/source.json', 'apps/pages/src/lib/capabilities/tailscale-artifacts.json') }}";
 const compileIf = "steps.ci_full_profile_dist.outcome != 'success'";
 const runnerNode = "node scripts/release/cd-resolve-main-ci-run.mjs";
-const miseCachePath = "~/.local/share/mise";
 
 function read(rel) {
   return readFileSync(join(root, rel), "utf8");
@@ -72,19 +69,12 @@ function expectedBootstrap(name, id) {
 function assertRestore(step, id) {
   const uses = readString(step?.uses) ?? "";
   assert.equal(uses, `actions/cache/restore@${cachePin}`, id);
-  assert.equal(step.with?.path, "~/.local/share/mise", id);
+  assert.equal(step.with?.path, misePath, id);
   assert.equal(step.with?.key, primaryKey, id);
   const restoreKeys = readString(step.with?.["restore-keys"]) ?? "";
   assert.ok(restoreKeys.includes(seedKey), id);
   assert.ok(restoreKeys.includes(legacyKey), id);
   assert.equal(step.uses?.includes("actions/cache/save@"), false, id);
-}
-
-function isMiseRestore(step, uses) {
-  return (
-    uses.startsWith("actions/cache/restore@") &&
-    step.with?.path === miseCachePath
-  );
 }
 
 /** Where a job's first checkout, its cache restore, bootstrap and tool steps sit. */
@@ -99,7 +89,13 @@ function stepPositions(steps) {
     if (uses.startsWith("actions/checkout@") && checkoutAt < 0) {
       checkoutAt = index;
     }
-    if (isMiseRestore(step, uses)) restoreAt = index;
+    // A job may restore other caches too; only the tool cache is this rule's.
+    if (
+      uses.startsWith("actions/cache/restore@") &&
+      step.with?.path === misePath
+    ) {
+      restoreAt = index;
+    }
     if (run === nodeBootstrap || run === hurlBootstrap) bootAt = index;
     if (needsToolchain(step)) toolAt.push(index);
   });
@@ -174,50 +170,6 @@ function assertBootstrapCondition({
   }
 }
 
-/** cd-pwa.yml may restore only the pinned native distribution, through actions/cache/restore. */
-function assertPwaNativeDistributionCache(jobs) {
-  const found = [];
-  for (const [id, job] of Object.entries(jobs)) {
-    for (const step of job.steps ?? []) {
-      if (step.with?.path !== nativeDistributionPath) continue;
-      if (!usesOf(step).startsWith("actions/cache/restore@")) continue;
-      found.push({ id, step });
-    }
-  }
-  assert.deepEqual(
-    found.map(({ id, step }) => [id, step.name, step.if ?? ""]),
-    [
-      [
-        "build_full_profile",
-        "Cache the pinned native PWA distribution",
-        compileIf,
-      ],
-      ["build", "Cache the pinned native PWA distribution", ""],
-    ],
-  );
-  for (const { id, step } of found) {
-    assert.equal(step.uses, `actions/cache/restore@${cachePin}`, id);
-    assert.equal(step.with?.path, nativeDistributionPath, id);
-    assert.equal(step.with?.key, nativeDistributionKey, id);
-    assert.equal(step.with?.["restore-keys"], undefined, id);
-    assert.equal(step["continue-on-error"], undefined, id);
-    const steps = jobs[id].steps;
-    const cacheAt = steps.indexOf(step);
-    const useAt = steps.findIndex((candidate) =>
-      runOf(candidate).includes(
-        id === "build"
-          ? "ci-pages-build.mjs"
-          : "pwa-full-profile-dist-build.mjs",
-      ),
-    );
-    assert.ok(cacheAt >= 0 && cacheAt < useAt, id);
-  }
-}
-
-function usesOf(step) {
-  return readString(step?.uses) ?? "";
-}
-
 /** One job: no tools means no bootstrap; otherwise checkout, restore, bootstrap, tools. */
 function assertJobBootstrapsLockedMise({ doc, name, id, job }) {
   const steps = Array.isArray(job?.steps) ? job.steps : [];
@@ -240,7 +192,7 @@ function assertJobBootstrapsLockedMise({ doc, name, id, job }) {
 }
 
 describe("locked mise bootstrap: PWA CD", () => {
-  it("covers PWA CD jobs and limits cache writes to the native distribution", () => {
+  it("covers PWA CD jobs and does not save the cache", () => {
     const ci = read(".github/workflows/ci.yml");
     assert.ok(ci.includes(`key: ${primaryKey}`));
     assert.ok(ci.includes(seedKey));
@@ -262,10 +214,8 @@ describe("locked mise bootstrap: PWA CD", () => {
       const text = read(join(".github/workflows", name));
       assert.doesNotMatch(text, /jdx\/mise-action/u, name);
       assert.doesNotMatch(text, /actions\/cache\/save@/u, name);
+      assert.doesNotMatch(text, /uses:\s+actions\/cache@/u, name);
       assert.doesNotMatch(text, /^[ \t]+cache:[ \t]+true[ \t]*$/mu, name);
-      if (name !== "cd-pwa.yml") {
-        assert.doesNotMatch(text, /uses:\s+actions\/cache@/u, name);
-      }
       const doc = parse(text);
       const jobs = doc.jobs ?? {};
       const ids = Object.keys(jobs);
@@ -274,7 +224,6 @@ describe("locked mise bootstrap: PWA CD", () => {
         assertJobBootstrapsLockedMise({ doc, name, id, job: jobs[id] });
       }
       if (name === "cd-pwa.yml") {
-        assertPwaNativeDistributionCache(jobs);
         assert.equal(jobs.promotion_failed?.permissions?.actions, "read");
         assert.equal(jobs.promotion_failed?.permissions?.contents, "write");
         assert.equal(jobs.deploy?.permissions?.actions, undefined);
