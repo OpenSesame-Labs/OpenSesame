@@ -13,7 +13,7 @@ import {
 import { workflowsWithMiseCacheDisabled } from "./ci-mise-cache-policy.mjs";
 
 const miseLine =
-  /uses:\s+jdx\/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5\.6\.0\s*$/u;
+  /uses:\s+jdx\/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5\.6\.1\s*$/u;
 const allowedArgs = new Set([
   "node",
   "node@24",

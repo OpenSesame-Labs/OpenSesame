@@ -52,9 +52,9 @@ npm run typecheck:storybook -w @opensesame/pages  # the config and every story
   way Settings › General › Appearance does. Verify a new story at Day and Night
   before it ships.
 - **MCP.** `@storybook/addon-mcp` serves `http://localhost:6006/mcp` while the
-  dev server runs; the agent configurations below register it. Ask it for the
-  UI-building instructions and the components manifest before writing a
-  component.
+  dev server runs; the agent configurations below register it. It sends its
+  UI-building instructions when an agent connects; look the component up with
+  `docs-list` and `docs-show` before writing one.
 - **A11y** runs through `@storybook/addon-a11y` in the catalog's panel; the
   product's own keyboard, touch and visual gates stay the merge gates.
 

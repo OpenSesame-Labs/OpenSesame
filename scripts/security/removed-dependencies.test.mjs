@@ -281,39 +281,57 @@ test3(
     timeout: 3e4,
   },
   async () => {
-    const pluginRequire = local(
-      "@joshwooding/vite-plugin-react-docgen-typescript",
-    );
-    const parserRequire = local("react-docgen-typescript");
-    assert3.ok(pluginRequire("typescript").JsxEmit);
-    assert3.strictEqual(
-      pluginRequire("typescript"),
-      parserRequire("typescript"),
-    );
+    // Storybook 11 reads props on the server with its `typescript` peer, and
+    // turns docgen off when that peer is TypeScript 7.0, which has no API.
+    const presetPath = createRequire2(
+      join2(root2, "apps/pages/package.json"),
+    ).resolve("@storybook/react/preset");
+    const compiler = createRequire2(presetPath)("typescript");
+    assert3.ok(compiler.JsxEmit);
+    assert3.match(compiler.version, /^6\./);
     assert3.equal(require2("typescript").version, "7.0.2");
+    // The builder docgen packages and their patches went with Storybook 10.
+    for (const name of [
+      "@joshwooding/vite-plugin-react-docgen-typescript",
+      "react-docgen",
+      "react-docgen-typescript",
+    ]) {
+      const copies = Object.entries(lock.packages).filter(
+        ([key, entry]) => packageName(key) === name || entry.name === name,
+      );
+      assert3.deepEqual(copies, [], name);
+    }
     const directory = fixture();
     try {
       const file = join2(directory, "src", "Widget.tsx");
-      const source =
-        "export interface Props { label: string }\nexport function Widget(props: Props) { return null }\n";
-      writeFileSync(file, source);
-      const plugin = (
-        await import("@joshwooding/vite-plugin-react-docgen-typescript")
-      ).default({ include: ["**/*.tsx"], compilerOptions: {} });
-      await plugin.configResolved({ root: directory, command: "build" });
-      const output = await plugin.transform.call(
-        {
-          addWatchFile() {},
-          warn(error) {
-            throw new Error(error);
-          },
-        },
-        source,
+      writeFileSync(
         file,
+        "export interface Props { label: string }\nexport function Widget(props: Props) { return null }\n",
       );
-      assert3.ok(output?.code?.includes("Widget"));
-      assert3.ok(output.code.includes("label"));
-      plugin.closeBundle();
+      const applied = new Map([
+        ["features", { docgenServer: true }],
+        ["typescript", {}],
+        ["stories", []],
+      ]);
+      const options = {
+        configDir: directory,
+        presets: {
+          apply: async (name, fallback) => applied.get(name) ?? fallback,
+        },
+      };
+      const preset = await import(pathToFileURL2(presetPath).href);
+      assert3.equal(
+        await preset.isDocgenProviderEnabled(undefined, options),
+        true,
+      );
+      const argTypes = await preset.internal_getArgTypesData(undefined, {
+        ...options,
+        componentFilePath: file,
+        componentExportName: "Widget",
+      });
+      assert3.deepEqual(Object.keys(argTypes), ["label"]);
+      assert3.equal(argTypes.label.type.name, "string");
+      assert3.equal(argTypes.label.type.required, true);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
