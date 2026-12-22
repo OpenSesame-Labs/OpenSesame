@@ -20,7 +20,9 @@ export type SecretBackendPanelProps = {
   connection: Connection | null;
   online: boolean;
   onFlash: (flash: Flash) => void;
-  onChanged: () => void;
+  /** Given the connection a save wrote, or nothing after any other change. */
+  onChanged: (saved?: string) => void;
+  onSaving?: (saving: boolean) => void;
 };
 function useBackendDraft(props: SecretBackendPanelProps) {
   const [saved, setSaved] = useState(() =>
@@ -88,9 +90,10 @@ function configurationActions(
       status.clear();
     }
   }
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void status.run(async () => {
+    props.onSaving?.(true);
+    await status.run(async () => {
       const saved = await dependencies.saveSecretBackendConnection(
         editor.draft,
         editor.saved?.connectionId,
@@ -101,9 +104,10 @@ function configurationActions(
         saved.connectionId,
       );
       if (draft) editor.setDraft(draft);
-      props.onChanged();
+      props.onChanged(saved.connectionId);
       return "Secret backend configuration saved";
     });
+    props.onSaving?.(false);
   }
   function remove() {
     void status.run(async () => {
