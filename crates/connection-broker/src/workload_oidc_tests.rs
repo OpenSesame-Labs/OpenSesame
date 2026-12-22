@@ -35,6 +35,8 @@ async fn every_claim_the_identity_pins_is_enforced() {
         ("iat", json!(t + 600)),
         ("nbf", json!(t + 600)),
         ("exp", json!(t + 3 * 3600)),
+        // A lifetime too long to represent is long, not negative.
+        ("iat", json!(i64::MIN)),
     ] {
         let mut claims = idp.claims(t);
         claims[field] = value;

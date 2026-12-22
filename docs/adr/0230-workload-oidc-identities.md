@@ -25,8 +25,13 @@ The credential broker design names this exchange as target work.
 
 1. **A workload identity is a row an owner writes.** It belongs to one project
    and names an exact issuer (HTTPS, or loopback HTTP for development), an
-   exact audience and a subject rule (an exact `sub`, or a non-empty prefix
-   ending in one `*`). It grants one or both of:
+   exact audience and a subject rule: an exact `sub`, or a prefix ending in
+   one `*` that holds at least two complete segments (`repo:acme/*`,
+   `owner:acme:*`). GitHub Actions and similar issuers serve everyone, and the
+   caller picks the audience, so the subject alone says whose workload it is:
+   `repo:*` would admit every repository on the platform and `repo:acme*`
+   would admit `repo:acme-evil/app`. Both are refused when the row is created
+   and match nothing if a row holds one. It grants one or both of:
    - **config read**: one config environment and a list of config slugs (or
      `*` for every config in that environment);
    - **transit**: a list of key names.
