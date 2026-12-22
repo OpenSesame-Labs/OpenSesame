@@ -5,10 +5,13 @@
  * seals it, stores it, and keeps the header's rollback witness behind it.
  */
 
+import { isJsonObject, isString } from "@opensesame/os-domain";
 import {
   type VaultBody,
   type VaultHeader,
+  type VaultItem,
   assertSealed,
+  itemTypeId,
   normalizeVaultBody,
   sealJson,
   vaultSealBinding,
@@ -91,4 +94,66 @@ async function noteBodyRev(
     return header;
   }
   return next;
+}
+
+/**
+ * `exportSealed`'s file holding only the items named in `ids`, with the
+ * credentials of any account among them, the folders they sit in and the item
+ * types they need, sealed afresh under the same vault key and bound to the
+ * same tomb. So the vault's own unlock opens it, and the vault's Import merges
+ * it like any backup. Nothing else of the body (its device key, wraps,
+ * tombstones, environments) is carried.
+ */
+export async function sealedItemsExport(
+  wholeExport: string,
+  vaultKey: CryptoKey | null,
+  body: VaultBody,
+  ids: ReadonlySet<string>,
+): Promise<string> {
+  if (!vaultKey) throw new Error("The vault is locked.");
+  const file = JSON.parse(wholeExport);
+  if (!isJsonObject(file) || !isString(file.tomb)) {
+    throw new Error("There is no vault to export.");
+  }
+  const items = body.items.filter(
+    (item) => ids.has(item.id) || ownedBy(item, ids),
+  );
+  if (items.length === 0) throw new Error("There is nothing to export.");
+  const sealed = await sealJson(
+    vaultKey,
+    normalizeVaultBody({
+      v: 1,
+      items,
+      folders: body.folders.filter((folder) =>
+        items.some((item) => item.folderId === folder.id),
+      ),
+      ...neededTypes(body, items),
+    }),
+    vaultSealBinding(file.tomb, BODY_PATH),
+  );
+  assertSealed(sealed);
+  const exportedAt = new Date().toISOString();
+  return JSON.stringify({ ...file, exportedAt, body: sealed }, null, 2);
+}
+
+function ownedBy(item: VaultItem, accounts: ReadonlySet<string>): boolean {
+  return (
+    item.kind === "credential" &&
+    item.accountId !== null &&
+    accounts.has(item.accountId)
+  );
+}
+
+function neededTypes(
+  body: VaultBody,
+  items: readonly VaultItem[],
+): Pick<VaultBody, "itemTypes"> {
+  const installed = body.itemTypes;
+  if (!installed) return {};
+  const used = new Set(items.map(itemTypeId));
+  return {
+    itemTypes: Object.fromEntries(
+      Object.entries(installed).filter(([id]) => used.has(id)),
+    ),
+  };
 }

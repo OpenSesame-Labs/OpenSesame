@@ -251,7 +251,8 @@ and a Claude Code `PostToolUse` hook:
    beside its name and lock in the header: Import opens the file picker;
    Export opens the encrypted-backup sheet, never a plaintext dump. A type's
    Import offers only that type's files and lands only that type; a type's
-   Export writes a plain CXF file only after the person ticks that they
+   Export writes an encrypted file the vault's own unlock opens by default,
+   and a plain CXF file only when chosen and after the person ticks that they
    understand it is not encrypted.
    The path/count status row stays at the pane bottom in empty and populated
    views; only the item area scrolls, never the command or status strip.

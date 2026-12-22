@@ -56,8 +56,9 @@ export const IMPORT_COMMAND: VaultCommandContribution = {
 
 /**
  * A type's own Export in that type's list, after its Import: that type's
- * items as a plain CXF file, written only once the person says they understand
- * it is not encrypted. The whole vault's Export stays the encrypted backup.
+ * items as an encrypted file the vault's own unlock opens, or, by choice, as a
+ * plain CXF file written only once the person says they understand it is not
+ * encrypted. The whole vault's Export stays the encrypted backup.
  */
 export const TYPE_EXPORT_COMMAND: VaultCommandContribution = {
   id: "type-export",
