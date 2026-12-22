@@ -20,26 +20,28 @@ function whereFocus(selector) {
 }
 
 /**
+ * What the keyboard is on. A tree taller than the pane it scrolls in can never
+ * be wholly on screen, so the shell reveals its current row instead
+ * (`use-vault-focus.ts`): there, that row is where the keyboard is, and it is
+ * null unless it is marked as the current one.
+ */
+function heldControl() {
+  const held = document.activeElement;
+  const pane = held.matches('[role="tree"]') ? held.parentElement : null;
+  if (!pane || held.clientHeight <= pane.clientHeight) return held;
+  const row = document.getElementById(
+    held.getAttribute("aria-activedescendant") ?? "",
+  );
+  return row?.getAttribute("aria-selected") === "true" ? row : null;
+}
+
+/**
  * Ringed is not seen: the focused control must sit inside the viewport and be
  * what a finger or a pointer hits at its centre, not the sticky strip or bar
  * that scrolled over it (AGENTS.md §5, "visible, useful focus").
- *
- * A tree taller than the pane it scrolls in can never be wholly on screen, so
- * the shell reveals its current row instead (`use-vault-focus.ts`). There, that
- * row is where the keyboard is, and the same questions are asked of it.
  */
-function whereSeen() {
-  const held = document.activeElement;
-  const pane = held.matches('[role="tree"]') ? held.parentElement : null;
-  const tall = pane !== null && held.clientHeight > pane.clientHeight;
-  const el = tall
-    ? held.querySelector(
-        `#${CSS.escape(held.getAttribute("aria-activedescendant") ?? "")}`,
-      )
-    : held;
-  if (!el) return `no current row: ${held.getAttribute("aria-label")}`;
-  if (tall && el.getAttribute("aria-selected") !== "true")
-    return `current row not marked: ${el.id}`;
+function whereSeen(el) {
+  if (!el) return "in a tree that marks no current row";
   const box = el.getBoundingClientRect();
   const name = el.getAttribute("aria-label") || el.id || el.tagName;
   const where = `${Math.round(box.width)}x${Math.round(box.height)} at (${Math.round(box.left)},${Math.round(box.top)})`;
@@ -62,7 +64,8 @@ function whereSeen() {
 export async function focusIn(page, selector, what) {
   const read = async () => {
     const found = await page.evaluate(whereFocus, selector);
-    return found === "ok" ? page.evaluate(whereSeen) : found;
+    if (found !== "ok") return found;
+    return page.evaluate(whereSeen, await page.evaluateHandle(heldControl));
   };
   await expect
     .poll(read, { message: `${what}: focus`, timeout: 10_000 })
