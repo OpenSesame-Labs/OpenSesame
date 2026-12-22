@@ -1,22 +1,22 @@
 {
   "sdk": {
-    "version": "native-b31d8a75a-go1.27.4",
+    "version": "native-b31d8a75a-go1.27.5",
     "browserSDKVersion": "1.102.3-3-tb31d8a75a-g5e651e16f",
     "browserSDKHash": "318a91bdbc32d4aa57a7ffa554368d390e96bf7128419b4561f98001e86e3795",
-    "gzipHash": "a8e300912785aab356af8e1ab5b5318b093f482acee060a51acae6b854fe6878",
-    "wasmHash": "76ddf89a2375f830a65a5a92c1b7a06d4c6ee334b81cf8db30ced68991957877",
+    "gzipHash": "d3ac0ddbeaecd953b5b6f61066ba7d135e830efc8ab1b95943414368993bd9b9",
+    "wasmHash": "c318487ba329c7928c5d8a55e6b719f6449ab2fa4846678d2181d69d8e588b5d",
     "runtimeHash": "3e61b3267aa67a553c289335805e5947e2f80935f782d3d6bcb30adb15674017",
     "nativeHTTPHash": "7053394b70fa9298b4350a0c0fc4009ad1c5ba08d9cf3be75d9eee06ec722f47"
   },
   "native": {
-    "sourceMetadataSha256": "295c5acb21298156c1d8a51ba381f703cbddd4a4a793b70ecad5fc61fa1a1cc7",
-    "manifestSha256": "77f1e52ecb67e9badae4fbe708d85962be40f4f0e9df3c4776ced9ef87f6048b",
+    "sourceMetadataSha256": "324cd8082fad3eb3918b91dc0fee98311ab75f18cc6da8a268307c1b06fce180",
+    "manifestSha256": "157505feb4b212df9a2cbb0f58fa7a1aadc0dfb771162152321e0507844c7e15",
     "sourceCommit": "b31d8a75af155bcf19853d1a66041782d13e56ae",
-    "compilerCommit": "1635316a95598e9fe1bff7267604daa94aa1c8ec",
+    "compilerCommit": "9e2a3199de226a7398b8453be6448d7b383aa40e",
     "publicRootsVersion": "v0.0.0-20261014201258-cf169cd0986f"
   },
   "assets": {
-    "wasm": "tailscale/main-a8e300912785aab3.wasm.gz",
+    "wasm": "tailscale/main-d3ac0ddbeaecd953.wasm.gz",
     "runtime": "tailscale/go-runtime-3e61b3267aa67a55.js",
     "nativeHTTP": "tailscale/native-http-7053394b70fa9298.js",
     "license": "tailscale/LICENSE.txt",
