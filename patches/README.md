@@ -97,8 +97,7 @@ A patch does not travel with a package published from this repository. A consume
 Every `glob` copy is the published `glob` 14.0.7, outside GHSA-3g3m-2fjr-6pw4
 (`>=9.0.0 <=14.0.1`). The `glob@^10.0.0`, `glob@^11.0.1`, `glob@^13.0.1` and
 `glob@^13.0.6` overrides and the docgen glob pin select it, and Promptfoo
-declares it exactly. Archiver (`archiver-utils`, through
-testcontainers) calls `glob.sync` and Workbox (`workbox-build`, through
+declares it exactly. Workbox (`workbox-build`, through
 `vite-plugin-pwa`) calls `globSync` with `cwd`, `follow` and `ignore`; glob 14
 keeps those exports and options in both its CommonJS and ESM builds.
 
@@ -111,13 +110,13 @@ unbounded glob-part set. It used to carry a local patch that kept a bounded
 100,000-alternative brace-expansion default when `braceExpandMax` is unset or
 invalid. Since 11.0.12 the published package treats a non-finite
 `braceExpandMax` as unset, and `brace-expansion` 5 defaults to 100,000, so
-the patch, its tarball and its root alias are gone. An archive or Workbox
-precache pattern still matches past the 10,000th alternative.
+the patch, its tarball and its root alias are gone. A Workbox precache pattern
+still matches past the 10,000th alternative.
 
-`minimatch` 5.1.9 uses `brace-expansion` 2.1.8 for `filelist` and
-`readdir-glob`, which keep their documented `noglobstar` and parent-segment
-behavior. Both are published versions within those consumers' declared ranges
-and outside the known affected ranges in the local advisory database.
+`minimatch` 5.1.9 uses `brace-expansion` 2.1.8 for `filelist`. Both are
+published versions within its declared ranges and outside the known affected
+ranges in the local advisory database. `testcontainers` 12.2.3 dropped Archiver,
+so `archiver-utils` and `readdir-glob` are no longer installed.
 
 No Glob or Minimatch advisory finding remains, so the audit gate attests no
 exception: any finding fails it.
@@ -125,9 +124,9 @@ exception: any finding fails it.
 `glob-override-upgrade.test.mjs` fails if any lockfile copy of either package
 re-enters its advisory range. `removed-dependencies.test.mjs` exercises promise
 and stream cancellation through the installed CommonJS and ESM packages, and
-its consumer tests cover the archive, Workbox, Promptfoo, filesystem search,
+its consumer tests cover the Workbox, Promptfoo, filesystem search,
 Stryker and docgen paths, including the bounded glob-part and brace expansion
-of the matcher that Archiver and Workbox load.
+of the matcher that Workbox loads.
 
 ## SQLx SQLite compatibility backport
 

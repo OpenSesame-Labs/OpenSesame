@@ -40,6 +40,26 @@ test("dependabot groups declare wildcard patterns", () => {
   }
 });
 
+// `ignore.versions` also filters security updates, so an open range could hide
+// a fix. @ai-sdk/openai-compatible is the one reviewed major-line exception.
+test("npm version ignores name exact releases", () => {
+  const [npm] = entries().filter((entry) => entry.ecosystem === "npm");
+  const ignores = [
+    ...npm.text.matchAll(
+      /- dependency-name: "?([^"\n]+)"?\n\s+versions:\n((?:\s+- "[^"]+"\n)+)/g,
+    ),
+  ].map(([, name, versions]) => [
+    name,
+    [...versions.matchAll(/- "([^"]+)"/g)].map(([, version]) => version),
+  ]);
+  assert.ok(ignores.length > 1);
+  for (const [name, versions] of ignores) {
+    if (name === "@ai-sdk/openai-compatible") continue;
+    for (const version of versions)
+      assert.match(version, /^\d+\.\d+\.\d+$/, name);
+  }
+});
+
 test("dependabot delays every version update by a seven-day cooldown", () => {
   const all = entries();
   assert.ok(all.length >= 9);
