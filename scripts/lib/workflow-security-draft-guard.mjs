@@ -216,9 +216,11 @@ function isDraftFailReporter(job) {
   const steps = job?.steps ?? [];
   if (steps.length === 0) return false;
   const first = steps[0];
-  if (!isString(first?.run) || !first.run.includes(DRAFT_FAIL_MESSAGE)) return false;
+  if (!isString(first?.run) || !first.run.includes(DRAFT_FAIL_MESSAGE))
+    return false;
   const firstIf = normalizeCondition(isString(first?.if) ? first.if : "");
-  if (!firstIf.includes("github.event.pull_request.draft == true")) return false;
+  if (!firstIf.includes("github.event.pull_request.draft == true"))
+    return false;
   for (const step of steps.slice(1)) {
     if (!isString(step?.uses) && !isString(step?.run)) continue;
     const stepIf = normalizeCondition(isString(step?.if) ? step.if : "");

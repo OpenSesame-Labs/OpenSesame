@@ -244,8 +244,7 @@ describe("heavy auxiliary suites are CD concerns", () => {
 
   it("keeps drafts failing all three required CI reporters", () => {
     const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-    const sliceJob = (marker, end) =>
-      ci.split(marker)[1]?.split(end)[0] ?? "";
+    const sliceJob = (marker, end) => ci.split(marker)[1]?.split(end)[0] ?? "";
     const reporters = [
       sliceJob("\n  typescript:\n", "\n  bundle-check:\n"),
       sliceJob("\n  bundle-check:\n", "\n  rust-check:\n"),
