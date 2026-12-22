@@ -292,8 +292,12 @@ test("the sprintf-js chain the js-yaml patch removes is gone from the lockfile",
     names.filter((key) => key.endsWith("node_modules/sprintf-js")),
     [],
   );
-  for (const key of names.filter((k) => k.endsWith("node_modules/argparse")))
-    assert.equal(lock.packages[key].version, "2.0.1", key);
+  // js-yaml 3 and 4 use argparse 2; js-yaml 5.5 uses argparse 3. Neither
+  // depends on sprintf-js, which only argparse 1 needs.
+  for (const key of names.filter((k) => k.endsWith("node_modules/argparse"))) {
+    assert.ok(["2.0.1", "3.0.4"].includes(lock.packages[key].version), key);
+    assert.equal(lock.packages[key].dependencies, undefined, key);
+  }
 });
 
 test("installed tiny-cbor encodes a text string by its byte length", async () => {
