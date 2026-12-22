@@ -123,7 +123,7 @@ function supportPayload(fixture, row, marker) {
   expect(payload).toMatchObject({
     version: 2,
     pageId: "pages",
-    route: "/vault",
+    route: "/vault/list",
     question: `Where is lock ${marker}? Email [redacted address], [redacted credential]`,
   });
   expect(Array.isArray(payload.featureIds)).toBe(true);
@@ -141,7 +141,7 @@ function supportPayload(fixture, row, marker) {
   expect(body.stream).toBe(false);
 }
 async function askSelected(context) {
-  const { page, fixture, entry, width, check } = context;
+  const { fixture, entry, width, check } = context;
   const before = fixture.requests.length;
   const marker = `${entry.model.replaceAll("-", " ")} ${width}`;
   const { sheet, beforeAnswers } = await supportQuestion(context, marker);
