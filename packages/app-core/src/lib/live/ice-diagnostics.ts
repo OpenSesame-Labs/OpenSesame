@@ -100,7 +100,7 @@ function detailForPhase(
 
 type DescriptionSnapshot = Readonly<{
   readable: boolean;
-  sdp?: string;
+  sdp: string | null;
 }>;
 
 function descriptionSnapshot(
@@ -108,22 +108,18 @@ function descriptionSnapshot(
   side: "localDescription" | "remoteDescription",
 ): DescriptionSnapshot {
   try {
-    const sdp = pc[side]?.sdp;
-    return { readable: true, ...(typeof sdp === "string" ? { sdp } : {}) };
+    return { readable: true, sdp: pc[side]?.sdp ?? null };
   } catch {
     // Firefox can refuse description reads once a peer has closed. Diagnostics
     // must remain observational and never turn that browser behavior into a
     // connection failure.
-    return { readable: false };
+    return { readable: false, sdp: null };
   }
 }
 
 function hasNoLocalCandidates(local: DescriptionSnapshot): boolean {
   return (
-    local.readable &&
-    typeof local.sdp === "string" &&
-    local.sdp.length > 0 &&
-    !/^a=candidate:/m.test(local.sdp)
+    local.sdp !== null && local.sdp !== "" && !/^a=candidate:/m.test(local.sdp)
   );
 }
 
