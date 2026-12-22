@@ -53,8 +53,9 @@ fn run(sandbox: &Sandbox, exe: &Path, extra: &[(&str, String)]) -> String {
         sandbox.path("operator/node").display().to_string(),
     );
     let extra: Vec<_> = std::iter::once(node).chain(extra.iter().cloned()).collect();
-    let path = sandbox.path("safe").display().to_string();
-    sandbox.subject_at(exe, &path, &extra)
+    // Entries no owner makes trusted, so the bridge is handed no `PATH`
+    // wherever the test runs.
+    sandbox.subject_at(exe, ":./bin:.:/nonexistent:", &extra)
 }
 
 /// The script `node` was handed: its first argument.

@@ -157,6 +157,19 @@ fn stored_document(store: &Path, password: &str) -> Result<Vec<u8>, StoreError> 
     Ok(bytes)
 }
 
+/// Every CLI app approval fails closed until authenticator provenance can be
+/// verified (#2790), and a reveal needs one. With a passphrase that opens the
+/// store, the approval policy is the only thing left to refuse it.
+#[cfg(unix)]
+fn assert_reveal_fails_closed(got: &Output, opens: bool) {
+    assert!(!got.status.success(), "reveal must fail closed: {got:?}");
+    assert!(
+        !opens || text(got).contains("until authenticator provenance can be verified"),
+        "{}",
+        text(got)
+    );
+}
+
 fn shows(store: &Path, password: &str) -> Option<String> {
     let stored = stored_entry(store, password).ok();
     #[cfg(unix)]
@@ -166,14 +179,10 @@ fn shows(store: &Path, password: &str) -> Option<String> {
             password,
             &["pass", "show", "Dev/token", "--reveal"],
         ));
-        let shown = out.status.success().then(|| {
-            String::from_utf8_lossy(&out.stdout)
-                .replace("\r\n", "\n")
-                .replace('\r', "")
-        });
-        assert_eq!(
-            shown, stored,
-            "terminal reveal must match independent stored entry"
+        assert_reveal_fails_closed(&out, stored.is_some());
+        assert!(
+            !text(&out).contains("hunter2"),
+            "a refused reveal printed it"
         );
     }
     stored
@@ -196,11 +205,8 @@ fn document(store: &Path, password: &str, out: &Path) -> Option<Vec<u8>> {
                 out.to_str().unwrap(),
             ],
         ));
-        let revealed = got.status.success().then(|| std::fs::read(out).unwrap());
-        assert_eq!(
-            revealed, stored,
-            "terminal reveal must match independent stored attachment"
-        );
+        assert_reveal_fails_closed(&got, stored.is_some());
+        assert!(!out.exists(), "a refused reveal must write no plaintext");
     }
     #[cfg(not(unix))]
     let _ = out;
