@@ -232,7 +232,7 @@ export class HostPeer {
     this.#grace = null;
     this.options.onConnection?.({
       phase: "connected",
-      detail: "Connected over a direct path",
+      detail: "Connected",
     });
     this.#channel = channel;
     channel.onClose(() => {
