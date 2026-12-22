@@ -147,18 +147,8 @@ test("controller context rejects non-main, fork, PR and untrusted workflow", () 
   }
 });
 
-test("workflow_run context binds the continuation to its trusted parent", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "candidate-event-test-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const eventPath = join(directory, "event.json");
-  const workflow = ".github/workflows/dev-nightly-qualify.yml";
-  const parent = ".github/workflows/dev-nightly.yml";
-  const options = {
-    events: ["workflow_run"],
-    workflows: [workflow],
-    workflowRunParents: { [workflow]: parent },
-  };
-  const valid = {
+function workflowRunEnv(eventPath, workflow) {
+  return {
     GITHUB_ACTIONS: "true",
     GITHUB_REPOSITORY: POLICY.repository,
     GITHUB_REF: "refs/heads/main",
@@ -170,6 +160,20 @@ test("workflow_run context binds the continuation to its trusted parent", async 
     GITHUB_RUN_ATTEMPT: "1",
     GH_TOKEN: "test-token",
   };
+}
+
+test("workflow_run context binds the continuation to its trusted parent", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "candidate-event-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const eventPath = join(directory, "event.json");
+  const workflow = ".github/workflows/dev-nightly-qualify.yml";
+  const parent = ".github/workflows/dev-nightly.yml";
+  const options = {
+    events: ["workflow_run"],
+    workflows: [workflow],
+    workflowRunParents: { [workflow]: parent },
+  };
+  const valid = workflowRunEnv(eventPath, workflow);
   const event = {
     action: "completed",
     workflow_run: {
@@ -216,18 +220,7 @@ test("weekly workflow_run context trusts schedule and workflow_dispatch parent e
     workflows: [workflow],
     workflowRunParents: { [workflow]: parent },
   };
-  const valid = {
-    GITHUB_ACTIONS: "true",
-    GITHUB_REPOSITORY: POLICY.repository,
-    GITHUB_REF: "refs/heads/main",
-    GITHUB_EVENT_NAME: "workflow_run",
-    GITHUB_EVENT_PATH: eventPath,
-    GITHUB_WORKFLOW_REF: `${POLICY.repository}/${workflow}@refs/heads/main`,
-    GITHUB_WORKFLOW_SHA: control,
-    GITHUB_RUN_ID: "100",
-    GITHUB_RUN_ATTEMPT: "1",
-    GH_TOKEN: "test-token",
-  };
+  const valid = workflowRunEnv(eventPath, workflow);
   for (const eventName of ["schedule", "workflow_dispatch"]) {
     await writeFile(
       eventPath,

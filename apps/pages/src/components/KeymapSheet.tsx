@@ -4,7 +4,7 @@ import {
   subscribeKeymap,
 } from "@opensesame/app-core/lib/keymap/store.js";
 import { useRef, useSyncExternalStore } from "react";
-
+import { useContributions } from "../bindings/contributions.js";
 import { gestureHelpRows } from "../lib/gesture-help.js";
 import {
   motionAccessSnapshot,
@@ -15,12 +15,13 @@ import { keymapHelp } from "../lib/keymap.js";
 import { useModalFocus } from "../lib/modal-focus.js";
 import { IconX } from "./Icons.js";
 
-import { useContributions } from "../bindings/contributions.js";
-
 export function KeymapSheet({
   open,
   close,
-}: { open: boolean; close: () => void }) {
+}: {
+  open: boolean;
+  close: () => void;
+}) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   useModalFocus(open, sheetRef, closeRef, close);
@@ -28,7 +29,7 @@ export function KeymapSheet({
   // from the same accessor the handler binds, so the sheet cannot advertise a
   // key the handler would swallow.
   useContributions("keymap-jump");
-  useContributions("command-assist");
+  const [assist] = useContributions("command-assist");
   useContributions("secret-share");
   const keymap = useSyncExternalStore(subscribeKeymap, loadKeymap, loadKeymap);
   // Under a finger the keys are not what is there to learn: the gestures are.
@@ -78,6 +79,14 @@ export function KeymapSheet({
           </button>
         </div>
         <div className="sheet__body">
+          <h3>Voice and typed commands</h3>
+          <p>
+            {assist?.Voice
+              ? "Type a command or use the microphone. Press it again to run, or Esc to cancel. Never dictate secrets."
+              : "Type a command or use your device’s voice control to select a button by name."}{" "}
+            Try “new item”, “next item”, “click” and a link name, or “focus” and
+            a field label.
+          </p>
           <table className="keymap__table">
             <tbody>
               {rows.map(([keys, action]) => (

@@ -1,6 +1,13 @@
 /** @vitest-environment jsdom */
-import { fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  guidanceSeams,
+  loadGuidance,
+  setGuidanceMode,
+} from "@opensesame/app-core/lib/guidance.js";
+import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import {
   registerContributedShell,
   renderShell,
@@ -8,6 +15,7 @@ import {
   seedVault,
   vault,
 } from "./app-shell.test-harness.js";
+import { recommenderSeams } from "./Recommender.js";
 
 /**
  * SURFACE-01/02/03. Every ordinary surface of the shell derives from
@@ -23,7 +31,7 @@ describe("AppShell on a core-only plan", () => {
     const { container } = renderShell("/vault");
     const rows = [
       ...container.querySelectorAll<HTMLElement>(
-        '.railtree > [role="treeitem"]',
+        '.railtree > .railtree__section > [role="treeitem"]',
       ),
     ].map((row) => row.getAttribute("aria-label"));
     // Settings is core but session-level: the session
@@ -260,5 +268,84 @@ describe("AppShell", () => {
     expect(skip.getAttribute("href")).toBe("#main");
     expect(skip.className).toContain("visually-hidden");
     expect(container.querySelector("a, button")).toBe(skip);
+  });
+});
+
+/**
+ * Opening a vault is an act (ADR 0221 §5): the first sign-in with no backup
+ * saved is told, once, to set one up. The real shell, so the signal is heard
+ * by the recommender it mounts beside.
+ */
+describe("AppShell on first sign-in", () => {
+  const originalHooks = { ...vaultHooksSeams };
+  const originalGuidance = { ...guidanceSeams };
+  const originalRecommender = { ...recommenderSeams };
+  let stored: string | null;
+  let guest: boolean;
+  const opened = async () => {
+    renderShell("/vault");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(recommenderSeams.delayMs + 5);
+    });
+    return listNotices().map((notice) => notice.id);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    seedVault();
+    stored = null;
+    guest = false;
+    const seeded = vaultHooksSeams.useVault;
+    vaultHooksSeams.useVault = () => ({
+      ...seeded(),
+      status: "unlocked",
+      guest,
+    });
+    guidanceSeams.read = () => stored;
+    guidanceSeams.write = (value) => {
+      stored = value;
+    };
+    setGuidanceMode("offer");
+    recommenderSeams.useDevice = () => ({
+      featureOn: () => false,
+      featureAvailable: () => true,
+      integrationDrawn: (id) => id === "backups",
+      approved: [],
+    });
+    recommenderSeams.backupSaved = () => false;
+  });
+  afterEach(() => {
+    resetShellRender();
+    clearNotices();
+    Object.assign(vaultHooksSeams, originalHooks);
+    Object.assign(guidanceSeams, originalGuidance);
+    Object.assign(recommenderSeams, originalRecommender);
+    vi.useRealTimers();
+  });
+
+  it("recommends setting up backups, with the key that opens them", async () => {
+    expect(await opened()).toEqual(["recommend.backups"]);
+    const [notice] = listNotices();
+    expect(notice?.title).toBe("Back this vault up automatically");
+    expect(notice?.act?.label).toBe("Set up backups");
+    expect(notice?.open?.to).toBe("/settings/integrations#integration-backups");
+  });
+
+  it("does not recommend it again on the next sign-in", async () => {
+    await opened();
+    resetShellRender();
+    clearNotices();
+    expect(await opened()).toEqual([]);
+  });
+
+  it("says nothing when a backup is saved, and keeps the tip for later", async () => {
+    recommenderSeams.backupSaved = () => true;
+    expect(await opened()).toEqual([]);
+    expect(loadGuidance().recommendations).toEqual([]);
+  });
+
+  it("says nothing for a guest session", async () => {
+    guest = true;
+    expect(await opened()).toEqual([]);
   });
 });

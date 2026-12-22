@@ -26,13 +26,13 @@
   },
   "compiler": {
     "repository": "https://github.com/tailscale/go",
-    "commit": "1635316a95598e9fe1bff7267604daa94aa1c8ec",
-    "version": "go1.27.4",
+    "commit": "9e2a3199de226a7398b8453be6448d7b383aa40e",
+    "version": "go1.27.5",
     "platform": "linux-amd64",
-    "archiveURL": "https://github.com/tailscale/go/releases/download/build-1635316a95598e9fe1bff7267604daa94aa1c8ec/linux-amd64.tar.gz",
-    "archiveSha256": "366968d5a7a240585533149572b8becc9bac8d9e6ff2712a4865a21c16b9f814",
-    "publishedReleaseDigestMatches": true,
-    "binarySha256": "499d9cf7f1057ff315ec3e26dc871442f5a0314730b4605c4196c9d1e5c5dc59",
+    "archiveURL": "https://github.com/tailscale/go/releases/download/build-9e2a3199de226a7398b8453be6448d7b383aa40e/linux-amd64.tar.gz",
+    "archiveSha256": "766ddb868167312084fe77565ca111d3752e256e6a6ab5e26bbe4a5ed5388204",
+    "review": "2026-12-22: the release archive was fetched from archiveURL and hashed. Its sources equal the tagged commit apart from the build-stamped revision, and make.bash on that tag (bootstrap go1.26.12) reproduced bin/go, bin/gofmt and all eight pkg/tool binaries byte for byte. The GitHub-published asset digest was not consulted.",
+    "binarySha256": "f9c0ce3203a5690223bdba8fcad7e70e0000ad264730493fa2a0dfc31b1655a5",
     "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
     "criticalFiles": [
       {
@@ -41,11 +41,11 @@
       },
       {
         "path": "VERSION",
-        "sha256": "28ff77ac2178f2faca8a4f535e60b1738e397c9086b3ecfc18c9955abe75634a"
+        "sha256": "f520d48b54f58847b062873044811fb9711b45a4b1f2f77902e57b7dfff7d5d9"
       },
       {
         "path": "bin/go",
-        "sha256": "499d9cf7f1057ff315ec3e26dc871442f5a0314730b4605c4196c9d1e5c5dc59"
+        "sha256": "f9c0ce3203a5690223bdba8fcad7e70e0000ad264730493fa2a0dfc31b1655a5"
       },
       {
         "path": "src/crypto/x509/verify.go",
@@ -272,10 +272,10 @@
   },
   "toolchainSelection": {
     "status": "UNACTIVATED owned compiler/module selection; public constrained root pool remains separate.",
-    "selectedCompilerCommit": "1635316a95598e9fe1bff7267604daa94aa1c8ec",
-    "patchSha256": "4351e1f271c80c2cfa3df12f78b046970ccbe402ee80534823caaa813fbd178c",
+    "selectedCompilerCommit": "9e2a3199de226a7398b8453be6448d7b383aa40e",
+    "patchSha256": "010a2f223cf08f9209d0f18b8843fdd853de8c4f6f58ff3f900230b68df7bd0e",
     "beforeRevisionSha256": "ef84709d5ba3c76771e744088b60beee2874e3e147890867765264b651d44730",
-    "afterRevisionSha256": "fe331194b3a16f4f5ccfeeb702435de7be7ed13fae05ba892808fd8ffddc4bcd",
+    "afterRevisionSha256": "535e88b14c4200f9ff7c9680fc3eaaf2200f4f6ab086087bc66206815610f9fc",
     "originalFiles": {
       "go.mod": "a83e830a7b4dffa80a6c2478b44758695d01c0a3e35e14b824a4e81824ca67d2",
       "go.sum": "b52dcc94289be95d6b2f1d3f5766b308bc1f9d99425c6f6dbb8df6bdee148816",
@@ -295,75 +295,75 @@
       },
       {
         "before": "golang.org/x/crypto v0.54.0 h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=",
-        "after": "golang.org/x/crypto v0.58.0 h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54="
+        "after": "golang.org/x/crypto v0.60.0 h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I="
       },
       {
         "before": "golang.org/x/crypto v0.54.0/go.mod h1:KWL8ny2AZdGR2cWmzeHrp2azQPGogOv+HeQaVEXC2dk=",
-        "after": "golang.org/x/crypto v0.58.0/go.mod h1:Xh+kl5A+M0gMiWDytH2Hhr5Z7WbNCpv/eB/EFgfSk+w="
+        "after": "golang.org/x/crypto v0.60.0/go.mod h1:NhOHI5RBk/SM9yMD4GtHS6kNo+dnvAWYDXffMinM6+U="
       },
       {
         "before": "golang.org/x/mod v0.37.0 h1:vF1DjpVEshcIqoEaauuHebaLk1O1forxjxBaVn884JQ=",
-        "after": "golang.org/x/mod v0.41.0 h1:qJmnOUb4YB+FsEuM3HcWucdZASCPGhsX6uljO6pog0c="
+        "after": "golang.org/x/mod v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg="
       },
       {
         "before": "golang.org/x/mod v0.37.0/go.mod h1:m8S8VeM9r4dzDwjrKO0a1sZP3YjeMamRRlD+fmR2Q/0=",
-        "after": "golang.org/x/mod v0.41.0/go.mod h1:Ek9pY8RKWXwsWvd3rQiHYtMqkjSUV+s1Rj7j4H5Ur6o="
+        "after": "golang.org/x/mod v0.42.0/go.mod h1:u5fzIrRInkL8MaO1cbRkUHT64v303YIT5KEqpNr7jRs="
       },
       {
         "before": "golang.org/x/net v0.56.0 h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=",
-        "after": "golang.org/x/net v0.62.0 h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY="
+        "after": "golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM="
       },
       {
         "before": "golang.org/x/net v0.56.0/go.mod h1:D3Ku6r+V6JROoZK144D2XfMHFcMq/0zSfLelVTCFKec=",
-        "after": "golang.org/x/net v0.62.0/go.mod h1:WgDCOTH8iwtB66T4/GfI94AHo/hhdb7Hah9NDseQfiI="
+        "after": "golang.org/x/net v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc="
       },
       {
         "before": "golang.org/x/sync v0.22.0 h1:SZjpbeLmrCk4xhRSZFNZW5gFUeCeFgjekvI/+gfScek=",
-        "after": "golang.org/x/sync v0.24.0 h1:iqiDrGoDgyuvAKrhLQthUEzU/R378N78gXbBjxed7oA="
+        "after": "golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs="
       },
       {
         "before": "golang.org/x/sync v0.22.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=",
-        "after": "golang.org/x/sync v0.24.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0="
+        "after": "golang.org/x/sync v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0="
       },
       {
         "before": "golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
-        "after": "golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA="
+        "after": "golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs="
       },
       {
         "before": "golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=",
-        "after": "golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og="
+        "after": "golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og="
       },
       {
         "before": "golang.org/x/term v0.45.0 h1:NwWyBmoJCbfTHpxrWoZ9C6/VxOf7ic219I8xZZFdrf0=",
-        "after": "golang.org/x/term v0.47.0 h1:cpyOwQkr2Nzxe2p6KnrTG7Ei2wtzjsuSjhpXXepZ/BM="
+        "after": "golang.org/x/term v0.48.0 h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk="
       },
       {
         "before": "golang.org/x/term v0.45.0/go.mod h1:9aqxs0blBcrm/n0L9QW0aRVD+ktan8ssZromtqJC43w=",
-        "after": "golang.org/x/term v0.47.0/go.mod h1:efAfAuG6RKABvg1ArGebRkvX6LXul14SM67o2e4mUCY="
+        "after": "golang.org/x/term v0.48.0/go.mod h1:BRDLHCZr2SUjIeBHHpRyQeC9xzSAVbzY2rvKgafnHf4="
       },
       {
         "before": "golang.org/x/tools v0.47.0 h1:7Kn5x/d1svx/PzryTsqeoZN4TZwqeH5pGWjefhLi/1Q=",
-        "after": "golang.org/x/tools v0.51.0 h1:k4Xc/1Om9jwkBJBo4NVLMSARBoWtK10mx+W5BnXCeAI="
+        "after": "golang.org/x/tools v0.52.0 h1:ryxg4U63oaUYk7uOLTF37n43f4qgtGvqV4Ioit1BaEs="
       },
       {
         "before": "golang.org/x/tools v0.47.0/go.mod h1:dFHnyTvFWY212G+h7ZY4Vsp/K3U4/7W9TyVaAul8uCA=",
-        "after": "golang.org/x/tools v0.51.0/go.mod h1:9eEncMayCV6zRMGhR5eZEC2iBx98qWcF1HZ9Z7wJOoA="
+        "after": "golang.org/x/tools v0.52.0/go.mod h1:ItcP5UNaVGG+Yc4eIYmaFLNJ4soEopkx5Y2d4lcEurs="
       },
       {
         "before": "golang.org/x/telemetry v0.0.0-20260625142307-59b4966ccb57 h1:nwGZBCt+FnXUrGsj5vjzAsEmkcaFvd82BbOjECiFYZc=",
-        "after": "golang.org/x/telemetry v0.0.0-20260924152758-ed294f943157 h1:DftxASHKl6JolFPqoN+2WrFO53JvkHwRXvFqf8gsivA="
+        "after": "golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a h1:wnveMBKHwx8/nIb8WYT5P9vtefdXOvIWxzycCkc5n6Q="
       },
       {
         "before": "golang.org/x/telemetry v0.0.0-20260625142307-59b4966ccb57/go.mod h1:3AWMyWHS+caVoiEXpiq6+tzKA40J4vQT3MYr80ZtQpc=",
-        "after": "golang.org/x/telemetry v0.0.0-20260924152758-ed294f943157/go.mod h1:i+ivNqjDnTF3WTElsdk5g9V5DTSBYgdNo7xTU9SDwYA="
+        "after": "golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a/go.mod h1:i+ivNqjDnTF3WTElsdk5g9V5DTSBYgdNo7xTU9SDwYA="
       },
       {
         "before": "golang.org/x/text v0.40.0 h1:Ub2Z6/xjgF1WrYQz2nuITOEegKFtiIy+rieRJ5lHZKs=",
-        "after": "golang.org/x/text v0.43.0 h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc="
+        "after": "golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo="
       },
       {
         "before": "golang.org/x/text v0.40.0/go.mod h1:hpnzDAfGV753zIKo+wk3u1bVKCGPbrnF7+7LBF/UHVY=",
-        "after": "golang.org/x/text v0.43.0/go.mod h1:hbSIYA/amXcRXTFSZqh8tWHEoqRvvbKPJ2uz/KU+a+s="
+        "after": "golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY="
       },
       {
         "before": "github.com/klauspost/compress v1.19.1 h1:VsB4HPswih7mmZ8WleSFQ75c/Ui1M4trX5oAsJnhSlk=",
@@ -374,7 +374,7 @@
         "after": "github.com/klauspost/compress v1.20.2/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI="
       }
     ],
-    "qualification": "Keep original upstream go.mod/go.sum/assertion bytes. Derive an owned alternate module by exact version and checksum-line replacements for the fallback bundle, the nine minimum Go MVS dependency updates selected by x/net v0.62.0, and github.com/klauspost/compress v1.19.1 to v1.20.2 (GO-2026-6865). No requirement or checksum reordering. Explicit go.toolchain.rev patch preserves the mismatch assertion.",
+    "qualification": "Keep original upstream go.mod/go.sum/assertion bytes. Derive an owned alternate module by exact version and checksum-line replacements for the fallback bundle, the nine minimum Go MVS dependency updates selected by x/net v0.64.0, and github.com/klauspost/compress v1.19.1 to v1.20.2 (GO-2026-6865). No requirement or checksum reordering. Explicit go.toolchain.rev patch preserves the mismatch assertion.",
     "files": [
       {
         "path": "select-toolchain.mjs",
@@ -386,7 +386,7 @@
       },
       {
         "path": "native-toolchain.patch",
-        "sha256": "4351e1f271c80c2cfa3df12f78b046970ccbe402ee80534823caaa813fbd178c"
+        "sha256": "010a2f223cf08f9209d0f18b8843fdd853de8c4f6f58ff3f900230b68df7bd0e"
       }
     ],
     "testInput": "Source-backed selector tests require explicit verified PWA_NATIVE_HTTP_SOURCE; owned fixtures use os.tmpdir and clean up. No hardcoded scratch paths, fixture fallback or missing-source skip.",
@@ -394,47 +394,47 @@
       {
         "module": "golang.org/x/crypto",
         "beforeVersion": "v0.54.0",
-        "version": "v0.58.0"
+        "version": "v0.60.0"
       },
       {
         "module": "golang.org/x/mod",
         "beforeVersion": "v0.37.0",
-        "version": "v0.41.0"
+        "version": "v0.42.0"
       },
       {
         "module": "golang.org/x/net",
         "beforeVersion": "v0.56.0",
-        "version": "v0.62.0"
+        "version": "v0.64.0"
       },
       {
         "module": "golang.org/x/sync",
         "beforeVersion": "v0.22.0",
-        "version": "v0.24.0"
+        "version": "v0.25.0"
       },
       {
         "module": "golang.org/x/sys",
         "beforeVersion": "v0.47.0",
-        "version": "v0.49.0"
+        "version": "v0.50.0"
       },
       {
         "module": "golang.org/x/term",
         "beforeVersion": "v0.45.0",
-        "version": "v0.47.0"
+        "version": "v0.48.0"
       },
       {
         "module": "golang.org/x/tools",
         "beforeVersion": "v0.47.0",
-        "version": "v0.51.0"
+        "version": "v0.52.0"
       },
       {
         "module": "golang.org/x/telemetry",
         "beforeVersion": "v0.0.0-20260625142307-59b4966ccb57",
-        "version": "v0.0.0-20260924152758-ed294f943157"
+        "version": "v0.0.0-20261009151841-97e8ea77aa2a"
       },
       {
         "module": "golang.org/x/text",
         "beforeVersion": "v0.40.0",
-        "version": "v0.43.0"
+        "version": "v0.44.0"
       },
       {
         "module": "github.com/klauspost/compress",
@@ -515,12 +515,12 @@
     "nodeHookBeforeSha256": "16c407371eefc1b0335bee32e063708b39743999bafedd2a428d0d9ed0860e1b",
     "nodeHookAfterSha256": "5fba465c474d199d015e07a9c163d172661dfeae553526184a1bc8b0dac8c3f8",
     "license": "BSD-3-Clause; preserve upstream LICENSE copyright/conditions/disclaimer in source and binary distribution notices. Do not copy generated roots or reinterpret NSS constraints.",
-    "qualification": "Imports fallback/bundle only; never parent fallback init, SystemCertPool or SetFallbackRoots. Explicit owned alternate modfile/sum selection and reviewed Go1.27.3 compiler are prerequisites. Stage exactly the two fixed public root files, not a generic directory loader; build/native-worker/public-provider activation is not claimed by this metadata."
+    "qualification": "Imports fallback/bundle only; never parent fallback init, SystemCertPool or SetFallbackRoots. Explicit owned alternate modfile/sum selection and the reviewed pinned compiler are prerequisites. Stage exactly the two fixed public root files, not a generic directory loader; build/native-worker/public-provider activation is not claimed by this metadata."
   },
   "composition": {
     "status": "Unactivated assets; no normal PWA provider-runtime completion claim.",
-    "modSha256": "f23d76489a304c3485e788637fe4cae4b514e5ff50637a086b8975a71b0609e5",
-    "sumSha256": "f9630feff0c98eaab15df73ff35460fdfcd22c39cbe69498d1b34d3a9933b612",
+    "modSha256": "a1ec007c32c6fb131d7c40bb3640e0f6358f4121451ae88c4cc58a0526f91d3d",
+    "sumSha256": "1f5f86aac9798f96aa9df95cc1e0f77d5ef40a9d9a088f2b3531fedd88231231",
     "runtimeSha256": "0c949f4996f9a89698e4b5c586de32249c3b69b7baadb64d220073cc04acba14",
     "thirdPartySha256": "9467842c7b63c53ca102a9485075ee375f3ac3a03b51764ed2d247d530df5fa2",
     "zod": {
@@ -545,7 +545,7 @@
       },
       {
         "path": "native-assets.mjs",
-        "sha256": "352b1bcb3c00af796ecc350eaabf72662a8cd46864476a191f36ab3e211f9196"
+        "sha256": "a519333355200d8cde126c26b1677937205af738770f2d5fe59f1ee67af6297e"
       },
       {
         "path": "compose-native.test.mjs",
@@ -585,7 +585,7 @@
       },
       {
         "path": "apply-native-patch.test.mjs",
-        "sha256": "bc076abedd0e35830e5fb30912420cf2565c145c916bb3eb2a3a8e035eeb9124"
+        "sha256": "10103fc470d2ae5df41dcd91ac1fb40a4f8e1f3ce38bf4d172480203964f368d"
       },
       {
         "path": "compressor-archive.mjs",
@@ -678,8 +678,8 @@
     "bridgeUnminifiedSha256": "072a5af7f3eb729ec1a0ea85d7764a93a662ebf8cf32d7dd773027bcb0b51ce1",
     "runtimeMinifiedSha256": "3e61b3267aa67a553c289335805e5947e2f80935f782d3d6bcb30adb15674017",
     "terser": {
-      "version": "5.51.2",
-      "packageSha256": "22ac1ee8fda1c4088a9d1615c5aacaa0562939d89dce2ff8bdfae7b3ff029067",
+      "version": "5.51.4",
+      "packageSha256": "1d7da65d9d69b312d7252915006dcc0173a96a990beebfa5234a6f8c7c9a2e51",
       "licenseSha256": "901d0a7fcaccaae9917d165039c0473c354e5da2e0e94140dde67aad9ffb19da",
       "options": "ecma2022/module;compress.passes2;mangle;preserve Copyright|license comments"
     }

@@ -15,6 +15,8 @@ is gitignored.
 - **Never run `sudo`** in agent commands (see [AGENTS.md](../../AGENTS.md)).
 - **Never commit API keys** or other secrets; inject them through the
   harness's secret store.
+- Agents never dispatch CI on a draft pull request (no `workflow_dispatch`,
+  `gh workflow run`, or empty retrigger commits).
 
 A hosted environment bootstraps this repository with `mise install --locked`
 and `mise run deps`; it does not execute personal repositories during a

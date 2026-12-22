@@ -20,8 +20,13 @@
 import type { FeatureId } from "./capabilities/features.js";
 import type { IntegrationId } from "./capabilities/integrations.js";
 
-/** What a person just did. Arrival at a screen is not here: that is a tour. */
+/**
+ * What a person just did. Arrival at a screen is not here: that is a tour.
+ * Opening a vault is: signing in is the first thing a person does with it,
+ * and the moment to say that nothing yet keeps a copy anywhere else.
+ */
 export const RECOMMENDATION_TRIGGERS = [
+  "vault.opened",
   "password.generated",
   "password.copied",
   "item.saved",
@@ -150,6 +155,7 @@ export const RECOMMENDATIONS: readonly Recommendation[] = [
 
 /** Which recommendations an act may bring up, most useful first. */
 export const RECOMMENDATIONS_FOR = {
+  "vault.opened": ["backups"],
   "password.generated": [
     "password-reset",
     "password-reset-runtime",

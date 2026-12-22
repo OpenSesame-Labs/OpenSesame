@@ -12,6 +12,7 @@ import {
   prefillNewDraft,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
 import type { VaultItem } from "@opensesame/vault-core";
+import { withoutListContext } from "../../lib/vault-list-path.js";
 
 export type SeededDraft = {
   readonly item: VaultItem | null;
@@ -33,7 +34,9 @@ export function seedDraft(
   if (mode === "edit") return { item: existing ?? null, error: null };
   const kind = kindParam ?? defaultCreatableKind();
   try {
-    return { item: prefillNewDraft(kind, search), error: null };
+    // The list the link was pressed on travels with it; it fills in nothing.
+    const prefill = withoutListContext(search);
+    return { item: prefillNewDraft(kind, prefill), error: null };
   } catch {
     return {
       item: newItemDraft(kind),

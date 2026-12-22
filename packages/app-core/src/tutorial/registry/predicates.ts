@@ -282,6 +282,12 @@ export const GUIDE_PREDICATES: readonly GuidePredicateDescriptor[] = [
     read: () => isMountedGuideTarget("connections.attention"),
   },
   {
+    id: "connections.page-connected",
+    description:
+      "The provider page on screen says its connection is verified and saved.",
+    read: () => isMountedGuideTarget("connections.connect.complete"),
+  },
+  {
     id: "connections.github.native",
     description:
       "The native GitHub App or token configuration controls are on this screen.",

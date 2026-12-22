@@ -15,56 +15,55 @@ import {
 import { type IconProps, Svg } from "./icon-frame.js";
 
 export {
+  IconAlert,
+  IconArrowRight,
+  IconCheck,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconChevronUp,
+  IconClock,
+  IconCopy,
+  IconDots,
+  IconDownload,
+  IconDrop,
+  IconEdit,
+  IconExternal,
+  IconEye,
+  IconEyeOff,
+  IconFilter,
+  IconFolder,
+  IconHelp,
+  IconInfo,
+  IconLayers,
+  IconLock,
+  IconMenu,
+  IconMonitor,
+  IconMoon,
+  IconPause,
+  IconPlay,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+  IconShield,
+  IconSignOut,
+  IconSkip,
+  IconSkipAll,
+  IconStar,
+  IconSun,
+  IconSupport,
+  IconTerminal,
+  IconTrash,
+  IconUpload,
+  IconX,
+} from "./Icons.actions.js";
+export {
   IconDotsVertical,
   IconKeyboard,
   IconRecord,
   IconSwap,
 } from "./Icons.keys.js";
-
 export type { IconProps };
-export {
-  IconSearch,
-  IconStar,
-  IconEdit,
-  IconArrowRight,
-  IconTrash,
-  IconPlus,
-  IconLayers,
-  IconCopy,
-  IconEye,
-  IconEyeOff,
-  IconRefresh,
-  IconCheck,
-  IconX,
-  IconChevronRight,
-  IconChevronLeft,
-  IconChevronUp,
-  IconChevronDown,
-  IconSkip,
-  IconSkipAll,
-  IconDots,
-  IconMenu,
-  IconFilter,
-  IconFolder,
-  IconShield,
-  IconAlert,
-  IconInfo,
-  IconSupport,
-  IconHelp,
-  IconLock,
-  IconExternal,
-  IconDownload,
-  IconUpload,
-  IconDrop,
-  IconClock,
-  IconTerminal,
-  IconSun,
-  IconMoon,
-  IconMonitor,
-  IconPause,
-  IconPlay,
-  IconSignOut,
-} from "./Icons.actions.js";
 
 /* —— Brand ———————————————————————————————————————————————————
    The mark is the door ajar: the vault slab slid aside, a slit of light
@@ -80,6 +79,7 @@ const MARK = markRects(
 
 export function IconMark({ className, title, size = 20 }: IconProps) {
   return (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: hidden unless titled, and a title is drawn whenever one is given
     <svg
       className={className}
       width={size}
@@ -357,3 +357,18 @@ export const ICONS_BY_NAME = {
   info: IconInfo,
   alert: IconAlert,
 } satisfies Record<IconName, ComponentType<IconProps>>;
+
+/**
+ * Add a file: the folded page with a plus on it. The key that picks a file
+ * from the device into a field wears it — an arrow out of a tray reads as
+ * "upload" or "share", not "put a file here".
+ */
+export function IconFileAdd(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 3.5h8.2L18.5 8v12.5H6z" />
+      <path d="M13.8 3.5v4.2h4.2" />
+      <path d="M12.25 11v6.5M9 14.25h6.5" />
+    </Svg>
+  );
+}

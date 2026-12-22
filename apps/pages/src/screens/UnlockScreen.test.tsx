@@ -1242,9 +1242,9 @@ describe("UnlockScreen — several vaults on this device", () => {
   it("opens on the choice, not on the boot pointer's tomb", async () => {
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { name: "Vaults" })).toBeTruthy();
-    // The sealed name is a secret before unlock: the id's tail stands in.
     expect(screen.getByText("project · 4f2a")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /guest/ })).toBeTruthy();
+    for (const name of [/^guest/, "Continue as guest"])
+      expect(screen.getByRole("button", { name })).toBeTruthy();
 
     fireEvent.click(screen.getByText("project · 4f2a"));
     await waitFor(() =>

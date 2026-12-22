@@ -152,11 +152,16 @@ made on this device is made, once:
 
 | Act | Recommends, in order |
 |---|---|
+| Vault opened | Backups |
 | Password generated | Password reset · its runtime · its model · Breach checks |
 | Password copied | Browser autofill |
 | Item saved | Backups · Breach checks · Browser autofill |
 | Vault exported | Backups |
 | Items imported | Backups · Breach checks |
+
+Opening a vault counts as an act: the shell says it once per vault it opens
+(never for a guest session), so the first sign-in with no backup saved is
+told, once, that everything lives only in this browser.
 
 "Wanted" is answered from the device: a feature whose switch is off and could
 be on (shipped and permitted), an integration section that is drawn, a backup

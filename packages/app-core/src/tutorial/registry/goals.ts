@@ -154,7 +154,7 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
       'say "Export an encrypted backup to move your vault to another device. Open it using your existing vault unlock method."',
       'navigate "/vault/list"',
       'wait route "/vault/list" timeout=15000',
-      'focus "vault.export" "Select Export. On a phone, hold +, slide down to Export, then release. Choose where to save the file." side=bottom',
+      'focus "vault.export" "Select Export vault, beside the vault name. Choose where to save the file." side=bottom',
       "end",
     ].join("\n"),
   },

@@ -18,7 +18,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { x as extractTar, t as listTar } from "tar";
+import { extractSync as extractTar, listSync as listTar } from "tar";
 import { isJsonObject, isString } from "../lib/json-boundary.mjs";
 
 var root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -47,7 +47,6 @@ function assertPackageEntries(tarball) {
   const entries = [];
   listTar({
     file: tarball,
-    sync: true,
     strict: true,
     onentry: (entry) => entries.push({ type: entry.type, name: entry.path }),
   });
@@ -63,7 +62,7 @@ function assertPackageEntries(tarball) {
 function extract(tarball, into) {
   assertPackageEntries(tarball);
   mkdirSync(into, { recursive: true });
-  extractTar({ file: tarball, cwd: into, sync: true, strict: true });
+  extractTar({ file: tarball, cwd: into, strict: true });
   return join(into, "package");
 }
 function fileMap(directory) {

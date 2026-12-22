@@ -228,6 +228,12 @@
     flex: none;
     max-width: calc(3 * 2.75rem + 2 * 0.375rem);
   }
+
+  /* Each "Who can sign in" choice is a whole 44px row, so a thumb picks
+     the one it meant. */
+  .registration-audience .check {
+    min-height: 2.75rem;
+  }
 }
 
 /* Everything on a record's row hangs from its top line: the name, its mark,

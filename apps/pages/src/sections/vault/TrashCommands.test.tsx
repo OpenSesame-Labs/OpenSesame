@@ -14,9 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createKeymapHandler } from "../../lib/keymap.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { VaultSection } from "../VaultSection.js";
-import { vaultTreeSeams } from "./VaultTree.js";
 import { expectVaultCommands } from "./commands.test-support.js";
 import { makeAccount, makeNote } from "./section-items.test-support.js";
+import { vaultTreeSeams } from "./VaultTree.js";
 import { PURGE_CONFIRM } from "./vault-menu.js";
 
 registerLegacyItemKinds();
@@ -101,9 +101,33 @@ describe("trash directory commands", () => {
   });
   afterEach(cleanup);
 
-  it("keeps new, import and export on a live listing", () => {
+  it("keeps New item on a live listing, and leaves the vault's keys to the header", () => {
     renderAt("/vault");
     expectVaultCommands();
+  });
+
+  it("keys a type's own Import and Export in that type's list, after New item", () => {
+    renderAt("/vault?f=account");
+    expectVaultCommands();
+    const bar = screen.getByRole("group", { name: "Vault commands" });
+    const keys = [
+      within(bar).getByRole("link", { name: "New item" }),
+      within(bar).getByRole("button", { name: "Import accounts" }),
+      within(bar).getByRole("button", { name: "Export accounts" }),
+    ];
+    for (const key of keys.slice(1)) {
+      expect(key.textContent).toBe("");
+      expect(key.getAttribute("title")).toBe(key.getAttribute("aria-label"));
+    }
+    for (let index = 1; index < keys.length; index += 1) {
+      const before = keys[index - 1];
+      const after = keys[index];
+      if (!before || !after) throw new Error("missing vault command");
+      expect(
+        before.compareDocumentPosition(after) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 
   it("replaces add, import and export with restore and delete", () => {
@@ -115,12 +139,9 @@ describe("trash directory commands", () => {
     renderAt("/vault?f=trash");
     const bar = screen.getByRole("group", { name: "Vault commands" });
     expect(within(bar).queryByRole("link", { name: "New item" })).toBeNull();
-    expect(
-      within(bar).queryByRole("button", { name: "Import items" }),
-    ).toBeNull();
-    expect(
-      within(bar).queryByRole("button", { name: "Export items" }),
-    ).toBeNull();
+    for (const name of ["Import into vault", "Export vault"]) {
+      expect(within(bar).queryByRole("button", { name })).toBeNull();
+    }
     iconOnly("Restore");
     expect(
       screen.getByRole("button", { name: "Restore" }).getAttribute("title"),

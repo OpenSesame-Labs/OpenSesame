@@ -104,7 +104,7 @@ async function backupFrom(browser, name, { connectFirst }) {
   const source = await device(browser, WIDTHS[1]);
   const principal = connectFirst ? await connect(source.page) : null;
   await source.page
-    .getByRole("button", { name: "Export items" })
+    .getByRole("button", { name: "Export vault" })
     .locator("visible=true")
     .first()
     .click();

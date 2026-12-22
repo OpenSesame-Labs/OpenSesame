@@ -340,6 +340,7 @@ describe("the page's context menu", () => {
       "Back",
       "Forward",
       "Reload",
+      "Explain",
     ]);
     fireEvent.keyDown(document.activeElement ?? document.body, {
       key: "Escape",

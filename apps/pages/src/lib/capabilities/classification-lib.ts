@@ -39,6 +39,7 @@ const SHELL_FILES = [
   "derived-item-kinds",
   "show-hidden",
   "use-show-hidden",
+  "explain/",
 ];
 const SIGNIN_FILES = [
   "guest-access",
