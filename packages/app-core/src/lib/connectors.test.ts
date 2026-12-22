@@ -8,11 +8,12 @@ import {
   classifyIdentityConnector,
   classifyKeysConnector,
   isOfflineSet,
+  needsAttention,
   repoHint,
 } from "./connectors.js";
 import type { PlaneStatus } from "./planes.js";
-import { settingsSeams } from "./settings.js";
 import type { PagesSettings } from "./settings.js";
+import { settingsSeams } from "./settings.js";
 
 Object.assign(settingsSeams, {
   loadSettings: () => ({}),
@@ -159,5 +160,55 @@ describe("re-exports", () => {
     expect(briefOrigin("https://id.example/path")).toBe("id.example/path");
     expect(briefOrigin("https://id.example/")).toBe("id.example");
     expect(repoHint("https://github.com/octo/vault.git")).toBe("octo/vault");
+  });
+});
+
+/**
+ * What the connectivity chip counts, and what it deliberately does not.
+ */
+
+const base = {
+  failure: null,
+  lastCheckedAt: null,
+  checking: false,
+  rttMs: null,
+} as const;
+
+describe("needsAttention", () => {
+  it("never counts an endpoint nobody configured", () => {
+    // Every plane is optional (ADR 0090), so an address nobody typed is not a
+    // fault. `off` is the tone for "not configured"; only `attn` is a fault.
+    const list: ConnectorStatus[] = [
+      {
+        id: "identity",
+        name: "Identity",
+        tone: "off",
+        detail: "",
+        ...base,
+      },
+    ];
+    expect(needsAttention(list)).toBe(0);
+  });
+
+  it("leaves a binding's own attention to the binding", () => {
+    // The key vault waiting on nothing still never lands in this count:
+    // only a configured endpoint that stopped answering does.
+    const list: ConnectorStatus[] = [
+      { id: "keys", name: "Key vault", tone: "attn", detail: "", ...base },
+    ];
+    expect(needsAttention(list)).toBe(0);
+  });
+
+  it("counts a configured Identity endpoint that stopped answering", () => {
+    const list: ConnectorStatus[] = [
+      {
+        id: "identity",
+        name: "Identity",
+        tone: "attn",
+        detail: "",
+        ...base,
+      },
+    ];
+    expect(needsAttention(list)).toBe(1);
   });
 });

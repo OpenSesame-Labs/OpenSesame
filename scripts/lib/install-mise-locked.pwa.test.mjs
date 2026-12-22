@@ -20,6 +20,7 @@ const nodeBootstrap = "bash scripts/lib/install-mise-locked.sh node@24";
 const hurlBootstrap =
   "bash scripts/lib/install-mise-locked.sh node@24 hurl@8.1.0";
 const cachePin = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
+const misePath = "~/.local/share/mise";
 const primaryKey =
   "mise-v2-${{ runner.os }}-node-lock-${{ hashFiles('mise.toml', 'mise.lock') }}";
 const seedKey = "mise-v2-${{ runner.os }}-seed-main-node-";
@@ -68,7 +69,7 @@ function expectedBootstrap(name, id) {
 function assertRestore(step, id) {
   const uses = readString(step?.uses) ?? "";
   assert.equal(uses, `actions/cache/restore@${cachePin}`, id);
-  assert.equal(step.with?.path, "~/.local/share/mise", id);
+  assert.equal(step.with?.path, misePath, id);
   assert.equal(step.with?.key, primaryKey, id);
   const restoreKeys = readString(step.with?.["restore-keys"]) ?? "";
   assert.ok(restoreKeys.includes(seedKey), id);
@@ -88,7 +89,13 @@ function stepPositions(steps) {
     if (uses.startsWith("actions/checkout@") && checkoutAt < 0) {
       checkoutAt = index;
     }
-    if (uses.startsWith("actions/cache/restore@")) restoreAt = index;
+    // A job may restore other caches too; only the tool cache is this rule's.
+    if (
+      uses.startsWith("actions/cache/restore@") &&
+      step.with?.path === misePath
+    ) {
+      restoreAt = index;
+    }
     if (run === nodeBootstrap || run === hurlBootstrap) bootAt = index;
     if (needsToolchain(step)) toolAt.push(index);
   });
