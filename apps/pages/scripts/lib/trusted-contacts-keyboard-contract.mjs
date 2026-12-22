@@ -21,7 +21,7 @@
 
 import { expect } from "@playwright/test";
 import { approveByKeyboard } from "./capability-keyboard-contract.mjs";
-import { focusIn } from "./live-keyboard-contract.mjs";
+import { focusIn } from "./live-keyboard-entry.mjs";
 
 const PIN = "48291037";
 
