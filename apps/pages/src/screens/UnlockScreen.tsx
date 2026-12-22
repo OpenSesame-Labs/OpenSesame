@@ -85,6 +85,8 @@ export const unlockScreenDependencies = {
   listDeviceVaults,
 };
 
+type SetupCeremony = { step?: SetupStep; join?: boolean };
+
 /**
  * A device with no vault opens on the front door's two roads — set up your
  * own, join a session (ADR 0150 §1); nothing is put in front of them
@@ -94,10 +96,7 @@ export const unlockScreenDependencies = {
  */
 export function UnlockScreen() {
   const { status, tomb } = useVault();
-  const [ceremony, setCeremony] = useState<{
-    step?: SetupStep;
-    join?: boolean;
-  } | null>(null);
+  const [ceremony, setCeremony] = useState<SetupCeremony | null>(null);
   // Several vaults open on the choice (ADR 0089); one goes straight to it.
   const [vaultsOpen, setVaultsOpen] = useState(() =>
     unlockScreenDependencies.deviceHasSeveralVaults(),
@@ -120,8 +119,9 @@ export function UnlockScreen() {
     unlockScreenDependencies.loadSetup() === null &&
     !startsFromFile;
 
-  if (join.screen) return join.screen;
-  if (ceremony) {
+  // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
+  if (join.screen && status !== "unlocked") return join.screen;
+  if (ceremony && status !== "unlocked") {
     return (
       <SetupScreen
         step={ceremony.step}

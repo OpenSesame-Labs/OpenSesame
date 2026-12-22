@@ -7,17 +7,18 @@
  * somebody shared. Sign-in is a question for a device that holds a vault, so
  * the door does not ask it; once setup has been answered or skipped the
  * sign-in screen is the first screen. Nothing is put in front of the roads
- * (ADR 0090), and the guest road stays one press away as the card's **Skip**
- * (AGENTS.md §5, governed only by the operator's "Allow guests" switch).
+ * (ADR 0090), and the guest road stays one press away as the card's
+ * **Continue as guest** (AGENTS.md §5, governed only by the operator's
+ * "Allow guests" switch).
  *
  * The title is the wordmark itself, at hero scale: the same slot-reel every
  * gate runs, big enough to be the one authored moment of the screen. Behind
  * the card the cipher dial idles, as it does on every lock-v5 gate.
  *
- * The keyboard lands on the first road; Tab walks to the second, and Skip
- * sits in the card's corner where a skip always lives. That first road is
- * the lead (`road--lead`, ADR 0221) and says so in its second line: testers
- * met three equal boxes and could not tell which one was for them.
+ * The keyboard lands on the first road; Tab walks to the second, and the
+ * guest action sits in the card's corner where a skip always lives. That first
+ * road is the lead (`road--lead`, ADR 0221) and says so in its second line:
+ * testers met three equal boxes and could not tell which one was for them.
  */
 
 import { clearAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
