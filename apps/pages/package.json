@@ -156,7 +156,7 @@
     "playwright": "1.65.1",
     "playwright-core": "1.65.1",
     "reflect-metadata": "0.2.2",
-    "storybook": "10.6.7",
+    "storybook": "11.0.6",
     "terser": "5.51.4",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.3.8",
