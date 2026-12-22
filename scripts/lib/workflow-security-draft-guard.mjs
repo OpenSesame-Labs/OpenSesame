@@ -93,6 +93,12 @@ function stripWrappingParens(expression) {
   }
 }
 
+/** Parenthesis depth once `char` is read; a stray `)` never goes below zero. */
+function depthAfter(char, depth) {
+  if (char === "(") return depth + 1;
+  return char === ")" ? Math.max(0, depth - 1) : depth;
+}
+
 /** Split on `&&` or `||` that is outside parentheses and quotes. */
 function splitTopLevel(expression, operator) {
   if (!expressionQuotesClosed(expression)) return [];
@@ -107,14 +113,7 @@ function splitTopLevel(expression, operator) {
       index = close;
       continue;
     }
-    if (char === "(") {
-      depth++;
-      continue;
-    }
-    if (char === ")") {
-      if (depth > 0) depth--;
-      continue;
-    }
+    depth = depthAfter(char, depth);
     if (depth === 0 && expression.startsWith(operator, index)) {
       parts.push(expression.slice(start, index).trim());
       index += operator.length - 1;
@@ -209,24 +208,31 @@ export function guardedAgainstDraftPullRequest(condition, events) {
 
 const DRAFT_FAIL_MESSAGE = "draft or missing draft admission";
 
+/** A job's or step's `if`, normalized; empty when it has none. */
+function conditionOf(node) {
+  return normalizeCondition(isString(node?.if) ? node.if : "");
+}
+
+/** The step that turns a draft's required check red. */
+function failsOnDraft(step) {
+  return (
+    isString(step?.run) &&
+    step.run.includes(DRAFT_FAIL_MESSAGE) &&
+    conditionOf(step).includes("github.event.pull_request.draft == true")
+  );
+}
+
+/** A step that does nothing, or runs only once the pull request is ready. */
+function skipsDraft(step) {
+  const acts = isString(step?.uses) || isString(step?.run);
+  return !acts || conditionOf(step).includes(DRAFT_IS_FALSE);
+}
+
 /** Required-check reporters fail on drafts before checkout or other PR code. */
 function isDraftFailReporter(job) {
-  const condition = normalizeCondition(isString(job?.if) ? job.if : "");
-  if (condition !== "always()") return false;
-  const steps = job?.steps ?? [];
-  if (steps.length === 0) return false;
-  const first = steps[0];
-  if (!isString(first?.run) || !first.run.includes(DRAFT_FAIL_MESSAGE))
-    return false;
-  const firstIf = normalizeCondition(isString(first?.if) ? first.if : "");
-  if (!firstIf.includes("github.event.pull_request.draft == true"))
-    return false;
-  for (const step of steps.slice(1)) {
-    if (!isString(step?.uses) && !isString(step?.run)) continue;
-    const stepIf = normalizeCondition(isString(step?.if) ? step.if : "");
-    if (stepIf === "" || !stepIf.includes(DRAFT_IS_FALSE)) return false;
-  }
-  return true;
+  if (conditionOf(job) !== "always()") return false;
+  const [first, ...rest] = job?.steps ?? [];
+  return failsOnDraft(first) && rest.every(skipsDraft);
 }
 
 function triggerMap(doc) {
