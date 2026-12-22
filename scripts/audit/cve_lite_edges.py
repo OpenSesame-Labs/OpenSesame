@@ -20,7 +20,7 @@ def override_names(overrides):
 
 
 def reviewed_promptfoo_hono_edge(root, manifest, lock, location, name, spec, version):
-    """Promptfoo 0.126.0 declares @hono/node-server 2.1.6; the 2.1.5 repair is closed."""
+    """Promptfoo 0.128.0 declares @hono/node-server 2.1.11; the 2.1.5 repair is closed."""
     del root, manifest, lock, location, name, spec, version
     return False
 

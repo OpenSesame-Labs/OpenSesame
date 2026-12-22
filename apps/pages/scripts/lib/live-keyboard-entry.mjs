@@ -5,6 +5,73 @@ import { peerStates } from "./live-rtc.mjs";
 
 const PIN = "48291037";
 
+/** Where the keyboard is, in words a failure can quote. */
+function whereFocus(selector) {
+  const el = document.activeElement;
+  if (!el || el === document.body) return "on <body>";
+  const name = el.getAttribute("aria-label") || el.id || el.tagName;
+  if (!el.closest(selector)) return `outside ${selector}: ${name}`;
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  if (box.width === 0 || box.height === 0 || style.visibility === "hidden")
+    return `hidden: ${name}`;
+  if (!el.matches(":focus-visible")) return `no focus ring: ${name}`;
+  return "ok";
+}
+
+/**
+ * What the keyboard is on. A tree taller than the pane it scrolls in can never
+ * be wholly on screen, so the shell reveals its current row instead
+ * (`use-vault-focus.ts`): there, that row is where the keyboard is, and it is
+ * null unless it is marked as the current one.
+ */
+function heldControl() {
+  const held = document.activeElement;
+  const pane = held.matches('[role="tree"]') ? held.parentElement : null;
+  if (!pane || held.clientHeight <= pane.clientHeight) return held;
+  const row = document.getElementById(
+    held.getAttribute("aria-activedescendant") ?? "",
+  );
+  return row?.getAttribute("aria-selected") === "true" ? row : null;
+}
+
+/**
+ * Ringed is not seen: the focused control must sit inside the viewport and be
+ * what a finger or a pointer hits at its centre, not the sticky strip or bar
+ * that scrolled over it (AGENTS.md §5, "visible, useful focus").
+ */
+function whereSeen(el) {
+  if (!el) return "in a tree that marks no current row";
+  const box = el.getBoundingClientRect();
+  const name = el.getAttribute("aria-label") || el.id || el.tagName;
+  const where = `${Math.round(box.width)}x${Math.round(box.height)} at (${Math.round(box.left)},${Math.round(box.top)})`;
+  const inside =
+    box.top >= 0 &&
+    box.left >= 0 &&
+    box.bottom <= window.innerHeight &&
+    box.right <= window.innerWidth;
+  if (!inside) return `outside the viewport: ${name}, ${where}`;
+  const x = box.left + box.width / 2;
+  const hit = document.elementFromPoint(x, box.top + box.height / 2);
+  if (hit && (el === hit || el.contains(hit) || hit.contains(el))) return "ok";
+  return `covered by ${hit?.className || hit?.tagName}: ${name}, ${where}`;
+}
+
+/**
+ * The keyboard is inside `selector`, on something drawn, ringed, inside the
+ * viewport and not covered by other chrome — not <body>.
+ */
+export async function focusIn(page, selector, what) {
+  const read = async () => {
+    const found = await page.evaluate(whereFocus, selector);
+    if (found !== "ok") return found;
+    return page.evaluate(whereSeen, await page.evaluateHandle(heldControl));
+  };
+  await expect
+    .poll(read, { message: `${what}: focus`, timeout: 10_000 })
+    .toBe("ok");
+}
+
 /** Only an unsettled connection is eligible for the loopback retry. */
 export class LiveConnectionTimeout extends Error {}
 
@@ -47,7 +114,7 @@ export async function allowKeyboardMachine(page, tabTo) {
 }
 
 /** Joining opens the person's own vault; return to shared items with keys. */
-export async function reopenKeyboardSession(page, tabTo, focusIn) {
+export async function reopenKeyboardSession(page, tabTo) {
   try {
     await expect(inLiveSession(page)).toBeAttached({ timeout: 45_000 });
   } catch (cause) {
@@ -140,7 +207,7 @@ export async function prepareLiveKeyboardJoiner(page, tabTo) {
 }
 
 /** The joiner opens the link, fills the form and asks; the request code. */
-export async function joinerAsks(page, { link, code, tabTo, focusIn }) {
+export async function joinerAsks(page, { link, code, tabTo }) {
   await page.goto(link, { waitUntil: "networkidle" });
   await expect(
     page.getByRole("heading", { level: 1, name: "Join a session" }),
@@ -172,32 +239,4 @@ export async function joinerAsks(page, { link, code, tabTo, focusIn }) {
   await focusIn(page, ".live-join", "after asking");
   await page.keyboard.press("Enter");
   return page.evaluate(() => navigator.clipboard.readText());
-}
-
-/**
- * Ringed is not seen: the focused control must sit inside the viewport and be
- * what a finger or a pointer hits at its centre, not the sticky strip or bar
- * that scrolled over it (AGENTS.md §5, "visible, useful focus"). A tree taller
- * than the pane that scrolls it cannot fit whole; what must be seen then is
- * the row its cursor is on.
- */
-export function whereSeen() {
-  const held = document.activeElement;
-  const cursor = held.getAttribute("aria-activedescendant");
-  const tall = held.offsetHeight > held.parentElement.clientHeight;
-  const el = (tall && cursor && document.getElementById(cursor)) || held;
-  const box = el.getBoundingClientRect();
-  const name = el.getAttribute("aria-label") || el.id || el.tagName;
-  const where = `${Math.round(box.width)}x${Math.round(box.height)} at (${Math.round(box.left)},${Math.round(box.top)})`;
-  const room = Math.min(
-    box.top,
-    box.left,
-    window.innerHeight - box.bottom,
-    window.innerWidth - box.right,
-  );
-  if (room < 0) return `outside the viewport: ${name}, ${where}`;
-  const x = box.left + box.width / 2;
-  const hit = document.elementFromPoint(x, box.top + box.height / 2);
-  if (hit && (el === hit || el.contains(hit) || hit.contains(el))) return "ok";
-  return `covered by ${hit?.className || hit?.tagName}: ${name}, ${where}`;
 }

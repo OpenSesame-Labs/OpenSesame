@@ -105,6 +105,11 @@
   outline-offset: 2px;
 }
 
+/* The ring is the card's; the radio filling it draws none of its own. */
+.mkey-choice input[type="radio"]:focus-visible {
+  outline: none;
+}
+
 .mkey-choice:has(input:disabled) {
   opacity: 0.5;
   cursor: not-allowed;

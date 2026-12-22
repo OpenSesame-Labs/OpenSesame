@@ -614,6 +614,15 @@ textarea:focus-visible {
   box-shadow: none;
 }
 
+/* A box or a dot has no underline to darken: it takes the ring every other
+   control takes, or a keyboard user cannot see which one they are on. */
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--ink-3);

@@ -18,43 +18,15 @@ import { approveByKeyboard } from "./capability-keyboard-contract.mjs";
 import {
   LiveConnectionTimeout,
   allowKeyboardMachine,
+  focusIn,
   joinerAsks,
   nameKeyboardMachine,
   reopenKeyboardSession,
   sealLiveKeyboardOwner,
   showKeyboardPeers,
-  whereSeen,
 } from "./live-keyboard-entry.mjs";
 import { WATCH_RTC } from "./live-rtc.mjs";
 import { allowLoopbackDevelopment } from "./local-network-permission.mjs";
-
-/** Where the keyboard is, in words a failure can quote. */
-function whereFocus(selector) {
-  const el = document.activeElement;
-  if (!el || el === document.body) return "on <body>";
-  const name = el.getAttribute("aria-label") || el.id || el.tagName;
-  if (!el.closest(selector)) return `outside ${selector}: ${name}`;
-  const box = el.getBoundingClientRect();
-  const style = getComputedStyle(el);
-  if (box.width === 0 || box.height === 0 || style.visibility === "hidden")
-    return `hidden: ${name}`;
-  if (!el.matches(":focus-visible")) return `no focus ring: ${name}`;
-  return "ok";
-}
-
-/**
- * The keyboard is inside `selector`, on something drawn, ringed, inside the
- * viewport and not covered by other chrome — not <body>.
- */
-export async function focusIn(page, selector, what) {
-  const read = async () => {
-    const found = await page.evaluate(whereFocus, selector);
-    return found === "ok" ? page.evaluate(whereSeen) : found;
-  };
-  await expect
-    .poll(read, { message: `${what}: focus`, timeout: 10_000 })
-    .toBe("ok");
-}
 
 /** Print where the focused control sits and what is at its centre (evidence). */
 async function measure(page, what) {
@@ -222,7 +194,7 @@ async function joinerConnects(page, { reply, tabTo }) {
   await page.keyboard.insertText(reply);
   await page.keyboard.press("Enter");
   await allowKeyboardMachine(page, tabTo);
-  await reopenKeyboardSession(page, tabTo, focusIn);
+  await reopenKeyboardSession(page, tabTo);
   await expect(
     page.getByRole("img", { name: "Joined Team" }),
     "the two browsers connected",
@@ -346,7 +318,6 @@ export async function liveKeyboardContract({
           link,
           code,
           tabTo,
-          focusIn,
         });
         const reply = await ownerAdmits(owner.page, { request, tabTo });
         await joinerConnects(joiner.page, { reply, tabTo }).catch(

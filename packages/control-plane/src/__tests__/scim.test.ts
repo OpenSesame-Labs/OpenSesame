@@ -4,7 +4,7 @@ import {
   type ReferenceIdp,
   startReferenceIdp,
 } from "@opensesame/mock-upstream-idp/testkit";
-import { type JsonObject, isString, overlapCast } from "@opensesame/os-domain";
+import { overlapCast } from "@opensesame/os-domain";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import {
@@ -19,9 +19,18 @@ import { putGroupRoleMappingAsOwner } from "./org-owner-fixture.js";
 import {
   DEFAULT_IDP_SUBJECT,
   PAGES_ORIGIN,
+  auth,
+  joinTenant,
+  json,
   mintOrgIdToken,
+  mintScimToken,
+  provisionUser,
+  provisional,
+  scimHeaders,
   seedTenantWithIssuer,
   testConfig,
+  usersPath,
+  verified,
 } from "./scim-test-helpers.js";
 
 /**
@@ -32,40 +41,7 @@ import {
  * the only way to prove those are the same string is to mint the assertion from
  * a real IdP over a real socket. Nothing here stubs a protocol.
  */
-
 type App = ReturnType<typeof createControlPlane>["app"];
-
-function auth(token: string) {
-  return { authorization: `Bearer ${token}` };
-}
-
-function json(token: string) {
-  return { ...auth(token), "content-type": "application/json" };
-}
-
-async function provisional(app: App) {
-  const res = await app.request("/v1/principals/provisional", {
-    method: "POST",
-  });
-  expect(res.status).toBe(201);
-  return overlapCast(await res.json());
-}
-
-async function verified(app: App, subject: string) {
-  const created = await provisional(app);
-  const linked = await app.request("/v1/principals/link-identities", {
-    method: "POST",
-    headers: json(created.accessToken),
-    body: JSON.stringify({
-      kind: "oidc",
-      issuer: "https://mock.example",
-      subject,
-      assurance: "verified",
-    }),
-  });
-  expect(linked.status).toBe(201);
-  return created;
-}
 
 let idp: ReferenceIdp;
 
@@ -83,53 +59,6 @@ const seedTenant = (
   slug: string,
   issuer: string | null = idp.issuer,
 ) => seedTenantWithIssuer(app, ctx, slug, issuer);
-
-async function mintScimToken(app: App, orgId: string, ownerToken: string) {
-  const res = await app.request(`/v1/organizations/${orgId}/scim/tokens`, {
-    method: "POST",
-    headers: json(ownerToken),
-  });
-  expect(res.status).toBe(201);
-  const body = overlapCast(await res.json());
-  if (!isString(body.token)) throw new Error("no provisioning token minted");
-  return { token: body.token, id: String(body.id) };
-}
-
-function scimHeaders(token: string) {
-  return {
-    authorization: `Bearer ${token}`,
-    "content-type": "application/json",
-  };
-}
-
-function usersPath(orgId: string, suffix = ""): string {
-  return `/v1/organizations/${orgId}/scim/v2/Users${suffix}`;
-}
-
-async function provisionUser(
-  app: App,
-  orgId: string,
-  token: string,
-  body: JsonObject,
-) {
-  const res = await app.request(usersPath(orgId), {
-    method: "POST",
-    headers: scimHeaders(token),
-    body: JSON.stringify({
-      schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"],
-      ...body,
-    }),
-  });
-  return { status: res.status, body: overlapCast(await res.json()), res };
-}
-
-function joinTenant(app: App, slug: string, bearer: string, idToken: string) {
-  return app.request(`/v1/organizations/tenants/${slug}/join`, {
-    method: "POST",
-    headers: json(bearer),
-    body: JSON.stringify({ method: "sso", idToken }),
-  });
-}
 
 describe("SCIM provisioning lifecycle", () => {
   it("admits a provisioned subject and refuses it once deactivated", async () => {

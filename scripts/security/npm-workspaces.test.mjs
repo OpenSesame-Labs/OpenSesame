@@ -54,7 +54,6 @@ var patches = {
   "kdbxweb@2.1.1": "patches/kdbxweb@2.1.1.patch",
   "@aws-sdk/xml-builder@3.972.42":
     "patches/@aws-sdk__xml-builder@3.972.42.patch",
-  "minimatch@11.0.9": "patches/minimatch@11.0.9.patch",
   "@joshwooding/vite-plugin-react-docgen-typescript@0.7.0":
     "patches/@joshwooding__vite-plugin-react-docgen-typescript@0.7.0.patch",
   "react-docgen-typescript@2.4.0":
