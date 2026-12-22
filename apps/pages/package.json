@@ -137,7 +137,7 @@
     "@storybook/addon-a11y": "10.6.7",
     "@storybook/addon-designs": "12.0.0",
     "@storybook/addon-docs": "10.6.7",
-    "@storybook/addon-mcp": "10.6.7",
+    "@storybook/addon-mcp": "11.0.6",
     "@storybook/react-vite": "10.6.7",
     "@tailscale/connect": "1.102.3-3-tb31d8a75a-g5e651e16f",
     "@testing-library/react": "16.3.3",
