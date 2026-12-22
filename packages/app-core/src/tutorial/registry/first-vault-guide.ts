@@ -1,5 +1,4 @@
 /** The parts of the first-vault walkthrough share one title and goal. */
-import { isCreatableItemKind } from "../../lib/item-kinds.js";
 import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
 
 declare const __GATE_SETUP_ROAD__: string;
@@ -47,7 +46,7 @@ function parseInjectedSetupRoad(raw: string): FirstVaultSetupRoad | null {
   }
 }
 
-/** Pages injects `__GATE_SETUP_ROAD__`; unit runners that omit it fall back below. */
+/** Pages injects `__GATE_SETUP_ROAD__`; a runner that omits it names no road. */
 function injectedSetupRoadRaw(): string {
   try {
     return __GATE_SETUP_ROAD__.trim();
@@ -57,13 +56,14 @@ function injectedSetupRoadRaw(): string {
   }
 }
 
-/** The setup road the first-vault gate tour names on this build. */
+/**
+ * The setup road the first-vault gate tour names on this build: the one the
+ * build chose, else Default, the recommended road. It is never read from the
+ * item types installed now. The tour runs before setup, when none is, so that
+ * would always name Minimal, which has no password type to finish the tour with.
+ */
 export function firstVaultSetupRoad(): FirstVaultSetupRoad {
-  const injected = parseInjectedSetupRoad(injectedSetupRoadRaw());
-  if (injected) return injected;
-  if (!isCreatableItemKind("account")) return "minimal";
-  if (isCreatableItemKind("environment")) return "full";
-  return "default";
+  return parseInjectedSetupRoad(injectedSetupRoadRaw()) ?? "default";
 }
 
 function firstVaultSetupGuideSteps(road: FirstVaultSetupRoad): string[] {
@@ -83,7 +83,7 @@ function firstVaultSetupGuideSteps(road: FirstVaultSetupRoad): string[] {
 }
 
 export const FIRST_VAULT_PIN_STEPS = [
-  'focus "unlock.seal-pin-entry" "Enter a PIN for this device." side=top',
+  'focus "unlock.seal-pin-entry" "Enter a device PIN." side=top',
   'focus "unlock.seal-pin-confirm" "Confirm your PIN." side=top',
   'focus "unlock.seal-ack" "Confirm that this vault cannot be recovered if you lose the PIN." side=top',
   'focus "unlock.seal" "Select Seal with PIN to create the vault." side=top',

@@ -120,6 +120,9 @@ export function SupportGate(): ReactElement {
         if (sealing && guide?.goal === "gate.front-door") {
           sealing = false;
           continueFirstVaultGuide(sealingStep || FIRST_VAULT_GATE_WALK_STEPS);
+          // The walk goes on in the shell. Left running, the gate's guide
+          // would reach its end and say "Tutorial complete" halfway through.
+          controller.stopGuide("superseded");
         }
       }
     };

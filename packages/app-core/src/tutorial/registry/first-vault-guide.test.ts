@@ -45,33 +45,31 @@ it("compiles every first-vault continuation against the live catalog", () => {
   }
 });
 
-it("names the setup road the installation can take", () => {
+it("names Default when the build names no road, whatever is installed", () => {
   const creatable = vi.spyOn(itemKinds, "isCreatableItemKind");
-  creatable.mockImplementation((kind) => kind !== "account");
-  expect(firstVaultSetupRoad()).toBe("minimal");
-  expect(firstVaultGateGuide()).toContain('focus "setup.minimal"');
-  expect(firstVaultGateGuide()).toContain("Select Minimal");
+  // Before setup no gated type is installed; that must not choose Minimal.
+  for (const installed of [false, true]) {
+    creatable.mockReturnValue(installed);
+    expect(firstVaultSetupRoad()).toBe("default");
+    expect(firstVaultGateGuide()).toContain('focus "setup.default"');
+    // A road that commits on tap still completes on the tap.
+    expect(firstVaultGateGuide()).toContain(
+      'wait target "setup.default" event=activate',
+    );
+  }
+  creatable.mockRestore();
+});
+
+it("walks the road a build names", () => {
+  expect(firstVaultGateGuide("full")).toContain('focus "setup.full"');
   // Minimal asks once before it commits: its step holds until the choice has
   // landed on the sign-in screen, not on the first tap of the road.
-  expect(firstVaultGateGuide()).toMatch(
+  const minimal = firstVaultGateGuide("minimal");
+  expect(minimal).toContain("Select Minimal");
+  expect(minimal).toMatch(
     /focus "setup\.minimal"[^\n]*\nwait target "unlock\.local-only" event=appear/,
   );
-  expect(firstVaultGateGuide()).not.toContain(
-    'wait target "setup.minimal" event=activate',
-  );
-  creatable.mockImplementation((kind) => kind === "account");
-  expect(firstVaultSetupRoad()).toBe("default");
-  expect(firstVaultGateGuide()).toContain('focus "setup.default"');
-  // A road that commits on tap still completes on the tap.
-  expect(firstVaultGateGuide()).toContain(
-    'wait target "setup.default" event=activate',
-  );
-  creatable.mockImplementation(
-    (kind) => kind === "account" || kind === "environment",
-  );
-  expect(firstVaultSetupRoad()).toBe("full");
-  expect(firstVaultGateGuide()).toContain('focus "setup.full"');
-  creatable.mockRestore();
+  expect(minimal).not.toContain('wait target "setup.minimal" event=activate');
 });
 
 it("leads with a passkey and names PIN only as the PRF fallback", () => {
