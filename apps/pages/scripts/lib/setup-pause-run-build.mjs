@@ -142,9 +142,8 @@ export async function captureProfileRecords(
 
 export async function captureAdvancedMinimalWarning(
   browser,
-  { harness, expectAdvanced, label, href, outRoot, check },
+  { harness, label, href, outRoot, check },
 ) {
-  if (!expectAdvanced) return;
   const newProfilePage = newProfilePageFactory(harness);
   const warnDir = profileDir(outRoot, label, "minimal");
   const opened = await newProfilePage(browser);
@@ -317,8 +316,7 @@ export async function runBuildPhase(
   options,
   { check, digest, evidence, failures },
 ) {
-  const { label, dist, expectAdvanced, tutorial, devUrl, href, BASE, outRoot } =
-    options;
+  const { label, dist, tutorial, devUrl, href, BASE, outRoot } = options;
   const { context, page, harness, choices } = await openBuildBrowser(browser, {
     label,
     dist,
@@ -330,7 +328,7 @@ export async function runBuildPhase(
   let records = [];
   try {
     await assertOnSetup(page, check);
-    await assertRoads(page, check, expectAdvanced);
+    await assertRoads(page, check);
     check(existsSync(choices), `${label} setup-choices.png written`);
     records = await captureProfileRecords(browser, {
       harness,
@@ -344,7 +342,6 @@ export async function runBuildPhase(
     await captureAdvancedMinimalWarning(browser, {
       harness,
       devUrl,
-      expectAdvanced,
       label,
       href,
       outRoot,

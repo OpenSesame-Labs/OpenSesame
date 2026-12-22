@@ -55,7 +55,7 @@ export async function assertOnSetup(page, check) {
   check(!signIn, "not on sign-in during setup capture");
 }
 
-export async function assertRoads(page, check, expectAdvanced) {
+export async function assertRoads(page, check) {
   const defaultKind = (
     await page.locator("#setup-config-default").innerText()
   ).trim();
@@ -66,23 +66,13 @@ export async function assertRoads(page, check, expectAdvanced) {
   const minimal = page.getByRole("button", { name: "Minimal", exact: true });
   const leadClass = (await lead.getAttribute("class")) ?? "";
   const minimalClass = (await minimal.getAttribute("class")) ?? "";
-  if (expectAdvanced) {
-    check(
-      defaultKind.startsWith("Recommended."),
-      `Default kind: ${defaultKind}`,
-    );
-    check(leadClass.includes("road--lead"), "Default is the lead road");
-    check(minimalKind.startsWith("Advanced."), `Minimal kind: ${minimalKind}`);
-    check(
-      minimalClass.includes("road--advanced"),
-      "Minimal is the advanced road",
-    );
-  } else {
-    check(
-      !minimalKind.startsWith("Advanced."),
-      `main minimal kind not advanced: ${minimalKind}`,
-    );
-  }
+  check(defaultKind.startsWith("Recommended."), `Default kind: ${defaultKind}`);
+  check(leadClass.includes("road--lead"), "Default is the lead road");
+  check(minimalKind.startsWith("Advanced."), `Minimal kind: ${minimalKind}`);
+  check(
+    minimalClass.includes("road--advanced"),
+    "Minimal is the advanced road",
+  );
   const panelBody = await page.locator(".setup__body").innerText();
   check(
     !/Use Minimal anyway/.test(panelBody),
