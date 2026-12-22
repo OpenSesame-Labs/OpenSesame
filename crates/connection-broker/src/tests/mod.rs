@@ -49,6 +49,7 @@ mod sync_target_pact_scan;
 mod web_rotation;
 mod web_rotation_authorized_bytes;
 mod web_rotation_custom;
+mod workload_identities;
 
 const KEY: [u8; 32] = [42u8; 32];
 

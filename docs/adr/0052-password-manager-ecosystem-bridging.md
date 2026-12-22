@@ -510,5 +510,12 @@ Pages' CXF export, built under tier 1 above, gets its place in the vault UI:
   backup picked there is sent back to the header's Import. A type's Export
   writes that type's items as a plain CXF file, and only after the person ticks
   that they understand the file is not encrypted (the `humanConfirmed` the
-  writer demands). An encrypted file of one type, opened by the vault's own
-  unlock, is to become that sheet's default.
+  writer demands). By default that sheet writes an encrypted file instead
+  (amended 2026-12-22): the type's items, the credentials of any account among
+  them, their folders and the item types they need, sealed afresh under the
+  vault's own key and bound to its tomb, in the vault export's format
+  (`VaultStore.exportSealedItems`). The same passkey, password or PIN that
+  opens the vault opens it, nothing else of the body (device key, wraps,
+  tombstones, environments) is in it, and the header's Import merges it like
+  any backup. A one-time code that the person keeps (the travel bundle, ADR
+  0171) was considered and turned down: one more secret to keep.

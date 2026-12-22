@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const applyImport = vi.hoisted(() => vi.fn());
+const exportSealedItems = vi.hoisted(() => vi.fn());
 /** What the mocked vault lists, set per test. */
 type ShownVault = { items: VaultItem[] };
 const shown: ShownVault = { items: [] };
@@ -15,8 +16,19 @@ const shown: ShownVault = { items: [] };
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
 
 Object.assign(vaultHooksSeams, {
-  useVault: () => ({ items: shown.items, folders: [] }),
-  useVaultStore: () => ({ applyImport, importSealed: vi.fn() }),
+  useVault: () => ({
+    items: shown.items,
+    folders: [],
+    status: "unlocked",
+    guest: false,
+    tomb: "personal",
+    header: { unlocks: { passkey: {} } },
+  }),
+  useVaultStore: () => ({
+    applyImport,
+    exportSealedItems,
+    importSealed: vi.fn(),
+  }),
 });
 
 import { downloadSeams } from "../../../screens/capabilities/download.js";
@@ -147,6 +159,11 @@ describe("a type's own Import and Export, in that type's list", () => {
       screen.getByRole("button", { name: "Export secure notes" }),
     );
     const sheet = screen.getByRole("dialog", { name: "Export secure notes" });
+    await userEvent.click(
+      screen.getByRole("radio", {
+        name: "Plain CXF, for another password manager",
+      }),
+    );
     const commit = screen.getByRole("button", { name: "Save plain file" });
     expect(commit.hasAttribute("disabled")).toBe(true);
     expect(sheet.textContent).toContain("CXF, not encrypted");
@@ -165,11 +182,42 @@ describe("a type's own Import and Export, in that type's list", () => {
     expect(text).not.toContain("GitHub");
     expect(await screen.findByText("Saved")).toBeTruthy();
   });
+  it("saves an encrypted file of that type's items by default", async () => {
+    shown.items = [
+      makeNote({ id: "itm_note", name: "Wifi at home", notes: "hunter2" }),
+      makeAccount({ id: "itm_acct", name: "GitHub" }),
+    ];
+    exportSealedItems.mockResolvedValue('{"format":"opensesame-vault-export"}');
+    const save = vi
+      .spyOn(downloadSeams, "save")
+      .mockResolvedValue("downloaded");
+    render(<TypeExportKey typeId="note" label="Secure notes" />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Export secure notes" }),
+    );
+    const sheet = screen.getByRole("dialog", { name: "Export secure notes" });
+    expect(sheet.textContent).toContain("the passkey");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save encrypted file" }),
+    );
+    expect(exportSealedItems).toHaveBeenCalledWith(new Set(["itm_note"]));
+    const [name, text] = save.mock.calls[0] ?? [];
+    expect(name).toMatch(/^opensesame-note-encrypted-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(text).toBe('{"format":"opensesame-vault-export"}');
+    expect(await screen.findByText("Saved")).toBeTruthy();
+  });
+
   it("says what CXF cannot carry instead of saving an empty file", async () => {
     shown.items = [makeDrop({ id: "itm_drop", name: "Handoff" })];
     const save = vi.spyOn(downloadSeams, "save");
     render(<TypeExportKey typeId="drop" label="Drops" />);
     await userEvent.click(screen.getByRole("button", { name: "Export drops" }));
+    await userEvent.click(
+      screen.getByRole("radio", {
+        name: "Plain CXF, for another password manager",
+      }),
+    );
     expect(
       screen.getByRole("img", { name: "CXF cannot carry drops." }),
     ).toBeTruthy();

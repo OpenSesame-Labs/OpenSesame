@@ -3816,6 +3816,8 @@ dependencies = [
  "opensesame-domain",
  "opensesame-event-seal",
  "opensesame-invoke-through",
+ "opensesame-pki-core",
+ "opensesame-proof",
  "opensesame-relay",
  "opensesame-rotation",
  "opensesame-sql",
@@ -3837,6 +3839,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "x509-parser",
  "zeroize",
 ]
 
