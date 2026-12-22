@@ -3,7 +3,9 @@
  * Only the surface OpenSesame configures is declared.
  */
 declare module "oidc-provider" {
-  export type KoaContext = import("@opensesame/os-domain").BoundaryValue;
+  import type { BoundaryValue, JsonObject } from "@opensesame/os-domain";
+
+  export type KoaContext = BoundaryValue;
 
   export type ClientMetadata = {
     client_id: string;
@@ -17,13 +19,13 @@ declare module "oidc-provider" {
     sector_identifier_uri?: string;
     scope?: string;
     application_type?: "web" | "native";
-    jwks?: { keys: import("@opensesame/os-domain").JsonObject[] };
+    jwks?: { keys: JsonObject[] };
     tls_client_auth_san_dns?: string;
     tls_client_auth_san_uri?: string;
     tls_client_certificate_bound_access_tokens?: boolean;
   };
 
-  export type AdapterPayload = import("@opensesame/os-domain").JsonObject & {
+  export type AdapterPayload = JsonObject & {
     grantId?: string;
     userCode?: string;
     uid?: string;
@@ -54,14 +56,11 @@ declare module "oidc-provider" {
     };
     adapter?: AdapterConstructor;
     clients?: ClientMetadata[];
-    cookies?: import("@opensesame/os-domain").JsonObject;
-    features?: import("@opensesame/os-domain").BoundaryValue;
-    jwks?: { keys: import("@opensesame/os-domain").JsonObject[] };
+    cookies?: JsonObject;
+    features?: BoundaryValue;
+    jwks?: { keys: JsonObject[] };
     pkce?: {
-      required?: (
-        ctx: KoaContext,
-        client: import("@opensesame/os-domain").BoundaryValue,
-      ) => boolean;
+      required?: (ctx: KoaContext, client: BoundaryValue) => boolean;
     };
     subjectTypes?: Array<"public" | "pairwise">;
     pairwiseIdentifier?: (
@@ -82,9 +81,7 @@ declare module "oidc-provider" {
           claims: (
             use: string,
             scope: string,
-          ) =>
-            | Promise<import("@opensesame/os-domain").JsonObject>
-            | import("@opensesame/os-domain").JsonObject;
+          ) => Promise<JsonObject> | JsonObject;
         }
       | undefined
     >;
@@ -102,7 +99,7 @@ declare module "oidc-provider" {
           | ((
               ctx: KoaContext,
               value: string | undefined,
-              client: import("@opensesame/os-domain").BoundaryValue,
+              client: BoundaryValue,
             ) => void | Promise<void>)
           | null
         >;
@@ -113,19 +110,19 @@ declare module "oidc-provider" {
       | ((ctx: KoaContext, artifact: KoaContext, client: KoaContext) => number)
     >;
     /** Static additions merged into the discovery document. */
-    discovery?: import("@opensesame/os-domain").JsonObject;
+    discovery?: JsonObject;
     clientAuthMethods?: string[];
     routes?: Record<string, string>;
     scopes?: string[];
-    claims?: import("@opensesame/os-domain").JsonObject;
-    interactions?: import("@opensesame/os-domain").JsonObject;
+    claims?: JsonObject;
+    interactions?: JsonObject;
     extraClientMetadata?: {
       properties?: string[];
       validator?: (
         ctx: KoaContext,
         key: string,
-        value: import("@opensesame/os-domain").BoundaryValue,
-        metadata: import("@opensesame/os-domain").BoundaryValue,
+        value: BoundaryValue,
+        metadata: BoundaryValue,
       ) => void;
     };
     /** Draws an error for the browser (`pages.ts`). */
@@ -136,9 +133,9 @@ declare module "oidc-provider" {
     ) => Promise<void>;
     assertJwtClientAuthClaimsAndHeader?: (
       ctx: KoaContext,
-      claims: import("@opensesame/os-domain").JsonObject,
-      header: import("@opensesame/os-domain").JsonObject,
-      client: import("@opensesame/os-domain").BoundaryValue,
+      claims: JsonObject,
+      header: JsonObject,
+      client: BoundaryValue,
     ) => void | Promise<void>;
   };
 
@@ -150,12 +147,12 @@ declare module "oidc-provider" {
       res: import("node:http").ServerResponse,
     ) => void;
     InitialAccessToken: new (
-      payload: import("@opensesame/os-domain").JsonObject,
+      payload: JsonObject,
     ) => {
       save(): Promise<string>;
     };
     Client: {
-      find(id: string): Promise<import("@opensesame/os-domain").BoundaryValue>;
+      find(id: string): Promise<BoundaryValue>;
     };
   }
 

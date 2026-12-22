@@ -150,7 +150,9 @@ function unsealVerifier(key: Buffer, sealed: string): string | undefined {
   try {
     const raw = Buffer.from(sealed, "base64url");
     if (raw.length < 28) return undefined;
-    const decipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
+    const decipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12), {
+      authTagLength: 16,
+    });
     decipher.setAuthTag(raw.subarray(12, 28));
     return Buffer.concat([
       decipher.update(raw.subarray(28)),

@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CipherWordmark } from "./CipherWordmark.js";
+import { CipherWordmark, type CipherWordmarkHandle } from "./CipherWordmark.js";
 import {
   CIPHER,
   DISPLAY_WORD,
@@ -124,7 +124,7 @@ describe("CipherWordmark", () => {
   });
 
   it("exposes replay on the ref", () => {
-    const ref = createRef<import("./CipherWordmark.js").CipherWordmarkHandle>();
+    const ref = createRef<CipherWordmarkHandle>();
     render(<CipherWordmark ref={ref} />);
     expect(ref.current?.replay).toBeTypeOf("function");
     ref.current?.replay();

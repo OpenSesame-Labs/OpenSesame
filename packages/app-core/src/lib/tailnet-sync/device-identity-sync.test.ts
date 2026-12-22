@@ -19,7 +19,7 @@ import { deviceVaultSeams } from "../device-identity-vault.js";
 import { clearNotices, listNotices } from "../notices.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
 import { adoptSnapshot } from "./adopt.js";
-import { as, device } from "./devices.fixture.js";
+import { device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
 import {
   PASSWORD,
@@ -44,7 +44,7 @@ async function pair(mintOnLaptopFirst: boolean) {
   const drive = memoryDrive();
   const laptop = device("laptop");
   const phone = device("phone");
-  await as(laptop, async () => {
+  await onDevice(laptop, async () => {
     await laptop.store.create(PASSWORD);
     await laptop.store.saveItem(createItem("note", "bank"));
   });
@@ -52,7 +52,7 @@ async function pair(mintOnLaptopFirst: boolean) {
   await sync(laptop, drive);
   const snapshot = drive.snapshot;
   if (!snapshot) throw new Error("the laptop did not fill the drive");
-  await as(phone, async () => {
+  await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
     await phone.store.unlock(PASSWORD);
@@ -211,7 +211,7 @@ describe("a body that carries something that is not a key", () => {
     await sync(laptop, drive);
     const snapshot = drive.snapshot;
     if (!snapshot) throw new Error("the drive is empty");
-    await as(late, async () => {
+    await onDevice(late, async () => {
       await adoptSnapshot(snapshot);
       late.store.rehydrate();
       await late.store.unlock(PASSWORD);

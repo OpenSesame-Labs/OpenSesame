@@ -144,6 +144,7 @@ export class FileCheckpointJournal implements CheckpointJournal {
         "aes-256-gcm",
         this.key,
         Buffer.from(envelope.iv, "base64url"),
+        { authTagLength: 16 },
       );
       decipher.setAAD(Buffer.from(`${runId}:${previous}`));
       decipher.setAuthTag(Buffer.from(envelope.tag, "base64url"));

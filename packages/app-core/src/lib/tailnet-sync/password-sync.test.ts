@@ -16,7 +16,7 @@ const NOW = Date.parse("2026-09-01T00:00:00.000Z");
 
 type DeviceRealm = {
   host: Host;
-  as: typeof import("./devices.fixture.js").as;
+  onDevice: typeof import("./devices.fixture.js").onDevice;
   engine: typeof import("./engine.js");
   adopt: typeof import("./adopt.js");
   vaultCore: typeof import("@opensesame/vault-core");
@@ -48,7 +48,7 @@ async function device(name: string): Promise<Device> {
   const on = fixture.device(name);
   realms.set(on, {
     host: deviceHost,
-    as: fixture.as,
+    onDevice: fixture.onDevice,
     engine,
     adopt,
     vaultCore,
@@ -56,19 +56,21 @@ async function device(name: string): Promise<Device> {
   return on;
 }
 
-async function as<T>(on: Device, act: () => Promise<T>): Promise<T> {
+async function onDevice<T>(on: Device, act: () => Promise<T>): Promise<T> {
   const realm = realmOf(on);
   const previousHost = host();
   configureHost(realm.host);
   try {
-    return await realm.as(on, act);
+    return await realm.onDevice(on, act);
   } finally {
     configureHost(previousHost);
   }
 }
 
 function sync(on: Device, drive: MemoryDrive) {
-  return as(on, () => realmOf(on).engine.syncOnce(on.store, PAIRING, drive));
+  return onDevice(on, () =>
+    realmOf(on).engine.syncOnce(on.store, PAIRING, drive),
+  );
 }
 
 function tick(minutes = 1): void {
@@ -79,7 +81,7 @@ function tick(minutes = 1): void {
 async function adopt(on: Device, drive: MemoryDrive, password: string) {
   const snapshot = drive.snapshot;
   if (!snapshot) throw new Error("the drive is empty");
-  await as(on, async () => {
+  await onDevice(on, async () => {
     expect(await realmOf(on).adopt.adoptSnapshot(snapshot)).toBe("adopted");
     on.store.rehydrate();
     await on.store.unlock(password);
@@ -88,7 +90,7 @@ async function adopt(on: Device, drive: MemoryDrive, password: string) {
 
 /** Lock, then try `password`: true when it opens the vault. */
 async function opensWith(on: Device, password: string): Promise<boolean> {
-  return as(on, async () => {
+  return onDevice(on, async () => {
     on.store.lock();
     try {
       await on.store.unlock(password);
@@ -106,7 +108,7 @@ async function pairedDevices() {
   const drive = memoryDrive();
   const laptop = await device("laptop");
   const phone = await device("phone");
-  await as(laptop, async () => {
+  await onDevice(laptop, async () => {
     await laptop.store.create(OLD);
     await laptop.store.enrollPin(PIN);
     await laptop.store.saveItem(createItem("note", "bank"));
@@ -129,7 +131,7 @@ describe("a master password changed on one device", () => {
   it("opens the vault on the others, and the old one no longer does", async () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
-    await as(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
+    await onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
     expect((await sync(laptop, drive)).pushed).toBe(true);
     await sync(phone, drive);
 
@@ -146,7 +148,7 @@ describe("a master password changed on one device", () => {
   it("is what a device set up later opens with", async () => {
     const { drive, laptop } = await pairedDevices();
     tick();
-    await as(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
+    await onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
     await sync(laptop, drive);
     const tablet = await device("tablet");
     await adopt(tablet, drive, NEW);
@@ -156,9 +158,9 @@ describe("a master password changed on one device", () => {
   it("keeps the PIN each device enrolled for itself", async () => {
     const { drive, laptop } = await pairedDevices();
     tick();
-    await as(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
+    await onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
     await sync(laptop, drive);
-    await as(laptop, async () => {
+    await onDevice(laptop, async () => {
       laptop.store.lock();
       await laptop.store.unlockWithPin(PIN);
     });
@@ -170,7 +172,9 @@ describe("what a drive cannot do", () => {
   it("plant a password by rewriting the header it stores", async () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
-    await as(laptop, () => laptop.store.saveItem(createItem("note", "more")));
+    await onDevice(laptop, () =>
+      laptop.store.saveItem(createItem("note", "more")),
+    );
     await sync(laptop, drive);
     const stored = drive.snapshot;
     if (!stored) throw new Error("the drive is empty");
@@ -193,7 +197,7 @@ describe("a vault key rotated on another device", () => {
   it("replaces the drive's copy, and the others are told to set up again", async () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
-    await as(laptop, () =>
+    await onDevice(laptop, () =>
       laptop.store.protection.rotateCompromisedRoot({ password: OLD }),
     );
     // The laptop cannot merge the copy under the old key; it replaces it.
@@ -207,7 +211,7 @@ describe("a vault key rotated on another device", () => {
     ]);
 
     // Removed from the phone and set up from the drive, it opens again.
-    await as(phone, () => phone.store.destroy());
+    await onDevice(phone, () => phone.store.destroy());
     await adopt(phone, drive, OLD);
     expect(phone.store.getSnapshot().items.map((item) => item.name)).toEqual([
       "bank",
@@ -222,16 +226,16 @@ describe("a master password removed on one device", () => {
     const tablet = await device("tablet");
     await adopt(tablet, drive, OLD);
     // The tablet has a PIN of its own; the phone has only the password.
-    await as(tablet, () => tablet.store.enrollPin(PIN));
+    await onDevice(tablet, () => tablet.store.enrollPin(PIN));
 
     tick();
-    await as(laptop, () => laptop.store.removePassword());
+    await onDevice(laptop, () => laptop.store.removePassword());
     await sync(laptop, drive);
     await sync(tablet, drive);
     await sync(phone, drive);
 
     expect(await opensWith(tablet, OLD)).toBe(false);
-    await as(tablet, () => tablet.store.unlockWithPin(PIN));
+    await onDevice(tablet, () => tablet.store.unlockWithPin(PIN));
     expect(tablet.store.getSnapshot().status).toBe("unlocked");
     // Never stranded: the phone keeps the one way in it has.
     expect(await opensWith(phone, OLD)).toBe(true);

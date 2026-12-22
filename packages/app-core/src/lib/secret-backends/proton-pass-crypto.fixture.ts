@@ -26,7 +26,9 @@ export function open(
   tag: string,
 ): Uint8Array {
   const bytes = Buffer.from(encrypted, "base64");
-  const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
+  const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12), {
+    authTagLength: 16,
+  });
   decipher.setAAD(Buffer.from(tag));
   decipher.setAuthTag(bytes.subarray(-16));
   return Buffer.concat([
