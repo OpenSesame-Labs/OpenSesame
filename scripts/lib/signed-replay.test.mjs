@@ -187,7 +187,9 @@ describe("planStack", () => {
       run(["reset", "--hard", mainBeforeAdvance]);
     }
   });
+});
 
+describe("planStack file contents", () => {
   it("round-trips binary contents byte for byte", () => {
     const [change] = planWith("one", ["two"])[0].commits;
     const blob = change.additions.find((a) => a.path === "blob.bin");

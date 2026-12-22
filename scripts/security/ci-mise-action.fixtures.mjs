@@ -16,7 +16,7 @@ export const { parse } = createRequire(import.meta.url)("yaml");
 // Reviewed 2026-11-30: v5.2.10 (Dependabot #2968); tag SHA checked against
 // refs/tags/v5.2.10 on github.com/jdx/mise-action.
 export const miseUses =
-  "jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a";
+  "jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca";
 
 export function workflows() {
   return readdirSync(workflowDir)
