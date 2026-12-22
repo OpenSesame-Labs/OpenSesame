@@ -17,8 +17,9 @@ const wrapper = ({ children }: { children?: ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
 );
 
-function mount() {
+function mount(prepare?: (pane: HTMLElement) => void) {
   const tree = pane('<div role="tree" tabindex="0">tree</div>');
+  prepare?.(tree);
   const list = pane("<div></div>");
   const detail = pane("<div></div>");
   renderHook(
@@ -42,6 +43,17 @@ describe("the vault's arrival focus", () => {
   it("lands on the tree when nothing else holds the caret", () => {
     const tree = mount();
     expect(document.activeElement).toBe(tree.querySelector('[role="tree"]'));
+  });
+
+  it("reveals the phone tree below a session banner without discarding its cursor", () => {
+    const section = mount((pane) => {
+      pane.getBoundingClientRect = () => new DOMRect(0, 108, 390, 478);
+      const tree = pane.querySelector<HTMLElement>('[role="tree"]');
+      if (tree)
+        tree.getBoundingClientRect = () => new DOMRect(10, 350, 370, 314);
+    });
+    expect(document.activeElement).toBe(section.querySelector('[role="tree"]'));
+    expect(section.scrollTop).toBe(78);
   });
 
   it("yields to a dialog that already holds the caret", () => {

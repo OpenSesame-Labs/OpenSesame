@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +18,7 @@ const applyImport = vi.hoisted(() => vi.fn());
 const importSealed = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
   useVaultStore: () => ({ applyImport, importSealed }),
@@ -70,7 +72,13 @@ function pickFile(file: File) {
 }
 
 function renderKey() {
-  return render(<ImportKey />);
+  return render(
+    <MemoryRouter initialEntries={["/vault"]}>
+      <Routes>
+        <Route path="/vault" element={<ImportKey />} />
+      </Routes>
+    </MemoryRouter>,
+  );
 }
 
 async function preview() {
@@ -94,9 +102,11 @@ describe("Import key", () => {
 
   it("is an icon key that opens the file picker directly", async () => {
     renderKey();
-    const key = screen.getByRole("button", { name: "Import items" });
+    const key = screen.getByRole("button", { name: "Import passwords" });
     expect(key.textContent).toBe("");
-    expect(key.getAttribute("title")).toBe("Import items");
+    expect(key.getAttribute("title")).toBe(
+      "Import passwords from another password manager's export or a vault backup",
+    );
     const input = screen.getByLabelText<HTMLInputElement>(
       "Choose a file to import",
     );
@@ -112,7 +122,7 @@ describe("Import key", () => {
     renderKey();
     pickFile(makeFile("app.env", "API_KEY=sk-123\nOTHER_TOKEN=abc\n"));
     expect(
-      await screen.findByRole("dialog", { name: "Import items" }),
+      await screen.findByRole("dialog", { name: "Import passwords" }),
     ).toBeTruthy();
     await preview();
     expect(screen.getByText("Format").nextElementSibling?.textContent).toBe(
@@ -237,7 +247,7 @@ describe("Import key", () => {
     renderKey();
     pickFile(makeFile("app.env", "API_KEY=sk-123\n"));
     await preview();
-    const sheet = screen.getByRole("dialog", { name: "Import items" });
+    const sheet = screen.getByRole("dialog", { name: "Import passwords" });
     await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(applyImport).not.toHaveBeenCalled();

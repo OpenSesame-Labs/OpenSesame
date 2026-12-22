@@ -58,7 +58,11 @@ import {
   moveAdvancesTheTour,
 } from "./lib/tutorial-interact.mjs";
 import { createTutorialPageFactory, isPhone } from "./lib/tutorial-page.mjs";
-import { seedVault } from "./lib/tutorial-seed.mjs";
+import {
+  CONNECTOR_WALK_GOALS,
+  seedVault,
+  walkConnectors,
+} from "./lib/tutorial-seed.mjs";
 import {
   listTutorials,
   resetToVault,
@@ -171,6 +175,14 @@ async function sealedShell(width) {
   return made;
 }
 
+/** The first item and the connector tours are walked by their moves, not Next alone. */
+const walkedByNext = (entry) =>
+  entry.id !== "vault.item.first" && !CONNECTOR_WALK_GOALS.has(entry.id);
+const connectorCtx = { sealedShell, guarded, check, base, timings };
+connectorCtx.setWhere = (next) => {
+  where = next;
+};
+
 const wants = (id) => only.size === 0 || only.has(id);
 // The gates and the passes that are not a tutorial belong to the first shard.
 const gatesWanted =
@@ -224,11 +236,8 @@ async function shellPass(width) {
       moveAdvancesTheTour(page, { check, base }),
     );
   }
-  await walkEntries(
-    page,
-    entries.filter((entry) => entry.id !== "vault.item.first"),
-    { phone, width },
-  );
+  await walkEntries(page, entries.filter(walkedByNext), { phone, width });
+  await walkConnectors(entries, { ...connectorCtx, width, phone });
   where = `${width}px first item`;
   await walkFirstItem(entries, {
     width,

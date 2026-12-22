@@ -159,9 +159,11 @@ export function createPushToTalk(options?: {
     rec.maxAlternatives = 1;
     rec.lang = resolveLang();
     rec.onstart = () => {
+      if (recognition !== rec) return;
       started = true;
     };
     rec.onresult = (event) => {
+      if (recognition !== rec) return;
       let interim = "";
       let finals = finalText;
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -177,32 +179,23 @@ export function createPushToTalk(options?: {
       options?.onInterim?.(transcript());
     };
     rec.onerror = (event) => {
+      if (recognition !== rec) return;
       const code = event.error;
       if (code === "aborted") return;
       lastError = code;
       // no-speech is normal while waiting; the engine may still continue
       // under continuous:true, or end — onend handles disarm.
       if (code === "no-speech") return;
+      finish("");
       options?.onError?.(code);
-      if (
-        code === "not-allowed" ||
-        code === "service-not-allowed" ||
-        code === "network"
-      ) {
-        armed = false;
-        stopping = true;
-      }
     };
     rec.onend = () => {
-      recognition = null;
+      if (recognition !== rec) return;
       if (stopping) {
         finishSoon();
         return;
       }
-      if (!armed) {
-        finishSoon();
-        return;
-      }
+      recognition = null;
       // Spontaneous end (silence / engine drop). Never restart here —
       // a deferred start() is outside the user gesture and hears nothing.
       const heard = transcript();
@@ -245,6 +238,7 @@ export function createPushToTalk(options?: {
         interimText = "";
         return Promise.resolve(heard);
       }
+      if (stopping) return Promise.resolve("");
       stopping = true;
       return new Promise((resolve) => {
         settle = resolve;
@@ -258,24 +252,20 @@ export function createPushToTalk(options?: {
           finishSoon();
         }
         globalThis.setTimeout(() => {
-          if (settle !== null) finish(transcript());
+          if (settle === resolve) finish(transcript());
         }, 1500);
       });
     },
     cancel() {
-      clearFinish();
-      armed = false;
-      stopping = false;
-      const done = settle;
-      settle = null;
-      done?.(transcript());
-      if (recognition === null) return;
+      const engine = recognition;
+      finalText = "";
+      interimText = "";
+      finish("");
       try {
-        recognition.abort();
+        engine?.abort();
       } catch {
         /* already stopped */
       }
-      recognition = null;
     },
   };
 }

@@ -2,6 +2,34 @@ import { expect } from "@playwright/test";
 import { openIdentityView } from "./local-directory-navigation.mjs";
 import { expectTrayRaised } from "./tray-contract.mjs";
 
+// A disclosure keeps its state while its editor stays mounted, so open it
+// only when it is closed rather than toggling blindly.
+async function openDisclosure(summary, activate) {
+  const open = () => summary.evaluate((node) => node.parentElement.open);
+  if (!(await open())) await activate(summary);
+  await expect.poll(open).toBe(true);
+}
+
+async function chooseOrganization(page, row, tabTo) {
+  await tabTo(
+    page,
+    row.getByRole("combobox", { name: "Organization", exact: true }),
+  );
+  for (const key of ["Home", "ArrowDown"]) await page.keyboard.press(key);
+}
+
+// A phone's "Who can sign in" choices are whole 44px rows, measured.
+async function expectAudienceTouchRows(page, row) {
+  if (page.viewportSize().width > 900) return;
+  const heights = await row
+    .locator(".registration-audience .check")
+    .evaluateAll((labels) =>
+      labels.map((label) => label.getBoundingClientRect().height),
+    );
+  expect(heights).toHaveLength(3);
+  for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+}
+
 export async function localApplicationContract(page, tabTo) {
   async function activate(control) {
     await tabTo(page, control);
@@ -22,13 +50,12 @@ export async function localApplicationContract(page, tabTo) {
     hasText: "Application registration",
   });
   await activate(disclosure);
-  const organization = row.getByRole("combobox", {
-    name: "Organization",
-    exact: true,
+  await chooseOrganization(page, row, tabTo);
+  await expectAudienceTouchRows(page, row);
+  const technical = row.locator("summary", {
+    hasText: "Technical settings (OpenID Connect)",
   });
-  await tabTo(page, organization);
-  await page.keyboard.press("Home");
-  await page.keyboard.press("ArrowDown");
+  await openDisclosure(technical, activate);
   const redirects = row.getByRole("textbox", {
     name: "Redirect URIs (one per line)",
     exact: true,
@@ -57,6 +84,7 @@ export async function localApplicationContract(page, tabTo) {
   await expect(save).toBeFocused();
   await activate(disclosure);
   await activate(disclosure);
+  await openDisclosure(technical, activate);
   await expect(redirects).toHaveValue("https://rp.example.test/callback");
   await expect(ownerRead).toBeChecked();
   await expect(

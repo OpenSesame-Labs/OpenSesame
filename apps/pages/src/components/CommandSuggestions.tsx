@@ -4,7 +4,10 @@ import {
   slashSuggestions,
   suggestionKey,
 } from "@opensesame/app-core/lib/command-bar/slash.js";
-import { commandPathAuthorized } from "@opensesame/app-core/lib/command-bar/types.js";
+import {
+  commandPages,
+  commandPathAuthorized,
+} from "@opensesame/app-core/lib/command-bar/types.js";
 import {
   type KeyboardEvent,
   useEffect,
@@ -23,9 +26,16 @@ export function commandOptionId(index: number): string {
 /** Slash rows for the status-line field. Item names only — never a secret. */
 export function useCommandSuggestions(value: string, names: readonly string[]) {
   const contributed = useContributions("command-path");
+  const categories = useContributions("settings-category");
+  const kinds = useContributions("item-kind");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: commandPages reads the current settings-category snapshot
   const sections = useMemo(
-    () => slashSections(contributed, commandPathAuthorized),
-    [contributed],
+    () =>
+      slashSections(
+        [...contributed, ...commandPages(kinds)],
+        commandPathAuthorized,
+      ),
+    [contributed, categories, kinds],
   );
   const suggestions = useMemo(
     () => slashSuggestions(value, sections, names),

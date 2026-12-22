@@ -31,12 +31,40 @@ export const passwordResetVaultUiSeams: PasswordResetVaultUiSeams = {
   evaluateReadiness: async () => ({ ok: false, reason: "feature-off" }),
 };
 
+let version = 0;
+const listeners = new Set<() => void>();
+
+function changed(): void {
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+/**
+ * Called when the module installs or removes its hooks, so chrome that read
+ * the default seam while the module was still activating reads again.
+ */
+export function subscribePasswordResetVaultUi(
+  listener: () => void,
+): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Moves on every install or restore of the seam. */
+export function passwordResetVaultUiVersion(): number {
+  return version;
+}
+
 export function installPasswordResetVaultUi(
   implementation: PasswordResetVaultUiSeams,
 ): () => void {
   const previous = { ...passwordResetVaultUiSeams };
   Object.assign(passwordResetVaultUiSeams, implementation);
+  changed();
   return () => {
     Object.assign(passwordResetVaultUiSeams, previous);
+    changed();
   };
 }

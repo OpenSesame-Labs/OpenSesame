@@ -1,12 +1,9 @@
 import { accessIdentitySharePath } from "@opensesame/app-core/lib/access-routes.js";
 import { vaultFilterLabel } from "@opensesame/app-core/lib/crumbs.js";
-import { isCreatableItemKind } from "@opensesame/app-core/lib/item-kinds.js";
-import { itemCreatePath } from "@opensesame/app-core/lib/vault/item-path.js";
 import { resolveFilterSlug } from "@opensesame/app-core/lib/vault-filter-slug.js";
 import {
   type VaultItem,
   itemTypeId,
-  itemTypeRegistry,
   listedItems,
   sortItems,
 } from "@opensesame/vault-core";
@@ -27,11 +24,17 @@ import { swipeBack } from "../lib/gestures.js";
 import { AscendProvider, usePaneTrail } from "../lib/pane-trail.js";
 import { useNarrow } from "../lib/use-narrow.js";
 import { useCopySecret, useVault, useVaultStore } from "../lib/vault/hooks.js";
-import { vaultListPath, vaultPane } from "../lib/vault-list-path.js";
+import {
+  listContext,
+  listCreatePath,
+  vaultListPath,
+  vaultPane,
+} from "../lib/vault-list-path.js";
 import { accountCopied, accountSecretToCopy } from "./vault/account-copy.js";
 import { credentialChoices } from "./vault/account-credentials.js";
-import { firstRunPlacement } from "./vault/first-run-placement.js";
+import { firstRunPlacement } from "./vault/FirstItemOffer.js";
 import { LiveSessionBanner } from "./vault/LiveSessionBanner.js";
+
 import { NewItemFab } from "./vault/NewItemFab.js";
 import { TrashCommands, trashItemActions } from "./vault/TrashCommands.js";
 import { useSharedItems } from "./vault/use-shared-items.js";
@@ -107,14 +110,7 @@ export function VaultSection() {
   const narrow = useNarrow();
   // A phone draws one pane at a time, the first being the section tree.
   const showing = vaultPane(location.pathname, params);
-  // A filtered "+ new" creates the filter's kind only when that kind may be
-  // created on this installation (SURFACE-08); otherwise the default kind.
-  const createPath = itemCreatePath(
-    itemTypeRegistry().has(filter) && isCreatableItemKind(filter)
-      ? filter
-      : undefined,
-    folderId,
-  );
+  const createPath = listCreatePath(params);
   const offer = { createPath, listedCount: listed.length, inTrash };
   // Both panes stay mounted on a phone, so the roads are drawn in one only.
   const firstRun = firstRunPlacement(narrow, showing, offer);
@@ -180,7 +176,8 @@ export function VaultSection() {
         const value = username(item);
         if (value) void copySecret(value);
       },
-      edit: (item: VaultItem) => navigate(`/vault/${item.id}/edit`),
+      edit: (item: VaultItem) =>
+        navigate(`/vault/${item.id}/edit${listContext(location.search)}`),
       trash: (item: VaultItem) => {
         if (armedTrashId !== item.id) {
           setArmedTrashId(item.id);
@@ -297,13 +294,11 @@ export function VaultSection() {
         >
           {narrow ? (
             <>
+              {firstRun.tree}
               <NavTree />
               <Link className="vault__new-vault" to="/settings/vaults">
                 New vault
               </Link>
-              {/* A phone lands on this tree: the first-run roads stand here,
-                  not one tap away behind a filter (ADR 0221). */}
-              {firstRun.tree}
             </>
           ) : null}
         </div>
@@ -323,9 +318,7 @@ export function VaultSection() {
             actions={actions}
             title={vaultListTitle(filter, folderId)}
             total={total}
-            emptyMessage={
-              filter === "trash" ? "Trash is empty" : "Nothing here"
-            }
+            emptyMessage={emptyLabel(filter, listed.length)}
             firstRun={firstRun.list}
             verbs={
               <>
@@ -397,3 +390,8 @@ export function VaultSection() {
 }
 
 export { VaultWelcome };
+
+function emptyLabel(filter: string, count: number) {
+  if (filter === "trash") return "Trash is empty";
+  return count === 0 ? "Your vault is empty" : "No matching items";
+}

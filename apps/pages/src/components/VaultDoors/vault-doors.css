@@ -28,6 +28,10 @@
   background: var(--surface);
 }
 
+.vault-doors__panel--left {
+  inset-inline-start: 0;
+}
+
 .vault-doors__panel--right {
   inset-inline-end: 0;
   background: var(--unlock-notes-pane);

@@ -1,6 +1,6 @@
 import { type VaultItem, passwordMethod } from "@opensesame/vault-core";
 import { type MutableRefObject, useCallback, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { openContextMenu } from "../../components/context-menu/menu-model.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -12,6 +12,7 @@ import {
   IconX,
 } from "../../components/Icons.js";
 import { useVaultStore } from "../../lib/vault/hooks.js";
+import { listContext } from "../../lib/vault-list-path.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { hasNoGeneratedPassword } from "./account-secrets.js";
 import { ReferenceKeys } from "./ReferenceKeys.js";
@@ -147,6 +148,7 @@ export function ItemTools({
   };
 }) {
   const navigate = useNavigate();
+  const fromList = listContext(useLocation().search);
   const store = useVaultStore();
   const favoriteRef = useGuideTarget<HTMLButtonElement>("item.favorite");
   const editRef = useGuideTarget<HTMLAnchorElement>("item.edit");
@@ -185,7 +187,7 @@ export function ItemTools({
           data-guide-pepper-recovery={
             password && hasNoGeneratedPassword(password) ? "edit" : undefined
           }
-          to={`/vault/${item.id}/edit`}
+          to={`/vault/${item.id}/edit${fromList}`}
         >
           <IconEdit size={17} />
         </Link>

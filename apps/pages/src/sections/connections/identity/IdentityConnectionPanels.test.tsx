@@ -175,7 +175,10 @@ describe("composed identity configuration", () => {
     );
     expect(dependencies.beginIdentityConnectionSignIn).toHaveBeenCalledWith(
       "idc_better-auth",
-      { credentials: { email: "person@example.com", password: "passphrase" } },
+      {
+        credentials: { email: "person@example.com", password: "passphrase" },
+        returnTo: "/",
+      },
     );
     await user.clear(screen.getByLabelText("Auth API base URL"));
     await user.type(

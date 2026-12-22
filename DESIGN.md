@@ -621,7 +621,9 @@ validation of an unsaved draft is a `StatusMark` on the field, not a notice. Pag
 fails on every spelling of the box.
 Do not add caption or explainer prose under a title, a button, or a field:
 no sentence that tells the person what the control will do, where it goes,
-or why it exists. The control's `aria-label` and `title` carry that sentence.
+or why it exists. The control's `aria-label` and `title` carry that sentence,
+and a longer one goes in `data-explain` (a rail row's `explain`), which is
+shown only when someone asks (§ Explain).
 A `.hint` line is a fact (`Enrolled {date}`, `Callback: {url}`), never a
 sentence about the control: `npm run lint:design` fails any `hint` of five words
 or more, on every screen (`no-hint-caption`), and `FieldShell` takes no `hint`.
@@ -949,10 +951,26 @@ wraps beneath the name using the existing muted reference treatment. The panel
 introduction keeps the established readable prose measure. Local policies work
 without Host, with Host policies presented independently.
 
-Each Applications row has a native Application registration disclosure. Its
-record form uses a labeled Organization select, a bordered, vertically
+Each Applications row has a native Application registration disclosure. It
+leads with a plain view for people who do not know OpenID Connect: the
+Organization select; a Who can sign in radio group (Everyone in the
+organization, Owners and admins, Owners only) that sets the roles on
+`openid` alone; and a Return address after sign-in field that edits the first
+callback. It offers no scope toggles: local sign-in issues `openid` alone,
+so a plain "see your email" choice would save without effect. Every other
+permission keeps its own rule, so the plain view can never widen what an
+app may read. When `openid`'s roles match no preset, no radio is checked
+and the group is disabled; the legend's title points to Technical
+settings. The plain view edits the same draft as the
+technical fields, so the two never disagree.
+
+The technical fields sit in a closed native Technical settings (OpenID
+Connect) disclosure before Save registration. Its
+record form uses a bordered, vertically
 resizable Redirect URIs textarea (one exact callback per line), and an
-Allowed scopes input (space separated, including `openid`). Organizations
+Allowed scopes input (space separated, including `openid`); emptiness is
+refused by the disabled Save key rather than native `required`, so a closed
+disclosure never hides a validation bubble. Organizations
 must be enabled and have an owner; when none qualify, the hint reads `No
 organizations yet.` The controls
 reuse the existing mono labels, ruled fields, hairlines, and focus treatment.
@@ -976,6 +994,13 @@ to Remove registration. After a save, focus returns to the initiating control
 only if it is still connected and focus fell to the document body; after
 removal, the disclosure summary provides that fallback. Focus moved elsewhere
 is preserved.
+
+Setup and test names Returns to and Can see in plain words. Can see states
+only what local sign-in shares (who you are); any other scope a registration
+lists is named as asked for but not shared. On a phone or coarse pointer each
+Who can sign in choice is a full 2.75rem row. The authority,
+raw scopes and the unsigned synthetic claim preview sit in a closed native
+Technical details disclosure.
 
 Inline status distinguishes registration from authorization. Exact HTTPS
 callbacks (or loopback HTTP for development) and allowed scopes configure
@@ -1038,6 +1063,20 @@ failures go to the tray, with reload/retry recovery. Long references and mobile
 action rows wrap within the existing panel, using the incumbent ink buttons,
 hairlines and ink focus treatment. Native focus scrolling brings confirmation
 and restored controls into view; introductory prose keeps the readable measure.
+
+### Explain
+Every control answers "what is this?" the same way
+([ADR 0229](docs/adr/0229-every-control-is-explainable.md)): `K` on whatever
+holds the cursor, or `Explain`, always the last entry of the context menu a
+right click, a long press, `Shift+F10` or the Menu key opens on it. The answer
+is one card beside the control (along the bottom edge under a finger) that
+takes no focus and closes on the next key, press, scroll or move. It reads the
+control's `data-explain` sentence first, then its `aria-description` and
+`title`, then what its role already promises, so nothing is unexplainable.
+The sentence is the content asked for, never a caption: it is not drawn until
+asked. Write it as what the thing is and what it does for the person, in plain
+words, in one or two sentences, and keep it beside the definition it explains
+(a section contribution's `explain`, a page-tree source's `explain`).
 
 ### Callouts
 `note` with `--ok` and `--warn` variants for a stated condition; there is no

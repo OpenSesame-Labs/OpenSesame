@@ -56,7 +56,7 @@ export function handlePaneEscape(event: KeyboardEvent): boolean {
   if (contextMenuOpen() || statusBubbleOpen()) return false;
   const target = event.target;
   // A key-capture field ends its own recording on Escape.
-  if (capturingKeys(target)) return false;
+  if (capturingKeys(target, event.key)) return false;
   const pane = target.closest<HTMLElement>(PANES) ?? target.closest("form");
   if (!pane) return false;
   if (event.repeat) {

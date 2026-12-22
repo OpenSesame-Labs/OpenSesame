@@ -61,6 +61,12 @@ describe("an empty vault on a phone (ADR 0221)", () => {
     renderVault("/vault");
     expect(screen.getAllByText(/Add your first password/)).toHaveLength(1);
     expect(roadPane()).toContain("vault__tree");
+    expect(document.activeElement).toBe(
+      screen.getByRole("tree", { name: "Sections" }),
+    );
+    expect(document.querySelector(".vault__tree")?.firstElementChild).toBe(
+      screen.getByText(/Add your first password/).closest(".empty__first"),
+    );
   });
 
   it("draws them once: both panes are mounted, one copy exists", () => {
