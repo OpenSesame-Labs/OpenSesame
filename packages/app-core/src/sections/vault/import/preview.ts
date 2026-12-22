@@ -7,6 +7,7 @@
 import type { Folder, VaultItem } from "@opensesame/vault-core";
 import {
   ADAPTERS,
+  type DraftItem,
   type ImportSummary,
   type ParseResult,
   type SourceId,
@@ -18,6 +19,7 @@ import {
   type MergePlan,
   planMerge,
 } from "../../../lib/vault/import/merge.js";
+import type { ImportStage } from "./model.js";
 
 /** Rows drawn in the preview before it collapses to a count. */
 export const PREVIEW_LIMIT = 60;
@@ -211,4 +213,95 @@ export function doneFacts(done: {
     facts.push({ key: "Export file", value: "plain text — delete it" });
   }
   return facts;
+}
+
+/**
+ * A type's own import: what the Import key in one type's list brings in. The
+ * file picker is narrowed to the files that carry that kind, and of what the
+ * file holds only that kind lands; the whole vault's Import, beside its name
+ * in the header, is the one that takes every kind and restores backups.
+ */
+export type ImportScope = Readonly<{
+  typeId: string;
+  kind: DraftItem["kind"];
+  /** The type's name in prose: "Logins", "Cards". */
+  label: string;
+}>;
+
+/** The vault types an import can land, by the draft kind each takes. */
+const SCOPED_KINDS = new Map<string, DraftItem["kind"]>([
+  ["account", "account"],
+  ["passkey", "passkey"],
+  ["card", "card"],
+  ["note", "note"],
+  ["secret", "secret"],
+]);
+
+/** Exports of other managers: every kind but a bare secret comes in one. */
+const MANAGER_ACCEPT = ".csv,.json,.1pux,.zip,.kdbx,text/csv,application/json";
+/** A secret also arrives as a dotenv file or text shared to the app. */
+const SECRET_ACCEPT = `.env,.txt,text/plain,${MANAGER_ACCEPT}`;
+
+/** A type's plural as it reads mid-sentence: "Cards" → "cards", "API keys" kept. */
+export function typeProse(label: string): string {
+  const [first = "", second = ""] = label;
+  return second !== "" && second === second.toLowerCase()
+    ? first.toLowerCase() + label.slice(1)
+    : label;
+}
+
+/** The scope a type's list imports under, or null when no import lands it. */
+export function importScopeFor(
+  typeId: string,
+  label: string,
+): ImportScope | null {
+  const kind = SCOPED_KINDS.get(typeId);
+  return kind ? { typeId, kind, label } : null;
+}
+
+/** The file picker's filter for a scope: only files that can carry its kind. */
+export function scopedAccept(scope: ImportScope): string {
+  return scope.kind === "secret" ? SECRET_ACCEPT : MANAGER_ACCEPT;
+}
+
+/**
+ * A stage as one type's import sees it. A backup or a store manifest is the
+ * whole vault's, so it is named and sent to the header's Import; a preview
+ * keeps only the scope's kind and says how many others it left behind.
+ */
+export function scopeStage(
+  stage: ImportStage,
+  scope: ImportScope | null,
+): { stage: ImportStage; error: string | null } | null {
+  if (scope === null) return null;
+  const label = typeProse(scope.label);
+  if (stage.step === "sealed" || stage.step === "manifest") {
+    return {
+      stage: { step: "unreadable", fileName: stage.fileName },
+      error:
+        "That file is an encrypted OpenSesame export. Use Import into vault, beside the vault's name, to bring it in.",
+    };
+  }
+  if (stage.step !== "preview") return null;
+  const kept = stage.result.items.filter((item) => item.kind === scope.kind);
+  const left = stage.result.items.length - kept.length;
+  if (kept.length === 0) {
+    return {
+      stage: { step: "unreadable", fileName: stage.fileName },
+      error: `That file holds no ${label}.`,
+    };
+  }
+  if (left === 0) return null;
+  const warning = `${plural(left, "item", "items")} that ${left === 1 ? "is" : "are"} not ${label} stay out of this import.`;
+  return {
+    stage: {
+      ...stage,
+      result: {
+        ...stage.result,
+        items: kept,
+        warnings: [...stage.result.warnings, warning],
+      },
+    },
+    error: null,
+  };
 }

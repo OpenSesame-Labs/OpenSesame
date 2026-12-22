@@ -1,4 +1,4 @@
-//! A loopback OIDC issuer for workload tests (ADR 0229): discovery, a JWKS
+//! A loopback OIDC issuer for workload tests (ADR 0230): discovery, a JWKS
 //! with one RSA key, and a signer.
 //!
 //! Compiled for the crate's own tests and, behind the `oidc-issuer-stand-in`

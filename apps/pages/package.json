@@ -118,7 +118,7 @@
     "@opensesame/vault-core": "*",
     "@opensesame/vault-item-types": "*",
     "@opensesame/webmcp": "*",
-    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/core": "0.1.0-beta.18",
     "@ui-sdk/react": "0.1.0-beta.13",
     "age-encryption": "0.3.1",
     "mqtt": "5.16.1",
@@ -157,7 +157,7 @@
     "playwright-core": "1.65.1",
     "reflect-metadata": "0.2.2",
     "storybook": "10.6.7",
-    "terser": "5.51.2",
+    "terser": "5.51.4",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.3.8",
     "vite-plugin-pwa": "2.0.0",
@@ -165,6 +165,6 @@
     "wbn": "0.0.10",
     "wbn-sign": "0.3.3",
     "workbox-window": "7.4.1",
-    "ws": "8.23.0"
+    "ws": "8.23.1"
   }
 }

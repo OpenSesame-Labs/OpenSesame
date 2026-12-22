@@ -13,7 +13,7 @@ import {
 import { workflowsWithMiseCacheDisabled } from "./ci-mise-cache-policy.mjs";
 
 const miseLine =
-  /uses:\s+jdx\/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5\.2\.10\s*$/u;
+  /uses:\s+jdx\/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5\.6\.0\s*$/u;
 const allowedArgs = new Set([
   "node",
   "node@24",
@@ -309,9 +309,37 @@ test("GHCR CD installs tools with the locked mise bootstrap, not mise-action", (
   assert.doesNotMatch(text, /install_args:/u);
   assert.match(text, /bash scripts\/lib\/install-mise-locked\.sh node\n/u);
   assert.match(text, /bash scripts\/lib\/install-mise-locked\.sh rust\n/u);
-  assert.doesNotMatch(text, /actions\/cache\/save@/u);
   assert.doesNotMatch(text, /uses:\s+actions\/cache@/u);
+  assertGhcrSavesOnlyNativeDistribution(parse(text));
 });
+
+function assertGhcrSavesOnlyNativeDistribution(doc) {
+  const saves = [];
+  for (const job of Object.values(doc.jobs ?? {})) {
+    for (const step of job.steps ?? []) {
+      if (String(step.uses ?? "").startsWith("actions/cache/save@")) {
+        saves.push(step);
+      }
+    }
+  }
+  assert.equal(saves.length, 1);
+  assert.equal(
+    saves[0].uses,
+    "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+  );
+  assert.equal(
+    saves[0].with?.path,
+    ".cache/pwa-tailscale-native-http/distributions",
+  );
+  assert.equal(
+    saves[0].with?.key,
+    "pwa-native-distribution-${{ hashFiles('tools/pwa-tailscale-native-http/source.json', 'apps/pages/src/lib/capabilities/tailscale-artifacts.json') }}",
+  );
+  assert.equal(
+    saves[0].if,
+    "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.native_cache.outputs.cache-hit != 'true'",
+  );
+}
 
 test("workflows() includes every workflow yml in sorted order", () => {
   const listed = workflows().map((workflow) => workflow.name);
@@ -326,6 +354,7 @@ test("workflow files do not contain a retired mise-action SHA", () => {
     "f5be966e4a917d54244728e6a5fdcd1d93a35e6c", // v5.2.6
     "b44d12e7d0d8ee7461bb893e1b1993500433185b", // v5.2.7
     "d5574b52816a478f9d4e6529a3f6ff17a8a36785", // v5.2.8
+    "90f833d396d0cc3674b631d2d225e306476c303a", // v5.2.10
   ];
   for (const { name, text } of workflows()) {
     for (const sha of retiredShas) {

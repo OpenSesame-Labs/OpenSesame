@@ -16,6 +16,19 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
 const workflow = read(".github/workflows/ci.yml");
 
+// The one condition the prerequisite and its reporters may carry (#3000): a
+// draft runs no suite, and every required reporter fails on it first.
+const READY =
+  "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+const DRAFT =
+  "github.event_name == 'pull_request' && github.event.pull_request.draft == true";
+
+/** Every `if` at this indent, so a second or altered one is seen. */
+function conditions(text, indent) {
+  const at = new RegExp(`^ {${indent}}if: (.*)$`, "gmu");
+  return [...text.matchAll(at)].map((match) => match[1]);
+}
+
 function jobs(text) {
   return Object.fromEntries(
     [
@@ -122,7 +135,8 @@ test("existing CI prerequisite checks the immutable tree before selecting builds
       ) > gateIndex,
     );
   }
-  assert.doesNotMatch(current.changes, /^ {4}(?:if|continue-on-error):/mu);
+  assert.deepEqual(conditions(current.changes, 4), [READY]);
+  assert.doesNotMatch(current.changes, /^ {4}continue-on-error:/mu);
 });
 
 test("all required CI reporters always include the exposure prerequisite result", () => {
@@ -135,13 +149,21 @@ test("all required CI reporters always include the exposure prerequisite result"
     const job = current[name];
     assert.match(job, new RegExp(`^ {4}needs: \\[changes, ${build}\\]$`, "mu"));
     assert.match(job, /^ {4}if: always\(\)$/mu);
-    const reporter = job
-      .split(/\n {6}- /u)
-      .find((step) =>
-        step.includes("run: node scripts/lib/ci-required-result.mjs"),
-      );
+    const [, first, ...rest] = job.split(/\n {6}- /u);
+    // The prerequisite is skipped only on a draft, so a draft must go red here.
+    assert.ok(first.startsWith("name: Fail closed on draft pull requests\n"));
+    assert.deepEqual(conditions(first, 8), [DRAFT]);
+    assert.match(first, /^ {10}exit 1$/mu);
+    assert.doesNotMatch(first, /^ {8}continue-on-error:/mu);
+    const reporter = rest.find((step) =>
+      step.includes("run: node scripts/lib/ci-required-result.mjs"),
+    );
     assert.ok(reporter, name);
-    assert.ok(reporter.includes("DRAFT: ${{ needs.changes.outputs.draft }}"));
+    assert.ok(
+      reporter.includes(
+        "DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}",
+      ),
+    );
     assert.ok(
       reporter.includes("PREFLIGHT_RESULT: ${{ needs.changes.result }}"),
     );
@@ -149,7 +171,8 @@ test("all required CI reporters always include the exposure prerequisite result"
       reporter.includes(`SELECTED: \${{ needs.changes.outputs.${language} }}`),
     );
     assert.ok(reporter.includes(`SUITE_RESULT: \${{ needs.${build}.result }}`));
-    assert.doesNotMatch(reporter, /^ {8}(?:if|continue-on-error):/mu);
+    assert.deepEqual(conditions(reporter, 8), [READY]);
+    assert.doesNotMatch(reporter, /^ {8}continue-on-error:/mu);
     assert.doesNotMatch(job, /^ {4}continue-on-error:/mu);
   }
 });

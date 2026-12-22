@@ -126,7 +126,7 @@ const UNDOCUMENTED_ROUTES: &[(&str, &str)] = &[
     ("/api/v1/configs/{id}/secrets/{key}/rollback", "POST"),
     ("/api/v1/configs/{a}/compare/{b}", "GET"),
     ("/api/v1/configs/{id}/branch", "POST"),
-    // ADR 0229: workload identities and their OIDC-token exchange.
+    // ADR 0230: workload identities and their OIDC-token exchange.
     ("/api/v1/projects/{project_id}/workloads", "GET"),
     ("/api/v1/projects/{project_id}/workloads", "POST"),
     ("/api/v1/projects/{project_id}/workloads/{id}", "DELETE"),

@@ -1,4 +1,4 @@
-//! Durable rows for workload identities (ADR 0229). Metadata only: a row names
+//! Durable rows for workload identities (ADR 0230). Metadata only: a row names
 //! an issuer, an audience, a subject rule and what the workload may reach. It
 //! holds no credential, so nothing here is sealed.
 

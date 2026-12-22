@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 462,
-    "violations": 727,
-    "oversizedLines": 211093
+    "files": 461,
+    "violations": 726,
+    "oversizedLines": 211086
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -138,7 +138,7 @@
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
-      "max-lines": 803,
+      "max-lines": 801,
       "max-lines-per-function": 1,
       "max-statements": 1
     },
@@ -752,7 +752,7 @@
       "max-lines": 462
     },
     "packages/app-core/src/lib/vault/store.ts": {
-      "max-lines": 1651
+      "max-lines": 1650
     },
     "packages/app-core/src/lib/vault/unlock-methods-extra.test.ts": {
       "max-lines": 404
@@ -773,7 +773,7 @@
       "max-depth": 3
     },
     "packages/app-core/src/tutorial/registry/targets.ts": {
-      "max-lines": 421
+      "max-lines": 417
     },
     "packages/audit/src/__tests__/chain.test.ts": {
       "max-lines": 419
@@ -1492,9 +1492,6 @@
     },
     "scripts/release/cd-pwa-preview-smoke/screenshot-evidence.test.mjs": {
       "max-lines": 618
-    },
-    "scripts/release/lib/candidate-policy.mjs": {
-      "complexity": 1
     },
     "scripts/security/dotfiles-bootstrap.test.mjs": {
       "max-lines": 406

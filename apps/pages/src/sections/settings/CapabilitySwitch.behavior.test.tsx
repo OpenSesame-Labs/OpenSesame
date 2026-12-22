@@ -75,7 +75,10 @@ it("exposes the named SDK action without bypassing the application's decision", 
   const step = {
     steps: [{ ref: entry.ref, action: "setChecked", args: [true] }],
   };
-  expect((await agent.act(step)).ok).toBe(true);
+  // The application refused, and the agent is told so rather than told "ok".
+  const refused = await agent.act(step);
+  expect(refused.ok).toBe(false);
+  expect(refused.error?.message).toContain("didn't take");
   expect(onRequest).toHaveBeenCalledTimes(1);
   expect(
     screen.getByRole("switch", { name: "Example capability", checked: false }),

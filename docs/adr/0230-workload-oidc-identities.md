@@ -1,4 +1,4 @@
-# ADR 0229 — Workload identities: platform OIDC in, config values and transit sealing out
+# ADR 0230 — Workload identities: platform OIDC in, config values and transit sealing out
 
 - **Status:** Accepted
 - **Date:** 2026-12-05

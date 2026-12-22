@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 
 /**
- * The other ways to add that sit behind the Add button on a phone: Import and
- * Export. Each is a flow with its own sheet, mounted beside the button, which
+ * The other ways to add that sit behind the Add button on a phone, such as
+ * the Passwords offer. Each is a flow with its own sheet, mounted beside the button, which
  * registers one entry here while it is mounted. Holding the button draws the
  * drag area (`AddSlide`): the entry whose `slide` is `up` is chosen by sliding
  * up and released there, the one that is `down` by sliding down. A keyboard

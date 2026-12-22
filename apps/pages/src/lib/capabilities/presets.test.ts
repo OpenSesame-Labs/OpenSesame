@@ -106,12 +106,11 @@ describe("MODULE_OWNERSHIP", () => {
     const publicHtml = readdirSync(join(pagesRoot, "public"))
       .filter((file) => file.endsWith(".html"))
       .sort();
-    expect(publicHtml).toEqual([
-      "404.html",
-      "about.html",
-      "contact.html",
-      "privacy.html",
-    ]);
+    expect(PUBLIC_FILE_OWNERSHIP["404.html"]).toBeNull();
+    expect(GENERATED_PUBLIC_FILES["404.html"]).toBe(
+      "scripts/capability-compose-plugin.mjs",
+    );
+    expect(publicHtml).toEqual(["about.html", "contact.html", "privacy.html"]);
     for (const file of publicHtml)
       expect(PUBLIC_FILE_OWNERSHIP[file], file).toBeNull();
     expect(PUBLIC_FILE_OWNERSHIP["icon.svg"]).toBeNull();

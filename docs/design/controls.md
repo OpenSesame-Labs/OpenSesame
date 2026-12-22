@@ -242,12 +242,18 @@ and a Claude Code `PostToolUse` hook:
    `max-width`: `var(--field-max)`, `var(--text-max)`, or `none` for an
    overlay.
 7. **Vault commands are persistent icon keys.** The top path strip retains
-   New item (`+`), Import, and Export in empty, filtered, and populated views.
-   The trash directory replaces that group with Restore and Delete permanently.
-   Each has an accessible name and tooltip. Text-button styles in
-   `VaultSection` or `VaultPathbar` are a hard lint failure; render tests pin
-   the commands and their location. Import opens the file picker;
-   Export opens the encrypted-backup sheet, never a plaintext dump.
+   New item (`+`) in empty, filtered, and populated views; one type's list
+   adds that type's own Import and Export after it. The trash directory
+   replaces that group with Restore and Delete permanently. Each has an
+   accessible name and tooltip. Text-button styles in `VaultSection` or
+   `VaultPathbar` are a hard lint failure; render tests pin the commands and
+   their location. The whole vault's Import into vault and Export vault sit
+   beside its name and lock in the header: Import opens the file picker;
+   Export opens the encrypted-backup sheet, never a plaintext dump. A type's
+   Import offers only that type's files and lands only that type; a type's
+   Export writes an encrypted file the vault's own unlock opens by default,
+   and a plain CXF file only when chosen and after the person ticks that they
+   understand it is not encrypted.
    The path/count status row stays at the pane bottom in empty and populated
    views; only the item area scrolls, never the command or status strip.
  8. **A status states the fact and stops** (`no-status-explainer`). A

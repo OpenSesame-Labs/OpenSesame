@@ -4,16 +4,25 @@ import {
   submitGithubAppManifest,
 } from "@opensesame/app-core/lib/connections.js";
 import {
+  connectorHandoffGoal,
+  noteTutorialHandoff,
+} from "@opensesame/app-core/lib/tutorial-queue.js";
+import {
   type Flash,
   errorText,
 } from "@opensesame/app-core/sections/connections/shared.js";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { SupportContext } from "../../tutorial/support-context.js";
+
+/** The tour that walks this form. */
+export const GITHUB_SETUP_GOAL = "connection.github.setup";
 
 export function useGithubAppRegistration(
   provider: Pick<Provider, "id" | "displayName">,
   onFlash: (flash: Flash) => void,
   setBusy: (busy: "app" | null) => void,
 ) {
+  const support = useContext(SupportContext);
   const generation = useRef(0);
   const timeout = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -43,6 +52,12 @@ export function useGithubAppRegistration(
         displayName: `OpenSesame ${provider.displayName}`,
       });
       if (run !== generation.current) return;
+      // The form leaves the app; a tour carried across resumes on return.
+      const tour = connectorHandoffGoal(support?.view().guide);
+      if (tour) {
+        await noteTutorialHandoff(tour, support?.view().route ?? "");
+        if (run !== generation.current) return;
+      }
       submitGithubAppManifest(registration);
       timeout.current = window.setTimeout(() => {
         if (run !== generation.current) return;

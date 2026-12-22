@@ -126,7 +126,7 @@ import { createStorePreferencesApi } from "./store-preferences-api.js";
 import { buildVaultState, exportStoredVault } from "./store-presentation.js";
 import { createStorePrimaryApi } from "./store-primary-api.js";
 import { retiredPasswordLogin } from "./store-retired-login.js";
-import { writeBody } from "./store-seal.js";
+import { sealedItemsExport, writeBody } from "./store-seal.js";
 import { createStoreSecondStepApi } from "./store-second-step-api.js";
 import * as TombDestruction from "./store-tomb-destruction.js";
 import { StoreListeners, StoreView } from "./store-view.js";
@@ -1326,9 +1326,7 @@ export class VaultStore {
     this.#emit();
   };
 
-  isUnlocked(): boolean {
-    return this.#vaultKey !== null;
-  }
+  isUnlocked = (): boolean => this.#vaultKey !== null;
   isGenuineSession(): boolean {
     return (
       this.#vaultKey !== null &&
@@ -1337,9 +1335,7 @@ export class VaultStore {
       !isGuestSessionTomb(this.#scope.tomb)
     );
   }
-  isSyntheticSession(): boolean {
-    return this.#retiredSynthetic !== null;
-  }
+  isSyntheticSession = (): boolean => this.#retiredSynthetic !== null;
   readSessionRootDigest = () => this.#sessionRootDigest();
   changeMasterPassword = this.#credentialApi.changeMasterPassword;
 
@@ -1503,6 +1499,9 @@ export class VaultStore {
     this.#requireGenuineSession();
     return exportStoredVault(this.#scope.tomb, this.#header);
   }
+  /** The same file with only these items in it, sealed afresh under this vault's key. */
+  exportSealedItems = async (ids: ReadonlySet<string>): Promise<string> =>
+    sealedItemsExport(this.exportSealed(), this.#vaultKey, this.#body, ids);
 
   /** Import a sealed export with its password, its PIN, or an unwrapped key. */
   importSealed = bindSealedImport(

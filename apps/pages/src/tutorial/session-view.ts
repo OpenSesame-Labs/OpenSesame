@@ -12,6 +12,7 @@ export function emptyView(route: GuideRouteId): SupportView {
     transport: "none",
     warning: null,
     transcript: [],
+    guideReserved: false,
     guide: null,
     route,
   };

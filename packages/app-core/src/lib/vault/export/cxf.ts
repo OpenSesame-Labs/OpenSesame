@@ -279,6 +279,30 @@ function itemFor(item: VaultItem) {
   return { cxf: base, skipped: null, withheld: withheldHere };
 }
 
+/** What an export would carry: counts, and no document to leak. */
+export type CxfExportCounts = Readonly<{
+  carried: number;
+  skipped: number;
+  withheld: number;
+}>;
+
+/**
+ * Count what {@link buildCxfExport} would carry, for a sheet to show before
+ * the person confirms anything. It needs no confirmation because it returns
+ * no secret: only the writer makes a document, and only when confirmed.
+ */
+export function countCxfExport(items: readonly VaultItem[]): CxfExportCounts {
+  const counts = { carried: 0, skipped: 0, withheld: 0 };
+  for (const item of outsideAccounts(items)) {
+    if (item.deletedAt !== null) continue;
+    const { cxf, skipped, withheld } = itemFor(item);
+    counts.withheld += withheld;
+    if (cxf !== null) counts.carried += 1;
+    else if (skipped !== null) counts.skipped += 1;
+  }
+  return counts;
+}
+
 function buildCxfExportDefault(
   body: VaultBody,
   options: CxfExportAttempt,

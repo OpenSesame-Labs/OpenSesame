@@ -3,6 +3,7 @@ import {
   subscribeDraftSavers,
 } from "@opensesame/app-core/lib/dirty-edit.js";
 import { useCallback, useContext, useSyncExternalStore } from "react";
+import { guideSnapshotActive } from "../tutorial/guide-snapshot-active.js";
 import { SupportContext } from "../tutorial/support-context.js";
 
 const no = () => false;
@@ -16,10 +17,10 @@ export function useToastSuppression() {
       support?.subscribe(listener) ?? unsubscribeNothing,
     [support],
   );
-  const hasTour = useCallback(
-    () => Boolean(support?.view().guide?.tour),
-    [support],
-  );
+  const hasTour = useCallback(() => {
+    const view = support?.view();
+    return view?.guideReserved || guideSnapshotActive(view?.guide ?? null);
+  }, [support]);
   const editing = useSyncExternalStore(subscribeDraftSavers, hasDraftSaver, no);
   const touring = useSyncExternalStore(subscribe, hasTour, no);
   // An editor can register and publish a notice before React renders again.

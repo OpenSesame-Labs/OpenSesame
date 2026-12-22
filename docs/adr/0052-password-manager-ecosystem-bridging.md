@@ -496,3 +496,26 @@ Mechanics — crate layout, why the daemon dependency budget is untouched,
 and how the bridge binaries reach the sealed store — are in
 [ADR 0053](0053-pm-bridge-binaries.md). Topology and the plane table are in
 [`docs/architecture/pm-bridges.md`](../architecture/pm-bridges.md).
+
+## Amendment (2026-12-19): where Pages' import and export live
+
+Pages' CXF export, built under tier 1 above, gets its place in the vault UI:
+
+- **The whole vault's Import and Export sit beside the vault's name and its
+  lock in the app header**, at every width, so they read as acting on the
+  vault itself. Export there stays the encrypted backup only.
+- **One item type's list keys that type's own Import and Export** in its path
+  strip (and, on a phone, behind the Add button's hold). A type's Import offers
+  only the files that can carry that type and lands only that type; a whole-vault
+  backup picked there is sent back to the header's Import. A type's Export
+  writes that type's items as a plain CXF file, and only after the person ticks
+  that they understand the file is not encrypted (the `humanConfirmed` the
+  writer demands). By default that sheet writes an encrypted file instead
+  (amended 2026-12-22): the type's items, the credentials of any account among
+  them, their folders and the item types they need, sealed afresh under the
+  vault's own key and bound to its tomb, in the vault export's format
+  (`VaultStore.exportSealedItems`). The same passkey, password or PIN that
+  opens the vault opens it, nothing else of the body (device key, wraps,
+  tombstones, environments) is in it, and the header's Import merges it like
+  any backup. A one-time code that the person keeps (the travel bundle, ADR
+  0171) was considered and turned down: one more secret to keep.

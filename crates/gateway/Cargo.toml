@@ -72,7 +72,7 @@ async-trait = { workspace = true }
 bytes = { workspace = true }
 http = { workspace = true }
 http-body-util = "0.1.3"
-instant-acme = { version = "=0.8.5", default-features = false, features = ["aws-lc-rs"] }
+instant-acme = { version = "=0.8.6", default-features = false, features = ["aws-lc-rs"] }
 rcgen = { version = "0.14.9", features = ["x509-parser"] }
 time = { version = "0.3.41", default-features = false, features = ["std"] }
 x509-parser = "0.18.1"
@@ -93,7 +93,7 @@ tracing-subscriber = { workspace = true }
 opensesame-provider-openfga = { path = "../../crates/provider-openfga", features = ["testkit"] }
 opensesame-task-bus = { path = "../../crates/task-bus", features = ["testkit"] }
 # The loopback STS stand-in that verifies SigV4 (ADR 0217) and the loopback
-# OIDC issuer for workload identities (ADR 0229).
+# OIDC issuer for workload identities (ADR 0230).
 opensesame-connection-broker = { path = "../../crates/connection-broker", features = ["sts-stand-in", "oidc-issuer-stand-in"] }
 async-trait = { workspace = true }
 opensesame-transport-security = { path = "../../crates/transport-security", features = ["testkit"] }

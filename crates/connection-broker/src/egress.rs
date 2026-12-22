@@ -56,8 +56,7 @@ pub(crate) async fn credentialed_egress_client(
     credentialed_client(url, timeout, provider_id == "mock").await
 }
 
-/// A no-proxy, no-redirect client pinned to the globally routable addresses
-/// `url`'s host resolves to now (plain-http loopback only when permitted).
+/// A no-proxy, no-redirect client pinned to `url`'s public addresses (loopback if permitted).
 pub(crate) async fn pinned_public_client(
     url: &str,
     timeout: Duration,

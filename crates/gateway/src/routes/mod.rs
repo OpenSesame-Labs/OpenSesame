@@ -370,7 +370,7 @@ pub fn router(state: AppState) -> Router {
         // ADR 0076 §4, ADR 0159: the recipes a web-login run replays, and their signers.
         .merge(web_login_recipes::routes())
         .merge(aauth::routes())
-        // ADR 0229: workload identities and their OIDC-token exchange.
+        // ADR 0230: workload identities and their OIDC-token exchange.
         .merge(workloads::routes());
     // Vault KV v2 read facade (ops plane, default off). Merged rather than
     // chained so that with the flag unset the routes are absent entirely: an

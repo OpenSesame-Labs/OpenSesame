@@ -97,6 +97,9 @@ export async function registerApplication(page, appRow, organizationName) {
     .locator("summary", { hasText: "Application registration" })
     .click();
   await appRow
+    .locator("summary", { hasText: "Technical settings (OpenID Connect)" })
+    .click();
+  await appRow
     .getByRole("combobox", { name: "Organization", exact: true })
     .selectOption({ label: organizationName });
   await appRow

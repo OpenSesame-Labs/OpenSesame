@@ -1,4 +1,4 @@
-//! Workload OIDC verification (ADR 0229).
+//! Workload OIDC verification (ADR 0230).
 //!
 //! A workload presents the token its platform minted for it (GitHub Actions,
 //! a Vercel Function, any OIDC issuer an owner configured). The token is

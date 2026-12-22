@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+
+import type { enableDuressCode } from "@opensesame/app-core/lib/duress/settings/device-duress.js";
 import {
   duressStatus,
   removeDuressCode,
@@ -154,5 +156,42 @@ describe("DuressPanel in a guest session", () => {
     await vaultStore.createGuest();
     const { container } = render(<DuressPanel arm={arm} />);
     expect(container.innerHTML).toBe("");
+  });
+});
+
+const REFUSAL =
+  "That code opens a vault on this device. Pick one you never use to unlock.";
+
+const collides: typeof enableDuressCode = async () => ({
+  ok: false,
+  code: "collides",
+});
+
+describe("DuressPanel, a code that opens a vault", () => {
+  beforeEach(async () => {
+    await vaultStore.createWithPin("48291037");
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vaultStore.lock();
+    await vaultStore.destroy();
+  });
+
+  it("marks the field and trays the instruction", async () => {
+    render(<DuressPanel arm={collides} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    const [first, again] = document.querySelectorAll<HTMLInputElement>(
+      "[role=dialog] input[type=password]",
+    );
+    if (!first || !again) throw new Error("no code fields");
+    await userEvent.type(first, "739104628");
+    await userEvent.type(again, "739104628");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Turn on duress code" }),
+    );
+    expect(await screen.findByRole("img", { name: REFUSAL })).toBeTruthy();
+    await expectInTray(REFUSAL);
   });
 });

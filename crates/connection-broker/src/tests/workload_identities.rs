@@ -1,4 +1,4 @@
-//! ADR 0229: workload identities — grant validation, config read scope and
+//! ADR 0230: workload identities — grant validation, config read scope and
 //! transit sealing. Token verification is the gateway's and tested there.
 
 use super::*;

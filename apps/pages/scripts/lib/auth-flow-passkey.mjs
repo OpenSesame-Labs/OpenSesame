@@ -339,7 +339,7 @@ async function passkeyPrfJourney({
     "the passkey tab leads the first-run seal",
   );
   check(
-    /the PIN tab works on any device/.test(sealed),
+    sealed.includes("If the passkey cannot secure this vault, choose PIN"),
     "the seal copy points at the PIN tab fallback",
   );
   await page

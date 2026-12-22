@@ -1,4 +1,4 @@
-//! ADR 0229 over HTTP: owners manage workloads; a workload reads and seals
+//! ADR 0230 over HTTP: owners manage workloads; a workload reads and seals
 //! with nothing but its platform token.
 
 use super::*;

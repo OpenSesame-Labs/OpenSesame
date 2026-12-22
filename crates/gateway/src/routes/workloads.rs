@@ -1,4 +1,4 @@
-//! Workload identities (ADR 0229).
+//! Workload identities (ADR 0230).
 //!
 //! Management (`/projects/{project_id}/workloads`, `/workloads/{id}`) is the
 //! same authorization boundary as project configs: listing needs project

@@ -29,12 +29,13 @@ import {
 import { signOut } from "@opensesame/app-core/lib/session-exit.js";
 import { useEffect, useRef, useState } from "react";
 import { FailureNotice } from "../components/FailureNotice.js";
-import { GateTools } from "../components/GateTools.js";
+import { GateTools, RoadButton } from "../components/GateTools.js";
 import { IconAuthority } from "../components/Icons.js";
 import { GateNoticeSeat } from "../components/Notices.js";
 import { StatusMark } from "../components/StatusMark.js";
 import { Wordmark } from "../components/Wordmark.js";
 import { landFocus } from "../lib/focus.js";
+import { withUnlockCeremony } from "../lib/unlock-ceremony-arm.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { useSupportRoute } from "../tutorial/session.js";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
@@ -109,7 +110,7 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
     setGuestFailed(null);
     setBusy(true);
     clearAuthOutcome();
-    void continueAsGuest()
+    void withUnlockCeremony(continueAsGuest)
       .catch((caught) =>
         setGuestFailed(
           caught instanceof Error ? caught.message : "Guest login failed.",
@@ -134,42 +135,45 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
         />
         <header className="door__hero">
           <Wordmark as="h1" className="door__wordmark" fit={HERO_FIT} />
-          <p className="door__lede">Set up your own vault, or join one.</p>
+          <p className="door__lede">
+            Keep passwords, notes and keys in an encrypted vault.
+          </p>
         </header>
 
         {/* A managed instance's required roots, when this deployment has
             any nobody has accepted yet. Never in front of sign-in. */}
         <RequirementsGate onOpenSetup={onOpenSetup} />
 
-        <fieldset className="door__roads" aria-label="Roads in">
+        <fieldset className="door__roads" aria-label="Vault options">
           {/* The name is the road; the second line describes it, so a
               screen reader hears "Set up your own" and then what it takes. */}
-          <button
+          <RoadButton
             ref={(element) => {
               firstRoad.current = element;
               setupRef(element);
             }}
-            type="button"
             className="road road--lead"
-            aria-label="Set up your own"
-            aria-describedby="door-setup-kind"
+            descriptionId="door-setup-kind"
             onClick={() => onOpenSetup()}
-          >
-            <span className="road__mark" aria-hidden="true">
-              <IconAuthority size={20} />
-            </span>
-            <span className="road__name">Set up your own</span>
-            <span className="road__kind" id="door-setup-kind">
-              start here if you are new — a new vault on this device
-            </span>
-          </button>
+            name="Set up your own"
+            icon={<IconAuthority size={20} />}
+            description="Create a new vault on this device."
+          />
           <JoinRoadButton onOpen={onOpenJoin} />
           {/* The third road: a vault that begins from a file, held until it
               is sealed (ADR 0188). */}
           <ImportRoadButton />
         </fieldset>
+        <p className="door__keys">
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> Move
+          </span>
+          <span>
+            <kbd>Enter</kbd> Select
+          </span>
+        </p>
         <div className="door__theme">
-          <GateTools tabIndex={-1} />
+          <GateTools supportFirst />
         </div>
         <div
           className="first-visit-host"

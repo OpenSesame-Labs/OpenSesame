@@ -1,4 +1,4 @@
-//! Workload identities (ADR 0229): a CI job or a serverless function proves
+//! Workload identities (ADR 0230): a CI job or a serverless function proves
 //! who it is with its platform's own OIDC token, and the Host — not the
 //! caller — decides what that identity may reach. Two reaches exist:
 //!

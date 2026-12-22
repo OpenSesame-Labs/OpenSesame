@@ -27,8 +27,8 @@ import {
 } from "@opensesame/app-core/lib/capabilities/features.js";
 import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import type { CapabilityId } from "@opensesame/capability-composition";
-import { useCallback } from "react";
-import { Link } from "react-router";
+import { useCallback, useLayoutEffect, useRef } from "react";
+import { Link, useLocation } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { IconChevronRight } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
@@ -40,8 +40,8 @@ import {
   GuestSection,
   SectionHead,
 } from "./CapabilitySwitch.js";
-import { WithdrawnMark, titleOf } from "./SectionMarks.js";
 import { featureConfigPath } from "./feature-config-path.js";
+import { WithdrawnMark, titleOf } from "./SectionMarks.js";
 
 /**
  * The `settings-panel` category a feature's own page reads
@@ -167,6 +167,24 @@ function CapabilityRow({
   const switchable =
     needers.length === 0 &&
     (on || (state?.distributed === true && state.permitted));
+  // A deep link from the command guide names the individual switch, not
+  // the section's "All" control. Never toggle it or steal an editor's focus.
+  const { state: arrival, key } = useLocation();
+  const row = useRef<HTMLLIElement>(null);
+  const focused = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (
+      arrival?.focusCapability !== id ||
+      focused.current === key ||
+      !switchable
+    )
+      return;
+    focused.current = key;
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest(".command-bar"))
+      return;
+    row.current?.querySelector<HTMLElement>("[data-capability-title]")?.focus();
+  }, [id, key, arrival, switchable]);
   const title = titleOf(id);
   const status =
     needers.length > 0
@@ -176,7 +194,7 @@ function CapabilityRow({
         }
       : capabilityStatus(state, snapshot.lifecycle[id]);
   return (
-    <li className="sw capsection__cap">
+    <li className="sw capsection__cap" ref={row}>
       <Link className="capsection__link" to={featureConfigPath(feature.id, id)}>
         <span className="sw__name">{title}</span>
         <IconChevronRight className="capsection__go" size={14} />
