@@ -12,6 +12,19 @@ const config: StorybookConfig = {
   // classification gate walks every file under `src` and would have to own
   // each story, and the shipped bundle must never reach one.
   stories: ["../stories/**/*.mdx", "../stories/**/*.stories.@(ts|tsx)"],
+  storySorts: [
+    {
+      order: [
+        "Design system",
+        "Gates",
+        "Brand",
+        "Controls",
+        "Status",
+        "Shell",
+        "*",
+      ],
+    },
+  ],
   addons: [
     pkg("@storybook/addon-docs"),
     pkg("@storybook/addon-a11y"),
@@ -28,7 +41,7 @@ const config: StorybookConfig = {
       },
     },
   },
-  // addon-mcp's `get-ui-building-instructions` reads the components manifest.
+  // addon-mcp's `docs-list` and `docs-show` read the components manifest.
   features: { componentsManifest: true },
   staticDirs: ["../public"],
   docs: { defaultName: "Docs" },

@@ -54,10 +54,6 @@ var patches = {
   "kdbxweb@2.1.1": "patches/kdbxweb@2.1.1.patch",
   "@aws-sdk/xml-builder@3.972.42":
     "patches/@aws-sdk__xml-builder@3.972.42.patch",
-  "@joshwooding/vite-plugin-react-docgen-typescript@0.7.0":
-    "patches/@joshwooding__vite-plugin-react-docgen-typescript@0.7.0.patch",
-  "react-docgen-typescript@2.4.0":
-    "patches/react-docgen-typescript@2.4.0.patch",
   "node-turn@0.0.6": "patches/node-turn@0.0.6.patch",
   "@noble/post-quantum@0.5.4": "patches/@noble__post-quantum@0.5.4.patch",
 };

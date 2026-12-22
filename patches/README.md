@@ -72,7 +72,6 @@ When upstream ships the fix: bump the dependency, delete the `.patch` file, the 
 | `nunjucks@3.2.4` | Supports chokidar 5 and starts its resolver watcher with an empty path list | `scripts/security/npm-workspaces.test.mjs` |
 | `@aws-sdk/xml-builder@3.972.42` | Preserves XML Unicode and entities and bounds custom entity expansion | `scripts/security/aws-xml-compat.test.mjs` and `.deepsec/aws-xml-compat.test.mjs` |
 | `kdbxweb@2.1.1` | Preserves tabs and carriage returns in XML text and CDATA and uses the reviewed fixed XML parser | `scripts/security/kdbxweb-compat.test.mjs` |
-| `@joshwooding/vite-plugin-react-docgen-typescript@0.7.0`, `react-docgen-typescript@2.4.0` | Use the TypeScript 6 compiler API alongside the workspace's TypeScript 7 | `scripts/security/removed-dependencies.test.mjs` |
 | `node-turn@0.0.6` | Declares the reviewed security-fixed `js-yaml` and `log4js` releases used by the live TURN verifier | `scripts/security/dependency-override-upgrade.test.mjs` |
 | `@noble/post-quantum@0.5.4` | Declares the compatible, reviewed Noble 2.4 primitives already used by the workspace | `scripts/security/dependency-override-upgrade.test.mjs` |
 | `@devicefarmer/adbkit@3.3.8` | Loads its TCP bridge and key parser lazily. Not installed: nothing in the lockfile depends on it | `vendor/manifest.json` |
@@ -96,7 +95,7 @@ A patch does not travel with a package published from this repository. A consume
 
 Every `glob` copy is the published `glob` 14.0.7, outside GHSA-3g3m-2fjr-6pw4
 (`>=9.0.0 <=14.0.1`). The `glob@^10.0.0`, `glob@^11.0.1`, `glob@^13.0.1` and
-`glob@^13.0.6` overrides and the docgen glob pin select it, and Promptfoo
+`glob@^13.0.6` overrides select it, and Promptfoo
 declares it exactly. Workbox (`workbox-build`, through
 `vite-plugin-pwa`) calls `globSync` with `cwd`, `follow` and `ignore`; glob 14
 keeps those exports and options in both its CommonJS and ESM builds.
@@ -124,8 +123,8 @@ exception: any finding fails it.
 `glob-override-upgrade.test.mjs` fails if any lockfile copy of either package
 re-enters its advisory range. `removed-dependencies.test.mjs` exercises promise
 and stream cancellation through the installed CommonJS and ESM packages, and
-its consumer tests cover the Workbox, Promptfoo, filesystem search,
-Stryker and docgen paths, including the bounded glob-part and brace expansion
+its consumer tests cover the Workbox, Promptfoo, filesystem search and
+Stryker paths, including the bounded glob-part and brace expansion
 of the matcher that Workbox loads.
 
 ## SQLx SQLite compatibility backport

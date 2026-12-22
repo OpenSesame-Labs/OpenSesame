@@ -57,10 +57,6 @@ test("every glob and minimatch range resolves to a published release", () => {
   ])
     assert.equal(manifest.overrides[range], "14.0.7", range);
   assert.equal(packageAt("node_modules/promptfoo").dependencies.glob, "14.0.7");
-  assert.equal(
-    manifest.overrides["@joshwooding/vite-plugin-react-docgen-typescript"].glob,
-    "14.0.7",
-  );
   const published = packageAt("node_modules/glob");
   assert.equal(published.version, "14.0.7");
   assert.equal(
@@ -74,7 +70,6 @@ test("every glob and minimatch range resolves to a published release", () => {
   for (const owner of [
     "workbox-build",
     "promptfoo",
-    "@joshwooding/vite-plugin-react-docgen-typescript",
     "@modelcontextprotocol/server-filesystem",
     "@stryker-mutator/core",
   ]) {
