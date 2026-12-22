@@ -1,19 +1,19 @@
 //! The `xkv1` envelope `nats-server` uses when `auth_callout.xkey` is set: the
 //! request payload is a `NaCl` box from the server's curve key to the callout
 //! service's curve key, and the response must be a box back to the server's
-//! key. Both ends are `nkeys::XKey`, the reference implementation.
+//! key. The envelope itself is [`opensesame_xkeys::xkv1`].
 //!
 //! The server's public curve key travels in the `Nats-Server-Xkey` message
 //! header (and again inside the sealed claims as `server_id.xkey`); the two
 //! must agree.
 
-use crate::error::{misconfigured, CalloutError};
+use opensesame_xkeys::xkv1::{CurveKey, XKV1_PREFIX};
 
-const ENVELOPE_PREFIX: &[u8] = b"xkv1";
+use crate::error::{misconfigured, CalloutError};
 
 /// The callout service's curve key pair.
 pub struct CalloutXKey {
-    key: nkeys::XKey,
+    key: CurveKey,
 }
 
 impl std::fmt::Debug for CalloutXKey {
@@ -31,7 +31,7 @@ impl CalloutXKey {
     ///
     /// `MalformedConfiguration` when the seed is not a curve seed.
     pub fn from_seed(seed: &str) -> Result<Self, CalloutError> {
-        let key = nkeys::XKey::from_seed(seed.trim())
+        let key = CurveKey::from_seed(seed.trim())
             .map_err(|_| misconfigured("callout xkey seed is not a curve seed"))?;
         Ok(Self { key })
     }
@@ -40,7 +40,7 @@ impl CalloutXKey {
     #[must_use]
     pub fn generate() -> Self {
         Self {
-            key: nkeys::XKey::new(),
+            key: CurveKey::generate(),
         }
     }
 
@@ -51,14 +51,9 @@ impl CalloutXKey {
     }
 
     /// The seed, for writing a test server's configuration only.
-    ///
-    /// # Errors
-    ///
-    /// `MalformedConfiguration` when the key has no seed.
-    pub fn seed(&self) -> Result<String, CalloutError> {
-        self.key
-            .seed()
-            .map_err(|_| misconfigured("xkey has no seed"))
+    #[must_use]
+    pub fn seed(&self) -> String {
+        self.key.seed()
     }
 
     /// Open a sealed request from `server_xkey`.
@@ -67,10 +62,8 @@ impl CalloutXKey {
     ///
     /// `XkeyOpenFailed` for a bad sender key or a box that does not open.
     pub fn open(&self, sealed: &[u8], server_xkey: &str) -> Result<Vec<u8>, CalloutError> {
-        let sender = nkeys::XKey::from_public_key(server_xkey.trim())
-            .map_err(|_| CalloutError::XkeyOpenFailed)?;
         self.key
-            .open(sealed, &sender)
+            .open(sealed, server_xkey.trim())
             .map_err(|_| CalloutError::XkeyOpenFailed)
     }
 
@@ -80,10 +73,8 @@ impl CalloutXKey {
     ///
     /// `SigningFailed` for a bad recipient key or a sealing failure.
     pub fn seal(&self, plaintext: &[u8], server_xkey: &str) -> Result<Vec<u8>, CalloutError> {
-        let recipient = nkeys::XKey::from_public_key(server_xkey.trim())
-            .map_err(|_| CalloutError::SigningFailed)?;
         self.key
-            .seal(plaintext, &recipient)
+            .seal(plaintext, server_xkey.trim())
             .map_err(|_| CalloutError::SigningFailed)
     }
 }
@@ -91,7 +82,7 @@ impl CalloutXKey {
 /// Is this payload an `xkv1` envelope rather than a bare JWT?
 #[must_use]
 pub fn is_sealed(payload: &[u8]) -> bool {
-    payload.starts_with(ENVELOPE_PREFIX)
+    payload.starts_with(XKV1_PREFIX)
 }
 
 #[cfg(test)]
@@ -127,7 +118,7 @@ mod tests {
     #[test]
     fn seed_round_trip_and_kind() {
         let k = CalloutXKey::generate();
-        let seed = k.seed().unwrap();
+        let seed = k.seed();
         let again = CalloutXKey::from_seed(&seed).unwrap();
         assert_eq!(again.public_key(), k.public_key());
         assert!(!format!("{k:?}").contains(&seed));

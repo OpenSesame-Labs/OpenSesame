@@ -345,13 +345,13 @@ impl Roles {
             backup: user_nkey(),
             callout: user_nkey(),
             callout_observer: user_nkey(),
-            callout_xkey: nkeys::XKey::new().seed().expect("xkey seed"),
+            callout_xkey: opensesame_xkeys::xkv1::CurveKey::generate().seed(),
         }
     }
 
     /// The callout service's curve key.
-    pub(crate) fn callout_xkey(&self) -> nkeys::XKey {
-        nkeys::XKey::from_seed(&self.callout_xkey).expect("xkey")
+    pub(crate) fn callout_xkey(&self) -> opensesame_xkeys::xkv1::CurveKey {
+        opensesame_xkeys::xkv1::CurveKey::from_seed(&self.callout_xkey).expect("xkey")
     }
 
     pub(crate) fn env(&self, pki: &Pki, port: u16) -> Vec<(&'static str, String)> {

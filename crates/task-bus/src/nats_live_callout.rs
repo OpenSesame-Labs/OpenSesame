@@ -10,6 +10,7 @@ use super::live_harness::{free_port, Pki, Roles, Server};
 use super::*;
 use base64::Engine;
 use futures::StreamExt;
+use opensesame_xkeys::xkv1::CurveKey;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -163,16 +164,15 @@ fn answer(issuer: &nkeys::KeyPair, request: &Value, admit: bool) -> (String, Str
 
 /// Open an `xkv1` request sealed by the server named in `Nats-Server-Xkey`;
 /// returns the request JWT and the server's curve key to seal the reply to.
-fn unseal(msg: &async_nats::Message, xkey: &nkeys::XKey) -> (String, String) {
+fn unseal(msg: &async_nats::Message, xkey: &CurveKey) -> (String, String) {
     let server = msg
         .headers
         .as_ref()
         .and_then(|h| h.get("Nats-Server-Xkey"))
         .map(|v| v.as_str().to_owned())
         .expect("secure-callout.conf seals every request (auth_callout.xkey)");
-    let sender = nkeys::XKey::from_public_key(&server).expect("server xkey");
     let opened = xkey
-        .open(&msg.payload, &sender)
+        .open(&msg.payload, &server)
         .expect("sealed to our xkey");
     (String::from_utf8(opened).expect("utf8"), server)
 }
@@ -184,7 +184,7 @@ async fn serve(
     mut requests: async_nats::Subscriber,
     client: async_nats::Client,
     issuer: nkeys::KeyPair,
-    xkey: nkeys::XKey,
+    xkey: CurveKey,
     expected: String,
     served: Arc<AtomicUsize>,
 ) {
@@ -197,8 +197,7 @@ async fn serve(
         let n = served.fetch_add(1, Ordering::SeqCst);
         let admit = presented == expected && n == 0;
         let (reply, _user) = answer(&issuer, &request, admit);
-        let recipient = nkeys::XKey::from_public_key(&server_xkey).expect("server xkey");
-        let sealed = xkey.seal(reply.as_bytes(), &recipient).expect("seal");
+        let sealed = xkey.seal(reply.as_bytes(), &server_xkey).expect("seal");
         let Some(to) = msg.reply else { continue };
         let _ = client.publish(to, sealed.into()).await;
     }

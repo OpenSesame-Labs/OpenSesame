@@ -23,8 +23,9 @@ jetstream = [
   "dep:thiserror",
 ]
 ## Real-server suites (`#[ignore]`, `OPENSESAME_MTLS_FIXTURES=1`): disposable
-## PKI from transport-security's testkit plus nkeys for test JWTs.
-live-tests = ["jetstream", "opensesame-transport-security/testkit", "dep:nkeys", "dep:tempfile"]
+## PKI from transport-security's testkit, nkeys for test JWTs, and the `xkv1`
+## envelopes the live callout responder opens and seals.
+live-tests = ["jetstream", "opensesame-transport-security/testkit", "dep:nkeys", "dep:tempfile", "opensesame-xkeys/xkv1"]
 
 [dependencies]
 anyhow = { workspace = true }
@@ -43,8 +44,7 @@ opensesame-transport-security = { path = "../transport-security", optional = tru
 opensesame-domain = { path = "../domain", optional = true }
 tracing = { workspace = true }
 thiserror = { workspace = true, optional = true }
-# `xkeys`: the live callout responder opens and seals `xkv1` envelopes.
-nkeys = { version = "0.4.5", optional = true, features = ["xkeys"] }
+nkeys = { version = "0.6.0", optional = true }
 tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]

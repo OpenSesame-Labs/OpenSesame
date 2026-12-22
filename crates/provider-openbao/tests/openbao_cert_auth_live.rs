@@ -27,7 +27,9 @@
 //!    That split is the honest statement of ADR 0132's revocation boundary,
 //!    and it is asserted rather than described.
 
-mod support;
+mod support {
+    pub mod bao;
+}
 
 use opensesame_provider_openbao::cert_auth::{CertTokenScope, OpenBaoAuthMode, OpenBaoCertAuth};
 use opensesame_provider_openbao::AuthorityError;

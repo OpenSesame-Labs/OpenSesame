@@ -157,7 +157,7 @@ the same value by running `opensesame pass show --reveal`.
 
 Deliberately. `crates/daemon` depends on none of `crates/pm-bridges`,
 `crates/kdbx-bridge` or `crates/provider-bitwarden`, so the dependencies they
-bring — `crypto_box`, `keepass` — do not enter its tree on their account.
+bring — the NaCl box in `opensesame-xkeys`, `keepass` — do not enter its tree on their account.
 (`reqwest` and, on Linux, `zbus` through the platform-keychain `secret-service`
 backend are in the daemon's tree for their own reasons; neither is among the
 gate's banned crates.)

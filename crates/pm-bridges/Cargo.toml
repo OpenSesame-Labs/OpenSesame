@@ -7,15 +7,16 @@ description = "Local-IPC bridge binaries serving foreign password-manager client
 
 [dependencies]
 opensesame-sealed-store = { path = "../../crates/sealed-store" }
+opensesame-xkeys = { path = "../xkeys", optional = true }
 anyhow = { workspace = true }
 base64 = { workspace = true }
-crypto_box = { version = "0.9.1", features = ["std"], optional = true }
 directories = "6.0.0"
 rand = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"], optional = true }
 zeroize = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -30,7 +31,7 @@ opensesame-sealed-store = { path = "../../crates/sealed-store", features = ["tes
 # Everything is opt-in (constitution C7): a default build compiles the shared
 # helpers and ships no serving surface at all.
 default = []
-keepassxc = ["dep:crypto_box"]
+keepassxc = ["dep:opensesame-xkeys", "dep:x25519-dalek"]
 browserpass = []
 gopass = []
 secret-service = []

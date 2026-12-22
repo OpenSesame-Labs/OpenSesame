@@ -16,8 +16,8 @@ under its name.
   window) through the library's `conflict`, `manifest` and `now_unix`, and
   `apps/cli/src/entry.rs` runs the bridge programs in `entry` when `opensesame`
   is started under a bridge's name.
-- **Builds on:** [`opensesame-sealed-store`](../../crates/sealed-store) only;
-  `crypto_box` for the `keepassxc` feature.
+- **Builds on:** [`opensesame-sealed-store`](../../crates/sealed-store), and
+  [`opensesame-xkeys`](../xkeys) (`nacl_box`) for the `keepassxc` feature.
 - No network listener. A native-messaging host speaks over the stdio pipe the
   browser gave it; the KeePassXC socket lives under `$XDG_RUNTIME_DIR`.
   Nothing here is an MCP tool, a WIT import or a `ConnectionRef` operation.
@@ -60,7 +60,7 @@ cargo build -p opensesame-cli --features keepassxc              # ship a bridge
 
 The golden suites drive `opensesame` under each bridge's name and live in
 [`apps/cli/tests`](../../apps/cli/tests); the handshake suite stays here. Each
-compiles only with its feature on. `keepassxc_handshake.rs` runs real `crypto_box` operations over a
+compiles only with its feature on. `keepassxc_handshake.rs` runs real NaCl box operations over a
 temporary Unix socket; its replies are pinned as `insta` snapshots in
 `tests/snapshots/`.
 

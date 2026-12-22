@@ -13,39 +13,41 @@
 //! half is the sole thing persisted (C5) and is compared, never used to
 //! decrypt — a quirk of the protocol, noted in its own spec.
 //!
-//! No AEAD is hand-rolled here: `crypto_box` (`RustCrypto`, MIT/Apache-2.0) is
-//! the implementation, and it lives only in this crate, never in the daemon's
-//! dependency tree (C4).
+//! No AEAD is hand-rolled here: [`opensesame_xkeys::nacl_box`] is the
+//! implementation, over `x25519-dalek` and `RustCrypto`'s `crypto_secretbox`,
+//! and it never enters the daemon's dependency tree (C4).
 
-use crypto_box::aead::{Aead, OsRng};
-use crypto_box::{Nonce, PublicKey, SalsaBox, SecretKey};
+use opensesame_xkeys::nacl_box::NaclBox;
+use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng as _};
+use x25519_dalek::{PublicKey, StaticSecret};
 
 use crate::keepassxc::proto::{decode_b64, encode_b64, NONCE_LEN};
 use crate::BridgeError;
 
 /// The extension-side secret key type, re-exported so code standing in for a
-/// client does not need its own `crypto_box` dependency.
-pub type ClientSecretKey = SecretKey;
+/// client does not need its own `x25519-dalek` dependency.
+pub type ClientSecretKey = StaticSecret;
 
 /// This process's ephemeral session keypair.
 pub struct HostKeys {
-    secret: SecretKey,
+    secret: StaticSecret,
     public: PublicKey,
 }
 
 impl HostKeys {
     /// Generate a fresh session keypair from the OS CSPRNG.
     pub fn generate() -> Self {
-        let secret = SecretKey::generate(&mut OsRng);
-        let public = secret.public_key();
-        Self { secret, public }
+        Self::from_secret(StaticSecret::random_from_rng(&mut UnwrapErr(SysRng)))
     }
 
     /// Deterministic constructor — tests only, so a handshake can be pinned.
     #[must_use]
     pub fn from_secret_bytes(bytes: [u8; 32]) -> Self {
-        let secret = SecretKey::from_bytes(bytes);
-        let public = secret.public_key();
+        Self::from_secret(StaticSecret::from(bytes))
+    }
+
+    fn from_secret(secret: StaticSecret) -> Self {
+        let public = PublicKey::from(&secret);
         Self { secret, public }
     }
 
@@ -58,20 +60,16 @@ impl HostKeys {
     ///
     /// # Errors
     ///
-    /// Returns an error when the peer key is not valid base64 or is not 32 bytes.
+    /// Returns an error when the peer key is not valid base64, is not 32 bytes,
+    /// or has small order.
     pub fn box_with(&self, peer_public_b64: &str) -> Result<SessionBox, BridgeError> {
-        let bytes = decode_b64(peer_public_b64, Some(32))?;
-        let mut key = [0u8; 32];
-        key.copy_from_slice(&bytes);
-        Ok(SessionBox {
-            inner: SalsaBox::new(&PublicKey::from_bytes(key), &self.secret),
-        })
+        client_box(&self.secret, peer_public_b64)
     }
 }
 
 /// An established `NaCl` box between the host key and one client key.
 pub struct SessionBox {
-    inner: SalsaBox,
+    inner: NaclBox,
 }
 
 impl SessionBox {
@@ -81,10 +79,10 @@ impl SessionBox {
     ///
     /// Returns an error for malformed inputs or failed authenticated decryption.
     pub fn open(&self, message_b64: &str, nonce_b64: &str) -> Result<Vec<u8>, BridgeError> {
-        let nonce = decode_b64(nonce_b64, Some(NONCE_LEN))?;
+        let nonce = fixed::<NONCE_LEN>(nonce_b64)?;
         let ciphertext = decode_b64(message_b64, None)?;
         self.inner
-            .decrypt(Nonce::from_slice(&nonce), ciphertext.as_slice())
+            .open(&nonce, &ciphertext)
             .map_err(|_| BridgeError::Protocol("box did not open".into()))
     }
 
@@ -94,30 +92,35 @@ impl SessionBox {
     ///
     /// Returns an error for a malformed nonce or failed authenticated encryption.
     pub fn seal(&self, plaintext: &[u8], nonce_b64: &str) -> Result<String, BridgeError> {
-        let nonce = decode_b64(nonce_b64, Some(NONCE_LEN))?;
+        let nonce = fixed::<NONCE_LEN>(nonce_b64)?;
         let ciphertext = self
             .inner
-            .encrypt(Nonce::from_slice(&nonce), plaintext)
+            .seal(&nonce, plaintext)
             .map_err(|_| BridgeError::Protocol("box could not be sealed".into()))?;
         Ok(encode_b64(&ciphertext))
     }
 }
 
+/// Exactly `N` bytes from base64.
+fn fixed<const N: usize>(b64: &str) -> Result<[u8; N], BridgeError> {
+    decode_b64(b64, Some(N))?
+        .try_into()
+        .map_err(|_| BridgeError::Protocol("unexpected length".into()))
+}
+
 /// A fresh 24-byte nonce, base64 encoded.
 #[must_use]
 pub fn random_nonce_b64() -> String {
-    use rand::Rng;
     let mut nonce = [0u8; NONCE_LEN];
-    rand::rand_core::UnwrapErr(rand::rngs::SysRng).fill_bytes(&mut nonce);
+    UnwrapErr(SysRng).fill_bytes(&mut nonce);
     encode_b64(&nonce)
 }
 
 /// A fresh client-side keypair — used by the test harness and by anything
 /// that needs to play the extension's role.
-pub fn generate_client_keys() -> (SecretKey, String) {
-    let secret = SecretKey::generate(&mut OsRng);
-    let public = encode_b64(secret.public_key().as_bytes());
-    (secret, public)
+pub fn generate_client_keys() -> (ClientSecretKey, String) {
+    let HostKeys { secret, public } = HostKeys::generate();
+    (secret, encode_b64(public.as_bytes()))
 }
 
 /// Build the client half of a session box. The mirror of
@@ -125,14 +128,16 @@ pub fn generate_client_keys() -> (SecretKey, String) {
 ///
 /// # Errors
 ///
-/// Returns an error when the host key is not valid base64 or is not 32 bytes.
-pub fn client_box(secret: &SecretKey, host_public_b64: &str) -> Result<SessionBox, BridgeError> {
-    let bytes = decode_b64(host_public_b64, Some(32))?;
-    let mut key = [0u8; 32];
-    key.copy_from_slice(&bytes);
-    Ok(SessionBox {
-        inner: SalsaBox::new(&PublicKey::from_bytes(key), secret),
-    })
+/// Returns an error when the host key is not valid base64, is not 32 bytes, or
+/// has small order.
+pub fn client_box(
+    secret: &ClientSecretKey,
+    host_public_b64: &str,
+) -> Result<SessionBox, BridgeError> {
+    let peer = PublicKey::from(fixed::<32>(host_public_b64)?);
+    let inner = NaclBox::new(&peer, secret)
+        .map_err(|_| BridgeError::Protocol("peer key has small order".into()))?;
+    Ok(SessionBox { inner })
 }
 
 #[cfg(test)]
@@ -198,6 +203,7 @@ mod tests {
         let host = HostKeys::generate();
         assert!(host.box_with("not base64!!").is_err());
         assert!(host.box_with(&encode_b64(&[0u8; 8])).is_err());
+        assert!(host.box_with(&encode_b64(&[0u8; 32])).is_err());
 
         let (_s, public) = generate_client_keys();
         let session = host.box_with(&public).unwrap();

@@ -3,12 +3,20 @@ name = "opensesame-xkeys"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "X25519 recipient seal/open AEAD for bus E2EE (never Host connection seal key)"
+description = "X25519 recipient seal/open AEAD for bus E2EE, and the NaCl box peers require (never Host connection seal key)"
 rust-version.workspace = true
+
+[features]
+default = []
+## NATS curve keys and the `xkv1` auth-callout envelope over the NaCl box.
+xkv1 = ["dep:data-encoding", "dep:nkeys"]
 
 [dependencies]
 chacha20poly1305 = { workspace = true }
+crypto_secretbox = "0.1.1"
+data-encoding = { version = "2.10.0", optional = true }
 hkdf = { workspace = true }
+nkeys = { version = "0.6.0", optional = true }
 rand = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }

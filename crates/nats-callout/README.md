@@ -17,12 +17,12 @@ re-verifies everything else from the raw request JWT the bridge forwards.
 - **Builds on:** [`opensesame-authz`](../authz), [`opensesame-domain`](../domain),
   [`opensesame-redaction`](../redaction) (the bridge binary's log scrubber) and
   [`opensesame-transport-security`](../transport-security) (every TLS config;
-  this crate builds none).
+  this crate builds none) and [`opensesame-xkeys`](../xkeys) (`xkv1`).
 - The bridge is high-trust, not compromise-resistant: a compromised bridge can
   replay server requests it has seen, never mint an allow decision.
-- `client_tls.certs` in a request is never evidence. The `xkv1` envelope uses
-  `nkeys`' implementation, not [`opensesame-xkeys`](../xkeys), because it has to
-  match the server's wire format.
+- `client_tls.certs` in a request is never evidence. The `xkv1` envelope is
+  [`opensesame_xkeys::xkv1`](../xkeys), which matches the server's wire format
+  and is not that crate's own bus envelope.
 - Never a dependency of `crates/core`, `crates/client-core` or `crates/daemon`.
 
 ## Surface

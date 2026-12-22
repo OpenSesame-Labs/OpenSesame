@@ -31,7 +31,14 @@ unsound = "workspace"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# age/age-core use upstream crypto fixes pinned in sealed-store/Cargo.toml.
+# age/age-core use upstream crypto fixes pinned in sealed-store/Cargo.toml. The
+# others carry upstream fixes no release has yet, pinned under [patch.crates-io]:
+# nkeys for RUSTSEC-2026-0620, cargo-i18n and askama for RUSTSEC-2026-0374.
 # Other Git repositories remain denied; every Git dependency must pin a revision.
-allow-git = ["https://github.com/str4d/rage"]
+allow-git = [
+  "https://github.com/str4d/rage",
+  "https://github.com/wasmCloud/nkeys",
+  "https://github.com/kellpossible/cargo-i18n",
+  "https://github.com/askama-rs/askama",
+]
 required-git-spec = "rev"
