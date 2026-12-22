@@ -331,7 +331,7 @@ it("reveals newly opened password options once, without taking focus", () => {
   let unbind = () => {};
   try {
     act(() => {
-      unbind = targets.mountGuideTarget("editor.pepper", checkbox);
+      unbind = targets.mountGuideTarget("editor.pepper-options", checkbox);
       const detach = targets.mountGuideTarget(
         "editor.generate-password",
         trigger,
