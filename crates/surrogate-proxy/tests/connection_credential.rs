@@ -52,7 +52,7 @@ fn source(secret: &str) -> Arc<StaticCredential> {
 /// credentials from their connections and nothing from the provider.
 async fn world(sources: ConnectionSources) -> World {
     let upstream = spawn_upstream(API).await;
-    let invoker = Invoker::with_tls(
+    let invoker = Invoker::with_loopback_stand_in_for_tests(
         vec![EgressRule {
             provider_id: "vercel",
             scheme: "https",

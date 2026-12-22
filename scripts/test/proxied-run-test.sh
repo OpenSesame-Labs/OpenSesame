@@ -17,7 +17,7 @@
 # test's own sandbox ever installs it.
 #
 # Needs: cargo (pinned by rust-toolchain.toml), node, git, and a resolvable @env-spec/parser, one of
-#   - `npm install` having run (packages/env-spec-bridge/node_modules), or
+#   - `npm install` having run (npm workspaces hoist it to the root), or
 #   - OPENSESAME_E2E_ENVSPEC_DIR naming a directory that holds
 #     node_modules/@env-spec/parser (any package manager's layout will do).
 #     NODE_PATH cannot stand in: the bridge is an ES module, and ES module
@@ -61,8 +61,8 @@ export OPENSESAME_E2E_PLUGIN_BIN="$plugin"
 
 # 2. A bridge that can resolve @env-spec/parser.
 bridge="$ROOT/packages/env-spec-bridge"
-if [[ -d "$bridge/node_modules/@env-spec/parser" ]]; then
-  echo "proxied-run: using $bridge/node_modules"
+if (cd "$bridge" && node --input-type=module -e 'import.meta.resolve("@env-spec/parser")') 2>/dev/null; then
+  echo "proxied-run: using the parser npm installed"
 elif [[ -n "${OPENSESAME_E2E_ENVSPEC_DIR:-}" ]]; then
   [[ -d "$OPENSESAME_E2E_ENVSPEC_DIR/node_modules/@env-spec/parser" ]] \
     || fail "$OPENSESAME_E2E_ENVSPEC_DIR/node_modules/@env-spec/parser does not exist"
