@@ -227,6 +227,8 @@ NATS_PATHS = [
     "crates/transport-security/src/testkit/ca.rs",
     "crates/transport-security/src/testkit/leaf.rs",
     "crates/xkeys/src/lib.rs",
+    "crates/xkeys/src/nacl_box.rs",
+    "crates/xkeys/src/xkv1.rs",
     "rust-toolchain.toml",
     "ops/nats/local-dev.conf",
     "scripts/mtls/mtls-fixtures.sh",

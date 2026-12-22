@@ -1,5 +1,7 @@
 //! A loopback server standing in for a provider's host in tests.
 
+use std::net::SocketAddr;
+
 use super::Invoker;
 use crate::egress::EgressRule;
 use crate::tls::{build_client, TlsClientSpec};
@@ -17,21 +19,24 @@ impl Invoker {
     /// allowance: it must match the requested port, as it always must.
     #[must_use]
     pub fn with_loopback_stand_in_for_tests(rules: Vec<EgressRule>, tls: &TlsClientSpec) -> Self {
-        let judged = tls.pinned.clone().map(|(host, mut addresses)| {
-            if addresses.iter().all(|address| address.ip().is_loopback()) {
-                for address in &mut addresses {
-                    address.set_port(HTTPS_PORT);
-                }
-            }
-            (host, addresses)
-        });
+        let judged = tls.pinned.clone();
+        let judged = judged.map(|(host, addresses)| (host, judged_addresses(addresses)));
         Self::from_client(build_client(Some(tls)), rules, judged)
     }
 }
 
+/// Loopback pins as if they were on [`HTTPS_PORT`]; any other set as it is.
+fn judged_addresses(mut addresses: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    if addresses.iter().all(|address| address.ip().is_loopback()) {
+        for address in &mut addresses {
+            address.set_port(HTTPS_PORT);
+        }
+    }
+    addresses
+}
+
 #[cfg(test)]
 mod tests {
-    use std::net::SocketAddr;
     use std::sync::Arc;
 
     use super::*;

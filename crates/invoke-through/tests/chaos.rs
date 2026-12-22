@@ -6,7 +6,9 @@
 //! carries the credential. Faults come from the scripted listener in
 //! [`support::fault`] — no randomness, no real network.
 
-mod support;
+mod support {
+    pub mod fault;
+}
 
 use std::sync::Arc;
 use std::time::Duration;

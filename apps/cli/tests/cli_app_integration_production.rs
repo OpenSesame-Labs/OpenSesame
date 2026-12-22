@@ -89,8 +89,12 @@ fn seam_env_without_daemon_is_refused_after_terminal_gate() {
     let combined = combined(&output);
     assert!(!output.status.success(), "combined output:\n{combined}");
     assert!(
-        combined.contains("OpenSesame is not running") || combined.contains("Unlock OpenSesame"),
-        "expected app-unavailable copy, got:\n{combined}"
+        combined.contains("until authenticator provenance can be verified"),
+        "expected the approval policy's refusal, got:\n{combined}"
+    );
+    assert!(
+        !combined.contains("hunter2"),
+        "refusal must not output the secret"
     );
 }
 

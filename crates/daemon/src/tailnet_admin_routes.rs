@@ -133,10 +133,6 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// The pairing a request speaks for, if it holds `needed`.
-#[expect(
-    clippy::result_large_err,
-    reason = "axum::Response is intentionally the Err payload"
-)]
 fn caller(st: &App, headers: &HeaderMap, needed: Role) -> Result<Paired, Response> {
     let store = store(st)?;
     let paired = origin_of(headers)

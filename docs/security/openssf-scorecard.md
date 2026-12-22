@@ -39,6 +39,15 @@ The follow-up removes the two remaining advisory implementations:
   `2ce7b1dfe9a8cc224288bf50cbc2a67a6de863c4` migrate their consumers to
   maintained TOML parsers. Parser compatibility, existing age encryption
   paths and byte-identical UniFFI binding generation are verified.
+- [RUSTSEC-2026-0620](https://osv.dev/RUSTSEC-2026-0620) (2026-12-22): both Cargo
+  locks resolve only `curve25519-dalek` 5.1.0. `crypto_box`, which has no release
+  on a fixed version, is gone: `crates/xkeys` builds the NaCl box on
+  `x25519-dalek` 3 and `crypto_secretbox`, with byte-identical known answers.
+  OpenSesame's crates use the `nkeys` 0.6.0 release; `async-nats` 0.53 keeps its
+  0.4 requirement through upstream `nkeys` revision
+  `f620d94efc201876d118868eecea1cfe9796343c`, its last 0.4.5 manifest on
+  `ed25519-dalek` 3. Scanners match a Git source by name and version only where
+  they support it, so remove that pin once async-nats accepts a newer release.
 - [GO-2026-5932](https://osv.dev/GO-2026-5932): TURN retains only the
   unchanged upstream cryptobyte and ChaCha20-Poly1305 packages it needs,
   their dependencies, tests, vectors, licenses and architecture implementations.

@@ -50,7 +50,7 @@ re-export the libraries below them behind a stable surface
 | [`claims`](claims) | Claim and device-code digests and their domain separation. |
 | [`audit`](audit) | Signed receipts and receipt-key identifiers. |
 | [`redaction`](redaction) | Value-blind redaction of secrets in logs and errors. |
-| [`xkeys`](xkeys) | X25519 recipient keys and AEAD for end-to-end-encrypted bus payloads. |
+| [`xkeys`](xkeys) | X25519 recipient keys and AEAD for end-to-end-encrypted bus payloads; the NaCl box and NATS `xkv1` envelope. |
 
 ## Connections and providers
 

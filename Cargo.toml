@@ -106,6 +106,8 @@ time = { version = "0.3.55", default-features = false, features = [
 ] }
 crossterm = "0.29.0"
 clap = { version = "4.5.40", features = ["derive", "env"] }
+# RUSTSEC-2026-0620 (AVX-512 timing) is fixed in curve25519-dalek 5.1.0, which
+# ed25519-dalek 3 and x25519-dalek 3 both accept; `Cargo.lock` pins it.
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
 hex = "0.4.3"
 hkdf = "0.13.0"
@@ -187,3 +189,8 @@ keepass = { path = "patches/vendor/keepass-0.17.0" }
 sqlx-sqlite = { path = "patches/vendor/sqlx-sqlite-0.9.0" }
 askama_derive = { git = "https://github.com/askama-rs/askama", rev = "3863808cf594054f7644979ed92caaafc878f378" }
 i18n-config = { git = "https://github.com/kellpossible/cargo-i18n", rev = "2ce7b1dfe9a8cc224288bf50cbc2a67a6de863c4" }
+# RUSTSEC-2026-0620: async-nats 0.53 still asks for nkeys 0.4, whose last release
+# depends on ed25519-dalek 2 and so on the affected curve25519-dalek 4. This is
+# upstream's own 0.4.5 manifest moved to ed25519-dalek 3, the last revision before
+# the 0.5.0 version bump. Drop it when async-nats accepts nkeys 0.5 or later.
+nkeys = { git = "https://github.com/wasmCloud/nkeys", rev = "f620d94efc201876d118868eecea1cfe9796343c" }

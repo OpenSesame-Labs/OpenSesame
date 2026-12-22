@@ -1,14 +1,13 @@
 # ## Dependency notes
 #
-# * `nkeys` 0.4.5 (already in the lock through `async-nats`) is the maintained
-#   implementation of NATS Ed25519 nkeys. It signs and verifies the
-#   `ed25519-nkey` JWTs of the auth-callout protocol (ADR-26). Its `xkeys`
-#   feature (`crypto_box`, also in the lock) implements the exact `xkv1`
-#   NaCl-box envelope nats-server uses when `auth_callout.xkey` is set.
-#   `crates/xkeys` was deliberately NOT reused for the envelope: its format
-#   (`version || eph_pk || 24-byte nonce || XChaCha20-Poly1305`, HKDF-derived
-#   key) is OpenSesame's own bus E2EE, not the NATS wire format, and a
-#   protocol-compatible envelope has to be the server's.
+# * `nkeys` is the maintained implementation of NATS Ed25519 nkeys. It signs and
+#   verifies the `ed25519-nkey` JWTs of the auth-callout protocol (ADR-26). Its
+#   `xkeys` feature is NOT enabled: it depends on `crypto_box` 0.9, which has no
+#   release on a `curve25519-dalek` fixed for RUSTSEC-2026-0620.
+# * `opensesame-xkeys`, feature `xkv1`, implements the exact `xkv1` NaCl-box
+#   envelope nats-server uses when `auth_callout.xkey` is set. That module is
+#   separate from the crate's own bus E2EE format, which is not the NATS wire
+#   format: a protocol-compatible envelope has to be the server's.
 # * `rustls` 0.23 is named only so `async_nats::ConnectOptions::tls_client_config`
 #   receives the `ClientConfig` `opensesame-transport-security` builds; the
 #   crate never builds a config itself.
@@ -39,13 +38,14 @@ opensesame-redaction = { path = "../redaction", features = ["tracing"] }
 opensesame-authz = { path = "../authz" }
 opensesame-domain = { path = "../domain" }
 opensesame-transport-security = { path = "../transport-security" }
+opensesame-xkeys = { path = "../xkeys", features = ["xkv1"] }
 async-nats = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 opensesame-time = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
-nkeys = { version = "0.4.5", features = ["xkeys"] }
+nkeys = "0.6.0"
 reqwest = { workspace = true }
 rustls = { version = "0.23.43", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 secrecy = { workspace = true }

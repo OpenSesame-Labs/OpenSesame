@@ -67,10 +67,12 @@ fn adversarial_child_never_sees_the_daemons_own_environment() {
 #[test]
 #[cfg(unix)]
 fn an_exact_program_gets_common_values_without_an_untrusted_path() {
+    // A relative entry is never trusted; whether `/usr/bin` is depends on who
+    // owns it where the test runs.
     let (_fixture, runner) = exact_runner(
         "/usr/bin/env",
         "fixture-env",
-        &[("HOME", "/home/tester"), ("PATH", "/usr/bin:/bin")],
+        &[("HOME", "/home/tester"), ("PATH", "relative/bin:.")],
     );
     let output = runner
         .run_capture(&["fixture-env"], 2_000)

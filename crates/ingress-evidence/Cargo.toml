@@ -1,7 +1,7 @@
 # ## Dependency notes
 #
-# * `sfv` 0.15 is the established RFC 8941 / RFC 9651 structured-field parser
-#   (rust-version 1.85; verified on the pinned 1.88 toolchain). RFC 9440 fields
+# * `sfv` 0.17 is the established RFC 8941 / RFC 9651 structured-field parser
+#   (rust-version 1.95; the pinned toolchain is newer). RFC 9440 fields
 #   are parsed with `Version::Rfc8941` so Dates and Display Strings are refused.
 # * `x509-parser` 0.18 is already in the lockfile (pulled by rcgen 0.14). It is
 #   used only to confirm a byte sequence is one whole DER certificate and to
@@ -28,7 +28,7 @@ path = "src/lib.rs"
 [dependencies]
 opensesame-domain = { path = "../domain" }
 opensesame-transport-security = { path = "../transport-security" }
-sfv = "0.15.0"
+sfv = "0.17.0"
 x509-parser = "0.18.1"
 rustls-pki-types = { version = "1.15.1", features = ["std"] }
 rustls-webpki = { version = "0.103.13", default-features = false, features = ["aws-lc-rs", "std"] }

@@ -88,7 +88,7 @@ impl Stack {
     /// When any component fails to start.
     pub async fn start_sealed() -> Self {
         let xkey = CalloutXKey::generate();
-        let seed = xkey.seed().expect("xkey seed");
+        let seed = xkey.seed();
         Self::start_with(StackOptions {
             server_xkey: Some(xkey.public_key()),
             bridge_xkey_seed: Some(seed),

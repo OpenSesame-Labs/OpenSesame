@@ -77,13 +77,39 @@ pub struct GatewaySpec<'a> {
 
 fn secret() -> String {
     // 32 bytes of process-local entropy for a throwaway operator token; it
-    // never leaves this process tree and the database is in memory.
+    // never leaves this process tree.
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
     format!("{nanos:0>32x}{:0>32x}", std::process::id())
+}
+
+/// Attest an empty source trust history for `database`, as an operator does
+/// after the first run has created the store and refused to serve from it.
+fn initialize_trust_history(first_run: &mut Command, database: &str, dir: &Path) -> Result<()> {
+    let refused = first_run.output()?;
+    anyhow::ensure!(
+        !refused.status.success(),
+        "a secure listener served from a store nobody attested"
+    );
+    let attestation = dir.join("trust-history.json");
+    std::fs::write(
+        &attestation,
+        r#"{"owner":"host-tls","actor":"interop","change_ref":"fresh-install","names":[]}"#,
+    )?;
+    let output = Command::new(first_run.get_program())
+        .args(["host", "trust-history-init", "--database-url", database])
+        .args(["--attest-complete-and-hosts-stopped", "--attestation"])
+        .arg(&attestation)
+        .output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "trust-history-init failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(())
 }
 
 impl Gateway {
@@ -98,6 +124,7 @@ impl Gateway {
             plain: free_port()?,
             tls: free_port()?,
         };
+        let database = format!("sqlite:{}?mode=rwc", spec.log_dir.join("host.db").display());
         let mut command = Command::new(binary);
         command.args(["host", "run"]);
         command
@@ -110,7 +137,7 @@ impl Gateway {
             .env("OPENSESAME_ISSUER", "http://127.0.0.1:8788")
             .env("OPENSESAME_OPERATOR_TOKEN", secret())
             .env("OPENSESAME_CLAIM_PEPPER", secret())
-            .env("OPENSESAME_DB", "sqlite::memory:")
+            .env("OPENSESAME_DB", &database)
             .env("OPENSESAME_LISTEN", format!("127.0.0.1:{}", ports.plain))
             .env("OPENSESAME_TLS_LISTEN", format!("127.0.0.1:{}", ports.tls))
             .env("OPENSESAME_TLS_POLICY", spec.policy)
@@ -120,6 +147,7 @@ impl Gateway {
             .env("OPENSESAME_TLS_TRUST_FILE", spec.client_trust)
             .env("OPENSESAME_TLS_TRUST_KIND", "private_root")
             .env("OPENSESAME_SERVICE_BINDINGS_FILE", spec.bindings);
+        initialize_trust_history(&mut command, &database, spec.log_dir)?;
         let child = Child::spawn(
             "opensesame host run",
             &mut command,

@@ -4,6 +4,10 @@
 //! deployment seal key, or any broker credential wrapping key. Bus E2EE is
 //! client-held X25519 material only (ADR 0042).
 
+pub mod nacl_box;
+#[cfg(feature = "xkv1")]
+pub mod xkv1;
+
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
     XChaCha20Poly1305, XNonce,
@@ -34,6 +38,10 @@ pub enum XkeysError {
     Truncated,
     #[error("invalid public key length")]
     PublicKeyLength,
+    #[error("small-order public key")]
+    WeakPublicKey,
+    #[error("not a curve nkey")]
+    MalformedNkey,
 }
 
 /// Recipient / identity X25519 keypair. Secret half is zeroized on drop.

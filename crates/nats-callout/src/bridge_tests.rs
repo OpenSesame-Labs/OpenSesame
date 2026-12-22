@@ -215,7 +215,7 @@ async fn sealed_requests_round_trip_and_the_header_must_match_the_claims() {
     let service_x = CalloutXKey::generate();
     let (core, _) = core_with(
         &p,
-        Some(CalloutXKey::from_seed(&service_x.seed().unwrap()).unwrap()),
+        Some(CalloutXKey::from_seed(&service_x.seed()).unwrap()),
         |req| Ok(allow_for(req)),
     );
     let mut claims = p.request_claims(NOW, TOKEN);

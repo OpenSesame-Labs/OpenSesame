@@ -397,3 +397,5 @@ bench = false
 keepass = { path = "../../../patches/vendor/keepass-0.17.0" }
 sqlx-sqlite = { path = "../../../patches/vendor/sqlx-sqlite-0.9.0" }
 i18n-config = { git = "https://github.com/kellpossible/cargo-i18n", rev = "2ce7b1dfe9a8cc224288bf50cbc2a67a6de863c4" }
+# RUSTSEC-2026-0620: see the matching entry in the workspace manifest.
+nkeys = { git = "https://github.com/wasmCloud/nkeys", rev = "f620d94efc201876d118868eecea1cfe9796343c" }

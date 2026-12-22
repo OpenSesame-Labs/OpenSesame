@@ -7,6 +7,10 @@ this ADR implements), ADR 0048 §5 (dependency quarantine), ADR 0049 §4
 (helper binaries as thin clients), ADR 0037 (git sealed store)
 Amended by: [ADR 0138](0138-self-issued-identity-one-native-host.md) (Proposed, partly implemented; process isolation becomes
 crate isolation).
+Dependency note (2026-12-22): `crypto_box` is replaced by the NaCl box in
+`crates/xkeys` (`x25519-dalek` + `crypto_secretbox`), because no `crypto_box`
+release accepts a `curve25519-dalek` fixed for RUSTSEC-2026-0620. The wire format
+and the crate isolation below are unchanged.
 
 ## Context
 
