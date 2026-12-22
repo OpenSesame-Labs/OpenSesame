@@ -92,10 +92,16 @@ export async function checkEditorRoutes(page, check) {
     for (const keyboard of [false, true]) {
       await listing.click();
       const create = page.getByRole("link", { name: "New item", exact: true });
-      await expect(create).toHaveAttribute("href", new RegExp(`${expected}$`));
+      // The link also carries the list it was made from (?f=), so saving
+      // returns there; `query` is empty for the unfiltered list.
+      const href = `${expected}${query}`;
+      await expect(create).toHaveAttribute(
+        "href",
+        new RegExp(`${href.replace("?", "\\?")}$`),
+      );
       check(
-        (await create.getAttribute("href")).endsWith(expected),
-        `${filter}: New link has the correct type scope`,
+        (await create.getAttribute("href")).endsWith(href),
+        `${filter}: New link has the correct type scope and list`,
       );
       if (keyboard) {
         await create.focus();
