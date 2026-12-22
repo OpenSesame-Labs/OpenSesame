@@ -47,7 +47,7 @@
     "@opensesame/wallet": "*",
     "@opensesame/webhooks": "*",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.19",
+    "hono": "4.13.26",
     "jose": "6.3.1",
     "ldapts": "9.3.6",
     "nodemailer": "10.6.7",
