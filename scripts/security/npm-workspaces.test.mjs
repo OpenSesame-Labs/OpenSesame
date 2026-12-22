@@ -44,7 +44,7 @@ var patches = {
     "patches/@simple-git__argv-parser@2.0.1.patch",
   "@devicefarmer/adbkit@3.3.8": "patches/@devicefarmer__adbkit@3.3.8.patch",
   "@levischuck/tiny-cbor@0.2.11": "patches/@levischuck__tiny-cbor@0.2.11.patch",
-  "@levischuck/tiny-cbor@0.3.6": "patches/@levischuck__tiny-cbor@0.3.6.patch",
+  "@levischuck/tiny-cbor@0.4.2": "patches/@levischuck__tiny-cbor@0.4.2.patch",
   "picomatch@2.3.2": "patches/picomatch@2.3.2.patch",
   "picomatch@4.0.7": "patches/picomatch@4.0.7.patch",
   "typed-rest-client@2.3.1": "patches/typed-rest-client@2.3.1.patch",
@@ -112,14 +112,14 @@ test("patched dependencies are referenced from patchedDependencies", () => {
     "$@levischuck/tiny-cbor",
   );
   assert.equal(
-    overrides["@levischuck/tiny-cbor@^0.3"],
-    "$tiny-cbor-v3-patched",
+    overrides["@levischuck/tiny-cbor@^0.4"],
+    "$tiny-cbor-v4-patched",
   );
   assert.equal(overrides["@devicefarmer/adbkit"]["."], "3.3.8");
   assert.equal(overrides["@devicefarmer/adbkit"]["node-forge"], "-");
   assert.equal(overrides.promptfoo["jks-js"], "-");
   assert.equal(overrides.promptfoo["@huggingface/transformers"], "-");
-  assert.equal(overrides["@noble/post-quantum"], "$noble-post-quantum-patched");
+  assert.equal(overrides["@noble/post-quantum@^0.5"], "$noble-post-quantum-patched");
   assert.equal(overrides["chokidar@^3"], "5.0.0");
   for (const [selector, file] of Object.entries(patches)) {
     assert.equal(existsSync(join(root, file)), true, file);

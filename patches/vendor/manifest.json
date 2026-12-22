@@ -32,12 +32,12 @@
       "rootDependency": "picomatch-v4-patched",
       "override": "picomatch@^4"
     },
-    "@levischuck/tiny-cbor@0.3.6": {
-      "patch": "patches/@levischuck__tiny-cbor@0.3.6.patch",
-      "tarball": "patches/vendor/levischuck-tiny-cbor-0.3.6.tgz",
-      "upstreamIntegrity": "sha512-uh1K62xhRZbEbnXEPUJ1WHd7uJTAKg65EX/7S/DDX3u2lexCvSjqrOOR3rb+5TDhCyGVHflu/HEtFjuEQ6y+qw==",
-      "rootDependency": "tiny-cbor-v3-patched",
-      "override": "@levischuck/tiny-cbor@^0.3"
+    "@levischuck/tiny-cbor@0.4.2": {
+      "patch": "patches/@levischuck__tiny-cbor@0.4.2.patch",
+      "tarball": "patches/vendor/levischuck-tiny-cbor-0.4.2.tgz",
+      "upstreamIntegrity": "sha512-SDXcTvhpDIkNgiOoJDZmVsIIUcvLUzu0umNWMaNLippV3IZHPavwi5rnKViCy/sTbSZUGXBWHr0VXlO5BoSF2w==",
+      "rootDependency": "tiny-cbor-v4-patched",
+      "override": "@levischuck/tiny-cbor@^0.4"
     },
     "typed-rest-client@2.3.1": {
       "patch": "patches/typed-rest-client@2.3.1.patch",
@@ -78,7 +78,7 @@
       "tarball": "patches/vendor/noble-post-quantum-0.5.4.tgz",
       "upstreamIntegrity": "sha512-leww0zzIirrvwaYMPI9fj6aRIlA/c6Y0/lifQQ1YOOyHEr0MNH3yYpjXeiVG+tWdPps4XxGclFWX2INPO3Yo5w==",
       "rootDependency": "noble-post-quantum-patched",
-      "override": "@noble/post-quantum"
+      "override": "@noble/post-quantum@^0.5"
     }
   },
   "notInstalled": {

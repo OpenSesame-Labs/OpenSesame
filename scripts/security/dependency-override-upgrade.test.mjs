@@ -77,8 +77,8 @@ test2(
       assert2.equal(packageAt(path)?.version, "2.0.1", path);
     const bip32 = packageAt("node_modules/@scure/bip32");
     for (const name of ["@noble/curves", "@noble/hashes"]) {
-      assert2.equal(bip32.dependencies[name], "2.4.0", name);
-      assert2.equal(packageAt(`node_modules/${name}`).version, "2.4.0", name);
+      assert2.equal(bip32.dependencies[name], "2.5.0", name);
+      assert2.equal(packageAt(`node_modules/${name}`).version, "2.5.0", name);
     }
     const postQuantum = packageAt("node_modules/@noble/post-quantum");
     assert2.equal(
@@ -86,8 +86,8 @@ test2(
       "file:patches/vendor/noble-post-quantum-0.5.4.tgz",
     );
     assert2.deepEqual(postQuantum.dependencies, {
-      "@noble/curves": "2.4.0",
-      "@noble/hashes": "2.4.0",
+      "@noble/curves": "2.5.0",
+      "@noble/hashes": "2.5.0",
     });
     const { ml_kem768 } = await import("@noble/post-quantum/ml-kem.js");
     const keys = ml_kem768.keygen();
@@ -121,7 +121,7 @@ test2(
     assert2.deepEqual(turn.dependencies, {
       crc: "~3.8.0",
       "js-yaml": "3.15.2",
-      log4js: "6.4.0",
+      log4js: "6.9.1",
     });
     const turnRequire = createRequire2(require2.resolve("node-turn"));
     assert2.equal(
@@ -158,9 +158,7 @@ test2(
   "Promptfoo uses genuine fixed Hono and keeps its CJS and ESM APIs",
   async () => {
     const promptfooLock = packageAt("node_modules/promptfoo");
-    const honoLock = packageAt(
-      "node_modules/promptfoo/node_modules/@hono/node-server",
-    );
+    const honoLock = packageAt("node_modules/@hono/node-server");
     assert2.equal(promptfooLock.version, "0.128.0");
     assert2.equal(
       promptfooLock.resolved,
@@ -170,15 +168,15 @@ test2(
       promptfooLock.integrity,
       "sha512-+c17BKaVzPvDZsBDt6JK8RB3v/ll2Wu9y3dNmIYLFEpovl2Z5CHbK3C+ErdWaEqIzo2Tsu8JHddge6oB7aRTeg==",
     );
-    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.11");
-    assert2.equal(honoLock.version, "2.1.11");
+    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.13");
+    assert2.equal(honoLock.version, "2.1.13");
     assert2.equal(
       honoLock.resolved,
-      "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.11.tgz",
+      "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.13.tgz",
     );
     assert2.equal(
       honoLock.integrity,
-      "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==",
+      "sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==",
     );
     assert2.equal(
       packageAt("node_modules/promptfoo").dependencies.zod,
@@ -190,7 +188,7 @@ test2(
     const honoPackage = JSON.parse(
       readFileSync(join2(dirname(dirname(honoEntry)), "package.json"), "utf8"),
     );
-    assert2.equal(honoPackage.version, "2.1.11");
+    assert2.equal(honoPackage.version, "2.1.13");
     const cjs = promptfooRequire("promptfoo");
     const esm = await import("promptfoo");
     assert2.equal(isFunction(cjs.evaluate), true);
@@ -231,11 +229,10 @@ test2(
     const promptfoo = packageAt("node_modules/promptfoo");
     assert2.equal(promptfoo.version, "0.128.0");
     assert2.equal(promptfoo.dependencies["@hono/node-server"], "2.1.11");
-    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.11");
+    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.13");
     assert2.equal(
-      packageAt("node_modules/promptfoo/node_modules/@hono/node-server")
-        .version,
-      "2.1.11",
+      packageAt("node_modules/@hono/node-server").version,
+      "2.1.13",
     );
     assert2.equal(promptfoo.dependencies.zod, "^4.6.7");
     assert2.equal(packageAt("node_modules/zod").version, "4.6.7");

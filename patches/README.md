@@ -65,7 +65,7 @@ When upstream ships the fix: bump the dependency, delete the `.patch` file, the 
 | `js-yaml@3.15.2` | Runs its command line on argparse 2, which removes `sprintf-js` (GHSA-hp3w-g68c-fv3c) from the tree | [audit](../docs/security/audits/2026-10-06-password-parity-cli-dependencies.md) |
 | `@simple-git/argv-parser@2.0.1` | Rejects abbreviated Git pack-executable options that the published guards miss | [note](simple-git-parser-residual.md) |
 | `@levischuck/tiny-cbor@0.2.11` | Encodes text by its UTF-8 byte length, respects input view offsets and rejects truncated byte and text strings | [audit](../docs/security/audits/2026-11-11-dependency-patches-not-installed.md) |
-| `@levischuck/tiny-cbor@0.3.6` | Rejects truncated byte and text strings and accepts `Uint8Array` subclasses including Node `Buffer` | `scripts/security/tiny-cbor-views.test.mjs` |
+| `@levischuck/tiny-cbor@0.4.2` | Rejects lengths that were not written in their shortest form, as 0.3 did, and accepts `Uint8Array` subclasses including Node `Buffer` | `scripts/security/tiny-cbor-views.test.mjs` |
 | `picomatch@2.3.2` and `4.0.7` | Bounds repeated-star extglob matching for GHSA-fc5q-39xc-vjpf, including malformed and composed forms | `scripts/security/picomatch-backport.test.mjs` |
 | `typed-rest-client@2.3.1` | Allows the existing security-fixed `qs` release | `scripts/lib/dependency-compatibility.test.mjs` |
 | `@esbuild-kit/core-utils@3.3.2` | Allows the security-fixed esbuild used by its loader | `scripts/security/npm-workspaces.test.mjs` |
@@ -73,7 +73,7 @@ When upstream ships the fix: bump the dependency, delete the `.patch` file, the 
 | `@aws-sdk/xml-builder@3.972.42` | Preserves XML Unicode and entities and bounds custom entity expansion | `scripts/security/aws-xml-compat.test.mjs` and `.deepsec/aws-xml-compat.test.mjs` |
 | `kdbxweb@2.1.1` | Preserves tabs and carriage returns in XML text and CDATA and uses the reviewed fixed XML parser | `scripts/security/kdbxweb-compat.test.mjs` |
 | `node-turn@0.0.6` | Declares the reviewed security-fixed `js-yaml` and `log4js` releases used by the live TURN verifier | `scripts/security/dependency-override-upgrade.test.mjs` |
-| `@noble/post-quantum@0.5.4` | Declares the compatible, reviewed Noble 2.4 primitives already used by the workspace | `scripts/security/dependency-override-upgrade.test.mjs` |
+| `@noble/post-quantum@0.5.4` | Declares the compatible, reviewed Noble 2.5 primitives already used by the workspace | `scripts/security/dependency-override-upgrade.test.mjs` |
 | `@devicefarmer/adbkit@3.3.8` | Loads its TCP bridge and key parser lazily. Not installed: nothing in the lockfile depends on it | `vendor/manifest.json` |
 
 The picomatch backport preserves the generated expressions and ordinary match

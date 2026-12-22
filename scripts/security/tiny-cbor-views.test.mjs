@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 const root = resolve(import.meta.dirname, "../..");
 const resolvers = [
   ["0.2", createRequire(join(root, "package.json"))],
-  ["0.3", createRequire(join(root, "packages/app-core/package.json"))],
+  ["0.4", createRequire(join(root, "packages/app-core/package.json"))],
 ];
 
 for (const [version, require] of resolvers) {
