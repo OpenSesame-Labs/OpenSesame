@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { configureHost } from "../../host.js";
+import { createTestHost } from "../../test-host.js";
+import { atRestReady, forgetAtRestKeyForTest } from "../at-rest/key.js";
 import { heldLiveLink, liveValue } from "../live/link.js";
 import { listNotices } from "../notices.js";
 import {
@@ -113,6 +116,48 @@ describe("a live link among others", () => {
     paste(`#live=${liveValue(link)}&view=list`);
     expect(window.location.hash).toBe("#view=list");
     expect(takePersistedLiveLink()).toEqual(link);
+  });
+
+  /** This tab as a browser has it: the at-rest key loads after boot. */
+  async function withKey(
+    load: () => Promise<Uint8Array>,
+    check: () => Promise<void>,
+  ) {
+    forgetAtRestKeyForTest();
+    configureHost(createTestHost({ atRestKeys: { load } }));
+    try {
+      await check();
+    } finally {
+      forgetWaitingInvite();
+      forgetAtRestKeyForTest();
+      configureHost(createTestHost());
+    }
+  }
+
+  it("waits in the address until the at-rest key can store it", async () => {
+    const hash = `#live=${liveValue(link)}`;
+    await withKey(
+      async () => new Uint8Array(32),
+      async () => {
+        paste(hash);
+        expect(window.location.hash).toBe(hash);
+        await atRestReady();
+        expect(window.location.hash).toBe("");
+        expect(takePersistedLiveLink()).toEqual(link);
+      },
+    );
+  });
+
+  it("stays in the address when the at-rest key cannot be had", async () => {
+    const hash = `#live=${liveValue(link)}`;
+    await withKey(
+      () => Promise.reject(new Error("no IndexedDB")),
+      async () => {
+        paste(hash);
+        await atRestReady();
+        expect(window.location.hash).toBe(hash);
+      },
+    );
   });
 
   it("stays in the address only where nothing can be stored, until sign-out", () => {

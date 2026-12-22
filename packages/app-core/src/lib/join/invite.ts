@@ -193,9 +193,11 @@ export function captureInviteFromPage(): CapturedInvite | null {
   waiting = [arrived, ...others(arrived)];
   if (arrived.kind === "live") {
     // A live link has to survive the optional capability's consent and the
-    // reload that follows it. It stays in the address, for the join screen to
-    // take out, only where this tab can keep no copy of it.
-    if (!rememberLiveLink(arrived.link)) return arrived;
+    // reload that follows it. It stays in the address until a stored copy can
+    // do that; where none can, the join screen takes it out.
+    const { link } = arrived;
+    rememberLiveLink(link, () => clearLiveAddress(link));
+    return arrived;
   }
   page.replaceUrl(`${pathname}${search}${without(hash, "#")}`);
   return arrived;

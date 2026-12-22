@@ -1,19 +1,41 @@
 /** The copy of an open live link that a reload reads back; the tab ends it. */
 
 import { sessionStore } from "../../ports.js";
+import { onAtRestReady } from "../at-rest/key.js";
 import { type LiveLink, liveValue, readLiveValue } from "../live/link.js";
 
 const KEY = "opensesame.live.link.v1";
 
-/** Keep the bearer across a capability-setup reload. False: nowhere to. */
-export function rememberLiveLink(link: LiveLink): boolean {
+/** Whether the copy is on disk: the store's own keys, not what it holds back. */
+function landed(): boolean {
   try {
+    const store = sessionStore();
+    for (let index = 0; index < store.length; index += 1)
+      if (store.key(index) === KEY) return true;
+  } catch {
+    /* no storage */
+  }
+  return false;
+}
+
+/**
+ * Keep the bearer across a capability-setup reload. `kept` hears of it once
+ * a reload can count on the copy: a write is held in memory until the at-rest
+ * key loads, and for good where that key cannot be stored or the disk is full.
+ */
+export function rememberLiveLink(link: LiveLink, kept?: () => void): void {
+  try {
+    // First out, so that finding the key later means this write landed.
+    sessionStore().removeItem(KEY);
     sessionStore().setItem(KEY, liveValue(link));
-    return true;
   } catch {
     // Private mode: the in-memory copy is what remains.
-    return false;
+    return;
   }
+  if (!kept) return;
+  onAtRestReady(() => {
+    if (landed()) kept();
+  });
 }
 
 export function forgetLiveLink(): void {
