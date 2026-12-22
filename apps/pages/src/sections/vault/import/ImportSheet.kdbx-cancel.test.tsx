@@ -95,7 +95,7 @@ function submitPassword(form: HTMLElement) {
 }
 
 function dismiss() {
-  const sheet = screen.getByRole("dialog", { name: "Import passwords" });
+  const sheet = screen.getByRole("dialog", { name: "Import items" });
   fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
 }
 
@@ -107,7 +107,7 @@ it("terminates a running KDBX worker when the import sheet is dismissed", async 
   expect(worker.postMessage).toHaveBeenCalledOnce();
   dismiss();
   await waitFor(() => expect(worker.terminate).toHaveBeenCalledOnce());
-  expect(screen.queryByRole("dialog", { name: "Import passwords" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Import items" })).toBeNull();
   expect(listNotices().some((notice) => notice.id === "vault-import")).toBe(
     false,
   );

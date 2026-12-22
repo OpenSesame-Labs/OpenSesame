@@ -82,7 +82,7 @@ describe("Import key, store path manifest (ADR 0037 §6)", () => {
 
     pickFile(manifestFile());
     const sheet = await screen.findByRole("dialog", {
-      name: "Import passwords",
+      name: "Import items",
     });
     await within(sheet).findByText("OpenSesame store path manifest");
     // No format picker: a manifest is recognised, not guessed at.
@@ -101,7 +101,7 @@ describe("Import key, store path manifest (ADR 0037 §6)", () => {
     rerender(<ImportKey />);
     pickFile(manifestFile());
     const again = await screen.findByRole("dialog", {
-      name: "Import passwords",
+      name: "Import items",
     });
     const commit = await within(again).findByRole("button", {
       name: "Nothing to merge",
@@ -123,7 +123,7 @@ describe("Import key, store path manifest (ADR 0037 §6)", () => {
 
     pickFile(manifestFile());
     const sheet = await screen.findByRole("dialog", {
-      name: "Import passwords",
+      name: "Import items",
     });
     await within(sheet).findByText("Kept as is");
     await userEvent

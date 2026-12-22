@@ -1,46 +1,39 @@
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
 import { screen, within } from "@testing-library/react";
 import { expect } from "vitest";
-import { IMPORT_COMMAND } from "../../modules/vault.interop-formats/runtime.js";
+import {
+  IMPORT_COMMAND,
+  TYPE_EXPORT_COMMAND,
+} from "../../modules/vault.interop-formats/runtime.js";
 
 /**
- * Import is the `vault.interop-formats` capability's key. A suite that
- * checks the path strip imports this file, so the key is registered here
- * exactly as that capability's runtime registers it, for the whole suite.
+ * Import, and a type's own Import and Export, are the `vault.interop-formats`
+ * capability's keys. A suite that checks the path strip imports this file, so
+ * they are registered here exactly as that capability's runtime registers
+ * them, for the whole suite.
  */
 registerContributionForTest("vault-command", IMPORT_COMMAND);
+registerContributionForTest("vault-command", TYPE_EXPORT_COMMAND);
 
 /**
- * The same commands must survive every list state: New item, Import (the
- * `vault.interop-formats` contribution) and Export, each an icon key with a
- * name and a tooltip, in the path strip at the top of the pane.
+ * The list's strip keeps New item in every list state, an icon key with a name
+ * and a tooltip at the top of the pane. The whole vault's Import and Export
+ * are not the list's: they sit beside the vault's name and lock in the header.
  */
 export function expectVaultCommands() {
   const bar = screen.getByRole("group", { name: "Vault commands" });
   const commands = within(bar);
-  for (const [role, name] of [
-    ["link", "New item"],
-    ["button", "Import passwords"],
-    ["button", "Export items"],
+  const create = commands.getByRole("link", { name: "New item" });
+  expect(create.textContent).toBe("");
+  expect(create.querySelector("svg")).not.toBeNull();
+  expect(create.getAttribute("title")).toBeTruthy();
+  for (const name of [
+    "Import into vault",
+    "Export vault",
+    "Import items",
+    "Export items",
   ]) {
-    const control = commands.getByRole(role, { name });
-    expect(control.textContent).toBe("");
-    expect(control.querySelector("svg")).not.toBeNull();
-    expect(control.getAttribute("title")).toBeTruthy();
-  }
-  // New, import, export — in that order (DESIGN.md: "+, import, export").
-  const order = [
-    commands.getByRole("link", { name: "New item" }),
-    commands.getByRole("button", { name: "Import passwords" }),
-    commands.getByRole("button", { name: "Export items" }),
-  ];
-  for (let index = 1; index < order.length; index += 1) {
-    const before = order[index - 1];
-    const after = order[index];
-    if (!before || !after) throw new Error("missing vault command");
-    expect(
-      before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(commands.queryByRole("button", { name })).toBeNull();
   }
   expect(bar.closest(".vtree")?.firstElementChild?.contains(bar)).toBe(true);
 }

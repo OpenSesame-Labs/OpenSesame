@@ -18,9 +18,11 @@ import {
   unlockStage,
 } from "@opensesame/app-core/sections/vault/import/model.js";
 import {
+  type ImportScope,
   type LandingChoice,
   landingDefaults,
   planImport,
+  scopeStage,
 } from "@opensesame/app-core/sections/vault/import/preview.js";
 import {
   type ManifestPlan,
@@ -127,14 +129,38 @@ function useInitialImportRead(
   }, [file]);
 }
 
+/** What a preview or a manifest would write, recomputed on every choice. */
+function useImportPlans(stage: ImportStage, choice: LandingChoice | null) {
+  const { items, folders } = useVault();
+  const plan = useMemo(
+    () =>
+      stage.step === "preview" && choice
+        ? planImport(stage.result, items, folders, choice)
+        : null,
+    [stage, choice, items, folders],
+  );
+  const manifestPlan = useMemo(
+    () =>
+      stage.step === "manifest"
+        ? planStoreManifest(stage.entries, items, folders)
+        : null,
+    [stage, items, folders],
+  );
+  return { plan, manifestPlan };
+}
+
 /**
  * The sheet's React binding over the import model: one transition at a
  * time, each outcome landing in one place. A failure is a mark in the sheet
  * and a status notice in the tray — never a box in the page. `onDone` runs
  * once, when a merge or a restore has been written.
  */
-export function useImportFlow(file: File, onDone?: () => void): ImportFlow {
-  const { items, folders } = useVault();
+export function useImportFlow(
+  file: File,
+  onDone?: () => void,
+  /** One type's import: only that kind lands, and backups are the header's. */
+  scope: ImportScope | null = null,
+): ImportFlow {
   const store = useVaultStore();
   const [stage, setStage] = useState<ImportStage>({
     step: "reading",
@@ -148,7 +174,8 @@ export function useImportFlow(file: File, onDone?: () => void): ImportFlow {
   const lifetime = useImportLifetime(file);
   current.current = stage;
 
-  const land = (outcome: StageOutcome) => {
+  const land = (raw: StageOutcome) => {
+    const outcome = scopeStage(raw.stage, scope) ?? raw;
     const next = outcome.stage;
     const before = current.current;
     if (
@@ -170,20 +197,7 @@ export function useImportFlow(file: File, onDone?: () => void): ImportFlow {
 
   useInitialImportRead(file, current, land, setStage, setError);
 
-  const plan = useMemo(
-    () =>
-      stage.step === "preview" && choice
-        ? planImport(stage.result, items, folders, choice)
-        : null,
-    [stage, choice, items, folders],
-  );
-  const manifestPlan = useMemo(
-    () =>
-      stage.step === "manifest"
-        ? planStoreManifest(stage.entries, items, folders)
-        : null,
-    [stage, items, folders],
-  );
+  const { plan, manifestPlan } = useImportPlans(stage, choice);
 
   const run = (action: () => Promise<StageOutcome>, signal?: AbortSignal) => {
     if (signal?.aborted) return;

@@ -5,6 +5,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { parse } from "yaml";
 import { isJsonObject, isString } from "./json-boundary.mjs";
+import { pullRequestDraftGuardFindings } from "./workflow-security-draft-guard.mjs";
+
+export { pullRequestDraftGuardFindings } from "./workflow-security-draft-guard.mjs";
 
 /**
  * Expression contexts an outsider can fill with arbitrary text. Interpolating
@@ -100,6 +103,7 @@ export function workflowFindings(doc) {
     ...triggerFindings(doc),
     ...permissionFindings(doc),
     ...injectionFindings(doc),
+    ...pullRequestDraftGuardFindings(doc),
   ];
 }
 

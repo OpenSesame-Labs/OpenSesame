@@ -101,7 +101,16 @@ export async function treeActions(page, stop, { harness, audit }) {
     .tap();
   await page.waitForTimeout(600);
   await fabIsPinned(page, stop("list-actions"), harness);
+  // A type's own Import and Export are behind the + in that type's list; the
+  // whole vault's sit beside its name in the header. Open the Secrets list.
+  await page.evaluate(() => {
+    history.pushState(null, "", `${location.pathname}?f=secret`);
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await page.waitForTimeout(600);
   await addSlide(page, stop("list-actions"), harness, { stop, audit });
+  await page.goBack();
+  await page.waitForTimeout(600);
   const header = await page.evaluate(() => {
     const bar = document.querySelector(".vault__list .vtree__pathbar");
     const view = bar?.querySelector(".vfilter__open");

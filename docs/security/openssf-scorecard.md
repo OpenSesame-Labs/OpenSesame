@@ -60,6 +60,8 @@ ignore or VEX exception. See [source maintenance](../../scripts/test/live-turn/R
 That expanded audit discovered an additional standard-library advisory,
 [GO-2026-6809](https://osv.dev/GO-2026-6809), fixed by requiring Go 1.26.10, and later
 [GO-2026-6859](https://osv.dev/GO-2026-6859), fixed by requiring Go 1.26.11.
+On 2026-12-22 it reported GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051
+and GO-2026-7052, fixed by requiring Go 1.26.12.
 The integrated OSV and companion package audit pass on the prepared stack.
 This does not claim that all original findings were newly fixed by this change;
 many dependency versions were already patched on the checked-out main commit.
@@ -121,6 +123,11 @@ compiler's Go standard library through a generated CycloneDX component and
 requires a companion audit of the exact composed native package graph. That
 package analysis excludes unimported upstream tools and OpenPGP, without
 advisory exceptions or pretending the whole upstream module is advisory-free.
+On 2026-12-22 the same audit required Tailscale's Go 1.27.5 build, which fixes
+GO-2026-7038 in `encoding/json` and the native counterparts of the TURN
+advisories above, plus `golang.org/x/net` v0.64.0 because the compiled graph
+imports `idna` (GO-2026-7051). The compiler's review is recorded in
+`tools/pwa-tailscale-native-http/source.json`.
 Native audits retire invocation-owned compiler, source and build caches after
 confirmed child-group shutdown, preserving receipts, package graphs and
 diagnostics. An abrupt driver death with uncertain nested state fails closed

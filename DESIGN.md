@@ -281,10 +281,13 @@ phone's actions are redrawn for a thumb:
   is always under the thumb, above the pane's status line and clear of the
   prompt; the last row pads past it. The item's screen and the trash draw
   none. Rows pass beneath it as they scroll, as in any phone app.
-- **A flow behind that menu is a `vault-command`'s `Entry`**: mounted beside
-  the button, it registers its menu entry (`add-menu.ts`) and draws its own
-  sheet and nothing else; its `Command` is the icon key a desktop's list
-  shows. Import and Export are the same flows either way.
+- **A flow behind that menu is a `vault-command`'s `TypeEntry`**: mounted
+  beside the button in one type's list, it registers its menu entry
+  (`add-menu.ts`) and draws its own sheet and nothing else; its `TypeCommand`
+  is the icon key a desktop's list of that type shows. A type's Import and
+  Export are the same flows either way. The whole vault's Import and Export
+  (`Command`) are never behind the button: they sit beside the vault's name
+  and its lock in the header, at every width.
 
 **Search is a verb of the one text input, never a second box.** The
 statusline's prompt lists `search` in its hint, and `/? words` (or `/search
@@ -447,8 +450,8 @@ A finger is not a mouse pointer, and the phone is not a narrow desktop.
   the vault's first pane asks of a thumb is drawn for one: search is the
   status-line prompt (`/? words`), the one text input on the screen. The
   section tree offers **New vault**; the item list has one `+` in the bottom
-  corner, with Import and Export a hold and a slide away, not the desktop's row
-  of small keys. A row never lists a
+  corner, with a type's own Import and Export a hold and a slide away in that
+  type's list, not the desktop's row of small keys. A row never lists a
   gesture with no recogniser behind it. Gestures are twins, never the only
   road, and a command that asks before it acts (trash, share) is still never a
   gesture of its own — it is an entry in the actions a hold or swipe opens.
@@ -633,9 +636,12 @@ itself — including creating a GitHub App — does not ask for a paired Host
 and does not tell the person to pair one.
 
 The vault pane always retains its top path-strip command group, each an icon
-key with an accessible name and tooltip. Empty and filtered views use **+**,
-import, and export. The trash directory uses restore and delete. That listing
-does not add, import, or export. Replacing a group with text-labelled buttons
+key with an accessible name and tooltip. Empty and filtered views use **+**;
+one type's list adds that type's own import and export after it. The whole
+vault's import and export are not the list's: they sit beside the vault's
+name and its lock in the header, so they read as acting on the vault. The
+trash directory uses restore and delete. That listing does not add, import, or
+export. Replacing a group with text-labelled buttons
 is a hard design violation, enforced by `npm run lint:design` and the vault
 render tests.
 

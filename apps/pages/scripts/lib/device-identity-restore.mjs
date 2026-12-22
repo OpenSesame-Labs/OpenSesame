@@ -7,7 +7,7 @@
  * loser's sessions. Each "device" is its own browser context: its own storage,
  * its own vault, nothing shared but the file the person carries.
  *
- * Driven through the app's own keys (Export items, Import passwords) and its own
+ * Driven through the app's own keys (Export vault, Import into vault) and its own
  * device host, imported by URL as `verify:device-identity` already does.
  */
 import fs from "node:fs";
@@ -61,7 +61,7 @@ async function ended(page, session) {
 /** The Export key: one encrypted backup file, saved where the test says. */
 async function exportBackup(page, file) {
   await page
-    .getByRole("button", { name: "Export items" })
+    .getByRole("button", { name: "Export vault" })
     .locator("visible=true")
     .first()
     .click();
@@ -88,7 +88,7 @@ const TAKE = "Also take its device identity";
  */
 async function restoreBackup(page, file, { take = false } = {}) {
   await page.getByLabel("Choose a file to import").first().setInputFiles(file);
-  const sheet = page.getByRole("dialog", { name: "Import passwords" });
+  const sheet = page.getByRole("dialog", { name: "Import items" });
   await sheet.waitFor({ timeout: 15000 });
   await sheet.getByLabel("PIN", { exact: true }).fill(PIN);
   if (take) await sheet.getByRole("checkbox", { name: TAKE }).check();
@@ -243,7 +243,7 @@ export async function restoreDeclined(browser) {
     .getByLabel("Choose a file to import")
     .first()
     .setInputFiles(backup);
-  const sheet = target.page.getByRole("dialog", { name: "Import passwords" });
+  const sheet = target.page.getByRole("dialog", { name: "Import items" });
   await sheet.waitFor({ timeout: 15000 });
   // The dialog opens on ReadingCard; inspect the choice once the real sealed
   // backup card has arrived, just as the guest's absence check does below.
@@ -294,7 +294,7 @@ export async function restoreAsGuest(browser) {
     .getByLabel("Choose a file to import")
     .first()
     .setInputFiles(backup);
-  const sheet = page.getByRole("dialog", { name: "Import passwords" });
+  const sheet = page.getByRole("dialog", { name: "Import items" });
   await sheet.waitFor({ timeout: 15000 });
   await sheet.getByLabel("PIN", { exact: true }).waitFor();
   env.check(

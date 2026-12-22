@@ -171,7 +171,7 @@ fields, which the module supplies already-imported):
 - `secret-share`: `{ id, order, Panel: ComponentType<{ item: VaultItem; open: boolean; onClose: () => void }> }` — an offer to share a stored secret (a drop)
 - `item-draft-assist`: `{ id, order, Suggestions: ComponentType<{ typeId, website?, onApply }>, suggest(context, signal): Promise<DraftLabels> }` — labels for a new item from a model, beside the editor and for the WebMCP draft tools
 - `command-assist`: `{ id, order, interpret(utterance, { itemNames }): Promise<InterpretResult>, Voice?: ComponentType }` — what the command bar asks when its own parser finds no command, and its voice input
-- `vault-command`: `{ id, order, Command: ComponentType, Entry?: ComponentType }` — an icon key in the vault path strip's command group, after New item (Import, `vault.interop-formats`), and `Entry` the same flow as a way to add on a phone
+- `vault-command`: `{ id, order, Command?: ComponentType, TypeCommand?: ComponentType<VaultTypeScope>, TypeEntry?: ComponentType<VaultTypeScope> }` — `Command` is the whole vault's key beside its name and lock in the header (Import, `vault.interop-formats`); `TypeCommand` is the same flow for one item type, keyed in that type's list's path strip (a type's Import, and its plain CXF Export), and `TypeEntry` that flow as a way to add on a phone
 
 ### 4.3 Module entry contract (S11–S16)
 
