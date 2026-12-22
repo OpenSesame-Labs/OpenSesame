@@ -208,8 +208,7 @@ function verify(repo, created) {
   for (const { branch, oid, local } of created) {
     const { commit } = gh(["api", `repos/${repo}/commits/${oid}`]);
     const verified = commit.verification?.verified === true;
-    const remoteTree =
-      commit.commit?.tree?.sha ?? commit.tree?.sha ?? "";
+    const remoteTree = commit.commit?.tree?.sha ?? commit.tree?.sha ?? "";
     const localTree = localGit(["rev-parse", `${local}^{tree}`]).trim();
     const sameTree = remoteTree === localTree;
     const attributed = commitHasRecognizedAttribution({ sha: oid, commit });

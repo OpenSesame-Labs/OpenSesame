@@ -136,7 +136,11 @@ describe("planStack", () => {
     commit("Advance main after branch one forked");
     try {
       expect(() =>
-        assertBranchesIncorporateBase({ base: "main", branches: ["one"], git: runner }),
+        assertBranchesIncorporateBase({
+          base: "main",
+          branches: ["one"],
+          git: runner,
+        }),
       ).toThrow(/does not incorporate main/);
     } finally {
       run(["checkout", "-q", "main"]);

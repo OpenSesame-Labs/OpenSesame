@@ -117,7 +117,9 @@ export function branchIncorporatesBase({ baseRef, branchRef, git }) {
 export function assertBranchesIncorporateBase({ base, branches, git }) {
   let previous = base;
   for (const branch of branches) {
-    if (!branchIncorporatesBase({ baseRef: previous, branchRef: branch, git })) {
+    if (
+      !branchIncorporatesBase({ baseRef: previous, branchRef: branch, git })
+    ) {
       const baseCommit = git(["rev-parse", `${previous}^{commit}`]).trim();
       const mergeBase = git(["merge-base", baseCommit, branch]).trim();
       throw new Error(
