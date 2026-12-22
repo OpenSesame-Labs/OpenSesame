@@ -92,6 +92,20 @@ test("a native commit rejects an unsafe index even when the working guard is rep
   assert.equal(f.git(["rev-parse", "HEAD"]), f.head);
 });
 
+/** The one condition a gate may carry: not on a draft (#3000). */
+const NOT_DRAFT =
+  "github.event_name != 'pull_request' || github.event.pull_request.draft == false";
+
+/** Every condition set at one indent; `continue-on-error` is never allowed. */
+function conditions(text, indent) {
+  const at = " ".repeat(indent);
+  assert.doesNotMatch(text, new RegExp(`^${at}continue-on-error:`, "mu"));
+  return text
+    .split("\n")
+    .filter((line) => line.startsWith(`${at}if:`))
+    .map((line) => line.slice(indent + 3).trim());
+}
+
 test("existing CI prerequisite checks the immutable tree before selecting builds", () => {
   const current = jobs(workflow);
   assert.deepEqual(Object.keys(current), [
@@ -122,7 +136,7 @@ test("existing CI prerequisite checks the immutable tree before selecting builds
       ) > gateIndex,
     );
   }
-  assert.doesNotMatch(current.changes, /^ {4}(?:if|continue-on-error):/mu);
+  assert.deepEqual(conditions(current.changes, 4), [NOT_DRAFT]);
 });
 
 test("all required CI reporters always include the exposure prerequisite result", () => {
@@ -135,13 +149,22 @@ test("all required CI reporters always include the exposure prerequisite result"
     const job = current[name];
     assert.match(job, new RegExp(`^ {4}needs: \\[changes, ${build}\\]$`, "mu"));
     assert.match(job, /^ {4}if: always\(\)$/mu);
-    const reporter = job
-      .split(/\n {6}- /u)
-      .find((step) =>
-        step.includes("run: node scripts/lib/ci-required-result.mjs"),
-      );
+    const steps = job.split(/\n {6}- /u).slice(1);
+    // A draft skips the prerequisite, so its required checks must fail.
+    assert.match(steps[0], /^name: Fail closed on draft pull requests\n/u);
+    assert.deepEqual(conditions(steps[0], 8), [
+      "github.event_name == 'pull_request' && github.event.pull_request.draft == true",
+    ]);
+    assert.match(steps[0], /^ {10}exit 1$/mu);
+    const reporter = steps.find((step) =>
+      step.includes("run: node scripts/lib/ci-required-result.mjs"),
+    );
     assert.ok(reporter, name);
-    assert.ok(reporter.includes("DRAFT: ${{ needs.changes.outputs.draft }}"));
+    assert.ok(
+      reporter.includes(
+        "DRAFT: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft == true && 'true' || 'false') || needs.changes.outputs.draft }}",
+      ),
+    );
     assert.ok(
       reporter.includes("PREFLIGHT_RESULT: ${{ needs.changes.result }}"),
     );
@@ -149,7 +172,7 @@ test("all required CI reporters always include the exposure prerequisite result"
       reporter.includes(`SELECTED: \${{ needs.changes.outputs.${language} }}`),
     );
     assert.ok(reporter.includes(`SUITE_RESULT: \${{ needs.${build}.result }}`));
-    assert.doesNotMatch(reporter, /^ {8}(?:if|continue-on-error):/mu);
+    assert.deepEqual(conditions(reporter, 8), [NOT_DRAFT]);
     assert.doesNotMatch(job, /^ {4}continue-on-error:/mu);
   }
 });
