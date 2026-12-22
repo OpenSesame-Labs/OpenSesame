@@ -11,15 +11,15 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 148,
-    "violations": 524,
+    "files": 143,
+    "violations": 507,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
-      "anti-slop/no-conditional-empty-object-spread": 15,
-      "anti-slop/no-known-value-widening": 192,
-      "anti-slop/no-object-parameters": 6,
+      "anti-slop/no-conditional-empty-object-spread": 14,
+      "anti-slop/no-known-value-widening": 179,
+      "anti-slop/no-object-parameters": 5,
       "anti-slop/no-reflect-get": 6,
-      "anti-slop/no-runtime-typeof": 150,
+      "anti-slop/no-runtime-typeof": 148,
       "anti-slop/no-shape-in-symbol-names": 11,
       "anti-slop/no-unknown-parameters": 32,
       "anti-slop/no-unknown-returns": 2,
@@ -42,9 +42,6 @@
     },
     "apps/pages/scripts/lib/capability-fixtures.mjs": {
       "anti-slop/no-runtime-typeof": 1
-    },
-    "apps/pages/scripts/lib/capability-graph.mjs": {
-      "anti-slop/no-runtime-typeof": 2
     },
     "apps/pages/scripts/lib/capability-profile.mjs": {
       "anti-slop/no-runtime-typeof": 3
@@ -99,9 +96,6 @@
       "anti-slop/no-unsafe-dictionary-type": 2,
       "anti-slop/require-safety-comment-for-type-assertion": 2
     },
-    "apps/pages/src/lib/capabilities/__tests__/vault-records.test.ts": {
-      "anti-slop/no-known-value-widening": 2
-    },
     "apps/pages/src/lib/strip.ts": {
       "anti-slop/no-runtime-typeof": 2
     },
@@ -109,9 +103,6 @@
       "anti-slop/no-known-value-widening": 1
     },
     "apps/pages/src/modules/identity.ceremonies/ClaimRoute.test.tsx": {
-      "anti-slop/no-known-value-widening": 1
-    },
-    "apps/pages/src/modules/identity.ceremonies/DeviceRoute.test.tsx": {
       "anti-slop/no-known-value-widening": 1
     },
     "apps/pages/src/modules/identity.ceremonies/InteractionScreen.test.tsx": {
@@ -147,9 +138,6 @@
     },
     "apps/pages/src/sections/identity/org-signin/use-org-signin.ts": {
       "anti-slop/no-unknown-parameters": 3
-    },
-    "apps/pages/src/sections/identity/test-seams.ts": {
-      "anti-slop/no-known-value-widening": 2
     },
     "apps/pages/src/sections/settings/ItemTypesPanel.test.tsx": {
       "anti-slop/require-safety-comment-for-type-assertion": 1
@@ -401,11 +389,6 @@
     },
     "packages/ceremony-kit/src/claim-words.ts": {
       "anti-slop/no-known-value-widening": 4
-    },
-    "packages/ceremony-kit/src/device.test.ts": {
-      "anti-slop/no-conditional-empty-object-spread": 1,
-      "anti-slop/no-known-value-widening": 8,
-      "anti-slop/no-object-parameters": 1
     },
     "packages/ceremony-kit/src/index.ts": {
       "anti-slop/no-shape-in-symbol-names": 2

@@ -90,15 +90,14 @@ impl Override {
         let der = CertificateDer::from_pem_slice(&self.ca_pem).map_err(|_| OverrideError::Trust)?;
         let mut roots = rustls::RootCertStore::empty();
         roots.add(der).map_err(|_| OverrideError::Trust)?;
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .map_err(|_| OverrideError::Trust)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        let config =
+            rustls::ClientConfig::builder_with_provider(crate::passthrough::tls_provider())
+                .with_safe_default_protocol_versions()
+                .map_err(|_| OverrideError::Trust)?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
         let name = ServerName::try_from(self.host.clone()).map_err(|_| OverrideError::Trust)?;
-        Ok(Invoker::with_tls(
+        Ok(Invoker::with_loopback_stand_in_for_tests(
             providers::rules(),
             &TlsClientSpec {
                 config: Arc::new(config),

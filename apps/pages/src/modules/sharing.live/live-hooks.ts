@@ -5,7 +5,10 @@
  * own address (ADR 0150, ADR 0186).
  */
 
-import { forgetPersistedLiveLink } from "@opensesame/app-core/lib/join/invite.js";
+import {
+  closeInvite,
+  onInviteSignOut,
+} from "@opensesame/app-core/lib/join/invite.js";
 import {
   connectionPort,
   offeredBy,
@@ -25,6 +28,7 @@ import type { Rendezvous } from "@opensesame/app-core/lib/live/rendezvous.js";
 import {
   currentGuest,
   currentHost,
+  leaveLive,
   onLiveSessionChange,
 } from "@opensesame/app-core/lib/live/session.js";
 import { webRtc } from "@opensesame/app-core/lib/live/webrtc.js";
@@ -111,9 +115,18 @@ function watchDraft(watcher: () => void): () => void {
   };
 }
 
+let closes = 0;
+
+/** Tells an ask still in flight whether its draft was closed since. */
+export function draftStillOpen(): () => boolean {
+  const at = closes;
+  return () => at === closes;
+}
+
 export function clearJoinDraft(): void {
+  closes += 1;
   cancelVaultEntry();
-  forgetPersistedLiveLink();
+  if (joinDraft.link) closeInvite({ kind: "live", link: joinDraft.link });
   Object.assign(joinDraft, {
     link: null,
     pasted: "",
@@ -126,6 +139,18 @@ export function clearJoinDraft(): void {
     peerTrust: "",
   });
   draftChanged();
+}
+
+// Signing out: neither the session joined nor what was typed is the next
+// person's, and this screen stays mounted while the vault locks.
+onInviteSignOut(() => {
+  leaveLive();
+  clearJoinDraft();
+});
+
+/** The link in hand, until it is closed or the person signs out. */
+export function useDraftLink(): LiveLink | null {
+  return useSyncExternalStore(watchDraft, () => joinDraft.link);
 }
 
 /**

@@ -7,27 +7,27 @@
  * somebody shared. Sign-in is a question for a device that holds a vault, so
  * the door does not ask it; once setup has been answered or skipped the
  * sign-in screen is the first screen. Nothing is put in front of the roads
- * (ADR 0090), and the guest road stays one press away as the card's **Skip**
- * (AGENTS.md §5, governed only by the operator's "Allow guests" switch).
+ * (ADR 0090), and the guest road stays one press away as the card's
+ * **Continue as guest** (AGENTS.md §5, governed only by the operator's
+ * "Allow guests" switch).
  *
  * The title is the wordmark itself, at hero scale: the same slot-reel every
  * gate runs, big enough to be the one authored moment of the screen. Behind
  * the card the cipher dial idles, as it does on every lock-v5 gate.
  *
- * The keyboard lands on the first road; Tab walks to the second, and Skip
- * sits in the card's corner where a skip always lives. That first road is
- * the lead (`road--lead`, ADR 0221) and says so in its second line: testers
- * met three equal boxes and could not tell which one was for them.
+ * The keyboard lands on the first road; Tab walks to the second, and the
+ * guest action sits in the card's corner where a skip always lives. That first
+ * road is the lead (`road--lead`, ADR 0221) and says so in its second line:
+ * testers met three equal boxes and could not tell which one was for them.
  */
 
 import { clearAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
 import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
-  continueAsGuest,
 } from "@opensesame/app-core/lib/guest-auth.js";
 import { signOut } from "@opensesame/app-core/lib/session-exit.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { FailureNotice } from "../components/FailureNotice.js";
 import { GateTools, RoadButton } from "../components/GateTools.js";
 import { IconAuthority } from "../components/Icons.js";
@@ -35,12 +35,17 @@ import { GateNoticeSeat } from "../components/Notices.js";
 import { StatusMark } from "../components/StatusMark.js";
 import { Wordmark } from "../components/Wordmark.js";
 import { landFocus } from "../lib/focus.js";
-import { withUnlockCeremony } from "../lib/unlock-ceremony-arm.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { useSupportRoute } from "../tutorial/session.js";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { JoinRoadButton } from "./join/JoinRoad.js";
-import { GuestSkip } from "./unlock/GuestRoad.js";
+import {
+  GUEST_NOTICE_ID,
+  GuestSkip,
+  clearGuestFailure,
+  startGuest,
+  useGuestStart,
+} from "./unlock/GuestRoad.js";
 import { useIdleDial } from "./unlock/IdleDial.js";
 import { ImportRoadButton } from "./unlock/ImportRoad.js";
 import { PendingLinkBanner } from "./unlock/PendingLinkBanner.js";
@@ -97,8 +102,7 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
   const setupRef = useGuideTarget<HTMLButtonElement>("unlock.setup");
   const firstRoad = useRef<HTMLButtonElement | null>(null);
   const { paneRef, cardRef, notesRef, dial } = useIdleDial();
-  const [busy, setBusy] = useState(false);
-  const [guestFailed, setGuestFailed] = useState<string | null>(null);
+  const { pending: busy, failure: guestFailed } = useGuestStart();
 
   // The screen owns its landing: the first road, so Enter opens it and Tab
   // walks the rest.
@@ -106,17 +110,9 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
     landFocus(firstRoad.current);
   }, []);
 
-  function startGuest(): void {
-    setGuestFailed(null);
-    setBusy(true);
+  function onGuest(): void {
     clearAuthOutcome();
-    void withUnlockCeremony(continueAsGuest)
-      .catch((caught) =>
-        setGuestFailed(
-          caught instanceof Error ? caught.message : "Guest login failed.",
-        ),
-      )
-      .finally(() => setBusy(false));
+    void startGuest();
   }
 
   return (
@@ -125,13 +121,13 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
       <div className="unlock__card door__card" ref={cardRef}>
         {/* The anonymous road, in the card's corner where a skip lives
             (AGENTS.md §5). */}
-        <GuestSkip busy={busy} onGuest={startGuest} lands />
+        <GuestSkip busy={busy} onGuest={onGuest} lands />
         <PendingLinkBanner />
         <GateNoticeSeat />
         <GuestFailureAction
           message={guestFailed}
-          onRetry={startGuest}
-          onClear={() => setGuestFailed(null)}
+          onRetry={onGuest}
+          onClear={clearGuestFailure}
         />
         <header className="door__hero">
           <Wordmark as="h1" className="door__wordmark" fit={HERO_FIT} />
@@ -182,7 +178,7 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
         />
 
         <FailureNotice
-          id="front-door:guest"
+          id={GUEST_NOTICE_ID}
           title="Guest"
           message={guestFailed}
         />

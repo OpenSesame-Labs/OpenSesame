@@ -149,7 +149,7 @@ pub async fn harness() -> Harness {
 pub async fn harness_with(delay: Duration, slots: Option<(usize, Duration)>) -> Harness {
     let upstream = spawn_upstream(HOST).await;
     let passthrough = spawn_upstream(STATIC).await;
-    let invoker = Invoker::with_tls(
+    let invoker = Invoker::with_loopback_stand_in_for_tests(
         vec![EgressRule {
             provider_id: "github",
             scheme: "https",

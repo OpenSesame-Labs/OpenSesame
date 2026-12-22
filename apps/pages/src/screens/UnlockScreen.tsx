@@ -42,6 +42,7 @@ import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { FrontDoor } from "./FrontDoor.js";
 import { useJoinRoad } from "./join/JoinRoad.js";
 import { SetupScreen, type SetupStep } from "./SetupScreen.js";
+import { useUnlockBusy } from "./unlock/GuestRoad.js";
 import { PendingImportNote } from "./unlock/ImportRoad.js";
 import {
   METHOD_LABEL,
@@ -86,6 +87,8 @@ export const unlockScreenDependencies = {
   listDeviceVaults,
 };
 
+type SetupCeremony = { step?: SetupStep; join?: boolean };
+
 /**
  * A device with no vault opens on the front door's two roads — set up your
  * own, join a session (ADR 0150 §1); nothing is put in front of them
@@ -95,10 +98,7 @@ export const unlockScreenDependencies = {
  */
 export function UnlockScreen() {
   const { status, tomb } = useVault();
-  const [ceremony, setCeremony] = useState<{
-    step?: SetupStep;
-    join?: boolean;
-  } | null>(null);
+  const [ceremony, setCeremony] = useState<SetupCeremony | null>(null);
   // Several vaults open on the choice (ADR 0089); one goes straight to it.
   const [vaultsOpen, setVaultsOpen] = useState(() =>
     unlockScreenDependencies.deviceHasSeveralVaults(),
@@ -121,8 +121,9 @@ export function UnlockScreen() {
     unlockScreenDependencies.loadSetup() === null &&
     !startsFromFile;
 
-  if (join.screen) return join.screen;
-  if (ceremony) {
+  // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
+  if (join.screen && status !== "unlocked") return join.screen;
+  if (ceremony && status !== "unlocked") {
     return (
       <SetupScreen
         step={ceremony.step}
@@ -281,7 +282,7 @@ function UnlockForm({
   const [confirm, setConfirm] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [reveal, setReveal] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useUnlockBusy();
   const [error, setError] = useState<string | null>(null);
   const [showReset, setShowReset] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -359,7 +360,7 @@ function UnlockForm({
     return () => {
       live = false;
     };
-  }, [awaitingSecondStep, activeSecondStep, recoveryMode, store]);
+  }, [awaitingSecondStep, activeSecondStep, recoveryMode, store, setBusy]);
 
   async function onSubmit(event: FormEvent) {
     await submitUnlockForm({
@@ -789,7 +790,6 @@ function UnlockForm({
         showReset={showReset}
         guestKeyless={guestKeyless}
         busy={busy}
-        setBusy={setBusy}
         setError={setError}
         onSignIn={() => setLocalOnly(false)}
         onAskReset={() => setShowReset(true)}

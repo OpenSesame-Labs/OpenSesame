@@ -96,7 +96,7 @@ impl RunCa {
         params.not_after = not_after;
         params.serial_number = Some(SerialNumber::from(1_u64.to_be_bytes().to_vec()));
         let cert = params.self_signed(&ca_key).map_err(mint_err)?;
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = crate::passthrough::tls_provider();
         let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(mint_err)?;
         // The leaf key is held twice for the run's life, both in memory: as
         // rcgen's key (whose public half each leaf certifies) and as rustls's

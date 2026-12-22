@@ -37,6 +37,8 @@ pub(crate) mod stub;
 
 #[path = "invoke_dispatch.rs"]
 mod dispatch;
+#[path = "invoke_stand_in.rs"]
+mod stand_in;
 
 /// Outbound body cap: generous for an API payload, useless for exfiltration.
 pub const DEFAULT_REQUEST_BODY_CAP: usize = 256 * 1024;

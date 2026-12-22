@@ -85,6 +85,7 @@ it("enforces the limit in the real pinned transport while reading the response",
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
+    // SAFETY: Node's contract: a server listening on TCP reports an AddressInfo.
     const port = (server.address() as AddressInfo).port;
     // The guard still sees a public DNS answer. This test-only seam directs
     // the already checked request to a local HTTP fixture for the real reader.

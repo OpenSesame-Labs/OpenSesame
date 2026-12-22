@@ -11,6 +11,7 @@ import type { EffectivePlan } from "@opensesame/capability-composition";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeNet } from "./live-fakes.js";
 import { plan } from "./live-plan.fixture.js";
+import type { TransportFactory } from "./p2p.js";
 import type { Carrier, CarrierFactory } from "./rendezvous.js";
 import {
   currentGuest,
@@ -210,5 +211,51 @@ describe("a re-plan that still approves it drops nobody", () => {
     endHosting();
     expect(listeners.size).toBe(0);
     expect(hosted.state.status).toBe("ended");
+  });
+});
+
+describe("a join that outlives whoever asked", () => {
+  /** A transport whose dial fails only when the test says so. */
+  const failing = () => {
+    let fail: () => void = () => {};
+    const transport: TransportFactory = (routing) => ({
+      ...net.transports()(routing),
+      dial: () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error("no dial"));
+        }),
+    });
+    return { fail: () => fail(), transport };
+  };
+  const input = (link: Parameters<typeof joinLive>[0]["link"]) => ({
+    link,
+    code: null,
+    name: "Ada",
+    note: "",
+    transport: net.transports(),
+    useRoutes: false,
+    unverifiedManual: true,
+  });
+
+  it("is refused before it starts once it is withdrawn", async () => {
+    const hosted = await host();
+    await expect(
+      joinLive({ ...input(hosted.link), stillWanted: () => false }),
+    ).rejects.toThrow("join_withdrawn");
+    expect(currentGuest()).toBeNull();
+  });
+
+  it("does not end the session that replaced it when its own dial fails", async () => {
+    const hosted = await host();
+    const slow = failing();
+    const first = joinLive({
+      ...input(hosted.link),
+      transport: slow.transport,
+    }).catch(() => "failed");
+    await settle();
+    const second = await joinLive(input(hosted.link));
+    slow.fail();
+    expect(await first).toBe("failed");
+    expect(currentGuest()).toBe(second);
   });
 });

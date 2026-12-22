@@ -5,6 +5,7 @@ import {
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
 } from "@opensesame/app-core/lib/guest-auth.js";
 import { guestVaultLabel } from "@opensesame/app-core/lib/local-guest.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
 import { guestVault, vaultsSeams } from "@opensesame/app-core/lib/vaults.js";
 import {
@@ -50,6 +51,65 @@ describe("UnlockScreen — guest unlock", () => {
     expect(action.closest(".gate-notice-seat")).not.toBeNull();
   });
 
+  it("stays busy for the whole start, and drops a refusal the open vault outran", async () => {
+    v.state.status = "locked";
+    let refuse: (reason: Error) => void = () => {};
+    continueAsGuest.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    render(<UnlockScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skip to the guest vault" }),
+    );
+    expect(userMenuTrigger()).toHaveProperty("disabled", true);
+    // Asking to reset takes the guest link away, not the start behind it.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Skip to the guest vault" }),
+    ).toBeNull();
+    expect(userMenuTrigger()).toHaveProperty("disabled", true);
+    // Nor does changing method, which clears the form's own busy state.
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(userMenuTrigger()).toHaveProperty("disabled", true);
+    refuse(new Error(FRESH_GUEST_SIGN_OUT_MESSAGE));
+    await waitFor(() =>
+      expect(userMenuTrigger()).toHaveProperty("disabled", false),
+    );
+  });
+
+  it("says why the guest start failed while the reset question covers its link", async () => {
+    v.state.status = "locked";
+    let refuse: (reason: Error) => void = () => {};
+    continueAsGuest.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    render(<UnlockScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skip to the guest vault" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    );
+    refuse(new Error(FRESH_GUEST_SIGN_OUT_MESSAGE));
+    await expectInTray(FRESH_GUEST_SIGN_OUT_MESSAGE);
+    // The link comes back with its way on, and the reason is said once.
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await screen.findByRole("button", { name: "Sign out" });
+    await waitFor(() =>
+      expect(
+        listNotices().filter(
+          (notice) => notice.body === FRESH_GUEST_SIGN_OUT_MESSAGE,
+        ),
+      ).toHaveLength(1),
+    );
+  });
+
   it("offers a retry beside the notice when the connection cannot be checked", async () => {
     v.state.status = "locked";
     continueAsGuest.mockRejectedValueOnce(
@@ -76,13 +136,7 @@ describe("UnlockScreen — guest unlock", () => {
     async (message, label) => {
       continueAsGuest.mockRejectedValueOnce(new Error(message));
       const setError = vi.fn();
-      render(
-        <GuestUnlockSwitch
-          busy={false}
-          setBusy={vi.fn()}
-          setError={setError}
-        />,
-      );
+      render(<GuestUnlockSwitch busy={false} setError={setError} />);
       fireEvent.click(
         screen.getByRole("button", { name: "Skip to the guest vault" }),
       );

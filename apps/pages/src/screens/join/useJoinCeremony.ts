@@ -14,7 +14,11 @@
 import { JoinError } from "@opensesame/app-core/lib/join/client.js";
 import type { CapturedInvite } from "@opensesame/app-core/lib/join/invite.js";
 import { useEffect, useLayoutEffect } from "react";
-import { acceptedCount, controls } from "./join-actions.js";
+import {
+  acceptedCount,
+  controls,
+  resetJoinInviteUsed,
+} from "./join-actions.js";
 import { type Fields, codeOf, deps, useJoinFields } from "./join-state.js";
 
 export { joinCeremonyDependencies } from "./join-state.js";
@@ -106,6 +110,7 @@ export function useJoinCeremony(captured: CapturedInvite | null) {
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
+    resetJoinInviteUsed();
     return () => {
       controller.abort();
       deps.endJoinAuthority();

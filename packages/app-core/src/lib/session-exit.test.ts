@@ -27,6 +27,11 @@ import {
 import { claimStash } from "./claims/stash.js";
 import { federationSeams } from "./federation.js";
 import { identitySeams } from "./identity.js";
+import {
+  type CapturedInvite,
+  returnCapturedInvite,
+  takeCapturedInvite,
+} from "./join/invite.js";
 import { listNotices } from "./notices.js";
 import { attachAccount, signOut, switchAccount } from "./session-exit.js";
 import { vaultStore } from "./vault/store.js";
@@ -92,6 +97,22 @@ afterEach(() => {
 });
 
 describe("signOut", () => {
+  it("does not leave a waiting invite for the next person", async () => {
+    const invite: CapturedInvite = {
+      kind: "invite",
+      invite: { token: `osc_dlg_offer.${"a".repeat(40)}`, endpoint: null },
+    };
+    await returnCapturedInvite(invite, Promise.resolve(true));
+    // One whose request is still out comes back to nobody either.
+    const late = returnCapturedInvite(invite, Promise.resolve(true));
+    signOut();
+    await late;
+    expect(takeCapturedInvite()).toBeNull();
+    expect(listNotices().map((notice) => notice.title)).not.toContain(
+      "An invite is waiting",
+    );
+  });
+
   it("forgets the assertion, revokes the session, drops a pending link, and leaves a note", () => {
     sessionStorage.setItem(PENDING_LINK_KEY, "1");
 

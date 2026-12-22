@@ -19,14 +19,17 @@ import {
   verifyAt,
 } from "@opensesame/app-core/lib/join/client.js";
 import { initialSelection } from "@opensesame/app-core/lib/join/consent.js";
-import type { CapturedInvite } from "@opensesame/app-core/lib/join/invite.js";
+import {
+  type CapturedInvite,
+  inviteSignOuts,
+} from "@opensesame/app-core/lib/join/invite.js";
 import {
   forgetPresented,
   markPresented,
   wasPresented,
 } from "@opensesame/app-core/lib/join/presented.js";
 import {
-  clearPendingJoin,
+  clearHeldOffer,
   readPendingJoin,
   writePendingJoin,
 } from "@opensesame/app-core/lib/join/stash.js";
@@ -56,10 +59,11 @@ export const joinCeremonyDependencies = {
   keepJoinAuthority,
   readPendingJoin,
   writePendingJoin,
-  clearPendingJoin,
+  clearHeldOffer,
   wasPresented,
   markPresented,
   forgetPresented,
+  inviteSignOuts,
   completeSetup,
   loadSetup,
 };

@@ -6,14 +6,19 @@ import {
 import { cleanText } from "@opensesame/app-core/lib/live/messages.js";
 import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices.js";
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
-import { joinLive, leaveLive } from "@opensesame/app-core/lib/live/session.js";
+import { joinLive } from "@opensesame/app-core/lib/live/session.js";
 import { ensureOwnerPerson } from "@opensesame/app-core/lib/local-directory-bootstrap.js";
 import { pinPolicyProblems } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { sealNewVault } from "@opensesame/app-core/lib/vaults.js";
 import { useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
 import { requestVaultEntry } from "./live-entry.js";
-import { joinDraft, liveUiSeams, useDraftField } from "./live-hooks.js";
+import {
+  draftStillOpen,
+  joinDraft,
+  liveUiSeams,
+  useDraftField,
+} from "./live-hooks.js";
 import { liveTrustRefusal } from "./live-join-trust.js";
 
 /** The in-memory join draft, with device-sealing fields kept only in this mount. */
@@ -137,6 +142,9 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     if (!link || !ready) return;
     setBusy(true);
     setFailed("");
+    // Closed or signed out meanwhile, an ask starts nothing, says nothing and
+    // leaves alone whatever session has replaced it.
+    const stillWanted = draftStillOpen();
     try {
       if (vaultStatus === "empty") {
         await store.createWithPin(fields.pin);
@@ -149,6 +157,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         await ensureOwnerPerson(store.activeTomb(), cleanedName);
       }
       const trust = await liveUiSeams.joinTrust(cleanText(fields.peerTrust));
+      if (!stillWanted()) return;
       if (trust.blocked) {
         reportLiveOutcome("Live session", trust.blocked);
         setAlarm(trust.blocked);
@@ -167,10 +176,12 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         unverifiedManual: trust.unverifiedManual,
         rememberedPeerFingerprint: trust.rememberedPeerFingerprint,
         minimumPeerTrustEpoch: trust.minimumPeerTrustEpoch,
+        stillWanted,
       });
+      if (!stillWanted()) return;
       requestVaultEntry();
     } catch (error) {
-      leaveLive();
+      if (!stillWanted()) return;
       const refused = error instanceof Error ? liveTrustRefusal(error) : null;
       const words = refused ?? "This browser could not make a request code";
       reportLiveOutcome("Live session", words);

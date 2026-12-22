@@ -177,9 +177,9 @@
     },
     {
       "path": "crates/transport-security/src/lib.rs",
-      "sha256": "4d2c9614dae83fca5d5d4c8de1b75cc501b25df30b62aaa720e38b0aa92b0fc8",
+      "sha256": "d7c28fc1409f44939c3f4045dd53182ece24f9a1a86338980dc20061c6d786fc",
       "base_blob": "d1046ce46c6da6d7a14da26c90bceb2f9ad977b4",
-      "reviewed_blob": "9acf1b9bdfc7ea7151404d98cd6e74c7cd267901"
+      "reviewed_blob": "b38fb3af4d919418bcec58cf8ff5a6b3e3f9a056"
     },
     {
       "path": "crates/transport-security/src/source_history_activation.rs",

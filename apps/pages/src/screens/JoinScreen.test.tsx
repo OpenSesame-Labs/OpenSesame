@@ -6,10 +6,17 @@
  * at, accept an optional item nobody chose, or keep authority after closing.
  */
 import { JoinError } from "@opensesame/app-core/lib/join/client.js";
+import {
+  forgetWaitingInvite,
+  resetCapturedInviteForTests,
+  returnCapturedInvite,
+} from "@opensesame/app-core/lib/join/invite.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray, inTray } from "../components/tray.test-support.js";
 import { JoinScreen, joinScreenDependencies } from "./JoinScreen.js";
+import { joinSettled } from "./join/join-actions.js";
 import {
   ENDPOINT,
   OFFER,
@@ -28,7 +35,10 @@ import {
 } from "./join/join-harness.js";
 import { joinCeremonyDependencies } from "./join/useJoinCeremony.js";
 
-beforeEach(installFakes);
+beforeEach(() => {
+  resetCapturedInviteForTests();
+  installFakes();
+});
 afterEach(restoreFakes);
 
 describe("the invite road", () => {
@@ -125,6 +135,47 @@ describe("the invite road", () => {
     expect(screen.getByRole("checkbox", { name: /GitHub/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join" })).toBeTruthy();
     expect(fakes.presentInvite).not.toHaveBeenCalled();
+  });
+
+  it("keeps no offer that arrives after a sign-out", async () => {
+    let answer: (offer: typeof OFFER) => void = () => {};
+    fakes.presentInvite.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderInvite();
+    typeCode();
+    await approveAndVerify();
+    fireEvent.click(screen.getByRole("button", { name: "Look up the invite" }));
+    await waitFor(() => expect(fakes.presentInvite).toHaveBeenCalled());
+    forgetWaitingInvite();
+    answer(OFFER);
+    await waitFor(() => expect(go()).toHaveProperty("disabled", false));
+    expect(store.stash).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /GitHub/ })).toBeNull();
+  });
+
+  it("says so when the vault opens after the claim but before the last rung", async () => {
+    let saved: () => void = () => {};
+    fakes.completeSetup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        saved = () => resolve();
+      }),
+    );
+    renderInvite();
+    typeCode();
+    await approveAndVerify();
+    await lookUp();
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    await waitFor(() => expect(fakes.completeSetup).toHaveBeenCalled());
+    const back = returnCapturedInvite(
+      { kind: "invite", invite: { token: TOKEN, endpoint: null } },
+      joinSettled().then(() => false),
+    );
+    saved();
+    await back;
+    expect(listNotices().map((notice) => notice.title)).toContain("You joined");
   });
 
   it("never sends a held offer's bearer to an endpoint it was not looked up at", async () => {

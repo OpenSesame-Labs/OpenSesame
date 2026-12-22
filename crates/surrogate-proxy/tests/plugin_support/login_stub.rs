@@ -94,7 +94,7 @@ fn server_config(ca: &DisposableCa, host: &str) -> rustls::ServerConfig {
         .map(|cert| cert.expect("cert"))
         .collect();
     let key = PrivateKeyDer::from_pem_slice(leaf.key_pem.expose_secret()).expect("key");
-    rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    rustls::ServerConfig::builder_with_provider(opensesame_transport_security::provider())
         .with_safe_default_protocol_versions()
         .expect("versions")
         .with_no_client_auth()

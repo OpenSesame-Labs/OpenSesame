@@ -12,18 +12,30 @@
 import { configuredEndpoint } from "@opensesame/app-core/lib/join/client.js";
 import {
   type CapturedInvite,
+  closeInvite,
   onInviteArrival,
+  returnCapturedInvite,
   takeCapturedInvite,
   takeCapturedLiveLink,
   takePersistedLiveLink,
 } from "@opensesame/app-core/lib/join/invite.js";
+import { inviteStillOpens } from "@opensesame/app-core/lib/join/stash.js";
 import { holdLiveLink } from "@opensesame/app-core/lib/live/link.js";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNavigate } from "react-router";
 import { RoadButton } from "../../components/GateTools.js";
 import { IconLogin } from "../../components/Icons.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { JoinScreen } from "../JoinScreen.js";
+import { joinInviteUsed, joinSettled } from "./join-actions.js";
 import { LiveJoinGate } from "./LiveJoinGate.js";
 
 export const joinRoadDependencies = {
@@ -46,6 +58,15 @@ export type JoinRoadState = Readonly<{
   open: () => void;
 }>;
 
+/** What the ceremony holds: an invite typed over the one that opened it, too. */
+function heldBy(captured: CapturedInvite): CapturedInvite[] {
+  const used = captured.kind === "live" ? null : joinInviteUsed();
+  if (!used) return [captured];
+  if (captured.kind === "invite" && captured.invite.token === used.token)
+    return [captured];
+  return [{ kind: "invite", invite: used }, captured];
+}
+
 /** The ceremony when it is open, and the road's opener. */
 export function useJoinRoad(): JoinRoadState {
   const [joining, setJoining] = useState<Joining>(() => {
@@ -59,27 +80,58 @@ export function useJoinRoad(): JoinRoadState {
     const captured = joinRoadDependencies.takeCapturedInvite();
     return captured ? { captured, arrival: 0 } : null;
   });
+  // Read by a return that lands before React has drawn the last change.
+  const onScreen = useRef(joining);
+  const show = useCallback((next: Joining) => {
+    onScreen.current = next;
+    setJoining(next);
+  }, []);
+  const openWaiting = useCallback(() => {
+    const captured = joinRoadDependencies.takeCapturedInvite();
+    if (!captured) return;
+    if (captured.kind === "live") holdLiveLink(captured.link);
+    show({ captured, arrival: (onScreen.current?.arrival ?? 0) + 1 });
+  }, [show]);
   // A link pasted into this open tab arrives without a reload.
   useEffect(
     () =>
-      joinRoadDependencies.onInviteArrival(() => {
-        const live =
-          joinRoadDependencies.takeCapturedLiveLink() ??
-          joinRoadDependencies.takePersistedLiveLink();
-        const captured: CapturedInvite | null = live
-          ? { kind: "live", link: live }
-          : joinRoadDependencies.takeCapturedInvite();
-        if (captured) {
-          if (captured.kind === "live") holdLiveLink(captured.link);
-          setJoining((was) => ({ captured, arrival: (was?.arrival ?? 0) + 1 }));
-        }
+      joinRoadDependencies.onInviteArrival((returned) => {
+        // Unlocked, this screen is only leaving: the invite waits for a lock.
+        if (vaultStore.getSnapshot().status === "unlocked") return;
+        // A returned invite does not replace the join the person is in.
+        if (returned && onScreen.current) return;
+        openWaiting();
       }),
-    [],
+    [openWaiting],
   );
-  const open = useCallback(
-    () => setJoining({ captured: null, arrival: 0 }),
-    [],
+  // The lock screen is free: whatever waited opens. The vault can lock again
+  // while its reveal still holds this screen, so mounting is not enough.
+  const unlocked = useSyncExternalStore(
+    vaultStore.subscribe,
+    () => vaultStore.getSnapshot().status === "unlocked",
   );
+  useEffect(() => {
+    if (!unlocked && !joining) openWaiting();
+  }, [unlocked, joining, openWaiting]);
+  // An unlock already under way can open the vault over this ceremony.
+  useEffect(() => {
+    const captured = joining?.captured;
+    if (!captured) return;
+    const handBack = () => {
+      if (vaultStore.getSnapshot().status !== "unlocked") return;
+      stop();
+      for (const invite of heldBy(captured))
+        void returnCapturedInvite(
+          invite,
+          joinSettled().then(() => inviteStillOpens(invite)),
+        );
+      show(null);
+    };
+    const stop = vaultStore.subscribe(handBack);
+    handBack();
+    return stop;
+  }, [joining, show]);
+  const open = useCallback(() => show({ captured: null, arrival: 0 }), [show]);
   // The vault chooser and the unlock footer call this. A setup record does
   // not retire it: join stays reachable once a vault exists.
   useEffect(() => {
@@ -91,8 +143,13 @@ export function useJoinRoad(): JoinRoadState {
       }
     };
   }, [open]);
+  const close = () => {
+    if (joining?.captured)
+      for (const invite of heldBy(joining.captured)) closeInvite(invite);
+    show(null);
+  };
   return {
-    screen: joining ? joinScreenFor(joining, () => setJoining(null)) : null,
+    screen: joining ? joinScreenFor(joining, close) : null,
     // Live sessions need no Host, so the road is on every deployment.
     open,
   };

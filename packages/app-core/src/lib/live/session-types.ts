@@ -51,4 +51,9 @@ export type JoinInput = Readonly<{
    * The SAS compare is still required when the device can sign.
    */
   unverifiedManual?: boolean;
+  /**
+   * Whether whoever asked still wants it. Closed or signed out before the
+   * session exists, the join is refused rather than started for nobody.
+   */
+  stillWanted?: () => boolean;
 }>;

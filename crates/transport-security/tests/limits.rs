@@ -102,6 +102,38 @@ async fn oversized_headers_and_bodies_are_refused() {
     assert!(text.starts_with("HTTP/1.1 413"), "{text}");
 }
 
+/// An HTTP/2 client may deliver its connection preface in any number of reads.
+#[tokio::test]
+async fn split_h2_preface_is_served() {
+    const PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+    const EMPTY_SETTINGS: &[u8] = &[0, 0, 0, 4, 0, 0, 0, 0, 0];
+    let (served, config) = bounded().await;
+    for cut in 1..PREFACE.len() {
+        let mut stream = connect(config.clone(), served.addr, localhost())
+            .await
+            .unwrap();
+        // Without this the kernel may join both halves into one read.
+        stream.get_ref().0.set_nodelay(true).unwrap();
+        stream.write_all(&PREFACE[..cut]).await.unwrap();
+        stream.flush().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        // A server that gave up already may refuse these; the read below tells.
+        let _ = stream.write_all(&PREFACE[cut..]).await;
+        let _ = stream.write_all(EMPTY_SETTINGS).await;
+        let _ = stream.flush().await;
+        // The server's own preface is a SETTINGS frame (type 4).
+        let mut header = [0u8; 9];
+        let read = tokio::time::timeout(Duration::from_secs(2), stream.read_exact(&mut header))
+            .await
+            .expect("an answer before the idle timeout");
+        assert!(
+            read.is_ok() && header[3] == 4,
+            "split after byte {cut}: {read:?}, {:?}",
+            String::from_utf8_lossy(&header)
+        );
+    }
+}
+
 #[tokio::test]
 async fn idle_connection_is_closed() {
     let (served, config) = bounded().await;

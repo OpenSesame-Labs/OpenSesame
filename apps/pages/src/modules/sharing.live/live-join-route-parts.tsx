@@ -8,6 +8,7 @@ import {
   reportLiveOutcome,
 } from "@opensesame/app-core/lib/live/outcome-notices.js";
 import {
+  currentGuest,
   currentGuestCarriers,
   leaveLive,
 } from "@opensesame/app-core/lib/live/session.js";
@@ -15,8 +16,7 @@ import { rememberTrustedPeer } from "@opensesame/app-core/lib/peer-trust/peers.j
 import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { FormCommit } from "../../components/FormCommit.js";
-import { IconArrowRight } from "../../components/Icons.js";
-import { IconInfo } from "../../components/Icons.js";
+import { IconArrowRight, IconInfo } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { firstControl } from "../../lib/focus.js";
 import { useVault } from "../../lib/vault/hooks.js";
@@ -271,6 +271,7 @@ export function LiveJoinSession() {
             title={ASK_AGAIN}
             onClick={() =>
               void opened.guest.askAgain().catch(() => {
+                if (currentGuest() !== opened.guest) return;
                 leaveLive();
                 reportLiveOutcome(
                   "Live session",

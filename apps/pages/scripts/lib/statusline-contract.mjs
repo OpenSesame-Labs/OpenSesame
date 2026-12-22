@@ -128,18 +128,22 @@ function checkArrangement(geometry, width, check) {
 
 async function checkProfileLock(page, check, width) {
   const prompt = page.locator(".app-header .rail__prompt");
-  const [promptBox, lockBox, accountBox] = await Promise.all([
+  const [promptBox, lockBox, accountBox, keysBox] = await Promise.all([
     prompt.boundingBox(),
     prompt.getByRole("button", { name: "Lock vault" }).boundingBox(),
     prompt.locator(".account-switcher").boundingBox(),
+    // Import and Export share the group; the lock closes it.
+    prompt.locator(".header-prompt__keys").boundingBox(),
   ]);
   check(
     (await page.getByRole("button", { name: "Lock vault" }).count()) === 1 &&
       promptBox &&
       lockBox &&
       accountBox &&
+      keysBox &&
       lockBox.x >= accountBox.x + accountBox.width &&
-      (width <= 900 || lockBox.x - accountBox.x - accountBox.width <= 32) &&
+      (width <= 900 || keysBox.x - accountBox.x - accountBox.width <= 32) &&
+      Math.abs(keysBox.x + keysBox.width - lockBox.x - lockBox.width) < 1 &&
       lockBox.y >= promptBox.y - 1 &&
       lockBox.y + lockBox.height <= promptBox.y + promptBox.height + 1 &&
       Math.abs(

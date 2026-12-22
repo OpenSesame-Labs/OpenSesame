@@ -116,14 +116,12 @@ let held: LiveLink | null = null;
 /**
  * Hand a link from the door to the live-join screen: the door is core and
  * the screen is the capability's, so the link waits here, in memory only,
- * for the screen to take it once.
+ * until the screen has it in hand (`liveLinkInHand`, `join/invite.ts`).
  */
 export function holdLiveLink(link: LiveLink | null): void {
   held = link;
 }
 
-export function takeHeldLiveLink(): LiveLink | null {
-  const taken = held;
-  held = null;
-  return taken;
+export function heldLiveLink(): LiveLink | null {
+  return held;
 }

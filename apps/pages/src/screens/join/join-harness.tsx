@@ -100,7 +100,7 @@ export function installFakes(): void {
     writePendingJoin: (next: typeof store.stash) => {
       store.stash = next;
     },
-    clearPendingJoin: () => {
+    clearHeldOffer: () => {
       store.stash = null;
     },
     wasPresented: async (token: string) => store.marked.has(token),

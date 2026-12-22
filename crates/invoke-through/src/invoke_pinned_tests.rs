@@ -58,9 +58,7 @@ fn literal_ip_must_be_one_of_the_pinned_addresses() {
 
 #[test]
 fn injected_tls_enforces_the_same_scope() {
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
+    let config = rustls::ClientConfig::builder_with_provider(opensesame_transport_security::provider())
     .with_safe_default_protocol_versions()
     .unwrap()
     .with_root_certificates(rustls::RootCertStore::empty())
