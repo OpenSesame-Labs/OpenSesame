@@ -24,6 +24,7 @@ const primaryKey =
   "mise-v2-${{ runner.os }}-node-lock-${{ hashFiles('mise.toml', 'mise.lock') }}";
 const seedKey = "mise-v2-${{ runner.os }}-seed-main-node-";
 const legacyKey = "mise-v1-linux-";
+const miseCachePath = "~/.local/share/mise";
 const compileIf = "steps.ci_full_profile_dist.outcome != 'success'";
 const runnerNode = "node scripts/release/cd-resolve-main-ci-run.mjs";
 
@@ -68,7 +69,7 @@ function expectedBootstrap(name, id) {
 function assertRestore(step, id) {
   const uses = readString(step?.uses) ?? "";
   assert.equal(uses, `actions/cache/restore@${cachePin}`, id);
-  assert.equal(step.with?.path, "~/.local/share/mise", id);
+  assert.equal(step.with?.path, miseCachePath, id);
   assert.equal(step.with?.key, primaryKey, id);
   const restoreKeys = readString(step.with?.["restore-keys"]) ?? "";
   assert.ok(restoreKeys.includes(seedKey), id);
@@ -88,7 +89,13 @@ function stepPositions(steps) {
     if (uses.startsWith("actions/checkout@") && checkoutAt < 0) {
       checkoutAt = index;
     }
-    if (uses.startsWith("actions/cache/restore@")) restoreAt = index;
+    // Other caches are restored after the tools; only the tool cache is first.
+    if (
+      uses.startsWith("actions/cache/restore@") &&
+      step.with?.path === miseCachePath
+    ) {
+      restoreAt = index;
+    }
     if (run === nodeBootstrap || run === hurlBootstrap) bootAt = index;
     if (needsToolchain(step)) toolAt.push(index);
   });
