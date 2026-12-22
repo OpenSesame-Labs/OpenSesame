@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { c as createTar } from "tar";
+import { createSync as createTar } from "tar";
 import { isJsonObject } from "../lib/json-boundary.mjs";
 import {
   MANIFEST,
@@ -258,7 +258,6 @@ test("a tarball with anything npm would install outside package/ is refused", ()
         file: tarball,
         gzip: true,
         preservePaths: true,
-        sync: true,
       },
       members,
     );
@@ -313,4 +312,23 @@ test("installed tiny-cbor encodes a text string by its byte length", async () =>
     assert.equal(encoded.length, 1 + bytes);
     assert.equal(decodeCBOR(encoded), text);
   }
+});
+
+// Advisories such as GHSA-7c32-79xj-j3jp are fixed only in tar >= 8.0.2.
+// cmake-js still declares tar ^7.5.6; without the override npm nests that
+// line, and dependency review rejects the new vulnerable copy.
+const PATCHED_TAR = "8.1.0";
+
+test("tar is pinned to the patched 8.1.0 release everywhere", () => {
+  assert.equal(packageJson.devDependencies.tar, PATCHED_TAR);
+  assert.equal(packageJson.overrides.tar, PATCHED_TAR);
+  const copies = Object.entries(lock.packages).filter(
+    ([path, entry]) =>
+      path === "node_modules/tar" ||
+      path.endsWith("/node_modules/tar") ||
+      entry.name === "tar",
+  );
+  assert.ok(copies.length > 0);
+  for (const [path, entry] of copies)
+    assert.equal(entry.version, PATCHED_TAR, path);
 });

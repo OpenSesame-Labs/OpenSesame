@@ -3,6 +3,7 @@ import type { LocalApplicationRegistration } from "@opensesame/app-core/lib/loca
 import { useState } from "react";
 import { FormCommit } from "../../components/FormCommit.js";
 import { IconLogin } from "../../components/Icons.js";
+import { plainScopes } from "./LocalApplicationFields.js";
 
 export function ApplicationSetupCard(props: {
   registration: LocalApplicationRegistration | undefined;
@@ -44,12 +45,10 @@ export function ApplicationSetupCard(props: {
       </div>
       <div className="panel__body">
         <dl>
-          <dt>Authority</dt>
-          <dd>client_local application registration</dd>
-          <dt>Callbacks</dt>
+          <dt>Returns to</dt>
           <dd>{registration?.redirectUris.join(", ") || "None registered."}</dd>
-          <dt>Scopes</dt>
-          <dd>{registration?.scopes.join(" ") || "openid"}</dd>
+          <dt>Can see</dt>
+          <dd>{plainScopes(registration?.scopes ?? ["openid"])}</dd>
         </dl>
         <FormCommit
           label="Test sign-in"
@@ -58,19 +57,28 @@ export function ApplicationSetupCard(props: {
           onClick={testSignIn}
         />
         {test ? <p className="hint">{test}</p> : null}
-        <h4>Claim preview (unsigned, synthetic)</h4>
-        <pre className="cfg-pre">
-          {JSON.stringify(
-            {
-              sub: preview.sub,
-              name: preview.name,
-              email: preview.email,
-              omitted: preview.omitted,
-            },
-            null,
-            2,
-          )}
-        </pre>
+        <details>
+          <summary>Technical details</summary>
+          <dl>
+            <dt>Authority</dt>
+            <dd>client_local application registration</dd>
+            <dt>Scopes</dt>
+            <dd>{registration?.scopes.join(" ") || "openid"}</dd>
+          </dl>
+          <h4>Claim preview (unsigned, synthetic)</h4>
+          <pre className="cfg-pre">
+            {JSON.stringify(
+              {
+                sub: preview.sub,
+                name: preview.name,
+                email: preview.email,
+                omitted: preview.omitted,
+              },
+              null,
+              2,
+            )}
+          </pre>
+        </details>
       </div>
     </section>
   );

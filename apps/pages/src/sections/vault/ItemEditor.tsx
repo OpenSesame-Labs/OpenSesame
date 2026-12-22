@@ -380,7 +380,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
           title="Item"
           message={error}
         />
-        {mode === "new" ? <NoBackupNote /> : null}
+        {mode === "new" ? <NoBackupNote busy={saving} /> : null}
         <BatchAddNote run={batch.run} items={items} />
         <EditorActions
           busy={saving}
