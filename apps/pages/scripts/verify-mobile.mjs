@@ -11,7 +11,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { contextMenuTouchContract } from "./lib/context-menu-touch-contract.mjs";
-import { doorGuest } from "./lib/front-door.mjs";
 import { auditSettings } from "./lib/layout-contract.mjs";
 import { chooseCapabilitiesHere } from "./lib/mobile-capabilities.mjs";
 import { AUDIT, phoneContext, recordStop } from "./lib/mobile-contract.mjs";
@@ -29,6 +28,7 @@ import { trustedContactsStops } from "./lib/mobile-trusted-contacts.mjs";
 import { phonePolish } from "./lib/phone-polish.mjs";
 import {
   backOutStops,
+  enterAsGuest,
   openVaultList,
   treeActions,
   treeWalks,
@@ -220,8 +220,7 @@ async function walk(browser, phone) {
   await page.waitForTimeout(700);
 
   await frontDoor(page, stop);
-  await doorGuest(page).tap();
-  await page.waitForTimeout(1100);
+  await enterAsGuest(page);
   await audit(page, stop("vault"));
   await phonePolish.topbarPromptFits(page, stop, { harness });
 
@@ -300,8 +299,7 @@ async function tablet(browser, size) {
   const stop = (name) => `${size.name}-${name}`;
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await page.waitForTimeout(700);
-  await doorGuest(page).tap();
-  await page.waitForTimeout(1100);
+  await enterAsGuest(page);
   // The strip's Support key is guided help's, so this installation chooses
   // it before the walk asks whether the key is reachable (ADR 0130).
   await chooseCapabilitiesHere(page, ["Guided help"], { harness, openTab });

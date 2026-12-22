@@ -2,7 +2,20 @@
 // on, the list a tree entry opens, and the item a list row opens — each with a
 // key back to the one before it (DESIGN.md § Layout).
 
+import { doorGuest } from "./front-door.mjs";
+import { waitOpen } from "./pages-journey.mjs";
 import { addSlide, fabIsPinned } from "./phone-add-button.mjs";
+
+/**
+ * Take the guest road and arrive in the vault. The doors slide the unlock card
+ * off the side of the screen, so a measurement taken before that card is gone
+ * reports its keys as stranded; a fixed pause is not enough on a busy machine.
+ */
+export async function enterAsGuest(page) {
+  await doorGuest(page).tap();
+  await waitOpen(page);
+  await page.waitForTimeout(400);
+}
 
 /**
  * Open the list of everything from the tree. A no-op where the list is already
