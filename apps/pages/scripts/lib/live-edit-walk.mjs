@@ -19,7 +19,13 @@ export async function ownerSeesSave(page, { name, value, previous }) {
   await expect(
     page.getByRole("img", { name: /Ada · edit · GitHub value/ }),
   ).toBeVisible({ timeout: 20_000 });
-  // The live panel lives under Settings, which replaces the vault tree.
+  // The live panel is a sheet, which covers the tree, over the vault or over
+  // Settings, which replaces the tree.
+  const sheet = page.getByRole("dialog", { name: "Share personal" });
+  if (await sheet.isVisible()) {
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "detached" });
+  }
   const back = page.getByRole("treeitem", { name: "Back to vault" });
   if (await back.isVisible().catch(() => false)) await back.click();
   await page.getByRole("treeitem", { name: "Vault", exact: true }).click();

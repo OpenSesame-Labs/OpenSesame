@@ -239,6 +239,8 @@ try {
     joinerName,
   );
   await joinerConnects(joiner.page, editReply);
+  // Joining opens the joiner's own vault; the session is behind its key there.
+  await joinerSeesCatalog(joiner.page);
   await joinerSaves(joiner.page, {
     label: fieldLabel(SHARED_ITEM),
     value: edited,
