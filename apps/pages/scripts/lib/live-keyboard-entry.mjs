@@ -173,3 +173,30 @@ export async function joinerAsks(page, { link, code, tabTo, focusIn }) {
   await page.keyboard.press("Enter");
   return page.evaluate(() => navigator.clipboard.readText());
 }
+
+/**
+ * Ringed is not seen: the focused control must sit inside the viewport and be
+ * what a finger or a pointer hits at its centre, not the sticky strip or bar
+ * that scrolled over it (AGENTS.md §5, "visible, useful focus"). A tree taller
+ * than the pane that scrolls it cannot fit whole; what must be seen then is
+ * the row its cursor is on.
+ */
+export function whereSeen() {
+  const held = document.activeElement;
+  const cursor = held.getAttribute("aria-activedescendant");
+  const tall = held.offsetHeight > held.parentElement.clientHeight;
+  const el = (tall && cursor && document.getElementById(cursor)) || held;
+  const box = el.getBoundingClientRect();
+  const name = el.getAttribute("aria-label") || el.id || el.tagName;
+  const where = `${Math.round(box.width)}x${Math.round(box.height)} at (${Math.round(box.left)},${Math.round(box.top)})`;
+  const inside =
+    box.top >= 0 &&
+    box.left >= 0 &&
+    box.bottom <= window.innerHeight &&
+    box.right <= window.innerWidth;
+  if (!inside) return `outside the viewport: ${name}, ${where}`;
+  const x = box.left + box.width / 2;
+  const hit = document.elementFromPoint(x, box.top + box.height / 2);
+  if (hit && (el === hit || el.contains(hit) || hit.contains(el))) return "ok";
+  return `covered by ${hit?.className || hit?.tagName}: ${name}, ${where}`;
+}

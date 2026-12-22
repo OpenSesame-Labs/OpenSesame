@@ -23,6 +23,7 @@ import {
   reopenKeyboardSession,
   sealLiveKeyboardOwner,
   showKeyboardPeers,
+  whereSeen,
 } from "./live-keyboard-entry.mjs";
 import { WATCH_RTC } from "./live-rtc.mjs";
 import { allowLoopbackDevelopment } from "./local-network-permission.mjs";
@@ -39,28 +40,6 @@ function whereFocus(selector) {
     return `hidden: ${name}`;
   if (!el.matches(":focus-visible")) return `no focus ring: ${name}`;
   return "ok";
-}
-
-/**
- * Ringed is not seen: the focused control must sit inside the viewport and be
- * what a finger or a pointer hits at its centre, not the sticky strip or bar
- * that scrolled over it (AGENTS.md §5, "visible, useful focus").
- */
-function whereSeen() {
-  const el = document.activeElement;
-  const box = el.getBoundingClientRect();
-  const name = el.getAttribute("aria-label") || el.id || el.tagName;
-  const where = `${Math.round(box.width)}x${Math.round(box.height)} at (${Math.round(box.left)},${Math.round(box.top)})`;
-  const inside =
-    box.top >= 0 &&
-    box.left >= 0 &&
-    box.bottom <= window.innerHeight &&
-    box.right <= window.innerWidth;
-  if (!inside) return `outside the viewport: ${name}, ${where}`;
-  const x = box.left + box.width / 2;
-  const hit = document.elementFromPoint(x, box.top + box.height / 2);
-  if (hit && (el === hit || el.contains(hit) || hit.contains(el))) return "ok";
-  return `covered by ${hit?.className || hit?.tagName}: ${name}, ${where}`;
 }
 
 /**

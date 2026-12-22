@@ -113,7 +113,12 @@ test("authority native pushes select only relevant manifest and lock inputs", (t
     [
       "unrelated dependency",
       "Cargo.toml",
-      (s) => replaceOnce(s, 'async-nats = "0.52.0"', 'async-nats = "0.53.0"'),
+      (s) => {
+        // Read the current pin, so a dependency bump does not break the test.
+        const pin = s.match(/^async-nats = "[^"]+"$/mu)?.[0];
+        assert.ok(pin, "the workspace pins async-nats");
+        return replaceOnce(s, pin, 'async-nats = "999.0.0"');
+      },
       false,
     ],
     [
