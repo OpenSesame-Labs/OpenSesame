@@ -27,13 +27,97 @@ import {
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
   continueAsGuest,
 } from "@opensesame/app-core/lib/guest-auth.js";
+import {
+  dismissNotice,
+  setStatusNotice,
+} from "@opensesame/app-core/lib/notices.js";
 import { signOut } from "@opensesame/app-core/lib/session-exit.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { useGuestsAllowed } from "../../bindings/guest-access.js";
 import { landFocus } from "../../lib/focus.js";
 import { withUnlockCeremony } from "../../lib/unlock-ceremony-arm.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
+
+type GuestStart = Readonly<{ pending: boolean; failure: string | null }>;
+
+/** The front door's failure notice, whichever of the two raises it. */
+export const GUEST_NOTICE_ID = "front-door:guest";
+
+let guestStart: GuestStart = { pending: false, failure: null };
+const guestStartListeners = new Set<() => void>();
+
+function setGuestStart(next: GuestStart): void {
+  guestStart = next;
+  for (const listener of guestStartListeners) listener();
+}
+
+export function clearGuestFailure(): void {
+  if (!guestStart.failure) return;
+  dismissNotice(GUEST_NOTICE_ID);
+  setGuestStart({ ...guestStart, failure: null });
+}
+
+// A refusal is about getting in, so any road that opens the vault retires it.
+vaultStore.subscribe(() => {
+  if (vaultStore.getSnapshot().status === "unlocked") clearGuestFailure();
+});
+
+/**
+ * One guest start for every placement. An invite or setup can cover the
+ * screen that began it, so the attempt is not that screen's state: coming
+ * back finds it still running, or finds why it was refused.
+ */
+export async function startGuest(): Promise<void> {
+  if (guestStart.pending) return;
+  clearGuestFailure();
+  setGuestStart({ pending: true, failure: null });
+  let failure: string | null = null;
+  try {
+    await withUnlockCeremony(continueAsGuest);
+  } catch (caught) {
+    // Another road got in first: there is nothing left to refuse.
+    if (vaultStore.getSnapshot().status !== "unlocked")
+      failure =
+        caught instanceof Error ? caught.message : "Guest login failed.";
+  }
+  setGuestStart({ pending: false, failure });
+  // Covered, no placement can draw it, so the tray says it.
+  if (failure && guestStartListeners.size === 0)
+    setStatusNotice({
+      id: GUEST_NOTICE_ID,
+      tone: "err",
+      title: "Guest",
+      body: failure,
+    });
+}
+
+export function useGuestStart(): GuestStart {
+  return useSyncExternalStore(
+    (listener) => {
+      guestStartListeners.add(listener);
+      return () => guestStartListeners.delete(listener);
+    },
+    () => guestStart,
+  );
+}
+
+/**
+ * The unlock form's busy state. A running guest start keeps it busy whatever
+ * the form's own ceremonies set, and settling it ends none of theirs.
+ */
+export function useUnlockBusy() {
+  const { pending } = useGuestStart();
+  const [working, setBusy] = useState(false);
+  return [pending || working, setBusy] as const;
+}
 
 /** Beside a sealed vault: the guest tomb, in the unlock form's footer. */
 export const GUEST_VAULT_LINK = "Skip to the guest vault";
@@ -106,12 +190,10 @@ export function GuestSkip({
  */
 export function GuestUnlockSwitch({
   busy,
-  setBusy,
   setError,
   hidden = false,
 }: {
   busy: boolean;
-  setBusy: (busy: boolean) => void;
   setError: (message: string | null) => void;
   /**
    * Keyless guest tomb: Unlock resumes that tomb, so drawing this link
@@ -121,36 +203,31 @@ export function GuestUnlockSwitch({
   hidden?: boolean;
 }) {
   const ref = useGuestArrivalFocus();
-  const [admissionFailure, setAdmissionFailure] = useState<string | null>(null);
+  const { pending, failure } = useGuestStart();
+  useEffect(() => {
+    if (pending) setError(null);
+    else if (failure) setError(failure);
+  }, [pending, failure, setError]);
   if (!useGuestsAllowed() || hidden) return null;
-  const startGuest = () => {
-    setError(null);
-    setAdmissionFailure(null);
-    setBusy(true);
-    void withUnlockCeremony(continueAsGuest)
-      .catch((caught) => {
-        const message =
-          caught instanceof Error ? caught.message : "Guest login failed.";
-        setAdmissionFailure(message);
-        setError(message);
-      })
-      .finally(() => setBusy(false));
-  };
   const recovery =
-    admissionFailure === FRESH_GUEST_SIGN_OUT_MESSAGE ? (
+    failure === FRESH_GUEST_SIGN_OUT_MESSAGE ? (
       <button
         type="button"
         className="unlock__switch"
         onClick={() => {
           signOut();
-          setAdmissionFailure(null);
+          clearGuestFailure();
           setError(null);
         }}
       >
         Sign out
       </button>
-    ) : admissionFailure === FRESH_GUEST_STATUS_UNKNOWN_MESSAGE ? (
-      <button type="button" className="unlock__switch" onClick={startGuest}>
+    ) : failure === FRESH_GUEST_STATUS_UNKNOWN_MESSAGE ? (
+      <button
+        type="button"
+        className="unlock__switch"
+        onClick={() => void startGuest()}
+      >
         Try again
       </button>
     ) : null;
@@ -162,7 +239,7 @@ export function GuestUnlockSwitch({
         type="button"
         className="unlock__switch"
         disabled={busy}
-        onClick={startGuest}
+        onClick={() => void startGuest()}
       >
         {GUEST_VAULT_LINK}
       </button>

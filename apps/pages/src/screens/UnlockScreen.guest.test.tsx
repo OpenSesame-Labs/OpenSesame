@@ -50,6 +50,36 @@ describe("UnlockScreen — guest unlock", () => {
     expect(action.closest(".gate-notice-seat")).not.toBeNull();
   });
 
+  it("stays busy for the whole start, and drops a refusal the open vault outran", async () => {
+    v.state.status = "locked";
+    let refuse: (reason: Error) => void = () => {};
+    continueAsGuest.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    render(<UnlockScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skip to the guest vault" }),
+    );
+    expect(userMenuTrigger()).toHaveProperty("disabled", true);
+    // Asking to reset takes the guest link away, not the start behind it.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Skip to the guest vault" }),
+    ).toBeNull();
+    expect(userMenuTrigger()).toHaveProperty("disabled", true);
+    // Nor does changing method, which clears the form's own busy state.
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(userMenuTrigger()).toHaveProperty("disabled", true);
+    refuse(new Error(FRESH_GUEST_SIGN_OUT_MESSAGE));
+    await waitFor(() =>
+      expect(userMenuTrigger()).toHaveProperty("disabled", false),
+    );
+  });
+
   it("offers a retry beside the notice when the connection cannot be checked", async () => {
     v.state.status = "locked";
     continueAsGuest.mockRejectedValueOnce(
@@ -76,13 +106,7 @@ describe("UnlockScreen — guest unlock", () => {
     async (message, label) => {
       continueAsGuest.mockRejectedValueOnce(new Error(message));
       const setError = vi.fn();
-      render(
-        <GuestUnlockSwitch
-          busy={false}
-          setBusy={vi.fn()}
-          setError={setError}
-        />,
-      );
+      render(<GuestUnlockSwitch busy={false} setError={setError} />);
       fireEvent.click(
         screen.getByRole("button", { name: "Skip to the guest vault" }),
       );

@@ -41,6 +41,7 @@ import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { FrontDoor } from "./FrontDoor.js";
 import { useJoinRoad } from "./join/JoinRoad.js";
 import { SetupScreen, type SetupStep } from "./SetupScreen.js";
+import { useUnlockBusy } from "./unlock/GuestRoad.js";
 import { PendingImportNote } from "./unlock/ImportRoad.js";
 import {
   METHOD_LABEL,
@@ -283,7 +284,7 @@ function UnlockForm({
   const [confirm, setConfirm] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [reveal, setReveal] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useUnlockBusy();
   const [error, setError] = useState<string | null>(null);
   const [showReset, setShowReset] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -361,7 +362,7 @@ function UnlockForm({
     return () => {
       live = false;
     };
-  }, [awaitingSecondStep, activeSecondStep, recoveryMode, store]);
+  }, [awaitingSecondStep, activeSecondStep, recoveryMode, store, setBusy]);
 
   async function onSubmit(event: FormEvent) {
     await submitUnlockForm({
@@ -789,7 +790,6 @@ function UnlockForm({
         showReset={showReset}
         guestKeyless={guestKeyless}
         busy={busy}
-        setBusy={setBusy}
         setError={setError}
         onSignIn={() => setLocalOnly(false)}
         onAskReset={() => setShowReset(true)}

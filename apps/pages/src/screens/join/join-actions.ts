@@ -19,6 +19,7 @@ import {
 import {
   normalizeInviteCode,
   parseInvite,
+  retireInvite,
 } from "@opensesame/app-core/lib/join/invite.js";
 import type { JoinOffer } from "@opensesame/app-core/lib/join/wire.js";
 import {
@@ -34,7 +35,19 @@ import {
   firstError,
 } from "./join-state.js";
 
-async function run(f: Fields, action: () => Promise<void>) {
+let inFlight: Promise<void> = Promise.resolve();
+
+/** Resolves once the ceremony's last request has its answer, even unmounted. */
+export function joinSettled(): Promise<void> {
+  return inFlight;
+}
+
+function run(f: Fields, action: () => Promise<void>): Promise<void> {
+  inFlight = attempt(f, action);
+  return inFlight;
+}
+
+async function attempt(f: Fields, action: () => Promise<void>) {
   f.busy.set(true);
   f.error.set(null);
   try {
@@ -63,13 +76,16 @@ function heldFor(f: Fields, endpoint: string, token: string): Offered | null {
     : null;
 }
 
-/** Refused before reaching the offer, or the offer is dead: nothing spent. */
+/** Refused before reaching the offer: nothing spent. */
 function unspent(code: JoinErrorCode | null): boolean {
-  return (
-    code === "verify_failed" ||
-    code === "approval_expired" ||
-    (code !== null && DEAD.includes(code))
-  );
+  return code === "verify_failed" || code === "approval_expired";
+}
+
+/** The Host's word that the invite is gone also keeps it from waiting again. */
+function gone(token: string, code: JoinErrorCode | null): boolean {
+  if (code === null || !DEAD.includes(code)) return false;
+  retireInvite(token);
+  return true;
 }
 
 /** Present once, from this device, ever — or refuse to. */
@@ -88,8 +104,8 @@ async function present(endpoint: string, token: string): Promise<JoinOffer> {
     await deps.markPresented(token, offer.expiresAt);
     return offer;
   } catch (caught) {
-    if (unspent(caught instanceof JoinError ? caught.code : null))
-      await deps.forgetPresented(token);
+    const code = caught instanceof JoinError ? caught.code : null;
+    if (gone(token, code) || unspent(code)) await deps.forgetPresented(token);
     throw caught;
   }
 }
@@ -107,7 +123,7 @@ async function lookUp(f: Fields) {
  * door (ADR 0115) — only now, and never over an operator's own record.
  */
 async function joined(f: Fields) {
-  deps.clearPendingJoin();
+  deps.clearHeldOffer();
   deps.endJoinAuthority();
   if (deps.loadSetup() === null) {
     await deps
@@ -130,12 +146,13 @@ async function claim(f: Fields) {
       }),
     );
   } catch (caught) {
-    if (caught instanceof JoinError && DEAD.includes(caught.code)) {
-      deps.clearPendingJoin();
+    if (gone(token, caught instanceof JoinError ? caught.code : null)) {
+      deps.clearHeldOffer();
       f.offered.set(null);
     }
     throw caught;
   }
+  retireInvite(token);
   await joined(f);
 }
 

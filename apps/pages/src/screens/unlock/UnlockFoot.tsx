@@ -19,7 +19,6 @@ export function UnlockFoot({
   showReset,
   guestKeyless,
   busy,
-  setBusy,
   setError,
   onSignIn,
   onAskReset,
@@ -33,7 +32,6 @@ export function UnlockFoot({
   showReset: boolean;
   guestKeyless: boolean;
   busy: boolean;
-  setBusy: (busy: boolean) => void;
   setError: (message: string | null) => void;
   onSignIn: () => void;
   onAskReset: () => void;
@@ -54,7 +52,6 @@ export function UnlockFoot({
       {!firstRun && !showSignIn && !showReset ? (
         <GuestUnlockSwitch
           busy={busy}
-          setBusy={setBusy}
           setError={setError}
           hidden={guestKeyless}
         />

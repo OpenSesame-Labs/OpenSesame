@@ -17,7 +17,12 @@
  */
 
 import { maybePage, sessionStore } from "../../ports.js";
-import { type LiveLink, liveValue, readLiveValue } from "../live/link.js";
+import {
+  type LiveLink,
+  holdLiveLink,
+  liveValue,
+  readLiveValue,
+} from "../live/link.js";
 import { dismissNotice, setStatusNotice } from "../notices.js";
 import { normalizeApiBase } from "../urls.js";
 
@@ -107,6 +112,9 @@ export function normalizeSessionId(raw: string): string | null {
 }
 
 let captured: CapturedInvite | null = null;
+/** Bearers a Host will not take again, for as long as the tab lives. */
+const usedUp = new Set<string>();
+let signOuts = 0;
 const LIVE_LINK_KEY = "opensesame.live.link.v1";
 
 /** Keep the bearer across a capability-setup reload; the tab still dies with it. */
@@ -201,6 +209,33 @@ const arrivals = new Set<() => void>();
 const WAITING_NOTICE = "join.invite-waiting";
 let watching = false;
 
+function announceWaitingInvite(): void {
+  setStatusNotice({
+    id: WAITING_NOTICE,
+    tone: "info",
+    title: "An invite is waiting",
+    body: "Lock the vault to join with it.",
+  });
+}
+
+/**
+ * Take back an invite whose ceremony the opening vault displaced. It waits
+ * for the next lock, as one that arrives in an open vault does. A newer
+ * arrival is not overwritten. `settled` answers whether it can still open
+ * (`inviteStillOpens`, `stash.ts`); a sign-out meanwhile drops it.
+ */
+export async function returnCapturedInvite(
+  invite: CapturedInvite,
+  settled: Promise<boolean>,
+): Promise<void> {
+  const since = signOuts;
+  const opens = await settled;
+  if (!opens || since !== signOuts) return;
+  if (invite.kind === "invite" && usedUp.has(invite.invite.token)) return;
+  captured ??= invite;
+  announceWaitingInvite();
+}
+
 /**
  * Keep taking invites out of the address after boot. A link pasted into a
  * tab that already runs the app changes only the fragment — the page never
@@ -217,12 +252,7 @@ export function watchInviteArrivals(): void {
     // Nobody on screen can open the ceremony (the vault is unlocked): say
     // the invite is waiting rather than swallow it until the next lock.
     if (arrivals.size === 0) {
-      setStatusNotice({
-        id: WAITING_NOTICE,
-        tone: "info",
-        title: "An invite is waiting",
-        body: "Lock the vault to join with it.",
-      });
+      announceWaitingInvite();
       return;
     }
     for (const listener of arrivals) listener();
@@ -235,6 +265,20 @@ export function onInviteArrival(listener: () => void): () => void {
   return () => {
     arrivals.delete(listener);
   };
+}
+
+/** The Host said this invite is claimed, spent or gone: never offer it again. */
+export function retireInvite(token: string): void {
+  usedUp.add(token);
+}
+
+/** Signing out: a waiting invite is not the next person's to open. */
+export function forgetWaitingInvite(): void {
+  signOuts += 1;
+  captured = null;
+  holdLiveLink(null);
+  forgetLiveLink();
+  dismissNotice(WAITING_NOTICE);
 }
 
 /** Hand the captured invite to the ceremony, and forget it here. */
@@ -262,4 +306,5 @@ export function takeCapturedLiveLink(): LiveLink | null {
 
 export function resetCapturedInviteForTests(): void {
   captured = null;
+  usedUp.clear();
 }

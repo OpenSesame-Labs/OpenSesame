@@ -26,7 +26,7 @@ import {
   wasPresented,
 } from "@opensesame/app-core/lib/join/presented.js";
 import {
-  clearPendingJoin,
+  clearHeldOffer,
   readPendingJoin,
   writePendingJoin,
 } from "@opensesame/app-core/lib/join/stash.js";
@@ -56,7 +56,7 @@ export const joinCeremonyDependencies = {
   keepJoinAuthority,
   readPendingJoin,
   writePendingJoin,
-  clearPendingJoin,
+  clearHeldOffer,
   wasPresented,
   markPresented,
   forgetPresented,

@@ -10,7 +10,12 @@ import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
   guestAuthSeams,
 } from "@opensesame/app-core/lib/guest-auth.js";
+import {
+  takeCapturedInvite,
+  watchInviteArrivals,
+} from "@opensesame/app-core/lib/join/invite.js";
 import { kvFlush, kvForgetAll, kvGet } from "@opensesame/app-core/lib/kv.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import {
   fixture,
   restoreOriginPublicationFixture,
@@ -324,5 +329,51 @@ describe("a guest start holds the gate only for the reveal", () => {
     await screen.findByRole("button", { name: "Sign out" });
     expect(guestButton()).toHaveProperty("disabled", false);
     expect(unlockCeremonyStore.getSnapshot()).toBe(false);
+  });
+
+  it("keeps a refusal that arrives while another road covers the door", async () => {
+    startGuest();
+    fireEvent.click(screen.getByRole("button", { name: "Join a session" }));
+    await act(async () => refuse(new Error(FRESH_GUEST_SIGN_OUT_MESSAGE)));
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(listNotices().map((notice) => notice.body)).toContain(
+      FRESH_GUEST_SIGN_OUT_MESSAGE,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await screen.findByRole("button", { name: "Sign out" });
+  });
+
+  it("drops a refusal that another road into the vault outran", async () => {
+    startGuest();
+    await act(async () => {
+      await vaultStore.createGuest();
+      refuse(new Error(FRESH_GUEST_SIGN_OUT_MESSAGE));
+    });
+    await screen.findByText("the open vault");
+    expect(listNotices().map((notice) => notice.body)).not.toContain(
+      FRESH_GUEST_SIGN_OUT_MESSAGE,
+    );
+    act(() => vaultStore.lock());
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
+
+  it("gives a Host invite back when the vault opens over its ceremony", async () => {
+    startGuest();
+    const token = `osc_dlg_offer.${"a".repeat(40)}`;
+    watchInviteArrivals();
+    await act(async () => {
+      window.location.hash = `#token=${token}`;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(document.querySelector(".setup")).not.toBeNull();
+    await act(async () => admit());
+    await screen.findByText("the open vault");
+    expect(listNotices().map((notice) => notice.title)).toContain(
+      "An invite is waiting",
+    );
+    expect(takeCapturedInvite()).toEqual({
+      kind: "invite",
+      invite: { token, endpoint: null },
+    });
   });
 });

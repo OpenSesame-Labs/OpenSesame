@@ -13,17 +13,21 @@ import { configuredEndpoint } from "@opensesame/app-core/lib/join/client.js";
 import {
   type CapturedInvite,
   onInviteArrival,
+  returnCapturedInvite,
   takeCapturedInvite,
   takeCapturedLiveLink,
   takePersistedLiveLink,
 } from "@opensesame/app-core/lib/join/invite.js";
+import { inviteStillOpens } from "@opensesame/app-core/lib/join/stash.js";
 import { holdLiveLink } from "@opensesame/app-core/lib/live/link.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { RoadButton } from "../../components/GateTools.js";
 import { IconLogin } from "../../components/Icons.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { JoinScreen } from "../JoinScreen.js";
+import { joinSettled } from "./join-actions.js";
 import { LiveJoinGate } from "./LiveJoinGate.js";
 
 export const joinRoadDependencies = {
@@ -76,6 +80,23 @@ export function useJoinRoad(): JoinRoadState {
       }),
     [],
   );
+  // An unlock already under way can open the vault over this ceremony.
+  useEffect(() => {
+    const captured = joining?.captured;
+    if (!captured) return;
+    const handBack = () => {
+      if (vaultStore.getSnapshot().status !== "unlocked") return;
+      stop();
+      void returnCapturedInvite(
+        captured,
+        joinSettled().then(() => inviteStillOpens(captured)),
+      );
+      setJoining(null);
+    };
+    const stop = vaultStore.subscribe(handBack);
+    handBack();
+    return stop;
+  }, [joining]);
   const open = useCallback(
     () => setJoining({ captured: null, arrival: 0 }),
     [],

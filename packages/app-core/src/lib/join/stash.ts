@@ -20,7 +20,12 @@ import {
 } from "@opensesame/os-domain";
 import { maybeSessionStore } from "../../ports.js";
 import { normalizeApiBase } from "../urls.js";
-import { isInviteToken } from "./invite.js";
+import {
+  type CapturedInvite,
+  forgetWaitingInvite,
+  isInviteToken,
+} from "./invite.js";
+import { wasPresented } from "./presented.js";
 import { type JoinOffer, readOffer } from "./wire.js";
 
 const KEY = "join.pending.v2";
@@ -117,11 +122,30 @@ export function readPendingJoin(now = Date.now()): PendingJoin | null {
   } catch {
     // Fall through: whatever this was, it is not a pending join.
   }
-  clearPendingJoin();
+  clearHeldOffer();
   return null;
 }
 
+/**
+ * Whether an invite can still open its ceremony. One this device already sent
+ * opens only while its offer is held; a leaked one never opened anything.
+ */
+export async function inviteStillOpens(
+  invite: CapturedInvite,
+): Promise<boolean> {
+  if (invite.kind !== "invite") return invite.kind === "live";
+  const { token } = invite.invite;
+  return !(await wasPresented(token)) || readPendingJoin()?.token === token;
+}
+
+/** Signing out: neither a looked-up offer nor a waiting invite stays. */
 export function clearPendingJoin(): void {
+  forgetWaitingInvite();
+  clearHeldOffer();
+}
+
+/** Let go of the looked-up offer: it was claimed, or the Host says it is gone. */
+export function clearHeldOffer(): void {
   try {
     maybeSessionStore()?.removeItem(KEY);
     maybeSessionStore()?.removeItem(LEGACY_KEY);

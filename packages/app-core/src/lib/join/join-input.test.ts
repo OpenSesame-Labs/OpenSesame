@@ -8,6 +8,7 @@ import {
   toggleItem,
 } from "./consent.js";
 import {
+  type CapturedInvite,
   captureInviteFromPage,
   forgetPersistedLiveLink,
   normalizeInviteCode,
@@ -15,13 +16,17 @@ import {
   onInviteArrival,
   parseInvite,
   resetCapturedInviteForTests,
+  retireInvite,
+  returnCapturedInvite,
   takeCapturedInvite,
   takeCapturedLiveLink,
   takePersistedLiveLink,
   watchInviteArrivals,
 } from "./invite.js";
+import { markPresented } from "./presented.js";
 import {
-  clearPendingJoin,
+  clearHeldOffer,
+  inviteStillOpens,
   readPendingJoin,
   writePendingJoin,
 } from "./stash.js";
@@ -282,7 +287,7 @@ describe("the pending join", () => {
     const raw = sessionStorage.getItem("join.pending.v2") ?? "";
     expect(raw).not.toMatch(/code/i);
     expect(readPendingJoin()?.offer.items[0]?.id).toBe("a");
-    clearPendingJoin();
+    clearHeldOffer();
     expect(readPendingJoin()).toBeNull();
   });
 
@@ -306,5 +311,42 @@ describe("the pending join", () => {
       JSON.stringify({ v: 2, endpoint: "http://evil.example", token: TOKEN }),
     );
     expect(readPendingJoin()).toBeNull();
+  });
+});
+
+describe("an invite the opening vault displaced", () => {
+  const invite: CapturedInvite = {
+    kind: "invite",
+    invite: { token: TOKEN, endpoint: null },
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    resetCapturedInviteForTests();
+  });
+
+  it("waits only while it can still open", async () => {
+    expect(await inviteStillOpens({ kind: "leaked" })).toBe(false);
+    expect(await inviteStillOpens(invite)).toBe(true);
+    await markPresented(TOKEN, null);
+    expect(await inviteStillOpens(invite)).toBe(false);
+    const offer = readOffer(offerBody([item("a")]));
+    writePendingJoin({
+      endpoint: "https://vault.example.org",
+      token: TOKEN,
+      offer,
+    });
+    expect(await inviteStillOpens(invite)).toBe(true);
+    clearHeldOffer();
+    expect(await inviteStillOpens(invite)).toBe(false);
+  });
+
+  it("is never offered again once the Host has said it is gone", async () => {
+    await returnCapturedInvite(invite, Promise.resolve(true));
+    expect(takeCapturedInvite()).toEqual(invite);
+    retireInvite(TOKEN);
+    await returnCapturedInvite(invite, Promise.resolve(true));
+    expect(takeCapturedInvite()).toBeNull();
   });
 });
