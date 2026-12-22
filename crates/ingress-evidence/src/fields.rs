@@ -59,9 +59,9 @@ pub(crate) fn decode_leaf(value: &[u8]) -> Result<Vec<u8>, IngressError> {
     if is_blank(value) {
         return Err(IngressError::EmptyItem(field));
     }
-    let item: Item = Parser::new(value)
+    let item = Parser::new(value)
         .with_version(Version::Rfc8941)
-        .parse_item()
+        .parse::<Item>()
         .map_err(|_| IngressError::MalformedStructuredField(field))?;
     let bytes = byte_sequence(&item, field)?;
     check_canonical(value, std::slice::from_ref(&bytes), field)?;
@@ -75,9 +75,9 @@ pub(crate) fn decode_chain_field(value: &[u8]) -> Result<Vec<Vec<u8>>, IngressEr
     if is_blank(value) {
         return Err(IngressError::EmptyItem(field));
     }
-    let list: List = Parser::new(value)
+    let list = Parser::new(value)
         .with_version(Version::Rfc8941)
-        .parse_list()
+        .parse::<List>()
         .map_err(|_| IngressError::MalformedStructuredField(field))?;
     if list.is_empty() {
         return Err(IngressError::EmptyItem(field));
