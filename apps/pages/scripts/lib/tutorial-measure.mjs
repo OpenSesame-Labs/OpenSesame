@@ -266,22 +266,26 @@ export function tutorialStepChecker(
 
 /** Assert a required control is in the viewport and wins its center hit test. */
 export async function checkControlReachable(page, check, control, label) {
-  const box = await control.boundingBox();
-  const viewport = page.viewportSize();
-  const hit =
-    box &&
-    (await control.evaluate(
-      (node, point) => {
-        const top = document.elementFromPoint(point.x, point.y);
-        return top !== null && (node === top || node.contains(top));
-      },
-      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-    ));
+  // One reading: the passkey tabs arrive late and move the controls below them,
+  // so a box from one call and a hit test from the next can disagree.
+  const reading = await control.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const top = document.elementFromPoint(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+    );
+    return {
+      top: box.top,
+      bottom: box.bottom,
+      drawn: box.width > 0 && box.height > 0,
+      hit: top !== null && node.contains(top),
+    };
+  });
   check(
-    box !== null &&
-      box.y >= 0 &&
-      box.y + box.height <= viewport.height &&
-      hit === true,
+    reading.drawn &&
+      reading.top >= 0 &&
+      reading.bottom <= page.viewportSize().height &&
+      reading.hit,
     `first vault: ${label} is visible and reachable`,
   );
 }

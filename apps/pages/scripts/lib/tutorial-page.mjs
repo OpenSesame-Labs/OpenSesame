@@ -93,6 +93,22 @@ export async function captureZoomedInstruction(
     await page.screenshot({
       path: `${process.env.TUTORIALS_OUT}/${width}-${target}-${keyboardHeight}-zoomed-instruction.png`,
     });
+  if (target === "unlock.seal-pin-confirm" && keyboardHeight === 190) {
+    const cueStable = await page.evaluate(async () => {
+      const text = document.querySelector(".coach__text");
+      if (!text) return false;
+      let previous = text.classList.contains("is-scrollable");
+      let changes = 0;
+      for (let i = 0; i < 10; i += 1) {
+        await new Promise(requestAnimationFrame);
+        const current = text.classList.contains("is-scrollable");
+        if (current !== previous) changes += 1;
+        previous = current;
+      }
+      return changes < 2;
+    });
+    check(cueStable, "first vault: the scroll cue remains stable");
+  }
   if (!overflowCase) return;
   await checkInstructionTouchScroll(page, session, check);
   if (shots)
@@ -196,4 +212,56 @@ export async function pressFilterAction(page, { info, check, label, phone }) {
     .first();
   if (phone) await target.tap();
   else await target.click();
+}
+
+/**
+ * The shell's coach: the gate's own is still on screen while the vault opens,
+ * and every one of its steps points at a setup or unlock control.
+ */
+const SHELL_COACH =
+  '.coach[data-coach-status="waiting"]:not([data-coach-target^="unlock."]):not([data-coach-target^="setup."])';
+
+/** The page as the handoff left it, so a failure says what a person saw. */
+const readHandoffState = (page) =>
+  page.evaluate(() => ({
+    url: location.href,
+    heading: document.querySelector("h1")?.textContent?.trim(),
+    counters: [...document.querySelectorAll(".coach__count")].map((node) =>
+      node.textContent?.trim(),
+    ),
+    alert: document.querySelector('[role="alert"]')?.textContent?.trim(),
+  }));
+
+/** Where the password walk stands once the vault is open, read from its card. */
+export async function readShellHandoff(page, check, label) {
+  let counterText;
+  try {
+    counterText = await page
+      .locator(`${SHELL_COACH} .coach__count`)
+      .first()
+      .textContent({ timeout: 30_000 });
+  } catch (error) {
+    const state = await readHandoffState(page);
+    throw new Error(
+      `First-vault handoff did not reach the shell's coach: ${JSON.stringify(state)}`,
+      { cause: error },
+    );
+  }
+  const matched = counterText?.trim().match(/^Step (\d+) of (\d+)$/);
+  check(
+    Boolean(matched),
+    `${label}: password handoff counter readable (${counterText?.trim() ?? "missing"})`,
+  );
+  // Thrown, never returned from: the walk must stop here and keep its failure shot.
+  if (!matched)
+    throw new Error(
+      `First-vault handoff counter is unreadable (${counterText?.trim() ?? "missing"}): ${JSON.stringify(await readHandoffState(page))}`,
+    );
+  const first = Number(matched[1]);
+  const total = Number(matched[2]);
+  const target = await page
+    .locator(SHELL_COACH)
+    .first()
+    .getAttribute("data-coach-target");
+  return { first, total, target };
 }
