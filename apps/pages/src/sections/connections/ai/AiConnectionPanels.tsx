@@ -13,7 +13,9 @@ export type AiConnectionPanelsProps = {
   providerId: string;
   connectionId?: string;
   onFlash: (flash: Flash) => void;
-  onChanged?: () => void;
+  /** Given the connection a save wrote, or nothing once one is forgotten. */
+  onChanged?: (saved?: string) => void;
+  onSaving?: (saving: boolean) => void;
   inSheet?: boolean;
 };
 
@@ -22,9 +24,13 @@ export function AiConnectionPanels({
   connectionId,
   onFlash,
   onChanged,
+  onSaving,
   inSheet = false,
 }: AiConnectionPanelsProps) {
-  const state = useAiConnection(providerId, connectionId, onFlash, onChanged);
+  const state = useAiConnection(providerId, connectionId, onFlash, {
+    onSaved: onChanged,
+    onSaving,
+  });
   if (inSheet)
     return <AiConnectionForm {...state} saved={state.hasSavedCredentials} />;
   return (
