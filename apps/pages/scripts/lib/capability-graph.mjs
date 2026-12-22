@@ -10,7 +10,8 @@
  *   entries:  [{ html, capability, scripts: [file], preloads: [file], assets: [file] }]
  *   chunks:   [{ file, name, isEntry, isDynamicEntry, onDemand, imports, dynamicImports,
  *                importedCss, importedAssets, modules: [{ id, classification,
- *                capability, rationale, size }] }]
+ *                capability, rationale, size }],
+ *                facadeOwner?: { classification, capability } }]
  *   workers:  [{ variant, file, capability }]
  *   publicFiles: [{ file, capability }]
  *   moduleEdges: [{ from, to, kind: "static"|"dynamic", viaTable }]
