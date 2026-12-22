@@ -44,15 +44,14 @@
 import { createPublicKey } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import ece from "http_ece";
-import jws from "jws";
-
 import {
   type JsonValue,
   isNumber,
   readJsonObject,
   readString,
 } from "@opensesame/os-domain";
+import { decrypt } from "http_ece";
+import jws from "jws";
 
 import { base64UrlDecode, parseJsonValue } from "../src/bytes.js";
 import {
@@ -160,8 +159,7 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 }
 
 type VapidVerdict =
-  | { claims: VapidClaims }
-  | { status: number; reason: string };
+  { claims: VapidClaims } | { status: number; reason: string };
 
 /** The ES256 signature over the token, under the application server key. */
 function signatureHolds(jwt: string, vapidPublicKey: string): boolean {
@@ -258,7 +256,7 @@ function handlePush(
   }
   let plaintext: Buffer;
   try {
-    plaintext = ece.decrypt(body, {
+    plaintext = decrypt(body, {
       version: "aes128gcm",
       privateKey: subscription.ecdh,
       authSecret: subscription.authSecret.toString("base64url"),

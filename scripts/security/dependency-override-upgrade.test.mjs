@@ -265,24 +265,18 @@ import { join as join4 } from "node:path";
 import { test as test4 } from "node:test";
 
 var require3 = createRequire4(import.meta.url);
-var readdirGlob = require3("readdir-glob");
 var { FileList } = require3("filelist");
-test4(
-  "both consumers resolve the fixed 5.x matcher and 2.x brace expansion",
-  () => {
-    for (const consumer of ["filelist", "readdir-glob"]) {
-      const local = createRequire4(require3.resolve(consumer));
-      const minimatchPath = local.resolve("minimatch/package.json");
-      const minimatch = JSON.parse(readFileSync3(minimatchPath, "utf8"));
-      const bracePath = createRequire4(minimatchPath).resolve(
-        "brace-expansion/package.json",
-      );
-      const brace = JSON.parse(readFileSync3(bracePath, "utf8"));
-      assert4.equal(minimatch.version, "5.1.9");
-      assert4.equal(brace.version, "2.1.8");
-    }
-  },
-);
+test4("filelist resolves the fixed 5.x matcher and 2.x brace expansion", () => {
+  const local = createRequire4(require3.resolve("filelist"));
+  const minimatchPath = local.resolve("minimatch/package.json");
+  const minimatch = JSON.parse(readFileSync3(minimatchPath, "utf8"));
+  const bracePath = createRequire4(minimatchPath).resolve(
+    "brace-expansion/package.json",
+  );
+  const brace = JSON.parse(readFileSync3(bracePath, "utf8"));
+  assert4.equal(minimatch.version, "5.1.9");
+  assert4.equal(brace.version, "2.1.8");
+});
 function fixture() {
   const root4 = mkdtempSync(join4(tmpdir2(), "glob-consumer-"));
   mkdirSync(join4(root4, "a"));
@@ -293,40 +287,17 @@ function fixture() {
   writeFileSync(join4(root4, "src", "notes.md"), "content");
   return root4;
 }
-function read(root4, options) {
-  return new Promise((resolve4, reject) => {
-    readdirGlob(root4, options, (error, paths) => {
-      if (error) reject(error);
-      else resolve4(paths.sort());
-    });
-  });
-}
-test4(
-  "readdir-glob retains minimatch 5 behavior for noglobstar and parent segments",
-  async () => {
-    const root4 = fixture();
-    try {
-      assert4.deepEqual(
-        await read(root4, {
-          pattern: "a/**/../b",
-          noglobstar: true,
-          nodir: true,
-        }),
-        [],
-      );
-      assert4.deepEqual(
-        await read(root4, {
-          pattern: ["**/*.js", "**/*.md"],
-          ignore: "**/*.test.js",
-          nodir: true,
-        }),
-        ["src/a.js", "src/notes.md"],
-      );
-    } finally {
-      rmSync(root4, { recursive: true, force: true });
-    }
-  },
-);
+test4("minimatch 5 keeps noglobstar and parent-segment behavior", () => {
+  const { Minimatch } = createRequire4(require3.resolve("filelist"))(
+    "minimatch",
+  );
+  assert4.equal(
+    new Minimatch("a/**/../b", { noglobstar: true }).match("a/b"),
+    false,
+  );
+  assert4.equal(new Minimatch("**/*.js").match("src/a.js"), true);
+  assert4.equal(new Minimatch("**/*.js").match("src/notes.md"), false);
+});
 test4(
   "filelist still includes and excludes matches with the compatible matcher",
   () => {

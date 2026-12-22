@@ -170,7 +170,7 @@ describe("the keys that ask for a menu", () => {
 describe("the phone arrangement", () => {
   const original = window.matchMedia;
   beforeEach(() => {
-    // jsdom has no matchMedia; the layer reads only `matches`.
+    // jsdom answers for a 1024px desktop; the layer reads only `matches`.
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: (query: string) => ({

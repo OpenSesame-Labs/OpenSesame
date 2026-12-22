@@ -11,7 +11,4 @@ declare module "http_ece" {
   }
 
   export function decrypt(body: Buffer, params: DecryptParams): Buffer;
-
-  const ece: { decrypt: typeof decrypt };
-  export default ece;
 }

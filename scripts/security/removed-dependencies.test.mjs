@@ -78,7 +78,7 @@ import { test as test2 } from "node:test";
 import { pathToFileURL } from "node:url";
 
 var root = resolve(import.meta.dirname, "../..");
-var consumers = ["archiver-utils", "workbox-build", "promptfoo"];
+var consumers = ["workbox-build", "promptfoo"];
 async function fill(root3, depth) {
   if (depth === 0) return;
   for (let index = 0; index < 4; index++) {
@@ -188,20 +188,18 @@ function fixture() {
   return directory;
 }
 test3(
-  "archive and Workbox retain large brace-pattern matches",
+  "Workbox retains large brace-pattern matches",
   {
     timeout: 3e4,
   },
   () => {
     const directory = fixture();
     try {
-      const archive = require2("archiver-utils/file.js");
-      assert3.deepEqual(archive.expand({ cwd: directory }, "{0..10000}.txt"), [
+      const workboxGlob = local("workbox-build").resolve("glob");
+      const { globSync } = require2(workboxGlob);
+      assert3.deepEqual(globSync("{0..10000}.txt", { cwd: directory }), [
         "10000.txt",
       ]);
-      const workboxGlob = createRequire2(
-        join2(root2, "node_modules/workbox-build/package.json"),
-      ).resolve("glob");
       const workboxMatcher = createRequire2(workboxGlob).resolve("minimatch");
       const { braceExpand: workboxBraceExpand } = require2(workboxMatcher);
       assert3.equal(workboxBraceExpand("{1..100001}.txt").length, 100000);
@@ -322,12 +320,12 @@ test3(
   },
 );
 test3(
-  "archive and Workbox use published glob 14 with the bounded minimatch 11",
+  "Workbox uses published glob 14 with the bounded minimatch 11",
   {
     timeout: 3e4,
   },
   async () => {
-    for (const owner of ["archiver-utils", "workbox-build"]) {
+    for (const owner of ["workbox-build"]) {
       const glob = local(owner).resolve("glob");
       const globRoot = dirname2(dirname2(dirname2(glob)));
       assert3.equal(

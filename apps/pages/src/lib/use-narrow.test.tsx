@@ -22,6 +22,7 @@ describe("media hooks", () => {
   });
 
   it("answers the caller's default where nothing can be measured", () => {
+    vi.stubGlobal("matchMedia", undefined);
     expect(renderHook(() => useNarrow()).result.current).toBe(false);
     expect(renderHook(() => useMediaQuery("(x)", true)).result.current).toBe(
       true,

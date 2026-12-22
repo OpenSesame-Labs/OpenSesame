@@ -8,10 +8,11 @@ import {
   createPosthogClientOptions,
 } from "./posthog-options.js";
 
-const posthogNodeRoot = join(
+const nodeModules = join(
   fileURLToPath(new URL(".", import.meta.url)),
-  "../../../node_modules/posthog-node",
+  "../../../node_modules",
 );
+const posthogNodeRoot = join(nodeModules, "posthog-node");
 
 describe("posthog-node v6 API shapes", () => {
   it("builds client options accepted by PostHog v6", () => {
@@ -24,9 +25,9 @@ describe("posthog-node v6 API shapes", () => {
     expect(custom.disableGeoip).toBe(true);
   });
 
-  it("documents posthog-node 6.0.5 default analytics capture v1 path", () => {
+  it("documents posthog-node 6.9.2 default analytics capture v1 path", () => {
     const typesSource = readFileSync(
-      join(posthogNodeRoot, "dist/capture-v1/types.js"),
+      join(nodeModules, "@posthog/core/dist/capture-v1/types.js"),
       "utf8",
     );
     expect(typesSource).toContain("/i/v1/analytics/events");
@@ -34,6 +35,7 @@ describe("posthog-node v6 API shapes", () => {
       join(posthogNodeRoot, "dist/client.js"),
       "utf8",
     );
+    expect(clientSource).toContain('require("@posthog/core/capture-v1")');
     expect(clientSource).toMatch(/Capture always uses capture v1/);
   });
 
