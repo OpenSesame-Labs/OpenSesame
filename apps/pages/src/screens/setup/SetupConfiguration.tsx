@@ -81,6 +81,15 @@ export function SetupConfiguration({
   onChoose: (id: ConfigurationChoice) => void;
 }) {
   const defaultRef = useGuideTarget<HTMLButtonElement>("setup.default");
+  const minimalRef = useGuideTarget<HTMLButtonElement>("setup.minimal");
+  const fullRef = useGuideTarget<HTMLButtonElement>("setup.full");
+  const customRef = useGuideTarget<HTMLButtonElement>("setup.custom");
+  const roadRefs = {
+    default: defaultRef,
+    minimal: minimalRef,
+    full: fullRef,
+    custom: customRef,
+  };
   return (
     <>
       <h1 className="setup__title">Set up your vault</h1>
@@ -92,7 +101,7 @@ export function SetupConfiguration({
         {CHOICES.map((choice) => (
           <RoadButton
             key={choice.id}
-            ref={choice.id === "default" ? defaultRef : undefined}
+            ref={roadRefs[choice.id]}
             className={roadClass(choice)}
             descriptionId={`setup-config-${choice.id}`}
             aria-busy={pending === choice.id}

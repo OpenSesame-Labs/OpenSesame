@@ -245,11 +245,8 @@ function useFirstVisitPlacement({
       };
       if (mode === "auto") {
         if (asked.current !== null) return;
-        const pending: Asked = {
-          route,
-          goal: goal.id,
-          screens: tourScreens(route, goal.guide),
-        };
+        const screens = tourScreens(route, goal.guide);
+        const pending: Asked = { route, goal: goal.id, screens };
         asked.current = pending;
         const stillWanted = () =>
           support.view().route === route &&

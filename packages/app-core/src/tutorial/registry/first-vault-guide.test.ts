@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import { expect, it, vi } from "vitest";
+import * as itemKinds from "../../lib/item-kinds.js";
 import {
   FIRST_VAULT_PACK_GUIDE,
   FIRST_VAULT_SHELL_GUIDE,
   firstVaultGateGuide,
+  firstVaultSetupRoad,
   firstVaultSignInGuide,
 } from "./first-vault-guide.js";
 import { guideGoalIds } from "./goals.js";
@@ -41,6 +43,33 @@ it("compiles every first-vault continuation against the live catalog", () => {
   } finally {
     revoke();
   }
+});
+
+it("names Default when the build names no road, whatever is installed", () => {
+  const creatable = vi.spyOn(itemKinds, "isCreatableItemKind");
+  // Before setup no gated type is installed; that must not choose Minimal.
+  for (const installed of [false, true]) {
+    creatable.mockReturnValue(installed);
+    expect(firstVaultSetupRoad()).toBe("default");
+    expect(firstVaultGateGuide()).toContain('focus "setup.default"');
+    // A road that commits on tap still completes on the tap.
+    expect(firstVaultGateGuide()).toContain(
+      'wait target "setup.default" event=activate',
+    );
+  }
+  creatable.mockRestore();
+});
+
+it("walks the road a build names", () => {
+  expect(firstVaultGateGuide("full")).toContain('focus "setup.full"');
+  // Minimal asks once before it commits: its step holds until the choice has
+  // landed on the sign-in screen, not on the first tap of the road.
+  const minimal = firstVaultGateGuide("minimal");
+  expect(minimal).toContain("Select Minimal");
+  expect(minimal).toMatch(
+    /focus "setup\.minimal"[^\n]*\nwait target "unlock\.local-only" event=appear/,
+  );
+  expect(minimal).not.toContain('wait target "setup.minimal" event=activate');
 });
 
 it("leads with a passkey and names PIN only as the PRF fallback", () => {
