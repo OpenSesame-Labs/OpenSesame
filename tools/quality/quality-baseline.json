@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 442,
-    "violations": 702,
-    "oversizedLines": 207519
+    "files": 435,
+    "violations": 690,
+    "oversizedLines": 205768
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -41,15 +41,6 @@
     },
     "apps/cli/src/store.rs": {
       "max-lines": 712
-    },
-    "apps/pages/scripts/lib/auth-flow-passkey.mjs": {
-      "max-lines": 426,
-      "max-lines-per-function": 1,
-      "max-statements": 1
-    },
-    "apps/pages/scripts/lib/tutorial-pepper.mjs": {
-      "max-lines-per-function": 1,
-      "max-statements": 1
     },
     "apps/pages/scripts/security-headers.mjs": {
       "max-lines": 406
@@ -253,17 +244,8 @@
     "apps/pages/src/tutorial/coach/CoachHud.tsx": {
       "complexity": 1
     },
-    "apps/pages/src/tutorial/coach/CoachParts.tsx": {
-      "max-lines": 413
-    },
-    "apps/pages/src/tutorial/coach/use-geometry.test.tsx": {
-      "max-lines": 477
-    },
     "apps/pages/src/tutorial/first-visit/FirstVisitOffer.tsx": {
       "max-lines-per-function": 1
-    },
-    "apps/pages/src/tutorial/registry/vault-create-goals.test.ts": {
-      "complexity": 1
     },
     "apps/pages/src/tutorial/ui/SupportPanel.tsx": {
       "max-lines-per-function": 1
@@ -752,12 +734,6 @@
     },
     "packages/app-core/src/tutorial/agents/prompt-api/prompt-api-agent.test.ts": {
       "max-lines": 451
-    },
-    "packages/app-core/src/tutorial/registry/coverage.test.ts": {
-      "max-depth": 3
-    },
-    "packages/app-core/src/tutorial/registry/targets.ts": {
-      "max-lines": 417
     },
     "packages/audit/src/__tests__/chain.test.ts": {
       "max-lines": 419

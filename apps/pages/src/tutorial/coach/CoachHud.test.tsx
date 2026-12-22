@@ -114,38 +114,47 @@ describe("the tutorial card", () => {
     return planGuideSteps(compiled.program).stepCount;
   }
 
-  it("keeps passkey and PIN first-vault progress contiguous", () => {
-    expect(firstVaultTourProgress("unlock.methods", 9, 8)).toEqual({
-      offset: 0,
-      count: 13,
+  it("shows one total per seal road, from the first card to the last", () => {
+    // Door walk: eight authored steps on the PIN road, four on the passkey's.
+    // Opening the PIN fields as a passkey fallback never changes the total.
+    for (const target of ["setup.minimal", "unlock.seal-actions"]) {
+      expect(firstVaultTourProgress(target, 8, 0)).toEqual({
+        offset: 0,
+        count: 16,
+      });
+      expect(firstVaultTourProgress(target, 4, 0)).toEqual({
+        offset: 0,
+        count: 12,
+      });
+    }
+    // The sign-in continuation resumes after the door's two setup steps.
+    expect(firstVaultTourProgress("unlock.local-only", 6, 0)).toEqual({
+      offset: 2,
+      count: 16,
     });
-    expect(firstVaultTourProgress("unlock.seal-actions", 9, 8)).toEqual({
-      offset: 0,
-      count: 13,
+    expect(firstVaultTourProgress("unlock.local-only", 2, 0)).toEqual({
+      offset: 2,
+      count: 12,
     });
-    expect(firstVaultTourProgress("unlock.seal-pin-entry", 9, 8)).toEqual({
-      offset: 0,
-      count: 17,
-    });
-    expect(firstVaultTourProgress(null, 9, 4)).toEqual({
+    // The shell's password walk follows whichever gate came before it.
+    expect(firstVaultTourProgress(null, 8, 4)).toEqual({
       offset: 4,
-      count: 13,
+      count: 12,
     });
-    expect(firstVaultTourProgress(null, 9, 8)).toEqual({
+    expect(firstVaultTourProgress(null, 8, 8)).toEqual({
       offset: 8,
-      count: 17,
+      count: 16,
     });
   });
 
   it("pins the meter's gate and shell lengths to the authored walks", () => {
     // No WebAuthn host in this environment, so the door's own walk is the
     // PIN road: two setup steps, the road to the seal decision, then the
-    // four PIN seal fields. The passkey road is the same walk without them,
-    // and the shell continuation is the nine-step password walk.
+    // four PIN seal fields.
     expect(plannedSteps(firstVaultGateGuide())).toBe(8);
     expect(plannedSteps(firstVaultSignInGuide())).toBe(6);
     expect(FIRST_VAULT_PIN_STEPS.length).toBe(4);
-    expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(9);
+    expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(8);
   });
 
   it("has Next on every step and Done on the closing card", async () => {

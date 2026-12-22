@@ -5,7 +5,8 @@
  * Captures named shots under SETUP_PROFILE_OUT (default
  * /opt/cursor/artifacts/setup-profiles): `<build>/<profile>/setup-*.png` and
  * `branch/default/tutorial-*.png`. Builds `origin/main` dist for `main/` when
- * SETUP_PAUSE_MAIN_DIST is unset (work/setup-pause-main-tree).
+ * SETUP_PAUSE_MAIN_DIST is unset (work/setup-pause-main-tree). Both builds are
+ * held to the same roads: the recommended and advanced labels are on main now.
  *
  *   npm run verify:setup-tutorial-pause -w @opensesame/pages
  */
@@ -49,14 +50,13 @@ export function phaseOptions(label, devUrl, origin, base) {
   return { devUrl: phaseDevUrl, href };
 }
 
-async function runBuild(browser, { label, dist, expectAdvanced, tutorial }) {
+async function runBuild(browser, { label, dist, tutorial }) {
   const phase = phaseOptions(label, devUrl, ORIGIN, BASE);
   return runBuildPhase(
     browser,
     {
       label,
       dist,
-      expectAdvanced,
       tutorial,
       devUrl: phase.devUrl,
       href: phase.href,
@@ -96,7 +96,6 @@ async function main() {
         ...(await runBuild(browser, {
           label: "main",
           dist: mainDist,
-          expectAdvanced: false,
           tutorial: false,
         })),
       );
@@ -105,16 +104,9 @@ async function main() {
       ...(await runBuild(browser, {
         label: "branch",
         dist: branchDist,
-        expectAdvanced: true,
         tutorial: true,
       })),
     );
-    const branchChoices = path.join(outRoot, "branch", "setup-choices.png");
-    const mainChoices = path.join(outRoot, "main", "setup-choices.png");
-    if (existsSync(branchChoices) && existsSync(mainChoices)) {
-      const same = digest(branchChoices) === digest(mainChoices);
-      check(!same, "branch setup-choices differs from main");
-    }
   } finally {
     await browser.close();
   }

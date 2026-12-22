@@ -203,6 +203,10 @@ export async function captureFeaturesShot(page, dir) {
 }
 
 export async function vaultRailMarkers(page) {
+  // A count does not wait. Read the rail once the new vault has drawn its list.
+  await page
+    .getByRole("heading", { name: "Your vault is empty" })
+    .waitFor({ timeout: 15_000 });
   const enableCore = await page
     .getByRole("button", {
       name: "Turn on passwords, cards and notes",
