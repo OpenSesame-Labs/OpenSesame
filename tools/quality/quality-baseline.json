@@ -18,7 +18,7 @@
   "totals": {
     "files": 461,
     "violations": 726,
-    "oversizedLines": 211087
+    "oversizedLines": 211086
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -752,7 +752,7 @@
       "max-lines": 462
     },
     "packages/app-core/src/lib/vault/store.ts": {
-      "max-lines": 1651
+      "max-lines": 1650
     },
     "packages/app-core/src/lib/vault/unlock-methods-extra.test.ts": {
       "max-lines": 404

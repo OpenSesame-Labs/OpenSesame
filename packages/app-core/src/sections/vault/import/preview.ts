@@ -279,7 +279,7 @@ export function scopeStage(
     return {
       stage: { step: "unreadable", fileName: stage.fileName },
       error:
-        "That file restores a whole vault. Use Import into vault, beside the vault's name, to bring it in.",
+        "That file is an encrypted OpenSesame export. Use Import into vault, beside the vault's name, to bring it in.",
     };
   }
   if (stage.step !== "preview") return null;
