@@ -27,7 +27,7 @@ Exact patch SHA-256:
 `node --test scripts/security/simple-git-upgrade.test.mjs` exercises all
 prefixes with inline and separate values in both runtime bundles, plus
 include/conditional-include/trailer guards and VISUAL. promptfoo 0.126.0
-dropped `simple-git`, so the installed graph no longer has a process guard to
+dropped `simple-git` and 0.128.0 keeps it out, so the installed graph no longer has a process guard to
 call. The regression resolves the patched parser from its direct devDependency
 and fails if a `simple-git` package returns to the lockfile. The root override
 still pins that package to 4.0.2. No attacker command is run. Before this

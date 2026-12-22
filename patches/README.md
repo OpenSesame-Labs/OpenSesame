@@ -72,7 +72,6 @@ When upstream ships the fix: bump the dependency, delete the `.patch` file, the 
 | `nunjucks@3.2.4` | Supports chokidar 5 and starts its resolver watcher with an empty path list | `scripts/security/npm-workspaces.test.mjs` |
 | `@aws-sdk/xml-builder@3.972.42` | Preserves XML Unicode and entities and bounds custom entity expansion | `scripts/security/aws-xml-compat.test.mjs` and `.deepsec/aws-xml-compat.test.mjs` |
 | `kdbxweb@2.1.1` | Preserves tabs and carriage returns in XML text and CDATA and uses the reviewed fixed XML parser | `scripts/security/kdbxweb-compat.test.mjs` |
-| `minimatch@11.0.9` | Keeps a bounded `braceExpandMax` default of 100,000 on the published release outside GHSA-g3hv-75wg-m249 | [compatibility note](#glob-and-minimatch-compatibility) |
 | `@joshwooding/vite-plugin-react-docgen-typescript@0.7.0`, `react-docgen-typescript@2.4.0` | Use the TypeScript 6 compiler API alongside the workspace's TypeScript 7 | `scripts/security/removed-dependencies.test.mjs` |
 | `node-turn@0.0.6` | Declares the reviewed security-fixed `js-yaml` and `log4js` releases used by the live TURN verifier | `scripts/security/dependency-override-upgrade.test.mjs` |
 | `@noble/post-quantum@0.5.4` | Declares the compatible, reviewed Noble 2.4 primitives already used by the workspace | `scripts/security/dependency-override-upgrade.test.mjs` |
@@ -95,21 +94,25 @@ A patch does not travel with a package published from this repository. A consume
 
 ## Glob and minimatch compatibility
 
-Every `glob` copy is the published `glob` 14.0.6, outside GHSA-3g3m-2fjr-6pw4
+Every `glob` copy is the published `glob` 14.0.7, outside GHSA-3g3m-2fjr-6pw4
 (`>=9.0.0 <=14.0.1`). The `glob@^10.0.0`, `glob@^11.0.1`, `glob@^13.0.1` and
-`glob@^13.0.6` overrides, and the direct glob pins for Promptfoo, docgen and
-the filesystem server, select it. Archiver (`archiver-utils`, through
+`glob@^13.0.6` overrides and the docgen glob pin select it, and Promptfoo
+declares it exactly. Archiver (`archiver-utils`, through
 testcontainers) calls `glob.sync` and Workbox (`workbox-build`, through
 `vite-plugin-pwa`) calls `globSync` with `cwd`, `follow` and `ignore`; glob 14
 keeps those exports and options in both its CommonJS and ESM builds.
 
-Glob 14 depends on `minimatch` 11. Every `minimatch` 10 or 11 range, and
-glob 14 itself, resolves to the vendored `minimatch` 11.0.9, outside
-GHSA-g3hv-75wg-m249 (`>=7.0.0 <=11.0.0`). Upstream 11.x throws a `RangeError`
-instead of building an unbounded glob-part set. The patch only gives brace
-expansion a bounded 100,000-alternative default when `braceExpandMax` is unset
-or invalid, so an archive or Workbox precache pattern still matches past the
-10,000th alternative instead of silently omitting a file.
+Glob 14, Promptfoo and the filesystem server depend on `minimatch` 11 and
+resolve to the published 11.0.13. Stryker declares `~10.2.4`, a line with no
+fixed release, so one override moves it to the same version. 11.0.13 is outside
+GHSA-g3hv-75wg-m249 (`>=7.0.0 <=11.0.0`) and GHSA-3924-r96c-gp9w
+(`>=11.0.6 <=11.0.9`). It throws a `RangeError` instead of building an
+unbounded glob-part set. It used to carry a local patch that kept a bounded
+100,000-alternative brace-expansion default when `braceExpandMax` is unset or
+invalid. Since 11.0.12 the published package treats a non-finite
+`braceExpandMax` as unset, and `brace-expansion` 5 defaults to 100,000, so
+the patch, its tarball and its root alias are gone. An archive or Workbox
+precache pattern still matches past the 10,000th alternative.
 
 `minimatch` 5.1.9 uses `brace-expansion` 2.1.8 for `filelist` and
 `readdir-glob`, which keep their documented `noglobstar` and parent-segment
@@ -124,8 +127,7 @@ re-enters its advisory range. `removed-dependencies.test.mjs` exercises promise
 and stream cancellation through the installed CommonJS and ESM packages, and
 its consumer tests cover the archive, Workbox, Promptfoo, filesystem search,
 Stryker and docgen paths, including the bounded glob-part and brace expansion
-of the matcher that Archiver and Workbox load. `patches:verify` compares the
-vendored tarball against the integrity-pinned published archive plus its patch.
+of the matcher that Archiver and Workbox load.
 
 ## SQLx SQLite compatibility backport
 

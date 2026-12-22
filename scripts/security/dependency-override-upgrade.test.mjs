@@ -161,24 +161,24 @@ test2(
     const honoLock = packageAt(
       "node_modules/promptfoo/node_modules/@hono/node-server",
     );
-    assert2.equal(promptfooLock.version, "0.126.0");
+    assert2.equal(promptfooLock.version, "0.128.0");
     assert2.equal(
       promptfooLock.resolved,
-      "https://registry.npmjs.org/promptfoo/-/promptfoo-0.126.0.tgz",
+      "https://registry.npmjs.org/promptfoo/-/promptfoo-0.128.0.tgz",
     );
     assert2.equal(
       promptfooLock.integrity,
-      "sha512-GllbvPz5KCur5KhOSXrgKCJ+6ofXNpeLowRxuyRaKRZL/gAB5pdxukwj4t8V9+rS3nclq9Qx1LbT3YEm8sxEXg==",
+      "sha512-+c17BKaVzPvDZsBDt6JK8RB3v/ll2Wu9y3dNmIYLFEpovl2Z5CHbK3C+ErdWaEqIzo2Tsu8JHddge6oB7aRTeg==",
     );
-    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.6");
-    assert2.equal(honoLock.version, "2.1.6");
+    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.11");
+    assert2.equal(honoLock.version, "2.1.11");
     assert2.equal(
       honoLock.resolved,
-      "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.6.tgz",
+      "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.11.tgz",
     );
     assert2.equal(
       honoLock.integrity,
-      "sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ==",
+      "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==",
     );
     assert2.equal(
       packageAt("node_modules/promptfoo").dependencies.zod,
@@ -190,7 +190,7 @@ test2(
     const honoPackage = JSON.parse(
       readFileSync(join2(dirname(dirname(honoEntry)), "package.json"), "utf8"),
     );
-    assert2.equal(honoPackage.version, "2.1.6");
+    assert2.equal(honoPackage.version, "2.1.11");
     const cjs = promptfooRequire("promptfoo");
     const esm = await import("promptfoo");
     assert2.equal(isFunction(cjs.evaluate), true);
@@ -229,13 +229,13 @@ test2(
   "the audited edge set has only Promptfoo's explicit safe override",
   () => {
     const promptfoo = packageAt("node_modules/promptfoo");
-    assert2.equal(promptfoo.version, "0.126.0");
-    assert2.equal(promptfoo.dependencies["@hono/node-server"], "2.1.6");
-    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.6");
+    assert2.equal(promptfoo.version, "0.128.0");
+    assert2.equal(promptfoo.dependencies["@hono/node-server"], "2.1.11");
+    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.11");
     assert2.equal(
       packageAt("node_modules/promptfoo/node_modules/@hono/node-server")
         .version,
-      "2.1.6",
+      "2.1.11",
     );
     assert2.equal(promptfoo.dependencies.zod, "^4.6.7");
     assert2.equal(packageAt("node_modules/zod").version, "4.6.7");

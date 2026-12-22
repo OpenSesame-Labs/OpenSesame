@@ -333,14 +333,14 @@ test3(
       assert3.equal(
         JSON.parse(readFileSync2(join2(globRoot, "package.json"), "utf8"))
           .version,
-        "14.0.6",
+        "14.0.7",
       );
       const matcher = createRequire2(glob).resolve("minimatch");
       const matcherRoot = dirname2(dirname2(dirname2(matcher)));
       assert3.equal(
         JSON.parse(readFileSync2(join2(matcherRoot, "package.json"), "utf8"))
           .version,
-        "11.0.9",
+        "11.0.13",
       );
       const esm = pathToFileURL2(join2(matcherRoot, "dist/esm/index.js")).href;
       for (const { Minimatch, minimatch } of [

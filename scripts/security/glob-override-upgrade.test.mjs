@@ -42,32 +42,34 @@ function within(value, lowest, highest) {
   );
 }
 
-test("every glob range resolves to the published glob 14 release", () => {
+test("every glob and minimatch range resolves to a published release", () => {
+  // Stryker declares ~10.2.4, a line with no fixed release. Every other
+  // consumer declares a range that admits the published fixed release.
+  assert.equal(
+    manifest.overrides["@stryker-mutator/core"].minimatch,
+    "11.0.13",
+  );
   for (const range of [
     "glob@^10.0.0",
     "glob@^11.0.1",
     "glob@^13.0.1",
     "glob@^13.0.6",
   ])
-    assert.equal(manifest.overrides[range], "14.0.6", range);
-  assert.equal(manifest.overrides.promptfoo.glob, "14.0.6");
+    assert.equal(manifest.overrides[range], "14.0.7", range);
+  assert.equal(packageAt("node_modules/promptfoo").dependencies.glob, "14.0.7");
   assert.equal(
     manifest.overrides["@joshwooding/vite-plugin-react-docgen-typescript"].glob,
-    "14.0.6",
-  );
-  assert.equal(
-    manifest.overrides["@modelcontextprotocol/server-filesystem"].glob,
-    "14.0.6",
+    "14.0.7",
   );
   const published = packageAt("node_modules/glob");
-  assert.equal(published.version, "14.0.6");
+  assert.equal(published.version, "14.0.7");
   assert.equal(
     published.resolved,
-    "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
+    "https://registry.npmjs.org/glob/-/glob-14.0.7.tgz",
   );
   assert.equal(
     published.integrity,
-    "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
+    "sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==",
   );
   for (const owner of [
     "archiver-utils",
@@ -75,6 +77,7 @@ test("every glob range resolves to the published glob 14 release", () => {
     "promptfoo",
     "@joshwooding/vite-plugin-react-docgen-typescript",
     "@modelcontextprotocol/server-filesystem",
+    "@stryker-mutator/core",
   ]) {
     assert.equal(
       packageAt(`node_modules/${owner}/node_modules/glob`),
@@ -83,21 +86,23 @@ test("every glob range resolves to the published glob 14 release", () => {
     );
     assert.equal(
       packageAt(`node_modules/${owner}/node_modules/minimatch`)?.version ??
-        "11.0.9",
-      "11.0.9",
+        "11.0.13",
+      "11.0.13",
       owner,
     );
   }
 });
 
-test("no glob or minimatch copy is inside the GHSA-3g3m or GHSA-g3hv ranges", () => {
+test("no glob or minimatch copy is inside the GHSA-3g3m, GHSA-g3hv or GHSA-3924 ranges", () => {
   const globs = lockEntries("glob");
   const minimatches = lockEntries("minimatch");
   assert.ok(globs.length > 0 && minimatches.length > 0);
   for (const [path, entry] of globs)
     assert.equal(within(entry.version, "9.0.0", "14.0.1"), false, path);
-  for (const [path, entry] of minimatches)
+  for (const [path, entry] of minimatches) {
     assert.equal(within(entry.version, "7.0.0", "11.0.0"), false, path);
+    assert.equal(within(entry.version, "11.0.6", "11.0.9"), false, path);
+  }
 });
 
 test("the glob and minimatch backport aliases are gone", () => {
@@ -105,15 +110,24 @@ test("the glob and minimatch backport aliases are gone", () => {
     "glob10-patched",
     "glob11-patched",
     "minimatch9-patched",
+    "minimatch11-patched",
   ]) {
     assert.equal(manifest.devDependencies[alias], undefined, alias);
     assert.equal(packageAt(`node_modules/${alias}`), undefined, alias);
   }
   for (const key of ["archiver-utils", "workbox-build", "minimatch@^9.0.4"])
     assert.equal(manifest.overrides[key], undefined, key);
-  for (const tuple of ["glob@10.5.0", "glob@11.1.0", "minimatch@9.0.9"])
+  for (const tuple of [
+    "glob@10.5.0",
+    "glob@11.1.0",
+    "minimatch@9.0.9",
+    "minimatch@11.0.9",
+  ])
     assert.equal(manifest.patchedDependencies[tuple], undefined, tuple);
-  const alias = packageAt("node_modules/minimatch11-patched");
-  assert.equal(alias.version, "11.0.9");
-  assert.equal(alias.resolved, "file:patches/vendor/minimatch-11.0.9.tgz");
+  const published = packageAt("node_modules/minimatch");
+  assert.equal(published.version, "11.0.13");
+  assert.equal(
+    published.resolved,
+    "https://registry.npmjs.org/minimatch/-/minimatch-11.0.13.tgz",
+  );
 });

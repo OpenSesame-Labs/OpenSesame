@@ -12,7 +12,7 @@ const readJson = (path) => JSON.parse(readFileSync(new URL(path, root)));
 const promptfoo = readJson("node_modules/promptfoo/package.json");
 const manifest = readJson("package.json");
 const lock = readJson("package-lock.json");
-// promptfoo 0.126.0 dropped simple-git. The patched parser remains a direct
+// promptfoo has not installed simple-git since 0.126.0. The patched parser remains a direct
 // devDependency. A returning simple-git edge must restore the process guard.
 const { vulnerabilityCheck } = require("@simple-git/argv-parser");
 const parserEntry = require.resolve("@simple-git/argv-parser");
@@ -38,8 +38,8 @@ test("published parser classifies VISUAL as unsafe editor environment", () => {
     ),
   );
 });
-test("promptfoo 0.126.0 does not install simple-git", () => {
-  assert.equal(promptfoo.version, "0.126.0");
+test("promptfoo 0.128.0 does not install simple-git", () => {
+  assert.equal(promptfoo.version, "0.128.0");
   for (const field of [
     "dependencies",
     "optionalDependencies",
