@@ -27,3 +27,18 @@ export async function passTheDoor(page) {
     .getByRole("heading", { level: 1, name: "Sign in" })
     .waitFor({ timeout: 15000 });
 }
+
+/**
+ * Continue as guest with a tap, and wait until the lock's reveal has let the
+ * gate go. Until then its off-screen controls are still in the page, and a
+ * measurement would file them under the vault.
+ */
+export async function tapIntoGuestVault(page) {
+  await doorGuest(page).tap();
+  await page.locator(".vault").first().waitFor({ timeout: 30_000 });
+  await page
+    .locator(".unlock, .setup")
+    .first()
+    .waitFor({ state: "detached", timeout: 15_000 });
+  await page.waitForTimeout(1100);
+}
