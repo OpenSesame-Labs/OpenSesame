@@ -150,6 +150,8 @@ it("advertises only completed behavior for the current release while preserving 
 });
 
 it("keeps release history out of the way until requested", () => {
+  // A host without matchMedia opens the newest release, as a wide screen does.
+  vi.stubGlobal("matchMedia", undefined);
   render(<ReleaseNotes />);
   const key = screen.getByRole("button", {
     name: /Release Notes/,
