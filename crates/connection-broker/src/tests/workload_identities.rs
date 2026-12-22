@@ -1,5 +1,5 @@
 //! ADR 0230: workload identities — grant validation, config read scope and
-//! transit sealing. Token verification is the gateway's and tested there.
+//! transit sealing. Token verification is tested in `workload_oidc_tests.rs`.
 
 use super::*;
 use crate::secret_config::CreateSecretConfig;
@@ -71,6 +71,19 @@ async fn create_refuses_grants_that_would_widen_or_confuse_the_rule() {
     let mut c = grant("mid-star");
     c.subject = "repo:*:ref:refs/heads/main".into();
     cases.push(("inner star", c));
+    // On an issuer everyone shares, none of these names whose workload it is.
+    for subject in [
+        "r*",
+        "repo*",
+        "repo:*",
+        "repo:/*",
+        "repo:acme*",
+        "repo:acme/*:*",
+    ] {
+        let mut c = grant("broad");
+        c.subject = subject.into();
+        cases.push((subject, c));
+    }
     let mut c = grant("no-env");
     c.environment = None;
     cases.push(("configs without environment", c));
@@ -113,6 +126,18 @@ async fn subject_rule_is_exact_or_a_strict_prefix() {
     assert!(prefixed.subject_matches("repo:acme/app:ref:refs/heads/main"));
     assert!(!prefixed.subject_matches("repo:acme/app:ref:refs/heads/"));
     assert!(!prefixed.subject_matches("repo:acme/app:ref:refs/tags/v1"));
+    let mut c = grant("owner-wide");
+    c.subject = "repo:acme/*".into();
+    let owner_wide = workload(&broker, c).await;
+    assert!(owner_wide.subject_matches("repo:acme/app:ref:refs/heads/main"));
+    assert!(!owner_wide.subject_matches("repo:acme-evil/app:ref:refs/heads/main"));
+    // A row that could not have been created matches nothing.
+    for subject in ["*", "repo:*", "repo:acme*"] {
+        let mut row = owner_wide.clone();
+        row.subject = subject.into();
+        assert!(!row.subject_matches("repo:acme/app:ref:refs/heads/main"));
+        assert!(!row.subject_matches(subject));
+    }
     let exact = workload(&broker, grant("exact")).await;
     assert!(exact.subject_matches("owner:acme:project:api:environment:production"));
     assert!(!exact.subject_matches("owner:acme:project:api:environment:production2"));
@@ -222,6 +247,17 @@ async fn workloads_are_listed_found_and_deleted_within_their_tenant() {
         broker.find_workload("cfg_not_a_workload").await.unwrap(),
         None
     );
+    assert!(crate::workload::is_workload_id(&wl.id));
+    for text in [
+        "wl_",
+        "wl_eyJhbGciOiJSUzI1NiJ9.e30.c2ln",
+        "eyJhbGciOiJSUzI1NiJ9",
+    ] {
+        assert!(
+            !crate::workload::is_workload_id(text),
+            "{text} is not an id"
+        );
+    }
     assert!(matches!(
         broker.delete_workload(OTHER_ORG, &wl.id).await,
         Err(BrokerError::WorkloadNotFound)

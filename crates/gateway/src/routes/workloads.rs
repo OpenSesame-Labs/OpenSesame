@@ -16,7 +16,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use opensesame_connection_broker::{
-    config_access::ResourcePermission, CreateWorkload, VerifiedWorkload,
+    config_access::ResourcePermission, workload::is_workload_id, CreateWorkload, VerifiedWorkload,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -237,7 +237,8 @@ async fn authenticate(st: &AppState, id: &str, token: &str) -> Result<VerifiedWo
     {
         Ok(Some(verified)) => Ok(verified),
         Ok(None) => {
-            tracing::warn!(workload = %id, "workload token refused");
+            let named = if is_workload_id(id) { id } else { "malformed" };
+            tracing::warn!(workload = %named, "workload token refused");
             Err(unauthorized())
         }
         Err(error) => Err(broker_error(&error)),

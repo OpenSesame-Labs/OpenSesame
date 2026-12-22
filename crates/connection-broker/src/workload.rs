@@ -32,8 +32,12 @@ pub mod issuer_stand_in;
 pub mod oidc;
 #[path = "workload_store.rs"]
 mod rows;
+#[path = "workload_rules.rs"]
+mod rules;
 
 pub use oidc::VerifiedWorkload;
+pub use rules::is_workload_id;
+use rules::{printable, valid_issuer};
 
 /// Every config in the granted environment.
 pub const ANY_CONFIG: &str = "*";
@@ -54,7 +58,7 @@ pub struct WorkloadIdentity {
     pub issuer: String,
     /// Exact audience the token must carry (one of `aud`).
     pub audience: String,
-    /// Exact `sub`, or a prefix ending in `*`.
+    /// Exact `sub`, or a prefix naming an owner and ending in `*`.
     pub subject: String,
     /// The config environment the workload may read. `None`: no config read.
     pub environment: Option<String>,
@@ -71,10 +75,7 @@ impl WorkloadIdentity {
     /// Whether a verified `sub` claim satisfies this identity's subject rule.
     #[must_use]
     pub fn subject_matches(&self, subject: &str) -> bool {
-        match self.subject.strip_suffix('*') {
-            Some(prefix) => subject.len() > prefix.len() && subject.starts_with(prefix),
-            None => subject == self.subject,
-        }
+        rules::subject_matches(&self.subject, subject)
     }
 
     fn may_read(&self, slug: &str) -> bool {
@@ -110,25 +111,6 @@ fn invalid(message: &str) -> BrokerError {
     BrokerError::Invalid(message.into())
 }
 
-/// HTTPS issuers only, plus loopback HTTP for local development and tests.
-fn valid_issuer(issuer: &str) -> bool {
-    let Ok(url) = url::Url::parse(issuer) else {
-        return false;
-    };
-    let loopback = url.scheme() == "http"
-        && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-    (url.scheme() == "https" || loopback)
-        && issuer.len() <= 256
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.query().is_none()
-        && url.fragment().is_none()
-}
-
-fn printable(value: &str, max: usize) -> bool {
-    !value.is_empty() && value.len() <= max && !value.chars().any(char::is_control)
-}
-
 impl CreateWorkload {
     fn validate(&self) -> Result<()> {
         if !valid_slug(&self.name) {
@@ -144,10 +126,10 @@ impl CreateWorkload {
         if !printable(&self.audience, 256) {
             return Err(invalid("audience must be 1-256 printable characters"));
         }
-        let rule = self.subject.strip_suffix('*').unwrap_or(&self.subject);
-        if !printable(&self.subject, 512) || rule.is_empty() || rule.contains('*') {
+        if !rules::valid_subject(&self.subject) {
             return Err(invalid(
-                "subject must be an exact value or a non-empty prefix ending in a single `*`",
+                "subject must be an exact value, or a prefix that names an owner and ends in a \
+                 single `*`, such as `repo:acme/*`",
             ));
         }
         if let Some(environment) = &self.environment {
@@ -298,7 +280,7 @@ impl crate::ConnectionBroker {
     ///
     /// Returns an error when storage cannot be read.
     pub async fn find_workload(&self, id: &str) -> Result<Option<WorkloadIdentity>> {
-        if !id.starts_with("wl_") || id.len() > 64 {
+        if !is_workload_id(id) {
             return Ok(None);
         }
         workload_store::get(&self.pool, id).await

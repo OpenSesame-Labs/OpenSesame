@@ -298,7 +298,7 @@ pub(crate) async fn verify(
     let leeway = LEEWAY_SECONDS as i64;
     if claims.iat > now + leeway
         || claims.exp <= now - leeway
-        || claims.exp - claims.iat > MAX_LIFETIME_SECONDS
+        || claims.exp.saturating_sub(claims.iat) > MAX_LIFETIME_SECONDS
         || !workload.subject_matches(&claims.sub)
     {
         return Err(Refused);
