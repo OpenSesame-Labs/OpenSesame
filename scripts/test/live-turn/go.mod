@@ -1,6 +1,6 @@
 module opensesame/live-turn
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/pion/logging v0.2.4
