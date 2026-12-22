@@ -88,7 +88,7 @@
     "kdbxweb": "file:../../patches/vendor/kdbxweb-2.1.1.tgz",
     "pkijs": "4.0.1",
     "reflect-metadata": "0.2.2",
-    "whatwg-url": "14.2.0",
+    "whatwg-url": "17.3.2",
     "xml-core": "3.1.0",
     "xmldsigjs": "3.1.0",
     "yaml": "2.9.1",
