@@ -94,22 +94,31 @@ async function startSave(kind: Kind, initial: Connection | null = null) {
     </MemoryRouter>
   );
   const view = render(page(initial));
-  let settle = (_error?: Error) => {};
+  let settle = (_outcome: Connection | Error) => {};
   const save = () =>
     new Promise<Connection>((resolve, reject) => {
-      settle = (error) => (error ? reject(error) : resolve(saved));
+      settle = (outcome) =>
+        outcome instanceof Error ? reject(outcome) : resolve(outcome);
     });
   vi.spyOn(backends, "saveSecretBackendConnection").mockImplementation(save);
   vi.spyOn(identity, "saveIdentityConnection").mockImplementation(save);
-  const form = view.container.querySelector("form");
-  if (!form) throw new Error("The panel has no form");
-  await act(async () => {
-    fireEvent.submit(form);
-  });
+  async function submit() {
+    const form = view.container.querySelector("form");
+    if (!form) throw new Error("The panel has no form");
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    const finish = settle;
+    return {
+      form,
+      end: (outcome: Connection | Error = saved) =>
+        act(async () => finish(outcome)),
+    };
+  }
   return {
-    form,
+    ...(await submit()),
     saved,
-    end: (error?: Error) => act(async () => settle(error)),
+    saveAgain: submit,
     show: (shown: Connection | null, id?: string) =>
       view.rerender(page(shown, id)),
   };
@@ -148,6 +157,21 @@ it.each([IDENTITY, BACKEND])(
     expect(added.form.isConnected).toBe(false);
     await added.end();
     expect(screen.queryByRole("img", { name: kind.confirmation })).toBeNull();
+  },
+);
+
+it.each([IDENTITY, BACKEND])(
+  "holds the $name panel for its own save when an earlier one ends",
+  async (kind) => {
+    const first = await startSave(kind);
+    first.show(null, kind.otherId);
+    const second = await first.saveAgain();
+    await first.end();
+    first.show(connection(kind.otherId, "second-one"), kind.otherId);
+    expect(second.form.isConnected).toBe(true);
+    await second.end(connection(kind.otherId, "second-one"));
+    expect(second.form.isConnected).toBe(true);
+    expect(screen.getByRole("img", { name: kind.confirmation })).toBeTruthy();
   },
 );
 

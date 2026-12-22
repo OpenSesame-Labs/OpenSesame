@@ -6,24 +6,30 @@ import { AiConnectionPanels } from "./ai/AiConnectionPanels.js";
 import { IdentityConnectionPanels } from "./identity/IdentityConnectionPanels.js";
 import { SecretBackendPanels } from "./secret-backends/SecretBackendPanels.js";
 
+/** A running save: the panel it belongs to, and the rows that came before. */
+type Save = { turn: number; before: readonly string[] };
+
 /**
  * Which panel is on screen. A save writes its row before it finishes, and that
  * row changes `connection` here. Replacing the panel then would lose the
  * save's answer, so the panel stays until the save ends, and stays after it
  * when the new row is the one it saved. A connection that existed before the
- * save is somebody navigating, and is another panel.
+ * save is somebody navigating, and is another panel. A save left running in a
+ * replaced panel says nothing about the panel on screen.
  */
 function useHeldPanel(
   providerId: string,
   connectionId: string | undefined,
   onChanged: () => void,
 ) {
-  const [before, setBefore] = useState<readonly string[] | null>(null);
+  const [save, setSave] = useState<Save | null>(null);
   const arrived = { providerId, seen: connectionId, own: connectionId };
   const [shown, setShown] = useState({ ...arrived, turn: 0 });
   const fresh = { ...arrived, turn: shown.turn + 1 };
   const ownRow =
-    before !== null && !!connectionId && !before.includes(connectionId);
+    save?.turn === shown.turn &&
+    !!connectionId &&
+    !save.before.includes(connectionId);
   let panel = shown;
   if (shown.providerId !== providerId) panel = fresh;
   else if (!ownRow && shown.seen !== connectionId)
@@ -32,10 +38,12 @@ function useHeldPanel(
   if (panel !== shown) setShown(panel);
   const { turn } = panel;
   const events = {
-    onSaving: (saving: boolean) =>
-      setBefore(
-        saving ? readDeviceRows().map((row) => row.connectionId) : null,
-      ),
+    onSaving: (saving: boolean) => {
+      if (saving) {
+        const before = readDeviceRows().map((row) => row.connectionId);
+        setSave({ turn, before });
+      } else setSave((was) => (was?.turn === turn ? null : was));
+    },
     onChanged: (own?: string) => {
       // A panel already replaced cannot claim the one that replaced it.
       if (own) setShown((was) => (was.turn === turn ? { ...was, own } : was));
