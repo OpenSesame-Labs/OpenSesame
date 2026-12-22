@@ -177,7 +177,9 @@ export async function walkStandalonePinFallback(page, env) {
   // would fill without waiting for tour steps that never come.
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.keyboard.press("Escape");
+  // Escape belongs to the PIN field while the caret is in it, so leave by the
+  // card's own exit.
+  await page.getByRole("button", { name: "Exit tutorial" }).click();
   await page.locator(".coach").waitFor({ state: "detached" });
   env.check(
     await page.getByRole("heading", { name: "Seal this device" }).isVisible(),
