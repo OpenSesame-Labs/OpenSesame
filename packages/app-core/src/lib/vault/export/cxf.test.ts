@@ -1,10 +1,9 @@
-import { describe, expect, it } from "vitest";
-
 import {
   type VaultBody,
   type VaultItem,
   manualPassword,
 } from "@opensesame/vault-core";
+import { describe, expect, it } from "vitest";
 import { fidoCxf } from "../import/formats/cxf.js";
 import type { DraftItem, ParseInput } from "../import/types.js";
 import {
@@ -14,6 +13,7 @@ import {
   type CxfDocument,
   CxfExportError,
   buildCxfExport,
+  countCxfExport,
   cxfExportSeams,
   cxfFileName,
   serializeCxfExport,
@@ -191,6 +191,18 @@ describe("what the exported document contains", () => {
   it("leaves deleted items out", () => {
     const titles = exported().accounts[0]?.items.map((item) => item.title);
     expect(titles).not.toContain("Old Account");
+  });
+
+  it("counts what it would carry without a confirmation or a document", () => {
+    const body = fullVault();
+    const { document, skipped, withheld } = buildCxfExport(body, {
+      humanConfirmed: true,
+    });
+    expect(countCxfExport(body.items)).toEqual({
+      carried: document.accounts[0]?.items.length,
+      skipped: skipped.length,
+      withheld,
+    });
   });
 
   it("declines the one item kind CXF cannot express, with a reason", () => {

@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
-import { setStatus } from "@opensesame/app-core/lib/type-packs/state.js";
-import { resetPackStateForTests } from "@opensesame/app-core/lib/type-packs/state.js";
+import {
+  resetPackStateForTests,
+  setStatus,
+} from "@opensesame/app-core/lib/type-packs/state.js";
 import {
   type AccountItem,
   type CredentialItem,
@@ -295,5 +297,47 @@ describe("a credential written on its own", () => {
     vault.current = { items: [billing, sealed], folders: [] };
     open("/vault/p1/edit");
     expect(screen.queryByLabelText("Account")).toBeNull();
+  });
+});
+
+describe("a password says how it comes to open an account", () => {
+  installEditorHarness();
+
+  const tip = () => screen.queryByRole("note");
+
+  it("tells a new password to be saved, then picked from an account's +", () => {
+    vault.current = { items: [billing], folders: [] };
+    open("/vault/new/password");
+    expect(tip()?.textContent).toBe(
+      "To sign in with this password, save it, then open an account, press + beside Login methods and pick it there.",
+    );
+  });
+
+  it("asks for an account first when the vault has none", () => {
+    open("/vault/new/password");
+    expect(tip()?.textContent).toContain("add an account, press +");
+  });
+
+  it("names the account a bound password signs in to", () => {
+    const bound = createCredential(
+      {
+        id: "p3",
+        type: "password",
+        generator: { id: "manual" },
+        pepper: false,
+        secret: "hunter2",
+        changedAt: "2026-01-01T00:00:00.000Z",
+      },
+      "Billing · Password",
+      billing.id,
+    );
+    vault.current = { items: [billing, bound], folders: [] };
+    open("/vault/p3/edit");
+    expect(tip()?.textContent).toBe("Signs in to Billing.");
+  });
+
+  it("draws no tip on a credential that has its own Account row", () => {
+    open("/vault/new/token");
+    expect(tip()).toBeNull();
   });
 });

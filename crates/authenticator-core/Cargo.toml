@@ -19,7 +19,9 @@ serde = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
-uniffi = { version = "0.32.0", default-features = false, optional = true }
+# `macro-scaffolding` makes `#[uniffi::export]` emit anything: without it the
+# macros compile to nothing and the generated bindings are empty.
+uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"], optional = true }
 url = { workspace = true }
 
 [[bin]]

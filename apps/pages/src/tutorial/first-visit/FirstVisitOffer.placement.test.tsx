@@ -78,7 +78,6 @@ beforeEach(() => {
     stored = value;
   };
   firstVisitSeams.modalOpen = () => false;
-  firstVisitSeams.driven = () => false;
   firstVisitSeams.editing = () => false;
   firstVisitSeams.useGate = () => gate;
   setGuidanceMode("offer");

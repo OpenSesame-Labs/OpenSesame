@@ -63,6 +63,12 @@ export type SectionContribution = Readonly<{
   jump: string;
   icon: IconName;
   order: number;
+  /**
+   * What the section is, in one sentence, for whoever asks (ADR 0229): the
+   * `K` key or `Explain` on its rail row. Absent, the row explains itself
+   * from its role alone.
+   */
+  explain?: string;
   Tree?: ComponentType<TreeProps>;
 }>;
 
@@ -193,6 +199,8 @@ export type DraftAssistContribution = Readonly<{
 }>;
 
 export type CommandVoiceProps = Readonly<{
+  value?: string;
+  onListening?: (active: boolean) => void;
   setValue: (text: string) => void;
   setNotice: (text: string | null) => void;
   run: (utterance: string) => Promise<void>;
@@ -220,17 +228,26 @@ export type CommandAssistContribution = Readonly<{
  * opens. Import is one — the capability that reads other managers' files
  * owns the key that picks one (ADR 0130).
  */
+/** The item type a list shows: its id and its plural name. */
+export type VaultTypeScope = Readonly<{ typeId: string; label: string }>;
+
 export type VaultCommandContribution = Readonly<{
   id: string;
   order: number;
-  /** The icon key in a desktop list's path strip. */
-  Command: ComponentType;
+  /** The whole vault's icon key, beside its name and lock in the header. */
+  Command?: ComponentType;
   /**
-   * The same flow as a way to add, for a phone: mounted beside the corner Add
-   * button, it registers a menu entry (the long-press and ellipsis menu on that
-   * button) and draws its own sheet, and draws nothing else.
+   * The same flow for one type, as the icon key in that type's list's path
+   * strip on a desktop. Drawn with the type's id and plural name; it draws
+   * nothing for a type it cannot serve.
    */
-  Entry?: ComponentType;
+  TypeCommand?: ComponentType<VaultTypeScope>;
+  /**
+   * That flow as a way to add on a phone: mounted beside the corner Add button
+   * in the type's list, it registers a menu entry (the hold and its menu) and
+   * draws its own sheet, and draws nothing else.
+   */
+  TypeEntry?: ComponentType<VaultTypeScope>;
 }>;
 
 export type BackgroundJobContribution = Readonly<{

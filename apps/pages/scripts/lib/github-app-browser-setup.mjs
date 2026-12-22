@@ -308,26 +308,14 @@ export async function editCanary(page, { base, route, name, value }) {
   await page.getByRole("button", { name: "Save item", exact: true }).click();
   await page.getByRole("heading", { name, exact: true }).waitFor();
 }
-async function openPhoneExport(page) {
-  const fab = page.locator(".fab__add").filter({ visible: true });
-  await expect(fab).toHaveCount(1);
-  // Use the Add button's supported keyboard menu. A raw touch at a cached
-  // coordinate can land on the list while the restored route settles.
-  await fab.focus();
-  await fab.press("Shift+F10");
-  const menu = page.getByRole("menu", { name: "Add actions", exact: true });
-  await menu
-    .getByRole("menuitem", { name: "Export items", exact: true })
-    .click();
-}
 export async function exportedBody(page, name, { base, pin, out }) {
   await nativeVisit(page, base, "vault");
   await toTheList(page);
-  const key = page
-    .getByRole("button", { name: "Export items", exact: true })
-    .filter({ visible: true });
-  if (await key.count()) await key.click();
-  else await openPhoneExport(page);
+  // The vault's Export key sits beside its name in the header at every width.
+  await page
+    .getByRole("button", { name: "Export vault", exact: true })
+    .filter({ visible: true })
+    .click();
   const sheet = page.getByRole("dialog", {
     name: "Export encrypted vault",
     exact: true,

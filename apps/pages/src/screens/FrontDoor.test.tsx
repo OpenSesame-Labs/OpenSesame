@@ -141,11 +141,12 @@ describe("the front door", () => {
     expect(names.indexOf("Set up your own")).toBeLessThan(
       names.indexOf("Join a session"),
     );
-    expect(
-      screen
-        .getByRole("button", { name: "Set up your own" })
-        .getAttribute("aria-describedby"),
-    ).toBe("door-setup-kind");
+    const setup = screen.getByRole("button", {
+      name: "Set up your own",
+      description: "Create a new vault on this device.",
+    });
+    expect(setup.getAttribute("aria-describedby")).toBe("door-setup-kind");
+    expect(setup.textContent).toBe("Set up your own");
     // Sign-in is for a device that holds a vault (ADR 0150 §1).
     expect(
       screen.queryByRole("button", { name: "Continue with Google" }),
@@ -169,6 +170,26 @@ describe("the front door", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Set up your own" }),
     );
+  });
+
+  it("moves among the visible choices without activating a road or consuming browser shortcuts", () => {
+    const props = renderDoor();
+    const first = screen.getByRole("button", { name: "Set up your own" });
+    const join = screen.getByRole("button", { name: "Join a session" });
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(join);
+    expect(fireEvent.keyDown(join, { key: "ArrowLeft", altKey: true })).toBe(
+      true,
+    );
+    expect(document.activeElement).toBe(join);
+    fireEvent.keyDown(join, { key: "Home" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Import passwords from a file" }),
+    );
+    expect(props.onOpenSetup).not.toHaveBeenCalled();
+    expect(props.onOpenJoin).not.toHaveBeenCalled();
   });
 
   it("opens each road", () => {

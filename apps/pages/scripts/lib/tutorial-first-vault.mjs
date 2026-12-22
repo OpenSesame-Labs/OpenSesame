@@ -19,7 +19,7 @@ import {
   revisitPepper,
   saveAndCopyPassword,
 } from "./tutorial-pepper.mjs";
-import { readStep, startTutorial } from "./tutorial-walk.mjs";
+import { openLibrary, readStep, startTutorial } from "./tutorial-walk.mjs";
 import {
   dismissGateOffers,
   pickSetupChoice,
@@ -102,6 +102,19 @@ async function firstVaultPass({
     .getByRole("button", { name: "Set up your own" })
     .waitFor({ timeout: 30000 });
   const label = `${protection} first vault`;
+  check(
+    (await page.locator(".coach").count()) === 0,
+    "First visit waits for an explicit tutorial request",
+  );
+  // New screens along this route also have their own tutorials. With
+  // automatic tips on, none of them may replace the active walkthrough.
+  if (phone && protection === "passkey") {
+    const library = await openLibrary(page);
+    await library
+      .getByRole("combobox", { name: "Tips on new screens" })
+      .selectOption("auto");
+  }
+  await startTutorial(page, "gate.front-door");
   const total = protection === "pin-only" ? 16 : 12;
   const step = tutorialStepChecker(page, check, phone, total, label, readStep, {
     out,

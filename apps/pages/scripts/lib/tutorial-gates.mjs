@@ -22,7 +22,6 @@ import {
   walkStandalonePinFallback,
 } from "./auth-flow-passkey.mjs";
 import { PIN } from "./pages-journey.mjs";
-import { checkGatePausePrompt } from "./tutorial-page.mjs";
 import { listTutorials, readStep, startTutorial } from "./tutorial-walk.mjs";
 import { hasUsableFocus } from "./tutorial-walker.mjs";
 
@@ -262,7 +261,7 @@ async function setupGate(env, page, walkHere) {
 }
 
 /** Sign-in, then the seal without an account: each method, then a vault made. */
-async function sealGate(page, walkHere, env) {
+async function sealGate(page, walkHere) {
   await page
     .getByRole("heading", { level: 1, name: "Sign in" })
     .waitFor({ timeout: 15000 });
@@ -275,9 +274,6 @@ async function sealGate(page, walkHere, env) {
   }
   await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await walkHere("seal PIN", ["gate.unlock"]);
-  if (env.helpers?.wants?.("gate.unlock")) {
-    await checkGatePausePrompt(page, env.check, env.width, env.out, env.phone);
-  }
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
   await page
@@ -298,7 +294,7 @@ export async function gatePass(env) {
   try {
     await doorGate(env, page, walkHere);
     await setupGate(env, page, walkHere);
-    await sealGate(page, walkHere, env);
+    await sealGate(page, walkHere);
     // Unlock: the vault just sealed, on a fresh load, which locks it.
     await page.goto(`${origin}${base}vault`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 20000 });

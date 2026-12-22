@@ -5,10 +5,10 @@
  */
 
 import {
+  FIRST_VAULT_DOOR_STEPS,
   FIRST_VAULT_PIN_STEPS,
   FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
   FIRST_VAULT_SIGN_IN_PIN_STEPS,
-  firstVaultInitialGateSteps,
 } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
 import type { CSSProperties, ReactElement } from "react";
@@ -61,11 +61,9 @@ type TourProgress = { offset: number; count: number };
  * walks two setup steps plus a two-step road to the seal decision, the PIN
  * road then walks `FIRST_VAULT_PIN_STEPS`' seal fields where the passkey road
  * seals in one ceremony, and the shell continuation is the eight-step password
- * walk. The sign-in continuation resumes after the door's two setup steps: its
- * authored count is `FIRST_VAULT_SIGN_IN_PIN_STEPS` on the PIN road and
- * `FIRST_VAULT_SIGN_IN_PASSKEY_STEPS` without the PIN seal fields. CoachHud.test.tsx
- * re-derives these from the authored guides, so an edit that changes a walk's
- * length fails the meter test instead of drifting the counter silently.
+ * walk. CoachHud.test.tsx re-derives these from the authored guides, so an
+ * edit that changes a walk's length fails the meter test instead of drifting
+ * the counter silently.
  */
 const FIRST_VAULT_PASSKEY_GATE_STEPS = 4;
 const FIRST_VAULT_PIN_SEAL_STEPS = FIRST_VAULT_PIN_STEPS.length;
@@ -78,52 +76,29 @@ export function firstVaultTourProgress(
   target: string | null,
   count: number,
   gateSteps: number,
-  pinRoad = false,
 ): TourProgress {
   const gateTarget =
-    target?.startsWith("unlock.") ||
-    target === "setup.default" ||
-    target === "setup.minimal" ||
-    target === "setup.full" ||
-    target === "setup.custom";
-  const pinTarget = [
-    "unlock.seal-pin-entry",
-    "unlock.seal-pin-confirm",
-    "unlock.seal-ack",
-    "unlock.seal",
-  ].includes(target ?? "");
+    target?.startsWith("unlock.") || target?.startsWith("setup.");
   // The shell continuation waits for the saved item and a successful copy.
   if (count === FIRST_VAULT_SHELL_STEPS && !gateTarget)
     return { offset: gateSteps, count: gateSteps + count };
   // The gate phase and the sign-in continuation show the whole projected
-  // walk: the passkey road's total until the PIN fields open, the PIN road's
-  // from then on. The sign-in continuation resumes after the door's two
-  // setup steps, with optional PIN fields after the passkey decision. On the
-  // passkey road it presents two beats, on the PIN road the full six.
+  // walk. The seal road is fixed where the guide is composed, so its authored
+  // length names the road: the total holds from the first card, whether or
+  // not a passkey person opens the PIN fields. The sign-in continuation
+  // resumes after the door's two setup steps.
+  const pinRoad =
+    count === FIRST_VAULT_PIN_GATE_STEPS ||
+    count === FIRST_VAULT_SIGN_IN_PIN_STEPS;
   const signIn =
     count === FIRST_VAULT_SIGN_IN_PIN_STEPS ||
     count === FIRST_VAULT_SIGN_IN_PASSKEY_STEPS;
-  const roadSteps =
-    pinTarget || pinRoad
-      ? FIRST_VAULT_PIN_GATE_STEPS
-      : FIRST_VAULT_PASSKEY_GATE_STEPS;
-  return { offset: signIn ? 2 : 0, count: roadSteps + FIRST_VAULT_SHELL_STEPS };
-}
-
-export function sealTourProgress(
-  tour: Pick<GuideTourView, "target" | "count">,
-  goal: string | null,
-  gateSteps: number,
-  pinRoad: boolean,
-): TourProgress {
-  if (goal === "gate.front-door")
-    return firstVaultTourProgress(tour.target, tour.count, gateSteps, pinRoad);
+  const roadSteps = pinRoad
+    ? FIRST_VAULT_PIN_GATE_STEPS
+    : FIRST_VAULT_PASSKEY_GATE_STEPS;
   return {
-    offset: 0,
-    count:
-      goal === "gate.unlock.passkey" && !pinRoad
-        ? firstVaultInitialGateSteps(tour.count, true)
-        : tour.count,
+    offset: signIn ? FIRST_VAULT_DOOR_STEPS : 0,
+    count: roadSteps + FIRST_VAULT_SHELL_STEPS,
   };
 }
 

@@ -103,6 +103,27 @@
   margin-inline-start: 0.25rem;
 }
 
+/* The vault's own keys (Import, Export, Lock) stand together, as one group. */
+.header-prompt__keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: 0.25rem;
+}
+
+.header-prompt__keys:empty {
+  display: none;
+}
+
+/* A sheet those keys open is drawn inside the prompt: it reads as the page
+   does, not as the one-line prompt (which never wraps). */
+.header-prompt .sheet-layer {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: normal;
+}
+
 .header-prompt .prompt__seg:hover,
 .header-prompt .prompt__seg[aria-expanded="true"] {
   background: var(--rail-2);
@@ -261,9 +282,11 @@
     flex: 0 1 auto;
   }
 
-  /* The vault owner's Share key joins the second row. The two decorative
-     glyphs stand in for the names they sit beside, so they yield first. */
-  .header-prompt:has(.live-share) .header-prompt__glyphs {
+  /* The vault owner's Share key and the vault's Import and Export keys join
+     the second row. The two decorative glyphs stand in for the names they
+     sit beside, so they yield first. */
+  .header-prompt:has(.live-share) .header-prompt__glyphs,
+  .header-prompt:has([data-vault-transfer]) .header-prompt__glyphs {
     display: none;
   }
 
@@ -271,8 +294,29 @@
     max-width: 100%;
   }
 
-  .header-prompt > .icon-btn:last-child {
+  /* The vault's keys and its lock stand together at the row's end. */
+  .header-prompt > .icon-btn:last-child,
+  .header-prompt__keys {
     margin-inline-start: auto;
+  }
+}
+
+/* Under 375px the Share key and the vault's keys do not fit one row beside
+   the two switchers at their 44px floor: the vault's keys take a row of
+   their own, at its end, rather than pushing the lock off the screen. */
+@media (max-width: 374px) {
+  .header-prompt:has(.live-share):has(
+    .header-prompt__keys [data-vault-transfer]
+  ) {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+
+  /* The second row then holds two lines of keys: it grows to fit them. */
+  .app-header:has(.header-prompt .live-share):has(
+    .header-prompt__keys [data-vault-transfer]
+  ) {
+    grid-template-rows: 44px auto;
   }
 }
 

@@ -18,6 +18,7 @@ import {
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { type ComponentType, useRef, useState } from "react";
 import { usePendingImport } from "../../bindings/pending-import.js";
+import { RoadButton } from "../../components/GateTools.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconDownload, IconX } from "../../components/Icons.js";
 
@@ -110,21 +111,15 @@ export function ImportRoadButton({
   }
   return (
     <>
-      <button
-        type="button"
+      <RoadButton
         className="road road--wide"
         aria-label="Import passwords from a file"
-        aria-describedby="door-import-kind"
+        descriptionId="door-import-kind"
         onClick={open}
-      >
-        <span className="road__mark" aria-hidden="true">
-          <IconDownload size={20} />
-        </span>
-        <span className="road__name">Import passwords</span>
-        <span className="road__kind" id="door-import-kind">
-          from a browser export, another manager, a backup or a .env file
-        </span>
-      </button>
+        name="Import passwords"
+        icon={<IconDownload size={20} />}
+        description="Use a browser export, a vault backup or a .env file."
+      />
       {element}
     </>
   );

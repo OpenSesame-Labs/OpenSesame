@@ -976,20 +976,11 @@ input[type="radio"] {
   color: var(--rail-fg);
   text-decoration: none;
   white-space: nowrap;
-  opacity: 0.85;
-  transition:
-    background 140ms var(--ease),
-    opacity 140ms var(--ease);
+  transition: background 140ms var(--ease);
 }
 
 .railtree__row:hover {
   background: var(--rail-2);
-  opacity: 1;
-}
-
-.railtree__row.is-active,
-.railtree__row[aria-selected="true"] {
-  opacity: 1;
 }
 
 .railtree__row.is-active .railtree__name,
@@ -1009,7 +1000,7 @@ input[type="radio"] {
   color: color-mix(in srgb, var(--canvas) 62%, var(--ink));
 }
 
-.railtree__row[aria-selected="true"] .railtree__jump {
+.railtree__row[aria-selected="true"] + .railtree__jump {
   border-color: color-mix(in srgb, var(--canvas) 30%, var(--ink));
   color: color-mix(in srgb, var(--canvas) 62%, var(--ink));
 }
@@ -1082,13 +1073,26 @@ input[type="radio"] {
   line-height: 1.2;
 }
 
-.railtree__count + .railtree__jump,
-.railtree__name + .railtree__jump {
-  margin-left: auto;
+/* The shortcut describes a section without becoming part of its name.
+   Let presses over it reach the same tree item as the rest of the row. */
+.railtree__section {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
 }
-
-.railtree__count ~ .railtree__jump {
-  margin-left: 0.4rem;
+.railtree__section > * {
+  grid-area: 1 / 1;
+}
+.railtree__section > .railtree__jump {
+  justify-self: end;
+  margin-right: 0.55rem;
+  pointer-events: none;
+  position: relative;
+}
+@media (pointer: fine) {
+  .railtree__section > .railtree__row {
+    padding-right: 3.2rem;
+  }
 }
 
 .dot {
@@ -1689,7 +1693,7 @@ body {
   margin-top: 1rem;
 }
 
-/* On a phone the roads also stand under the section tree, the first pane. */
+/* On a phone the first actions precede the filters in the tree pane. */
 .vault__tree > .empty__first {
   padding: 0 1rem 1rem;
 }
@@ -3963,4 +3967,24 @@ details[open] > summary::before {
 
 .vault-live-banner .btn {
   margin-inline-start: auto;
+}
+
+.sw.tutorial-pref {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tutorial-pref label {
+  flex: 1 1 9rem;
+}
+
+.tutorial-pref select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tutorial-pref .sw {
+  flex-basis: 100%;
 }

@@ -114,9 +114,9 @@ async function verifyRestMenu(page, label, harness, before) {
     (await page.locator(".add-slide").count()) === 0 &&
       where === before &&
       (await menu.count()) === 1 &&
-      (await menu.getByRole("menuitem", { name: "Import items" }).count()) ===
+      (await menu.getByRole("menuitem", { name: "Import secrets" }).count()) ===
         1 &&
-      (await menu.getByRole("menuitem", { name: "Export items" }).count()) ===
+      (await menu.getByRole("menuitem", { name: "Export secrets" }).count()) ===
         1,
     `${label}: letting go in the middle opens the named Import and Export menu without navigating (${where})`,
   );
@@ -136,7 +136,7 @@ export async function addSlide(page, label, harness, { stop, audit }) {
   // Held, not yet slid: the drag area is drawn and both zones are named.
   const rest = await holdAndSlide(page, 0);
   harness.check(
-    names(rest.held) === "Import items|Export items" &&
+    names(rest.held) === "Import secrets|Export secrets" &&
       rest.held.every(
         (zone) => zone.height >= 28 && zone.sharp && zone.onScreen,
       ) &&
@@ -176,7 +176,7 @@ export async function addSlide(page, label, harness, { stop, audit }) {
   );
   await down.lift();
   const sheet = await page
-    .getByRole("dialog", { name: "Export encrypted vault" })
+    .getByRole("dialog", { name: "Export secrets" })
     .count();
   harness.check(
     sheet === 1,
@@ -185,11 +185,12 @@ export async function addSlide(page, label, harness, { stop, audit }) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
 
-  // The default is still one tap: the + goes to the editor.
+  // The default is still one tap: the + goes to the editor (inside a type's
+  // list, that type's editor).
   await page.locator(".fab__add").tap();
   await page.waitForTimeout(600);
   harness.check(
-    (await where()).endsWith("/vault/new"),
+    /\/vault\/new(\/[a-z0-9.-]+)?$/.test(await where()),
     `${label}: a tap on the + opens the editor (${await where()})`,
   );
   await page.goBack();

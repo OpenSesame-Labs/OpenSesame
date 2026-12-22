@@ -4,6 +4,11 @@ import {
   pushNotice,
   setStatusNotice,
 } from "@opensesame/app-core/lib/notices.js";
+import {
+  listQueuedTutorials,
+  queueTutorial,
+} from "@opensesame/app-core/lib/tutorial-queue.js";
+import { postQueuedTutorialNotice } from "@opensesame/app-core/lib/tutorial-queue-present.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
 import {
@@ -45,6 +50,33 @@ describe("NotificationsBar", () => {
     expect(
       screen.getByRole("button", { name: "Notifications — none" }),
     ).toBeTruthy();
+  });
+
+  it("dismisses old tutorial reminders together without clearing other notices", () => {
+    for (const id of ["vault.lock", "settings.danger.review"]) {
+      queueTutorial(id, { title: "Tutorial" });
+      postQueuedTutorialNotice(id);
+    }
+    setStatusNotice({
+      id: "other",
+      title: "Other notice",
+      tone: "info",
+      body: "Unrelated.",
+    });
+    render(
+      <MemoryRouter>
+        <NotificationsBar form="panel" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss all tutorial reminders" }),
+    );
+    expect(listQueuedTutorials()).toEqual([]);
+    expect(
+      screen.queryByRole("button", { name: "Resume walkthrough" }),
+    ).toBeNull();
+    expect(screen.getByText("Other notice")).toBeTruthy();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Close");
   });
 
   it("shows a pending guest claim and can start the claim sign-in", () => {

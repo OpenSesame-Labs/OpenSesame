@@ -4,9 +4,8 @@
  * arrow keys navigate while focus is in the card.
  */
 
-import { firstVaultPasskeyAvailable } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
+import { CONNECTOR_WALK_GOALS } from "@opensesame/app-core/tutorial/registry/connections-catalog.js";
 import { guideGoal } from "@opensesame/app-core/tutorial/registry/goals.js";
-import { isMountedGuideTarget } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type {
   GuideRuntimeSnapshot,
   GuideTourView,
@@ -32,7 +31,7 @@ import {
   Ring,
   coachMessage,
   counterOf,
-  sealTourProgress,
+  firstVaultTourProgress,
   viewportDockStyle,
 } from "./CoachParts.js";
 import type { placeCoach } from "./placement.js";
@@ -69,16 +68,15 @@ function titleOf(guide: GuideRuntimeSnapshot): string {
 
 function displayedTour(
   tour: GuideTourView,
-  goal: GuideRuntimeSnapshot["goal"],
+  firstVault: boolean,
   requiredAction: boolean,
   ready: boolean,
   recovery: "edit" | "options" | "pepper" | "save" | "",
   gateSteps: number,
 ): GuideTourView {
-  const pinRoad =
-    !firstVaultPasskeyAvailable() ||
-    isMountedGuideTarget("unlock.seal-pin-entry");
-  const progress = sealTourProgress(tour, goal, gateSteps, pinRoad);
+  const progress = firstVault
+    ? firstVaultTourProgress(tour.target, tour.count, gateSteps)
+    : { offset: 0, count: tour.count };
   return {
     ...tour,
     message: coachMessage(tour, requiredAction, ready, recovery),
@@ -207,7 +205,6 @@ function CoachCard({
   const counter = counterOf(displayTour);
 
   return (
-    // biome-ignore lint/a11y/useSemanticElements: coach card is a non-modal dialog shell, not a native <dialog>.
     <section
       ref={cardRef}
       className={cardClassName(dock, tour.kind, placement !== null, view)}
@@ -218,6 +215,7 @@ function CoachCard({
         height: shortScroll ? maxHeight : undefined,
         minHeight: awaitingAction ? Math.min(maxHeight ?? 52, 52) : undefined,
       }}
+      // biome-ignore lint/a11y/useSemanticElements: a native <dialog open> would inert the page, and a tour must leave it live.
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
@@ -295,13 +293,12 @@ function Coach({
   const tour = useFirstVaultPinStep(rawTour, pinTour);
   const cardRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const requiredAction = [
-    "gate.front-door",
-    "gate.unlock.passkey",
-    "vault.item.first",
-    "vault.item.find",
-    "vault.item.accounts",
-  ].includes(guide.goal ?? "");
+  const requiredAction =
+    pinTour ||
+    ["vault.item.first", "vault.item.find", "vault.item.accounts"].includes(
+      guide.goal ?? "",
+    ) ||
+    (CONNECTOR_WALK_GOALS.has(guide.goal ?? "") && !tour.degraded);
   const ready = guide.status === "waiting";
   const canBack = canReturn(guide, tour);
   const firstPassword = firstVault || guide.goal === "vault.item.first";
@@ -331,6 +328,7 @@ function Coach({
     cardRef,
     primaryRef,
     awaitingAction,
+    requiredAction && tour.action && !missing ? tour.target : null,
   );
   useEscapeToExit(support);
   const view: CardPresentation = {
@@ -340,7 +338,7 @@ function Coach({
     canBack,
     displayTour: displayedTour(
       tour,
-      guide.goal,
+      firstVault,
       requiredAction,
       ready,
       layout.recovery,

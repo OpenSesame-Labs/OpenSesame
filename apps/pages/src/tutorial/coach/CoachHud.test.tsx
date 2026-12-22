@@ -10,19 +10,15 @@
  */
 
 import {
-  FIRST_VAULT_DOOR_STEPS,
   FIRST_VAULT_PIN_STEPS,
   FIRST_VAULT_SHELL_GUIDE,
-  FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
-  FIRST_VAULT_SIGN_IN_PIN_STEPS,
   firstVaultGateGuide,
-  firstVaultInitialGateSteps,
   firstVaultSignInGuide,
 } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import { guideGoalIds } from "@opensesame/app-core/tutorial/registry/goals.js";
 import { registerGuidePredicates } from "@opensesame/app-core/tutorial/registry/predicates.js";
 import { mergedGuideRoutes } from "@opensesame/app-core/tutorial/registry/routes.js";
-import * as state from "@opensesame/app-core/tutorial/registry/state.js";
+import { guidePredicateIds } from "@opensesame/app-core/tutorial/registry/state.js";
 import { guideTargetIds } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import type { GuideTourView } from "@opensesame/guide-runtime";
@@ -30,7 +26,7 @@ import { planGuideSteps } from "@opensesame/guide-runtime";
 import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   disposeSupport,
   mountSupport,
@@ -38,11 +34,7 @@ import {
   tutorialCard,
   walkthrough,
 } from "../__tests__/a11y/harness.js";
-import {
-  coachMessage,
-  firstVaultTourProgress,
-  sealTourProgress,
-} from "./CoachParts.js";
+import { coachMessage, firstVaultTourProgress } from "./CoachParts.js";
 
 afterEach(disposeSupport);
 
@@ -113,7 +105,7 @@ describe("the tutorial card", () => {
         goals: guideGoalIds(),
         targets: guideTargetIds(),
         routes: mergedGuideRoutes().map((route) => route.id),
-        predicates: state.guidePredicateIds(),
+        predicates: guidePredicateIds(),
       },
       AUTHORED_GUIDE_LIMITS,
     );
@@ -122,23 +114,29 @@ describe("the tutorial card", () => {
     return planGuideSteps(compiled.program).stepCount;
   }
 
-  it("keeps passkey and PIN first-vault progress contiguous", () => {
-    expect(firstVaultTourProgress("unlock.methods", 8, 8)).toEqual({
-      offset: 0,
-      count: 12,
-    });
-    expect(firstVaultTourProgress("unlock.seal-actions", 8, 8)).toEqual({
-      offset: 0,
-      count: 12,
-    });
-    expect(firstVaultTourProgress("unlock.seal-pin-entry", 8, 8)).toEqual({
-      offset: 0,
+  it("shows one total per seal road, from the first card to the last", () => {
+    // Door walk: eight authored steps on the PIN road, four on the passkey's.
+    // Opening the PIN fields as a passkey fallback never changes the total.
+    for (const target of ["setup.minimal", "unlock.seal-actions"]) {
+      expect(firstVaultTourProgress(target, 8, 0)).toEqual({
+        offset: 0,
+        count: 16,
+      });
+      expect(firstVaultTourProgress(target, 4, 0)).toEqual({
+        offset: 0,
+        count: 12,
+      });
+    }
+    // The sign-in continuation resumes after the door's two setup steps.
+    expect(firstVaultTourProgress("unlock.local-only", 6, 0)).toEqual({
+      offset: 2,
       count: 16,
     });
-    expect(firstVaultTourProgress("unlock.seal-actions", 8, 8, true)).toEqual({
-      offset: 0,
-      count: 16,
+    expect(firstVaultTourProgress("unlock.local-only", 2, 0)).toEqual({
+      offset: 2,
+      count: 12,
     });
+    // The shell's password walk follows whichever gate came before it.
     expect(firstVaultTourProgress(null, 8, 4)).toEqual({
       offset: 4,
       count: 12,
@@ -149,78 +147,14 @@ describe("the tutorial card", () => {
     });
   });
 
-  it("resumes the sign-in continuation after the door's two setup steps", () => {
-    // The PIN road authors all six beats; the passkey road presents the same
-    // continuation as two beats without the PIN seal fields.
-    expect(firstVaultTourProgress("unlock.local-only", 6, 8, true)).toEqual({
-      offset: 2,
-      count: 16,
-    });
-    expect(firstVaultTourProgress("unlock.local-only", 2, 4)).toEqual({
-      offset: 2,
-      count: 12,
-    });
-    expect(firstVaultTourProgress("unlock.seal-actions", 2, 4)).toEqual({
-      offset: 2,
-      count: 12,
-    });
-  });
-
-  it("counts the optional PIN steps in the standalone passkey guide", () => {
-    const tour: Pick<GuideTourView, "target" | "count"> = {
-      target: "unlock.seal-actions",
-      count: 7,
-    };
-    expect(sealTourProgress(tour, "gate.unlock.passkey", 0, false).count).toBe(
-      3,
-    );
-    expect(sealTourProgress(tour, "gate.unlock.passkey", 0, true).count).toBe(
-      7,
-    );
-    expect(
-      sealTourProgress({ ...tour, count: 3 }, "gate.unlock.passkey", 0, false)
-        .count,
-    ).toBe(3);
-  });
-
   it("pins the meter's gate and shell lengths to the authored walks", () => {
     // No WebAuthn host in this environment, so the door's own walk is the
     // PIN road: two setup steps, the road to the seal decision, then the
-    // four PIN seal fields. The passkey road is the same walk without them,
-    // and the shell continuation is the eight-step password walk.
+    // four PIN seal fields.
     expect(plannedSteps(firstVaultGateGuide())).toBe(8);
-    expect(plannedSteps(firstVaultSignInGuide())).toBe(
-      FIRST_VAULT_SIGN_IN_PIN_STEPS,
-    );
+    expect(plannedSteps(firstVaultSignInGuide())).toBe(6);
     expect(FIRST_VAULT_PIN_STEPS.length).toBe(4);
     expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(8);
-  });
-
-  it("counts the passkey road's walks without the PIN seal fields", () => {
-    // The seal road is chosen where the guide is composed, from the
-    // predicate the gate reads: stand on the passkey road and count what the
-    // same walks present there. Both still stand after the door's two steps.
-    const known = vi
-      .spyOn(state, "isKnownGuidePredicate")
-      .mockReturnValue(true);
-    const read = vi
-      .spyOn(state, "readGuidePredicate")
-      .mockImplementation((id) => id === "vault.seal-passkey");
-    try {
-      expect(plannedSteps(firstVaultGateGuide())).toBe(8);
-      expect(plannedSteps(firstVaultSignInGuide())).toBe(
-        FIRST_VAULT_SIGN_IN_PIN_STEPS,
-      );
-      expect(
-        firstVaultInitialGateSteps(plannedSteps(firstVaultGateGuide()), true),
-      ).toBe(FIRST_VAULT_SIGN_IN_PASSKEY_STEPS + FIRST_VAULT_DOOR_STEPS);
-      expect(
-        firstVaultInitialGateSteps(plannedSteps(firstVaultSignInGuide()), true),
-      ).toBe(FIRST_VAULT_SIGN_IN_PASSKEY_STEPS);
-    } finally {
-      known.mockRestore();
-      read.mockRestore();
-    }
   });
 
   it("has Next on every step and Done on the closing card", async () => {

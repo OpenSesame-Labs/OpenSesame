@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +18,7 @@ const applyImport = vi.hoisted(() => vi.fn());
 const importSealed = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
+
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
   useVaultStore: () => ({ applyImport, importSealed }),
@@ -70,7 +72,13 @@ function pickFile(file: File) {
 }
 
 function renderKey() {
-  return render(<ImportKey />);
+  return render(
+    <MemoryRouter initialEntries={["/vault"]}>
+      <Routes>
+        <Route path="/vault" element={<ImportKey />} />
+      </Routes>
+    </MemoryRouter>,
+  );
 }
 
 async function preview() {
@@ -94,9 +102,9 @@ describe("Import key", () => {
 
   it("is an icon key that opens the file picker directly", async () => {
     renderKey();
-    const key = screen.getByRole("button", { name: "Import items" });
+    const key = screen.getByRole("button", { name: "Import into vault" });
     expect(key.textContent).toBe("");
-    expect(key.getAttribute("title")).toBe("Import items");
+    expect(key.getAttribute("title")).toBe("Import into this vault");
     const input = screen.getByLabelText<HTMLInputElement>(
       "Choose a file to import",
     );

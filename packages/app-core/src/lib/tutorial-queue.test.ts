@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { guideGoalIds } from "../tutorial/registry/goals.js";
-import { toastOf } from "./notice-toast.js";
 import { clearNotices, listNotices, setStatusNotice } from "./notices.js";
 import {
+  TUTORIAL_HANDOFF_TTL_MS,
   TUTORIAL_PAUSE_NOTICE,
   TUTORIAL_QUEUE_LIMIT,
   bindTutorialResume,
   completeQueuedTutorial,
   dequeueTutorial,
   listQueuedTutorials,
+  noteTutorialHandoff,
   queueTutorial,
   resumeTutorialFromNotice,
   sessionTutorialsPaused,
@@ -16,12 +17,11 @@ import {
   setSessionTutorialsPaused,
   storedQueuedGoalIds,
   subscribeSessionTutorialsPaused,
+  takeTutorialHandoff,
   tutorialQueueSeams,
   tutorialsMaySpeak,
 } from "./tutorial-queue.js";
 import {
-  ONLY_THIS_TUTORIAL,
-  PAUSE_ALL_FOR_SESSION,
   RESUME_WALKTHROUGH,
   installTutorialQueueLibraryOptions,
   noteTutorialDeclined,
@@ -108,6 +108,15 @@ describe("tutorial queue", () => {
     expect(listQueuedTutorials()).toEqual([]);
   });
 
+  it("allows a local pause even without browser storage", () => {
+    tutorialQueueSeams.sessionGet = original.sessionGet;
+    tutorialQueueSeams.sessionSet = original.sessionSet;
+    setSessionTutorialsPaused(true);
+    expect(sessionTutorialsPaused()).toBe(true);
+    setSessionTutorialsPaused(false);
+    expect(sessionTutorialsPaused()).toBe(false);
+  });
+
   it("pauses for this session and clears that pause on reload", () => {
     let seen = 0;
     const stop = subscribeSessionTutorialsPaused(() => {
@@ -122,7 +131,7 @@ describe("tutorial queue", () => {
     setSessionTutorialsPaused(true);
     expect(seen).toBe(1);
     queueTutorial("settings.danger.review", { title: "Tour" });
-    // A reload drops sessionStorage. The setter is not what clears it.
+    // A reload drops document memory. The setter is not what clears it.
     session = null;
     expect(seen).toBe(1);
     expect(sessionTutorialsPaused()).toBe(false);
@@ -201,11 +210,11 @@ describe("tutorial queue", () => {
     expect(listQueuedTutorials()).toEqual([]);
     expect(
       listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
-    ).toBe(true);
+    ).toBe(false);
     clearNotices();
   });
 
-  it("queues a decline with a resume key and a pause prompt", () => {
+  it("keeps one resume key and never sends a pause prompt", () => {
     const unbind = bindTutorialResume((goalId) => {
       completeQueuedTutorial(goalId);
       return true;
@@ -213,15 +222,6 @@ describe("tutorial queue", () => {
     expect(noteTutorialDeclined("vault.lock", "Lock the vault")).toBe(true);
     expect(noteTutorialDeclined("vault.lock", "Lock the vault")).toBe(true);
     expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    const pause = listNotices().find(
-      (notice) => notice.id === TUTORIAL_PAUSE_NOTICE,
-    );
-    expect(pause?.act?.label).toBe(PAUSE_ALL_FOR_SESSION);
-    expect(pause?.alt?.label).toBe(ONLY_THIS_TUTORIAL);
-    expect(toastOf(pause ?? listNotices()[0]).alt?.label).toBe(
-      ONLY_THIS_TUTORIAL,
-    );
-    pause?.alt?.run();
     expect(sessionTutorialsPaused()).toBe(false);
     expect(
       listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
@@ -235,50 +235,12 @@ describe("tutorial queue", () => {
     unbind();
   });
 
-  it("keeps tutorials on when the pause alt is chosen, as its copy says", () => {
-    clearNotices();
-    expect(ONLY_THIS_TUTORIAL).toBe("Keep tutorials on");
+  it("pausing does not add other tutorials to the tray", () => {
     noteTutorialDeclined("vault.lock", "Lock the vault");
-    const stored = raw;
-    const pause = listNotices().find(
-      (notice) => notice.id === TUTORIAL_PAUSE_NOTICE,
-    );
-    expect(pause?.alt?.label).toBe("Keep tutorials on");
-    const toast = toastOf(pause ?? listNotices()[0]);
-    expect(toast.alt?.label).toBe("Keep tutorials on");
-    // Each key's run does what the words say: nothing is paused, and the
-    // queue is not filled with the other unanswered walks.
-    toast.alt?.run();
-    expect(sessionTutorialsPaused()).toBe(false);
-    expect(tutorialsMaySpeak("auto", sessionTutorialsPaused())).toBe(true);
-    expect(raw).toBe(stored);
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    expect(
-      listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
-    ).toBe(false);
-    noteTutorialDeclined("vault.lock", "Lock the vault");
-    listNotices()
-      .find((notice) => notice.id === TUTORIAL_PAUSE_NOTICE)
-      ?.alt?.run();
-    expect(sessionTutorialsPaused()).toBe(false);
-    expect(raw).toBe(stored);
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    expect(
-      listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
-    ).toBe(false);
-    clearNotices();
-  });
-
-  it("pause all queues every unanswered walkthrough", () => {
-    clearNotices();
-    noteTutorialDeclined("vault.lock", "Lock the vault");
-    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
-    const pause = listNotices().find(
-      (notice) => notice.id === TUTORIAL_PAUSE_NOTICE,
-    );
-    pause?.act?.run();
+    setSessionTutorialsPaused(true);
     expect(sessionTutorialsPaused()).toBe(true);
-    expect(listQueuedTutorials().length).toBeGreaterThan(1);
+    expect(listQueuedTutorials()).toEqual([{ goalId: "vault.lock" }]);
+    expect(listNotices()).toHaveLength(1);
   });
 
   it("refuses a new id at the limit instead of evicting the oldest", () => {
@@ -330,7 +292,7 @@ describe("tutorial queue", () => {
       return true;
     });
     queueTutorial("vault.item.accounts", { title: "Accounts" });
-    postQueuedTutorialNotice("vault.item.accounts", { toast: false });
+    postQueuedTutorialNotice("vault.item.accounts");
     installTutorialQueueLibraryOptions({
       sectionDrawn: () => false,
       holds: () => false,
@@ -405,5 +367,25 @@ describe("tutorial queue", () => {
     expect(
       listNotices().some((notice) => notice.id === TUTORIAL_PAUSE_NOTICE),
     ).toBe(false);
+  });
+});
+
+describe("tutorial handoff", () => {
+  it("returns its goal once, only on the page it left, and only while fresh", async () => {
+    await noteTutorialHandoff("connection.create", "/connections/auth0", 1_000);
+    expect(takeTutorialHandoff("/connections/github", 2_000)).toBeNull();
+    expect(takeTutorialHandoff("/connections/auth0", 2_000)).toBe(
+      "connection.create",
+    );
+    expect(takeTutorialHandoff("/connections/auth0", 2_000)).toBeNull();
+
+    await noteTutorialHandoff(
+      "connection.github.setup",
+      "/connections/github",
+      1_000,
+    );
+    const late = 1_000 + TUTORIAL_HANDOFF_TTL_MS + 1;
+    expect(takeTutorialHandoff("/connections/github", late)).toBeNull();
+    expect(takeTutorialHandoff("/connections/github", 2_000)).toBeNull();
   });
 });

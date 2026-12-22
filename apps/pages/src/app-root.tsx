@@ -29,6 +29,7 @@ import {
 import { AppVaultShell } from "./app-vault-shell.js";
 import { useComposition } from "./bindings/capabilities.js";
 import { ContextMenuLayer } from "./components/context-menu/ContextMenuLayer.js";
+import { ExplainCard } from "./components/explain/ExplainCard.js";
 import { Notices } from "./components/Notices.js";
 import { Framed, UngatedRoute, ungatedRoute } from "./components/RouteFrame.js";
 import { VaultShellSkeleton } from "./components/VaultShellSkeleton.js";
@@ -344,6 +345,7 @@ export function AppRoot({ slots }: { slots?: Partial<AppSlots> } = {}) {
       <Notices shellless={shellless}>{body}</Notices>
       {unlocked ? exportFlow.element : null}
       <ContextMenuLayer />
+      <ExplainCard />
     </AppSlotsContext.Provider>
   );
 }

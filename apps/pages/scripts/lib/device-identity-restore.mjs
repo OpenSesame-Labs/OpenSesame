@@ -7,7 +7,7 @@
  * loser's sessions. Each "device" is its own browser context: its own storage,
  * its own vault, nothing shared but the file the person carries.
  *
- * Driven through the app's own keys (Export items, Import items) and its own
+ * Driven through the app's own keys (Export vault, Import into vault) and its own
  * device host, imported by URL as `verify:device-identity` already does.
  */
 import fs from "node:fs";
@@ -61,7 +61,7 @@ async function ended(page, session) {
 /** The Export key: one encrypted backup file, saved where the test says. */
 async function exportBackup(page, file) {
   await page
-    .getByRole("button", { name: "Export items" })
+    .getByRole("button", { name: "Export vault" })
     .locator("visible=true")
     .first()
     .click();

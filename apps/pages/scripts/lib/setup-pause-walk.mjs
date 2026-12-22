@@ -6,16 +6,17 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { unlockWithPin } from "./pages-journey.mjs";
-import {
-  TUTORIAL_QUEUE_LIMIT,
-  mergedGuideGoalCount,
-} from "./setup-pause-goals.mjs";
+import { mergedGuideGoalCount } from "./setup-pause-goals.mjs";
 import {
   applySetupProfileToUnlockedVault,
   captureProfileAppliedVault,
   profileMarkerKey,
 } from "./setup-profile-vault.mjs";
-import { startTutorial, tutorialDialog } from "./tutorial-walk.mjs";
+import {
+  openLibrary,
+  startTutorial,
+  tutorialDialog,
+} from "./tutorial-walk.mjs";
 
 export async function openSetupChoices(page, href) {
   await page.goto(href, { waitUntil: "domcontentloaded" });
@@ -240,10 +241,11 @@ async function withFreshPage(browser, freshHarnessPage, run) {
 async function capturePauseOptOut(page, href, profileId, check, dir) {
   await exitVaultLockTutorial(page, href, profileId, check, dir);
   const dialog = await openNotes(page);
-  await dialog
-    .getByRole("button", { name: "Pause tutorials", exact: true })
-    .first()
-    .waitFor({ timeout: 8_000 });
+  check(
+    (await dialog.getByText("Pause the others for this session?").count()) ===
+      0,
+    "exiting leaves no follow-up question",
+  );
   await dialog
     .getByRole("button", { name: "Resume walkthrough" })
     .first()
@@ -258,45 +260,28 @@ async function capturePauseOptOut(page, href, profileId, check, dir) {
 
 async function capturePauseOnlyOne(page, href, profileId, check, dir) {
   await exitVaultLockTutorial(page, href, profileId, check, dir);
-  const dialog = await openNotes(page);
-  await dialog.getByRole("button", { name: "Keep tutorials on" }).click();
-  await page.waitForTimeout(500);
-  check(
-    (await countResumeKeys(dialog)) === 1,
-    "Keeping tutorials on leaves one queued tour",
-  );
-  check(
-    (await dialog
-      .getByRole("button", { name: "Pause tutorials", exact: true })
-      .count()) === 0,
-    "Keeping tutorials on clears the pause prompt",
-  );
-  const pauseOthers = dialog.locator(".notice-card", {
-    hasText: "Pause tutorials for this session?",
-  });
-  check(
-    (await pauseOthers.count()) === 0,
-    "Keeping tutorials on removes the pause card",
-  );
-  await assertNoticeActionsNoOverlap(dialog, check);
+  const sheet = await openLibrary(page);
+  const mode = sheet.getByRole("combobox", { name: "Tips on new screens" });
+  check((await mode.inputValue()) === "default", "the default is unchosen");
+  await mode.selectOption("offer");
+  await sheet.getByRole("switch", { name: "Pause tips until reload" }).click();
+  await sheet
+    .getByRole("switch", { name: "Pause tips until reload", checked: true })
+    .waitFor();
   await shotPage(page, path.join(dir, "tutorial-pause-only-one.png"));
 }
 
 async function capturePauseDismissX(page, href, profileId, check, dir) {
   await exitVaultLockTutorial(page, href, profileId, check, dir);
   let dialog = await openNotes(page);
-  const pauseCard = dialog.locator(".notice-card", {
-    hasText: "Pause tutorials for this session?",
+  const resumeCard = dialog.locator(".notice-card", {
+    hasText: "Lock the vault",
   });
-  await pauseCard.getByRole("button", { name: "Dismiss" }).click();
-  await page.waitForTimeout(400);
+  await resumeCard.getByRole("button", { name: "Dismiss" }).click();
+  await resumeCard.waitFor({ state: "hidden" });
   check(
-    (await countResumeKeys(dialog)) === 1,
-    "dismiss (X) still leaves tour queued",
-  );
-  check(
-    (await pauseCard.isVisible().catch(() => false)) === false,
-    "dismiss (X) removes tray pause card",
+    (await countResumeKeys(dialog)) === 0,
+    "dismiss removes the queued tutorial",
   );
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
@@ -304,31 +289,36 @@ async function capturePauseDismissX(page, href, profileId, check, dir) {
   dialog = await openNotes(page);
   await assertNoticeActionsNoOverlap(dialog, check);
   await shotPage(page, path.join(dir, "tutorial-pause-dismiss-x.png"));
-  dialog = await openNotes(page);
   check(
-    (await countResumeKeys(dialog)) === 1,
-    "dismiss (X) still leaves tour queued after closing tray",
+    (await countResumeKeys(dialog)) === 0,
+    "dismissed tutorial stays out of the tray",
   );
+}
+
+async function disableTips(page, check, dir) {
+  const sheet = await openLibrary(page);
+  const mode = sheet.getByRole("combobox", { name: "Tips on new screens" });
+  await mode.selectOption("offer");
+  await sheet.getByRole("switch", { name: "Pause tips until reload" }).click();
+  await sheet
+    .getByRole("switch", { name: "Pause tips until reload", checked: true })
+    .waitFor();
+  await mode.selectOption("off");
+  check(
+    (await sheet.locator("[data-tutorial]").count()) > 0,
+    "tours remain available after disabling tips",
+  );
+  await shotPage(page, path.join(dir, "tutorial-pause-all-queued.png"));
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
 }
 
 async function capturePauseAllReload(page, href, profileId, check, dir) {
   await exitVaultLockTutorial(page, href, profileId, check, dir);
+  await disableTips(page, check, dir);
   let dialog = await openNotes(page);
-  await dialog
-    .getByRole("button", { name: "Pause tutorials", exact: true })
-    .click();
-  await page.waitForTimeout(1200);
   const pauseAllCount = await countResumeKeys(dialog);
-  check(
-    pauseAllCount > 1,
-    `pause all queues more than the declined tour (${pauseAllCount})`,
-  );
-  check(
-    pauseAllCount <= TUTORIAL_QUEUE_LIMIT,
-    `pause all respects cap (${pauseAllCount})`,
-  );
-  await assertNoticeActionsNoOverlap(dialog, check);
-  await shotPage(page, path.join(dir, "tutorial-pause-all-queued.png"));
+  check(pauseAllCount === 1, "pause does not queue unrelated tours");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
   await page.waitForTimeout(2500);
@@ -357,9 +347,8 @@ async function capturePauseAllReload(page, href, profileId, check, dir) {
     `queued tours survive reload (${afterReload} of ${pauseAllCount})`,
   );
   await assertNoticeActionsNoOverlap(dialog, check);
-  await shotPage(page, path.join(dir, "tutorial-queue-after-reload.png"));
   const pauseLeft = await dialog
-    .getByRole("button", { name: "Pause tutorials", exact: true })
+    .getByRole("button", { name: "Pause all for this session" })
     .count();
   check(pauseLeft === 0, "pause prompt is gone after reload");
   const lockCard = dialog.locator(".notice-card", {
@@ -369,7 +358,9 @@ async function capturePauseAllReload(page, href, profileId, check, dir) {
     name: "Resume walkthrough",
   });
   await lockResume.scrollIntoViewIfNeeded();
-  await lockResume.click();
+  await lockResume.focus();
+  await shotPage(page, path.join(dir, "tutorial-queue-after-reload.png"));
+  await lockResume.press("Enter");
   await tutorialDialog(page).waitFor({ timeout: 20_000 });
   await shotPage(page, path.join(dir, "tutorial-resumed-coach.png"));
 }

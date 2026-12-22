@@ -6,6 +6,7 @@ import type { GuideTourView } from "@opensesame/guide-runtime";
 import {
   type RefObject,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useSyncExternalStore,
 } from "react";
@@ -241,6 +242,20 @@ export function useCoachLayout(
   firstPassword: boolean,
 ) {
   const { recovery, target } = useRecoveryTarget(tour, firstPassword);
+  // Opening the generator can mount its checkbox below the phone's
+  // scrollport. The next step waits for a visible checkbox before it can
+  // scroll to the group. Reveal it once, without moving keyboard focus.
+  useEffect(() => {
+    if (tour.target !== "editor.password-options") return;
+    let previous = resolveGuideTargetElement("editor.pepper");
+    return subscribeToGuideTargets(() => {
+      const next = resolveGuideTargetElement("editor.pepper");
+      if (next && next !== previous) {
+        next.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
+      previous = next;
+    });
+  }, [tour.target]);
   const stepKey = `${runId}:${tour.kind}:${tour.step}:${target ?? ""}`;
   const rect = useLiveRect(
     useCallback(

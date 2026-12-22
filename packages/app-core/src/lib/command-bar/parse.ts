@@ -1,5 +1,6 @@
 import { searchPalette } from "../configuration/palette.js";
 import { lookupConfigResource } from "../configuration/registry.js";
+import { contributionsSnapshot } from "../contributions.js";
 import { isSettingsCategory, settingsConfigRoute } from "../crumbs.js";
 import { retiredSettingsCategory } from "../settings-aliases.js";
 import {
@@ -8,6 +9,7 @@ import {
   type InterpretResult,
   JOIN_COMMAND_PATH,
   PAIR_CLI_COMMAND_PATH,
+  commandPages,
   commandSections,
 } from "./types.js";
 
@@ -58,20 +60,33 @@ const FIELD_ALIASES: ReadonlyArray<{
   { field: "url", words: ["url", "site", "website", "link"] },
 ];
 
+/** Speech engines add a full stop and cannot pronounce a middle dot. */
+function spokenLabel(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\s*·\s*/g, " ")
+    .replace(/[.!?]$/, "")
+    .trim();
+}
+
 function parseNavigate(lower: string): AppCommand | null {
-  for (const section of SECTION_ALIASES) {
-    for (const word of section.words) {
-      if (
-        lower === word ||
-        lower === `go to ${word}` ||
-        lower === `open ${word}` ||
-        lower === `open a ${word}` ||
-        lower === `show ${word}`
-      ) {
-        return { action: "navigate", path: section.path };
-      }
-    }
+  const target = spokenLabel(lower)
+    .replace(/^(?:go to|open(?: a)?|show) /, "")
+    .replace(/^(.+) settings$/, "settings $1")
+    .replace(/^(?:create|add)(?: a| an)?(?: new)? /, "new ");
+  const section = SECTION_ALIASES.find((entry) => entry.words.includes(target));
+  if (section) return { action: "navigate", path: section.path };
+  const pages = [...commandPages(), ...contributionsSnapshot("command-path")];
+  const page = pages.find((entry) => spokenLabel(entry.label) === target);
+  if (page) return { action: "navigate", path: page.path };
+  // A short label is safe only when it describes a single destination.
+  const matches = new Set<string>();
+  for (const entry of pages) {
+    const leaf = entry.label.split("·")[1];
+    if (leaf && spokenLabel(leaf) === target) matches.add(entry.path);
   }
+  const [only] = matches;
+  if (matches.size === 1 && only) return { action: "navigate", path: only };
   return null;
 }
 
@@ -213,10 +228,8 @@ function parseSlashOpen(body: string): AppCommand | null {
 function parseSlashDestination(body: string): AppCommand | null {
   // Aliases first, so `/pair`, `/cli`, and `/pair cli` resolve before the
   // single-segment slash rule treats them as an unknown path.
-  const alias = SECTION_ALIASES.find((entry) =>
-    entry.words.includes(body.toLowerCase()),
-  );
-  if (alias) return { action: "navigate", path: alias.path };
+  const label = parseNavigate(body.toLowerCase());
+  if (label) return label;
   const path = `/${body}`;
   const exact = commandSections().find(
     (section) => section.toLowerCase() === path.toLowerCase(),

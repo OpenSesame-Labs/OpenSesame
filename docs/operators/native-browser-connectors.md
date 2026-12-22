@@ -266,7 +266,7 @@ reload. An unresolved registration or token-cleanup obligation remains visible.
 Tailscale enrollment needs `tailscaled` and the OpenSesame native daemon;
 [configure and pair that daemon](tailnet-devices.md). OS keychains, CLI password
 stores and native password-manager integrations use their companions. Supported
-**Vault › Import items** export files produce a local snapshot, not a running
+Export files brought in with **Import into vault** (beside the vault name) produce a local snapshot, not a running
 provider connection. Wallet and refused payment routes do not collect issuer or
 signing credentials. Confidential OAuth and hosted managed provisioning have no
 browser relay; the page names the constraint instead of offering a dead form.

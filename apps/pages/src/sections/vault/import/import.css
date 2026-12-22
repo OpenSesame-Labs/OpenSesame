@@ -210,3 +210,16 @@
     display: none;
   }
 }
+
+/* Where a file that is not an export belongs: the File item, one tap away. */
+.imp__elsewhere {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  color: var(--ink-2);
+}
+
+.imp__elsewhere p {
+  margin: 0;
+}

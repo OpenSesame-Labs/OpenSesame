@@ -10,11 +10,15 @@ import {
   defaultFolderName,
   doneFacts,
   exportFolders,
+  importScopeFor,
   landingDefaults,
   mergeOptionsFor,
   planImport,
   previewFacts,
   previewRows,
+  scopeStage,
+  scopedAccept,
+  typeProse,
 } from "./preview.js";
 
 function textInput(fileName: string, text: string): DetectInput {
@@ -149,5 +153,76 @@ describe("import preview", () => {
       { key: "Added", value: "0" },
       { key: "Sealed under", value: "this vault's key" },
     ]);
+  });
+});
+
+describe("one type's import", () => {
+  const accounts = importScopeFor("account", "Accounts");
+  const secrets = importScopeFor("secret", "Secrets");
+  const preview = (fileName: string, result: typeof CHROME) =>
+    ({
+      step: "preview",
+      fileName,
+      file: textInput(fileName, ""),
+      result,
+    }) as const;
+
+  it("is offered only for a type an import can land", () => {
+    expect(accounts).toEqual({
+      typeId: "account",
+      kind: "account",
+      label: "Accounts",
+    });
+    expect(importScopeFor("certificate", "Certificates")).toBeNull();
+    expect(importScopeFor("password", "Passwords")).toBeNull();
+  });
+
+  it("narrows the picker to the files that carry the type", () => {
+    if (!accounts || !secrets) throw new Error("no scope");
+    expect(scopedAccept(accounts)).toContain(".kdbx");
+    expect(scopedAccept(accounts)).not.toContain(".env");
+    expect(scopedAccept(secrets)).toContain(".env");
+  });
+
+  it("lands only the type, and says how many it left out", () => {
+    const mixed = {
+      ...CHROME,
+      items: [...CHROME.items, ...ENV.items],
+    };
+    const scoped = scopeStage(preview("mixed.json", mixed), accounts);
+    if (scoped?.stage.step !== "preview") throw new Error("no preview");
+    expect(scoped.stage.result.items).toHaveLength(3);
+    expect(
+      scoped.stage.result.items.every((item) => item.kind === "account"),
+    ).toBe(true);
+    expect(scoped.stage.result.warnings).toContain(
+      "2 items that are not accounts stay out of this import.",
+    );
+  });
+
+  it("leaves a file of only that type as it was", () => {
+    expect(scopeStage(preview("chrome.csv", CHROME), accounts)).toBeNull();
+    expect(scopeStage(preview("chrome.csv", CHROME), null)).toBeNull();
+  });
+
+  it("names a file that holds none of the type", () => {
+    expect(scopeStage(preview("app.env", ENV), accounts)).toEqual({
+      stage: { step: "unreadable", fileName: "app.env" },
+      error: "That file holds no accounts.",
+    });
+  });
+
+  it("sends a whole-vault backup to the header's Import", () => {
+    const outcome = scopeStage(
+      { step: "sealed", fileName: "vault.json", sealed: "{}" },
+      accounts,
+    );
+    expect(outcome?.stage.step).toBe("unreadable");
+    expect(outcome?.error).toMatch(/Import into vault/);
+  });
+
+  it("writes a type's name as prose, keeping an acronym", () => {
+    expect(typeProse("Secure notes")).toBe("secure notes");
+    expect(typeProse("API keys")).toBe("API keys");
   });
 });

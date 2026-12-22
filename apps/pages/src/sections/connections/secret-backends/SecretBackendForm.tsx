@@ -78,7 +78,12 @@ export function SecretBackendForm(props: SecretBackendFormProps) {
           ) : null}
         </details>
       ) : null}
-      <FormCommit label="Save secret backend" disabled={busy} busy={busy}>
+      <FormCommit
+        label="Save secret backend"
+        connects={false}
+        disabled={busy}
+        busy={busy}
+      >
         <IconKey
           label="Test secret backend"
           disabled={busy}

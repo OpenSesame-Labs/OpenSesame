@@ -16,7 +16,7 @@ export function fileSteps({ press }) {
   return {
     ...importSteps(),
     /**
-     * `{ "pickFileOptional": { "key": "Import items", "file": "docs/…/app.env" } }`.
+     * `{ "pickFileOptional": { "key": "Import into vault", "file": "docs/…/app.env" } }`.
      * A base build that has no such key is a legitimate difference, not a
      * miss: the pair then shows the key's absence.
      */

@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -142,7 +143,9 @@ export function KeyCapture({
     problem,
   );
 
-  useEffect(() => {
+  // The keycap is removed on press. Hand focus to its replacement in
+  // the same commit so a fast first keystroke cannot land on the page.
+  useLayoutEffect(() => {
     input.current?.focus();
   }, []);
 
@@ -171,6 +174,7 @@ export function KeyCapture({
   const shown = tokens.length > 0 ? tokens.map(keycapLabel).join(" ") : text;
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: tracks blur during a child control press, the wrapper has no action.
     <span
       ref={wrap}
       className="kb-capture"

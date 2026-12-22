@@ -79,6 +79,7 @@ import { CatalogPanel } from "../../sections/connections/CatalogPanel.js";
 import { ConnectedPanel } from "../../sections/connections/ConnectedPanel.js";
 import { VaultSection } from "../../sections/VaultSection.js";
 import { HealthPanel } from "../../sections/vault/HealthPanel.js";
+import { VaultTransferKeys } from "../../sections/vault/VaultActions.js";
 
 function provider(): Provider {
   return {
@@ -109,6 +110,8 @@ function weakLogin(): AccountItem {
 function renderVault() {
   return render(
     <MemoryRouter initialEntries={["/vault"]}>
+      {/* The header's vault keys, where Import and Export bind for the guide. */}
+      <VaultTransferKeys />
       <Routes>
         <Route path="/vault" element={<VaultSection />}>
           <Route index element={<div>welcome</div>} />
@@ -126,8 +129,9 @@ afterEach(() => {
 
 describe("instrumented screens", () => {
   /**
-   * New item and Import each have two homes — the empty state and the list
-   * header — and exactly one is ever on screen, so both share one binding.
+   * New item has two homes — the empty state and the list header — and
+   * exactly one is ever on screen, so both share one binding. Import and
+   * Export bind beside the vault's name in the app header.
    * This covers each home in turn: a second live binding would throw.
    */
   it("binds the vault list, its filters and both homes of the create action", () => {

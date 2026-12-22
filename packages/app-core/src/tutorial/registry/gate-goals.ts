@@ -23,7 +23,8 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     id: "gate.front-door",
     title: "New password",
     routes: ["/unlock/door"],
-    // The PIN steps are available if passkey sealing is not possible.
+    // Composed when the tour starts, so the seal road is read live: a
+    // passkey browser never waits for the PIN fields (ADR 0180).
     get guide() {
       return firstVaultGateGuide();
     },
@@ -99,7 +100,8 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     id: "gate.unlock.passkey",
     title: "Open this device's vault with a passkey",
     routes: ["/unlock/passkey"],
-    // A passkey unlock ends the gate; choosing PIN continues to its fields.
+    // Composed when the tour starts, so the seal road is read live: a
+    // passkey browser never waits for the PIN fields (ADR 0180).
     get guide() {
       const creating =
         isKnownGuidePredicate("vault.key-enrolled") &&
