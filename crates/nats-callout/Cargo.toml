@@ -45,7 +45,7 @@ base64 = { workspace = true }
 opensesame-time = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
-nkeys = { version = "0.4.5", features = ["xkeys"] }
+nkeys = { version = "0.6.0", features = ["xkeys"] }
 reqwest = { workspace = true }
 rustls = { version = "0.23.43", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 secrecy = { workspace = true }
