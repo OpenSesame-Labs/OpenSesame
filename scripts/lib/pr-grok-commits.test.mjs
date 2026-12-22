@@ -56,7 +56,7 @@ describe("ci-grok-commits workflow", () => {
 
   it("pins setup-node to the published v5.0.0 commit", () => {
     expect(workflow).toContain(
-      "actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0",
+      "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
     );
   });
 
