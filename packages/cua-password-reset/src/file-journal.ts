@@ -6,10 +6,16 @@ import {
   randomBytes,
   scryptSync,
 } from "node:crypto";
-import { mkdir, open, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { JsonValue } from "@opensesame/os-domain";
 import { z } from "zod";
+import {
+  acquireLease,
+  createWhole,
+  hasCode,
+  releaseLease,
+} from "./file-lease.js";
 import type { CheckpointJournal } from "./types.js";
 
 type JournalSnapshot = Readonly<{ events: JsonValue[]; digest: string }>;
@@ -70,13 +76,13 @@ export class FileCheckpointJournal implements CheckpointJournal {
   }
 
   async exclusive<T>(runId: string, execute: () => Promise<T>): Promise<T> {
-    await this.acquire(runId);
+    await acquireLease(this.lockname(runId));
     this.held.add(runId);
     try {
       return await execute();
     } finally {
       this.held.delete(runId);
-      await unlink(this.lockname(runId)).catch(() => {});
+      await releaseLease(this.lockname(runId));
     }
   }
 
@@ -88,7 +94,7 @@ export class FileCheckpointJournal implements CheckpointJournal {
 
   private async appendLocked(runId: string, event: JsonValue): Promise<void> {
     const own = !this.held.has(runId);
-    if (own) await this.acquire(runId);
+    if (own) await acquireLease(this.lockname(runId));
     try {
       const current = await this.read(runId);
       const expected = this.expected.get(runId);
@@ -120,7 +126,7 @@ export class FileCheckpointJournal implements CheckpointJournal {
       }
       this.expected.set(runId, digest(line));
     } finally {
-      if (own) await unlink(this.lockname(runId)).catch(() => {});
+      if (own) await releaseLease(this.lockname(runId));
     }
   }
 
@@ -129,8 +135,7 @@ export class FileCheckpointJournal implements CheckpointJournal {
     try {
       text = await readFile(this.filename(runId), "utf8");
     } catch (error) {
-      if (error instanceof Error && isCode(error, "ENOENT"))
-        return { events: [], digest: EMPTY_DIGEST };
+      if (hasCode(error, "ENOENT")) return { events: [], digest: EMPTY_DIGEST };
       throw error;
     }
     if (text.length > 32_000_000) throw new Error("Journal exceeds its bound");
@@ -158,29 +163,6 @@ export class FileCheckpointJournal implements CheckpointJournal {
     return { events, digest: previous };
   }
 
-  private async acquire(runId: string): Promise<void> {
-    const create = () =>
-      writeFile(this.lockname(runId), String(process.pid), {
-        flag: "wx",
-        mode: 0o600,
-      });
-    try {
-      return await create();
-    } catch (error) {
-      if (!(error instanceof Error) || !isCode(error, "EEXIST")) throw error;
-      const owner = Number(await readFile(this.lockname(runId), "utf8"));
-      if (!Number.isInteger(owner) || owner < 1)
-        throw new Error("Journal writer lease is invalid");
-      try {
-        process.kill(owner, 0);
-      } catch {
-        await unlink(this.lockname(runId));
-        return create();
-      }
-      throw new Error("Another journal writer holds the run lease");
-    }
-  }
-
   private filename(runId: string): string {
     const tag = journalFilenameTag(runId, this.key);
     return join(
@@ -198,22 +180,9 @@ async function journalKey(filename: string): Promise<Uint8Array> {
   try {
     return await readJournalKey(filename);
   } catch (error) {
-    if (!(error instanceof Error) || !isCode(error, "ENOENT")) throw error;
+    if (!hasCode(error, "ENOENT")) throw error;
     const key = randomBytes(32);
-    try {
-      const file = await open(filename, "wx", 0o600);
-      try {
-        await file.writeFile(key);
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-      return key;
-    } catch (writeError) {
-      if (writeError instanceof Error && isCode(writeError, "EEXIST"))
-        return readJournalKey(filename);
-      throw writeError;
-    }
+    return (await createWhole(filename, key)) ? key : readJournalKey(filename);
   }
 }
 
@@ -231,8 +200,4 @@ async function readJournalKey(filename: string): Promise<Uint8Array> {
 
 function digest(value: string): string {
   return createHash("sha256").update(value).digest("hex");
-}
-
-function isCode(error: Error, code: string): boolean {
-  return "code" in error && error.code === code;
 }
