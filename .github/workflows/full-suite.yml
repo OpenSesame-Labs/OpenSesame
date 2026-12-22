@@ -79,10 +79,13 @@ jobs:
       - name: CUA password-reset browser e2e
         # Explicit delivery coverage: these real-browser tests are excluded
         # from the package's unit-test script.
+        # The driver passes the browser only HOME and PATH. A mise shim refuses to
+        # run without its trust variable, so PATH names the real node first.
         env:
           PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
           AGENT_BROWSER_CHROME: /usr/bin/google-chrome
         run: >-
+          PATH="$(dirname "$(node -p process.execPath)"):$PATH"
           AGENT_BROWSER="$(cd packages/cua-password-reset && realpath "$(npm exec -- which agent-browser)")"
           npm run test:e2e -w @opensesame/cua-password-reset
       - name: Agent sandbox providers browser e2e
@@ -91,6 +94,7 @@ jobs:
           PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
           AGENT_BROWSER_CHROME: /usr/bin/google-chrome
         run: >-
+          PATH="$(dirname "$(node -p process.execPath)"):$PATH"
           AGENT_BROWSER="$(cd packages/cua-password-reset && realpath "$(npm exec -- which agent-browser)")"
           npm run test:e2e -w @opensesame/agent-sandboxes
       - name: Repository contract on a real Postgres
