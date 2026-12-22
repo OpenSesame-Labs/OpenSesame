@@ -808,3 +808,24 @@ f49b18fc318859b947479eed975c07913c6cab33:tools/security/exposure-matrix.json:gen
 f11c169d77f5b3681e64188a6fdaa834246cd50b:crates/provider-bitwarden/tests/fixtures/cloud.json:generic-api-key:121
 # Fixture: same vaultwarden.json login-password cipher envelope, introduced by the deterministic Bitwarden fixture consolidation (f11c169d). Not an issued credential.
 f11c169d77f5b3681e64188a6fdaa834246cd50b:crates/provider-bitwarden/tests/fixtures/vaultwarden.json:generic-api-key:122
+# async-nats 0.52.0 upstream test fixtures (history of an unmerged branch, both scanners): throwaway test certificates, JWTs,
+# an nkey and server passwords that the crate publishes in `tests/configs`. Every listed file was compared byte for byte with the
+# crates.io archive of that version, whose SHA-256 matches the registry. None was issued for OpenSesame.
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/certs/client-all.pem:private-key:1
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/certs/ip-key.pem:private-key:1
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/certs/rootCA-key.pem:private-key:1
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/certs/client-key.pem:private-key:1
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/certs/server-key.pem:private-key:1
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/jwt.conf:jwt:2
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/TestUser.creds:jwt:2
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/nkey.conf:generic-api-key:3
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/ws_tls.conf:generic-password:3
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/user_pass.conf:generic-password:3
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/jwt.conf:jwt:10
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/jwt.conf:jwt:13
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/tls.conf:generic-password:14
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/tls_first_auto.conf:generic-password:15
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/tls_first.conf:generic-password:15
+ab972df1009944e2d52dfdd59a3fac43be313ac2:patches/vendor/async-nats-0.52.0/tests/configs/ip-tls.conf:generic-password:15
+# generic-api-key (same commit): the SHA-256 checksum of the nkeys crate archive in the vendoring verifier. A digest, not a key.
+ab972df1009944e2d52dfdd59a3fac43be313ac2:scripts/security/verify-vendored-async-nats.py:generic-api-key:17
