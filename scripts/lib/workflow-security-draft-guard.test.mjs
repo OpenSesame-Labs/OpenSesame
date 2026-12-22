@@ -100,7 +100,9 @@ describe("negative controls: draft pull requests", () => {
       }),
     ).toEqual([typesFinding]);
   });
+});
 
+describe("negative controls: required-check reporters", () => {
   it("accepts required-check reporters that fail on drafts via always()", () => {
     const reporter = {
       if: "always()",
