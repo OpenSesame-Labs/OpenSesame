@@ -56,17 +56,28 @@ function publicFilePresent(state, bundle, path) {
 
 /** One chunk record: its edges, its CSS/asset references and its modules. */
 function chunkRecord(file, output, classify) {
+  const facade = output.facadeModuleId ? classify(output.facadeModuleId) : null;
+  const ownIds = Object.keys(output.modules);
+  // The bundler splits some lazy modules in two: the code, and an empty file
+  // that only forwards to it. The import names the empty one, so it carries
+  // the owner of the module it stands for or nobody could plan for it.
+  const forwards = ownIds.length === 0 && facade !== null;
+  const ids = forwards ? [output.facadeModuleId] : ownIds;
   return {
     file,
     name: output.name,
     isEntry: output.isEntry,
     isDynamicEntry: output.isDynamicEntry,
-    facadeModuleId: output.facadeModuleId
-      ? classify(output.facadeModuleId).id
-      : null,
+    facadeModuleId: facade?.id ?? null,
+    ...(forwards && {
+      facadeOwner: {
+        classification: facade.classification,
+        capability: facade.capability,
+      },
+    }),
     // Type packs install individually (ADR 0165); native SDKs initialize on demand.
     // Approving a capability must not eagerly cache these optional resources.
-    onDemand: Object.keys(output.modules).some(
+    onDemand: ids.some(
       (id) =>
         itemTypePackChunk(id) !== undefined ||
         secretBackendSdkChunk(workerRealmSource(id) ?? id, classify(id)) !==
@@ -81,7 +92,7 @@ function chunkRecord(file, output, classify) {
         ...(output.referencedFiles ?? []),
       ]),
     ].sort(),
-    modules: Object.keys(output.modules)
+    modules: ownIds
       .map((id) => ({
         ...classify(id),
         size: output.modules[id].renderedLength,

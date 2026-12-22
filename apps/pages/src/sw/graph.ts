@@ -11,7 +11,8 @@
  * answered — "which files does this set of approved module ids need
  * offline?" — and this module answers it from that data. A module id maps to
  * the chunks whose modules the id's capability owns; a record that also
- * carries a `moduleId` is matched on it first.
+ * carries a `moduleId` is matched on it first. A file with no modules that only
+ * forwards to one (`facadeOwner`) is owned as that module is.
  *
  * Everything here is parsed from a boundary value with an allowlist: a file
  * is a relative dist path (no scheme, no leading slash, no `..`), never a
@@ -101,7 +102,9 @@ function alwaysAvailable(module: GraphModule): boolean {
 
 function chunkOf(record: JsonObject): GraphChunk | null {
   if (!isString(record.file) || !isDistPath(record.file)) return null;
-  const modules = moduleList(record.modules);
+  const own = moduleList(record.modules);
+  // A file that only forwards to a lazy module is owned as that module is.
+  const modules = own.length > 0 ? own : moduleList([record.facadeOwner]);
   const ownership = isString(record.ownership) ? record.ownership : null;
   return {
     file: record.file,
