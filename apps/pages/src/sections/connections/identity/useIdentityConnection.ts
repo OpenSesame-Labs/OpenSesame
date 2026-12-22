@@ -27,7 +27,9 @@ export type IdentityConnectionPanelProps = {
   connection: Connection | null;
   online: boolean;
   onFlash: (flash: Flash) => void;
-  onChanged: () => void;
+  /** Given the connection a save wrote, or nothing after any other change. */
+  onChanged: (saved?: string) => void;
+  onSaving?: (saving: boolean) => void;
   initialOidcTransport?: IdentityConnectionDraft["oidcTransport"];
 };
 
@@ -106,9 +108,10 @@ function configurationActions(
     setFailure("");
     setResult("Identity configuration reloaded");
   }
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void run(async () => {
+    props.onSaving?.(true);
+    await run(async () => {
       const next = await dependencies.saveIdentityConnection(
         draft,
         saved?.connectionId,
@@ -121,8 +124,9 @@ function configurationActions(
         tone: "ok",
         text: `${next.displayName} identity configuration saved.`,
       });
-      props.onChanged();
+      props.onChanged(next.connectionId);
     });
+    props.onSaving?.(false);
   }
   function test() {
     void run(async () => {
