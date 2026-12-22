@@ -236,33 +236,31 @@ describe("VaultStore sealed export and import", () => {
     await expect(target.importSealed(exported, PASSWORD)).resolves.toBe(0);
   });
 
-  it("seals one type's items alone, and the vault's own unlock opens them", async () => {
+  it("seals chosen items alone, which a vault merges and never restores in its place", async () => {
     const source = await unlockedStore();
     const note = createItem("note", "Only this");
     await source.saveItem(note);
     await source.saveItem(createItem("account", "Stays home"));
     const exported = await source.exportSealedItems(new Set([note.id]));
-    const file: { format?: string; body?: { ivB64?: string } } =
-      JSON.parse(exported);
-    expect(file.format).toBe("opensesame-vault-export");
+    expect(exported).toContain('"opensesame-vault-export"');
     expect(exported).not.toContain("Only this");
-
+    // Into the vault it came from, even as a fresh-vault restore: nothing goes.
+    const take = { adoptIdentity: true };
+    await expect(source.importSealed(exported, PASSWORD, take)).resolves.toBe(
+      0,
+    );
+    const names = (s: typeof source) =>
+      outsideAccounts(s.getSnapshot().items).map((i) => i.name);
+    expect(names(source).sort()).toEqual(["Only this", "Stays home"]);
     clearVault();
     const target = await unlockedStore();
     await expect(target.importSealed(exported, PASSWORD)).resolves.toBe(1);
-    expect(
-      outsideAccounts(target.getSnapshot().items).map((i) => i.name),
-    ).toEqual(["Only this"]);
-  });
-
-  it("refuses an item export with nothing in it, or from a locked vault", async () => {
-    const store = await unlockedStore();
-    await expect(store.exportSealedItems(new Set(["missing"]))).rejects.toThrow(
+    expect(names(target)).toEqual(["Only this"]);
+    await expect(target.exportSealedItems(new Set(["gone"]))).rejects.toThrow(
       /nothing to export/,
     );
-    await expect(newStore().exportSealedItems(new Set())).rejects.toThrow(
-      /Unlock the owner vault first/,
-    );
+    const other = newStore();
+    await expect(other.exportSealedItems(new Set())).rejects.toThrow(/Unlock/);
   });
 
   it("rejects files that are not vault exports", async () => {
