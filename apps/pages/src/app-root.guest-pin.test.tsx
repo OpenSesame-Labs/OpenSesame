@@ -371,9 +371,10 @@ describe("a guest start holds the gate only for the reveal", () => {
     expect(listNotices().map((notice) => notice.title)).toContain(
       "An invite is waiting",
     );
-    expect(takeCapturedInvite()).toEqual({
-      kind: "invite",
-      invite: { token, endpoint: null },
-    });
+    // The vault can lock again before the reveal has let this screen go.
+    expect(document.querySelector(".unlock")).not.toBeNull();
+    act(() => vaultStore.lock());
+    expect(screen.getByLabelText("Invite")).toHaveProperty("value", token);
+    expect(takeCapturedInvite()).toBeNull();
   });
 });

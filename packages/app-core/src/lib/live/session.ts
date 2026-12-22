@@ -30,8 +30,7 @@ import { noteLiveSessionEnded } from "../sharing-receipts.js";
 import { vaultStore } from "../vault/store.js";
 import { planRefusal } from "./carrier-policy.js";
 import { LiveGuest } from "./guest.js";
-import type { LiveHost } from "./host.js";
-import type { HostState } from "./host.js";
+import type { HostState, LiveHost } from "./host.js";
 import { watchDocumentLifecycle } from "./lifecycle-watch.js";
 import {
   LIVE_VAULT_LOCKED_TRAY,
@@ -290,7 +289,8 @@ export function endHosting(): void {
 /**
  * Start asking to join: the request code comes back for the person to send
  * the owner, and goes out on the link's carriers where they agreed to them.
- * Any session this tab had joined is left first.
+ * Any session this tab had joined is left first, and a start that fails
+ * leaves its own session, never one that has replaced it.
  */
 export async function joinLive(input: JoinInput): Promise<LiveGuest> {
   armRestoreGuard();
@@ -302,6 +302,7 @@ export async function joinLive(input: JoinInput): Promise<LiveGuest> {
     unverifiedManual: input.unverifiedManual === true,
   });
   if (!prepared.ok) throw new Error(`peer_trust_refused:${prepared.reason}`);
+  if (input.stillWanted?.() === false) throw new Error("join_withdrawn");
   // The join screen refuses a link whose routes do not read; direct here.
   const routes = linkRoutes(input.link) ?? NO_ROUTES;
   const routing: PeerRouting = input.useRoutes
@@ -332,7 +333,12 @@ export async function joinLive(input: JoinInput): Promise<LiveGuest> {
   // The plan may already have withdrawn Live sessions: left before it began.
   if (guest !== next) return next;
   changed();
-  await next.start();
+  try {
+    await next.start();
+  } catch (error) {
+    leaveGuest(next);
+    throw error;
+  }
   return next;
 }
 
@@ -343,6 +349,11 @@ export function currentGuest(): LiveGuest | null {
 /** The carriers the joined session's request goes out on, if any. */
 export function currentGuestCarriers(): Rendezvous | null {
   return guestCarriers;
+}
+
+/** Leave this session, if it is still the one this tab has joined. */
+export function leaveGuest(which: LiveGuest): void {
+  if (guest === which) leaveLive();
 }
 
 /** Leave the joined session, dropping everything it held. */

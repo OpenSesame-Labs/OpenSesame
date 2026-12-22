@@ -13,13 +13,13 @@
  */
 
 import {
-  takeCapturedLiveLink,
+  liveLinkInHand,
   takePersistedLiveLink,
+  waitingLiveLink,
 } from "@opensesame/app-core/lib/join/invite.js";
 import {
-  type LiveLink,
+  heldLiveLink,
   parseLiveLink,
-  takeHeldLiveLink,
 } from "@opensesame/app-core/lib/live/link.js";
 import { leaveLive } from "@opensesame/app-core/lib/live/session.js";
 import { useEffect, useRef, useState } from "react";
@@ -27,7 +27,12 @@ import { useNavigate } from "react-router";
 import { IconChevronLeft, IconX } from "../../components/Icons.js";
 import { keyboardIsIdle, landFocus } from "../../lib/focus.js";
 import { useLandOnChange } from "./live-focus.js";
-import { clearJoinDraft, joinDraft, useLiveGuest } from "./live-hooks.js";
+import {
+  clearJoinDraft,
+  joinDraft,
+  useDraftLink,
+  useLiveGuest,
+} from "./live-hooks.js";
 import {
   LiveJoinAskForm,
   LiveJoinSession,
@@ -38,17 +43,22 @@ import "./live.css";
 
 export function LiveJoinRoute() {
   const navigate = useNavigate();
-  const [held] = useState<LiveLink | null>(() => {
+  // Only read here, and taken in the effect: a first render React discards
+  // must not spend one link and leave the next in its place.
+  useState(() => {
     joinDraft.link =
-      takeHeldLiveLink() ??
-      takeCapturedLiveLink() ??
+      heldLiveLink() ??
+      waitingLiveLink() ??
       takePersistedLiveLink() ??
       // Last resort: the address still has it because no earlier step got to
       // remove it. This also survives a reload with session storage blocked.
       parseLiveLink(window.location.href) ??
       joinDraft.link;
-    return joinDraft.link;
   });
+  const held = useDraftLink();
+  useEffect(() => {
+    if (held) liveLinkInHand(held);
+  }, [held]);
   useEffect(() => {
     if (!window.location.hash.includes("live=")) return;
     window.history.replaceState(

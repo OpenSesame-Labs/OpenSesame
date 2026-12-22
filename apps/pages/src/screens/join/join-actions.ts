@@ -17,6 +17,7 @@ import {
   toggleItem,
 } from "@opensesame/app-core/lib/join/consent.js";
 import {
+  type Invite,
   normalizeInviteCode,
   parseInvite,
   retireInvite,
@@ -36,6 +37,17 @@ import {
 } from "./join-state.js";
 
 let inFlight: Promise<void> = Promise.resolve();
+let used: Invite | null = null;
+
+/** The invite typed or acted on here, which may not be the one that arrived. */
+export function joinInviteUsed(): Invite | null {
+  return used;
+}
+
+/** A ceremony opens with only the invite that arrived. */
+export function resetJoinInviteUsed(): void {
+  used = null;
+}
 
 /** Resolves once the ceremony's last request has its answer, even unmounted. */
 export function joinSettled(): Promise<void> {
@@ -65,6 +77,7 @@ function current(f: Fields) {
   const endpoint = resolveEndpoint(f.endpoint.value);
   const invite = parseInvite(f.inviteText.value);
   if (!invite) throw new JoinError("bad_invite");
+  used = { token: invite.token, endpoint };
   return { endpoint, token: invite.token };
 }
 
@@ -81,11 +94,8 @@ function unspent(code: JoinErrorCode | null): boolean {
   return code === "verify_failed" || code === "approval_expired";
 }
 
-/** The Host's word that the invite is gone also keeps it from waiting again. */
-function gone(token: string, code: JoinErrorCode | null): boolean {
-  if (code === null || !DEAD.includes(code)) return false;
-  retireInvite(token);
-  return true;
+function gone(code: JoinErrorCode | null): boolean {
+  return code !== null && DEAD.includes(code);
 }
 
 /** Present once, from this device, ever — or refuse to. */
@@ -105,14 +115,19 @@ async function present(endpoint: string, token: string): Promise<JoinOffer> {
     return offer;
   } catch (caught) {
     const code = caught instanceof JoinError ? caught.code : null;
-    if (gone(token, code) || unspent(code)) await deps.forgetPresented(token);
+    if (gone(code) || unspent(code)) await deps.forgetPresented(token);
+    // Retired last: until the screen can say so, the tray still has to.
+    if (gone(code)) retireInvite(token);
     throw caught;
   }
 }
 
 async function lookUp(f: Fields) {
   const { endpoint, token } = current(f);
+  const signOuts = deps.inviteSignOuts();
   const offer = await present(endpoint, token);
+  // Signed out meanwhile: the offer is not the next person's to find.
+  if (deps.inviteSignOuts() !== signOuts) return;
   deps.writePendingJoin({ endpoint, token, offer });
   f.offered.set({ endpoint, token, offer });
   f.selection.set(initialSelection(offer));
@@ -146,14 +161,15 @@ async function claim(f: Fields) {
       }),
     );
   } catch (caught) {
-    if (gone(token, caught instanceof JoinError ? caught.code : null)) {
+    if (gone(caught instanceof JoinError ? caught.code : null)) {
+      retireInvite(token);
       deps.clearHeldOffer();
       f.offered.set(null);
     }
     throw caught;
   }
-  retireInvite(token);
   await joined(f);
+  retireInvite(token, "accepted");
 }
 
 async function ask(f: Fields) {
@@ -248,8 +264,8 @@ export function controls(f: Fields) {
       editWhere(f, f.inviteText)(next);
       // A pasted link that names its endpoint fills the field, in view,
       // before anything is sent — never silently at the press.
-      const named = parseInvite(next)?.endpoint;
-      if (named) f.endpoint.set(named);
+      used = parseInvite(next);
+      if (used?.endpoint) f.endpoint.set(used.endpoint);
     },
     toggle(id: string) {
       const offered = f.offered.value;

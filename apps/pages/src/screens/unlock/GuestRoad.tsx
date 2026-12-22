@@ -53,6 +53,13 @@ export const GUEST_NOTICE_ID = "front-door:guest";
 
 let guestStart: GuestStart = { pending: false, failure: null };
 const guestStartListeners = new Set<() => void>();
+/** Mounted placements that draw the failure. Busy-only readers do not. */
+let failurePlacements = 0;
+
+function subscribeGuestStart(listener: () => void): () => void {
+  guestStartListeners.add(listener);
+  return () => guestStartListeners.delete(listener);
+}
 
 function setGuestStart(next: GuestStart): void {
   guestStart = next;
@@ -90,7 +97,7 @@ export async function startGuest(): Promise<void> {
   }
   setGuestStart({ pending: false, failure });
   // Covered, no placement can draw it, so the tray says it.
-  if (failure && guestStartListeners.size === 0)
+  if (failure && failurePlacements === 0)
     setStatusNotice({
       id: GUEST_NOTICE_ID,
       tone: "err",
@@ -99,14 +106,15 @@ export async function startGuest(): Promise<void> {
     });
 }
 
+/** For a placement that draws the failure; see `useUnlockBusy` otherwise. */
 export function useGuestStart(): GuestStart {
-  return useSyncExternalStore(
-    (listener) => {
-      guestStartListeners.add(listener);
-      return () => guestStartListeners.delete(listener);
-    },
-    () => guestStart,
-  );
+  useEffect(() => {
+    failurePlacements += 1;
+    return () => {
+      failurePlacements -= 1;
+    };
+  }, []);
+  return useSyncExternalStore(subscribeGuestStart, () => guestStart);
 }
 
 /**
@@ -114,7 +122,10 @@ export function useGuestStart(): GuestStart {
  * the form's own ceremonies set, and settling it ends none of theirs.
  */
 export function useUnlockBusy() {
-  const { pending } = useGuestStart();
+  const pending = useSyncExternalStore(
+    subscribeGuestStart,
+    () => guestStart.pending,
+  );
   const [working, setBusy] = useState(false);
   return [pending || working, setBusy] as const;
 }
@@ -206,7 +217,11 @@ export function GuestUnlockSwitch({
   const { pending, failure } = useGuestStart();
   useEffect(() => {
     if (pending) setError(null);
-    else if (failure) setError(failure);
+    else if (failure) {
+      // This placement says it now, so the tray's covered copy goes.
+      dismissNotice(GUEST_NOTICE_ID);
+      setError(failure);
+    }
   }, [pending, failure, setError]);
   if (!useGuestsAllowed() || hidden) return null;
   const recovery =

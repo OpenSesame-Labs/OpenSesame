@@ -16,15 +16,27 @@
  * the whole app's authority at whoever wrote it.
  */
 
-import { maybePage, sessionStore } from "../../ports.js";
+import { maybePage } from "../../ports.js";
 import {
   type LiveLink,
   holdLiveLink,
   liveValue,
   readLiveValue,
 } from "../live/link.js";
-import { dismissNotice, setStatusNotice } from "../notices.js";
 import { normalizeApiBase } from "../urls.js";
+import {
+  announceInviteOutcome,
+  announceWaitingInvite,
+  dismissInviteOutcomes,
+  dismissWaitingInvite,
+} from "./invite-notices.js";
+import {
+  forgetLiveLink,
+  rememberLiveLink,
+  takePersistedLiveLink,
+} from "./live-link-copy.js";
+
+export { takePersistedLiveLink };
 
 /** `osc_dlg_<offer id>.<random>` — the only bearer the join road spends. */
 const INVITE_TOKEN = /^osc_dlg_[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{32,128}$/;
@@ -111,46 +123,30 @@ export function normalizeSessionId(raw: string): string | null {
   return match ? `session:${match[1]}` : null;
 }
 
-let captured: CapturedInvite | null = null;
-/** Bearers a Host will not take again, for as long as the tab lives. */
-const usedUp = new Set<string>();
+/** Invites waiting for the lock screen, the next one to open first. */
+let waiting: CapturedInvite[] = [];
+/** Bearers a Host will not take again, and whether that is because they joined. */
+const usedUp = new Map<string, "accepted" | "gone">();
+/** Invites on their way back whose last request has no answer yet. */
+const settling = new Set<{ readonly invite: CapturedInvite }>();
+const signOutListeners = new Set<() => void>();
 let signOuts = 0;
-const LIVE_LINK_KEY = "opensesame.live.link.v1";
 
-/** Keep the bearer across a capability-setup reload; the tab still dies with it. */
-function rememberLiveLink(link: LiveLink): void {
-  try {
-    sessionStore().setItem(LIVE_LINK_KEY, liveValue(link));
-  } catch {
-    /* private mode: the in-memory copy is what remains */
-  }
+function sameInvite(a: CapturedInvite, b: CapturedInvite): boolean {
+  if (a.kind === "invite" && b.kind === "invite")
+    return a.invite.token === b.invite.token;
+  if (a.kind === "live" && b.kind === "live")
+    return liveValue(a.link) === liveValue(b.link);
+  return a.kind === b.kind;
 }
 
-function forgetLiveLink(): void {
-  try {
-    sessionStore().removeItem(LIVE_LINK_KEY);
-  } catch {
-    /* ignore */
-  }
+function keepWaiting(next: CapturedInvite[]): void {
+  waiting = next;
+  if (waiting.length === 0) dismissWaitingInvite();
 }
 
-/**
- * The live link a reload kept. Reading does not spend it: the capability's
- * consent can reload the page again before the person has even seen the form,
- * and a one-shot read loses the link on that second load.
- */
-export function takePersistedLiveLink(): LiveLink | null {
-  try {
-    const raw = sessionStore().getItem(LIVE_LINK_KEY);
-    return raw ? readLiveValue(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Drop the link when the person closes the join screen or starts another. */
-export function forgetPersistedLiveLink(): void {
-  forgetLiveLink();
+function others(invite: CapturedInvite): CapturedInvite[] {
+  return waiting.filter((each) => !sameInvite(each, invite));
 }
 
 /** A Host invite or a live-session link in the fragment, or neither. */
@@ -183,57 +179,69 @@ function without(raw: string, mark: "?" | "#"): string {
  */
 export function captureInviteFromPage(): CapturedInvite | null {
   const page = maybePage();
-  if (!page) return captured;
+  if (!page) return waiting[0] ?? null;
   const { pathname, search, hash } = page.location;
   const queried = new URLSearchParams(search).get("token") ?? "";
   if (queried.startsWith("osc_dlg_")) {
-    captured = { kind: "leaked" };
+    const leaked: CapturedInvite = { kind: "leaked" };
+    waiting = [leaked, ...others(leaked)];
     page.replaceUrl(`${pathname}${without(search, "?")}${hash}`);
-    return captured;
+    return leaked;
   }
   const arrived = hash ? fromHash(hash) : null;
-  if (!arrived) return captured;
-  captured = arrived;
+  if (!arrived) return waiting[0] ?? null;
+  waiting = [arrived, ...others(arrived)];
   if (arrived.kind === "live") {
-    // A live link may have to survive the optional capability's consent and
-    // the reload that follows it. The join screen removes the fragment when
-    // it actually has the link; a Host invite still leaves at once.
-    rememberLiveLink(arrived.link);
-    return captured;
+    // A live link has to survive the optional capability's consent and the
+    // reload that follows it. It stays in the address, for the join screen to
+    // take out, only where this tab can keep no copy of it.
+    if (!rememberLiveLink(arrived.link)) return arrived;
   }
   page.replaceUrl(`${pathname}${search}${without(hash, "#")}`);
-  return captured;
+  return arrived;
 }
 
-const arrivals = new Set<() => void>();
-const WAITING_NOTICE = "join.invite-waiting";
+const arrivals = new Set<(returned: boolean) => void>();
 let watching = false;
 
-function announceWaitingInvite(): void {
-  setStatusNotice({
-    id: WAITING_NOTICE,
-    tone: "info",
-    title: "An invite is waiting",
-    body: "Lock the vault to join with it.",
-  });
+/**
+ * Offer the next waiting invite to the screen that can open it. If any is
+ * left (the vault is unlocked, or another join is open), say so rather than
+ * swallow it until the lock screen is free.
+ */
+function offerCapturedInvite(returned: boolean): void {
+  for (const listener of arrivals) listener(returned);
+  if (waiting.length > 0) announceWaitingInvite();
+}
+
+function endOf(invite: CapturedInvite): "accepted" | "gone" | undefined {
+  return invite.kind === "invite" ? usedUp.get(invite.invite.token) : undefined;
 }
 
 /**
  * Take back an invite whose ceremony the opening vault displaced. It waits
- * for the next lock, as one that arrives in an open vault does. A newer
- * arrival is not overwritten. `settled` answers whether it can still open
- * (`inviteStillOpens`, `stash.ts`); a sign-out meanwhile drops it.
+ * behind any newer arrival. `settled` answers whether it can still open
+ * (`inviteStillOpens`, `stash.ts`); if it cannot, the person is told how it
+ * ended, unless the screen already said so. Closing it or signing out
+ * meanwhile drops it without a word.
  */
 export async function returnCapturedInvite(
   invite: CapturedInvite,
   settled: Promise<boolean>,
 ): Promise<void> {
-  const since = signOuts;
+  // A leaked link is refused the moment its screen opens.
+  if (invite.kind === "leaked" || endOf(invite)) return;
+  const entry = { invite };
+  settling.add(entry);
   const opens = await settled;
-  if (!opens || since !== signOuts) return;
-  if (invite.kind === "invite" && usedUp.has(invite.invite.token)) return;
-  captured ??= invite;
-  announceWaitingInvite();
+  if (!settling.delete(entry)) return;
+  const end = endOf(invite);
+  if (!opens || end) {
+    announceInviteOutcome(end === "accepted");
+    return;
+  }
+  waiting = [...others(invite), invite];
+  offerCapturedInvite(true);
 }
 
 /**
@@ -247,46 +255,111 @@ export function watchInviteArrivals(): void {
   if (!page || watching) return;
   watching = true;
   page.addEventListener("hashchange", () => {
-    const before = captured;
+    const before = waiting[0] ?? null;
     if (captureInviteFromPage() === before) return;
-    // Nobody on screen can open the ceremony (the vault is unlocked): say
-    // the invite is waiting rather than swallow it until the next lock.
-    if (arrivals.size === 0) {
-      announceWaitingInvite();
-      return;
-    }
-    for (const listener of arrivals) listener();
+    offerCapturedInvite(false);
   });
 }
 
-/** Hear of an invite captured after boot. Returns the unsubscribe. */
-export function onInviteArrival(listener: () => void): () => void {
+/**
+ * Hear of an invite captured after boot, or `returned` by a ceremony the
+ * vault displaced. Returns the unsubscribe.
+ */
+export function onInviteArrival(
+  listener: (returned: boolean) => void,
+): () => void {
   arrivals.add(listener);
   return () => {
     arrivals.delete(listener);
   };
 }
 
-/** The Host said this invite is claimed, spent or gone: never offer it again. */
-export function retireInvite(token: string): void {
-  usedUp.add(token);
+/** This invite joined, or the Host said it is gone: never offer it again. */
+export function retireInvite(
+  token: string,
+  end: "accepted" | "gone" = "gone",
+): void {
+  usedUp.set(token, end);
+  keepWaiting(others({ kind: "invite", invite: { token, endpoint: null } }));
+}
+
+/** No copy of this one waits, or comes back to wait. */
+function dropCopies(invite: CapturedInvite): void {
+  for (const entry of settling)
+    if (sameInvite(entry.invite, invite)) settling.delete(entry);
+  keepWaiting(others(invite));
+}
+
+/** The live screen has this link: it is the one a reload has to bring back. */
+export function liveLinkInHand(link: LiveLink): void {
+  holdLiveLink(null);
+  dropCopies({ kind: "live", link });
+  rememberLiveLink(link);
+}
+
+/** Take a live link out of the address, where consent's reload needed it. */
+function clearLiveAddress(only?: LiveLink): void {
+  const page = maybePage();
+  if (!page) return;
+  const { pathname, search, hash } = page.location;
+  const there = fromHash(hash);
+  if (there?.kind !== "live") return;
+  if (only && !sameInvite(there, { kind: "live", link: only })) return;
+  page.replaceUrl(`${pathname}${search}${without(hash, "#")}`);
+}
+
+/**
+ * The person closed this one. No copy of it waits, survives a reload or stays
+ * in the address, so it does not open again by itself. Another link keeps its
+ * own copies.
+ */
+export function closeInvite(invite: CapturedInvite): void {
+  dropCopies(invite);
+  if (invite.kind !== "live") return;
+  holdLiveLink(null);
+  const kept = takePersistedLiveLink();
+  if (kept && sameInvite({ kind: "live", link: kept }, invite))
+    forgetLiveLink();
+  clearLiveAddress(invite.link);
+}
+
+/** How often this tab has signed out, so a late answer can tell it did. */
+export function inviteSignOuts(): number {
+  return signOuts;
+}
+
+/** Hear of a sign-out, to drop what a join screen holds of its own. */
+export function onInviteSignOut(listener: () => void): () => void {
+  signOutListeners.add(listener);
+  return () => signOutListeners.delete(listener);
 }
 
 /** Signing out: a waiting invite is not the next person's to open. */
 export function forgetWaitingInvite(): void {
   signOuts += 1;
-  captured = null;
+  settling.clear();
+  keepWaiting([]);
   holdLiveLink(null);
   forgetLiveLink();
-  dismissNotice(WAITING_NOTICE);
+  clearLiveAddress();
+  dismissInviteOutcomes();
+  for (const listener of signOutListeners) listener();
 }
 
-/** Hand the captured invite to the ceremony, and forget it here. */
+/** Hand the next waiting invite to the ceremony, and forget it here. */
 export function takeCapturedInvite(): CapturedInvite | null {
-  const taken = captured;
-  captured = null;
-  if (taken) dismissNotice(WAITING_NOTICE);
+  const [taken, ...rest] = waiting;
+  if (!taken) return null;
+  keepWaiting(rest);
+  // The one opening now is the one a reload has to bring back.
+  if (taken.kind === "live") rememberLiveLink(taken.link);
   return taken;
+}
+
+/** The live link that waits, left waiting until a screen has it in hand. */
+export function waitingLiveLink(): LiveLink | null {
+  const found = waiting.find((each) => each.kind === "live");
+  return found?.link ?? null;
 }
 
 /**
@@ -294,17 +367,18 @@ export function takeCapturedInvite(): CapturedInvite | null {
  * live join screen (`/live`) reads it without spending a Host invite.
  */
 export function takeCapturedLiveLink(): LiveLink | null {
-  if (captured?.kind !== "live") return null;
-  const { link } = captured;
-  captured = null;
-  // Keep the session copy: capability consent can reload the page once more
+  const link = waitingLiveLink();
+  if (!link) return null;
+  // Hold a session copy: capability consent can reload the page once more
   // before the person has joined. It is dropped on close, or replaced by the
   // next link.
-  dismissNotice(WAITING_NOTICE);
+  keepWaiting(others({ kind: "live", link }));
+  rememberLiveLink(link);
   return link;
 }
 
 export function resetCapturedInviteForTests(): void {
-  captured = null;
+  settling.clear();
+  keepWaiting([]);
   usedUp.clear();
 }

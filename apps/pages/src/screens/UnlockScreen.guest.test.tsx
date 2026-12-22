@@ -5,6 +5,7 @@ import {
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
 } from "@opensesame/app-core/lib/guest-auth.js";
 import { guestVaultLabel } from "@opensesame/app-core/lib/local-guest.js";
+import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { settingsSeams } from "@opensesame/app-core/lib/settings.js";
 import { guestVault, vaultsSeams } from "@opensesame/app-core/lib/vaults.js";
 import {
@@ -77,6 +78,35 @@ describe("UnlockScreen — guest unlock", () => {
     refuse(new Error(FRESH_GUEST_SIGN_OUT_MESSAGE));
     await waitFor(() =>
       expect(userMenuTrigger()).toHaveProperty("disabled", false),
+    );
+  });
+
+  it("says why the guest start failed while the reset question covers its link", async () => {
+    v.state.status = "locked";
+    let refuse: (reason: Error) => void = () => {};
+    continueAsGuest.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    render(<UnlockScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skip to the guest vault" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    );
+    refuse(new Error(FRESH_GUEST_SIGN_OUT_MESSAGE));
+    await expectInTray(FRESH_GUEST_SIGN_OUT_MESSAGE);
+    // The link comes back with its way on, and the reason is said once.
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await screen.findByRole("button", { name: "Sign out" });
+    await waitFor(() =>
+      expect(
+        listNotices().filter(
+          (notice) => notice.body === FRESH_GUEST_SIGN_OUT_MESSAGE,
+        ),
+      ).toHaveLength(1),
     );
   });
 

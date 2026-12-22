@@ -10,7 +10,7 @@ import {
 import {
   type CapturedInvite,
   captureInviteFromPage,
-  forgetPersistedLiveLink,
+  closeInvite,
   normalizeInviteCode,
   normalizeSessionId,
   onInviteArrival,
@@ -166,7 +166,7 @@ describe("capturing an invite from the address bar", () => {
     // The first read did not spend the session copy; the reload reads it too.
     expect(takePersistedLiveLink()).toEqual(live);
     expect(takePersistedLiveLink()).toEqual(live);
-    forgetPersistedLiveLink();
+    closeInvite({ kind: "live", link: live });
     expect(takePersistedLiveLink()).toBeNull();
   });
 
