@@ -79,6 +79,12 @@ export const WALLET_ISSUER_PROVIDER_IDS = [
 ] as const;
 
 /**
+ * Stores of saved cards (catalog category `wallet`). They hold a card and
+ * never issue one, so connecting one must not offer temporary cards.
+ */
+export const WALLET_CARD_VAULT_PROVIDER_IDS = ["stripe-vault"] as const;
+
+/**
  * Object stores the vault can live in (catalog category `local_storage`).
  * The bucket is saved on this device like any configuration connector;
  * `secret-fs/bucket-boot.ts` reads it at boot (ADR 0182).

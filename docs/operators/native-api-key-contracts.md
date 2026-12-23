@@ -1,15 +1,17 @@
 # Compiled API-key verification contracts
 
-The browser contains **75 API-key provider plans**. Railway has account, workspace
-and project credential variants, producing **77 credential profiles** in total.
-Four compiled entries (Lithic, Marqeta, Privacy.com and Stripe Issuing) are refused
-by product policy. The [audited browser preflight policy](native-browser-preflight-policy.md)
+This page records **76 API-key provider plans**. Railway has account, workspace
+and project credential variants, producing **78 credential profiles** in total.
+The compiled catalog holds more API-key providers than this page has reviewed; the
+[support matrix](native-connector-support.md) covers every identity. Payment
+providers connect only through a fixed read; no payment write is compiled. The [audited browser preflight policy](native-browser-preflight-policy.md)
 disables another **27 provider IDs / 29 profiles**, including all three Railway variants.
-This leaves **44 provider IDs / 44 profiles** admitted by this route policy; **five**
-use tenant/key-dependent URLs with untested CORS. The other 39 static profiles have
+This leaves **49 provider IDs / 49 profiles** outside that policy. **Five** use
+tenant/key-dependent URLs with untested CORS, Lithic's preflight did not admit a web
+page, and Privacy.com could not be probed. The other 42 static profiles have
 unauthenticated preflight admission evidence, including Anthropic's required browser
 opt-in header. This is not an authenticated-account or operation-success claim.
-The table preserves every compiled contract, including unavailable ones, for review.
+The table keeps every contract reviewed here, including unavailable ones.
 A successful actual probe proves credential access to that resource; it does not
 invent OAuth permissions or an account identity when the provider returns none.
 Operator policy, the actual response's CORS and provider permissions still apply.
@@ -61,9 +63,9 @@ invalidate other uses. [Operator guide](native-browser-connectors.md).
 | LaunchDarkly | api_key **private** | header Authorization | GET `https://app.launchdarkly.com/api/v2/caller-identity` | Preflight admitted; actual access required | [Setup](https://app.launchdarkly.com/settings/authorization) |
 | Lemma | api_key **private** | header Authorization / Bearer | GET `https://api.getlemma.com/v0/entities` | Unavailable: [audited preflight](native-browser-preflight-policy.md) | [Setup](https://getlemma.com/docs/api-reference/authentication) |
 | Linear | api_key **private** | header Authorization | POST `https://api.linear.app/graphql` | Preflight admitted; actual access required | [Setup](https://linear.app/settings/account/security) |
-| Lithic **policy unavailable** | api_key **private** | header Authorization | GET `https://api.lithic.com/v1/cards?page_size=1` | Product policy refused | [Setup](https://app.lithic.com/settings) |
+| Lithic | api_key **private** | header Authorization | GET `https://sandbox.lithic.com/v1/cards?page_size=20` | Preflight answered 401 with no Allow-Origin (2026-12-23) | [Setup](https://app.lithic.com/settings) |
 | Mailgun | api_key **private**, api_host | basic | GET `https://{api_host}/v3/domains` | Preflight admitted; actual access required | [Setup](https://app.mailgun.com/settings/api_security) |
-| Marqeta **policy unavailable** | api_key **private**, admin_access_token **private** | basic | GET `https://sandbox-api.marqeta.com/v3/users?count=1` | Product policy refused | [Setup](https://app.marqeta.com/development) |
+| Marqeta | api_key **private**, admin_access_token **private** | basic | GET `https://sandbox-api.marqeta.com/v3/users?count=10&start_index=0&fields=token%2Cactive` | Preflight admitted; actual access required | [Setup](https://app.marqeta.com/development) |
 | MessageBird | api_key **private** | header Authorization / AccessKey | GET `https://rest.messagebird.com/balance` | Preflight admitted; actual access required | [Setup](https://dashboard.messagebird.com/en/developers/access) |
 | Mistral AI | api_key **private** | header Authorization / Bearer | GET `https://api.mistral.ai/v1/models` | Preflight admitted; actual access required | [Setup](https://console.mistral.ai/api-keys) |
 | monday.com | api_key **private**, account | header Authorization | POST `https://api.monday.com/v2` | Preflight admitted; actual access required | [Setup](https://monday.com/apps/manage/tokens) |
@@ -80,7 +82,7 @@ invalidate other uses. [Operator guide](native-browser-connectors.md).
 | Perplexity | api_key **private** | header Authorization / Bearer | GET `https://api.perplexity.ai/v1/models` | Preflight admitted; actual access required | [Setup](https://console.perplexity.ai/project/keys) |
 | Pinecone | api_key **private** | header Api-Key | GET `https://api.pinecone.io/indexes` | Preflight admitted; actual access required | [Setup](https://app.pinecone.io/) |
 | Postmark | api_key **private** | header X-Postmark-Server-Token | GET `https://api.postmarkapp.com/server` | Unavailable: [audited preflight](native-browser-preflight-policy.md) | [Setup](https://account.postmarkapp.com/servers) |
-| Privacy.com **policy unavailable** | api_key **private** | header Authorization / api-key | GET `https://api.privacy.com/v1/cards?page_size=1` | Product policy refused | [Setup](https://app.privacy.com/account) |
+| Privacy.com | api_key **private** | header Authorization / api-key | GET `https://sandbox.privacy.com/v1/cards?page=1&page_size=20` | CORS untested | [Setup](https://app.privacy.com/account) |
 | Railway / Account token | api_key **private** | header Authorization / Bearer | POST `https://backboard.railway.com/graphql/v2` | Unavailable: [audited preflight](native-browser-preflight-policy.md) | [Setup](https://railway.com/account/tokens) |
 | Railway / Workspace token | api_key **private**, workspace_id | header Authorization / Bearer | POST `https://backboard.railway.com/graphql/v2` | Unavailable: [audited preflight](native-browser-preflight-policy.md) | [Setup](https://railway.com/account/tokens) |
 | Railway / Project token | api_key **private** | header Project-Access-Token | POST `https://backboard.railway.com/graphql/v2` | Unavailable: [audited preflight](native-browser-preflight-policy.md) | [Setup](https://railway.com/account/tokens) |
@@ -92,7 +94,8 @@ invalidate other uses. [Operator guide](native-browser-connectors.md).
 | SendGrid | api_key **private** | header Authorization / Bearer | GET `https://api.sendgrid.com/v3/scopes` | Unavailable: [audited preflight](native-browser-preflight-policy.md) | [Setup](https://app.sendgrid.com/settings/api_keys) |
 | Similarweb | api_key **private** | query api_key | GET `https://api.similarweb.com/user-capabilities?api_key={key}` | CORS untested for tenant/key URL | [Setup](https://developers.similarweb.com/docs/check-user-usage) |
 | Stability AI | api_key **private** | header Authorization / Bearer | GET `https://api.stability.ai/v1/user/account` | Preflight admitted; actual access required | [Setup](https://platform.stability.ai/account/keys) |
-| Stripe Issuing **policy unavailable** | api_key **private** | header Authorization / Bearer | GET `https://api.stripe.com/v1/issuing/cards?limit=1` | Product policy refused | [Setup](https://dashboard.stripe.com/apikeys) |
+| Stripe Issuing | api_key **private** | header Authorization / Bearer | GET `https://api.stripe.com/v1/issuing/cards?limit=20` | Preflight admitted; actual access required | [Setup](https://dashboard.stripe.com/apikeys) |
+| Stripe Vault | api_key **private** | header Authorization / Bearer | GET `https://api.stripe.com/v1/payment_methods?type=card&limit=1` | Preflight admitted; actual access required | [Setup](https://dashboard.stripe.com/apikeys) |
 | Telegram Bot | api_key **private** | path | GET `https://api.telegram.org/bot{key}/getMe` | CORS untested for tenant/key URL | [Setup](https://t.me/BotFather) |
 | Tinybird | api_key **private** | header Authorization / Bearer | GET `https://api.tinybird.co/v0/sql?q=SELECT+1` | Preflight admitted; actual access required | [Setup](https://cloud.tinybird.co/tokens) |
 | Together AI | api_key **private** | header Authorization / Bearer | GET `https://api.together.xyz/v1/models` | Preflight admitted; actual access required | [Setup](https://api.together.ai/settings/api-keys) |

@@ -70,11 +70,18 @@ header, `/v1/models` returned HTTP 200 and Allow-Origin `*`, admitting `x-api-ke
 `anthropic-version`, the browser opt-in and optional workspace header. Hosted model
 requests use the same opt-in. Organization policy may still refuse actual requests.
 
+Stripe Vault was probed on 2026-12-23: `OPTIONS` to its verification endpoint from
+`https://opensesame-labs.github.io` returned HTTP 204, that same origin in
+Allow-Origin, and admitted `authorization` and `stripe-version`. Stripe balance and
+Stripe Issuing answered the same way, and Marqeta admitted any origin. Lithic and
+Agentcard answered 401 and Razorpay 400, each with no Allow-Origin, so a web page
+may be unable to reach them. Privacy.com could not be reached from the probe.
+
 Algolia, BambooHR, n8n, Similarweb and Telegram have tenant/key-dependent verification
 URLs. They were not guessed or tested with credentials and are **not blanket denied**.
 Their forms do not imply CORS has been established. Only successful actual verification
 creates a verified connection. The [contract table](native-api-key-contracts.md) retains
-all 75 compiled provider IDs / 77 profiles with their truthful route dispositions.
+76 reviewed provider IDs / 78 profiles with their truthful route dispositions.
 
 To reproduce a rule without credentials, issue OPTIONS to its exact `probe.url` with
 `Origin`, `Access-Control-Request-Method` and `Access-Control-Request-Headers` from the

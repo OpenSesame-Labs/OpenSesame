@@ -3458,6 +3458,25 @@
       "scopes": []
     },
     {
+      "auth": {
+        "header": "Authorization",
+        "kind": "api_key",
+        "value_prefix": "Bearer "
+      },
+      "category": "wallet",
+      "display_name": "Stripe Vault",
+      "docs_url": "https://docs.stripe.com/payments/vault",
+      "egress": {
+        "authorities": ["api.stripe.com"],
+        "path_prefixes": ["/v1/payment_methods"],
+        "scheme": "https"
+      },
+      "id": "stripe-vault",
+      "operations": [],
+      "provenance_url": "https://docs.stripe.com/payments/vault",
+      "scopes": []
+    },
+    {
       "id": "aws-sts",
       "display_name": "AWS STS",
       "category": "cloud_secret_storage",
@@ -5982,6 +6001,6 @@
       ]
     }
   ],
-  "revision": "2026-10-31.3",
+  "revision": "2026-12-22.1",
   "schema_version": 1
 }

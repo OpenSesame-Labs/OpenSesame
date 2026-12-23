@@ -14,8 +14,8 @@ import {
   catalogProvider,
   catalogProviders,
 } from "./connector-catalog.js";
-import { FIELDS } from "./embedded-catalog-data.js";
 import { getBundledProviders } from "./embedded-catalog.js";
+import { FIELDS } from "./embedded-catalog-data.js";
 import { GIT_BACKUP_PROVIDER_IDS } from "./git-backup-forges.js";
 import { SECRET_BACKEND_PRESETS } from "./secret-backends/presets.generated.js";
 import { WALLET_ISSUER_IDS } from "./wallet-issuers.js";
@@ -82,7 +82,7 @@ describe("the one integration catalog", () => {
       );
       expect(bundledIds.has(preset.providerId), preset.providerId).toBe(true);
     }
-    expect(catalogProviders()).toHaveLength(198);
+    expect(catalogProviders()).toHaveLength(199);
   });
 
   it("keeps native Host credential fields separate from browser secret backend configuration", () => {
