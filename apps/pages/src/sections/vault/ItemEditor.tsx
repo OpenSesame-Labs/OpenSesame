@@ -21,16 +21,11 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { useWebMcpLoginDraft } from "../../bindings/webmcp-login-draft.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -66,13 +61,15 @@ export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
   const { kind, itemId } = useParams();
   // Each "Save and add another" is a new round: a whole fresh form.
   const round = readBatchRun(useLocation().state)?.round ?? 0;
+  const [sealed, renew] = useReducer((count: number) => count + 1, 0);
   if (mode === "new" && kind !== undefined && !itemTypeRegistry().has(kind)) {
     return <UnknownItemType />;
   }
   return (
     <EditorForm
-      key={`${mode}:${kind ?? ""}:${itemId ?? ""}:${round}`}
+      key={`${mode}:${kind ?? ""}:${itemId ?? ""}:${round}:${sealed}`}
       mode={mode}
+      renew={renew}
     />
   );
 }
@@ -84,11 +81,12 @@ function useLatest<T>(value: T): { readonly current: T } {
   return ref;
 }
 
-function EditorForm({ mode }: { mode: "new" | "edit" }) {
+type EditorFormProps = { mode: "new" | "edit"; renew: () => void };
+
+function EditorForm({ mode, renew }: EditorFormProps) {
   const { kind: kindParam, itemId } = useParams();
   const [search] = useSearchParams();
   const { fromList, listPath } = useOpenedFromList(search);
-  const navigate = useNavigate();
   const { items, folders } = useVault();
   const store = useVaultStore();
   const existing = items.find((candidate) => candidate.id === itemId);
@@ -123,7 +121,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
 
   const draftRef = useLatest(draft);
   const formRef = useRef<HTMLFormElement>(null);
-  const batch = useBatchAdd(mode, formRef);
+  const batch = useBatchAdd(mode, formRef, renew);
   const persistRef = useRef<() => Promise<EditorPersistResult>>(async () => ({
     ok: false,
     message: "Nothing to edit",
@@ -265,7 +263,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const another = batch.take();
+    const land = batch.begin();
     const current = draftRef.current;
     if (!current) return;
     // The no-backup note's key saves first, so leaving keeps the item.
@@ -287,8 +285,7 @@ function EditorForm({ mode }: { mode: "new" | "edit" }) {
         new Event("os-edit-committed", { bubbles: true }),
       );
       signalRecommendation("item.saved");
-      if (another && then === null) batch.next(draftTypeId, result);
-      else navigate(then ?? `/vault/${result.id}${fromList}`);
+      land(draftTypeId, result, then, `/vault/${result.id}${fromList}`);
     } finally {
       setSaving(false);
     }

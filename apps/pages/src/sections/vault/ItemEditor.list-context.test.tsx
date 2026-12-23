@@ -11,6 +11,12 @@ import {
   vaultListPath,
   withoutListContext,
 } from "../../lib/vault-list-path.js";
+import {
+  batchNextPath,
+  continueBatch,
+  readBatchRun,
+  recentBatchIds,
+} from "./EditorActions.js";
 import { ItemEditor } from "./ItemEditor.js";
 
 const original = { ...vaultHooksSeams };
@@ -115,5 +121,28 @@ describe("list context", () => {
     expect(vaultListPath("?f=note", true)).toBe("/vault?f=note");
     expect(vaultListPath("", true)).toBe("/vault?f=all");
     expect(vaultListPath("?f=note", false)).toBe("/vault?f=note");
+  });
+});
+
+describe("batch run state", () => {
+  it("ignores state that is not a run", () => {
+    expect(readBatchRun(undefined)).toBeUndefined();
+    expect(readBatchRun({ batch: { round: "1", saved: [] } })).toBeUndefined();
+    expect(
+      readBatchRun({ batch: { round: 1, saved: [{ id: "a" }] } }),
+    ).toBeUndefined();
+  });
+
+  it("counts rounds and keeps the newest ids first", () => {
+    let run = continueBatch(undefined, "a");
+    for (const id of ["b", "c", "d"]) run = continueBatch(run, id);
+    expect(readBatchRun({ batch: run })).toEqual(run);
+    expect(run.round).toBe(4);
+    expect(recentBatchIds(run)).toEqual(["d", "c", "b"]);
+  });
+
+  it("carries only the type and folder in the link", () => {
+    expect(batchNextPath("note", null)).toBe("/vault/new/note");
+    expect(batchNextPath("note", "work")).toBe("/vault/new/note?folder=work");
   });
 });
