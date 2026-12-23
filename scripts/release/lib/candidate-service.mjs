@@ -10,6 +10,15 @@ import { verifyReceipt } from "./candidate-evidence.mjs";
 import { envelope, verifyDirectory } from "./candidate-model.mjs";
 import { POLICY, demand, timestamp } from "./candidate-policy.mjs";
 
+const SELECTOR_EVENTS = ["schedule", "workflow_dispatch"];
+const CONTROLLER_EVENTS = {
+  "dev-nightly": SELECTOR_EVENTS,
+  "release-weekly": SELECTOR_EVENTS,
+  "candidate-build": SELECTOR_EVENTS,
+  // Only this continuation publishes, and it never runs on its own.
+  "release-weekly-qualify": POLICY.qualification_events,
+};
+
 export class Candidates {
   constructor(
     ctx,
@@ -125,7 +134,7 @@ export class Candidates {
   async admission(controller) {
     demand(POLICY.enabled, "Candidate policy is disabled");
     demand(
-      ["dev-nightly", "release-weekly", "candidate-build"].includes(controller),
+      Object.hasOwn(CONTROLLER_EVENTS, controller),
       "Unknown controller policy",
     );
     demand(
@@ -135,7 +144,7 @@ export class Candidates {
     const run = await this.api.attempt(this.ctx.runId, this.ctx.runAttempt);
     assertRun(run, this.ctx, {
       paths: [this.ctx.workflow],
-      events: ["schedule", "workflow_dispatch"],
+      events: CONTROLLER_EVENTS[controller],
       sourceSha: this.ctx.workflowSha,
       completed: false,
       attempt: this.ctx.runAttempt,
