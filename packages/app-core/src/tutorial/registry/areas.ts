@@ -32,6 +32,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     goals: [
       "gate.front-door",
       "gate.guest",
+      "gate.features",
       "gate.join",
       "gate.sign-in",
       "gate.unlock",

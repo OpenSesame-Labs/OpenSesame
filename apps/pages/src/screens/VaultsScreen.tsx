@@ -18,6 +18,7 @@ import {
   signOut,
   switchAccount,
 } from "@opensesame/app-core/lib/session-exit.js";
+import { noWayIn } from "@opensesame/app-core/lib/settings.js";
 import {
   type DeviceVault,
   NEW_GUEST_ROAD,
@@ -51,6 +52,9 @@ export function VaultsScreen({ providers, onPicked }: Props) {
   const vaults = useDeviceVaults();
   const guestsAllowed = useGuestsAllowed();
   const [tab, setTab] = useState<"device" | "signin">("device");
+  // With no provider set up (ADR 0232) the tab would open on nothing.
+  const canSignIn = providers.length > 0 || !noWayIn();
+  const signingIn = canSignIn && tab === "signin";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
@@ -118,40 +122,42 @@ export function VaultsScreen({ providers, onPicked }: Props) {
           }}
         />
 
-        <div
-          className="unlock__methods"
-          role="tablist"
-          aria-label="Vaults or sign in"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "device"}
-            className={
-              tab === "device"
-                ? "unlock__method unlock__method--active"
-                : "unlock__method"
-            }
-            onClick={() => setTab("device")}
+        {canSignIn ? (
+          <div
+            className="unlock__methods"
+            role="tablist"
+            aria-label="Vaults or sign in"
           >
-            On this device
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "signin"}
-            className={
-              tab === "signin"
-                ? "unlock__method unlock__method--active"
-                : "unlock__method"
-            }
-            onClick={() => setTab("signin")}
-          >
-            Sign in
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "device"}
+              className={
+                tab === "device"
+                  ? "unlock__method unlock__method--active"
+                  : "unlock__method"
+              }
+              onClick={() => setTab("device")}
+            >
+              On this device
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "signin"}
+              className={
+                tab === "signin"
+                  ? "unlock__method unlock__method--active"
+                  : "unlock__method"
+              }
+              onClick={() => setTab("signin")}
+            >
+              Sign in
+            </button>
+          </div>
+        ) : null}
 
-        {tab === "signin" ? (
+        {signingIn ? (
           <SignInPanel
             placement="secondary"
             providers={providers}

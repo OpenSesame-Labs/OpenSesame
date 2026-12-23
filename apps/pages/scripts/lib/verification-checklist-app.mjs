@@ -338,7 +338,7 @@ export async function captureGuestShare(page, shot, record) {
   const skip = await visibleClick(
     page,
     "button",
-    "Skip sign-in and continue as guest",
+    "Try it without saving",
     20_000,
   );
   if (!skip) {

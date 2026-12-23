@@ -28,6 +28,7 @@ import {
   listFederatedProviders,
   providerUpstream,
 } from "@opensesame/app-core/lib/providers.js";
+import { turnOnBroker } from "@opensesame/app-core/screens/setup/ways-in-patch.js";
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
 import {
   type FormEvent,
@@ -61,9 +62,9 @@ import {
 } from "./identity/HostedIdentityPanels.js";
 import { HostedConnectWorkspace } from "./identity/HostedRecordParts.js";
 import type { IdentityTab } from "./identity/IdentityTabs.js";
+import { useEnabledIdentityViews } from "./identity/identity-views.js";
 import { LocalDirectoryWorkspace } from "./identity/LocalDirectoryWorkspace.js";
 import { ProvidersWorkspace } from "./identity/ProvidersWorkspace.js";
-import { useEnabledIdentityViews } from "./identity/identity-views.js";
 import { providersListRoute } from "./identity/providers-list-route.js";
 // Brand button treatments (.signin__social, .signin__provider--*) come from the sign-in hub's stylesheet; the ceremony reuses them verbatim.
 import "../screens/unlock.css";
@@ -72,6 +73,7 @@ import "./identity.css";
 import { identityErrorText } from "@opensesame/app-core/sections/identity-section-model.js";
 import { useIdentitySession } from "../bindings/identity.js";
 import { FormCommit } from "../components/FormCommit.js";
+
 /**
  * Browser-local identity management, with optional hosted Identity
  * surfaces. Provider registration is an explicit ceremony, not an entry gate.
@@ -285,12 +287,12 @@ function IdpCeremony({
       (entry) => entry.id === record.id,
     );
     registerIdp(record);
+    const turnOff = provider.id === defaultUpstream().id && turnOnBroker();
     try {
-      await beginSignIn(upstream, {
-        providerHint: provider.id,
-      });
+      await beginSignIn(upstream, { providerHint: provider.id });
       onRegistered(record, `Sign-in started with ${provider.label}.`);
     } catch (caught) {
+      if (turnOff) turnOff();
       if (previous) registerIdp(previous);
       else removeIdpRegistration(record.id);
       setError(identityErrorText(caught));
@@ -541,17 +543,15 @@ function ByoClientFields({
       <div className="field">
         <span className="label">Redirect URI for your provider</span>
         {redirectUri ? (
-          <>
-            <div className="byo__uri">
-              <code>{redirectUri}</code>
-              <IconKey
-                label="Copy redirect URI"
-                onClick={() => copy(redirectUri, "redirect")}
-              >
-                {copied === "redirect" ? <IconCheck /> : <IconCopy />}
-              </IconKey>
-            </div>
-          </>
+          <div className="byo__uri">
+            <code>{redirectUri}</code>
+            <IconKey
+              label="Copy redirect URI"
+              onClick={() => copy(redirectUri, "redirect")}
+            >
+              {copied === "redirect" ? <IconCheck /> : <IconCopy />}
+            </IconKey>
+          </div>
         ) : (
           <p className="hint">No remote Identity URL.</p>
         )}

@@ -30,10 +30,7 @@ import {
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import {
-  useFileWaitingForVault,
-  usePendingImport,
-} from "../bindings/pending-import.js";
+import { useFileWaitingForVault } from "../bindings/pending-import.js";
 import { IconEye, IconEyeOff } from "../components/Icons.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
@@ -45,20 +42,23 @@ import { SetupScreen, type SetupStep } from "./SetupScreen.js";
 import { useUnlockBusy } from "./unlock/GuestRoad.js";
 import { PendingImportNote } from "./unlock/ImportRoad.js";
 import {
-  METHOD_LABEL,
   RESEND_COOLDOWN_MS,
   isCeremonyMethod,
   isTypedProtector,
   unlockGoVerb,
   unlockTitle,
 } from "./unlock/labels.js";
-import { MethodIcon } from "./unlock/MethodIcon.js";
-import { NoPrimaryNote } from "./unlock/NoPrimaryNote.js";
-import { PinConfirmation, SealActions, UnlockSteps } from "./unlock/Notes.js";
+import {
+  MethodTabs,
+  NoPrimaryNote,
+  PinConfirmation,
+  SealActions,
+  SignInConfigurationNote,
+  UnlockSteps,
+} from "./unlock/Notes.js";
 import { PasskeyChoice } from "./unlock/PasskeyChoice.js";
 import { ProtectorField } from "./unlock/ProtectorField.js";
 import { SecondStepFields } from "./unlock/SecondStepFields.js";
-import { SignInConfigurationNote } from "./unlock/SignInConfigurationNote.js";
 import { SignInPanel } from "./unlock/SignInPanel.js";
 import { TrustedUnlockGate } from "./unlock/TrustedUnlockGate.js";
 import { UnlockFoot } from "./unlock/UnlockFoot.js";
@@ -73,9 +73,12 @@ import {
 import { useFederatedProviders } from "./unlock/use-federated-providers.js";
 import { usePasskeyCeremony } from "./unlock/use-passkey-ceremony.js";
 import { usePasskeyRoad } from "./unlock/use-passkey-road.js";
-import { useUnlockRoute, useUnlockTargets } from "./unlock/use-unlock-gate.js";
+import {
+  useCountdown,
+  useUnlockRoute,
+  useUnlockTargets,
+} from "./unlock/use-unlock-gate.js";
 import { useUnlockLockV5 } from "./unlock/use-unlock-lock-v5.js";
-import { useCountdown } from "./unlock/useCountdown.js";
 import { VaultsScreen } from "./VaultsScreen.js";
 import "./unlock.css";
 
@@ -90,11 +93,16 @@ export const unlockScreenDependencies = {
 type SetupCeremony = { step?: SetupStep; join?: boolean };
 
 /**
- * A device with no vault opens on the front door's two roads — set up your
- * own, join a session (ADR 0150 §1); nothing is put in front of them
- * (ADR 0090). Once a setup record exists, sign-in is the first screen. A
- * shared link opens join itself (ADR 0136), and a managed instance's
- * required roots sit beside sign-in.
+ * How a device with no vault gets one: the create page, or one of the two
+ * roads a person can choose on it instead.
+ */
+type FirstRunRoad = "create" | "signin" | "device-key";
+
+/**
+ * A device with no vault opens on the page that makes one (ADR 0232); nothing
+ * is put in front of it (ADR 0090), sign-in included: that is a link on the
+ * page, where a provider is configured at all. A shared link opens join
+ * itself (ADR 0136), and a managed instance's required roots sit beside it.
  */
 export function UnlockScreen() {
   const { status, tomb } = useVault();
@@ -109,17 +117,17 @@ export function UnlockScreen() {
   useEffect(() => {
     void checkForAppUpdate();
   }, []);
-  // The front door (ADR 0115, ADR 0150 §1): no vault and no setup record.
-  // An answered or skipped ceremony retires it; guest prepare leaves status
-  // empty (no wrap on disk), which is Unlock.
-  // A file chosen at the door retires it for the seal screen: the vault that
-  // file is for is made first (ADR 0188).
+  // Signing out to switch account comes back to sign-in, vault or no vault.
+  const [road, setRoad] = useState<FirstRunRoad>(() =>
+    outcomeWantsSignIn(readAuthOutcome()) ? "signin" : "create",
+  );
+  // A file waits for the vault it is for, and signing in makes none (ADR 0188).
   const startsFromFile = useFileWaitingForVault(status);
+  // Guest prepare leaves status empty (no wrap on disk), which is Unlock.
   const frontDoor =
     status === "empty" &&
     !isGuestSessionTomb(tomb ?? null) &&
-    unlockScreenDependencies.loadSetup() === null &&
-    !startsFromFile;
+    (road === "create" || (road === "signin" && startsFromFile));
 
   // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
   if (join.screen && status !== "unlocked") return join.screen;
@@ -145,6 +153,12 @@ export function UnlockScreen() {
       <FrontDoor
         onOpenSetup={(join) => setCeremony({ step: undefined, join })}
         onOpenJoin={join.open}
+        onUseDeviceKey={() => setRoad("device-key")}
+        onSignIn={
+          startsFromFile || unlockScreenDependencies.noWayIn()
+            ? undefined
+            : () => setRoad("signin")
+        }
       />
     );
   }
@@ -153,6 +167,8 @@ export function UnlockScreen() {
       providers={providers}
       onOpenSetup={(step, join) => setCeremony({ step, join })}
       onOpenVaults={() => setVaultsOpen(true)}
+      signInFirst={road === "signin"}
+      onCreate={() => setRoad("create")}
     />
   );
 }
@@ -161,11 +177,17 @@ function UnlockForm({
   providers,
   onOpenSetup,
   onOpenVaults,
+  signInFirst,
+  onCreate,
 }: {
   providers: FederatedProviderSummary[];
   onOpenSetup: (step?: SetupStep, join?: boolean) => void;
   /** Back to the front door: every vault on this device (ADR 0089). */
   onOpenVaults: () => void;
+  /** First run, signing in; otherwise a first run here seals with a device key. */
+  signInFirst: boolean;
+  /** Back to the create page. */
+  onCreate: () => void;
 }) {
   const {
     submitRef,
@@ -177,7 +199,6 @@ function UnlockForm({
     sealPinRef,
     sealPinEntryRef,
     sealPinConfirmRef,
-    sealAckRef,
     sealActionsRef,
   } = useUnlockTargets();
   const {
@@ -205,13 +226,7 @@ function UnlockForm({
       : null;
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
-  // First run leads with identity (ADR 0033 §4): sign-in is the default stage, the local seal form the explicit road.
-  const [localOnlyChosen, setLocalOnly] = useState(false);
-  // A vault that begins from a file is sealed on this device, whichever road
-  // the file was chosen from (ADR 0188); removing the file gives the road back.
-  const startsFromFile = usePendingImport() !== null && firstRun;
-  const localOnly = localOnlyChosen || startsFromFile;
-  const signInStage = firstRun && !localOnly;
+  const signInStage = firstRun && signInFirst;
   // A returning vault shows the key ceremony; sign-in lives in the user menu. Mid-MFA the code field is the screen.
   const [signingIn, setSigningIn] = useState(() =>
     outcomeWantsSignIn(readAuthOutcome()),
@@ -280,7 +295,6 @@ function UnlockForm({
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recovery, setRecovery] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [accepted, setAccepted] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useUnlockBusy();
   const [error, setError] = useState<string | null>(null);
@@ -291,7 +305,6 @@ function UnlockForm({
   const totpRef = useRef<HTMLInputElement>(null);
   const goRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const acceptRef = useRef<HTMLInputElement>(null);
   const { stage: lockStage } = useUnlockLockV5(status);
 
   const lockedFor = useCountdown(lockedOutUntil);
@@ -319,7 +332,6 @@ function UnlockForm({
     passwordRef,
     protectorRef,
     goRef,
-    acceptRef,
     formRef,
   });
 
@@ -404,12 +416,9 @@ function UnlockForm({
     firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
   const pinProblem =
     activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
-  // A new vault is sealed with a passkey or a PIN, never a password (ADR 0180).
-  const createBlocked =
-    !accepted ||
-    (isCeremonyMethod(activeMethod)
-      ? !passkeyHost.ok
-      : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm);
+  const createBlocked = isCeremonyMethod(activeMethod)
+    ? !passkeyHost.ok
+    : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
 
   let unlockBlocked = true;
   if (guestKeyless) unlockBlocked = false;
@@ -496,7 +505,7 @@ function UnlockForm({
         ) : null}
       </div>
 
-      {startsFromFile ? <PendingImportNote /> : null}
+      {firstRun ? <PendingImportNote /> : null}
 
       <RequirementsGate
         onOpenSetup={(join) => onOpenSetup("capabilities", join)}
@@ -513,10 +522,10 @@ function UnlockForm({
           <SignInPanel
             placement="primary"
             providers={providers}
-            onUseLocalOnly={() => setLocalOnly(true)}
+            onUseLocalOnly={onCreate}
             onSignedIn={() => {
               setSigningIn(false);
-              setLocalOnly(true);
+              onCreate();
             }}
           />
         </GuideTarget>
@@ -546,51 +555,30 @@ function UnlockForm({
           {noPrimary ? <NoPrimaryNote /> : null}
 
           {showMethodTabs ? (
-            <div
-              ref={methodsRef}
-              className="unlock__methods"
-              role="tablist"
-              aria-label="Unlock method"
-            >
-              {methods.map((id) => (
-                <button
-                  key={id}
-                  ref={
-                    id === "passkey"
-                      ? passkeyRef
-                      : firstRun && id === "pin"
-                        ? sealPinRef
-                        : undefined
-                  }
-                  type="button"
-                  role="tab"
-                  aria-selected={activeMethod === id}
-                  className={
-                    activeMethod === id
-                      ? "unlock__method unlock__method--active"
-                      : "unlock__method"
-                  }
-                  // Not gated on `busy`: switching methods is exactly how you
-                  // escape a blocking passkey prompt, so the tabs must stay
-                  // live while a ceremony is pending.
-                  disabled={lockedFor > 0}
-                  onClick={() => {
-                    cancelPasskeyCeremony();
-                    // The fallback notice steers toward one road; any other
-                    // tab — PIN or not — replaces that steer, so it goes.
-                    dismissNotice("unlock:authenticator");
-                    setMethod(id);
-                    setError(null);
-                    setConfirm("");
-                    setProtectorSecret("");
-                    setReveal(false); // one toggle serves every field
-                  }}
-                >
-                  <MethodIcon id={id} />
-                  {METHOD_LABEL[id]}
-                </button>
-              ))}
-            </div>
+            <MethodTabs
+              listRef={methodsRef}
+              methods={methods}
+              active={activeMethod}
+              disabled={lockedFor > 0}
+              tabRef={(id) =>
+                id === "passkey"
+                  ? passkeyRef
+                  : firstRun && id === "pin"
+                    ? sealPinRef
+                    : undefined
+              }
+              onPick={(id) => {
+                cancelPasskeyCeremony();
+                // The fallback notice steers toward one road; any other
+                // tab — PIN or not — replaces that steer, so it goes.
+                dismissNotice("unlock:authenticator");
+                setMethod(id);
+                setError(null);
+                setConfirm("");
+                setProtectorSecret("");
+                setReveal(false); // one toggle serves every field
+              }}
+            />
           ) : null}
 
           {awaitingSecondStep ? (
@@ -760,14 +748,11 @@ function UnlockForm({
             }}
             firstRun={firstRun}
             activeMethod={activeMethod}
-            acceptRef={acceptRef}
-            ackGuideRef={sealAckRef}
-            accepted={accepted}
-            setAccepted={setAccepted}
             header={header}
             awaitingSecondStep={awaitingSecondStep}
             durable={durable}
             error={error}
+            aside={ceremony.aside}
             lockedFor={lockedFor}
             failedAttempts={failedAttempts}
             disabled={disabled}
@@ -785,13 +770,13 @@ function UnlockForm({
 
       <UnlockFoot
         firstRun={firstRun}
-        offerSignIn={firstRun && localOnly && !startsFromFile}
+        offerPassword={firstRun && !signInStage}
         showSignIn={showSignIn}
         showReset={showReset}
         guestKeyless={guestKeyless}
         busy={busy}
         setError={setError}
-        onSignIn={() => setLocalOnly(false)}
+        onUsePassword={onCreate}
         onAskReset={() => setShowReset(true)}
         onKeepVault={() => setShowReset(false)}
         onDeleteVault={() => void store.destroy()}

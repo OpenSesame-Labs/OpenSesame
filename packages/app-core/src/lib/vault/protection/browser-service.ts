@@ -21,12 +21,16 @@ import {
   reconciledProjection,
   stageEnrollmentData,
 } from "./browser-operation-data.js";
+
 export type { EnrollCandidateResult } from "./browser-operation-data.js";
+
 import {
   type ProtectionBrowserHost,
   captureBrowserOperation,
 } from "./browser-operation-check.js";
+
 export type { ProtectionBrowserHost } from "./browser-operation-check.js";
+
 import type { ExternalEnrollment } from "./enroll-external.js";
 import { ProtectionError } from "./errors.js";
 import { newOpaqueId } from "./ids.js";
@@ -272,7 +276,7 @@ export class VaultProtectionBrowserService {
    * Open a recovery-key protector against the current vault's manifest.
    * Does not switch the unlocked session; callers compare or re-import.
    */
-  async openRecoveryKey(secretB64: string): Promise<Uint8Array> {
+  async openRecoveryKey(secret: string): Promise<Uint8Array> {
     const header = this.#requireHeader();
     const manifest = this.#requireManifest(header);
     const record = manifest.records.find(
@@ -288,7 +292,7 @@ export class VaultProtectionBrowserService {
     return openWithRecoveryKey({
       context: contextForRecord(manifest, record.protectorId),
       record,
-      secretB64,
+      secret,
     });
   }
 

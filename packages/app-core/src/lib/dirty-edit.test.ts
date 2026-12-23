@@ -3,7 +3,9 @@ import {
   anyDirtyEdit,
   hasDraftSaver,
   holdDirtyEdit,
+  holdReload,
   registerDraftSaver,
+  reloadIsHeld,
   resetDirtyEdits,
   saveDirtyDrafts,
   subscribeDirtyEdit,
@@ -21,6 +23,22 @@ describe("dirty edits", () => {
     expect(anyDirtyEdit()).toBe(false);
     release();
     expect(anyDirtyEdit()).toBe(false);
+  });
+
+  it("puts off a reload without calling anything unsaved", () => {
+    let heard = 0;
+    const stop = subscribeDirtyEdit(() => {
+      heard += 1;
+    });
+    const release = holdReload();
+    expect(reloadIsHeld()).toBe(true);
+    // An unsaved edit would keep every tour off the page.
+    expect(anyDirtyEdit()).toBe(false);
+    release();
+    release();
+    expect(reloadIsHeld()).toBe(false);
+    expect(heard).toBe(1);
+    stop();
   });
 
   it("stays dirty while any one hold remains", () => {

@@ -8,7 +8,12 @@
 import { expect } from "@playwright/test";
 import { SHARED_ITEM } from "./live-item-labels.mjs";
 import { answerAddresses, namesSameMachine } from "./live-join-addresses.mjs";
-import { PIN, addCapabilities, sealWithPin } from "./pages-journey.mjs";
+import {
+  PIN,
+  addCapabilities,
+  openNewSecret,
+  sealWithPin,
+} from "./pages-journey.mjs";
 
 // The WebRTC instrumentation the walks read, kept with the RTC helpers.
 export {
@@ -89,9 +94,7 @@ export async function ownerEnters(page, { origin, base, secret }) {
   await page.clock.install({ time: new Date() });
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await sealWithPin(page);
-  const create = page.getByRole("link", { name: "New item", exact: true });
-  await create.first().waitFor({ timeout: 20_000 });
-  await create.first().click();
+  await openNewSecret(page);
   await page.getByLabel("Name", { exact: true }).fill(SHARED_ITEM.name);
   await page.getByLabel("Secret value", { exact: true }).fill(secret);
   // Unconcealed text the catalog carries: the probes check no carrier saw it.

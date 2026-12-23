@@ -1,16 +1,15 @@
 /** Keyboard entry to the vault's current live-sharing sheet. */
 import { expect } from "@playwright/test";
 import { approveByKeyboard } from "./capability-keyboard-contract.mjs";
+import { sealByKeyboard } from "./front-door.mjs";
 
 export const SHARE_PANEL = '[role="dialog"][aria-label="Share personal"]';
 
 /** A sealed local vault with one item and Live sessions chosen. */
 export async function ownerEnters(page, { origin, base, tabTo, width }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await expect(
-    page.getByRole("button", { name: "Set up your own" }),
-  ).toBeFocused();
-  await sealOwner(page, tabTo);
+  // Hosting belongs to an owned vault; guests cannot expose a Share key.
+  await sealByKeyboard(page, tabTo);
   await expect(page.locator(".vault")).toBeVisible({ timeout: 30_000 });
   const create = page.getByRole("link", { name: "New item", exact: true });
   // A phone opens the vault on its section tree; Enter on it opens the list.
@@ -47,35 +46,6 @@ export async function openLive(page, tabTo) {
   await tabTo(page, share);
   await page.keyboard.press("Enter");
   await expect(page.locator(SHARE_PANEL)).toBeVisible({ timeout: 20_000 });
-}
-
-/** Hosting belongs to an owned vault; guests cannot expose a Share key. */
-async function sealOwner(page, tabTo) {
-  await page.keyboard.press("Enter");
-  await tabTo(
-    page,
-    page.getByRole("button", { name: "Skip all", exact: true }),
-  );
-  await page.keyboard.press("Enter");
-  await tabTo(
-    page,
-    page.getByRole("button", { name: "Use without an account", exact: true }),
-  );
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText("48291037");
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText("48291037");
-  const acknowledge = page.getByRole("checkbox");
-  await tabTo(page, acknowledge);
-  await page.keyboard.press("Space");
-  await expect(acknowledge).toBeChecked();
-  const seal = page.getByRole("button", { name: "Seal with PIN", exact: true });
-  await expect(seal).toBeEnabled();
-  await tabTo(page, seal);
-  await page.keyboard.press("Enter");
 }
 
 /** The joining device creates its separate vault through the visible form. */

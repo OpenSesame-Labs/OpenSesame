@@ -142,7 +142,7 @@ async function waitFor(what, test, ms = 20000) {
 
 /** Save a new secret and answer the id the app gave it. */
 async function newSecret(page, name, secret) {
-  await go(page, "/vault/new");
+  await go(page, "/vault/new/secret");
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Secret value", { exact: true }).fill(secret);
   await page.getByRole("button", { name: "Save item" }).first().click();

@@ -21,7 +21,6 @@ export function useUnlockFormFocus(args: {
   passwordRef: RefObject<HTMLInputElement | null>;
   protectorRef: RefObject<HTMLInputElement | null>;
   goRef: RefObject<HTMLButtonElement | null>;
-  acceptRef: RefObject<HTMLInputElement | null>;
   formRef: RefObject<HTMLFormElement | null>;
 }): PendingFocus {
   const {
@@ -39,7 +38,6 @@ export function useUnlockFormFocus(args: {
     passwordRef,
     protectorRef,
     goRef,
-    acceptRef,
     formRef,
   } = args;
   // biome-ignore lint/correctness/useExhaustiveDependencies: status is a hydrate signal
@@ -52,8 +50,7 @@ export function useUnlockFormFocus(args: {
       activeMethod === "passkey" ||
       activeMethod === "agePasskey"
     ) {
-      if (!landFocus(goRef.current) && !landFocus(acceptRef.current))
-        landFocus(firstControl(formRef.current));
+      if (!landFocus(goRef.current)) landFocus(firstControl(formRef.current));
     } else if (activeMethod === "pin") landFocus(pinRef.current);
     else if (activeMethod === "recovery" || activeMethod === "age")
       landFocus(protectorRef.current);

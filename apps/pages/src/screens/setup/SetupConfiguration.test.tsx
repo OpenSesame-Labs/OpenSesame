@@ -88,7 +88,7 @@ describe("the configuration choice (ADR 0154)", () => {
       offlineCache: "shell-only",
     });
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: [],
     });

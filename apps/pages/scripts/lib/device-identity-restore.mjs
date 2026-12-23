@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { asBearer, hostCall, mintInit } from "./device-identity-scenarios.mjs";
-import { doorGuest, passTheDoor } from "./front-door.mjs";
+import { doorGuest } from "./front-door.mjs";
 import { PIN, sealLocalOnly, waitOpen } from "./pages-journey.mjs";
 
 const env = {};
@@ -30,7 +30,6 @@ const PRINCIPAL = /^prn_[A-Za-z0-9_-]{43}$/;
 async function newDevice(browser) {
   const { page, context } = await env.newPage(browser);
   await page.goto(`${env.ORIGIN}${env.BASE}`, { waitUntil: "networkidle" });
-  await passTheDoor(page);
   await sealLocalOnly(page);
   return { page, context };
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { expect } from "@playwright/test";
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import {
   nativeEnableConnections,
   nativeVisit,
@@ -22,20 +22,15 @@ export async function unlockAt(page, pin) {
 }
 export async function newVault(page, { origin, base, pin, record }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await passTheDoor(page);
-  await page
-    .getByRole("button", { name: "Use without an account", exact: true })
-    .click();
+  await openDeviceKeyForm(page);
   await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(pin);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
   await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
-  await page
     .getByRole("button", { name: "Seal with PIN", exact: true })
     .click();
   await waitOpen(page);
+  await remindMeLater(page);
   await nativeEnableConnections(page, base);
   return await useDeviceIdentity(page, record);
 }

@@ -5,6 +5,11 @@ import {
   projectSeams,
 } from "@opensesame/app-core/lib/projects.js";
 import {
+  loadSettings,
+  saveSettings,
+  signInMethods,
+} from "@opensesame/app-core/lib/settings.js";
+import {
   NEW_GUEST_ROAD,
   vaultsSeams,
 } from "@opensesame/app-core/lib/vaults.js";
@@ -82,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearNotices();
+  localStorage.clear();
   Object.assign(projectSeams, originalProjectSeams);
   Object.assign(vaultsSeams, originalVaultsSeams);
 });
@@ -187,7 +193,17 @@ describe("VaultsScreen — the front door", () => {
     }
   });
 
-  it("carries the sign-in tab beside the list", () => {
+  it("shows only the list while no provider is set up", () => {
+    renderScreen();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(document.querySelectorAll(".vault-row")).toHaveLength(2);
+  });
+
+  it("carries the sign-in tab beside the list once one is added", () => {
+    saveSettings({
+      ...loadSettings(),
+      signIn: { ...signInMethods(), builtin: true },
+    });
     renderScreen();
     fireEvent.click(screen.getByRole("tab", { name: "Sign in" }));
     // The compiled-in road is the panel's own; the guest road is

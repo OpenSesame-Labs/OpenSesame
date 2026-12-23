@@ -1,3 +1,4 @@
+import { storeAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
 import type { CapturedInvite } from "@opensesame/app-core/lib/join/invite.js";
 /** @vitest-environment jsdom */
 import {
@@ -9,11 +10,12 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { UnlockScreen, unlockScreenDependencies } from "./UnlockScreen.js";
 import { joinRoadDependencies } from "./join/JoinRoad.js";
+import { UnlockScreen, unlockScreenDependencies } from "./UnlockScreen.js";
 import {
   ANSWERED,
   completeSetup,
+  goFirstRunSignIn,
   goLocalOnly,
   identityBaseHolder,
   resetUnlockHarness,
@@ -44,23 +46,22 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     };
   }
 
-  it("opens on the front door on a fresh device: two roads, guest in the corner, no sign-in", () => {
-    // A device with no vault has nothing to sign in to (ADR 0150 §1): the
-    // door offers setting one up or joining somebody's, and the guest road
-    // stays one press away as Skip (AGENTS.md §5).
+  it("opens on the create page on a fresh device, with guest one press away and no sign-in", () => {
+    // A device with no vault has nothing to sign in to (ADR 0232), and the
+    // guest road stays one press away (AGENTS.md §5).
     fresh();
     render(<UnlockScreen />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "open-sesame" }),
+      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: /^Set up your own/ }),
+      screen.getByRole("button", { name: "Create my vault" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     ).toBeTruthy();
     expect(
@@ -75,31 +76,28 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
     expect(screen.queryByText("This device is empty")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Unlock" })).toBeNull();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: /^Set up your own/ }),
-    );
+    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
   });
 
-  it("opens on the plain sign-in form once the ceremony has been answered", () => {
+  it("still opens on the create page once the ceremony has been answered", () => {
     fresh();
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sign in",
+      "Create your vault",
     );
-    expect(
-      screen.queryByRole("button", { name: /^Set up your own/ }),
-    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Deployment setup" }),
     ).toBeNull();
     expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
   });
 
-  it("reaches deployment setup from the front door and hands back to sign-in", () => {
+  it("reaches deployment setup from the create page and hands back to it", () => {
     fresh();
     render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("button", { name: /^Set up your own/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Choose features first" }),
+    );
     // The choice comes first (ADR 0154). Custom opens the ceremony, whose
     // one fixed tab asks what this installation may load before anything
     // optional is configured (ADR 0130).
@@ -116,7 +114,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
 
     return waitFor(() =>
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-        "Sign in",
+        "Create your vault",
       ),
     );
   });
@@ -124,26 +122,42 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   it("backs out of setup without recording anything", () => {
     fresh();
     render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("button", { name: /^Set up your own/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Choose features first" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(
-      screen.getByRole("heading", { level: 1, name: "open-sesame" }),
+      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
-  it("walks from sign-in to the local-only seal and back, once setup is answered", () => {
+  it("walks to a passkey or PIN and to sign-in, and back to the password from each", () => {
     fresh();
-    setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
+    const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
     goLocalOnly();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Seal this device",
+    expect(heading()).toBe("Seal this device");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use a password instead" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Sign in instead" }));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sign in",
+    expect(heading()).toBe("Create your vault");
+    goFirstRunSignIn();
+    expect(heading()).toBe("Sign in");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use without an account" }),
     );
+    expect(heading()).toBe("Create your vault");
+  });
+
+  it("offers no sign-in where no provider is set up", () => {
+    fresh();
+    identityBaseHolder.current = "";
+    waysInHolder.current = { builtin: false, providers: [] };
+    render(<UnlockScreen />);
+    expect(
+      screen.queryByRole("button", { name: "Sign in instead" }),
+    ).toBeNull();
   });
 
   it("withholds the user menu while nothing is sealed on this device", () => {
@@ -191,10 +205,14 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     setupHolder.current = { ...ANSWERED, ways: [] };
     identityBaseHolder.current = "";
     waysInHolder.current = { builtin: false, providers: [] };
+    // Signing out asks for sign-in, which is the one way to reach it here.
+    storeAuthOutcome({ kind: "signed_out" });
     render(<UnlockScreen />);
-    expect(screen.getByText(/No way in is configured/)).toBeTruthy();
+    expect(screen.getByText(/No sign-in provider is set up/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Set it up" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Set up a sign-in provider" }),
+    );
     expect(
       screen.getByRole("tab", { selected: true }).textContent?.trim(),
     ).toBe("identity");
@@ -203,7 +221,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   it("says nothing about identity on a deployment that has one", () => {
     fresh();
     render(<UnlockScreen />);
-    expect(screen.queryByText(/No way in is configured/)).toBeNull();
+    expect(screen.queryByText(/No sign-in provider is set up/)).toBeNull();
   });
 
   it("says nothing where the ways in need no identity service", () => {
@@ -224,7 +242,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
       ],
     };
     render(<UnlockScreen />);
-    expect(screen.queryByText(/No way in is configured/)).toBeNull();
+    expect(screen.queryByText(/No sign-in provider is set up/)).toBeNull();
   });
 });
 
@@ -263,7 +281,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     expect(screen.getByRole("img", { name: "Opening…" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(
-      screen.getByRole("heading", { level: 1, name: "open-sesame" }),
+      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
     expect(completeSetup).not.toHaveBeenCalled();
   });
@@ -329,7 +347,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     }
   });
 
-  it("keeps join on sign-in after setup is answered and nothing is sealed", () => {
+  it("keeps join on the create page after setup is answered", () => {
     fresh();
     setupHolder.current = ANSWERED;
     render(
@@ -343,7 +361,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sign in",
+      "Create your vault",
     );
   });
 });

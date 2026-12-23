@@ -21,10 +21,6 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  preserveFirstVaultGate,
-  useFirstVaultGateHandoff,
-} from "../first-vault-handoff.js";
 import type { SupportController, SupportView } from "../session.js";
 import { SupportContext } from "../support-context.js";
 import { stubSupportController } from "../support-controller.test-support.js";
@@ -288,28 +284,6 @@ describe("the first-visit offer", () => {
       expect(started).toHaveLength(1);
     },
   );
-
-  it("waits for a continuing vault tutorial before offering sign-in help", async () => {
-    setGuidanceMode("auto");
-    const guide = touring("gate.front-door", "unlock.local-only");
-    const setup = stubSupportController("/setup/choose", { guide });
-    preserveFirstVaultGate(setup.support);
-    const signIn = stubSupportController("/unlock/signin");
-    function SignInGate() {
-      useFirstVaultGateHandoff(signIn.support, "/unlock/signin");
-      return (
-        <SupportContext.Provider value={signIn.support}>
-          <FirstVisitOffer gateScreen />
-        </SupportContext.Provider>
-      );
-    }
-    render(<SignInGate />);
-    await act(async () => {});
-    expect(signIn.started[0]?.source).toContain('goal "gate.front-door"');
-    settle();
-    expect(signIn.started).toHaveLength(1);
-    act(() => signIn.set({ guide }));
-  });
 
   it("records an automatic tour as answered once it is on screen", () => {
     setGuidanceMode("auto");

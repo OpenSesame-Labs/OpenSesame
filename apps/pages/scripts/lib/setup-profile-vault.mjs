@@ -12,12 +12,12 @@ import {
 } from "./pages-journey.mjs";
 import { customProfileEvidenceSteps } from "./setup-profile-evidence-order.mjs";
 import { assertProfileVaultDom } from "./setup-profile-vault-dom.mjs";
-import { visibleClick } from "./verification-checklist-shot.mjs";
+import { visibleClick, waitPastSetup } from "./verification-checklist-shot.mjs";
 
 async function openSetupChoices(page, href) {
   await page.goto(href, { waitUntil: "domcontentloaded" });
   await page
-    .getByRole("button", { name: "Set up your own", exact: true })
+    .getByRole("button", { name: "Choose features first", exact: true })
     .click();
   const frame = page.locator(".setup__frame");
   await frame.waitFor({ timeout: 20_000 });
@@ -110,24 +110,6 @@ async function finishCustom(page, check) {
   );
   const skipped = await visibleClick(page, "button", "Skip all", 12_000);
   if (!skipped) await visibleClick(page, "button", "Close", 8_000);
-}
-
-async function waitPastSetup(page) {
-  const signIn = page.getByRole("heading", { level: 1, name: "Sign in" });
-  const lock = page
-    .getByRole("button", { name: "Lock vault" })
-    .locator("visible=true");
-  await signIn.or(lock).first().waitFor({ timeout: 45_000 });
-  if (
-    await lock
-      .first()
-      .isVisible()
-      .catch(() => false)
-  ) {
-    return "app";
-  }
-  if (await signIn.isVisible().catch(() => false)) return "sign-in";
-  return "unknown";
 }
 
 async function enableCoreItemTypesIfOffered(page) {
@@ -285,10 +267,10 @@ async function commitSetupRoadChoice(page, profileId, check, dir) {
 
   const landed = await waitPastSetup(page);
   check(
-    landed === "sign-in" || landed === "app",
+    landed === "door" || landed === "app",
     `${profileId} applied past setup (${landed})`,
   );
-  if (landed === "sign-in") await sealLocalOnly(page);
+  if (landed === "door") await sealLocalOnly(page);
   else await waitOpen(page);
 
   await page

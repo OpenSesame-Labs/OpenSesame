@@ -27,13 +27,15 @@ export async function setupCeremony(page, stop, { audit, harness }) {
   await helpKey(page, stop("setup-ceremony"), harness);
 }
 
-/** The door offers its three roads (ADR 0188) and the guest road. */
+/** The door offers its one main action and every other start (ADR 0232). */
 export async function doorRoads(page, stop, harness) {
   for (const name of [
-    "Set up your own",
+    "Create my vault",
+    "Choose features first",
+    "Use a passkey or PIN instead",
     "Join a session",
     "Import passwords from a file",
-    "Skip sign-in and continue as guest",
+    "Try it without saving",
   ]) {
     harness.check(
       (await page.getByRole("button", { name }).count()) > 0,

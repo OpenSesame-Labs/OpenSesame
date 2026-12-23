@@ -50,7 +50,7 @@ export async function checkKeyboardViewport(
       });
     }
     await checkKeyboardCard(page, check, `${label} · ${fieldLabel}`, {
-      back: target === "unlock.seal-pin-confirm",
+      back: target === "unlock.create-confirm",
     });
   } finally {
     await page.setViewportSize(original);
@@ -63,12 +63,12 @@ export async function checkKeyboardViewport(
   }
   if (
     original.width <= 390 &&
-    (target === "unlock.seal-pin-entry" ||
-      target === "unlock.seal-pin-confirm" ||
+    (target === "unlock.create-password" ||
+      target === "unlock.create-confirm" ||
       target === "item.editor.name")
   ) {
     await checkZoomedKeyboard(page, check, field, target, keyboardHeight);
-    if (target === "unlock.seal-pin-confirm")
+    if (target === "unlock.create-confirm")
       await checkZoomedKeyboard(page, check, field, target, 190);
   }
 }
@@ -131,20 +131,20 @@ async function checkZoomedKeyboard(page, check, field, target, keyboardHeight) {
       check(ok, `first vault: zoomed keyboard ${what}`);
     if (target === "item.editor.name")
       await checkZoomedNameField(page, field, check);
-    if (target === "unlock.seal-pin-entry") {
+    if (target === "unlock.create-password") {
       await page.touchscreen.tap(result.point.x, result.point.y);
       await page
-        .locator('.coach[data-coach-target="unlock.seal-pin-confirm"]')
+        .locator('.coach[data-coach-target="unlock.create-confirm"]')
         .waitFor();
       check(
         true,
         "first vault: Next works by touch with the zoomed keyboard open",
       );
       moved = "next";
-    } else if (target === "unlock.seal-pin-confirm") {
+    } else if (target === "unlock.create-confirm") {
       await page.touchscreen.tap(result.backPoint.x, result.backPoint.y);
       await page
-        .locator('.coach[data-coach-target="unlock.seal-pin-entry"]')
+        .locator('.coach[data-coach-target="unlock.create-password"]')
         .waitFor();
       check(
         true,

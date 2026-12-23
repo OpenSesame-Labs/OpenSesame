@@ -15,6 +15,7 @@
 import { TELLS } from "./j-duress-journey.mjs";
 import {
   PIN,
+  openNewSecret,
   openSettingsCategory,
   sealWithPin,
   waitOpen,
@@ -57,9 +58,7 @@ const row = (page, name) =>
 const visible = (page, name) => row(page, name).count();
 
 async function keepItem(page, { name, secret }) {
-  const create = page.getByRole("link", { name: "New item", exact: true });
-  await create.first().waitFor({ timeout: 20000 });
-  await create.first().click();
+  await openNewSecret(page);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Secret value", { exact: true }).fill(secret);
   await page

@@ -145,7 +145,7 @@ function openerFor(input: ProtectorUnlockInput): Opener {
   const secret = (input.secret ?? "").trim();
   return async (record, context) => {
     if (record.kind === "recovery-key" && secret) {
-      return openWithRecoveryKey({ context, record, secretB64: secret });
+      return openWithRecoveryKey({ context, record, secret });
     }
     if (record.kind === "age-recipient" && (await isAgeIdentity(secret))) {
       return openAgeCapsule(record, context, secret);

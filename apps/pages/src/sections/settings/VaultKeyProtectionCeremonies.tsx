@@ -29,19 +29,16 @@ import {
 } from "./VaultKeyProtectionExternalCeremonies.js";
 
 export type ProtectionSheetKind =
-  | "add"
-  | "rotate"
-  | "test-recovery"
-  | "test-age";
+  "add" | "rotate" | "test-recovery" | "test-age";
 
 export type ProtectionSheetRequest = {
   kind: ProtectionSheetKind;
   protectorId?: string;
 };
 
-export function AddKeyProtection({
-  onDone,
-}: { onDone: () => void }): ReactNode {
+type Done = { onDone: () => void };
+
+export function AddKeyProtection({ onDone }: Done): ReactNode {
   const store = useVaultStore();
   const [busy, setBusy] = useState(false);
   const enroll = (
@@ -52,10 +49,10 @@ export function AddKeyProtection({
     setBusy(true);
     void runCaught(async () => {
       const candidate = await store.protection.enrollCandidate(kind);
-      if (candidate.recoverySecretB64) {
+      if (candidate.recoverySecret) {
         const delivered = await externalCeremonyDependencies.saveSecret(
           "opensesame-recovery-key.txt",
-          `${candidate.recoverySecretB64}\n`,
+          `${candidate.recoverySecret}\n`,
         );
         if (delivered === "cancelled")
           throw new Error(
@@ -233,7 +230,7 @@ function TestRecoveryCeremony({
           setBusy(true);
           void runCaught(async () => {
             await store.protection.testProtector(protectorId, {
-              recoverySecretB64: secret,
+              recoverySecret: secret,
             });
             status(
               "info",

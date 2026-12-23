@@ -13,4 +13,5 @@ export const PREFS_SOURCE_PATH = "config/prefs.source.yaml";
 export const PREFS_SYSTEM_FIELDS = [
   "prefsRevision",
   "legacyIdentityNoticeSeen",
+  "unansweredRecoveryKey",
 ] as const;

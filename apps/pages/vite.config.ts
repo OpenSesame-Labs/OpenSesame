@@ -158,7 +158,6 @@ export default defineConfig({
     __NATIVE_GOOGLE_HEADER_SECURITY__: JSON.stringify(
       securityProfile(process.env).headerSecurity,
     ),
-    __GATE_SETUP_ROAD__: JSON.stringify(process.env.VITE_GATE_SETUP_ROAD ?? ""),
   },
   resolve: {
     dedupe: configuredMsalDedupe(),

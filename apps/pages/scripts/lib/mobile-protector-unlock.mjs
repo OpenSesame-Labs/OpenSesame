@@ -8,24 +8,21 @@
  */
 import fs from "node:fs";
 import { emulateFilePickers } from "./file-pickers.mjs";
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { waitOpen } from "./pages-journey.mjs";
 
 export const PIN = "48291037";
 
 /** The no-account road behind the door, sealed with a device PIN (ADR 0180). */
 export async function sealWithPin(page) {
-  await passTheDoor(page);
-  await page.getByRole("button", { name: "Use without an account" }).tap();
+  await openDeviceKeyForm(page);
   await page.waitForTimeout(500);
   await page.getByRole("tab", { name: "PIN" }).tap();
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
   await page.getByRole("button", { name: "Seal with PIN" }).tap();
   await waitOpen(page);
+  await remindMeLater(page);
 }
 
 /** Settings › Security, reached the way a thumb does. */

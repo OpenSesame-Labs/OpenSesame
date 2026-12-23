@@ -62,7 +62,7 @@ async function go(page, route) {
 
 /** A new secret, through the editor a person uses. */
 async function createSecret(page, name, value) {
-  await go(page, "/vault/new");
+  await go(page, "/vault/new/secret");
   const nameField = page.getByLabel("Name", { exact: true });
   await nameField.waitFor({ timeout: 20_000 });
   await nameField.fill(name);

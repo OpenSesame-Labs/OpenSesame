@@ -1,8 +1,7 @@
 /**
  * The unlock form's footer: the roads off it that are not the key.
  *
- * First run offers the way back to sign-in, unless a file is waiting for the
- * vault (ADR 0188), which is sealed here and nowhere else. Beside a sealed
+ * First run offers the way back to a password (ADR 0232). Beside a sealed
  * vault it offers the guest tomb and the question for a key that is forgotten;
  * the sign-in panel and a keyless guest tomb draw neither (AGENTS.md §5).
  */
@@ -14,35 +13,39 @@ import { ResetVault } from "./ResetVault.js";
 
 export function UnlockFoot({
   firstRun,
-  offerSignIn,
+  offerPassword,
   showSignIn,
   showReset,
   guestKeyless,
   busy,
   setError,
-  onSignIn,
+  onUsePassword,
   onAskReset,
   onKeepVault,
   onDeleteVault,
 }: {
   firstRun: boolean;
-  /** First run, sealing locally, and no file is waiting: sign-in is one press back. */
-  offerSignIn: boolean;
+  /** First run, sealing with a passkey or PIN: a password is one press back. */
+  offerPassword: boolean;
   showSignIn: boolean;
   showReset: boolean;
   guestKeyless: boolean;
   busy: boolean;
   setError: (message: string | null) => void;
-  onSignIn: () => void;
+  onUsePassword: () => void;
   onAskReset: () => void;
   onKeepVault: () => void;
   onDeleteVault: () => void;
 }) {
   return (
     <div className="unlock__foot">
-      {offerSignIn ? (
-        <button type="button" className="unlock__switch" onClick={onSignIn}>
-          Sign in instead
+      {offerPassword ? (
+        <button
+          type="button"
+          className="unlock__switch"
+          onClick={onUsePassword}
+        >
+          Use a password instead
         </button>
       ) : null}
       {/* Guest tomb beside a sealed vault (GuestRoad.tsx). Not on

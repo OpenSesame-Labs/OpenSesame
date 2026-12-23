@@ -56,6 +56,7 @@ const GATES = [
   "verify:quorum-browser",
   "verify:siop",
   "verify:static",
+  "verify:first-vault",
   "verify:encrypted-search",
   "verify:portable-drop",
   "verify:auth",

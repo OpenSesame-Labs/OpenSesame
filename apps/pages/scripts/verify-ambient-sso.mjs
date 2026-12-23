@@ -174,7 +174,7 @@ async function withPage(handler) {
     (await doorGuest(page).count()) === 1,
     "POL-DEFAULT: guest road is present",
   );
-  check(/Skip/.test(text), "the door's guest road is drawn");
+  check(/Try it without saving/.test(text), "the door's guest road is drawn");
   check(
     forbidden.length === 0,
     `POL-DEFAULT: zero automatic IdP requests (saw ${forbidden.length})`,

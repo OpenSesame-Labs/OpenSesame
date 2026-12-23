@@ -1,4 +1,8 @@
-import { type RefObject, useEffect } from "react";
+import {
+  recoveryQuestionOpen,
+  subscribeRecoveryOffer,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
+import { type RefObject, useEffect, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 import { firstControl, keyboardIsIdle, landFocus } from "../../lib/focus.js";
 
@@ -71,7 +75,14 @@ function focusList(panes: Panes, list: HTMLElement, detail: HTMLElement) {
 
 export function useVaultFocus(panes: Panes) {
   const { key } = useLocation();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: location.key is the navigation itself — the effect re-runs per arrival, and reads the panes at that moment
+  // A new vault opens under its recovery-key sheet, which takes the arrival's
+  // focus. Answering it is the arrival (ADR 0232).
+  const covered = useSyncExternalStore(
+    subscribeRecoveryOffer,
+    recoveryQuestionOpen,
+    () => false,
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: location.key is the navigation itself, and the sheet's answer is one too — the effect re-runs per arrival, and reads the panes at that moment
   useEffect(() => {
     const list = panes.list.current;
     const detail = panes.detail.current;
@@ -90,5 +101,5 @@ export function useVaultFocus(panes: Panes) {
     if (keyboardIsIdle() || (active !== null && list.contains(active))) {
       landFocus(detail);
     }
-  }, [key]);
+  }, [key, covered]);
 }

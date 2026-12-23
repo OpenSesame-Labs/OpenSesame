@@ -19,6 +19,7 @@ import {
 import {
   anyDirtyEdit,
   hasDraftSaver,
+  reloadIsHeld,
   saveDirtyDrafts,
   subscribeDirtyEdit,
 } from "../../dirty-edit.js";
@@ -43,7 +44,7 @@ let stopDirtyWatch: (() => void) | null = null;
 function ensureDirtyWatch(): void {
   if (stopDirtyWatch) return;
   stopDirtyWatch = subscribeDirtyEdit(() => {
-    if (anyDirtyEdit() || state.reloadStarted || state.updateOwed === null) {
+    if (reloadIsHeld() || state.reloadStarted || state.updateOwed === null) {
       return;
     }
     requestReload(state.updateOwed);
@@ -78,7 +79,7 @@ function finishReload(saveFirst: boolean): void {
  */
 export function requestReload(cause: ReloadCause): void {
   if (state.reloadStarted) return;
-  if (anyDirtyEdit() && !reloadDespiteEdit(cause)) {
+  if (reloadIsHeld() && !reloadDespiteEdit(cause)) {
     state.updateOwed = cause;
     publish({ updateReady: true });
     ensureDirtyWatch();

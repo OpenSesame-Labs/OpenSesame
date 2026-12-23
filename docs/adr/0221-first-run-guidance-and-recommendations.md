@@ -1,6 +1,8 @@
 # ADR 0221 — First-run guidance: screens speak first, once, and an act earns one recommendation
 
 - **Status:** Accepted
+- **Amended by:** [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md)
+  (§3: no tour starts itself before a vault exists)
 - **Date:** 2026-11-10
 - **Builds on:** [ADR 0163](0163-tutorial-mode.md) (a tour a person walks),
   [ADR 0166](0166-gate-help-launcher.md) (gates have tutorials),

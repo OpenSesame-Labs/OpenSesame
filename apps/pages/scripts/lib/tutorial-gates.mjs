@@ -21,6 +21,12 @@ import {
   verifyStandalonePasskeySuccess,
   walkStandalonePinFallback,
 } from "./auth-flow-passkey.mjs";
+import {
+  createPage,
+  doorSetup,
+  openDeviceKeyForm,
+  remindMeLater,
+} from "./front-door.mjs";
 import { PIN } from "./pages-journey.mjs";
 import { listTutorials, readStep, startTutorial } from "./tutorial-walk.mjs";
 import { hasUsableFocus } from "./tutorial-walker.mjs";
@@ -214,20 +220,16 @@ async function doorGate(env, page, walkHere) {
   const { origin, base, check, setWhere, width } = env;
   setWhere(`${width}px door`);
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await page
-    .getByRole("button", { name: "Set up your own" })
-    .waitFor({ timeout: 30000 });
-  const landed = await page.evaluate(
-    () => document.activeElement?.getAttribute("aria-label") ?? "",
-  );
+  await createPage(page).waitFor({ timeout: 30000 });
+  const landed = await page.evaluate(() => document.activeElement?.id ?? "");
   check(
-    landed === "Set up your own",
+    landed === "new-password",
     `door: the screen lands its own focus, never the help key (${landed})`,
   );
   const skips = await page
-    .getByRole("button", { name: "Skip sign-in and continue as guest" })
+    .getByRole("button", { name: "Try it without saving" })
     .count();
-  check(skips === 1, "door: the guest Skip is still one press away");
+  check(skips === 1, "door: the guest road is still one press away");
   await walkHere("door", ["gate.front-door", "gate.join"]);
   await env.helpers.guarded(page, "door escape", () =>
     escapeOnTheDoor(check, page),
@@ -237,7 +239,7 @@ async function doorGate(env, page, walkHere) {
 /** Setup from the door: the choice, then each tab of the ceremony that has a tour. */
 async function setupGate(env, page, walkHere) {
   const { say } = env.helpers;
-  await page.getByRole("button", { name: "Set up your own" }).click();
+  await doorSetup(page).click();
   await page.getByRole("button", { name: "Custom" }).waitFor();
   await walkHere("setup choice", ["gate.setup.choose"]);
   await page.getByRole("button", { name: "Custom" }).click();
@@ -260,13 +262,9 @@ async function setupGate(env, page, walkHere) {
   await page.getByRole("button", { name: "Skip all" }).first().click();
 }
 
-/** Sign-in, then the seal without an account: each method, then a vault made. */
+/** The passkey-or-PIN form: each method, then a vault made. */
 async function sealGate(page, walkHere) {
-  await page
-    .getByRole("heading", { level: 1, name: "Sign in" })
-    .waitFor({ timeout: 15000 });
-  await walkHere("sign-in", ["gate.sign-in"]);
-  await page.getByRole("button", { name: "Use without an account" }).click();
+  await openDeviceKeyForm(page);
   const passkey = page.getByRole("tab", { name: "Passkey", exact: true });
   if ((await passkey.count()) > 0) {
     await passkey.click();
@@ -276,15 +274,13 @@ async function sealGate(page, walkHere) {
   await walkHere("seal PIN", ["gate.unlock"]);
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
   await page.getByRole("button", { name: "Seal with PIN" }).click();
   await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
     .first()
     .waitFor({ timeout: 20000 });
+  await remindMeLater(page);
 }
 
 export async function gatePass(env) {

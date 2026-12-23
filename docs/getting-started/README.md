@@ -43,8 +43,8 @@ npm run dev:web -w @opensesame/pages
 ```
 
 Open <http://localhost:5180> — `localhost`, not `127.0.0.1`, or passkeys will
-refuse the origin. You land on the front door: set up your own vault, join a
-session, or press Skip to continue as a guest. Everything you do is sealed in
+refuse the origin. You land on the page that makes a vault: choose a
+password, or press **Try it without saving** to continue as a guest. Everything you do is sealed in
 the browser; no server is involved. This is the same build GitHub Pages serves
 ([ADR 0090](../adr/0090-static-frontend-complete-without-backend.md)).
 
