@@ -267,10 +267,10 @@ async function commitSetupRoadChoice(page, profileId, check, dir) {
 
   const landed = await waitPastSetup(page);
   check(
-    landed === "sign-in" || landed === "app",
+    landed === "door" || landed === "app",
     `${profileId} applied past setup (${landed})`,
   );
-  if (landed === "sign-in") await sealLocalOnly(page);
+  if (landed === "door") await sealLocalOnly(page);
   else await waitOpen(page);
 
   await page
