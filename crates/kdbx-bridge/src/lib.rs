@@ -36,6 +36,8 @@ pub use import::{
     import_kdbx, map_kdbx, ImportOptions, ImportSummary, ItemWarning, MergeOutcome, SkipReason,
     SkippedItem,
 };
+#[doc(hidden)]
+pub use limits::kdf_is_cheap;
 pub use limits::{
     MAX_AES_KDF_ROUNDS, MAX_KDF_ITERATIONS, MAX_KDF_MEMORY_BYTES, MAX_KDF_PARALLELISM,
 };

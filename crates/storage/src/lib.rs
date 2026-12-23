@@ -1275,8 +1275,6 @@ pub fn sqlite_file_url(path: &Path) -> String {
     format!("sqlite://{}?mode=rwc", path.display())
 }
 
-/// Embedded migrations are hand-written and contain no semicolon inside a string
-/// literal. Trigger bodies are kept intact through their final `END;`.
 /// The parameterized statement a [`CertificateFilter`] expands into.
 ///
 /// The SQL text is assembled only from compile-time literals; every caller
@@ -2032,6 +2030,8 @@ fn stored_external_ca_config(row: &SqliteRow) -> StoredExternalCaConfig {
     }
 }
 
+/// Embedded migrations are hand-written and contain no semicolon inside a string
+/// literal. Trigger bodies are kept intact through their final `END;`.
 fn split_statements(sql: &str) -> Vec<String> {
     let stripped: String = sql
         .lines()

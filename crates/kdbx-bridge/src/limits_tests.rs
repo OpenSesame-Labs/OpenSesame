@@ -231,3 +231,20 @@ fn a_dictionary_with_wrong_value_types_is_ignored() {
     let header = header_with(&[(b"M", VD_U32, u32v(u32::MAX))]);
     assert!(check_kdf_limits(&header).is_ok());
 }
+
+#[test]
+fn an_ordinary_old_file_is_cheap_and_a_slow_or_unreadable_one_is_not() {
+    let rounds = |count| header_with(&[(b"R", VD_U64, u64v(count))]);
+    assert!(kdf_is_cheap(&rounds(CHEAP_AES_KDF_ROUNDS)));
+    assert!(!kdf_is_cheap(&rounds(CHEAP_AES_KDF_ROUNDS + 1)));
+
+    let argon2 =
+        |memory, passes| header_with(&[(b"M", VD_U64, u64v(memory)), (b"I", VD_U64, u64v(passes))]);
+    assert!(kdf_is_cheap(&argon2(CHEAP_KDF_WORK_BYTES / 2, 2)));
+    assert!(!kdf_is_cheap(&argon2(CHEAP_KDF_WORK_BYTES / 2, 3)));
+    assert!(!kdf_is_cheap(&argon2(CHEAP_KDF_WORK_BYTES + 1, 0)));
+
+    assert!(kdf_is_cheap(&[]));
+    let full = rounds(1);
+    assert!(!kdf_is_cheap(&full[..full.len() - 1]));
+}

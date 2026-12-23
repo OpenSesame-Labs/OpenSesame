@@ -144,16 +144,18 @@ only the reviewed manifest substitution. The structural quality gate runs this
 verification before excluding the immutable third-party source from the
 repository's source-size ratchet; CI runs it alongside the other patch checks.
 
-## Keepass timestamp parsing backport
+## Keepass timestamp and padding backport
 
 `patches/vendor/keepass-0.17.0/` is the published `keepass` 0.17.0 crate
 (SHA-256 `8025344cf174f72cccbac2a99640a8d1e82cf46922d57e06a45a32e49edfed16`).
-The only source change requires KDBX4 binary timestamps to decode to exactly
-eight bytes and uses checked date arithmetic. This prevents malformed vault
-timestamps from panicking the importer or overflowing the representable date
-range. The vendored `Cargo.lock` is omitted, as with sqlx-sqlite, so it
-cannot be mistaken for a workspace lockfile. The original archive, licenses,
-and every other unchanged source byte remain in the repository.
+Two source changes. KDBX4 binary timestamps must decode to exactly eight bytes
+and use checked date arithmetic, so malformed vault timestamps cannot panic the
+importer or overflow the representable date range. A KeePass 1 file whose last
+byte claims more padding than the payload has is reported as cut short, where a
+build with overflow checks used to panic. The vendored `Cargo.lock` is omitted,
+as with sqlx-sqlite, so it cannot be mistaken for a workspace lockfile. The
+original archive, licenses, and every other unchanged source byte remain in the
+repository.
 
 `python3 scripts/security/verify-vendored-keepass.py` checks the published
 archive digest, full file inventory, exact patched-file digest, both Cargo path

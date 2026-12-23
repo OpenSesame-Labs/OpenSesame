@@ -444,7 +444,9 @@ pub(crate) fn parse_kdb(data: &[u8], db_key: &DatabaseKey) -> Result<Database, D
         .copied()
         .ok_or(DatabaseOpenError::UnexpectedEof)? as usize;
     let payload = payload_padded
-        .get(..payload_padded.len() - padlen)
+        .len()
+        .checked_sub(padlen)
+        .and_then(|len| payload_padded.get(..len))
         .ok_or(DatabaseOpenError::UnexpectedEof)?;
 
     // Check if we decrypted correctly

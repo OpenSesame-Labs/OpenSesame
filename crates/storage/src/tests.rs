@@ -202,8 +202,18 @@ async fn migrate_and_org_boundary() {
     let org = OrganizationId::new();
     db.create_organization(&org, "acme").await.unwrap();
     assert!(db.authority_quorum_ok().await.unwrap());
+    assert!(Store::quorum_ok(&db).await.unwrap());
     db.set_authority_quorum(false).await.unwrap();
     assert!(!db.authority_quorum_ok().await.unwrap());
+    assert!(!Store::quorum_ok(&db).await.unwrap());
+}
+
+#[test]
+fn a_database_file_is_opened_for_writing_and_made_when_missing() {
+    assert_eq!(
+        sqlite_file_url(std::path::Path::new("/data/host.sqlite")),
+        "sqlite:///data/host.sqlite?mode=rwc"
+    );
 }
 
 #[tokio::test]

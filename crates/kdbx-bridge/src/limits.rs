@@ -37,6 +37,9 @@ pub const MAX_AES_KDF_ROUNDS: u64 = 1 << 26;
 /// product at 16 GiB of memory traffic (1 GiB × 16, or 64 MiB × 256).
 pub const MAX_KDF_WORK_BYTES: u64 = 1 << 34;
 
+const CHEAP_AES_KDF_ROUNDS: u64 = 60_000;
+const CHEAP_KDF_WORK_BYTES: u64 = 1 << 22;
+
 /// Longest outer header this walker will follow, in bytes. A real header is a
 /// few hundred bytes; past this the file is refused rather than scanned.
 const MAX_HEADER_BYTES: usize = 1 << 20;
@@ -80,6 +83,20 @@ pub(crate) fn check_kdf_limits(bytes: &[u8]) -> Result<(), KdbxError> {
         )?;
     }
     Ok(())
+}
+
+/// Whether `bytes` asks for no more key-derivation work than an old default
+/// (60 000 rounds). For the fuzz target, which opens many files a second and
+/// has to pass over the ones a person would wait a second for. This is no
+/// safety check: [`map_kdbx`](crate::map_kdbx) refuses hostile files itself.
+#[doc(hidden)]
+#[must_use]
+pub fn kdf_is_cheap(bytes: &[u8]) -> bool {
+    kdf_params(bytes).is_ok_and(|params| {
+        let passes = params.iterations.unwrap_or(1).max(1);
+        params.rounds.unwrap_or(0) <= CHEAP_AES_KDF_ROUNDS
+            && params.memory.unwrap_or(0).saturating_mul(passes) <= CHEAP_KDF_WORK_BYTES
+    })
 }
 
 fn over(what: &str, value: Option<u64>, limit: u64) -> Result<(), KdbxError> {
