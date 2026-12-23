@@ -1575,13 +1575,9 @@ async fn certmgr_rows_are_isolated_between_organizations() {
         .await
         .unwrap()
         .is_none());
-    assert_eq!(
-        db.list_certificates("org:two", &CertificateFilter::default())
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    let every = CertificateFilter::default();
+    let certificates = db.list_certificates("org:two", &every).await;
+    assert_eq!(certificates.unwrap().len(), 0);
     assert!(db
         .get_signer("org:two", "signer:one")
         .await
@@ -1593,17 +1589,10 @@ async fn certmgr_rows_are_isolated_between_organizations() {
         .await
         .unwrap()
         .is_none());
-    assert_eq!(
-        db.list_approval_requests("org:two", None)
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
-    assert_eq!(
-        db.list_installations("org:two", None).await.unwrap().len(),
-        0
-    );
+    let requests = db.list_approval_requests("org:two", None).await;
+    assert_eq!(requests.unwrap().len(), 0);
+    let installations = db.list_installations("org:two", None).await;
+    assert_eq!(installations.unwrap().len(), 0);
     assert_eq!(
         db.match_installation_by_fingerprint("org:two", "fp:observed")
             .await
@@ -2393,10 +2382,8 @@ async fn certmgr_discovery_jobs_and_installations_round_trip() {
         1
     );
     assert!(db.delete_discovery_job("org:one", "job:one").await.unwrap());
-    assert_eq!(
-        db.list_installations("org:one", None).await.unwrap().len(),
-        0
-    );
+    let installations = db.list_installations("org:one", None).await;
+    assert_eq!(installations.unwrap().len(), 0);
 }
 
 #[tokio::test]

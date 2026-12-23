@@ -850,10 +850,7 @@ mod tests {
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
         let body = body_json(res).await;
         assert_eq!(body["error"], "offer_not_found");
-        assert_eq!(
-            stub.calls(),
-            [] as [(std::string::String, std::string::String, serde_json::Value); 0]
-        );
+        assert_eq!(stub.calls().len(), 0);
     }
 
     #[tokio::test]

@@ -245,10 +245,7 @@ beforeEach(() => {
 });
 
 describe("the short-link budget paces probing, not scanning", () => {
-  // 3,500 requests in sequence: seconds of work, so the time limit says so.
-  it("does not let forged references deny a genuine one", {
-    timeout: 30_000,
-  }, async () => {
+  it("does not let forged references deny a genuine one", async () => {
     const cp = plane();
     const approver = await principal(cp);
     const requester = await principal(cp);
@@ -271,7 +268,7 @@ describe("the short-link budget paces probing, not scanning", () => {
     expect(genuine.status).toBe(200);
     const summary = await genuine.json();
     expect(summary.status).toBe("presented");
-  });
+  }, 30_000);
 
   it("still paces a flood of forged references", async () => {
     const cp = plane();

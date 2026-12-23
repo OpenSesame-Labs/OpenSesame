@@ -18,7 +18,7 @@
   "totals": {
     "files": 434,
     "violations": 689,
-    "oversizedLines": 205767
+    "oversizedLines": 205604
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -278,7 +278,7 @@
       "max-lines": 1727
     },
     "crates/connection-broker/src/secret_config.rs": {
-      "max-lines": 771
+      "max-lines": 770
     },
     "crates/connection-broker/src/store.rs": {
       "max-lines": 2736
@@ -368,7 +368,7 @@
       "max-lines": 411
     },
     "crates/gateway/src/lifecycle/scanner.rs": {
-      "max-lines": 638
+      "max-lines": 634
     },
     "crates/gateway/src/managed_certs.rs": {
       "max-lines": 637
@@ -380,7 +380,7 @@
       "max-lines": 551
     },
     "crates/gateway/src/routes/certmgr_ca.rs": {
-      "max-lines": 3491
+      "max-lines": 3488
     },
     "crates/gateway/src/routes/certmgr_policy.rs": {
       "max-lines": 1663
@@ -425,13 +425,13 @@
       "max-lines": 461
     },
     "crates/gateway/src/routes/tasks.rs": {
-      "max-lines": 866
+      "max-lines": 863
     },
     "crates/gateway/src/security/delivery.rs": {
       "max-lines": 691
     },
     "crates/gateway/src/security/hooks.rs": {
-      "max-lines": 550
+      "max-lines": 549
     },
     "crates/gateway/src/sync_actor.rs": {
       "max-lines": 580
@@ -515,13 +515,13 @@
       "max-lines": 546
     },
     "crates/storage/src/tests.rs": {
-      "max-lines": 2995
+      "max-lines": 2988
     },
     "crates/storage/tests/session_coordination_store.rs": {
-      "max-lines": 530
+      "max-lines": 527
     },
     "crates/storage/tests/shared_sessions_store.rs": {
-      "max-lines": 751
+      "max-lines": 750
     },
     "crates/storage/tests/support/mod.rs": {
       "max-lines": 411

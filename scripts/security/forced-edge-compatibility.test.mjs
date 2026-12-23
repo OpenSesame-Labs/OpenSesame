@@ -7,7 +7,7 @@
  * SimpleWebAuthn in `packages/auth-upstream`.
  */
 import assert from "node:assert/strict";
-import { createHash, X509Certificate } from "node:crypto";
+import { X509Certificate, createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,

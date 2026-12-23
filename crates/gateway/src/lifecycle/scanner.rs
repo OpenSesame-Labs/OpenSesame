@@ -518,14 +518,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(pass(&st, Utc::now()).await.unwrap(), 0);
-        assert_eq!(
-            st.connection_broker
-                .list_rotation_jobs(&org, 10)
-                .await
-                .unwrap()
-                .len(),
-            0
-        );
+        let jobs = st.connection_broker.list_rotation_jobs(&org, 10).await;
+        assert_eq!(jobs.unwrap().len(), 0);
     }
 
     #[tokio::test]

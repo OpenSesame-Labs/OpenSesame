@@ -17,7 +17,6 @@ import {
   type Interaction,
   type InteractionStatus,
   type JsonObject,
-  type JsonValue,
   type SealedApprovalProof,
   assertAuthorizationDetails,
   assertOnlyDigestEcho,
@@ -996,7 +995,7 @@ function decideRoute(decision: "approved" | "denied") {
         ERRORS.invalid_request.status,
       );
 
-    const raw = await c.req.json<JsonValue>().catch(() => ({}));
+    const raw = await c.req.json<JsonObject>().catch(() => ({}));
     // Deny: digest echo only (authority shrinks). Approve: digest + spent
     // activation — never a session-minted proof (F01). Extra proof fields
     // are fabrication and a 400, not a stripped 401.
