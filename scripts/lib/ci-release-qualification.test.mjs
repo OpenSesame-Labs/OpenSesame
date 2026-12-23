@@ -350,7 +350,7 @@ describe("CodeQL and publication boundaries", () => {
     expect(trusted).toContain("scripts/release/check-codeql-sarif.mjs");
     expect(trusted).toContain("scripts/lib/json-boundary.mjs");
     expect(trusted).toContain(
-      "actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131",
+      "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
     );
     expect(trusted).toContain(
       'pattern: "codeql-sarif-*-${{ inputs.source_sha }}"',

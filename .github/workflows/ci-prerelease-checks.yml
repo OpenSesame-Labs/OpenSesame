@@ -61,7 +61,7 @@ jobs:
       attestations: read
     steps:
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -154,7 +154,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -169,7 +169,7 @@ jobs:
             scripts/test
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -218,7 +218,7 @@ jobs:
       CANDIDATE_REVISION: ${{ needs.admit.outputs.revision }}
     steps:
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -228,7 +228,7 @@ jobs:
             .github/workflows
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -401,7 +401,7 @@ jobs:
         # mirror. Anonymous Docker Hub pulls exhaust the shared hosted-runner
         # quota, and the public ECR mirror now answers `toomanyrequests: Data
         # limit exceeded` for the same pool.
-        image: mirror.gcr.io/library/postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+        image: mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_USER: opensesame
           POSTGRES_PASSWORD: opensesame
@@ -420,7 +420,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -431,7 +431,7 @@ jobs:
             scripts/quality
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -558,7 +558,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -570,7 +570,7 @@ jobs:
             scripts/ci
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -940,7 +940,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -950,7 +950,7 @@ jobs:
             scripts/lib
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -997,7 +997,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1007,7 +1007,7 @@ jobs:
             scripts/lib
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1057,7 +1057,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1067,7 +1067,7 @@ jobs:
             scripts/lib
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1121,7 +1121,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1131,7 +1131,7 @@ jobs:
             scripts/lib
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1186,7 +1186,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1196,7 +1196,7 @@ jobs:
             scripts/lib
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1266,7 +1266,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1276,7 +1276,7 @@ jobs:
             scripts/lib
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1358,7 +1358,7 @@ jobs:
       actions: read
     env:
       CANDIDATE_REVISION: ${{ needs.admit.outputs.revision }}
-      LIVE_JOIN_IMAGE: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      LIVE_JOIN_IMAGE: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -1369,7 +1369,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1379,7 +1379,7 @@ jobs:
             scripts/lib
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1416,7 +1416,7 @@ jobs:
               const { chromium, firefox, webkit } = require("@playwright/test");
               execFileSync("npm", ["exec", "-w", "@opensesame/cli", "--", "tsx", "--version"],
                 { stdio: "inherit", cwd: "/work" });
-              assert.equal(require("@playwright/test/package.json").version, "1.65.1",
+              assert.equal(require("@playwright/test/package.json").version, "1.66.0",
                 "Update the pinned Playwright image with the SDK");
               for (const engine of [chromium, firefox, webkit]) {
                 fs.accessSync(engine.executablePath(), fs.constants.X_OK);
@@ -1483,7 +1483,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1494,7 +1494,7 @@ jobs:
             scripts/ci
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1579,7 +1579,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1589,7 +1589,7 @@ jobs:
             scripts/test
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1657,7 +1657,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1667,7 +1667,7 @@ jobs:
             scripts/test
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -1721,7 +1721,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -1731,7 +1731,7 @@ jobs:
             scripts/ci
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -2006,7 +2006,7 @@ jobs:
       native_arm_archive: ${{ steps.layout.outputs.native_arm_archive }}
     steps:
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -2092,7 +2092,7 @@ jobs:
       # the candidate checkout is not yet a git directory, so park them until
       # that checkout finishes, then hide the nested tree from the size gate.
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -2104,7 +2104,7 @@ jobs:
             .github/workflows
       - name: Park trusted helpers outside the candidate checkout
         run: mv .ci-control "$RUNNER_TEMP/ci-control"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           allow-unsafe-pr-checkout: false
@@ -2114,7 +2114,7 @@ jobs:
           mv "$RUNNER_TEMP/ci-control" .ci-control
           printf '%s\n' '.ci-control/' >> .git/info/exclude
       - name: Download the verified candidate archives
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: prerelease-verified-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/candidate
@@ -2173,7 +2173,7 @@ jobs:
       attestations: read
     steps:
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -2205,7 +2205,7 @@ jobs:
       receipt: ${{ steps.envelope.outputs.receipt }}
     steps:
       - name: Check out trusted pipeline helpers
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .ci-control
@@ -2258,7 +2258,7 @@ jobs:
       revision: ${{ steps.admitted.outputs.revision }}
     steps:
       - name: Check out the trusted candidate admission helper
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false

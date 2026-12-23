@@ -47,7 +47,7 @@ import (
 	"time"
 
 	"github.com/pion/logging"
-	"github.com/pion/turn/v4"
+	"github.com/pion/turn/v5"
 )
 
 const realm = "live"
@@ -222,10 +222,10 @@ func authHandler(user, credential, restSecret string) turn.AuthHandler {
 		}
 		return turn.LongTermTURNRESTAuthHandler(restSecret, quiet.NewLogger("turn"))
 	}
-	return func(name, _ string, _ net.Addr) ([]byte, bool) {
-		if name != user {
-			return nil, false
+	return func(request *turn.RequestAttributes) (string, []byte, bool) {
+		if request.Username != user {
+			return "", nil, false
 		}
-		return turn.GenerateAuthKey(name, realm, credential), true
+		return user, turn.GenerateAuthKey(user, realm, credential), true
 	}
 }
