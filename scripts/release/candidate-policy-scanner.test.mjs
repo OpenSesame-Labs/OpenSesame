@@ -342,7 +342,7 @@ test("the static analyser installs only reviewed, hashed packages", () => {
   const tools = readFileSync(new URL("deep-tools.sh", import.meta.url), "utf8");
   assert.match(
     tools,
-    /pip" install --require-hashes --only-binary :all: \\\n\s+-r scripts\/release\/semgrep-requirements\.txt/,
+    /pip" install --require-hashes --no-deps --only-binary :all: \\\n\s+-r scripts\/release\/semgrep-requirements\.txt/,
   );
   assert.equal(
     policyEntriesForTree(new Map([[lock, "100644:blob"]])).length,

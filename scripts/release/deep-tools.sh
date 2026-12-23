@@ -56,7 +56,7 @@ case "$check" in
   sast)
     cargo install ast-grep --version 0.40.5 --locked --root "$tools_root"
     python3 -m venv "$tools_root/semgrep"
-    "$tools_root/semgrep/bin/pip" install --require-hashes --only-binary :all: \
+    "$tools_root/semgrep/bin/pip" install --require-hashes --no-deps --only-binary :all: \
       -r scripts/release/semgrep-requirements.txt
     printf '%s\n' "$tools_root/semgrep/bin" >> "$GITHUB_PATH"
     ast-grep --version
