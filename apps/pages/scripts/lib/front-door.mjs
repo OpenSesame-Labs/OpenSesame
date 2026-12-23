@@ -34,7 +34,12 @@ export function doorSetup(page) {
  */
 export async function openDeviceKeyForm(page) {
   const leave = page.getByRole("button", { name: DEVICE_KEY, exact: true });
-  const seal = page.getByRole("heading", { name: "Use a passkey or PIN" });
+  // Known by its way back, not its title: one gate walks the release before
+  // this one with the same helper, and a title may differ between the two.
+  const seal = page.getByRole("button", {
+    name: "Use a password instead",
+    exact: true,
+  });
   // A newly opened page can reach network idle before React paints the door.
   await leave.or(seal).first().waitFor({ state: "visible", timeout: 30000 });
   if ((await seal.count()) > 0) return;
