@@ -140,7 +140,9 @@ export type NativeConnectorController = {
 
 export type NativeConnectorCallbacks = {
   onChanged: (view: NativeConnectorView | null) => void;
-  onFlash: (flash: Flash) => void;
+  /** `null` withdraws the notice. */
+  /** `only` names the notice being taken down; a newer one is left alone. */
+  onFlash: (flash: Flash | null, only?: Flash) => void;
 };
 
 /** Editing public configuration is separate from authorizing a provider operation. */

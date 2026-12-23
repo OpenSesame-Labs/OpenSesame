@@ -13,7 +13,7 @@ existing test seams (`guestAuthDependencies`, host ports, `kvSeams`,
 
 | ID | Implementation | Lean theorems | Correspondence (all Lean-generated) |
 |---|---|---|---|
-| AUTH-C1 admission | `continueAsGuest` → `assertNoKnownRemoteSession` before the mint, after it and at the mint, in the turn the guest-ordinal lock grants (`guest-auth.ts`, `local-guest.ts`, `guest-ordinal-lock.ts`) | `admitted_only_if_every_check_clear`, `session_seen_anywhere_refuses` | 82,944 cases: remote or local Identity × mint outcome × 24 observations (session none/own/other, federation, Host grant, hidden cookie) at each of the three checks; the real lock runs the third check |
+| AUTH-C1 admission | `continueAsGuest` → `assertNoKnownRemoteSession` before the mint, after it and inside the guest-ordinal lock (`guest-auth.ts`, `local-guest.ts`) | `admitted_only_if_every_check_clear`, `session_seen_anywhere_refuses` | 82,944 cases: remote or local Identity × mint outcome × 24 observations (session none/own/other, federation, Host grant, hidden cookie) at each of the three checks; the real lock runs the third check |
 | AUTH-C1 fresh mint | `connectFreshProvisional`, `mintProvisionalSession` (`identity.ts`, `identity-cookie-inspection.ts`, `identity-probe.ts`) | `fresh_adopts_only_clear`, `minted_unadopted_is_revoked`, `unknown_status_refuses` | 18 cases: cookie before × sign-out in another tab during the mint × cookie after, over stubbed HTTP; adoption, mint and bearer revocation observed |
 | AUTH-C1 local-only guest | `pairedHostFetch`, `currentBrowserGrant` (`browser-pairing.ts`, `guest-session-context.ts`) | `local_only_guest_never_sends_grant`, `send_requires_last_boundary_clear`, `no_grant_reported_to_local_only_guest` | 40 cases: a local-only guest open or closed at each await boundary (3 without, 5 with a DPoP-nonce retry); grant-bearing sends counted |
 | AUTH-C1 sign-out epoch | `captureSignOutEpoch`, `assertSignOutEpoch`, `readAuthGeneration`, `advanceAuthGeneration` | `commit_requires_same_generation`, `signout_during_operation_refuses`, `unreadable_generation_refuses` | 12 cases: start (0, 3, refusing store) × change (none, sign-out, lost write, refusing store) |
@@ -54,17 +54,13 @@ locks still lands in that vault (same session), and a tab closed without a
 lock leaves nothing to discard. Every modelled lock also locks the tomb, so the
 abort check after `hydrateVercelConnectAuth` reads the sealed bearer is not
 exercised separately (the read itself fails), and a mint-time epoch check in
-`identity.ts` is shadowed by the revision check that follows it. When the
-guest-ordinal lock is not granted within five seconds the mint runs without it,
-still directly after the third check; the correspondence replays the granted
-turn only, and `local-guest.test.ts` tests the other one. EXT-O1: jsdom stands in for the browser;
+`identity.ts` is shadowed by the revision check that follows it. EXT-O1: jsdom stands in for the browser;
 cross-frame, redirect-race and engine origin semantics are not modelled.
 
 ## Reviewed sources
 
 - `packages/app-core/src/lib/guest-auth.ts`: `dfbcca45eb1dc2c9b4684bbd067a8278289b8abe`
-- `packages/app-core/src/lib/local-guest.ts`: `fedcf8893c8778167584705a815de00922bb9bb0`
-- `packages/app-core/src/lib/guest-ordinal-lock.ts`: `abe8ac3db729fdcd37c639f44308815e6a00786e`
+- `packages/app-core/src/lib/local-guest.ts`: `722484c8d72afc1f04f203951076b1fd795978cd`
 - `packages/app-core/src/lib/identity.ts`: `e0485ac9d329655c7d21a69cdd0118e0a0e8c97c`
 - `packages/app-core/src/lib/identity-cookie-inspection.ts`: `ea77513a3432f17079e3a950a0b0272bffb86a14`
 - `packages/app-core/src/lib/identity-probe.ts`: `eeff84e7fc64eccc07426cd49cf04aca60a76364`

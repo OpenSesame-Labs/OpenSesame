@@ -11,6 +11,7 @@ import type {
   NativeRevocationGuide,
 } from "./native-connector-ui.js";
 import { nativeError, nativePublicUrl } from "./native-connector-ui-values.js";
+import { useOwnFlash } from "./useNativeActionWithdrawal.js";
 
 function useNativeRevocationGuide(
   controller: NativeConnectorController,
@@ -156,6 +157,7 @@ export function NativeConnectorRecovery({
   controller: NativeConnectorController;
   disabled?: boolean;
 }) {
+  const notice = useOwnFlash(onFlash, view.connectionId, "recovery");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -163,6 +165,7 @@ export function NativeConnectorRecovery({
     if (busy || disabled) return;
     setBusy(true);
     setFailure("");
+    notice.withdraw();
     try {
       if (confirm) {
         if (!controller.confirmRevocation) return;
@@ -176,7 +179,7 @@ export function NativeConnectorRecovery({
       if (confirm) setAttempt((value) => value + 1);
       const text = nativeError(errorText(error), {});
       setFailure(text);
-      onFlash({ tone: "err", text });
+      notice.raise({ tone: "err", text });
     } finally {
       setBusy(false);
       onChanged(controller.load());

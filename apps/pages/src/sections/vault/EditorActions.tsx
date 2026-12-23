@@ -1,7 +1,13 @@
 import { subscribeLocalBackupTarget } from "@opensesame/app-core/lib/backup-target-local.js";
 import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-history.js";
 import { type VaultItem, passwordMethod } from "@opensesame/vault-core";
-import { type RefObject, useRef, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { z } from "zod";
 import {
@@ -241,18 +247,25 @@ export function recentBatchIds(run: BatchRun): readonly string[] {
   return run.saved.slice(-RECENT).reverse();
 }
 
+/**
+ * Leave the form after `saved` was sealed: to `then` when the save was asked
+ * to lead somewhere, to the run's next draft when it was "Save and add
+ * another", otherwise to the item itself.
+ */
+type LandSave = (
+  typeId: string,
+  saved: { id: string; folderId: string | null },
+  then: string | null,
+  itemPath: string,
+) => void;
+
 export type BatchAdd = Readonly<{
   /** The run this draft continues, or none when it is the first. */
   run: BatchRun | undefined;
   /** The second commit's handler; absent where there is no new draft. */
   start: (() => void) | undefined;
-  /** Whether the submit under way was started by "Save and add another". */
-  take: () => boolean;
-  /** Open the next draft of the run, after `saved` was sealed. */
-  next: (
-    typeId: string,
-    saved: { id: string; folderId: string | null },
-  ) => void;
+  /** A submit starts here. What it returns lands the save once it is sealed. */
+  begin: () => LandSave;
 }>;
 
 /**
@@ -263,10 +276,12 @@ export type BatchAdd = Readonly<{
 export function useBatchAdd(
   mode: "new" | "edit",
   form: RefObject<HTMLFormElement | null>,
+  renew: () => void,
 ): BatchAdd {
   const run = readBatchRun(useLocation().state);
   const navigate = useNavigate();
   const requested = useRef(false);
+  const beginLanding = useSaveLanding(renew);
   return {
     run: mode === "new" ? run : undefined,
     start:
@@ -280,17 +295,51 @@ export function useBatchAdd(
             element.requestSubmit();
           }
         : undefined,
-    take: () => {
+    begin: () => {
       const another = mode === "new" && requested.current;
       requested.current = false;
-      return another;
+      const land = beginLanding();
+      return (typeId, saved, then, itemPath) =>
+        land(() => {
+          if (another && then === null) {
+            navigate(batchNextPath(typeId, saved.folderId), {
+              state: { batch: continueBatch(run, saved.id) },
+            });
+          } else navigate(then ?? itemPath);
+        });
     },
-    next: (typeId, saved) =>
-      navigate(batchNextPath(typeId, saved.folderId), {
-        state: {
-          batch: continueBatch(run, saved.id),
-        },
-      }),
+  };
+}
+
+/**
+ * Where a save lands, when the person may have moved while it ran.
+ *
+ * A sealed draft keeps its item's id, so a form still holding it would write
+ * the next item over the one just saved. "New item" pressed around a save can
+ * leave that form in place, because the address it leads to is the one already
+ * open; the form is then renewed. And a save follows through to its own
+ * destination only from the page it was pressed on: a person who has gone
+ * elsewhere meanwhile is not pulled back.
+ */
+function useSaveLanding(renew: () => void): () => (follow: () => void) => void {
+  const { key } = useLocation();
+  const here = useRef<string | null>(key);
+  const [sealedAt, setSealedAt] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    here.current = key;
+    return () => {
+      here.current = null;
+    };
+  }, [key]);
+  useLayoutEffect(() => {
+    if (sealedAt !== null && sealedAt !== key) renew();
+  }, [sealedAt, key, renew]);
+  return () => {
+    const from = here.current;
+    return (follow) => {
+      setSealedAt(from);
+      if (here.current === from) follow();
+    };
   };
 }
 

@@ -8,6 +8,13 @@ import { useSecretBackendAction } from "../secret-backends/useSecretBackendActio
 import { NativeInputFields } from "./NativeConnectorFields.js";
 import { NativeMcpArgumentGuide } from "./NativeMcpArgumentGuide.js";
 import { NativeSecretResult } from "./NativeSecretResult.js";
+import type {
+  NativeActionDescriptor,
+  NativeConnectorCallbacks,
+  NativeConnectorController,
+  NativeConnectorDescriptor,
+  SafeActionResult,
+} from "./native-connector-ui.js";
 import {
   nativeDefaults,
   nativeError,
@@ -18,19 +25,18 @@ import {
   nativeVerified,
   nativeVisibleFields,
 } from "./native-connector-ui-values.js";
-import type {
-  NativeActionDescriptor,
-  NativeConnectorCallbacks,
-  NativeConnectorController,
-  NativeConnectorDescriptor,
-  SafeActionResult,
-} from "./native-connector-ui.js";
-import { useNativeActionWithdrawal } from "./useNativeActionWithdrawal.js";
+import {
+  useNativeActionWithdrawal,
+  useOwnFlash,
+} from "./useNativeActionWithdrawal.js";
 
 function NativeActionResults({
   result,
   origins,
-}: { result: SafeActionResult; origins: readonly string[] }) {
+}: {
+  result: SafeActionResult;
+  origins: readonly string[];
+}) {
   return (
     <section aria-label={result.label}>
       <output>{result.label}</output>
@@ -64,6 +70,7 @@ function NativeActionResults({
 type ActionProps = NativeConnectorCallbacks & {
   action: NativeActionDescriptor;
   controller: NativeConnectorController;
+  connectionId: string;
   connected: boolean;
   disabled: boolean;
 };
@@ -85,13 +92,15 @@ function clearedActionSecrets(
 function useNativeActionModel({
   action,
   controller,
+  connectionId,
   connected,
   disabled,
   onChanged,
   onFlash,
 }: ActionProps) {
   const [values, setValues] = useState(() => nativeDefaults(action.fields));
-  const pending = useSecretBackendAction(onFlash);
+  const notice = useOwnFlash(onFlash, connectionId, action.id);
+  const pending = useSecretBackendAction(notice.raise);
   const { busy, failure } = pending;
   const [result, setResult] = useState<SafeActionResult | null>(null);
   const [readRevision, setReadRevision] = useState(0);
@@ -103,6 +112,7 @@ function useNativeActionModel({
     event.preventDefault();
     if (!enabled || busy || missing) return;
     setResult(null);
+    notice.withdraw();
     setReadRevision((revision) => revision + 1);
     await pending.run(async (owner) => {
       try {
@@ -236,6 +246,7 @@ export function NativeConnectorActions({
           key={`${view.providerId}/${view.connectionId}/${view.revision}/${view.fingerprint}/${action.id}`}
           action={action}
           controller={controller}
+          connectionId={view.connectionId}
           connected={nativeVerified(view)}
           disabled={disabled}
           onChanged={onChanged}

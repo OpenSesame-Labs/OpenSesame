@@ -214,7 +214,13 @@ describe("Vercel Connect browse catalog", () => {
 
   it("admits fixed readonly issuer routes while retaining their bundled catalog ownership", () => {
     const merged = mergeVercelCatalog(getBundledProviders());
-    for (const id of ["privacy", "lithic", "marqeta", "stripe-issuing"]) {
+    for (const id of [
+      "privacy",
+      "lithic",
+      "marqeta",
+      "stripe-issuing",
+      "stripe-vault",
+    ]) {
       expect(hasConnectRoute(id)).toBe(true);
       expect(isVercelConnectable(id)).toBe(false);
       expect(merged.filter((row) => row.id === id)).toHaveLength(1);

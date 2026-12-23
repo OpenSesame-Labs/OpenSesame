@@ -42,8 +42,8 @@ while IFS= read -r line; do
     drift=1
   fi
 done < "$suite/README.md"
-if [[ "$reviewed" -ne 19 || "$drift" -ne 0 ]]; then
-  echo "guest-formal: reviewed sources do not match ($reviewed listed, 19 expected)" >&2
+if [[ "$reviewed" -ne 18 || "$drift" -ne 0 ]]; then
+  echo "guest-formal: reviewed sources do not match ($reviewed listed, 18 expected)" >&2
   exit 1
 fi
 

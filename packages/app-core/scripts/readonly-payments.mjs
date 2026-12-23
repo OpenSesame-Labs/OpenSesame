@@ -9,24 +9,29 @@ export const READONLY_PAYMENT_IDS = new Set([
   "agentcard",
   "stripe",
   "stripe-issuing",
+  "stripe-vault",
   "razorpay",
   "lithic",
   "privacy",
   "marqeta",
 ]);
 
+const STRIPE_READ_URLS = new Map([
+  ["stripe", "https://api.stripe.com/v1/balance"],
+  ["stripe-issuing", "https://api.stripe.com/v1/issuing/cards?limit=20"],
+  [
+    "stripe-vault",
+    "https://api.stripe.com/v1/payment_methods?type=card&limit=1",
+  ],
+]);
+
 function stripeReadContract(id, apiKey) {
-  const url =
-    id === "stripe"
-      ? "https://api.stripe.com/v1/balance"
-      : id === "stripe-issuing"
-        ? "https://api.stripe.com/v1/issuing/cards?limit=20"
-        : null;
+  const url = STRIPE_READ_URLS.get(id);
   return (
-    url !== null &&
+    url !== undefined &&
     apiKey?.verify?.method === "GET" &&
     apiKey.verify.url === url &&
-    (id !== "stripe-issuing" ||
+    (id === "stripe" ||
       apiKey.verify.headers?.["Stripe-Version"] === "2026-09-30.endive") &&
     apiKey.auth?.kind === "header" &&
     apiKey.auth.header === "Authorization" &&

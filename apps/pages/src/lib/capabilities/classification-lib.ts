@@ -51,7 +51,6 @@ const SIGNIN_FILES = [
   "guest-provider-return",
   "browser-pairing",
   "host-authorization",
-  "guest-ordinal-lock",
   "local-guest",
   "auth-outcome",
   "last-sign-in",

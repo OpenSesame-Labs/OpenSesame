@@ -2,7 +2,7 @@
 
 The Connections page configures the selected provider and verifies real access.
 It runs directly in the browser, without a connector relay or a browser client
-secret. The [support matrix](native-connector-support.md) covers all 225 listed
+secret. The [support matrix](native-connector-support.md) covers all 271 listed
 provider identities, including unavailable native and confidential methods.
 Add a connection draws the curated browse list; the linked support matrix covers
 every provider identity. Feature-bound provider categories route to their
@@ -98,11 +98,12 @@ vault headers. Google identity sign-in is a separate feature.
 
 ## Verify an API key
 
-The compiled browser has 75 API-key provider IDs; Railway's account, workspace
-and project variants make 77 credential profiles. Four payment-policy entries
-are refused. The [audited preflight policy](native-browser-preflight-policy.md)
-disables 27 more provider IDs (29 profiles), leaving 44 route-admitted IDs/profiles,
-five of which have tenant/key-dependent URLs with untested CORS. The
+The [reviewed contracts](native-api-key-contracts.md) cover 76 API-key provider IDs;
+Railway's account, workspace and project variants make 78 credential profiles. The
+[audited preflight policy](native-browser-preflight-policy.md)
+disables 27 of those IDs (29 profiles). Of the 49 that remain, five have
+tenant/key-dependent URLs with untested CORS, and two payment providers have no
+preflight admission on record. The
 [contract table](native-api-key-contracts.md) lists required fields, exact
 credential placement, provider setup links and real verification probes.
 

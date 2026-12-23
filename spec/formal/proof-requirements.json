@@ -1492,7 +1492,6 @@
       "implementation": [
         "packages/app-core/src/lib/guest-auth.ts",
         "packages/app-core/src/lib/local-guest.ts",
-        "packages/app-core/src/lib/guest-ordinal-lock.ts",
         "packages/app-core/src/lib/identity.ts",
         "packages/app-core/src/lib/identity-cookie-inspection.ts",
         "packages/app-core/src/lib/identity-probe.ts",

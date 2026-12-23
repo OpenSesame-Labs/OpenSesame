@@ -28,6 +28,7 @@ import {
   nativeCallbackUrl,
 } from "./native-oauth-runtime.js";
 import { bindNativeRuntime } from "./native-runtime.js";
+
 const closes: (() => void | Promise<void>)[] = [];
 const operations: Promise<unknown>[] = [];
 afterEach(async () => {
@@ -137,7 +138,7 @@ function mount(f: Awaited<ReturnType<typeof setup>>) {
       descriptor={descriptor}
       controller={f.controller}
       onFlash={(flash) => {
-        if (flash.tone === "err") failures.push(flash.text);
+        if (flash?.tone === "err") failures.push(flash.text);
       }}
       onChanged={(view) => {
         if (view) views.push(view);
