@@ -7,8 +7,16 @@
  * settled for the life of the page: a waiting replacement of the required
  * script, while another variant is active, is a transition that did not
  * finish. The controller tries it again, a few times, further apart each time.
+ *
+ * An ordinary release is replaced by the same script, and the browser can
+ * leave that one waiting just the same: any fetch that restarts the old worker
+ * as it is being stopped does it, and one tab is enough. Nothing the page did
+ * started that install (`registration.update()`, or the browser's own check),
+ * so the page follows the registration and gives it the same cure.
  */
 
+import { becomesActive } from "./activation.js";
+import { currentRegistration, register } from "./registration.js";
 import {
   sameScript,
   scriptUrlAttempt,
@@ -84,4 +92,59 @@ export function scheduleRecheck(rerun: () => void): void {
     state.recheckCancel = null;
     rerun();
   }, wait);
+}
+
+/** Ask for the same script again under a fresh URL (`worker/activation.ts`). */
+export function askAgain(container: ServiceWorkerContainer, scriptUrl: string) {
+  return async () =>
+    register(
+      container,
+      freshScriptUrl(await currentRegistration(container), scriptUrl),
+    );
+}
+
+/** The script of a newer release on its way to replace the same script. */
+function arrivingRelease(
+  registration: ServiceWorkerRegistration | undefined,
+): string | null {
+  const active = registration?.active?.scriptURL ?? null;
+  const next = registration?.installing ?? registration?.waiting ?? null;
+  return next && sameScript(next.scriptURL, active) ? next.scriptURL : null;
+}
+
+/** See an arriving release through to activation, or look again later. */
+async function landRelease(container: ServiceWorkerContainer): Promise<void> {
+  if (state.landingRelease) return;
+  state.landingRelease = true;
+  try {
+    const registration = await currentRegistration(container);
+    const script = arrivingRelease(registration);
+    if (!registration || !script) return;
+    if (await becomesActive(registration, script, askAgain(container, script)))
+      return;
+    if (!arrivingRelease(await currentRegistration(container))) return;
+    scheduleRecheck(() => {
+      if (takeRecoveryTurn()) void landRelease(container);
+    });
+  } finally {
+    state.landingRelease = false;
+  }
+}
+
+/**
+ * Follow the registration this page runs under, so a release that arrives, or
+ * was already left waiting when the page loaded, takes the scope.
+ */
+export async function followReleases(
+  container: ServiceWorkerContainer,
+): Promise<void> {
+  const registration = await currentRegistration(container);
+  if (!registration) return;
+  if (state.followed !== registration) {
+    state.followed = registration;
+    registration.addEventListener("updatefound", () => {
+      void landRelease(container);
+    });
+  }
+  void landRelease(container);
 }
