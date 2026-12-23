@@ -246,3 +246,25 @@ export async function setShowHidden(page, on) {
   await toggle.click();
   return true;
 }
+
+/**
+ * The editor for a new secret, from the New item key. A new vault has the usual
+ * item types (ADR 0231), so that key opens on a password; this picks the kind.
+ */
+export async function openNewSecret(page) {
+  const create = page.getByRole("link", { name: "New item", exact: true });
+  await create.first().waitFor({ timeout: 20000 });
+  await create.first().click();
+  await page.waitForURL(/\/vault\/new/);
+  await page.evaluate(() => {
+    const route = location.pathname.replace(
+      /\/vault\/new.*$/,
+      "/vault/new/secret",
+    );
+    history.pushState(null, "", route);
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await page
+    .getByLabel("Secret value", { exact: true })
+    .waitFor({ timeout: 20000 });
+}

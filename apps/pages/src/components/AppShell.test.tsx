@@ -313,6 +313,7 @@ describe("AppShell on first sign-in", () => {
       approved: [],
     });
     recommenderSeams.backupSaved = () => false;
+    recommenderSeams.recoveryKeySaved = () => true;
   });
   afterEach(() => {
     resetShellRender();

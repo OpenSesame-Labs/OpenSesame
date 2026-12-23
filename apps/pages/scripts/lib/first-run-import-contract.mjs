@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkNothingInTheClear } from "./at-rest-contract.mjs";
 import { createPage, openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { PIN, sealWithPin, waitOpen } from "./pages-journey.mjs";
+import { PIN, openNewSecret, sealWithPin, waitOpen } from "./pages-journey.mjs";
 
 /** A second PIN, so a restore that "worked" could not be the same key twice. */
 const TARGET_PIN = "13579246";
@@ -18,9 +18,7 @@ const ENV = { API_KEY: "sk-first-run-123", OTHER_TOKEN: "abc-first-run-456" };
 const WRONG_PIN_MESSAGE = "That credential did not unlock the vault.";
 
 async function addSecret(page, { name, secret }) {
-  const create = page.getByRole("link", { name: "New item", exact: true });
-  await create.first().waitFor({ timeout: 20000 });
-  await create.first().click();
+  await openNewSecret(page);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Secret value", { exact: true }).fill(secret);
   await page
