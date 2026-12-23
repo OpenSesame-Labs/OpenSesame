@@ -496,7 +496,7 @@
       "max-lines": 420
     },
     "crates/sealed-store/src/attachment.rs": {
-      "max-lines": 764
+      "max-lines": 757
     },
     "crates/session-observe/src/lease.rs": {
       "max-lines": 625
