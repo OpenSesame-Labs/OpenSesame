@@ -56,6 +56,9 @@ export function headerGeometry() {
     glyphs: [...(header?.querySelectorAll(".prompt__glyph") ?? [])]
       .map(rect)
       .filter(Boolean),
+    vaultKeys: Boolean(
+      header?.querySelector(".live-share, [data-vault-transfer]"),
+    ),
     vault: rect(vault),
     account: rect(account),
     punctuation: [...(header?.querySelectorAll(".prompt__dim") ?? [])]
@@ -173,6 +176,12 @@ function checkIdentity(geometry, check) {
 }
 
 function checkGlyphs(geometry, check) {
+  // On the two-row bar the decorative glyphs yield to the vault's own keys
+  // (app-header.css); the names they stand for stay.
+  if (geometry.width <= 760 && geometry.vaultKeys) {
+    check(geometry.glyphs.length === 0, "identity glyphs yield to vault keys");
+    return;
+  }
   check(geometry.glyphs.length === 2, "both identity glyphs are visible");
   if (geometry.glyphs.length === 2 && geometry.vault) {
     const [first, second] = geometry.glyphs.toSorted((a, b) => a.x - b.x);

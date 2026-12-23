@@ -60,13 +60,13 @@ export function nativeAuthFieldViolations(methods, observed) {
 /** Inspect actual controls without collecting any credential values. */
 export function nativeAuthFieldObservation(form) {
   const label = (input) => input.labels?.[0]?.textContent?.trim() ?? "";
+  // The radio a person reads and presses; its hidden form input has no label.
+  const methods = [...form.querySelectorAll('.cx-modes [role="radio"]')];
   return {
-    methodChoiceCount: form.querySelectorAll('.cx-modes input[type="radio"]')
-      .length,
+    methodChoiceCount: methods.length,
     methodLabel:
-      form
-        .querySelector('.cx-modes input[type="radio"]:checked')
-        ?.closest("label")
+      methods
+        .find((method) => method.getAttribute("aria-checked") === "true")
         ?.textContent?.trim() ?? null,
     selections: Object.fromEntries(
       [...form.querySelectorAll("select")].map((select) => [

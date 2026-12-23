@@ -38,3 +38,22 @@ export async function ownerReleases(owner, server) {
   if (!server.url) return [];
   return owner.released(new URL(server.url).host);
 }
+
+/**
+ * Firefox reports a socket the page closes before it finished opening as a
+ * console error. Ending a session can do that to a carrier the page was
+ * reconnecting to, so it is expected for a host the owner is `leaving`, and
+ * only from then on.
+ */
+export function cutWhileLeaving(text, leaving) {
+  const cut =
+    /^\[JavaScript Error: "The connection to (wss?:\S+) was interrupted while the page was loading\."/.exec(
+      text,
+    );
+  return cut !== null && leaving.has(new URL(cut[1]).host);
+}
+
+/** The owner is about to end its session, and with it its sockets to `server`. */
+export function ownerLeaves(owner, server) {
+  if (server.url) owner.leaves(new URL(server.url).host);
+}

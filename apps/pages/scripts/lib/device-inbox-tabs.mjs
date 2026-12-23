@@ -126,6 +126,33 @@ export function bell(page, width) {
     : page.locator(".cx__btn--attn");
 }
 
+/** The sheet of notices, by this layout's road to it. */
+export async function openNotices(page, width) {
+  await bell(page, width).click();
+  // The phone's bell is in its More sheet.
+  if (width < 900)
+    await page
+      .getByRole("dialog", { name: "More", exact: true })
+      .getByRole("button", { name: /^Notifications/ })
+      .click();
+  const sheet = page.getByRole("dialog", { name: "Notifications" });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/**
+ * A vault with nothing backing it up says so under the bell. The person
+ * answers that first, so the bell is quiet until a request waits.
+ */
+export async function answerBackupSuggestion(page, width) {
+  await expect(bell(page, width)).toHaveCount(1);
+  const sheet = await openNotices(page, width);
+  await expect(sheet).toContainText("Back this vault up automatically");
+  await sheet.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+}
+
 /**
  * Focus has landed somewhere a person can act from: on a visible control or
  * region of the page, not on the document itself and not in nothing. The
@@ -276,6 +303,8 @@ async function revealAccessTree(page) {
   await expect(page).toHaveURL(`${BASE}/access`);
   await expect(accessWorkspace(page)).toHaveAttribute("data-pane", "tree");
   await expect(phoneTree).toBeVisible();
+  // The arrival puts the cursor in the tree; a key pressed before that is lost.
+  await expect(phoneTree.locator(":focus")).toHaveCount(1);
 }
 
 export async function receipts(main, width) {
