@@ -268,3 +268,19 @@ export async function openNewSecret(page) {
     .getByLabel("Secret value", { exact: true })
     .waitFor({ timeout: 20000 });
 }
+
+/**
+ * The Account item type, on. A vault made on the create page has the usual
+ * types and draws no switch for them; a bare setup has one to press.
+ */
+export async function accountTypeOn(page) {
+  await openSettingsCategory(page, "Item types");
+  await page.locator(".pack-list .pack").first().waitFor({ timeout: 15000 });
+  const off = page.locator(
+    '[role="switch"][aria-label="Account"][aria-checked="false"]',
+  );
+  if (await off.count()) await off.click();
+  await page
+    .locator('[data-guide-targets~="settings.account-ready"]')
+    .waitFor({ timeout: 15000 });
+}
