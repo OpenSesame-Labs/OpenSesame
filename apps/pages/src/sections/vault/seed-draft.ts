@@ -72,6 +72,8 @@ export function seedDraft(
  */
 type KeptDraft = {
   readonly item: VaultItem;
+  /** The vault it was written in; it is never offered or opened in another. */
+  readonly tomb: string;
   /** The saved record the edit began from; an edit never lands on another. */
   readonly from: string | null;
   /** Its folder, which the vault may not have until the item is saved. */
@@ -81,9 +83,21 @@ type KeptDraft = {
 const kept = new Map<string, KeptDraft>();
 const noticeId = (itemId: string): string => `vault:kept-draft:${itemId}`;
 
-onVaultLock(() => {
-  for (const itemId of kept.keys()) dismissNotice(noticeId(itemId));
-  kept.clear();
+const openTomb = (): string => vaultStore.getSnapshot().tomb;
+
+function forget(gone: (draft: KeptDraft) => boolean): void {
+  for (const [itemId, draft] of kept) {
+    if (!gone(draft)) continue;
+    dismissNotice(noticeId(itemId));
+    kept.delete(itemId);
+  }
+}
+
+onVaultLock(() => forget(() => true));
+// A vault made or opened with this session's key takes over without a lock
+// being told of it.
+vaultStore.subscribe(() => {
+  if (kept.size > 0) forget((draft) => draft.tomb !== openTomb());
 });
 
 /** The kept draft a link asks for. Only its random id is in the address. */
@@ -97,7 +111,7 @@ function seedKept(
   existing: VaultItem | undefined,
 ): SeededDraft | null {
   const draft = keptId === null ? undefined : kept.get(keptId);
-  if (draft === undefined) return null;
+  if (draft === undefined || draft.tomb !== openTomb()) return null;
   const back = {
     item: draft.item,
     error: null,
@@ -150,7 +164,7 @@ export function useKeptDraft(
   const { pathname } = useLocation();
   const [search] = useSearchParams();
   const resumed = readKeptDraftId(search);
-  const opened = useRef({ pathname, search });
+  const opened = useRef({ pathname, search, tomb: openTomb() });
   const from = useRef<string | null>(null);
   // What the draft is compared with: null for one that was already kept, and
   // undefined once it is saved or cancelled, until the person acts again.
@@ -202,9 +216,11 @@ export function useKeptDraft(
       if (item === null || item.kind === "drop" || saving) return;
       if (before.current === undefined || sameDraft(before.current, item))
         return;
+      const { tomb } = opened.current;
       if (vaultStore.getSnapshot().status !== "unlocked") return;
+      if (tomb !== openTomb()) return;
       keep(
-        { item, from: from.current, folder: folder.current },
+        { item, tomb, from: from.current, folder: folder.current },
         opened.current,
       );
     };

@@ -117,12 +117,17 @@ describe("saving keeps the list it was made from", () => {
 describe("a draft the person was taken away from", () => {
   const snapshot = vaultStore.getSnapshot();
   let status: "unlocked" | "locked" = "unlocked";
+  let tomb = snapshot.tomb;
+  /** The real store telling its listeners that something changed. */
+  const tell = () => vaultStore.setPrefs({});
   beforeEach(() => {
     status = "unlocked";
+    tomb = snapshot.tomb;
     clearNotices();
     vi.spyOn(vaultStore, "getSnapshot").mockImplementation(() => ({
       ...snapshot,
       status,
+      tomb,
     }));
   });
   afterEach(() => {
@@ -248,6 +253,40 @@ describe("a draft the person was taken away from", () => {
     status = "locked";
     await leave();
     expect(listNotices()).toEqual([]);
+  });
+
+  it("is not kept by a form that was open while another vault took over", async () => {
+    begin();
+    await rename("Wifi");
+    tomb = "another-vault";
+    await leave();
+    expect(listNotices()).toEqual([]);
+  });
+
+  it("is never opened in another vault, even by its own link", async () => {
+    begin();
+    await rename("Wifi");
+    await leave();
+    const back = listNotices()[0]?.open?.to ?? "";
+    tomb = "another-vault";
+    act(() => follow(back));
+    expect(screen.getByLabelText("Name")).not.toHaveProperty("value", "Wifi");
+  });
+
+  it("is forgotten, notice and all, when a new vault takes this session's key", async () => {
+    begin();
+    await rename("Wifi");
+    await leave();
+    const back = listNotices()[0]?.open?.to ?? "";
+    const home = tomb;
+    act(tell);
+    expect(listNotices()).toHaveLength(1);
+    tomb = "another-vault";
+    act(tell);
+    expect(listNotices()).toEqual([]);
+    tomb = home;
+    act(() => follow(back));
+    expect(screen.getByLabelText("Name")).not.toHaveProperty("value", "Wifi");
   });
 
   it("is gone once the vault locks", async () => {
