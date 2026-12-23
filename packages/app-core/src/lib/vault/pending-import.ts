@@ -12,7 +12,7 @@
  * A `File` does not survive a reload, and nothing here tries to make it.
  */
 
-import { holdDirtyEdit } from "../dirty-edit.js";
+import { holdReload } from "../dirty-edit.js";
 import { vaultStore } from "./store.js";
 
 /**
@@ -85,10 +85,12 @@ export function subscribePendingImport(listener: Listener): () => void {
  *
  * A new vault has one way in. The moment it opens is when a second one costs
  * least, so whoever made it says so here and the shell draws the offer. It is
- * memory only: a reload or a lock withdraws it, and the vault-opened
- * recommendation takes it up from the next unlock.
+ * memory only: a reload or a lock withdraws it. The key shown may be on paper
+ * by then, so it stays in the vault, and the sealed preference that names it
+ * unanswered has the vault-opened recommendation ask again.
  */
 
+let making = false;
 let offered = false;
 let created = false;
 /**
@@ -102,14 +104,38 @@ const offerListeners = new Set<() => void>();
 function setOffered(next: boolean): void {
   if (offered === next) return;
   offered = next;
+  emitOffer();
+}
+
+function emitOffer(): void {
   for (const listener of [...offerListeners]) listener();
+}
+
+/**
+ * A vault is being made here and its recovery key will be asked about. Until
+ * the returned function is called an app update waits, and so does anything
+ * else that wants the first word once the vault opens.
+ */
+export function beginMakingVault(): () => void {
+  making = true;
+  const release = holdReload();
+  return () => {
+    making = false;
+    release();
+    emitOffer();
+  };
+}
+
+/** The recovery question is on the screen, or about to be. */
+export function recoveryQuestionOpen(): boolean {
+  return making || offered;
 }
 
 /** A vault was just made on this device and is open. */
 export function offerRecoveryKey(): void {
   if (vaultStore.getSnapshot().status !== "unlocked") return;
   created = true;
-  releaseUpdate ??= holdDirtyEdit("new-vault");
+  releaseUpdate ??= holdReload();
   setOffered(true);
 }
 
@@ -117,9 +143,9 @@ export function recoveryKeyOffered(): boolean {
   return offered;
 }
 
-/** True until the vault made in this page is locked. */
+/** True from the making of a vault in this page until it is locked. */
 export function vaultJustCreated(): boolean {
-  return created;
+  return making || created;
 }
 
 export function settleRecoveryOffer(): void {

@@ -1,6 +1,6 @@
 import { isCreatableItemKind } from "@opensesame/app-core/lib/item-kinds.js";
 import {
-  recoveryKeyOffered,
+  recoveryQuestionOpen,
   subscribeRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
@@ -31,7 +31,7 @@ export function resetFirstVaultHandoff(): void {
  * talk about controls nobody can reach.
  */
 export function takeFirstVaultGuide(): boolean {
-  if (!pending || recoveryKeyOffered()) return false;
+  if (!pending || recoveryQuestionOpen()) return false;
   pending = false;
   return true;
 }

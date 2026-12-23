@@ -318,14 +318,14 @@
   color: var(--ink-2);
 }
 
-/* What is missing, in the same place the hint was. Weight, not colour: the
-   palette has no red (DESIGN.md). */
 /* Nothing to say yet: out of the layout, but there for a screen reader to
    hear the moment it fills. */
 .door__form .hint:empty {
   position: absolute;
 }
 
+/* What is missing, in the same place the hint was. Weight, not colour: the
+   palette has no red (DESIGN.md). */
 .door__form .door__problem {
   font-weight: 650;
   color: var(--ink);

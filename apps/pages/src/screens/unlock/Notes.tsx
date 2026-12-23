@@ -5,6 +5,10 @@ import type { VaultHeader } from "@opensesame/vault-core";
 import type { Ref } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconArrowRight, IconPasskey } from "../../components/Icons.js";
+import {
+  VAULT_ELSEWHERE,
+  turnsOnUsualFeatures,
+} from "../setup/apply-configuration.js";
 
 /** A browser that keeps nothing across tabs. Said once, on the form, because it changes what is safe to store. */
 export function DurabilityNote({ durable }: { durable: boolean }) {
@@ -81,6 +85,15 @@ export function PinConfirmation({
   );
 }
 
+/** Said where a vault is made, unless the person chose the features first. */
+export function UsualFeaturesNote() {
+  return turnsOnUsualFeatures() ? (
+    <p className="door__note">
+      The usual features are turned on for you. Settings can change them.
+    </p>
+  ) : null;
+}
+
 /** What a new key means, or an old one's reminder, then the storage notice. */
 export function FormNotes({
   firstRun,
@@ -98,11 +111,14 @@ export function FormNotes({
   return (
     <>
       {firstRun ? (
-        <p className="door__note">
-          We can’t reset this for you. Only this{" "}
-          {activeMethod === "passkey" ? "passkey" : "PIN"} opens your vault.
-          Next, you can save a recovery key.
-        </p>
+        <>
+          <p className="door__note">
+            We can’t reset this for you. Only this{" "}
+            {activeMethod === "passkey" ? "passkey" : "PIN"} opens your vault.
+            Next, you can save a recovery key.
+          </p>
+          <UsualFeaturesNote />
+        </>
       ) : header?.hint && activeMethod === "password" && !awaitingSecondStep ? (
         <p className="unlock__hint">
           <strong>Reminder:</strong> {header.hint}
@@ -111,6 +127,23 @@ export function FormNotes({
       <DurabilityNote durable={durable} />
     </>
   );
+}
+
+export const goToMyVaultDependencies = {
+  reload: (): void => location.reload(),
+};
+
+/** The way on when another tab made the vault: this page starts again. */
+export function GoToMyVault({ said }: { said: string | null | undefined }) {
+  return said === VAULT_ELSEWHERE ? (
+    <button
+      type="button"
+      className="unlock__switch"
+      onClick={() => goToMyVaultDependencies.reload()}
+    >
+      Go to my vault
+    </button>
+  ) : null;
 }
 
 /** The notice, failure state and one submit action form one tutorial surface. */
@@ -150,6 +183,7 @@ export function SealActions({
       {(error ?? aside) ? (
         <p className="unlock__said">{error ?? aside}</p>
       ) : null}
+      <GoToMyVault said={error} />
       <LockoutNote lockedFor={lockedFor} failedAttempts={failedAttempts} />
       {showAction ? (
         <div className="go-row">

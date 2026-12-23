@@ -1,5 +1,5 @@
 import {
-  recoveryKeyOffered,
+  recoveryQuestionOpen,
   subscribeRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { type RefObject, useEffect, useSyncExternalStore } from "react";
@@ -79,7 +79,7 @@ export function useVaultFocus(panes: Panes) {
   // focus. Answering it is the arrival (ADR 0231).
   const covered = useSyncExternalStore(
     subscribeRecoveryOffer,
-    recoveryKeyOffered,
+    recoveryQuestionOpen,
     () => false,
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: location.key is the navigation itself, and the sheet's answer is one too — the effect re-runs per arrival, and reads the panes at that moment

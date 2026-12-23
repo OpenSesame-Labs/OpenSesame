@@ -12,6 +12,7 @@ import {
   settleRecoveryOffer,
   subscribeRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { isFunction } from "@opensesame/os-domain";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { saveTextFile } from "../lib/file-system.js";
@@ -33,6 +34,11 @@ export const recoveryKeyOfferDependencies = {
       "text/plain",
       "Recovery key",
     ),
+  /** Named in the sealed preferences until the person answers for it. */
+  noteUnanswered: (unansweredRecoveryKey: string | undefined): void => {
+    // Only a reminder rides on it: the key itself is already in the vault.
+    vaultStore.commitPrefs({ unansweredRecoveryKey }).catch(() => {});
+  },
   canPrint: (): boolean => isFunction(window.print),
   print: (): void => window.print(),
 };
@@ -72,6 +78,7 @@ function useRecoveryKey() {
       await protection.commitEnrollment(operationId);
       const protectorId = ids().find((id) => !before.has(id)) ?? null;
       const key = { secret: recoverySecret, protectorId };
+      recoveryKeyOfferDependencies.noteUnanswered(protectorId ?? undefined);
       setMade(key);
       return key;
     } catch {
@@ -93,6 +100,7 @@ function useRecoveryKey() {
     try {
       if (!key.protectorId) throw new Error(NOT_REMOVED);
       await protection.removeProtector(key.protectorId);
+      recoveryKeyOfferDependencies.noteUnanswered(undefined);
       return true;
     } catch {
       setProblem(NOT_REMOVED);
@@ -207,7 +215,10 @@ function RecoveryKeySheet() {
             type="button"
             className="plain-key"
             disabled={busy || (secret === null && problem === null)}
-            onClick={settleRecoveryOffer}
+            onClick={() => {
+              recoveryKeyOfferDependencies.noteUnanswered(undefined);
+              settleRecoveryOffer();
+            }}
           >
             {secret === null && problem !== null ? "Go on" : "I’ve saved it"}
           </button>

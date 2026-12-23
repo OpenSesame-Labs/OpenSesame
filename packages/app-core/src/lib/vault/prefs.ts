@@ -1,4 +1,4 @@
-import { isBoolean, isNumber } from "@opensesame/os-domain";
+import { isBoolean, isNumber, isString } from "@opensesame/os-domain";
 import { estimateStrength } from "./password.js";
 
 export type VaultPrefs = {
@@ -25,6 +25,12 @@ export type VaultPrefs = {
    * Absent means the notice has not been shown. Never turns the features off.
    */
   legacyIdentityNoticeSeen?: boolean | undefined;
+  /**
+   * The recovery key that was shown and never answered for: the page was left
+   * with the sheet open (ADR 0231). It still opens the vault, but nobody has
+   * said they hold it. System-owned.
+   */
+  unansweredRecoveryKey?: string | undefined;
 };
 
 /** Current prefs schema revision — bump when shipping a one-time prefs migrate. */
@@ -64,6 +70,9 @@ export function normalizeVaultPrefs(
   }
   if (!isBoolean(merged.legacyIdentityNoticeSeen)) {
     merged.legacyIdentityNoticeSeen = undefined;
+  }
+  if (!isString(merged.unansweredRecoveryKey)) {
+    merged.unansweredRecoveryKey = undefined;
   }
   if (
     !isNumber(merged.autoLockMinutes) ||

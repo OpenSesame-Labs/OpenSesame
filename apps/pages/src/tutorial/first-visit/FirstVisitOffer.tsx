@@ -22,6 +22,7 @@ import {
   subscribeSessionTutorialsPaused,
   tutorialsMaySpeak,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
+import { recoveryQuestionOpen } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { firstVisitTour } from "@opensesame/app-core/tutorial/registry/first-visit.js";
 import { guideRouteWithin } from "@opensesame/app-core/tutorial/registry/routes.js";
@@ -62,7 +63,8 @@ export const firstVisitSeams = {
    * as it goes, and navigating away from an editor discards the draft, so a
    * screen does not speak until the edit is saved or closed.
    */
-  editing: (): boolean => hasDraftSaver() || anyDirtyEdit(),
+  editing: (): boolean =>
+    hasDraftSaver() || anyDirtyEdit() || recoveryQuestionOpen(),
   /**
    * A script is driving this browser (WebDriver). Nobody is meeting the
    * screen for the first time, and a tour that starts itself dims the page

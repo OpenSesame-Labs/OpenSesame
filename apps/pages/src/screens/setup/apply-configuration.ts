@@ -5,9 +5,11 @@
  */
 
 import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
-import { holdDirtyEdit } from "@opensesame/app-core/lib/dirty-edit.js";
 import { completeSetup, loadSetup } from "@opensesame/app-core/lib/setup.js";
-import { offerRecoveryKey } from "@opensesame/app-core/lib/vault/pending-import.js";
+import {
+  beginMakingVault,
+  offerRecoveryKey,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
 import type { InstallationCapabilitySelection } from "@opensesame/capability-composition";
 import { withUnlockCeremony } from "../../lib/unlock-ceremony-arm.js";
 import {
@@ -73,7 +75,7 @@ export const makeVaultDependencies = {
  * Never a gate: a vault with fewer features on is still the vault asked for.
  */
 async function applyRecommendedSetup(): Promise<void> {
-  if (makeVaultDependencies.loadSetup() !== null) return;
+  if (!turnsOnUsualFeatures()) return;
   try {
     if ((await makeVaultDependencies.applyDefaults()) !== "applied") return;
     await makeVaultDependencies.completeSetup({
@@ -86,24 +88,44 @@ async function applyRecommendedSetup(): Promise<void> {
   }
 }
 
+/** What a form says when another tab made this device's vault first. */
+export const VAULT_ELSEWHERE =
+  "You already made a vault on this device, perhaps in another tab. Open that one instead.";
+
+export class VaultElsewhereError extends Error {
+  constructor() {
+    super(VAULT_ELSEWHERE);
+    this.name = "VaultElsewhereError";
+  }
+}
+
+const inOtherTab = <Thrown>(caught: Thrown) =>
+  caught instanceof Error &&
+  /already exists in this scope/.test(caught.message);
+
+/** The recommended features will be turned on as the vault is made. */
+export const turnsOnUsualFeatures = () =>
+  makeVaultDependencies.loadSetup() === null;
+
 /**
  * Make this device's vault, whatever seals it (ADR 0231), then offer its
- * recovery key. A passkey prompt needs the press that asked for it, so with
- * `prompts` the features are applied beside it rather than before it. An app
+ * recovery key. A passkey prompt needs the press that asked for it, and may be
+ * refused, so with `prompts` the features wait until there is a vault. An app
  * update waits throughout: the offer takes the hold over from here.
  */
 export async function makeVault(
   create: () => Promise<void>,
   prompts = false,
 ): Promise<void> {
-  const release = holdDirtyEdit("making-vault");
+  const done = beginMakingVault();
   try {
-    const setup = applyRecommendedSetup();
-    if (!prompts) await setup;
+    if (!prompts) await applyRecommendedSetup();
     await withUnlockCeremony(create);
-    await setup;
+    if (prompts) await applyRecommendedSetup();
     makeVaultDependencies.offerRecoveryKey();
+  } catch (caught) {
+    throw inOtherTab(caught) ? new VaultElsewhereError() : caught;
   } finally {
-    release();
+    done();
   }
 }

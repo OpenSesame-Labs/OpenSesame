@@ -1,13 +1,17 @@
 /** @vitest-environment jsdom */
 
-import { anyDirtyEdit } from "@opensesame/app-core/lib/dirty-edit.js";
+import { reloadIsHeld } from "@opensesame/app-core/lib/dirty-edit.js";
 import { createRef } from "react";
-import { makeVaultDependencies } from "../setup/apply-configuration.js";
+import {
+  VAULT_ELSEWHERE,
+  makeVaultDependencies,
+} from "../setup/apply-configuration.js";
 import { CreateVaultForm, createVaultDependencies } from "./CreateVaultForm.js";
 import "fake-indexeddb/auto";
 import {
   offerRecoveryKey,
   recoveryKeyOffered,
+  recoveryQuestionOpen,
   settleRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
@@ -26,6 +30,7 @@ import {
 } from "../../components/RecoveryKeyOffer.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { enterGate } from "../../tutorial/gate-presence.js";
+import { GoToMyVault, goToMyVaultDependencies } from "../unlock/Notes.js";
 
 const original = { ...createVaultDependencies };
 const originalMaking = { ...makeVaultDependencies };
@@ -55,7 +60,8 @@ describe("the create form", () => {
     applyDefaults.mockReset().mockResolvedValue("applied");
     completeSetup.mockReset().mockResolvedValue(undefined);
     offerKey.mockReset();
-    Object.assign(createVaultDependencies, { create, reload });
+    Object.assign(createVaultDependencies, { create });
+    Object.assign(goToMyVaultDependencies, { reload });
     Object.assign(makeVaultDependencies, {
       applyDefaults,
       completeSetup,
@@ -154,12 +160,13 @@ describe("the create form", () => {
   it("holds an app update until the recovery offer has taken over", async () => {
     let heldAtOffer = false;
     offerKey.mockImplementation(() => {
-      heldAtOffer = anyDirtyEdit();
+      heldAtOffer = reloadIsHeld();
     });
     type(GOOD);
     press();
     await waitFor(() => expect(offerKey).toHaveBeenCalled());
     expect(heldAtOffer).toBe(true);
+    await waitFor(() => expect(recoveryQuestionOpen()).toBe(false));
   });
 
   it("points at the vault another tab made", async () => {
@@ -177,6 +184,16 @@ describe("the create form", () => {
       0,
     );
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("points there from the passkey and PIN form too", () => {
+    cleanup();
+    render(<GoToMyVault said={VAULT_ELSEWHERE} />);
+    pressKey("Go to my vault");
+    expect(reload).toHaveBeenCalledTimes(1);
+    cleanup();
+    const { container } = render(<GoToMyVault said="That PIN is too short." />);
+    expect(container.childElementCount).toBe(0);
   });
 
   it("makes one vault for two quick presses", async () => {
@@ -213,6 +230,7 @@ const protection = {
 };
 const saveFile = vi.fn<(text: string) => Promise<string>>();
 const print = vi.fn();
+const noteUnanswered = vi.fn();
 
 const shownKey = () =>
   screen.getByRole("status", { name: "Recovery key" }).textContent;
@@ -244,10 +262,12 @@ describe("the recovery key sheet", () => {
     protection.removeProtector.mockReset().mockResolvedValue(undefined);
     saveFile.mockReset().mockResolvedValue("saved");
     print.mockReset();
+    noteUnanswered.mockReset();
     Object.assign(vaultHooksSeams, { useVaultStore: () => ({ protection }) });
     Object.assign(recoveryKeyOfferDependencies, {
       saveFile,
       print,
+      noteUnanswered,
       canPrint: () => true,
     });
   });
@@ -289,7 +309,9 @@ describe("the recovery key sheet", () => {
 
   it("keeps the key for I’ve saved it", async () => {
     await open();
+    expect(noteUnanswered.mock.calls).toEqual([["recovery-1"]]);
     pressKey("I’ve saved it");
+    expect(noteUnanswered).toHaveBeenLastCalledWith(undefined);
     expect(recoveryKeyOffered()).toBe(false);
     expect(protection.removeProtector).not.toHaveBeenCalled();
   });

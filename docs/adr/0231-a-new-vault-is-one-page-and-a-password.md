@@ -68,7 +68,8 @@ itself as automated, and such a browser is never given the automatic tour.
    it can be copied by hand; it can be printed or downloaded; it can be put
    off, and is then recommended later. The key is in the vault before it is
    shown, so one copied by hand works however the page is left; putting it off
-   takes it out again, and the sheet says that first. Keys made before this still open.
+   takes it out again, and the sheet says that first. A page left with the
+   sheet open keeps the key, and asks again another day. Keys made before this still open.
 6. **Nothing starts by itself before a vault exists.** A gate's tours are
    available from Support, and never automatic there.
 7. **The first service-worker claim does not reload the page.** An app update
@@ -84,7 +85,7 @@ itself as automated, and such a browser is never given the automatic tour.
 `npm run verify:first-vault` walks the page as such a person would: tutorials
 on, the browser not declaring itself automated, a service worker that arrives
 late, mistakes first, on a desktop and two phones. It fails unless a vault
-opens, and opens again with the same password.
+opens, and opens again with the same password and with the recovery key.
 
 ## Consequences
 

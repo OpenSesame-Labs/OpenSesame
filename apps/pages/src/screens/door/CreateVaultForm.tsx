@@ -25,23 +25,19 @@ import { IconEye, IconEyeOff } from "../../components/Icons.js";
 import { landFocus } from "../../lib/focus.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { makeVault } from "../setup/apply-configuration.js";
+import { GoToMyVault, UsualFeaturesNote } from "../unlock/Notes.js";
 import { useRefocusAfterFailure } from "../unlock/use-refocus-after-failure.js";
 import "../door.css";
 
 export const createVaultDependencies = {
   create: (password: string): Promise<void> => vaultStore.create(password),
-  reload: (): void => location.reload(),
 };
 
-const ELSEWHERE =
-  "You already made a vault on this device, perhaps in another tab. Open it with the password you chose there.";
 const MISMATCH = "The two passwords are not the same. Type it again.";
 
 type Problem = Readonly<{
   field: "password" | "confirm" | "form";
   text: string;
-  /** Another tab made the vault: this page has to start again to open it. */
-  elsewhere?: boolean;
 }>;
 
 function problemWith(password: string, confirm: string): Problem | null {
@@ -53,8 +49,6 @@ function problemWith(password: string, confirm: string): Problem | null {
 
 function formProblem<Thrown>(caught: Thrown): Problem {
   const text = caught instanceof Error ? caught.message : "";
-  if (/already exists in this scope/.test(text))
-    return { field: "form", text: ELSEWHERE, elsewhere: true };
   return {
     field: "form",
     text: text || "Your vault could not be created. Try again.",
@@ -205,7 +199,6 @@ function useCreateVault(
     failure,
     onSubmit,
     edit: { password: typing(setPassword), confirm: typing(setConfirm) },
-    elsewhere: problem?.elsewhere === true,
     saysFor: (field: Problem["field"]) =>
       problem?.field === field ? problem.text : null,
   };
@@ -214,25 +207,15 @@ function useCreateVault(
 /** What stopped the whole form, and the way on when a vault is already here. */
 function FormSays({
   text,
-  elsewhere,
 }: {
   text: ReturnType<ReturnType<typeof useCreateVault>["saysFor"]>;
-  elsewhere: boolean;
 }) {
   return (
     <>
       <p className="hint door__problem" aria-live="polite">
         {text}
       </p>
-      {elsewhere ? (
-        <button
-          type="button"
-          className="unlock__switch"
-          onClick={createVaultDependencies.reload}
-        >
-          Go to my vault
-        </button>
-      ) : null}
+      <GoToMyVault said={text} />
     </>
   );
 }
@@ -316,10 +299,8 @@ export function CreateVaultForm({
       >
         {busy ? "Creating your vault…" : "Create my vault"}
       </button>
-      <p className="door__note">
-        The usual features are turned on for you. Settings can change them.
-      </p>
-      <FormSays text={saysFor("form")} elsewhere={form.elsewhere} />
+      <UsualFeaturesNote />
+      <FormSays text={saysFor("form")} />
       <FailureNotice
         id="front-door:create"
         title="Create vault"

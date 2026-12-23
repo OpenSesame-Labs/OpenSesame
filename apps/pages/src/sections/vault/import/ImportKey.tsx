@@ -1,6 +1,6 @@
 import type { VaultTypeScope } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import {
-  recoveryKeyOffered,
+  recoveryQuestionOpen,
   subscribePendingImport,
   subscribeRecoveryOffer,
   takePendingImport,
@@ -56,7 +56,7 @@ function useImportFlow(scope: ImportScope | null = null) {
   // One question at a time: a new vault asks about its recovery key first.
   const offered = useSyncExternalStore(
     subscribeRecoveryOffer,
-    recoveryKeyOffered,
+    recoveryQuestionOpen,
     () => false,
   );
   const pick = useCallback(() => fileRef.current?.click(), []);

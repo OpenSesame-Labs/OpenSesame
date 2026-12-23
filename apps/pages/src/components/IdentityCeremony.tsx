@@ -13,6 +13,7 @@ import {
 } from "@opensesame/app-core/lib/identity.js";
 import { routerSeam } from "@opensesame/app-core/lib/router-seam.js";
 import { signOut } from "@opensesame/app-core/lib/session-exit.js";
+import { noWayIn } from "@opensesame/app-core/lib/settings.js";
 import {
   ADD_PROVIDER_ROUTE,
   chosenUpstream,
@@ -231,7 +232,9 @@ export function IdentityCeremony({
                     disabled: busy !== null,
                   }
                 : {
-                    label: "Add a sign-in provider",
+                    label: noWayIn()
+                      ? "Add a sign-in provider"
+                      : "Choose how to sign in",
                     choice: true,
                     onClick: () => {
                       identityCeremonyDependencies.openProviders();

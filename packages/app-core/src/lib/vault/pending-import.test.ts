@@ -1,13 +1,16 @@
 /** @vitest-environment jsdom */
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { reloadIsHeld } from "../dirty-edit.js";
 import {
+  beginMakingVault,
   discardDoorPendingImport,
   holdPendingImport,
   offerRecoveryKey,
   peekPendingImport,
   pendingImportSource,
   recoveryKeyOffered,
+  recoveryQuestionOpen,
   settleRecoveryOffer,
   subscribeRecoveryOffer,
   takePendingImport,
@@ -56,6 +59,22 @@ describe("the recovery key offer", () => {
     statusIs("locked");
     offerRecoveryKey();
     expect(recoveryKeyOffered()).toBe(false);
+  });
+
+  it("is on its way from the moment a vault is being made", () => {
+    const heard = vi.fn();
+    const stop = subscribeRecoveryOffer(heard);
+    const done = beginMakingVault();
+    // The vault can be open and on screen before the question is asked.
+    expect(vaultJustCreated()).toBe(true);
+    expect(recoveryQuestionOpen()).toBe(true);
+    expect(reloadIsHeld()).toBe(true);
+    done();
+    expect(vaultJustCreated()).toBe(false);
+    expect(recoveryQuestionOpen()).toBe(false);
+    expect(reloadIsHeld()).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("stands until it is answered, and the vault stays new after that", () => {
