@@ -26,7 +26,11 @@ test("parallel Rust mutation workers never share a build directory", () => {
   );
   for (const part of ["rust", "rust-storage", "rust-gateway"]) {
     const run = scripts[`test:mutation:${part}`];
-    assert.match(run, /^env -u CARGO_TARGET_DIR cargo mutants .* -j 2 /);
+    // cargo-mutants creates its output folder but not that folder's parent.
+    assert.match(
+      run,
+      /^mkdir -p artifacts\/mutation && env -u CARGO_TARGET_DIR cargo mutants .* -j 2 /,
+    );
     // The release reads the report this command writes, and no other.
     assert.match(`${run} `, new RegExp(` -o artifacts/mutation/${part} `));
     assert.match(
