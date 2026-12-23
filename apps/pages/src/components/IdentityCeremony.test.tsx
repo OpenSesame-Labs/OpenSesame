@@ -165,6 +165,7 @@ describe("IdentityCeremony", () => {
   it("clears the credential before refreshing, or the refresh is a no-op", () => {
     const clearSession = vi.fn();
     Object.assign(identityCeremonyDependencies, {
+      isDeviceIdentityMode: () => false,
       clearSession,
       useIdentitySession: () => ({
         principalId: "prn_abc123",
@@ -189,7 +190,7 @@ describe("IdentityCeremony", () => {
         issuerOrigin: "http://127.0.0.1:18788",
         bearerOnly: true,
       }),
-      deviceSessionIsKeyed: () => false,
+      isDeviceIdentityMode: () => false,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     expect(screen.getByText("prn_guest")).toBeTruthy();
@@ -209,12 +210,34 @@ describe("IdentityCeremony", () => {
         issuerOrigin: "http://127.0.0.1:18788",
         bearerOnly: true,
       }),
+      isDeviceIdentityMode: () => true,
       deviceSessionIsKeyed: () => true,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));
     expect(clearSession).toHaveBeenCalledTimes(1);
   });
+
+  it.each([true, undefined])(
+    "offers no refresh to a device session with a random principal (bearerOnly %s)",
+    (bearerOnly) => {
+      Object.assign(identityCeremonyDependencies, {
+        useIdentitySession: () => ({
+          principalId: "prn_random",
+          accessToken: "t",
+          issuerOrigin: "http://127.0.0.1:18788",
+          bearerOnly,
+        }),
+        isDeviceIdentityMode: () => true,
+        deviceSessionIsKeyed: () => false,
+      });
+      render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
+      expect(screen.getByText("prn_random")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Refresh session" }),
+      ).toBeNull();
+    },
+  );
 
   it("offers no refresh to an adopted (pasted) token, which has no cookie", () => {
     Object.assign(identityCeremonyDependencies, {
@@ -233,6 +256,7 @@ describe("IdentityCeremony", () => {
 
   it("reports a failed refresh instead of claiming success", async () => {
     Object.assign(identityCeremonyDependencies, {
+      isDeviceIdentityMode: () => false,
       ensureIdentitySession: vi
         .fn()
         .mockRejectedValue(new Error("Identity unavailable")),
