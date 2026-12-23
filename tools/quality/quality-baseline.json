@@ -454,7 +454,7 @@
       "max-lines": 471
     },
     "crates/pki-core/src/policy.rs": {
-      "max-lines": 1598
+      "max-lines": 1582
     },
     "crates/pki-core/src/revocation.rs": {
       "max-lines": 1129

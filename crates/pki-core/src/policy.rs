@@ -1032,6 +1032,15 @@ mod tests {
             evaluate(&with_dns(FieldRule::deny(["*"])), &candidate()).unwrap_err()[0].reason,
             "value \"api.example.com\" is explicitly denied"
         );
+
+        // An address rule reads a block as numbers, not as text.
+        let addressed = PolicyCandidate {
+            sans: vec![SanEntry::Ip("10.1.2.3".parse().unwrap())],
+            ..candidate()
+        };
+        let mut in_block = PolicyRules::default();
+        in_block.san.ip = FieldRule::allow(["10.0.0.0/8"]);
+        assert!(evaluate(&in_block, &addressed).is_ok());
     }
 
     #[test]
@@ -1062,6 +1071,8 @@ mod tests {
         assert!(ip_matches("10.1.2.0/24", "10.1.2.255"));
         assert!(!ip_matches("10.1.2.0/24", "10.1.3.0"));
         assert!(ip_matches("10.1.2.3", "10.1.2.3"));
+        assert!(ip_matches("10.1.2.3/32", "10.1.2.3"));
+        assert!(!ip_matches("10.1.2.3/32", "10.1.2.4"));
         assert!(!ip_matches("10.1.2.3", "10.1.2.4"));
         assert!(ip_matches("2001:db8:0:0::1", "2001:db8::1"));
         assert!(ip_matches("0.0.0.0/0", "203.0.113.9"));
@@ -1156,74 +1167,39 @@ mod tests {
     /// mutation run flagged it as unprotected.
     #[test]
     fn adversarial_dc_prefix_agreement_is_not_a_match() {
-        let with_dc = |rule: DcRule| PolicyRules {
-            subject: SubjectRules {
-                dc: rule,
-                ..SubjectRules::default()
-            },
-            ..PolicyRules::default()
+        let parts = |dc: &[&str]| dc.iter().map(|part| (*part).to_string()).collect();
+        let refused = |mode, rule: &[&str], subject: &[&str]| {
+            let rules = PolicyRules {
+                subject: SubjectRules {
+                    dc: DcRule {
+                        mode,
+                        components: parts(rule),
+                    },
+                    ..SubjectRules::default()
+                },
+                ..PolicyRules::default()
+            };
+            let named = PolicyCandidate {
+                subject: SubjectDn {
+                    dc: parts(subject),
+                    ..SubjectDn::default()
+                },
+                ..candidate()
+            };
+            evaluate(&rules, &named).is_err_and(|found| fields(&found) == ["subject.dc"])
         };
-        let subject_of = |dc: &[&str]| PolicyCandidate {
-            subject: SubjectDn {
-                cn: Some("api".into()),
-                dc: dc.iter().map(|part| (*part).to_string()).collect(),
-                ..SubjectDn::default()
-            },
-            ..candidate()
-        };
-
-        // The subject extends the allowed sequence: every zipped pair agrees,
-        // and only the length check rejects it.
-        let allow_two = DcRule {
-            mode: RuleMode::Allow,
-            components: vec!["corp".into(), "example".into()],
-        };
-        assert_eq!(
-            fields(
-                &evaluate(
-                    &with_dc(allow_two.clone()),
-                    &subject_of(&["corp", "example", "com"])
-                )
-                .unwrap_err()
-            ),
-            ["subject.dc"],
-            "a subject extending the allowed dc sequence must not be permitted"
-        );
-
-        // The exact sequence is still accepted, so the rule is not simply
-        // rejecting everything.
-        assert!(evaluate(&with_dc(allow_two), &subject_of(&["corp", "example"])).is_ok());
-
-        // And the reverse: the rule is longer than the subject, which likewise
-        // agrees on the zipped prefix.
-        let allow_three = DcRule {
-            mode: RuleMode::Allow,
-            components: vec!["corp".into(), "example".into(), "com".into()],
-        };
-        assert_eq!(
-            fields(
-                &evaluate(&with_dc(allow_three), &subject_of(&["corp", "example"])).unwrap_err()
-            ),
-            ["subject.dc"],
-            "a subject shorter than the allowed dc sequence must not be permitted"
-        );
-
-        // Wildcards must not paper over the length difference either.
-        let allow_wild = DcRule {
-            mode: RuleMode::Allow,
-            components: vec!["*".into(), "*".into()],
-        };
-        assert_eq!(
-            fields(
-                &evaluate(
-                    &with_dc(allow_wild),
-                    &subject_of(&["corp", "example", "com"])
-                )
-                .unwrap_err()
-            ),
-            ["subject.dc"],
-            "wildcards match components, not an arbitrary number of them"
-        );
+        let (two, three) = (["corp", "example"], ["corp", "example", "com"]);
+        for mode in [RuleMode::Allow, RuleMode::Require] {
+            // Every zipped pair agrees here; only the length check refuses.
+            assert!(refused(mode, &two, &three));
+            assert!(refused(mode, &three, &two));
+            // A wildcard is one component, not any number of them.
+            assert!(refused(mode, &["*", "*"], &three));
+            // The exact sequence is accepted, so not everything is refused.
+            assert!(!refused(mode, &two, &two));
+        }
+        assert!(refused(RuleMode::Deny, &two, &two));
+        assert!(!refused(RuleMode::Deny, &two, &three));
     }
 
     #[test]
@@ -1330,6 +1306,14 @@ mod tests {
         };
         assert_eq!(
             fields(&evaluate(&require, &candidate()).unwrap_err()),
+            ["basic_constraints.ca"]
+        );
+        let unstated = PolicyCandidate {
+            basic_constraints: None,
+            ..candidate()
+        };
+        assert_eq!(
+            fields(&evaluate(&require, &unstated).unwrap_err()),
             ["basic_constraints.ca"]
         );
         assert_eq!(
