@@ -29,3 +29,11 @@ async fn simultaneous_replica_startup_migrates_every_version_once() {
         assert_eq!(db.applied_migrations().await.unwrap(), expected);
     }
 }
+
+#[test]
+fn a_database_file_is_opened_for_writing_and_made_when_missing() {
+    assert_eq!(
+        sqlite_file_url(std::path::Path::new("/data/host.sqlite")),
+        "sqlite:///data/host.sqlite?mode=rwc"
+    );
+}
