@@ -140,17 +140,41 @@ export async function openNotices(page, width) {
   return sheet;
 }
 
+/** What a new vault is offered, one each time it opens, in this order. */
+const SUGGESTIONS = ["Save a recovery key", "Back this vault up automatically"];
+
 /**
- * A vault with nothing backing it up says so under the bell. The person
- * answers that first, so the bell is quiet until a request waits.
+ * A new vault says under the bell what it still lacks. The person answers each
+ * suggestion first, opening the vault again for one that has not been made
+ * yet, so the bell is quiet until a request waits.
  */
-export async function answerBackupSuggestion(page, width) {
-  await expect(bell(page, width)).toHaveCount(1);
-  const sheet = await openNotices(page, width);
-  await expect(sheet).toContainText("Back this vault up automatically");
-  await sheet.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(sheet).toHaveCount(0);
+export async function answerSuggestions(page, width) {
+  let waiting = SUGGESTIONS;
+  while (waiting.length > 0) {
+    await expect(bell(page, width)).toHaveCount(1);
+    const sheet = await openNotices(page, width);
+    const later = [];
+    for (const title of waiting) {
+      const notice = sheet.getByRole("article").filter({ hasText: title });
+      if ((await notice.count()) === 0) {
+        later.push(title);
+        continue;
+      }
+      await notice
+        .getByRole("button", { name: "Dismiss", exact: true })
+        .click();
+      await expect(notice).toHaveCount(0);
+    }
+    expect(later.length, "a suggestion was waiting").toBeLessThan(
+      waiting.length,
+    );
+    waiting = later;
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    if (waiting.length === 0) return;
+    await page.reload();
+    await unlockVault(page);
+  }
 }
 
 /**

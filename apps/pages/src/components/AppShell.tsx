@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { usePlanSettling } from "../bindings/capabilities.js";
 import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import {
   createChordState,
@@ -52,9 +53,12 @@ import { ToastStack } from "./ToastStack.js";
  * path changed, the sections did not, and the router either renders the
  * route or falls back itself. Only the same path losing its section counts —
  * comparing the match alone sent every link from a section to such a route
- * back to the vault.
+ * back to the vault. And not while a plan is coming up: every section is
+ * revoked and registered again when any capability is turned on or off, and
+ * a section that is about to return was not removed.
  */
 function useDeniedRouteFallback(sections: readonly SectionRowModel[]) {
+  const settling = usePlanSettling();
   const location = useLocation();
   const navigate = useNavigate();
   const last = useRef<{ path: string; matched: boolean } | null>(null);
@@ -62,12 +66,13 @@ function useDeniedRouteFallback(sections: readonly SectionRowModel[]) {
   useEffect(() => {
     const matched = sectionForPath(location.pathname, sections) !== undefined;
     const before = last.current;
+    if (settling && !matched && before?.path === location.pathname) return;
     last.current = { path: location.pathname, matched };
     if (before?.path === location.pathname && before.matched && !matched) {
       landing.current = true;
       navigate("/vault", { replace: true });
     }
-  }, [sections, location.pathname, navigate]);
+  }, [sections, settling, location.pathname, navigate]);
   useEffect(() => {
     if (!landing.current || location.pathname !== "/vault") return;
     landing.current = false;

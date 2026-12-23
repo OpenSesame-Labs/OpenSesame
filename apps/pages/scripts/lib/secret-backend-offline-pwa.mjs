@@ -32,7 +32,7 @@ async function cachedUrls(page) {
   });
 }
 async function approveNotes(page, base) {
-  await visitBackendRoute(page, base, "settings/vaults#item-types");
+  await visitBackendRoute(page, base, "settings/item-types");
   const note = page.getByRole("switch", { name: "Secure note", exact: true });
   await note.waitFor();
   if ((await note.getAttribute("aria-checked")) !== "true") await note.click();
