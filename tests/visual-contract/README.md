@@ -64,7 +64,7 @@ This drives `playwright test` (config: `playwright.config.ts`), which:
    Device PIN and Confirm PIN, acknowledge no recovery, then use the
    "Seal with PIN" button; ADR 0180), and the vault
    (`apps/pages/src/sections/VaultSection.tsx`, `.vault`). Desktop shows
-   the empty `"Nothing here"` list; phone opens its Sections tree with Vault
+   the empty `"Your vault is empty"` list; phone opens its Sections tree with Vault
    expanded and all selected, retaining the empty list behind it. Both verify
    the unlocked vault and its empty state before capture. Every test gets a fresh browser context, so every run
    is a true first run. The IP-address preview origin cannot host a WebAuthn
@@ -260,6 +260,21 @@ layouts. The mobile vault-list reference remains within both comparison budgets
 and was retained. Local captures also match the failed hosted Chrome 155
 captures within the existing budgets. No application UI, threshold, font,
 viewport, enrollment assertion or comparison logic changed.
+
+**2026-12-23.** All six fixtures were deliberately refreshed. They predated
+main's keyboard-first front door and vault (`5b09b6fff`, #3007), and the spec
+still waited for the empty list's old "Nothing here" heading and for an item
+button on the phone's section tree, which offers "New vault" instead
+(`87f32dd61`, #3025; `VaultSection.phone.test.tsx`). Separate production builds
+of main `b4a4945aa` and the dependency update, captured with the same Chromium,
+matched exactly on four screens and within 0.06% on the desktop front door, the
+wordmark antialiasing noted above. The phone vault list was not captured from
+main, whose build was compared before the spec's phone steps were corrected.
+The spec now parks the pointer before each capture and waits for the phone's
+backup offer: the last tap used to leave a random button drawn as hovered.
+Three runs then reproduced all six captures byte for byte. Each old fixture and
+new capture was opened and reviewed, and a normal run then passed all six. No application UI, threshold, font, viewport or comparison
+logic changed.
 
 ## What the orchestrator should do next
 

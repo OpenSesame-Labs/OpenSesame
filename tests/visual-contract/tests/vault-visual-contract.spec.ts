@@ -22,8 +22,9 @@
  * preview origin, and any uncaught page error, fails the test: a capture of
  * a screen that tried to reach a service is not a capture of the product.
  */
-import { expect, test } from "@playwright/test";
+
 import type { Locator, Page, TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { captureAndVerify } from "../src/compare.js";
 
 /** Matches the genuine current Pages PIN-seal journey; policy accepts eight digits. */
@@ -74,6 +75,9 @@ async function capture(
   testInfo: TestInfo,
 ): Promise<void> {
   await expect(landmark).toBeVisible();
+  // The pointer rests where the journey last clicked and would light up
+  // whatever control the next layout puts under it.
+  await page.mouse.move(0, 0);
   await settleFonts(page);
   await captureAndVerify(page, name, testInfo);
   await expect(landmark).toBeVisible();
@@ -131,12 +135,16 @@ async function completeFirstRunSeal(
     page.getByRole("button", { name: "Lock vault", exact: true }),
   ).toBeVisible();
   const empty = page.getByRole("heading", {
-    name: "Nothing here",
+    name: "Your vault is empty",
     exact: true,
     includeHidden: true,
   });
   await expect(empty).toHaveCount(1);
+  // The backup offer arrives after the seal and moves everything below it.
   if (mobile) {
+    await expect(
+      page.getByRole("button", { name: /^Dismiss recommendation: / }),
+    ).toBeVisible();
     // Main's phone landing draws its section tree; the empty list stays mounted behind it.
     await expect(empty).toBeHidden();
     const sections = page.getByRole("tree", { name: "Sections", exact: true });
@@ -147,14 +155,18 @@ async function completeFirstRunSeal(
     await expect(
       sections.getByRole("treeitem", { name: "all", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
+    // The tree adds a vault; the item button belongs to the list alone.
     await expect(
-      page.getByRole("link", { name: "New item", exact: true }),
+      page.getByRole("link", { name: "New vault", exact: true }),
     ).toBeVisible();
     await sections.getByRole("treeitem", { name: "all", exact: true }).click();
     await page
       .locator(".vault[data-pane='list']")
       .waitFor({ state: "visible" });
     await expect(empty).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "New item", exact: true }),
+    ).toBeVisible();
   } else {
     await expect(empty).toBeVisible();
   }
