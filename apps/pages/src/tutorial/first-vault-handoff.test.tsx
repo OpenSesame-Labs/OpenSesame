@@ -8,12 +8,15 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  carryFirstVaultWait,
   continueFirstVaultGuide,
   resetFirstVaultHandoff,
   takeFirstVaultGuide,
+  takeFirstVaultWait,
   useFirstVaultHandoff,
 } from "./first-vault-handoff.js";
 import { stubSupportController } from "./support-controller.test-support.js";
+import { firstVaultSealingState } from "./ui/SupportGate.js";
 
 afterEach(() => {
   cleanup();
@@ -65,4 +68,19 @@ it("waits for the recovery key to be answered before it goes on", async () => {
   expect(startGuide).not.toHaveBeenCalled();
   act(() => settleRecoveryOffer());
   await waitFor(() => expect(startGuide).toHaveBeenCalledOnce());
+});
+
+it("carries the wait across the create page being drawn again", () => {
+  // The page seals under a new gate; its walk was waiting under the last one.
+  expect(firstVaultSealingState(false, null, true)).toBe(false);
+  carryFirstVaultWait();
+  const sealing = takeFirstVaultWait();
+  expect(firstVaultSealingState(sealing, null, false)).toBe(true);
+  expect(firstVaultSealingState(sealing, null, true)).toBe(true);
+  // Told once, and never to a vault opened long after.
+  expect(takeFirstVaultWait()).toBe(false);
+  carryFirstVaultWait();
+  const later = performance.now() + 61_000;
+  vi.spyOn(performance, "now").mockReturnValue(later);
+  expect(takeFirstVaultWait()).toBe(false);
 });

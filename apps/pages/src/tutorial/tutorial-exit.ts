@@ -44,6 +44,13 @@ const GATES = new Set(["unlock", "setup", "broker", "federation"]);
 /** The part of the app a route is in: `/vault/item` and `/vault` are one. */
 const sectionOf = (route: string): string => route.split("/")[1] ?? "";
 
+/** The tour takes the person there itself, or is waiting for them to arrive. */
+function tourGoesTo(goalId: string | null, section: string): boolean {
+  const guide = guideGoal(goalId ?? "")?.guide ?? "";
+  const routes = guide.matchAll(/^\s*(?:navigate|wait route) "([^"]+)"/gm);
+  return [...routes].some((match) => sectionOf(match[1] ?? "") === section);
+}
+
 /**
  * A tour gives way to the person (ADR 0221 §3). Somebody who opens another
  * section, or goes straight to a control the tour does not point at while its
@@ -51,7 +58,7 @@ const sectionOf = (route: string): string => route.split("/")[1] ?? "";
  * the tray, instead of following them with a card about a screen they left.
  *
  * What the tour asks for never ends it: a press on its card, on any control
- * it points at, or a screen it opens itself.
+ * it points at, or a screen it opens itself or waits for.
  */
 export function useStepAside(
   support: SupportController,
@@ -107,6 +114,7 @@ export function useStepAside(
     const from = section.current;
     section.current = sectionOf(route);
     if (section.current === from || GATES.has(from)) return;
+    if (tourGoesTo(live.current.goalId, section.current)) return;
     if (performance.now() - wandered.current < LEADS_MS) support.stopGuide();
   }, [support, route]);
 }

@@ -216,12 +216,14 @@ describe("a tour gives way to the person", () => {
     support,
     route,
     tour,
+    goal,
   }: {
     support: ReturnType<typeof stubSupportController>["support"];
     route: string;
     tour: GuideTourView;
+    goal: string;
   }) {
-    useStepAside(support, GOAL, tour, route);
+    useStepAside(support, goal, tour, route);
     return (
       <>
         <button type="button">New item</button>
@@ -232,10 +234,10 @@ describe("a tour gives way to the person", () => {
       </>
     );
   }
-  function page(tour: GuideTourView = opening, start = "/vault") {
+  function page(tour: GuideTourView = opening, start = "/vault", goal = GOAL) {
     const { support, stops } = stubSupportController("/vault");
     const at = (route: string) => (
-      <Page support={support} route={route} tour={tour} />
+      <Page support={support} route={route} tour={tour} goal={goal} />
     );
     const { rerender } = render(at(start));
     return { stops, go: (route: string) => rerender(at(route)) };
@@ -282,6 +284,14 @@ describe("a tour gives way to the person", () => {
     fireEvent.keyDown(screen.getByText("Next"), { key: "i" });
     go("/identity");
     expect(stops.count).toBe(1);
+  });
+
+  it("stays when the person gets themselves where it was going", () => {
+    const step = { ...opening, step: 2, target: "shell.lock" };
+    const { stops, go } = page(step, "/vault", "connection.create");
+    press("New item");
+    go("/connections");
+    expect(stops.count).toBe(0);
   });
 
   it("goes on from the create page into the vault it made", () => {
