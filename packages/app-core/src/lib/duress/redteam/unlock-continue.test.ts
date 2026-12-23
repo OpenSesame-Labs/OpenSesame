@@ -4,9 +4,10 @@
 
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { WrongPasswordError } from "@opensesame/vault-core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   continueAfterDuressMatch,
+  duressContinueSeams,
   resolveDuressPresentation,
 } from "../../../screens/unlock/unlock-duress-continue.js";
 import { UNLOCK_PIN_MISS } from "../../../screens/unlock/unlock-duress-refuse.js";
@@ -20,6 +21,26 @@ function continueMatch(presentation: string, profileId = "p-test") {
       presentation,
     },
   };
+}
+
+const shippedEffects = duressContinueSeams.runEffects;
+afterEach(() => {
+  duressContinueSeams.runEffects = shippedEffects;
+});
+
+/** Everything the unlock path does to the store, in the order it does it. */
+function recordedStore() {
+  const steps: string[] = [];
+  const store = {
+    createGuest: async (options?: { resume?: boolean; decoy?: boolean }) => {
+      steps.push(`guest ${JSON.stringify(options)}`);
+    },
+  };
+  duressContinueSeams.runEffects = async (_plan, phase, context) => {
+    expect(context.store).toBe(store);
+    steps.push(phase);
+  };
+  return { steps, store };
 }
 
 describe("resolveDuressPresentation", () => {
@@ -171,4 +192,22 @@ it("unknown presentation maps to restricted guest continue", async () => {
   expect(
     readActivePresentation()?.outcome.session.suppressSensitiveLabels,
   ).toBe(true);
+});
+
+it("runs each phase of the plan on this store, around a decoy that wipes nothing", async () => {
+  const { steps, store } = recordedStore();
+  await continueAfterDuressMatch(
+    store,
+    continueMatch("decoy"),
+    UNLOCK_PIN_MISS,
+  );
+  expect(steps).toEqual(["on_match", 'guest {"decoy":true}', "after_session"]);
+});
+
+it("runs the first phase of the plan before it refuses", async () => {
+  const { steps, store } = recordedStore();
+  await expect(
+    continueAfterDuressMatch(store, continueMatch("locked"), UNLOCK_PIN_MISS),
+  ).rejects.toBeInstanceOf(WrongPasswordError);
+  expect(steps).toEqual(["on_match"]);
 });

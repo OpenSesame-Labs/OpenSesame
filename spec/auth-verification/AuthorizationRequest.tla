@@ -150,4 +150,11 @@ ExpiryHasNoDecision ==
     /\ request.decidedKind = None
 ApprovalComesFromDecision ==
   request.status = "approved" => request.provenance = "decision"
+TimelyDecisionSettles ==
+  action = "settle" /\ time = "before" /\ previous.status = "pending" => result = "settled"
+TimelyWithdrawalCancels ==
+  action = "withdraw" /\ time = "before" /\ previous.status = "pending" =>
+    result = "withdrawn" /\ request.status = "cancelled"
+LateReadExpires ==
+  action = "read" /\ time # "before" /\ previous.status = "pending" => request.status = "expired"
 =============================================================================

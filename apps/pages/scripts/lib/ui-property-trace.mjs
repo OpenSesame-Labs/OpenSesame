@@ -13,7 +13,7 @@ export function checkExploration(result, target, width, mutant) {
 function checkCoverage(trace, scenarios, label) {
   const lines = trace.trim().split("\n");
   const last = JSON.parse(lines.at(-1) ?? "null");
-  const coverage = last?.snapshots?.find(
+  const coverage = last?.metadata?.snapshots?.find(
     (snapshot) => snapshot.name === "state",
   )?.value?.coverage;
   for (const scenario of scenarios) {

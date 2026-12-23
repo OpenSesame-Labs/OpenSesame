@@ -76,6 +76,10 @@ OrgWasAdmitted == result = "org" => readOrgState = "active" /\ readApproval
 ByoWasActive == result = "byo" => readByoState = "active"
 NoUnwitnessedTrust == result = "none" =>
   ~staticTrusted /\ ~(readOrgState = "active" /\ readApproval) /\ readByoState # "active"
+StaticWasTrusted == result = "static" => staticTrusted
+DoneMeansAnswered == phase = "done" <=> result # "pending"
+AnswerIsFinal == [][phase = "done" => UNCHANGED <<phase, result>>]_vars
+StaticIsReadFirst == [][action' = "read-static" => phase = "static"]_vars
 
 \* Deliberately false reachability assertions document actual snapshot semantics.
 SuspendedOrgWithByoUnreachable ==

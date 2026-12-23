@@ -114,4 +114,14 @@ StaleOrCorruptCannotBeAccepted ==
     (~freshBefore \/ selectedBefore = Corrupt) => result # "accepted"
 
 LogoutClearsSlots == event = "logout" => local = None /\ session = None
+WrittenStateIsUsable ==
+  /\ event = "store" => local \in States /\ localFresh
+  /\ event = "session" => session \in States /\ sessionFresh
+ExpiryEndsFreshness == event = "expire" => ~localFresh /\ ~sessionFresh
+OnlyAStoredStateIsFresh ==
+  (localFresh => local \in States) /\ (sessionFresh => session \in States)
+MatchingTakeAccepted ==
+  event = "take" /\ selectedBefore \in States /\ freshBefore /\ ~conflictBefore /\
+    input = selectedBefore => result = "accepted"
+EmptySlotsReportAbsent == event = "take" /\ selectedBefore = None => result = "absent"
 =============================================================================

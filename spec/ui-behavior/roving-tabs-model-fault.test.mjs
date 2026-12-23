@@ -18,12 +18,13 @@ function counterexample(invariant, model = original) {
     writeFileSync(join(scratch, "RovingTabs.tla"), model);
     writeFileSync(
       join(scratch, "RovingTabs.cfg"),
-      `SPECIFICATION Spec\nINVARIANT ${invariant}\n`,
+      `SPECIFICATION Spec\nCONSTANT MaxTabs = 4\nINVARIANT ${invariant}\n`,
     );
     const result = spawnSync(
       "java",
       [
         "-XX:+UseParallelGC",
+        `-Djava.io.tmpdir=${scratch}`,
         "-cp",
         resolve(jar),
         "tlc2.TLC",

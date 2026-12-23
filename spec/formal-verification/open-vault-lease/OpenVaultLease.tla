@@ -1,16 +1,30 @@
 ---------------------------- MODULE OpenVaultLease ----------------------------
 EXTENDS Naturals
-\* vault-shared-locks.ts: one tomb, finite tabs and generations.
+\* vault-shared-locks.ts: one tomb. TLC checks a few tabs and generations;
+\* IndInv below leaves all three limits arbitrary.
 
-CONSTANTS MaxLive, MaxStale, MaxGen
+CONSTANTS
+  \* @type: Int;
+  MaxLive,
+  \* @type: Int;
+  MaxStale,
+  \* @type: Int;
+  MaxGen
 
 VARIABLES
+  \* @type: Int;
   count,       \* openLeaseCounts for the tomb (drops when release() starts)
+  \* @type: Int;
   gen,         \* leaseGeneration
+  \* @type: Int;
   live,        \* current-generation acquires not yet finished releasing
+  \* @type: Int;
   stale,       \* stale release() calls pending (noop on count when correct)
+  \* @type: Int;
   releasing,   \* tabs mid release(): count drops before the Web Lock is done
+  \* @type: Int;
   lockHeld,    \* shared Web Locks still held (acquired with the lease)
+  \* @type: Bool;
   exclusiveOk  \* exclusive destroy was offered and succeeded (count was 0)
 
 vars == <<count, gen, live, stale, releasing, lockHeld, exclusiveOk>>
@@ -96,9 +110,49 @@ NoDestroyWhileCountedOpen == count > 0 => ~exclusiveOk
 \* releaseCount drops before held settles; exclusive must wait for the lock too.
 NoExclusiveWhileLockHeld == exclusiveOk => lockHeld = 0
 
-Spec ==
-  Init /\ [][Acquire \/ BeginReleaseCurrent \/ CompleteReleaseCurrent
-            \/ ReleaseStale \/ ForgetLeases \/ TryExclusiveDestroy
-            \/ AfterForgetAcquire]_vars
+\* Laws. Each is written from the claim, not from the action that satisfies
+\* it, so a fault in an action has a second statement to disagree with.
 
+\* A release from a forgotten generation counts for nothing.
+StaleReleaseChangesNoCountStep ==
+  stale' < stale => count' = count /\ lockHeld' = lockHeld
+StaleReleaseChangesNoCount == [][StaleReleaseChangesNoCountStep]_vars
+
+\* Destroy is granted only when no tab counts the tomb and no lock is held.
+DestroyGrantedOnlyWhenFreeStep ==
+  ~exclusiveOk /\ exclusiveOk' => count = 0 /\ live = 0 /\ lockHeld = 0
+DestroyGrantedOnlyWhenFree == [][DestroyGrantedOnlyWhenFreeStep]_vars
+FreeTombCanBeDestroyed ==
+  [](count = 0 /\ lockHeld = 0 => ENABLED (TryExclusiveDestroy /\ exclusiveOk'))
+
+Next ==
+  \/ Acquire
+  \/ BeginReleaseCurrent
+  \/ CompleteReleaseCurrent
+  \/ ReleaseStale
+  \/ ForgetLeases
+  \/ TryExclusiveDestroy
+  \/ AfterForgetAcquire
+
+Spec == Init /\ [][Next]_vars
+
+\* Inductive proof for any number of tabs, stale releases and generations.
+
+ConstInit == MaxLive \in Nat /\ MaxStale \in Nat /\ MaxGen \in Nat
+
+IndInv ==
+  /\ count \in Nat
+  /\ gen \in Nat
+  /\ live \in Nat
+  /\ stale \in Nat
+  /\ releasing \in Nat
+  /\ lockHeld \in Nat
+  /\ exclusiveOk \in BOOLEAN
+  /\ gen <= MaxGen
+  /\ stale <= MaxStale
+  /\ live + releasing <= MaxLive
+  \* The count is exactly the live leases; a lock outlives its lease's count.
+  /\ count = live
+  /\ lockHeld = live + releasing
+  /\ exclusiveOk => lockHeld = 0
 ====

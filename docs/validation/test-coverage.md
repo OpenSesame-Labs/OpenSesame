@@ -183,6 +183,6 @@ npm exec -- stryker run --mutate packages/siop-v2/src/link-profile.ts
 
 `packages/siop-v2` unit tests: **88** cases across issuer, audience, validity,
 link-profile, token, token.adversarial, response, matrix, property, and
-adversarial suites. `tools/mutation/vitest.mutation.config.ts` sets
-`OPENSESAME_ALLOW_DEV_DEFAULTS=1` so related Identity suites can boot under
-Stryker.
+adversarial suites. `tools/mutation/vitest.mutation.config.ts` runs each
+package's suites under that package's own Vitest config, so they boot under
+Stryker as they do under `npm test`.
