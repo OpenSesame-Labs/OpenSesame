@@ -2,7 +2,7 @@
 
 ## What protects a vault
 
-Settings → **Security → Vault key protection** lists enrolled methods for the
+Settings → **Security → Keys to this vault** lists enrolled methods for the
 active vault. In the browser, **Add** enrolls a recovery key, a passkey, an age
 recipient, an age passkey, AWS KMS or Google Cloud KMS
 ([ADR 0152](../adr/0152-browser-key-protector-enrollment.md)); each is opened

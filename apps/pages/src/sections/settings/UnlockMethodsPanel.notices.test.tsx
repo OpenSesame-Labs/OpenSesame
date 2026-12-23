@@ -65,7 +65,7 @@ describe("UnlockMethodsPanel outcomes", () => {
     const head = screen
       .getByRole("heading", { name: "Unlock methods" })
       .closest("div");
-    expect(head?.textContent).toMatch(/does not unwrap the vault/i);
+    expect(head?.textContent).toMatch(/signing in to an account does not/i);
     expect(head?.textContent).not.toMatch(/Which key opens/);
   });
 
@@ -74,7 +74,7 @@ describe("UnlockMethodsPanel outcomes", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // A box that outlived the header it described once claimed a PIN that
     // was gone.
-    const said = await screen.findByText(/PIN unlock enrolled/);
+    const said = await screen.findByText(/PIN added/);
     expect(said.closest("output")?.className).toContain("visually-hidden");
     expect(document.querySelector(".note")).toBeNull();
   });

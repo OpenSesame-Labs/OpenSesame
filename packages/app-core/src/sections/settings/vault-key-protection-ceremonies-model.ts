@@ -70,6 +70,14 @@ export function status(
   setStatusNotice({ id: "vault-key-protection", tone, title, body });
 }
 
+/** What failed, for the person who typed or tapped a key. */
+export function protectionFailure(caught: Error): string {
+  return caught instanceof ProtectionError &&
+    caught.code === "capsule_auth_failed"
+    ? "That key does not open this vault. Check it and try again."
+    : caught.message;
+}
+
 export async function runCaught(
   work: () => Promise<void>,
   fallback: string,
@@ -78,9 +86,9 @@ export async function runCaught(
     await work();
   } catch (caught) {
     if (caught instanceof ProtectionError || caught instanceof Error) {
-      status("err", "Vault key protection", caught.message);
+      status("err", "Keys to this vault", protectionFailure(caught));
       return;
     }
-    status("err", "Vault key protection", fallback);
+    status("err", "Keys to this vault", fallback);
   }
 }

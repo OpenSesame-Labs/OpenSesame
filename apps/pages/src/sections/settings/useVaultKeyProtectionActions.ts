@@ -1,10 +1,11 @@
 /**
- * Default Settings › Vault key protection actions against the store + sheets.
+ * Default Settings › Keys to this vault actions against the store + sheets.
  */
 
 import { isGuestSessionTomb } from "@opensesame/app-core/lib/duress/store/decoy-scratch.js";
 import { setStatusNotice } from "@opensesame/app-core/lib/notices.js";
 import { ProtectionError } from "@opensesame/app-core/lib/vault/protection/errors.js";
+import { protectionFailure } from "@opensesame/app-core/sections/settings/vault-key-protection-ceremonies-model.js";
 import type { VaultKeyProtectionActions } from "@opensesame/app-core/sections/settings/vault-key-protection-panel-model.js";
 import { testCloudFlow } from "@opensesame/app-core/sections/settings/vault-protector-enrollment-model.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
@@ -34,10 +35,10 @@ async function runProtected(
     await work();
   } catch (caught) {
     if (caught instanceof ProtectionError || caught instanceof Error) {
-      status("err", "Vault key protection", caught.message);
+      status("err", "Keys to this vault", protectionFailure(caught));
       return;
     }
-    status("err", "Vault key protection", fallback);
+    status("err", "Keys to this vault", fallback);
   }
 }
 
@@ -83,20 +84,34 @@ export function useVaultKeyProtectionActions(input: {
           // The age passkey asks for the passkey itself.
           await store.protection.testProtector(protectorId);
         }
-        status("info", "Vault key protection", "Protector proof succeeded.");
-      }, "Protector proof failed.");
+        status(
+          "info",
+          "Keys to this vault",
+          kind === "aws-kms" || kind === "gcp-kms"
+            ? "It works. The unlock screen does not take this key."
+            : "It works. This key opens this vault.",
+        );
+      }, "That key could not be tested.");
     },
     onPreferred: (protectorId) => {
       void runProtected(async () => {
         await store.protection.setPreferred(protectorId);
-        status("info", "Vault key protection", "Preferred protector updated.");
-      }, "Could not set preferred protector.");
+        status(
+          "info",
+          "Keys to this vault",
+          "The unlock screen asks for this key first.",
+        );
+      }, "Could not put that key first.");
     },
     onRemove: (protectorId) => {
       void runProtected(async () => {
         await store.protection.removeProtector(protectorId);
-        status("info", "Vault key protection", "Protector removed.");
-      }, "Could not remove protector.");
+        status(
+          "info",
+          "Keys to this vault",
+          "Removed from this vault. An older copy of it may still open with that key.",
+        );
+      }, "Could not remove that key.");
     },
     onRotateCompromised: () => input.openSheet({ kind: "rotate" }),
   };

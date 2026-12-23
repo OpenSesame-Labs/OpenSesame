@@ -220,9 +220,9 @@ describe("settingsPageTree", () => {
 
   it("lists Security's panels in the order the page draws them", () => {
     expect(childIds(settingsPageTree(), "security")).toEqual([
-      "vault-key-protection",
       "unlock-methods",
       "second-step",
+      "vault-key-protection",
     ]);
     // Recovery codes, duress (and Travel with it) and the account's factors draw only when
     // they apply; a capability's panels take the slot after the account.
@@ -237,7 +237,6 @@ describe("settingsPageTree", () => {
         "security",
       ),
     ).toEqual([
-      "vault-key-protection",
       "unlock-methods",
       "second-step",
       "recovery",
@@ -246,6 +245,7 @@ describe("settingsPageTree", () => {
       "formats-interoperability",
       "duress-profiles",
       "travel",
+      "vault-key-protection",
     ]);
   });
 

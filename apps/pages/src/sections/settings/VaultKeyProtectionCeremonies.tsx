@@ -56,7 +56,7 @@ export function AddKeyProtection({ onDone }: Done): ReactNode {
         );
         if (delivered === "cancelled")
           throw new Error(
-            "The recovery key was not saved. Nothing was enrolled.",
+            "The recovery key was not saved, so it was not added.",
           );
       }
       await store.protection.commitEnrollment(candidate.operationId);
@@ -78,9 +78,9 @@ export function AddKeyProtection({ onDone }: Done): ReactNode {
             "recovery-key",
             [
               "Recovery key",
-              "Enrolled. Secret downloaded once — store it offline.",
+              "Added. It was saved to a file once. Keep that file away from this device.",
             ],
-            "Could not enroll recovery key.",
+            "Could not add a recovery key.",
           ),
       }}
       secondary={{
@@ -90,8 +90,8 @@ export function AddKeyProtection({ onDone }: Done): ReactNode {
         onClick: () =>
           enroll(
             "webauthn-prf",
-            ["Passkey / security key", "Passkey enrolled."],
-            "Could not enroll a passkey protector.",
+            ["Passkey / security key", "Added."],
+            "Could not add a passkey.",
           ),
       }}
       alts={[
@@ -113,8 +113,8 @@ export function AddKeyProtection({ onDone }: Done): ReactNode {
               onClick={() =>
                 enroll(
                   "age-webauthn",
-                  ["Age WebAuthn", "Protector enrolled and proven."],
-                  "Could not enroll Age WebAuthn.",
+                  ["age passkey", "Added and tested."],
+                  "Could not add an age passkey.",
                 )
               }
             />
@@ -182,7 +182,7 @@ function RotateCeremony({ onDone }: { onDone: () => void }): ReactNode {
             );
             status(
               "info",
-              "Vault key protection",
+              "Keys to this vault",
               gone === ""
                 ? "Vault key rotated."
                 : `Vault key rotated. Removed with the old key: ${gone}. Add them again.`,
@@ -234,16 +234,16 @@ function TestRecoveryCeremony({
             });
             status(
               "info",
-              "Vault key protection",
-              "Protector proof succeeded.",
+              "Keys to this vault",
+              "It works. This key opens this vault.",
             );
             onDone();
-          }, "Protector proof failed.").finally(() => setBusy(false));
+          }, "That key could not be tested.").finally(() => setBusy(false));
         },
       }}
     >
       <FieldShell
-        label="Recovery secret"
+        label="Recovery key"
         type="password"
         value={secret}
         onValueChange={setSecret}

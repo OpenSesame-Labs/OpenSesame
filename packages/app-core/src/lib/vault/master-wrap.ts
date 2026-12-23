@@ -39,7 +39,7 @@ export async function headerWithPassword(
 /** `header` without its password wrap; refused when it is the last way in. */
 export function headerWithoutPassword(header: VaultHeader): VaultHeader {
   assertKeepsPrimaryUnlock(header, "password");
-  const { wrap: _w, kdf: _k, ...rest } = header;
+  const { wrap: _w, kdf: _k, hint: _h, ...rest } = header;
   return { ...rest, wrap: undefined, kdf: undefined };
 }
 

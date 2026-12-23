@@ -73,7 +73,7 @@ describe("VaultKeyProtectionPanel", () => {
   it("lists enrolled Password from the header wrap, never WebCrypto", () => {
     render(<VaultKeyProtectionPanel />);
     expect(
-      screen.getByRole("heading", { name: "Vault key protection" }),
+      screen.getByRole("heading", { name: "Keys to this vault" }),
     ).toBeTruthy();
     expect(screen.getByText("Password")).toBeTruthy();
     expect(screen.getByLabelText("Verified")).toBeTruthy();

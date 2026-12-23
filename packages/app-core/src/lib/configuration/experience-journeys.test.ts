@@ -196,7 +196,9 @@ describe("experience journeys against shipped functions", () => {
   });
 
   it("J-RECOVERY: identity recovery cannot unwrap the vault", () => {
-    expect(describeRecovery("identity")).toContain("does not unwrap");
+    expect(describeRecovery("identity")).toContain(
+      "Signing in to an account does not",
+    );
     expect(emailCannotUnwrapVault()).toBe(true);
   });
 

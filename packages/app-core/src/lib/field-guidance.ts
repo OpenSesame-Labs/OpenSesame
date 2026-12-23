@@ -20,7 +20,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "AGE-SECRET-KEY-…",
     },
     credential_id: {
-      help: "The credential identifier for this WebAuthn / passkey protector. Prefer enrolling under Vault key protection rather than as a connector.",
+      help: "The credential identifier for this WebAuthn / passkey protector. Prefer enrolling under Keys to this vault rather than as a connector.",
       placeholder: "Credential ID",
     },
     recipient: {

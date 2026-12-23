@@ -19,9 +19,8 @@ const TYPED = {
     again: { add: "Confirm PIN", change: "Confirm new PIN" },
     problems: (value: string) => pinPolicyProblems(value)[0] ?? null,
     done: {
-      add: "PIN unlock enrolled. You can unlock with this PIN next time.",
-      change:
-        "PIN changed. The vault key is unchanged, so no item was re-encrypted.",
+      add: "PIN added. You can unlock with it next time.",
+      change: "PIN changed. Use the new one next time you unlock.",
     },
   },
   password: {
