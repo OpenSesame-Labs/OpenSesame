@@ -9,18 +9,23 @@
  * emit or a broken dedupe is a user-visible loss, not cosmetic.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { subscribeToastHides } from "./notice-toast.js";
 import {
+  type Notice,
   type StatusNoticeInput,
   appendStatusNotice,
   clearNotices,
   dismissNotice,
   listNotices,
   pushNotice,
+  removeStatusNotice,
+  restorePersistedTrayNotices,
   setStatusNotice,
   subscribeNoticeArrivals,
   subscribeNotices,
 } from "./notices.js";
+import { storedQueuedGoalIds, tutorialQueueSeams } from "./tutorial-queue.js";
 
 afterEach(() => {
   clearNotices();
@@ -138,6 +143,10 @@ describe("setStatusNotice", () => {
       { ceremony: "identity" as const },
       { ceremonyLabel: "Open" },
       { retryLabel: "Again" },
+      { transient: true },
+      { act: { label: "Turn on", run: vi.fn() } },
+      { alt: { label: "Later", run: vi.fn() } },
+      { open: { to: "/unlock", label: "Unlock" } },
     ]) {
       clearNotices();
       setStatusNotice(statusInput());
@@ -147,6 +156,27 @@ describe("setStatusNotice", () => {
       expect(listener).toHaveBeenCalledTimes(1);
       unsubscribe();
     }
+  });
+
+  it("replaces a route when only its path or only its label changes", () => {
+    const open = { to: "/unlock", label: "Unlock" };
+    for (const next of [
+      { ...open, to: "/settings" },
+      { ...open, label: "Open the vault" },
+    ]) {
+      setStatusNotice(statusInput({ open }));
+      setStatusNotice(statusInput({ open: next }));
+      expect(listNotices()[0]?.open).toEqual(next);
+    }
+  });
+
+  it("keeps two conditions that happen to use the same words", () => {
+    setStatusNotice(statusInput());
+    setStatusNotice(statusInput({ id: "identity-down" }));
+    expect(listNotices().map((notice) => notice.id)).toEqual([
+      "host-down",
+      "identity-down",
+    ]);
   });
 
   it("swaps only the retry closure in place, without an emit", () => {
@@ -248,5 +278,97 @@ describe("clearNotices", () => {
 
     clearNotices();
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("subscribeNoticeArrivals", () => {
+  it("stops announcing after the returned unsubscribe runs", () => {
+    const arrival = vi.fn();
+    subscribeNoticeArrivals(arrival)();
+    push("guest_claim");
+    expect(arrival).not.toHaveBeenCalled();
+  });
+});
+
+describe("restorePersistedTrayNotices", () => {
+  const stored = (id: string, createdAt: string): Notice => ({
+    ...statusInput({ id, body: "stored" }),
+    kind: "status",
+    createdAt,
+  });
+
+  it("lays history around what is showing, oldest first, and emits", () => {
+    const live = setStatusNotice(statusInput({ id: "live", body: "now" }));
+    const claim = push("guest_claim", "t", "claim");
+    const listener = vi.fn();
+    const unsubscribe = subscribeNotices(listener);
+    const later = stored("later", "2999-01-01T00:00:00.000Z");
+    const earlier = stored("earlier", "2001-01-01T00:00:00.000Z");
+    restorePersistedTrayNotices([
+      later,
+      earlier,
+      stored("live", "2000-01-01T00:00:00.000Z"),
+      stored("claim", "2000-01-01T00:00:00.000Z"),
+    ]);
+    expect(listNotices()).toHaveLength(4);
+    expect(listNotices()[0]).toBe(earlier);
+    expect(listNotices().slice(1, 3)).toEqual(
+      expect.arrayContaining([live, claim]),
+    );
+    expect(listNotices()[3]).toBe(later);
+    expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
+  });
+});
+
+describe("a tutorial's notice", () => {
+  const GOAL = "feature.passkeys";
+  const real = { ...tutorialQueueSeams };
+  let stored = "";
+  const hidden: string[] = [];
+  let release = () => {};
+
+  beforeEach(() => {
+    stored = JSON.stringify({ goals: [GOAL] });
+    hidden.length = 0;
+    release = subscribeToastHides((id) => hidden.push(id));
+    tutorialQueueSeams.read = () => stored;
+    tutorialQueueSeams.write = (raw) => {
+      stored = raw;
+    };
+  });
+  afterEach(() => {
+    release();
+    Object.assign(tutorialQueueSeams, real);
+  });
+
+  it.each([dismissNotice, removeStatusNotice])(
+    "takes its toast with it, and no other notice does: %o",
+    (remove) => {
+      for (const id of [
+        "tutorial.pause.session",
+        "setup.minimal.confirm",
+        "tutorial.queue.",
+        "host-down",
+        "about.tutorial.queue.",
+      ])
+        remove(setStatusNotice(statusInput({ id })).id);
+      expect(listNotices()).toEqual([]);
+      expect(hidden).toEqual([
+        "tutorial.pause.session",
+        "setup.minimal.confirm",
+        "tutorial.queue.",
+      ]);
+    },
+  );
+
+  it("leaves the queue when it is dismissed, not when it is only removed", async () => {
+    removeStatusNotice(`tutorial.queue.${GOAL}`);
+    // As long as the queue's prefix, so a missed check would name the goal.
+    dismissNotice(`service.outage.${GOAL}`);
+    await vi.dynamicImportSettled();
+    expect(storedQueuedGoalIds()).toEqual([GOAL]);
+    dismissNotice(`tutorial.queue.${GOAL}`);
+    await vi.waitFor(() => expect(storedQueuedGoalIds()).toEqual([]));
   });
 });

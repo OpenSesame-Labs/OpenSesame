@@ -101,9 +101,8 @@ export { type ChordState, createChordState } from "./keymap-chord.js";
 let cached: {
   config: KeymapConfig;
   jumps: unknown;
-  sections: unknown;
-  /** One map per scope: everywhere, and each listing asked for so far. */
-  maps: Map<KeymapContext | "everywhere", ReadonlyMap<string, string>>;
+  /** One map per scope: `undefined` is everywhere, then each listing asked for. */
+  maps: Map<KeymapContext | undefined, ReadonlyMap<string, string>>;
 } | null = null;
 
 /**
@@ -115,18 +114,13 @@ export function currentBindings(
 ): ReadonlyMap<string, string> {
   const config = loadKeymap();
   const jumps = contributionsSnapshot("keymap-jump");
-  const sections = contributionsSnapshot("section");
-  if (
-    cached?.config !== config ||
-    cached.jumps !== jumps ||
-    cached.sections !== sections
-  ) {
-    cached = { config, jumps, sections, maps: new Map() };
+  if (cached?.config !== config || cached.jumps !== jumps) {
+    cached = { config, jumps, maps: new Map() };
   }
-  const scope = context ?? "everywhere";
+  const scope = context ?? undefined;
   let map = cached.maps.get(scope);
   if (map === undefined) {
-    map = effectiveBindings(config, keymapCommands(), context ?? undefined);
+    map = effectiveBindings(config, keymapCommands(), scope);
     cached.maps.set(scope, map);
   }
   return map;
@@ -140,24 +134,26 @@ export function currentBindings(
  * check does not need a host.
  */
 function onClaimRoute(): boolean {
-  const path = location.pathname.replace(/\/+$/, "") || "/";
-  return /\/claim$/.test(path);
+  return /\/claim\/*$/.test(location.pathname);
 }
 
+/** Alt, and a press still composing, are left alone by `standsDown` anyway. */
 function claimRouteYieldsAddressBar(event: KeyboardEvent): boolean {
-  if (event.altKey || event.shiftKey || event.isComposing) return false;
-  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "l") {
-    return false;
-  }
-  return onClaimRoute();
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "l" &&
+    onClaimRoute()
+  );
 }
 
-/** Ctrl-l reaches the command bar from a field too — while it is still bound. */
+/**
+ * Ctrl-l reaches the command bar from a field too — while it is still bound.
+ * On `/claim` the handler has already left the chord to the browser.
+ */
 function commandBarChordBound(event: KeyboardEvent): boolean {
-  // On `/claim` the chord is the browser's, even from the paste field.
-  if (claimRouteYieldsAddressBar(event)) return false;
-  if (event.metaKey) return true;
   return (
+    event.metaKey ||
     currentBindings(listingOf(event)).get("Control+l") === "command.palette"
   );
 }
@@ -284,23 +280,18 @@ export function createKeymapHandler(
  * A live tutorial owns Escape (ADR 0163): the coach leaves the tour from the
  * card or the lit control, or lets the topmost sheet close first. The keymap
  * must not move focus out from under it, whichever listener the browser runs
- * first, so it stands down for an Escape that is not a field's own.
+ * first, so it stands down for Escape. A field's own Escape is left
+ * alone either way.
  */
 function coachHoldsEscape(event: KeyboardEvent): boolean {
-  return (
-    event.key === "Escape" &&
-    !typing(event.target) &&
-    document.querySelector(".coach") !== null
-  );
+  return event.key === "Escape" && document.querySelector(".coach") !== null;
 }
 
 function heldElsewhere(event: KeyboardEvent): boolean {
   if (capturingKeys(event.target, event.key)) return true;
   // An open explanation is the first rung of the Escape ladder (ADR 0229).
-  if (event.key === "Escape" && closeExplanation()) {
-    event.preventDefault();
-    return true;
-  }
+  // The press is then spent, and `standsDown` leaves a spent press alone.
+  if (event.key === "Escape" && closeExplanation()) event.preventDefault();
   if (handlePaneEscape(event)) return true;
   if (coachHoldsEscape(event)) return true;
   // An open context menu owns every key until it closes.
