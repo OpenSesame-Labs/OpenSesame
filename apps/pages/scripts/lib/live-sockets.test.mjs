@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { openTo, ownerReleases, released } from "./live-sockets.mjs";
+import {
+  cutWhileLeaving,
+  openTo,
+  ownerLeaves,
+  ownerReleases,
+  released,
+} from "./live-sockets.mjs";
 
 /** A page's socket as Playwright describes it: a url and whether it closed. */
 function socket(url) {
@@ -64,4 +70,29 @@ test("a carrier with no address is nothing the owner holds a socket to", async (
     },
   };
   assert.deepEqual(await ownerReleases(owner, { url: "" }), []);
+});
+
+const CUT =
+  '[JavaScript Error: "The connection to ws://127.0.0.1:4001/ was interrupted while the page was loading." {file: "https://a.test/live-mqtt.js" line: 1}]';
+
+test("a socket cut while the owner leaves its carrier is expected, and only then", () => {
+  const leaving = new Set();
+  const owner = { leaves: (host) => leaving.add(host) };
+  assert.equal(cutWhileLeaving(CUT, leaving), false);
+  ownerLeaves(owner, { url: "ws://127.0.0.1:4002/" });
+  assert.equal(cutWhileLeaving(CUT, leaving), false, "another carrier");
+  ownerLeaves(owner, { url: "ws://127.0.0.1:4001/" });
+  assert.equal(cutWhileLeaving(CUT, leaving), true);
+  assert.equal(cutWhileLeaving(`TypeError: ${CUT}`, leaving), false);
+});
+
+test("leaving a carrier with no address names no host", () => {
+  ownerLeaves(
+    {
+      leaves: () => {
+        throw new Error("named a host for a carrier with no address");
+      },
+    },
+    { url: "" },
+  );
 });
