@@ -1048,7 +1048,11 @@ mod tests {
         assert!(!glob_matches("exact", "exactly"));
         assert!(glob_matches("", ""));
         assert!(!glob_matches("*.example.com", "com"));
-        assert!(!glob_matches("*a*b*c*d*e*f*g*h*i*", "abcdefghi"));
+        assert!(!glob_matches("*api*.example.com", "a.api.example.com"));
+        assert!(glob_matches("*.b*.com", "aaa.b.com"));
+        // Seven wildcards are considered and an eighth is refused.
+        assert!(glob_matches("a*b*c*d*e*f*g*h", "abcdefgh"));
+        assert!(!glob_matches("a*b*c*d*e*f*g*h*", "abcdefgh"));
     }
 
     #[test]
@@ -1059,6 +1063,7 @@ mod tests {
         assert!(!ip_matches("10.1.2.0/24", "10.1.3.0"));
         assert!(ip_matches("10.1.2.3", "10.1.2.3"));
         assert!(!ip_matches("10.1.2.3", "10.1.2.4"));
+        assert!(ip_matches("2001:db8:0:0::1", "2001:db8::1"));
         assert!(ip_matches("0.0.0.0/0", "203.0.113.9"));
         assert!(ip_matches("2001:db8::/32", "2001:db8:1234::1"));
         assert!(!ip_matches("2001:db8::/32", "2001:db9::1"));
@@ -1076,6 +1081,8 @@ mod tests {
         assert!(cidr_contains(network, 9, "10.129.0.1".parse().unwrap()));
         assert!(!cidr_contains(network, 9, "10.127.0.1".parse().unwrap()));
         assert!(cidr_contains(network, 0, "203.0.113.1".parse().unwrap()));
+        assert!(ip_matches("172.16.0.0/12", "172.31.0.1"));
+        assert!(!ip_matches("172.16.0.0/12", "172.32.0.1"));
     }
 
     #[test]
@@ -1111,28 +1118,19 @@ mod tests {
             fields(&evaluate(&with_dc(shorter), &with_dc_subject).unwrap_err()),
             ["subject.dc"]
         );
+        let bare = |mode| {
+            with_dc(DcRule {
+                mode,
+                components: Vec::new(),
+            })
+        };
+        assert!(evaluate(&bare(RuleMode::Require), &with_dc_subject).is_ok());
         assert_eq!(
-            evaluate(
-                &with_dc(DcRule {
-                    mode: RuleMode::Require,
-                    components: Vec::new()
-                }),
-                &candidate()
-            )
-            .unwrap_err()[0]
-                .reason,
+            evaluate(&bare(RuleMode::Require), &candidate()).unwrap_err()[0].reason,
             AT_LEAST_ONE_REQUIRED
         );
         assert_eq!(
-            evaluate(
-                &with_dc(DcRule {
-                    mode: RuleMode::Allow,
-                    components: Vec::new()
-                }),
-                &with_dc_subject
-            )
-            .unwrap_err()[0]
-                .reason,
+            evaluate(&bare(RuleMode::Allow), &with_dc_subject).unwrap_err()[0].reason,
             NO_VALUE_PERMITTED
         );
         let deny = DcRule {
@@ -1230,52 +1228,45 @@ mod tests {
 
     #[test]
     fn scalar_constraints_cover_every_mode() {
-        let with_key = |constraint: Constraint<KeyAlgorithm>| PolicyRules {
-            key_algorithms: constraint,
-            ..PolicyRules::default()
-        };
+        use KeyAlgorithm::{EcdsaP256, Ed25519};
         let unknown = PolicyCandidate {
             key_algorithm: None,
             ..candidate()
         };
-        assert!(evaluate(&with_key(Constraint::default()), &candidate()).is_ok());
-        assert_eq!(
-            evaluate(&with_key(Constraint::allow([])), &candidate()).unwrap_err()[0].reason,
-            NO_VALUE_PERMITTED
-        );
-        assert!(evaluate(&with_key(Constraint::allow([])), &unknown).is_ok());
-        assert!(evaluate(
-            &with_key(Constraint::allow([KeyAlgorithm::EcdsaP256])),
-            &candidate()
-        )
-        .is_ok());
-        assert_eq!(
-            evaluate(
-                &with_key(Constraint::allow([KeyAlgorithm::Ed25519])),
-                &candidate()
-            )
-            .unwrap_err()[0]
-                .reason,
-            "value \"ecdsa-p256\" is not permitted"
-        );
-        assert_eq!(
-            evaluate(
-                &with_key(Constraint::require([], [KeyAlgorithm::Ed25519])),
-                &unknown
-            )
-            .unwrap_err()[0]
-                .reason,
-            REQUIRED_BUT_ABSENT
-        );
-        assert_eq!(
-            evaluate(
-                &with_key(Constraint::require([], [KeyAlgorithm::Ed25519])),
-                &candidate()
-            )
-            .unwrap_err()[0]
-                .reason,
-            "value \"ecdsa-p256\" is not among the required values"
-        );
+        let check = |constraint: Constraint<KeyAlgorithm>, candidate: &PolicyCandidate| {
+            let rules = PolicyRules {
+                key_algorithms: constraint,
+                ..PolicyRules::default()
+            };
+            evaluate(&rules, candidate).map_err(|found| found[0].reason.clone())
+        };
+        let refused = |reason: &str| Err(reason.to_string());
+        let known = candidate();
+        for (constraint, candidate, expected) in [
+            (Constraint::default(), &known, Ok(())),
+            (Constraint::allow([]), &known, refused(NO_VALUE_PERMITTED)),
+            (Constraint::allow([]), &unknown, Ok(())),
+            (Constraint::allow([EcdsaP256]), &known, Ok(())),
+            (
+                Constraint::allow([Ed25519]),
+                &known,
+                refused("value \"ecdsa-p256\" is not permitted"),
+            ),
+            (Constraint::require([EcdsaP256], []), &known, Ok(())),
+            (Constraint::require([], [EcdsaP256]), &known, Ok(())),
+            (
+                Constraint::require([], [Ed25519]),
+                &unknown,
+                refused(REQUIRED_BUT_ABSENT),
+            ),
+            (
+                Constraint::require([], [Ed25519]),
+                &known,
+                refused("value \"ecdsa-p256\" is not among the required values"),
+            ),
+        ] {
+            assert_eq!(check(constraint, candidate), expected);
+        }
     }
 
     #[test]
@@ -1490,6 +1481,7 @@ mod tests {
     fn max_validity_is_layered_on_top_of_the_rules_document() {
         let rules = PolicyRules::default();
         assert!(evaluate_with_max_validity(&rules, Some(7200), &candidate()).is_ok());
+        assert!(evaluate_with_max_validity(&rules, Some(3600), &candidate()).is_ok());
         assert!(evaluate_with_max_validity(&rules, None, &candidate()).is_ok());
         let violations = evaluate_with_max_validity(&rules, Some(60), &candidate()).unwrap_err();
         assert_eq!(violations[0].field, "ttl_seconds");
