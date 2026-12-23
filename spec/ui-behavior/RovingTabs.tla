@@ -65,6 +65,8 @@ LeftMovesBack == action = "left" => selected = IF previousFocus = 0 THEN count -
 RightMovesForward == action = "right" => selected = IF previousFocus = count - 1 THEN 0 ELSE previousFocus + 1
 HomeMovesFirst == action = "home" => selected = 0
 EndMovesLast == action = "end" => selected = count - 1
+\* Moving focus neither selects a tab nor suppresses the browser's own action.
+FocusAloneSelectsNothing == action = "focus" => selected = previousSelected /\ ~prevented
 
 \* Deliberately false: the fault test requires the wraparound path to exist.
 RightWrapUnreachable == ~(count > 1 /\ action = "right" /\ previousFocus = count - 1 /\ selected = 0)
@@ -91,4 +93,5 @@ IndInv ==
   /\ RightMovesForward
   /\ HomeMovesFirst
   /\ EndMovesLast
+  /\ FocusAloneSelectsNothing
 =============================================================================

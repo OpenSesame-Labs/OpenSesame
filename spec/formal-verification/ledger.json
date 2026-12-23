@@ -78,7 +78,8 @@
             "LeftMovesBack",
             "RightMovesForward",
             "HomeMovesFirst",
-            "EndMovesLast"
+            "EndMovesLast",
+            "FocusAloneSelectsNothing"
           ],
           "scope": "TLC checks stable tablists of one to four tabs and externally moved focus; a negative control detects reversed Left movement and checks wraparound reachability."
         },
@@ -114,8 +115,10 @@
             "DefaultCreationIsOff",
             "DefaultEditPreservesEnabled",
             "ChangedBindingClearsConfirmation",
-            "SameBindingPreservesConfirmation"
+            "SameBindingPreservesConfirmation",
+            "ConfirmationNeedsAnActiveBackup"
           ],
+          "properties": ["SwitchTakesEffect"],
           "scope": "TLC checks an abstraction of local target configuration and recorded confirmation."
         },
         {
@@ -148,6 +151,7 @@
             "RejectedDoesNotChange",
             "AcceptedRequestToggles"
           ],
+          "properties": ["OnlyActivationToggles"],
           "scope": "TLC checks a controlled-switch abstraction."
         },
         {
@@ -178,7 +182,8 @@
             "GitHubContextSurvivesLateLoading",
             "UnrelatedSiblingDoesNotInheritGitHubContext",
             "LateContributionIsReflected",
-            "GateOverrideWins"
+            "GateOverrideWins",
+            "LoadingMatchesItsEvent"
           ],
           "scope": "TLC checks route context and navigation after React effects settle."
         },
@@ -209,6 +214,12 @@
             "RetiredResolvedLeasesRequestRelease",
             "LateCompletionPreservesNewSession",
             "CurrentNeverRetired"
+          ],
+          "properties": [
+            "ReplacedAttemptIsRetired",
+            "CurrentLeasePublishes",
+            "LateLeaseIsReleased",
+            "SwitchChangesScope"
           ],
           "scope": "TLC checks a bounded attempt, lease and scope model."
         },
@@ -848,7 +859,10 @@
             "FocusLeaveKeepsHovered",
             "TimeDecreasesOnlyWhenIdle",
             "DisappearanceHasCause",
-            "DismissCloses"
+            "DismissCloses",
+            "ShowStartsAFreshCard",
+            "IdleTickSpendsTime",
+            "HoldMatchesItsEvent"
           ],
           "scope": "TLC checks a bounded notification lifetime, same-card updates and independent pointer and keyboard reading states."
         },
@@ -1018,13 +1032,18 @@
             "NoAwaitingBeforeMount",
             "OpenShellStaysMounted",
             "ActivationNeverLeads",
-            "LockedShellIsNotMounted"
+            "LockedShellIsNotMounted",
+            "LockedShellHasNotWaited"
           ],
           "properties": [
             "OpensOnlyWhenActivatedOrWaited",
             "UnlockStartsClosed",
             "FirstPlanClosesGate",
-            "WaitIsBounded"
+            "WaitIsBounded",
+            "OpenShellNeverCloses",
+            "OnlyTheFirstPlanCloses",
+            "WaitOnlyWhileOutstanding",
+            "LatchClears"
           ],
           "scope": "TLC checks computeShellReady parity with awaitingPlanActivation."
         },

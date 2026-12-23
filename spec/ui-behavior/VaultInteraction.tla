@@ -144,6 +144,15 @@ LateCompletionPreservesNewSession ==
           /\ keyOwner = beforeKey
 
 CurrentNeverRetired == current = None \/ current \notin retired
+\* The laws above read retired and late, so both have to be recorded.
+ReplacedAttemptIsRetired ==
+  [][current # None /\ current' # current => current \in retired']_vars
+CurrentLeasePublishes ==
+  [][\A a \in resolved' \ resolved: a = current => keyOwner' = a]_vars
+LateLeaseIsReleased ==
+  [][\A a \in resolved' \ resolved: a # current =>
+       late' /\ a \in releaseRequested' /\ keyOwner' = keyOwner /\ current' = current]_vars
+SwitchChangesScope == [][SwitchScope => scope' # scope]_vars
 
 \* Inductive proof for every set of at most six unlock attempts.
 

@@ -157,6 +157,17 @@ FirstPlanClosesGate == [][FirstPlanClosesGateStep]_vars
 
 \* The wait is bounded: running out opens the shell.
 WaitIsBounded == [][WaitTimeout => timedOut' /\ opened' = 2]_vars
+LockedShellHasNotWaited == status = "locked" => opened = 0 /\ ~timedOut
+\* This model has no lock action, so nothing in it may close an open shell.
+OpenShellNeverCloses == [][opened = 2 => opened' = 2]_vars
+\* A later generation does not close the gate again.
+OnlyTheFirstPlanCloses ==
+  [][~awaitingPlanActivation /\ awaitingPlanActivation' => planVault = "none"]_vars
+WaitOnlyWhileOutstanding ==
+  [][~timedOut /\ timedOut' => status = "unlocked" /\ ~ComputeReady]_vars
+LatchClears ==
+  [](awaitingPlanActivation /\ ~timedOut =>
+       ENABLED (ClearAwaitingLatch /\ ~awaitingPlanActivation'))
 
 Next ==
   \/ UnlockPersonal

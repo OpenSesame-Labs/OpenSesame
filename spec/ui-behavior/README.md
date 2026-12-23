@@ -7,8 +7,8 @@ it is read, and roving keyboard navigation among tabs. Each model states its
 own bounds and assumptions. The
 [evidence ledger](../formal-verification/README.md) ties individual claims to
 the implementation and tests while recording the remaining proof gaps.
-The current configurations check state invariants; they do not establish
-liveness or fairness properties.
+The configurations check state invariants, transition laws and that some steps
+are possible; they do not establish liveness or fairness.
 
 `ConnectorModes.tla` models two available methods, one unavailable choice and
 a group lock. TLC explores all reachable states of that finite model and checks
@@ -59,6 +59,40 @@ The [Calculus of Interfaces](https://calculus-of-interfaces.vercel.app/) is a
 useful account of reasoning about interaction; it is a research prototype, not
 a tool that automatically proves arbitrary React components. This pilot uses
 TLC for the finite model and checks the implementation separately.
+
+## Faults the models' laws missed
+
+`verify:law-strength` breaks each model mechanically
+([ADR 0231](../../docs/adr/0231-symbolic-proofs-and-independent-laws.md)). On
+2026-12-23 it found 48 faults that no law noticed in the interface models: the
+ones here, and `PwaShellReady`, `TutorialPause`, `VaultPresentation` and
+`OnboardingRecovery` in `spec/formal-verification`. Each was classified by
+comparing its full reachable state graph with the original's, then by writing
+the law that should have caught it. 28 are now caught.
+
+| What the missed fault did | Count | Examples |
+| --- | --- | --- |
+| Allowed something that should not happen | 11 | A disabled backup recorded a successful sync; an open shell closed again; a new notice started out held; moving focus suppressed the browser's own action. |
+| Left an action without effect | 8 | A backup could not be turned on; an idle notice never timed out; the current unlock never published its key. |
+| Recorded the wrong fact | 9 | A replaced unlock attempt was not marked retired; a late lease was not marked late; pointer and focus events were swapped. |
+| Needs no law | 20 | See below. |
+
+These were gaps in the laws, not defects found in the product. Some of the
+wrong facts mattered more than they look, because existing laws apply only when
+that fact is set: without `late`, `LateCompletionPreservesNewSession` never applies,
+and without `activated` no `SharedControl` law does.
+
+The twenty that remain:
+
+| Fault | Why no law is added |
+| --- | --- |
+| `PwaShellReady`, seven guards; `GitHubConnection` `Configure` and `Confirm`; `TutorialPause` `PauseSession` and `Reload`; `VaultPresentation` `FinishSecondStep` | The state graph is identical: another condition already implies the guard, or the step changes nothing without it. |
+| `PwaShellReady` `ActivationCatchUp` and `WaitTimeout`; `VaultPresentation` `Lock`; `OnboardingRecovery` `ParkSecondStep` | The only added steps change nothing: locking a locked vault, parking a parked step. |
+| `ToastReading` `Dismiss`; `VaultInteraction` `Start` and `Retire` | Repeating the step changes only the model's own record of the last event. |
+| `TutorialPause` `SetMode`: any change of guidance falls silent | Not a promise the product makes. `FirstVisitOffer` withdraws an offer when guidance changes, so a law against it would be false. |
+
+`PwaShellReady` is narrower than `useShellReady` in one way: the hook clears
+`timedOut` when activation finishes, and the model keeps it.
 
 ## Browser properties
 

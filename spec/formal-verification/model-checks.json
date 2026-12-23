@@ -80,27 +80,27 @@
     },
     "GitHubConnection": {
       "mutants": 11,
-      "survivors": 5
+      "survivors": 2
     },
     "RovingTabs": {
       "mutants": 9,
-      "survivors": 1
+      "survivors": 0
     },
     "SharedControl": {
       "mutants": 3,
-      "survivors": 1
+      "survivors": 0
     },
     "ToastReading": {
       "mutants": 20,
-      "survivors": 10
+      "survivors": 1
     },
     "TutorialRoute": {
       "mutants": 2,
-      "survivors": 2
+      "survivors": 0
     },
     "VaultInteraction": {
       "mutants": 13,
-      "survivors": 7
+      "survivors": 2
     },
     "AgentRegistration": {
       "mutants": 23,
@@ -176,7 +176,7 @@
     },
     "PwaShellReady": {
       "mutants": 23,
-      "survivors": 16
+      "survivors": 9
     },
     "ReleasePromotion": {
       "mutants": 8,
