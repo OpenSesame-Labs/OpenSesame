@@ -216,4 +216,56 @@ NoStalePendingWhileOpen == ~(awaitingSecondStep /\ open)
 \* activate / create / lock publish an open session only after the parked key is gone.
 OpenSessionHasNoParkedKey == open => ~pending
 
+\* Laws. Each is written from the claim, not from the action that satisfies
+\* it, so a fault in an action has a second statement to disagree with.
+
+\* A vault that was closed opens only after every step its header enrolled.
+OpensOnlyAfterEveryStep ==
+  [][~open /\ open' /\ header =>
+       /\ (enrolled => pending \/ trusted)
+       /\ (circle => trusted)]_vars
+
+\* Reaching the circle does not skip the second step.
+CircleFollowsSecondStep ==
+  [][~trusted /\ trusted' => circle /\ (enrolled => pending)]_vars
+
+\* Any lock leaves nothing open and nothing parked.
+LockLeavesNothingOpen ==
+  [][Lock => ~open' /\ ~pending' /\ ~trusted' /\ status' # "unlocked"]_vars
+
+\* Only a guest vault is forgotten, and a guest lock always forgets it.
+OnlyGuestIsForgotten ==
+  [][(header /\ ~header' => ephemeral) /\ (Lock /\ ephemeral => ~header')]_vars
+
+\* Protections are dropped only by an open owner, or with the guest vault.
+ProtectionNeedsOpenVaultToDrop ==
+  [][/\ (enrolled /\ ~enrolled' => open /\ header')
+     /\ (circle /\ ~circle' => ~header')]_vars
+
+\* A new vault opens for its creator with no second step enrolled.
+CreationOpensUnprotected ==
+  [][~header /\ header' => open' /\ ~enrolled']_vars
+
+\* A correct factor always moves the session on; it never strands it.
+FactorsMakeProgress ==
+  []( /\ (header /\ ~open /\ ~pending /\ ~trusted =>
+             ENABLED (PrimaryUnlock /\ IF enrolled THEN pending'
+                                      ELSE IF circle THEN trusted' ELSE open'))
+      /\ (pending => ENABLED (FinishSecondStep /\ (open' \/ trusted')))
+      /\ (trusted => ENABLED (ConfirmTrusted /\ open')))
+
+\* The owner of an open vault can turn the second step on and off, and a
+\* device with no vault can start a guest session that is really a guest.
+ProtectionIsTheOwnersChoice ==
+  []( /\ (open /\ ~ephemeral /\ ~enrolled => ENABLED (EnrollSecondStep /\ enrolled'))
+      /\ (open /\ enrolled => ENABLED (RemoveSecondStep /\ ~enrolled'))
+      /\ (~header => ENABLED (CreateGuest /\ ephemeral')))
+
+GuestHasNoProtection == ephemeral => header /\ ~enrolled /\ ~circle
+
+AtMostOneStage ==
+  /\ ~(open /\ trusted)
+  /\ ~(pending /\ trusted)
+  /\ (open \/ pending \/ trusted => header)
+
 =============================================================================

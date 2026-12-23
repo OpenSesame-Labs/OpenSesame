@@ -69,6 +69,13 @@ ForgedDoesNotConsumeGenuine ==
     result = "rejected" /\ present = wasPresent
 GenuineAttemptConsumes ==
   action = "consume" /\ subject = "genuine" => ~present
+IssueStoresEvidence == action = "issue" => issued /\ present
+LiveEvidenceAccepted ==
+  action = "consume" /\ subject = "genuine" /\ wasPresent /\ wasCurrent /\ wasFresh =>
+    result = "accepted"
+\* AtMostOneSuccess means nothing unless successes are counted.
+SuccessIsCounted == result = "accepted" => successes = 1
+OwnerEndsEvidence == (action = "retire" => ~current) /\ (action = "expire" => ~fresh)
 
 \* Liveness is conditional: if a real consume attempt remains enabled, weak
 \* fairness requires it eventually to occur. Without that assumption callers

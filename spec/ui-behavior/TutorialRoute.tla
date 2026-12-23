@@ -81,4 +81,5 @@ LateContributionIsReflected ==
     context = IF loaded THEN "late" ELSE "settings"
 
 GateOverrideWins == gate => context = "gate"
+LoadingMatchesItsEvent == (event = "load" => loaded) /\ (event = "unload" => ~loaded)
 =============================================================================
