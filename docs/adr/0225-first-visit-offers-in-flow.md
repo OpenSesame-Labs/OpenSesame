@@ -26,7 +26,8 @@ Below the 900px breakpoint the two rows do not stack: a recommendation waits,
 still in the tray, until the walkthrough offer above it is answered. Together
 with the first-run actions they pushed a phone's section list below the fold
 after joining a live session. A recommendation row that already holds the
-keyboard stays, so an arriving offer never drops focus.
+keyboard, or whose open review will hand it back, stays, so an arriving offer
+never drops focus.
 
 The offer still names the tour and its length, offers Show me and a way to
 decline, waits for an answer, and follows the route, consent and focus rules

@@ -81,6 +81,10 @@ export function InlineRecommendations({
     if (!showing) setOpen(false);
   }, [showing]);
   useModalFocus(reviewing, sheet, closeKey, close);
+  // The seat outlasts the review by one commit, so the Review button is still
+  // drawn when the closing sheet hands the keyboard back to it.
+  const [held, setHeld] = useState(false);
+  useEffect(() => setHeld(reviewing), [reviewing]);
 
   const dismiss = (item: ToastMessage) => {
     onDone(item.id);
@@ -95,7 +99,10 @@ export function InlineRecommendations({
         ref={region}
       >
         {showing ? (
-          <div className="recommendation-preview">
+          <div
+            className="recommendation-preview"
+            data-reviewing={reviewing || held || undefined}
+          >
             <strong>
               {items.length === 1
                 ? `Recommendation: ${items[0]?.compactTitle?.trim() || items[0]?.title}`

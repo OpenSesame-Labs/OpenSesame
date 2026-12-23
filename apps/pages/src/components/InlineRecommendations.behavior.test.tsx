@@ -100,6 +100,29 @@ it("keeps the task and guide usable while an offer waits, and explains before ac
   expect(document.activeElement).toBe(task);
 });
 
+it("keeps its row until the closing review has handed the keyboard back", () => {
+  render(<Fixture />);
+  arrive("backups");
+  const review = screen.getByRole("button", {
+    name: "Review Suggestion backups",
+  });
+  const row = review.closest(".recommendation-preview");
+  expect(row?.hasAttribute("data-reviewing")).toBe(false);
+  review.focus();
+  fireEvent.click(review);
+  expect(row?.hasAttribute("data-reviewing")).toBe(true);
+  // A small screen hides an unmarked, unfocused row behind a walkthrough
+  // offer, and a hidden button cannot take focus.
+  const markedOnReturn: (boolean | undefined)[] = [];
+  review.addEventListener("focus", () =>
+    markedOnReturn.push(row?.hasAttribute("data-reviewing")),
+  );
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(markedOnReturn).toEqual([true]);
+  expect(document.activeElement).toBe(review);
+  expect(row?.hasAttribute("data-reviewing")).toBe(false);
+});
+
 it("removes its preview when the tray removes its notice, and restores focus", () => {
   render(<Fixture />);
   const task = screen.getByRole("button", { name: "Current task" });
