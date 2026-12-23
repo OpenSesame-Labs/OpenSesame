@@ -29,14 +29,15 @@ export MIRIFLAGS="${MIRIFLAGS:--Zmiri-disable-isolation}"
 export PROPTEST_CASES="${PROPTEST_CASES:-1}"
 # `source_contract_tests` search the text of every source file in the repository
 # and touch no unsafe code. Interpreted, one of them ran past 40 minutes without
-# finishing; `cargo test` still runs them all.
+# finishing. `a_long_hostile_line_scrubs_quickly` allows five seconds of real
+# time, which an interpreter cannot meet. `cargo test` still runs them all.
 cargo "+$TOOLCHAIN" miri test \
   -p opensesame-domain \
   -p opensesame-redaction \
   -p opensesame-claims \
   -p opensesame-audit \
   -p opensesame-grants \
-  --lib -- --skip source_contract_tests
+  --lib -- --skip source_contract_tests --skip a_long_hostile_line_scrubs_quickly
 
 # The proof crate's signature paths enter AWS-LC FFI, which Miri cannot
 # execute. Its pure replay cache remains useful undefined-behavior coverage.
