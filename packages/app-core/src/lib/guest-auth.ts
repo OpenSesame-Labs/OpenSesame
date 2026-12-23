@@ -67,7 +67,7 @@ export const guestAuthDependencies = {
   hasHiddenIdentitySession: orphanSessionActive,
   isRemoteIdentityConfigured,
   identityJson,
-  createGuest: (options?: { resume?: boolean }) =>
+  createGuest: (options?: Parameters<typeof vaultStore.createGuest>[0]) =>
     vaultStore.createGuest(options),
   vaultStatus: () => vaultStore.getSnapshot().status,
   loadFederationSession,
@@ -144,14 +144,24 @@ async function openGuestVault(
   // Both guest roads end here, so the operator's switch is enforced here too.
   assertGuestsAllowed();
   // Fresh mints a new principal (`guest-N`); resume only when none survived.
-  if (mode === "fresh" || !readGuestSessionPerson()) {
-    await guestAuthDependencies.mintGuestPerson(
-      freshAdmission
-        ? () => assertNoKnownRemoteSession(expectedPrincipalId)
-        : undefined,
-    );
-  }
-  await guestAuthDependencies.createGuest({ resume: mode === "resume" });
+  const minted =
+    mode === "fresh" || !readGuestSessionPerson()
+      ? await guestAuthDependencies.mintGuestPerson(
+          freshAdmission
+            ? () => assertNoKnownRemoteSession(expectedPrincipalId)
+            : undefined,
+        )
+      : undefined;
+  // The vault's person is its own, but answers to the number just taken:
+  // taking a second one would call the first guest on a device `guest-2`.
+  const guestPerson = minted && {
+    id: `local_${crypto.randomUUID()}`,
+    name: minted.name,
+  };
+  await guestAuthDependencies.createGuest({
+    resume: mode === "resume",
+    guestPerson,
+  });
   await seedGuestAccess();
 }
 
