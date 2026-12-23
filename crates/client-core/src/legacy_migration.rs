@@ -71,7 +71,7 @@ fn migrate(
         }
         high = high.max(blob.epoch);
         match latest.get(&blob.id) {
-            Some(previous) if previous.epoch > blob.epoch => continue,
+            Some(previous) if previous.epoch > blob.epoch => {}
             Some(previous)
                 if previous.epoch == blob.epoch && previous.ciphertext != blob.ciphertext =>
             {

@@ -36,6 +36,7 @@ pub struct HostKeys {
 
 impl HostKeys {
     /// Generate a fresh session keypair from the OS CSPRNG.
+    #[must_use]
     pub fn generate() -> Self {
         Self::from_secret(StaticSecret::random_from_rng(&mut UnwrapErr(SysRng)))
     }
@@ -118,6 +119,7 @@ pub fn random_nonce_b64() -> String {
 
 /// A fresh client-side keypair — used by the test harness and by anything
 /// that needs to play the extension's role.
+#[must_use]
 pub fn generate_client_keys() -> (ClientSecretKey, String) {
     let HostKeys { secret, public } = HostKeys::generate();
     (secret, encode_b64(public.as_bytes()))

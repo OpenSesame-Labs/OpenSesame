@@ -129,7 +129,7 @@ where
             mock.until(|seen| seen.consumes >= 2).await;
             // Held: the run is open and the escalated step is not queued.
             let run = the_open_run(&world.state.db, &org).await;
-            assert!(queued(&world.state.db, &run.id).await.is_empty());
+            assert_eq!(queued(&world.state.db, &run.id).await.len(), 0);
         }
         while_held().await;
         world.state.web_login_runs.idle().await;

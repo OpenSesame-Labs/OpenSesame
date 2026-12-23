@@ -146,7 +146,7 @@ async fn accounts_are_isolated_and_revocation_is_immediate() {
     let (status, body) = post(format!("{base}/api/ciphers"), Some(&bob_token), &cipher).await;
     assert_eq!((status, first_error(&body)), (400, "Invalid folder."));
     let (_, sync) = get(format!("{base}/api/sync"), &bob_token).await;
-    assert!(sync["ciphers"].as_array().unwrap().is_empty());
+    assert_eq!(sync["ciphers"].as_array().unwrap().len(), 0);
 
     // A stale edit is refused rather than overwriting a newer revision.
     let mut stale = cipher.clone();
@@ -324,7 +324,7 @@ async fn an_oversized_import_is_refused_whole() {
     assert_eq!(status, 400);
     assert!(first_error(&response).contains("7000"), "{response}");
     let (_, sync) = get(format!("{base}/api/sync"), &token).await;
-    assert!(sync["ciphers"].as_array().unwrap().is_empty());
+    assert_eq!(sync["ciphers"].as_array().unwrap().len(), 0);
 }
 
 #[tokio::test]

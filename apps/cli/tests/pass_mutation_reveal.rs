@@ -137,12 +137,13 @@ fn piped_reveal_is_refused_before_any_mutation() {
     let output = run(&fixture, &["generate", "fresh", "--reveal"], "");
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("interactive terminals"));
-    assert!(
+    assert_eq!(
         StoreRoot::open_with_test_witness_root(&fixture.store, &fixture.witness)
             .unwrap()
             .ls("fresh")
             .unwrap()
-            .is_empty()
+            .len(),
+        0
     );
     assert_private(&output, &[OLD, TRAILER.trim(), NEW]);
     for provided in [false, true] {

@@ -204,7 +204,7 @@ impl HostRuntime {
         let response = invoker
             .execute(admitted.material, admitted.prepared)
             .await
-            .map_err(map_upstream_error)?;
+            .map_err(|error| map_upstream_error(&error))?;
         Ok(opaque_http_result(&response))
     }
 
@@ -320,7 +320,7 @@ fn pinned_request_port(invoker: &Invoker, req: &InvokeRequest) -> Option<u16> {
     (pinned == port).then_some(port)
 }
 
-fn map_upstream_error(error: InvokeError) -> HostError {
+fn map_upstream_error(error: &InvokeError) -> HostError {
     match error {
         // A pin or scheme refusal happens before the credential is placed on
         // the wire. Keep it distinct from a transport failure.

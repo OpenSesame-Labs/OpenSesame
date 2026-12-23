@@ -60,7 +60,7 @@ fn open_stored_pkce(row: &sqlx::sqlite::SqliteRow, connection_id: &str, org_id: 
         aad_digest: row.get("verifier_aad_digest"),
     };
     assert_eq!(sealed.nonce.len(), 24);
-    assert!(!sealed.ciphertext.is_empty());
+    assert_ne!(sealed.ciphertext.len(), 0);
     String::from_utf8(crypto::open(&KEY, connection_id, org_id, &sealed).unwrap()).unwrap()
 }
 

@@ -149,11 +149,13 @@ async fn only_an_open_run_nobody_holds_is_stranded() {
         .unwrap();
 
     // Younger than the cutoff: nothing is stranded yet.
-    assert!(db
-        .stranded_observation_runs(CREATED, NOW)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.stranded_observation_runs(CREATED, NOW)
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
     let stranded = db.stranded_observation_runs(NOW, NOW).await.unwrap();
     let ids: Vec<_> = stranded.iter().map(|run| run.run_id.as_str()).collect();
     assert_eq!(

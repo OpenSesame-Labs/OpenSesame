@@ -55,7 +55,7 @@ fn the_legacy_id_stands_in_and_junk_is_dropped() {
     assert_eq!(device(&raw), None);
     let listed = devices(&json!({"devices": [tailscale_device(), {"nodeId": "bad id"}, 7]}));
     assert_eq!(listed.len(), 1);
-    assert!(devices(&json!({})).is_empty());
+    assert_eq!(devices(&json!({})).len(), 0);
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn the_create_body_is_tailscales() {
 fn routes_and_errors_map() {
     let view = routes(&json!({"advertisedRoutes": ["10.0.0.0/16"], "enabledRoutes": []}));
     assert_eq!(view.advertised_routes, ["10.0.0.0/16"]);
-    assert!(view.enabled_routes.is_empty());
+    assert_eq!(view.enabled_routes.len(), 0);
     assert_eq!(
         error_message(&json!({"message": "tags invalid"})),
         "tags invalid"

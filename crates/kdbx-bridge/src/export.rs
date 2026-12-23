@@ -302,6 +302,6 @@ mod tests {
     fn zeroize_buffer_clears_plaintext() {
         let mut buffer = b"super-secret".to_vec();
         zeroize_buffer(&mut buffer);
-        assert!(buffer.is_empty());
+        assert_eq!(buffer.len(), 0);
     }
 }

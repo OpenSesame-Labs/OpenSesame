@@ -70,7 +70,7 @@ pub(crate) fn seal_blob(
         key,
         plaintext,
         &aad(&blob.id, epoch),
-        random_nonce()?,
+        random_nonce(),
     )?);
     Ok(blob)
 }
@@ -93,10 +93,10 @@ fn migration_seal_nonce(key: &DeviceKey, id: &str, epoch: u64, plaintext: &[u8])
     nonce
 }
 
-fn random_nonce() -> Result<[u8; 24], ClientCoreError> {
+fn random_nonce() -> [u8; 24] {
     let mut nonce_bytes = [0u8; 24];
     rand::Rng::fill_bytes(&mut rand::rng(), &mut nonce_bytes);
-    Ok(nonce_bytes)
+    nonce_bytes
 }
 
 /// Seal a v2 sync blob with a migration-only deterministic nonce so two

@@ -191,7 +191,7 @@ async fn a_complete_ceremony_seals_every_declared_slot_and_says_so() {
     .expect("both slots are declared and both values fit");
 
     assert!(report.is_complete());
-    assert!(report.outstanding.is_empty());
+    assert_eq!(report.outstanding.len(), 0);
     assert_eq!(
         report
             .sealed
@@ -262,7 +262,7 @@ async fn a_refusal_stops_the_run_before_the_next_step_is_attempted() {
         vec!["field:app_id"],
         "the run continued past a refusal",
     );
-    assert!(browser.sealed_slots().is_empty());
+    assert_eq!(browser.sealed_slots().len(), 0);
 }
 
 #[tokio::test]
@@ -285,7 +285,7 @@ async fn a_download_that_arrives_as_the_wrong_type_is_refused() {
         error,
         CaptureError::Refused(CaptureRefusal::WrongContentType)
     );
-    assert!(browser.sealed_slots().is_empty());
+    assert_eq!(browser.sealed_slots().len(), 0);
 }
 
 #[tokio::test]

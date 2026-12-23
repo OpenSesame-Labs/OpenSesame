@@ -116,6 +116,10 @@ async fn operator_cannot_freeze_for_a_principal_the_grant_does_not_cover() {
 /// callers, four recovery bodies and five authority states.
 #[tokio::test]
 #[ignore = "run by verify:invocation-formal with OPENSESAME_INVOCATION_EFFECT_VECTORS"]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one replay loop over the generated vectors, with the state it restores between them"
+)]
 async fn lean_recovery_vectors_match_the_gateway() {
     let mut state = crate::app_state::test_demo_state().await;
     let boot = state.bootstrap.lock().unwrap().clone().unwrap();
@@ -226,7 +230,6 @@ async fn lean_recovery_vectors_match_the_gateway() {
         let original = bootstrap_grant();
         let mut signer = None;
         match authority {
-            "intact" => {}
             "grant-changed" => {
                 state
                     .bootstrap
@@ -235,7 +238,7 @@ async fn lean_recovery_vectors_match_the_gateway() {
                     .as_mut()
                     .unwrap()
                     .grant
-                    .version += 1
+                    .version += 1;
             }
             "receipt-tampered" => {
                 let mut tampered = receipt.clone();
@@ -251,7 +254,7 @@ async fn lean_recovery_vectors_match_the_gateway() {
                 let now = opensesame_time::Utc::now();
                 state.db.revoke_grant(&boot.grant.id, now).await.unwrap();
             }
-            "grant-revoked" => {}
+            "intact" | "grant-revoked" => {}
             _ => panic!("invalid authority vector: {line}"),
         }
         let response = recover(&state, &headers, candidate).await;

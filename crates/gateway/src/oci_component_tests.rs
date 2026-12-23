@@ -70,7 +70,7 @@ async fn a_separate_token_realm_requires_an_explicit_origin() {
     );
     let token_base = Url::parse(&(serve(app).await + "/")).unwrap();
     let registry = Url::parse("https://registry.example/").unwrap();
-    let challenge = format!("Bearer realm=\"{}token\",service=\"example\"", token_base);
+    let challenge = format!("Bearer realm=\"{token_base}token\",service=\"example\"");
     let transport = test_transport();
     assert!(anonymous_token(&transport, &registry, &challenge, &[])
         .await
@@ -126,7 +126,7 @@ async fn token_body_is_limited_even_without_content_length() {
         }),
     );
     let base = Url::parse(&(serve(app).await + "/")).unwrap();
-    let challenge = format!("Bearer realm=\"{}token\"", base);
+    let challenge = format!("Bearer realm=\"{base}token\"");
     let error = tokio::time::timeout(
         Duration::from_secs(5),
         anonymous_token(&test_transport(), &base, &challenge, &[]),

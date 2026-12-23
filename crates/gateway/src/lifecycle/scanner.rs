@@ -518,12 +518,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(pass(&st, Utc::now()).await.unwrap(), 0);
-        assert!(st
+        let found = st
             .connection_broker
             .list_rotation_jobs(&org, 10)
             .await
-            .unwrap()
-            .is_empty());
+            .unwrap();
+        assert_eq!(found.len(), 0);
     }
 
     #[tokio::test]

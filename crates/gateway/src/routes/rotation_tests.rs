@@ -242,12 +242,14 @@ async fn a_member_rotates_only_their_own_connection_and_never_schedules() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert!(st
-        .connection_broker
-        .list_rotation_policies(&org.to_string())
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        st.connection_broker
+            .list_rotation_policies(&org.to_string())
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
 
     let (status, accepted) = send(
         &st,
@@ -264,7 +266,7 @@ async fn a_member_rotates_only_their_own_connection_and_never_schedules() {
     let (_, listed) = send(&st, &owner, "GET", "/api/v1/rotations", json!({})).await;
     assert_eq!(listed["rotations"].as_array().unwrap().len(), 1);
     let (_, listed) = send(&st, &other, "GET", "/api/v1/rotations", json!({})).await;
-    assert!(listed["rotations"].as_array().unwrap().is_empty());
+    assert_eq!(listed["rotations"].as_array().unwrap().len(), 0);
     let uri = format!("/api/v1/rotations/{job}");
     let (status, _) = send(&st, &other, "GET", &uri, json!({})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

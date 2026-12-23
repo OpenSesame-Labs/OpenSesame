@@ -85,7 +85,7 @@ fn nonlocal_tcp_denied_without_override() {
 
 #[test]
 fn cors_defaults_are_empty_and_explicit_origins_are_not_expanded() {
-    assert!(parse_cors_origins(None).is_empty());
+    assert_eq!(parse_cors_origins(None).len(), 0);
     assert_eq!(
         parse_cors_origins(Some("https://app.example, https://ops.example")),
         vec!["https://app.example", "https://ops.example"]

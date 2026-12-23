@@ -29,3 +29,16 @@ impl fmt::Display for Formatted {
         f.write_str(&self.0)
     }
 }
+
+/// The fewest of 0, 3, 6 or 9 digits that lose nothing.
+pub(crate) const fn auto_digits(fraction: u32) -> u32 {
+    if fraction == 0 {
+        0
+    } else if fraction.is_multiple_of(1_000_000) {
+        3
+    } else if fraction.is_multiple_of(1_000) {
+        6
+    } else {
+        9
+    }
+}

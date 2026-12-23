@@ -457,10 +457,10 @@ mod tests {
             associations().unwrap();
             assert!(revoke("nope").is_err());
             revoke("firefox").unwrap();
-            assert!(load_pairings(KEEPASSXC_BRIDGE)
-                .unwrap()
-                .associations
-                .is_empty());
+            assert_eq!(
+                load_pairings(KEEPASSXC_BRIDGE).unwrap().associations.len(),
+                0
+            );
         });
     }
 }

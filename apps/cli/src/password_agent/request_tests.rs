@@ -19,10 +19,12 @@ struct Fake {
     claim_check: Option<(std::path::PathBuf, String)>,
 }
 impl Backend for Fake {
+    #[expect(clippy::unused_async_trait_impl, reason = "the trait is asynchronous")]
     async fn addresses(&self, _: &policy::Binding) -> anyhow::Result<Vec<SocketAddr>> {
         self.events.borrow_mut().push("dns");
         Ok(self.addresses.clone())
     }
+    #[expect(clippy::unused_async_trait_impl, reason = "the trait is asynchronous")]
     async fn inspect(&self, _: &str) -> anyhow::Result<lease::Resource> {
         self.events.borrow_mut().push("inspect");
         self.inspections.set(self.inspections.get() + 1);

@@ -154,7 +154,7 @@ mod tests {
             .unwrap();
         assert_eq!(report.handled, 1);
         expect_notification(notify).await;
-        assert!(bus.drain(10).await.unwrap().is_empty());
+        assert_eq!(bus.drain(10).await.unwrap().len(), 0);
     }
 
     #[test]
@@ -227,7 +227,7 @@ mod tests {
         tokio::task::yield_now().await;
         publish_backup_wake(&state, "outbox_down").await;
         notified.await.unwrap();
-        assert!(bus.drain(1).await.unwrap().is_empty());
+        assert_eq!(bus.drain(1).await.unwrap().len(), 0);
 
         // Once the one scripted failure has passed, the same adapter accepts
         // the next wake without replacing the Host's bus.

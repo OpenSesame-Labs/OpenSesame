@@ -206,7 +206,7 @@ fn manifest_conversion_url(base: &str, code: &str) -> Result<url::Url> {
     let mut url = url::Url::parse(base)
         .map_err(|_| BrokerError::Invalid("invalid manifest conversion URL".into()))?;
     url.path_segments_mut()
-        .map_err(|_| BrokerError::Invalid("invalid manifest conversion URL".into()))?
+        .map_err(|()| BrokerError::Invalid("invalid manifest conversion URL".into()))?
         .pop_if_empty()
         .push(code)
         .push("conversions");

@@ -38,6 +38,31 @@ pub struct InvokeInput {
     pub lineage: Option<ValidatedGrantChain>,
 }
 
+fn intent_authz_request(input: &InvokeInput) -> AuthZenRequest {
+    AuthZenRequest {
+        subject: AuthZenSubject {
+            type_: "user".into(),
+            id: input.subject.clone(),
+            properties: json!({"assurance": input.grant.constraints.required_assurance}),
+        },
+        action: AuthZenAction {
+            name: input.intent.operation.clone(),
+        },
+        resource: AuthZenResource {
+            type_: "connector_operation".into(),
+            id: input.intent.resource.clone(),
+        },
+        context: json!({
+            "connection_id": input.connection_policy_id,
+            // The durable connection id, so a delegated child grant can be
+            // its own eligibility for exactly the connection it names.
+            "connection_uuid": input.intent.connection_id.map(|c| c.to_string()),
+            "audience": input.intent.audience,
+            "parameters_digest": input.intent.normalized_parameters_hash,
+        }),
+    }
+}
+
 impl Broker {
     fn begin_invocation(
         intent_id: opensesame_domain::IntentId,
@@ -146,28 +171,7 @@ impl Broker {
         }
         let fingerprint = idempotency::legacy_fingerprint(&input)?;
 
-        let authz_req = AuthZenRequest {
-            subject: AuthZenSubject {
-                type_: "user".into(),
-                id: input.subject.clone(),
-                properties: json!({"assurance": input.grant.constraints.required_assurance}),
-            },
-            action: AuthZenAction {
-                name: input.intent.operation.clone(),
-            },
-            resource: AuthZenResource {
-                type_: "connector_operation".into(),
-                id: input.intent.resource.clone(),
-            },
-            context: json!({
-                "connection_id": input.connection_policy_id,
-                // The durable connection id, so a delegated child grant can be
-                // its own eligibility for exactly the connection it names.
-                "connection_uuid": input.intent.connection_id.map(|c| c.to_string()),
-                "audience": input.intent.audience,
-                "parameters_digest": input.intent.normalized_parameters_hash,
-            }),
-        };
+        let authz_req = intent_authz_request(&input);
 
         let decision = self.policy.decide(
             &authz_req,
@@ -276,20 +280,17 @@ impl Broker {
 
         let result = execute(authority).await;
 
-        let outcome = match result {
-            Ok(r) => {
-                let (state, outcome) = if r.ok {
-                    (InvocationState::Succeeded, ReceiptOutcome::Succeeded)
-                } else {
-                    (InvocationState::Failed, ReceiptOutcome::Failed)
-                };
-                invocation.transition(state, Utc::now())?;
-                outcome
-            }
-            Err(_) => {
-                invocation.transition(InvocationState::Failed, Utc::now())?;
-                ReceiptOutcome::Failed
-            }
+        let outcome = if let Ok(r) = result {
+            let (state, outcome) = if r.ok {
+                (InvocationState::Succeeded, ReceiptOutcome::Succeeded)
+            } else {
+                (InvocationState::Failed, ReceiptOutcome::Failed)
+            };
+            invocation.transition(state, Utc::now())?;
+            outcome
+        } else {
+            invocation.transition(InvocationState::Failed, Utc::now())?;
+            ReceiptOutcome::Failed
         };
         let outcome = if disclose_outcome {
             outcome

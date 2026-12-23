@@ -259,7 +259,7 @@ mod tests {
         );
         let (tag, body, rest) = x509::read_tlv(extension.content()).unwrap();
         assert_eq!(tag, 0x30);
-        assert!(rest.is_empty());
+        assert_eq!(rest.len(), 0);
         let (first_tag, first, remainder) = x509::read_tlv(body).unwrap();
         assert_eq!(first_tag, 0x30);
         let (oid_tag, oid, after_oid) = x509::read_tlv(first).unwrap();
@@ -268,7 +268,7 @@ mod tests {
         let (uri_tag, uri, _) = x509::read_tlv(after_oid).unwrap();
         assert_eq!(uri_tag, 0x86);
         assert_eq!(uri, b"http://ocsp.example.com");
-        assert!(!remainder.is_empty());
+        assert_ne!(remainder.len(), 0);
     }
 
     #[test]

@@ -171,16 +171,15 @@ fn grouping_paren(bytes: &[u8], code: &[bool], open: usize) -> bool {
             continue;
         }
         match bytes[index] {
-            b'(' => depth += 1,
+            // `::<A, B>` commas sit inside the group: tracking `<>` keeps a
+            // turbofish comma from reading as the tuple comma of `(a, b)`.
+            b'(' | b'<' => depth += 1,
             b')' => {
                 depth -= 1;
                 if depth == 0 {
                     return true;
                 }
             }
-            // `::<A, B>` commas sit inside the group: tracking `<>` keeps a
-            // turbofish comma from reading as the tuple comma of `(a, b)`.
-            b'<' => depth += 1,
             b'>' if depth > 0 => depth -= 1,
             b',' if depth == 1 => return false,
             _ => {}

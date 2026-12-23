@@ -304,11 +304,15 @@ impl ConnectionBroker {
 mod tests {
     use super::retained_response_headers;
     use reqwest::header::{HeaderMap, HeaderValue};
+    use std::fmt::Write as _;
 
     #[test]
     fn reflected_credential_headers_are_dropped_and_safe_headers_remain() {
         let token = "network-token-do-not-return";
-        let encoded: String = token.bytes().map(|byte| format!("%{byte:02X}")).collect();
+        let encoded = token.bytes().fold(String::new(), |mut out, byte| {
+            write!(out, "%{byte:02X}").unwrap();
+            out
+        });
         let mut headers = HeaderMap::new();
         headers.insert("x-request-id", HeaderValue::from_static("req-1"));
         headers.insert("x-note", HeaderValue::from_static("plain"));
@@ -358,12 +362,8 @@ mod tests {
             "authorization",
             "www-authenticate",
         ] {
-            assert!(
-                !kept
-                    .iter()
-                    .any(|(name, _)| name.eq_ignore_ascii_case(dropped)),
-                "{dropped} was returned"
-            );
+            let returned = kept.iter().any(|(n, _)| n.eq_ignore_ascii_case(dropped));
+            assert!(!returned, "{dropped} was returned");
         }
     }
 
@@ -385,16 +385,13 @@ mod tests {
         );
         headers.insert("cookie", HeaderValue::from_static("theme=dark"));
         let kept = retained_response_headers(&headers, token);
-        assert!(kept
-            .iter()
-            .any(|(name, _)| name.eq_ignore_ascii_case("x-request-id")));
+        let returned = |wanted: &str| {
+            kept.iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(wanted))
+        };
+        assert!(returned("x-request-id"));
         for dropped in ["proxy-authenticate", "proxy-authorization", "cookie"] {
-            assert!(
-                !kept
-                    .iter()
-                    .any(|(name, _)| name.eq_ignore_ascii_case(dropped)),
-                "{dropped} was returned"
-            );
+            assert!(!returned(dropped), "{dropped} was returned");
         }
     }
 }

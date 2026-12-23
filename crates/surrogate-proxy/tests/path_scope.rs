@@ -37,7 +37,7 @@ async fn a_request_inside_the_prefix_is_brokered() {
         .expect("answered");
         assert_eq!(seen.status, 200, "{path}");
     }
-    assert!(h.refusals.codes().is_empty());
+    assert_eq!(h.refusals.codes().len(), 0);
     assert_eq!(h.upstream.hits().len(), 3);
 }
 

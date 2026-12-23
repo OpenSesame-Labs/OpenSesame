@@ -424,8 +424,8 @@
     },
     {
       "path": "crates/gateway/src/routes/est_certificate_proof_tests.rs",
-      "sha256": "2d9b82124da9f9ccfc4468777d12416dd01c0e3f6095d5429f82bbcf9ac65ccd",
-      "reviewed_blob": "d0b3344840e23dbaa4c4b4e15ab396a39b8bcf14",
+      "sha256": "c8fad14f180aebe23c1c3147a4bbb189258fe79506217273f1a3ade0b037585f",
+      "reviewed_blob": "8563e68bbe170140c6bd4dd3caa9d7c334c1d13d",
       "base_blob": "a61524d038259160daa4b248f0fb15f3ce747f2e"
     },
     {

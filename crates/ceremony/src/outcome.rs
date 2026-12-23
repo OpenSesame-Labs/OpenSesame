@@ -280,7 +280,7 @@ mod tests {
         // operation. Aborting would leave the user with nothing at all.
         let permissions = asked_and_got(&["contents:write", "issues:write"], &["contents:write"]);
         assert_eq!(permissions.shortfall(), vec!["issues:write".to_string()]);
-        assert!(permissions.excess().is_empty());
+        assert_eq!(permissions.excess().len(), 0);
 
         let done = Completion::completed(
             "github",
@@ -305,8 +305,8 @@ mod tests {
             &["contents:write", "metadata:read"],
             &["metadata:read", "contents:write"],
         );
-        assert!(permissions.excess().is_empty());
-        assert!(permissions.shortfall().is_empty());
+        assert_eq!(permissions.excess().len(), 0);
+        assert_eq!(permissions.shortfall().len(), 0);
     }
 
     #[test]

@@ -290,7 +290,7 @@
     },
     {
       "path": "crates/gateway/src/transport_lifecycle/trust_tests.rs",
-      "sha256": "626da9b7eb431df144f882d3e58a9d1a3bd048db6c988b04c93291730d8ec3ad"
+      "sha256": "89b26288e60120d980062fd934bdbd397ab2c307cbb57ece38f1a6e79a7e177b"
     },
     {
       "path": "crates/gateway/src/transport_lifecycle/test_support.rs",

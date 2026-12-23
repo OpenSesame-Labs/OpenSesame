@@ -203,7 +203,7 @@ mod tests {
         let key = keys::generate(KeyAlgorithm::Ed25519).unwrap();
         let pem = generate_csr(&SubjectDn::common_name("bare"), &[], &key).unwrap();
         let facts = parse_csr(&pem).unwrap();
-        assert!(facts.sans.is_empty());
+        assert_eq!(facts.sans.len(), 0);
         assert_eq!(facts.subject.cn.as_deref(), Some("bare"));
     }
 

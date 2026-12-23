@@ -36,7 +36,7 @@ fn browser_secret_store_rows_do_not_rewrite_host_provider_credentials() {
         assert!(matches!(provider.auth, AuthMethod::Configuration));
         assert_eq!(provider.operations, ["secret.configure"]);
         assert_eq!(provider.egress.scheme, "none");
-        assert!(provider.egress.authorities.is_empty());
+        assert_eq!(provider.egress.authorities.len(), 0);
     }
     for (id, field) in [
         ("1password", "service_account_token"),
@@ -68,7 +68,7 @@ fn byo_ai_has_no_static_endpoint_or_delegated_protocol() {
     assert_eq!(api.protocol, ModelProtocol::RestJson);
     assert_eq!(api.base_url, None);
     assert_eq!(provider.egress.scheme, "none");
-    assert!(provider.egress.authorities.is_empty());
+    assert_eq!(provider.egress.authorities.len(), 0);
     assert_eq!(provider.operations, ["ai.configure"]);
     assert!(provider
         .connection_configuration_fields()
@@ -216,9 +216,9 @@ fn passbolt_round_trips_through_the_strict_loader() {
         ]
     );
     assert_eq!(passbolt.egress.scheme, "none");
-    assert!(passbolt.egress.authorities.is_empty());
-    assert!(passbolt.egress.path_prefixes.is_empty());
-    assert!(passbolt.scopes.is_empty());
+    assert_eq!(passbolt.egress.authorities.len(), 0);
+    assert_eq!(passbolt.egress.path_prefixes.len(), 0);
+    assert_eq!(passbolt.scopes.len(), 0);
     assert_eq!(passbolt.operations, vec!["secret.configure".to_string()]);
 
     // The row survives a parse of the document it came from, so the

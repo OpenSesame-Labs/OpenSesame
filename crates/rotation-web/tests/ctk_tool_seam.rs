@@ -107,7 +107,7 @@ async fn ctk_021_the_same_rewrite_to_another_origin_is_transform_invalid() {
         hooked.navigate("https://example.com/risky").await,
         Err(StepError::Refused)
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
     let records = hooked.session().records().await;
     let last = records.last().unwrap();
     assert_eq!(
@@ -123,7 +123,7 @@ async fn ctk_032_an_escalation_with_no_resolver_stands_as_a_deny() {
         hooked.navigate("https://example.com").await,
         Err(StepError::Refused)
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
     assert_eq!(
         pre_tool_record(&hooked).await["verdict"]["reason"],
         "ctk:requires_approval"

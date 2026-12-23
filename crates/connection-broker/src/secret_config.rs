@@ -743,9 +743,8 @@ mod tests {
 
     #[test]
     fn escapes_are_left_alone_then_unescaped() {
-        assert!(parse_references("literal $${NOT_A_REF} here")
-            .unwrap()
-            .is_empty());
+        let found = parse_references("literal $${NOT_A_REF} here").unwrap();
+        assert_eq!(found.len(), 0);
         assert_eq!(unescape("literal $${NOT_A_REF}"), "literal ${NOT_A_REF}");
     }
 

@@ -241,11 +241,7 @@ async fn recipes_list_by_origin_and_delete_by_version() {
         listed.iter().map(|r| r.origin.as_str()).collect::<Vec<_>>(),
         ["https://another.example", ORIGIN]
     );
-    assert!(db
-        .list_web_login_recipes("org:two")
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(db.list_web_login_recipes("org:two").await.unwrap().len(), 0);
 
     assert_eq!(
         db.delete_web_login_recipe(ORG, ORIGIN, 9, &AUDIT)

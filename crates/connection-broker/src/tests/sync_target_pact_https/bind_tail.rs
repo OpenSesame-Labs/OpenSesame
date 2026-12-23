@@ -6,8 +6,7 @@ pub(in super::super) fn ident_prefix(expr: &str) -> &str {
     let end = expr
         .char_indices()
         .find(|(_, ch)| !is_ident_char(*ch))
-        .map(|(index, _)| index)
-        .unwrap_or(expr.len());
+        .map_or(expr.len(), |(index, _)| index);
     &expr[..end]
 }
 
@@ -52,8 +51,7 @@ fn leading_ident(source: &str) -> &str {
     let end = source
         .char_indices()
         .find(|(_, ch)| !is_ident_char(*ch))
-        .map(|(index, _)| index)
-        .unwrap_or(source.len());
+        .map_or(source.len(), |(index, _)| index);
     &source[..end]
 }
 

@@ -23,7 +23,7 @@ fn a_well_formed_spec_parses() {
     assert_eq!(request.entries.len(), 1);
     let (spec, unserved) = to_run_spec(&request).unwrap();
     assert_eq!(spec.grants.len(), 1);
-    assert!(unserved.is_empty());
+    assert_eq!(unserved.len(), 0);
     assert_eq!(spec.grants[0].site, SurrogateSite::Authorization);
 }
 
@@ -77,7 +77,7 @@ fn a_provider_this_build_cannot_broker_is_unserved_not_issued() {
     let mut request = parse_request(&line("r", 60, "/tmp/n")).unwrap();
     request.entries[0].provider_id = "workos".into();
     let (spec, unserved) = to_run_spec(&request).unwrap();
-    assert!(spec.grants.is_empty());
+    assert_eq!(spec.grants.len(), 0);
     assert_eq!(unserved, vec!["GITHUB_TOKEN".to_owned()]);
 }
 
@@ -151,7 +151,7 @@ fn an_unserved_entry_needs_no_scope_because_nothing_is_issued_for_it() {
     request.entries[0].provider_id = "workos".into();
     request.entries[0].path_prefixes.clear();
     let (spec, unserved) = to_run_spec(&request).unwrap();
-    assert!(spec.grants.is_empty());
+    assert_eq!(spec.grants.len(), 0);
     assert_eq!(unserved, vec!["GITHUB_TOKEN".to_owned()]);
 }
 
@@ -236,11 +236,11 @@ fn a_provider_with_no_local_tool_is_served_only_when_its_connection_carries_a_cr
     assert_eq!(spec.grants.len(), 1);
     assert_eq!(spec.grants[0].provider_id, "vercel");
     assert_eq!(spec.grants[0].connection_ref, "conn://acme/vercel");
-    assert!(unserved.is_empty());
+    assert_eq!(unserved.len(), 0);
 
     let without = parse_request(&vercel_line(&serde_json::json!([]))).unwrap();
     let (spec, unserved) = to_run_spec(&without).unwrap();
-    assert!(spec.grants.is_empty());
+    assert_eq!(spec.grants.len(), 0);
     assert_eq!(unserved, vec!["VERCEL_TOKEN".to_owned()]);
 }
 
@@ -248,7 +248,7 @@ fn a_provider_with_no_local_tool_is_served_only_when_its_connection_carries_a_cr
 fn a_credential_for_another_connection_serves_nothing() {
     let other = parse_request(&vercel_line(&credential("conn://acme/other-team/vercel"))).unwrap();
     let (spec, unserved) = to_run_spec(&other).unwrap();
-    assert!(spec.grants.is_empty());
+    assert_eq!(spec.grants.len(), 0);
     assert_eq!(unserved, vec!["VERCEL_TOKEN".to_owned()]);
 }
 
@@ -257,7 +257,7 @@ fn a_credential_does_not_make_a_provider_without_an_egress_rule_servable() {
     let mut request = parse_request(&vercel_line(&credential("conn://acme/vercel"))).unwrap();
     request.entries[0].provider_id = "workos".into();
     let (spec, unserved) = to_run_spec(&request).unwrap();
-    assert!(spec.grants.is_empty());
+    assert_eq!(spec.grants.len(), 0);
     assert_eq!(unserved, vec!["VERCEL_TOKEN".to_owned()]);
 }
 
