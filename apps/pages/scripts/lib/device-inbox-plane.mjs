@@ -16,10 +16,26 @@ const DIST =
   process.env.PAGES_VERIFY_DIST ??
   fileURLToPath(new URL("../../dist", import.meta.url));
 
-export const hostChunk = () =>
-  fs
-    .readdirSync(path.join(DIST, "assets"))
-    .find((file) => /^device-identity-host-.*\.js$/.test(file));
+/**
+ * The chunk that exports the host under its own name. The bundler may keep the
+ * module in a second chunk with shortened names, which this one re-exports.
+ */
+export const hostChunk = (assets = path.join(DIST, "assets")) => {
+  const chunk = fs
+    .readdirSync(assets)
+    .filter((file) => /^device-identity-host-.*\.js$/.test(file))
+    .find((file) =>
+      /\bdeviceIdentityFetch\b[^{}]*\}/.test(
+        fs
+          .readFileSync(path.join(assets, file), "utf8")
+          .match(/export\s*\{[^}]*\}/g)
+          ?.join() ?? "",
+      ),
+    );
+  if (!chunk)
+    throw new Error(`no chunk in ${assets} exports deviceIdentityFetch`);
+  return chunk;
+};
 
 /** The device host the app itself runs, imported by URL: one module instance. */
 export async function planeCall(page, route, init = {}) {
