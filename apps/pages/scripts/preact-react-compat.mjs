@@ -20,7 +20,7 @@ import compat, { useReducer, useRef } from "preact/compat";
  *
  * `__c` and `__R` are the component and its resolve callback under the names
  * every Preact release ships (`mangle.json`). The regression in
- * `preact-compat.integration.test.mjs` fails if either moves.
+ * `preact-compat.suspense.test.mjs` fails if either moves.
  */
 const unmount = options.unmount;
 options.unmount = (vnode) => {
