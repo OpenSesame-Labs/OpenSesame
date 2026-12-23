@@ -36,6 +36,8 @@ if (!deployed && !fs.existsSync(path.join(dist, "index.html"))) {
 }
 if (out) fs.mkdirSync(out, { recursive: true });
 
+// Four walks share the machine, so a slow one is not a broken one.
+const PATIENCE = { timeout: 90_000 };
 const PASSWORD = "copper lantern meadow";
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
 const WALKS = [
@@ -99,7 +101,7 @@ async function makeMistakes(page, press) {
 async function create(page, walk) {
   await page
     .getByRole("heading", { level: 1, name: "Create your vault" })
-    .waitFor({ timeout: 30_000 });
+    .waitFor(PATIENCE);
   await page.waitForTimeout(1500);
   await noTour(page, "over the create page");
   assert.deepEqual(await mainButtons(page), ["Create my vault"]);
@@ -145,12 +147,12 @@ async function onPaper(page, key) {
 
 async function keepTheRecoveryKey(page, walk) {
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
-  await sheet.waitFor({ timeout: 30_000 });
+  await sheet.waitFor(PATIENCE);
   await noTour(page, "over the recovery key");
   await shot(page, walk, "3-recovery");
   assert.deepEqual(await mainButtons(page), ["I’ve saved it"]);
   const shown = sheet.locator(".recovery-offer__key[aria-busy=false]");
-  await shown.waitFor({ timeout: 30_000 });
+  await shown.waitFor(PATIENCE);
   const key = await shown.innerText();
   await onPaper(page, key);
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
@@ -163,13 +165,13 @@ const vaultOpen = (page) =>
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
     .first()
-    .waitFor({ timeout: 30_000 });
+    .waitFor(PATIENCE);
 
 /** The vault is really kept: the password opens it on the next visit. */
 async function comeBack(page, walk) {
   await page.reload({ waitUntil: "domcontentloaded" });
   const field = page.getByLabel(/password/i).first();
-  await field.waitFor({ timeout: 30_000 });
+  await field.waitFor(PATIENCE);
   await shot(page, walk, "5-coming-back");
   await field.fill(PASSWORD);
   await field.press("Enter");

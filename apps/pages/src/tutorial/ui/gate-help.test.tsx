@@ -149,7 +149,7 @@ describe("what the key opens", () => {
       .getAllByRole("button")
       .map((button) => button.textContent ?? "");
     expect(titles).not.toContain("Where do I lock the vault?");
-    expect(titles).toContain("New password");
+    expect(titles).toContain("Create your vault");
   });
 
   it("offers a Show me for written help only where its screen can start the tour", async () => {
