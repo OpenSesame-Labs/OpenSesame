@@ -18,9 +18,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "bootstrap-size-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const folder of ["scripts/dev", "bin"])
+  for (const folder of ["scripts/dev", "bin", ".githooks"])
     mkdirSync(join(dir, folder), { recursive: true });
-  for (const name of ["scripts/dev/install-dependencies.sh"])
+  for (const name of [
+    "scripts/dev/install-dependencies.sh",
+    "scripts/dev/setup-hooks.sh",
+    ".githooks/pre-commit",
+    ".githooks/pre-push",
+  ])
     copyFileSync(join(root, name), join(dir, name));
   writeFileSync(
     join(dir, "package.json"),

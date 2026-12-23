@@ -111,12 +111,14 @@ export function makeFakes(): Fakes {
         findByTuple: async (q: {
           kind: string;
           issuer: string;
+          tenant?: string;
           subject: string;
         }) =>
           state.identities.find(
             (e) =>
               e.kind === q.kind &&
               e.issuer === q.issuer &&
+              (e.tenant ?? "") === (q.tenant ?? "") &&
               e.subject === q.subject,
           ) ?? null,
         listByEmailNormalized: async (email: string) =>

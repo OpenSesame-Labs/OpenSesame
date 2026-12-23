@@ -28,7 +28,10 @@ commit and the exact `install.sh` SHA-256; a custom repository must also set
 `DOTFILES_REF` and `DOTFILES_INSTALL_SHA256`; no GitHub token and no credential
 helper; a failed or mismatched checkout stops the manual bootstrap. Dependency
 setup remains fingerprinted `npm ci` via
-`scripts/dev/install-dependencies.sh`, followed by `cargo fetch`. Prefer the
+`scripts/dev/install-dependencies.sh`, followed by `cargo fetch`. That script
+also installs the Git hooks when no hooks path is set, so a commit that touches
+Rust runs the full Clippy gate. After a bare `npm ci`, run
+`npm run setup:hooks` yourself. Prefer the
 shared cargo target dir documented in
 [shipping](shipping.md) when compiling Rust.
 

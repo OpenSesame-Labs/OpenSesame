@@ -269,7 +269,7 @@ export async function attachVerifiedExternalIdentity(
       // remove the row another request won the race with.
       await ctx.repos.externalIdentities
         .deleteById(identity.id)
-        .catch(() => false);
+        .catch(() => undefined);
       return { ok: false, error: "identity_collision", message: err.message };
     }
     throw err;
