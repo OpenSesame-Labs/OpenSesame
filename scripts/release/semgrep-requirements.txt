@@ -1,9 +1,9 @@
 # Semgrep and everything it installs, by hash, for the release `sast` check.
 # Unpinned, a new pydantic stopped Semgrep starting at all. Semgrep pins an mcp
-# with known vulnerabilities, so the lock overrides it, and the installer skips
-# pip's resolver because the lock is already the whole set. To update, change
-# the versions and run on any machine:
-#   echo 'mcp==1.30.0' > overrides.txt
+# and a wcmatch with known vulnerabilities, so the lock overrides both, and the
+# installer skips pip's resolver because the lock is already the whole set. To
+# update, change the versions and run on any machine:
+#   printf 'mcp==1.30.0\nwcmatch==13.0.2\n' > overrides.txt
 #   echo 'semgrep==1.190.0' | uv pip compile - --override overrides.txt \
 #     --generate-hashes --no-header --python-version 3.12 \
 #     --python-platform x86_64-unknown-linux-gnu \
@@ -461,7 +461,7 @@ mcp==1.30.0 \
     --hash=sha256:445414625fce5c295faa505bb11bacece661ab6f4028d57c935db57820b7a3e4 \
     --hash=sha256:666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0
     # via
-    #   --override overrides.txt
+    #   --override /tmp/claude-0/s/829262033498/scratchpad/ov.txt
     #   semgrep
 mdurl==0.1.2 \
     --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8 \
@@ -998,10 +998,12 @@ uvicorn==0.58.0 \
     --hash=sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e \
     --hash=sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f
     # via mcp
-wcmatch==8.5.2 \
-    --hash=sha256:17d3ad3758f9d0b5b4dedc770b65420d4dac62e680229c287bf24c9db856a478 \
-    --hash=sha256:a70222b86dea82fb382dd87b73278c10756c138bd6f8f714e2183128887b9eb2
-    # via semgrep
+wcmatch==13.0.2 \
+    --hash=sha256:d11f6f1990fdd1e789228af4149ad7967ba9cd8a1c94a2aba9fa7d68afdb12c2 \
+    --hash=sha256:e1ec0c2dd63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9
+    # via
+    #   --override /tmp/claude-0/s/829262033498/scratchpad/ov.txt
+    #   semgrep
 wrapt==2.5.2 \
     --hash=sha256:01ace38a377198e0b981b027a46cbdb5502d0123bd39c1a0f60a83a5eab7698e \
     --hash=sha256:035cd71e2aadfc0ad366ab4785b49e62093370885ea4b527b61b308b7a92ff14 \
