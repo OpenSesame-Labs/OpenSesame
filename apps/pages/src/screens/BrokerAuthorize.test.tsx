@@ -14,6 +14,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 
@@ -47,6 +48,11 @@ import { FederationError } from "@opensesame/app-core/lib/federation.js";
 import { kvDelete } from "@opensesame/app-core/lib/kv.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { scopedKey } from "@opensesame/app-core/lib/projects.js";
+import {
+  loadSettings,
+  saveSettings,
+} from "@opensesame/app-core/lib/settings.js";
+import { chosenUpstream } from "@opensesame/app-core/lib/setup.js";
 import {
   CONSENTS_KEY,
   POLICY_KEY,
@@ -168,6 +174,33 @@ describe("BrokerAuthorize", () => {
     expect(options.scope).toBe("openid profile");
     expect(options.returnTo).toContain("/broker/authorize?");
     expect(options.returnTo).toContain(encodeURIComponent(ORIGIN));
+  });
+
+  it("keeps to the broker its sites accept, whatever provider the vault uses", async () => {
+    const before = loadSettings();
+    onTestFinished(() => saveSettings(before));
+    const issuer = "https://id.example.com";
+    const own = {
+      providerId: "own",
+      label: "Mine",
+      issuer,
+      clientId: "client",
+    };
+    saveSettings({
+      ...before,
+      signIn: { builtin: false, providers: [own] },
+    });
+    expect(chosenUpstream()?.issuer).toBe(issuer);
+    fed.loadSession.mockReturnValue(null);
+    fed.beginSignIn.mockResolvedValue(undefined);
+    renderBroker(validSearch());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Continue with GitHub" }),
+    );
+    expect(fed.beginSignIn.mock.calls[0]?.[0]).toEqual({
+      displayName: "MockHub",
+      accountKind: "GitHub",
+    });
   });
 
   it("reports a failed upstream redirect", async () => {

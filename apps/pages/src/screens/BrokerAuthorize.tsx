@@ -13,7 +13,6 @@ import {
   displayName,
   loadSession,
 } from "@opensesame/app-core/lib/federation.js";
-import { chosenUpstream } from "@opensesame/app-core/lib/setup.js";
 import {
   type BrokerRequest,
   approveConsent,
@@ -48,10 +47,11 @@ type Phase =
   | { kind: "error"; message: string };
 
 /**
- * The provider this person chose. A site's visitor may never have opened a
- * vault here and has chosen none, so the compiled-in one answers for them.
+ * Always the compiled-in broker, never the provider chosen for the vault: the
+ * site checks the assertion against that one issuer (`packages/static-auth`,
+ * `passthrough.ts`) and would refuse anybody else's after the sign-in was done.
  */
-const upstreamForSite = () => chosenUpstream() ?? defaultUpstream();
+const upstreamForSite = () => defaultUpstream();
 
 /** What the site learns, for each thing it asked for or is sent. */
 const LEARNS = new Map([
