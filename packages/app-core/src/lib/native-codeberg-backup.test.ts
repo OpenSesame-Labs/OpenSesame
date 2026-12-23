@@ -98,6 +98,7 @@ it("uses actual Contents/ref TLS requests and independently decrypts ciphertext,
       "aes-256-gcm",
       raw,
       Buffer.from(file.body.ivB64, "base64"),
+      { authTagLength: 16 },
     );
     decipher.setAAD(Buffer.from(`vault-seal\0${file.tomb}\0body`));
     decipher.setAuthTag(encrypted.subarray(-16));

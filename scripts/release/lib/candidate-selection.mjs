@@ -203,7 +203,7 @@ export async function selectDev(
       (maxAgeHours + POLICY.qualification_max_duration_hours) * 3600000,
   ).toISOString();
   const runs = await service.api.pages(
-    `/actions/workflows/dev-nightly.yml/runs?branch=main&status=success&created=${encodeURIComponent(`>=${horizon}`)}`,
+    `/actions/workflows/dev-nightly-qualify.yml/runs?branch=main&status=success&created=${encodeURIComponent(`>=${horizon}`)}`,
     "workflow_runs",
   );
   const candidates = [];
@@ -214,8 +214,8 @@ export async function selectDev(
     )
       continue;
     assertRun(run, service.ctx, {
-      paths: [".github/workflows/dev-nightly.yml"],
-      events: ["schedule", "workflow_dispatch"],
+      paths: [POLICY.stages.dev.workflow],
+      events: POLICY.qualification_events,
       attempt: run.run_attempt,
     });
     demand(

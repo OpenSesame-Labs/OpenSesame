@@ -9,7 +9,13 @@ import {
   validateDevContinuationSelection,
 } from "./candidate-freeze.mjs";
 import { candidateOutputs } from "./candidate-model.mjs";
-import { demand, digest, identifier, stageKey } from "./candidate-policy.mjs";
+import {
+  POLICY,
+  demand,
+  digest,
+  identifier,
+  stageKey,
+} from "./candidate-policy.mjs";
 import { verifyPromotion } from "./candidate-publication.mjs";
 import { selectIntegration } from "./candidate-selection.mjs";
 
@@ -76,7 +82,7 @@ async function integration(action) {
 
 async function dev(action) {
   demand(
-    action.options["--workflow"] === ".github/workflows/dev-nightly.yml",
+    action.options["--workflow"] === POLICY.stages.dev.workflow,
     "Untrusted dev workflow",
   );
   demand(

@@ -182,7 +182,7 @@
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
     "handlebars": "4.7.10",
-    "hono": "4.13.19",
+    "hono": "4.13.28",
     "jose": "6.3.1",
     "js-yaml": "file:patches/vendor/js-yaml-3.15.2.tgz",
     "jsdom": "31.3.0",
@@ -246,7 +246,7 @@
     "promptfoo": {
       "ai": "6.0.333",
       "@hono/node-server": "2.1.11",
-      "hono": "4.13.23",
+      "hono": "4.13.28",
       "@huggingface/transformers": "-",
       "jks-js": "-"
     },
@@ -260,7 +260,11 @@
       "@xmldom/xmldom": "0.8.15"
     },
     "sharp": "0.35.6",
-    "hono": "4.13.19",
+    "linkedom": {
+      "htmlparser2": "12.0.0"
+    },
+    "domutils": "4.1.2",
+    "hono": "4.13.28",
     "@noble/post-quantum": "$noble-post-quantum-patched",
     "follow-redirects": "1.16.2",
     "glob@^10.0.0": "14.0.7",

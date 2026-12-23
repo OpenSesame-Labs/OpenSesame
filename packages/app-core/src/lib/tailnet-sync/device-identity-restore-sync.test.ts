@@ -18,7 +18,7 @@ import {
 } from "../vault/offline-backup-file.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
 import { adoptSnapshot } from "./adopt.js";
-import { type Device, as, device } from "./devices.fixture.js";
+import { type Device, device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
 import {
   PASSWORD,
@@ -58,12 +58,12 @@ async function pairedAndEmpty() {
   const drive = memoryDrive();
   const laptop = device("laptop");
   const phone = device("phone");
-  await as(laptop, () => laptop.store.create(PASSWORD));
+  await onDevice(laptop, () => laptop.store.create(PASSWORD));
   const minted = await connect(laptop);
   await sync(laptop, drive);
   const snapshot = drive.snapshot;
   if (!snapshot) throw new Error("the laptop did not fill the drive");
-  await as(phone, async () => {
+  await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
     await phone.store.unlock(PASSWORD);
@@ -82,9 +82,9 @@ type Backup = { text: string; principalId: string };
 async function newerBackup(): Promise<Backup> {
   vi.setSystemTime(clock + 2 * 3_600_000);
   const source = device("source");
-  await as(source, () => source.store.create(OTHER_PASSWORD));
+  await onDevice(source, () => source.store.create(OTHER_PASSWORD));
   const { principalId } = await connect(source);
-  const text = await as(source, async () => {
+  const text = await onDevice(source, async () => {
     await source.store.flushPendingWrites();
     const { header, tomb } = source.store.getSnapshot();
     const file = offlineBackupFile({

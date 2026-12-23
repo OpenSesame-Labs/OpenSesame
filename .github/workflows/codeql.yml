@@ -451,7 +451,7 @@ jobs:
             called.workflow_sha !== process.env.CONTROLLER_SHA ||
             called.workflow_file_path !== '.github/workflows/codeql.yml' ||
             process.env.CALLER_WORKFLOW_REF !==
-              `${repository}/.github/workflows/release-weekly.yml@refs/heads/main`
+              `${repository}/.github/workflows/release-weekly-qualify.yml@refs/heads/main`
           ) {
             throw new Error('Untrusted CodeQL release controller');
           }

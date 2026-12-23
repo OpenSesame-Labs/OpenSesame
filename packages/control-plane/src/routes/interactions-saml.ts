@@ -14,8 +14,8 @@ import {
   admitSamlSubject,
   beginSamlAuth,
   samlOrgConfig,
-  takeSamlCompletion,
 } from "../interactions/saml.js";
+import { takeSamlCompletion } from "../interactions/saml-completion.js";
 import type {
   InteractionDetails,
   ProviderInteractions,

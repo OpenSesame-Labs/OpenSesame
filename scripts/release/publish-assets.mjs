@@ -56,16 +56,29 @@ export class ReleaseApi {
       throw new Error(`Release asset upload ${name}: HTTP ${result.status}`);
     return result.json();
   }
-  async assets(releaseId) {
-    const files = [];
+  async pages(path, missing) {
+    const items = [];
     for (let page = 1; ; page++) {
-      const values = await this.request(
-        `releases/${releaseId}/assets?per_page=100&page=${page}`,
-      );
-      if (!Array.isArray(values)) throw new Error("Missing release assets");
-      files.push(...values);
-      if (values.length < 100) return files;
+      const values = await this.request(`${path}?per_page=100&page=${page}`);
+      if (!Array.isArray(values)) throw new Error(missing);
+      items.push(...values);
+      if (values.length < 100) return items;
     }
+  }
+  async assets(releaseId) {
+    return this.pages(`releases/${releaseId}/assets`, "Missing release assets");
+  }
+  /**
+   * The one release for a tag, draft or published. GitHub's lookup by tag only
+   * returns published releases, so a draft has to be found in the list.
+   */
+  async release(tag) {
+    const matches = (
+      await this.pages("releases", "Missing release list")
+    ).filter((item) => item.tag_name === tag);
+    if (matches.length > 1)
+      throw new Error(`Ambiguous releases for tag ${tag}`);
+    return matches[0] ?? null;
   }
 }
 
@@ -176,7 +189,7 @@ export async function prepareDraft(api, directory, manifest, digest) {
   const expected = releaseInventory(directory, manifest);
   const tag = `v${manifest.version}`;
   const marker = ownerMarker(manifest, digest);
-  let release = await api.request(`releases/tags/${tag}`, { optional: true });
+  let release = await api.release(tag);
   if (
     release &&
     (!release.body?.includes(marker) ||
@@ -247,7 +260,8 @@ export async function prepareDraft(api, directory, manifest, digest) {
 
 export async function publishDraft(api, directory, manifest, digest) {
   const expected = releaseInventory(directory, manifest);
-  const release = await api.request(`releases/tags/v${manifest.version}`);
+  const release = await api.release(`v${manifest.version}`);
+  if (!release) throw new Error("The staged release draft is missing");
   if (
     !release.body?.includes(ownerMarker(manifest, digest)) ||
     release.target_commitish !== manifest.source_sha

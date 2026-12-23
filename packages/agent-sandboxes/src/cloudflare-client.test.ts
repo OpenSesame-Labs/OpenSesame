@@ -2,12 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CloudflareBrowserRunClient } from "./cloudflare-client.js";
 
 type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 function jsonResponse(body: JsonValue, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -139,7 +134,7 @@ describe("CloudflareBrowserRunClient", () => {
     { allowedDomains: ["*.example.test"] },
     { allowedDomains: ["https://example.test"] },
     { allowedDomains: ["bad..example"] },
-    { allowedDomains: ["K.example.test"] },
+    { allowedDomains: ["\u212a.example.test"] },
     { allowedDomains: Array(51).fill("example.test") },
     { allowedDomains: sparseDomains },
   ])(
@@ -169,7 +164,7 @@ describe("CloudflareBrowserRunClient", () => {
     expect(
       () =>
         new CloudflareBrowserRunClient({
-          accountId: "acctK",
+          accountId: "acct\u212a",
           apiToken: "secret",
         }),
     ).toThrow("invalid account id");

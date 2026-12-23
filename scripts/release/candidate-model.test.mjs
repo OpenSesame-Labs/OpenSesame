@@ -349,7 +349,7 @@ test("release receipts bind exact suite, current policy, source, attempt and non
       run_id: "300",
       run_attempt: "2",
       workflow_sha: control,
-      workflow_ref: `${POLICY.repository}/.github/workflows/release-weekly.yml@refs/heads/main`,
+      workflow_ref: `${POLICY.repository}/.github/workflows/release-weekly-qualify.yml@refs/heads/main`,
     },
     completed_at: "2026-10-26T00:00:00Z",
     checks: [
@@ -373,6 +373,9 @@ test("release receipts bind exact suite, current policy, source, attempt and non
     },
     (value) => {
       value.producer.run_attempt = "1";
+    },
+    (value) => {
+      value.producer.workflow_ref = `${POLICY.repository}/.github/workflows/release-weekly.yml@refs/heads/main`;
     },
     (value) => {
       value.checks = [];

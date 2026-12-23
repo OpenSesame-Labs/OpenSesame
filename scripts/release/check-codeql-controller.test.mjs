@@ -32,7 +32,7 @@ const env = {
   ADMIT_RESULT: "success",
   ANALYZE_RESULT: "success",
   NATIVE_GO_RESULT: "success",
-  CALLER_WORKFLOW_REF: `${repository}/.github/workflows/release-weekly.yml@refs/heads/main`,
+  CALLER_WORKFLOW_REF: `${repository}/.github/workflows/release-weekly-qualify.yml@refs/heads/main`,
   CALLED_JOB_CONTEXT: JSON.stringify(called),
 };
 
@@ -59,6 +59,9 @@ test("only the same-commit main release controller can qualify CodeQL evidence",
     { NATIVE_GO_RESULT: "skipped" },
     {
       CALLER_WORKFLOW_REF: `${repository}/.github/workflows/other.yml@refs/heads/main`,
+    },
+    {
+      CALLER_WORKFLOW_REF: `${repository}/.github/workflows/release-weekly.yml@refs/heads/main`,
     },
     {
       CALLED_JOB_CONTEXT: JSON.stringify({

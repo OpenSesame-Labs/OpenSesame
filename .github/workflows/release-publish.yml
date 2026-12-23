@@ -1,4 +1,4 @@
-# Only release-weekly.yml calls this after prerelease, mutation and security pass.
+# Only release-weekly-qualify.yml calls this after prerelease, mutation and security pass.
 # Every job revalidates identity/evidence. No source build is allowed here.
 # Release approval precedes draft/tag creation and native publication.
 # Native publication follows live Pages verification.
