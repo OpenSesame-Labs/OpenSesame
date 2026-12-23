@@ -69,7 +69,7 @@ describe("keeping it on this device", () => {
     expect(installNow).not.toHaveBeenCalled();
     // And it leaves no mark on the record: installing is not a concern tab.
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: [],
     });

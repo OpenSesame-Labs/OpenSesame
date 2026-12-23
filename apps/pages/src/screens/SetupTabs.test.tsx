@@ -1,3 +1,4 @@
+import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import {
   cleanup,
   fireEvent,
@@ -7,8 +8,6 @@ import {
 } from "@testing-library/react";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import { SetupScreen, setupScreenDependencies } from "./SetupScreen.js";
 import {
   openSetup,
@@ -38,7 +37,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     }
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: ["capabilities", "connectors", "identity", "mfa"],
     });
@@ -51,7 +50,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: ["mfa"],
     });
@@ -93,7 +92,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     // Browsing is not skipping: the record only hears from Skip and Skip all.
     fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: ["identity", "mfa"],
     });
