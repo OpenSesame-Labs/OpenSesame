@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
+    "@noble/ciphers": "2.5.0",
     "@opensesame/log-scrub": "*",
     "@opensesame/os-domain": "*",
     "pino": "9.7.0"
