@@ -6,8 +6,7 @@
  * written answer it belongs to, and here, as a replayable lesson. The groups
  * are authored too: a person looking for "how do I back this up" does not
  * know which capability owns it, so the library is organised by what they
- * want to do, and `areas.test.ts` proves every live goal has exactly one
- * home, so a tour added without a place cannot be missing from the list.
+ * want to do, and `areas.test.ts` proves every live goal has exactly one home.
  */
 
 import type { GuideGoalId } from "@opensesame/guide-lang";
@@ -18,6 +17,7 @@ import {
   type GuideRouteId,
   guideRouteWithin,
 } from "./routes.js";
+import { isKnownGuideTarget } from "./targets.js";
 
 export type TutorialArea = {
   readonly id: string;
@@ -312,6 +312,12 @@ export function goalSections(guide: string): readonly string[] {
   ].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 }
 
+/** The engine refuses a guide naming a control this plan never registers. */
+const namesKnownTargets = (guide: string): boolean =>
+  [...guide.matchAll(/^(?:focus|wait target)\s+"([^"]+)"/gm)].every((found) =>
+    isKnownGuideTarget(found[1] ?? ""),
+  );
+
 export type LibraryOptions = {
   /**
    * Whether a section of Settings › Features or Settings › Integrations is
@@ -332,14 +338,14 @@ export type LibraryOptions = {
 };
 
 /**
- * The one gate every list of walkthroughs shares — the library and the Ask
- * tab: the sections it points at are drawn, what it requires holds, and at
- * least one capability it names is installed.
+ * The one gate every list of walkthroughs shares: its controls are registered
+ * and its sections drawn, what it requires holds, a capability is installed.
  */
 export function goalOffered(
   goal: GuideGoalDescriptor,
   options: LibraryOptions = {},
 ): boolean {
+  if (!namesKnownTargets(goal.guide)) return false;
   const drawn = options.sectionDrawn ?? (() => true);
   const holds = options.holds ?? (() => true);
   const installed = options.installed ?? (() => true);
@@ -353,8 +359,7 @@ export function goalOffered(
 
 /**
  * Every live walkthrough that can start from `route`, grouped. A goal no area
- * names still appears, under "More", so it is never unreachable while the
- * test that forbids it is red.
+ * names still appears, under "More", so it is never unreachable.
  */
 export function tutorialLibrary(
   route: GuideRouteId = "/vault",

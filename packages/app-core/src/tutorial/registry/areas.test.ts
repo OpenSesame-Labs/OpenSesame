@@ -325,4 +325,12 @@ describe("the goals a model is told about", () => {
       resetGuidePredicatesForTest();
     }
   });
+
+  it("does not offer a tour whose control this plan never registers", () => {
+    const tour = guideGoal("identity.local.passkeys.manage");
+    if (!tour) throw new Error("The passkeys tour is missing.");
+    expect(goalOffered(tour)).toBe(true);
+    const guide = tour.guide.replaceAll("identity.people", "identity.absent");
+    expect(goalOffered({ ...tour, guide })).toBe(false);
+  });
 });
