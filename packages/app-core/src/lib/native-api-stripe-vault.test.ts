@@ -62,7 +62,7 @@ describe("Stripe Vault read-only contract", () => {
 
   it("offers one action, and it reads", () => {
     expect(nativeApiResourceActions("stripe-vault", "api-key")).toEqual([
-      { id: "provider.saved-cards.read", label: "List saved cards" },
+      { id: "provider.cards.read", label: "List cards" },
     ]);
   });
 
@@ -82,7 +82,7 @@ describe("Stripe Vault read-only contract", () => {
       expect(plan(read)).toMatchObject({ refused: true, methods: [] });
   });
 
-  it("projects ID, brand and mode, and drops every other card and billing field", () => {
+  it("projects ID, brand, whether it is saved and mode, and drops every other card and billing field", () => {
     const result = projectNativeStripeVaultCards({
       ...cards,
       has_more: true,
@@ -100,21 +100,29 @@ describe("Stripe Vault read-only contract", () => {
             fingerprint: "private-fingerprint",
           },
         },
-        { ...card, id: "card_legacy", livemode: false },
+        {
+          ...card,
+          id: "card_legacy",
+          livemode: false,
+          customer: null,
+          customer_account: "acct_private",
+        },
+        { ...card, id: "pm_guest", customer: null },
       ],
     });
     expect(result).toEqual({
-      label: "Showing 2 saved cards from first page; more available",
+      label: "Showing 3 cards from first page; more available",
       items: [
-        { id: "pm_first", label: "pm_first — visa (live)" },
-        { id: "card_legacy", label: "card_legacy — visa (sandbox)" },
+        { id: "pm_first", label: "pm_first — visa, saved (live)" },
+        { id: "card_legacy", label: "card_legacy — visa, saved (sandbox)" },
+        { id: "pm_guest", label: "pm_guest — visa, not saved (live)" },
       ],
     });
   });
 
   it("reads an empty vault", () => {
     expect(projectNativeStripeVaultCards({ ...cards, data: [] })).toEqual({
-      label: "Showing 0 saved cards",
+      label: "Showing 0 cards",
       items: [],
     });
   });
@@ -129,6 +137,7 @@ describe("Stripe Vault read-only contract", () => {
     { ...cards, data: [{ ...card, type: "link" }] },
     { ...cards, data: [{ ...card, card: { brand: "visa\n" } }] },
     { ...cards, data: [{ ...card, card: null }] },
+    { ...cards, data: [{ ...card, customer: 7 }] },
     {
       ...cards,
       data: Array.from({ length: 21 }, (_, i) => ({ ...card, id: `pm_${i}` })),

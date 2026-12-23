@@ -6858,11 +6858,11 @@
           }
         ]
       },
-      "instructions": "Create a restricted Stripe key whose only permission is Read on PaymentMethods. This connection only lists the first 20 cards saved in Stripe Vault by ID, brand and mode; it cannot save, charge, forward or detach a card, and never shows card digits, expiry or billing details. The key is sealed in this vault and must be re-entered when changed.",
+      "instructions": "Create a restricted Stripe key whose only permission is Read on PaymentMethods. This connection only lists the first 20 cards Stripe holds for the account by ID, brand and mode, and says which are saved to a customer; it cannot save, charge, forward or detach a card, and never shows card digits, expiry or billing details. The key is sealed in this vault and must be re-entered when changed.",
       "docs_url": "https://docs.stripe.com/api/payment_methods/list",
       "probe_status": 401,
       "confidence": "high",
-      "notes": "Fixed read-only saved-card inventory through the common native transport. The Vault and Forward API and agentic tokens are not requested: both are access-gated by Stripe, and resolving an agentic token returns a usable card credential.",
+      "notes": "Fixed read-only card inventory through the common native transport. The Vault and Forward API and agentic tokens are not requested: both are access-gated by Stripe, and resolving an agentic token returns a usable card credential.",
       "sources": [
         "https://docs.stripe.com/payments/vault",
         "https://docs.stripe.com/api/payment_methods/list",

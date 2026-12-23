@@ -6,6 +6,7 @@ import type { NativeApiReadResult } from "./native-api-verify.js";
 import { zodJitless } from "./zod-jitless.js";
 
 zodJitless();
+const owner = z.string().min(1).max(256).nullish();
 const cards = z.object({
   object: z.literal("list"),
   url: z.literal("/v1/payment_methods"),
@@ -18,6 +19,9 @@ const cards = z.object({
         id: z.string().regex(/^(?:pm|card|src)_[A-Za-z0-9]{1,128}$/),
         type: z.literal("card"),
         livemode: z.boolean(),
+        // Stripe sets neither on a card that was used but never saved.
+        customer: owner,
+        customer_account: owner,
         card: z.object({ brand: z.string().regex(/^[a-z0-9_]{1,64}$/) }),
       }),
     )
@@ -42,10 +46,10 @@ export function projectNativeStripeVaultCards(
 ): NativeApiReadResult {
   const value = parseNativeStripeVaultCards(body);
   return {
-    label: `Showing ${value.data.length} saved cards${value.has_more ? " from first page; more available" : ""}`,
+    label: `Showing ${value.data.length} cards${value.has_more ? " from first page; more available" : ""}`,
     items: value.data.map((card) => ({
       id: card.id,
-      label: `${card.id} — ${card.card.brand} (${card.livemode ? "live" : "sandbox"})`,
+      label: `${card.id} — ${card.card.brand}, ${card.customer || card.customer_account ? "saved" : "not saved"} (${card.livemode ? "live" : "sandbox"})`,
     })),
   };
 }

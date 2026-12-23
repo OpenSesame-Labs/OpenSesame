@@ -156,7 +156,7 @@ const generatedModules = Object.freeze([
   {
     kind: "rows",
     path: `${root}/packages/app-core/src/lib/connect-presets.generated.ts`,
-    hash: "4080aa82699a60e150a212ae0a7d62f955ff7e5cd0db3c3093fe60ba24121bc2",
+    hash: "c49ab8f303f1d8833b623d563f346cb7f0ae449fce9d16ea70407fc9dcfadea8",
     exportName: "CONNECT_PLAN_JSON",
     assetName: "generated-data/connect-presets.json",
   },

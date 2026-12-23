@@ -292,10 +292,10 @@ const resources: readonly Resource[] = [
     projectNativeStripeIssuingCards,
   ),
   jsonResource(
-    "List saved cards",
+    "List cards",
     {
       providerId: "stripe-vault",
-      operationId: "provider.saved-cards.read",
+      operationId: "provider.cards.read",
       method: "GET",
       path: "/v1/payment_methods",
       query: { type: "card", limit: 20 },
