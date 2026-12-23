@@ -32,7 +32,8 @@ by `node scripts/ci/oci-image-config.mjs` (no Docker required).
 
 Hermetic pull-request validation of the native Dockerfile stays in
 [`.github/workflows/container-build-pr.yml`](../../.github/workflows/container-build-pr.yml):
-`workflow_call` only, `push: false`, context `.`, file `ops/compose/Dockerfile`.
+`workflow_call` only, `push: false`, context `.`, file `ops/compose/Dockerfile`,
+target `runtime`, which compiles the binary as Compose does.
 That workflow does not publish.
 
 The headless browser benchmark on main is `workflow_dispatch` only, so the

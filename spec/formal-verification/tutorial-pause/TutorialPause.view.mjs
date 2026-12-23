@@ -21,6 +21,5 @@ export const step = (action) => {
   if (name.startsWith("Queue")) return "the person leaves a tour";
   if (name.startsWith("Resume")) return "resume from notifications";
   if (name.startsWith("SetMode")) return "guidance mode changes";
-  if (name.startsWith("RefuseProfile")) return "a profile name is refused";
   return name;
 };

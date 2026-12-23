@@ -83,7 +83,9 @@ function governance(mode, extraEnv = {}) {
   execFileSync("mkdir", ["-p", bin]);
   writeFileSync(join(bin, "gh"), FAKE_GH);
   chmodSync(join(bin, "gh"), 0o755);
-  const run = spawnSync("node", ["ops/github/governance.mjs", mode], {
+  // Not "node": a version manager's shim puts its own directories first on PATH,
+  // and the real gh would then run --apply against the live repository.
+  const run = spawnSync(process.execPath, ["ops/github/governance.mjs", mode], {
     cwd: root,
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...extraEnv },
     encoding: "utf8",

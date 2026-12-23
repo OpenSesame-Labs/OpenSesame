@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-/** Run TLC on formal-verification subsystem models; writes logs under TLC_LOG_DIR. */
-
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+/**
+ * Run TLC on every model under spec/formal-verification. A `*Buggy.cfg` beside
+ * a model is its negative control and must violate the law it names. Logs go
+ * to TLC_LOG_DIR when it is set.
+ */
 import {
   mkdirSync,
   mkdtempSync,
@@ -12,122 +13,57 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { validateLedger } from "./formal/ledger.mjs";
+import { configuredInvariants, validateLedger } from "./formal/ledger.mjs";
+import {
+  pooled,
+  runTlc,
+  subsystemModels,
+  tlcJar,
+  verdict,
+} from "./formal/tlc.mjs";
 
 const repo = resolve(import.meta.dirname, "..");
-const logDir =
-  process.env.TLC_LOG_DIR ?? "/opt/cursor/artifacts/formal-tlc-four";
-mkdirSync(logDir, { recursive: true });
-
-const jar = process.env.TLA2TOOLS_JAR;
-if (!jar) {
-  writeFileSync(
-    join(logDir, "SKIPPED.txt"),
-    "TLA2TOOLS_JAR unset; see spec/ui-behavior/README.md",
+const logDir = process.env.TLC_LOG_DIR;
+const jar = tlcJar();
+const models = subsystemModels(repo);
+const jobs = models.flatMap(({ directory, model, buggy }) => {
+  const cwd = join(repo, directory);
+  const job = { cwd, model, config: `${model}.cfg`, expected: ["passed"] };
+  if (!buggy) return [job];
+  const config = `${model}Buggy.cfg`;
+  const expected = configuredInvariants(
+    readFileSync(join(cwd, config), "utf8"),
   );
-  console.error("TLA2TOOLS_JAR unset");
-  process.exit(1);
-}
-const digest = createHash("sha256").update(readFileSync(jar)).digest("hex");
-if (
-  digest !== "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
-) {
-  throw new Error("TLA2TOOLS_JAR digest mismatch");
-}
+  return [job, { cwd, model, config, expected }];
+});
 
-const models = [
-  "release-promotion/ReleasePromotion",
-  "daemon-fill-pairing/DaemonFillPairing",
-  "control-plane-session/ControlPlaneSession",
-  "onboarding-recovery/OnboardingRecovery",
-  "vault-presentation/VaultPresentation",
-  "open-vault-lease/OpenVaultLease",
-  "pwa-shell-ready/PwaShellReady",
-  "sync-manifest/ManifestMerge",
-  "autofill-gesture/AutofillGesture",
-];
-
-/** TLC must fail these fault configs (negative control). */
-const faultConfigs = {
-  "onboarding-recovery/OnboardingRecovery": "OnboardingRecoveryBuggy.cfg",
-};
-
-/** Fault TLC output must name the violated invariant or property. */
-const faultEvidence = {
-  "onboarding-recovery/OnboardingRecovery": "NoUnlockedWhilePending",
-};
-
-function runTlc(dir, configFile, spec, metadata) {
-  return spawnSync(
-    "java",
-    [
-      "-XX:+UseParallelGC",
-      "-cp",
-      resolve(jar),
-      "tlc2.TLC",
-      "-metadir",
-      metadata,
-      "-config",
-      configFile,
-      `${spec}.tla`,
-    ],
-    { cwd: dir, encoding: "utf8" },
-  );
-}
-
-for (const rel of models) {
-  const dir = join(repo, "spec/formal-verification", rel.split("/")[0]);
-  const spec = rel.split("/")[1];
-  const metadata = mkdtempSync(join(tmpdir(), "opensesame-tlc-"));
-  const log = join(logDir, `${rel.replace("/", "-")}.log`);
-  try {
-    const result = runTlc(dir, `${spec}.cfg`, spec, metadata);
-    writeFileSync(
-      log,
-      `${result.stdout ?? ""}\n${result.stderr ?? ""}\nexit=${result.status}\n`,
+const metadata = mkdtempSync(join(tmpdir(), "opensesame-tlc-"));
+if (logDir) mkdirSync(logDir, { recursive: true });
+try {
+  await pooled(jobs, async ({ cwd, model, config, expected }) => {
+    const result = await runTlc(
+      jar,
+      cwd,
+      model,
+      config,
+      join(metadata, config),
     );
-    if (result.status !== 0) process.exitCode = 1;
-  } finally {
-    rmSync(metadata, { recursive: true, force: true });
-  }
-
-  const faultCfg = faultConfigs[rel];
-  if (faultCfg) {
-    const faultMetadata = mkdtempSync(join(tmpdir(), "opensesame-tlc-"));
-    const faultLog = join(logDir, `${rel.replace("/", "-")}-fault.log`);
-    try {
-      const fault = runTlc(dir, faultCfg, spec, faultMetadata);
-      writeFileSync(
-        faultLog,
-        `${fault.stdout ?? ""}\n${fault.stderr ?? ""}\nexit=${fault.status}\n`,
-      );
-      const faultOutput = `${fault.stdout ?? ""}${fault.stderr ?? ""}`;
-      if (fault.status === 0) {
-        console.error(
-          `${rel}: fault config ${faultCfg} passed but must fail TLC`,
-        );
-        process.exitCode = 1;
-      } else if (
-        faultEvidence[rel] &&
-        !faultOutput.includes(faultEvidence[rel])
-      ) {
-        console.error(
-          `${rel}: fault config ${faultCfg} failed TLC but output lacks ${faultEvidence[rel]}`,
-        );
-        process.exitCode = 1;
-      }
-    } finally {
-      rmSync(faultMetadata, { recursive: true, force: true });
-    }
-  }
+    if (logDir) writeFileSync(join(logDir, `${config}.log`), result.output);
+    const actual = verdict(result);
+    const ok = expected.includes(actual);
+    console.log(`${ok ? "ok  " : "FAIL"} ${config}: ${actual}`);
+    if (ok) return;
+    console.error(`expected ${expected.join(" or ")}\n${result.output}`);
+    process.exitCode = 1;
+  });
+} finally {
+  rmSync(metadata, { recursive: true, force: true });
 }
+
 const ledger = JSON.parse(
   readFileSync(join(repo, "spec/formal-verification/ledger.json"), "utf8"),
 );
-const ledgerErrors = validateLedger(ledger, repo);
-if (ledgerErrors.length) {
-  for (const error of ledgerErrors) console.error(error);
+for (const error of validateLedger(ledger, repo)) {
+  console.error(error);
   process.exitCode = 1;
 }
-
-console.log(`TLC logs: ${logDir}`);

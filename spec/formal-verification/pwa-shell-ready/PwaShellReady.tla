@@ -2,16 +2,26 @@
 EXTENDS Naturals
 \* apps/pages/src/bindings/shell-ready.ts computeShellReady
 
-CONSTANT MaxGen
+CONSTANT
+  \* @type: Int;
+  MaxGen
 
 VARIABLES
+  \* @type: Str;
   status,          \* "locked" | "unlocked"
+  \* @type: Str;
   vault,           \* tomb string when unlocked
+  \* @type: Str;
   planVault,       \* "none" or vault id
+  \* @type: Int;
   compGen,
+  \* @type: Int;
   actGen,
+  \* @type: Int;
   opened,          \* 0 = undefined, 1 = null, 2 = matches vault
+  \* @type: Bool;
   timedOut,
+  \* @type: Bool;
   awaitingPlanActivation
 
 vars == <<status, vault, planVault, compGen, actGen, opened, timedOut, awaitingPlanActivation>>
@@ -121,8 +131,76 @@ OpenShellStaysMounted ==
   /\ actGen < compGen
   => ShellMounted
 
-Spec ==
-  Init /\ [][UnlockPersonal \/ PlanForPersonal \/ ClearAwaitingLatch
-            \/ ActivationCatchUp \/ ReadyOpens \/ WaitTimeout]_vars
+\* Laws. Each is written from the claim, not from the action that satisfies
+\* it, so a fault in an action has a second statement to disagree with.
 
+ActivationNeverLeads == actGen <= compGen
+LockedShellIsNotMounted == status = "locked" => ~ShellMounted
+
+\* The shell first opens on this vault's finished activation or the wait.
+OpensOnlyWhenActivatedOrWaitedStep ==
+  opened # 2 /\ opened' = 2 =>
+    \/ timedOut'
+    \/ status = "unlocked" /\ planVault = vault /\ actGen = compGen
+OpensOnlyWhenActivatedOrWaited == [][OpensOnlyWhenActivatedOrWaitedStep]_vars
+
+\* Each unlock starts closed, without an earlier unlock's wait.
+UnlockStartsClosedStep ==
+  status = "locked" /\ status' = "unlocked" =>
+    opened' = 0 /\ ~timedOut' /\ ~awaitingPlanActivation'
+UnlockStartsClosed == [][UnlockStartsClosedStep]_vars
+
+\* The first plan for an unlocked vault closes the gate until activation.
+FirstPlanClosesGateStep ==
+  planVault = "none" /\ planVault' # "none" => awaitingPlanActivation'
+FirstPlanClosesGate == [][FirstPlanClosesGateStep]_vars
+
+\* The wait is bounded: running out opens the shell.
+WaitIsBounded == [][WaitTimeout => timedOut' /\ opened' = 2]_vars
+LockedShellHasNotWaited == status = "locked" => opened = 0 /\ ~timedOut
+\* This model has no lock action, so nothing in it may close an open shell.
+OpenShellNeverCloses == [][opened = 2 => opened' = 2]_vars
+\* A later generation does not close the gate again.
+OnlyTheFirstPlanCloses ==
+  [][~awaitingPlanActivation /\ awaitingPlanActivation' => planVault = "none"]_vars
+WaitOnlyWhileOutstanding ==
+  [][~timedOut /\ timedOut' => status = "unlocked" /\ ~ComputeReady]_vars
+LatchClears ==
+  [](awaitingPlanActivation /\ ~timedOut =>
+       ENABLED (ClearAwaitingLatch /\ ~awaitingPlanActivation'))
+
+Next ==
+  \/ UnlockPersonal
+  \/ PlanForPersonal
+  \/ ClearAwaitingLatch
+  \/ ActivationCatchUp
+  \/ ReadyOpens
+  \/ WaitTimeout
+
+Spec == Init /\ [][Next]_vars
+
+\* Inductive proof for any number of composition generations.
+
+ConstInit == MaxGen \in Nat
+
+IndInv ==
+  /\ status \in {"locked", "unlocked"}
+  /\ vault \in {"none", "personal"}
+  /\ planVault \in {"none", "personal"}
+  /\ compGen \in Nat
+  /\ actGen \in Nat
+  /\ opened \in {0, 2}
+  /\ timedOut \in BOOLEAN
+  /\ awaitingPlanActivation \in BOOLEAN
+  /\ compGen <= MaxGen
+  /\ actGen <= compGen
+  /\ status = "locked" =>
+       /\ vault = "none" /\ planVault = "none"
+       /\ opened = 0 /\ ~timedOut /\ ~awaitingPlanActivation
+  /\ status = "unlocked" => vault = "personal"
+  \* Until a plan arrives only the wait can have opened the shell, and the
+  \* latch means the plan's own activation is still outstanding.
+  /\ planVault = "none" =>
+       compGen = 0 /\ ~awaitingPlanActivation /\ (opened = 2 => timedOut)
+  /\ awaitingPlanActivation => planVault = "personal" /\ actGen < compGen
 ====

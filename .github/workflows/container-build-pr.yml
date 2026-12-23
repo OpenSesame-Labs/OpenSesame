@@ -32,6 +32,9 @@ jobs:
         with:
           context: .
           file: ops/compose/Dockerfile
+          # The default target copies a binary that only the GHCR proof builds.
+          # This one compiles it, as Compose does.
+          target: runtime
           push: false
           tags: opensesame:candidate-${{ inputs.source_sha }}
 

@@ -9,14 +9,16 @@ cd "$ROOT"
 # Prefer an installed nightly; do not install one from this script.
 TOOLCHAIN="${MIRI_TOOLCHAIN:-nightly}"
 
-if ! rustup toolchain list | grep "^${TOOLCHAIN}" >/dev/null; then
+# Each listing is read whole: `grep -q` on the pipe could stop rustup early,
+# which pipefail would report as a missing toolchain.
+if ! grep -q "^${TOOLCHAIN}" <<<"$(rustup toolchain list)"; then
   echo "miri-gate: toolchain $TOOLCHAIN is not installed." >&2
   echo "  rustup toolchain install nightly && rustup component add miri --toolchain nightly" >&2
   echo "This gate is optional and is not part of npm run verify." >&2
   exit 1
 fi
 
-if ! rustup component list --toolchain "$TOOLCHAIN" | grep '^miri.*installed' >/dev/null; then
+if ! grep -q '^miri.*installed' <<<"$(rustup component list --toolchain "$TOOLCHAIN")"; then
   echo "miri-gate: miri component missing on $TOOLCHAIN" >&2
   echo "  rustup component add miri --toolchain $TOOLCHAIN" >&2
   exit 1

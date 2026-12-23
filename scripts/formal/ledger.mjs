@@ -22,25 +22,29 @@ function file(path, label, state) {
   return true;
 }
 
-function configuredInvariants(config) {
-  const configured = [];
-  let inInvariants = false;
+/** Names listed in one section of a TLC configuration, comments removed. */
+export function configuredNames(config, heading) {
+  const names = [];
+  let inside = false;
   for (const raw of config.split("\n")) {
     const line = raw.split("\\*")[0].trim();
-    if (/^INVARIANTS?$/.test(line)) {
-      inInvariants = true;
-      continue;
-    }
-    if (
-      /^(SPECIFICATION|INIT|NEXT|CONSTANTS?|PROPERT(?:Y|IES)|CONSTRAINT|ACTION_CONSTRAINT|SYMMETRY|VIEW|CHECK_DEADLOCK)\b/.test(
+    const section =
+      /^(SPECIFICATION|INIT|NEXT|CONSTANTS?|INVARIANTS?|PROPERT(?:Y|IES)|CONSTRAINTS?|ACTION_CONSTRAINTS?|SYMMETRY|VIEW|CHECK_DEADLOCK)\b(.*)$/.exec(
         line,
-      )
-    ) {
-      inInvariants = false;
-    } else if (inInvariants && line) configured.push(line);
+      );
+    if (section) {
+      inside = heading.test(section[1]);
+      if (inside) names.push(...section[2].split(/\s+/).filter(Boolean));
+    } else if (inside && line) names.push(...line.split(/\s+/));
   }
-  return configured;
+  return names;
 }
+
+export const configuredInvariants = (config) =>
+  configuredNames(config, /^INVARIANTS?$/);
+
+export const configuredProperties = (config) =>
+  configuredNames(config, /^PROPERT(?:Y|IES)$/);
 
 function matchingPair(evidence) {
   return (
@@ -63,9 +67,8 @@ function checkModel(evidence, id, present, state) {
   }
   if (!present || !configPresent) return;
   const model = readFileSync(resolve(state.root, evidence.path), "utf8");
-  const configured = configuredInvariants(
-    readFileSync(resolve(state.root, evidence.config), "utf8"),
-  );
+  const config = readFileSync(resolve(state.root, evidence.config), "utf8");
+  const configured = configuredInvariants(config);
   if (
     new Set(evidence.invariants).size !== evidence.invariants.length ||
     configured.length !== evidence.invariants.length ||
@@ -73,6 +76,7 @@ function checkModel(evidence, id, present, state) {
   ) {
     state.errors.push(`${id}: ledger invariants must match the model config`);
   }
+  checkProperties(evidence, config, model, id, state);
   for (const invariant of evidence.invariants) {
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(invariant)) {
       state.errors.push(`${id}: invalid invariant name ${invariant}`);
@@ -85,6 +89,17 @@ function checkModel(evidence, id, present, state) {
       );
     }
   }
+}
+
+/** Transition laws are claims too: the ledger lists exactly what TLC checks. */
+function checkProperties(evidence, config, model, id, state) {
+  const configured = configuredProperties(config);
+  const listed = evidence.properties ?? [];
+  if ([...configured].sort().join() !== [...listed].sort().join())
+    state.errors.push(`${id}: ledger properties must match the model config`);
+  for (const property of configured)
+    if (!new RegExp(`^${property}\\s*==`, "m").test(model))
+      state.errors.push(`${id}: property ${property} is not in the model`);
 }
 
 function checkBehavior(behavior, state) {

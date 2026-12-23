@@ -43,4 +43,6 @@ DisabledDoesNotRequest == activated /\ wasDisabled => ~requested
 RejectedDoesNotChange == activated /\ (~wasAllowed \/ wasDisabled) => checked = before
 AcceptedRequestToggles == activated /\ ~wasDisabled /\ wasAllowed =>
                           requested /\ checked = ~before
+\* The laws above apply only once activated is set, so it has to be set.
+OnlyActivationToggles == [][checked' # checked => activated' /\ requested']_vars
 =============================================================================

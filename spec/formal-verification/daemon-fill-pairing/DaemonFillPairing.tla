@@ -40,6 +40,21 @@ Revoke ==
 
 NoFillWithoutPairing == released => (paired /\ approved)
 
+\* Laws. Each is written from the claim, not from the action that satisfies
+\* it, so a fault in an action has a second statement to disagree with.
+
+ApprovalNeedsPairing == approved => paired
+
+\* Pairing alone releases and approves nothing.
+PairingGrantsNoValue ==
+  [][~paired /\ paired' => ~approved' /\ ~released']_vars
+RevokeDropsAuthority ==
+  [][Revoke => ~paired' /\ ~approved' /\ ~released']_vars
+EachStepTakesEffect ==
+  []( /\ ENABLED (Pair /\ paired')
+      /\ (paired => ENABLED (Approve /\ approved'))
+      /\ (paired /\ approved => ENABLED (FillRequest /\ released')))
+
 Spec == Init /\ [][Pair \/ Approve \/ FillRequest \/ Revoke]_vars
 
 ====

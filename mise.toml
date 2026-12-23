@@ -19,7 +19,8 @@ java = "temurin-17.0.20+101"
 "hurl" = "8.1.0"
 
 [env]
-CARGO_TARGET_DIR = "{{env.HOME}}/.cache/packages/cargo-target"
+# Windows sets USERPROFILE, not HOME.
+CARGO_TARGET_DIR = "{{env.HOME | default(value=env.USERPROFILE)}}/.cache/packages/cargo-target"
 RUSTUP_TOOLCHAIN = "1.99.0"
 # sdkmanager packages for the Android jobs. compileSdk is 36.
 ANDROID_SDK_PLATFORM = "android-36"

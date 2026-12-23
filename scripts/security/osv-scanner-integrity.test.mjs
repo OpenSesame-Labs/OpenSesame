@@ -26,6 +26,9 @@ set -euo pipefail
 printf '%s\\n' "$*" >> "$OSV_TEST_EXECUTIONS"
 if [[ "$1" == --version ]]; then
   printf 'osv-scanner version: %s\\n' "$OSV_TEST_VERSION"
+  # The real scanner prints more after its version. The gate must read it all.
+  sleep 0.2
+  printf 'osv-scalibr version: 0.0.1\\n'
   exit 0
 fi
 output=''

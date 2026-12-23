@@ -3,14 +3,41 @@
 \* cancellation, and scope changes retire the attempt. A late lease must have
 \* release requested instead of publishing its key or disturbing the newer
 \* session. Whether the external release succeeds is outside the model.
-\* This is a finite model of that boundary, not a model of vault cryptography.
+\* This is a model of that boundary, not a model of vault cryptography. TLC
+\* checks three attempts; IndInv below checks up to six.
 
-Attempts == {"a", "b", "c"}
+CONSTANT
+  \* @type: Set(Str);
+  Attempts
+
 Scopes == {"personal", "other"}
 None == "none"
 
-VARIABLES created, current, retired, scope, scopeOf, started, resolved,
-          releaseRequested, keyOwner, late, beforeCurrent, beforeKey
+VARIABLES
+  \* @type: Set(Str);
+  created,
+  \* @type: Str;
+  current,
+  \* @type: Set(Str);
+  retired,
+  \* @type: Str;
+  scope,
+  \* @type: Str -> Str;
+  scopeOf,
+  \* @type: Set(Str);
+  started,
+  \* @type: Set(Str);
+  resolved,
+  \* @type: Set(Str);
+  releaseRequested,
+  \* @type: Str;
+  keyOwner,
+  \* @type: Bool;
+  late,
+  \* @type: Str;
+  beforeCurrent,
+  \* @type: Str;
+  beforeKey
 
 vars == <<created, current, retired, scope, scopeOf, started, resolved,
           releaseRequested, keyOwner, late, beforeCurrent, beforeKey>>
@@ -117,4 +144,39 @@ LateCompletionPreservesNewSession ==
           /\ keyOwner = beforeKey
 
 CurrentNeverRetired == current = None \/ current \notin retired
+\* The laws above read retired and late, so both have to be recorded.
+ReplacedAttemptIsRetired ==
+  [][current # None /\ current' # current => current \in retired']_vars
+CurrentLeasePublishes ==
+  [][\A a \in resolved' \ resolved: a = current => keyOwner' = a]_vars
+LateLeaseIsReleased ==
+  [][\A a \in resolved' \ resolved: a # current =>
+       late' /\ a \in releaseRequested' /\ keyOwner' = keyOwner /\ current' = current]_vars
+SwitchChangesScope == [][SwitchScope => scope' # scope]_vars
+
+\* Inductive proof for every set of at most six unlock attempts.
+
+ConstInit == Attempts \in SUBSET {"a1", "a2", "a3", "a4", "a5", "a6"}
+
+IndInv ==
+  /\ created \in SUBSET Attempts
+  /\ current \in Attempts \cup {None}
+  /\ retired \in SUBSET Attempts
+  /\ scope \in Scopes
+  /\ scopeOf \in [Attempts -> Scopes \cup {None}]
+  /\ started \in SUBSET Attempts
+  /\ resolved \in SUBSET Attempts
+  /\ releaseRequested \in SUBSET Attempts
+  /\ keyOwner \in Attempts \cup {None}
+  /\ late \in BOOLEAN
+  /\ beforeCurrent \in Attempts \cup {None}
+  /\ beforeKey \in Attempts \cup {None}
+  /\ retired \subseteq created /\ started \subseteq created
+  /\ resolved \subseteq started /\ releaseRequested \subseteq resolved
+  \* The current attempt is the only one not retired, in the present scope.
+  /\ current # None => current \in created /\ scopeOf[current] = scope
+  /\ CurrentNeverRetired
+  /\ OnlyCurrentCanPublish
+  /\ RetiredResolvedLeasesRequestRelease
+  /\ LateCompletionPreservesNewSession
 =============================================================================

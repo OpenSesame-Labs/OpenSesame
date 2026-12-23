@@ -614,7 +614,7 @@
       "max-lines": 401
     },
     "packages/app-core/src/lib/identity-session.test.ts": {
-      "max-lines": 495
+      "max-lines": 494
     },
     "packages/app-core/src/lib/identity.ts": {
       "max-lines": 642

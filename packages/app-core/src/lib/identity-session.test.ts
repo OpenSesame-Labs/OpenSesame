@@ -193,13 +193,12 @@ describe("session lifecycle", () => {
     expect(overlapCast(error).status).toBe(409);
     expect(currentSession()).toBeNull();
     // The orphaned credential is revoked rather than left to live out its TTL.
+    // A revoke an earlier test saw refused is retried here too, before it.
     await vi.waitFor(() => {
-      const revoke = spy.mock.calls.find(([url]) =>
-        String(url).endsWith("/provisional/revoke"),
-      );
-      expect(new Headers(revoke?.[1]?.headers).get("authorization")).toBe(
-        "Bearer late_token",
-      );
+      const revoked = spy.mock.calls
+        .filter(([url]) => String(url).endsWith("/provisional/revoke"))
+        .map(([, init]) => new Headers(init?.headers).get("authorization"));
+      expect(revoked).toContain("Bearer late_token");
     });
   });
 

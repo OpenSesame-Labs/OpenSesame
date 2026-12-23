@@ -61,7 +61,7 @@ function assertCargoAndAndroidEnv(mise, ci) {
   const env = asTable(mise.env, "env");
   assert.equal(
     asString(env.CARGO_TARGET_DIR, "CARGO_TARGET_DIR"),
-    "{{env.HOME}}/.cache/packages/cargo-target",
+    "{{env.HOME | default(value=env.USERPROFILE)}}/.cache/packages/cargo-target",
   );
   assert.equal(asString(env.RUSTUP_TOOLCHAIN, "RUSTUP_TOOLCHAIN"), "1.99.0");
   assert.equal(
