@@ -234,6 +234,7 @@ export const PINNED_FORMAL_SUITES = [
       "patches/Cargo.toml",
       "patches/vendor/Cargo.toml",
       "crates/time/build.rs",
+      ...crates("http-client/Cargo.toml http-client/build.rs"),
       "patches/vendor/sqlx-sqlite-0.9.1/build.rs",
     ],
     lockProjection: {
@@ -247,6 +248,7 @@ export const PINNED_FORMAL_SUITES = [
       root: "opensesame-spiffe-source",
       manifests: [
         "crates/domain/Cargo.toml",
+        "crates/http-client/Cargo.toml",
         "crates/spiffe-source/Cargo.toml",
         "crates/time/Cargo.toml",
         "crates/transport-security/Cargo.toml",

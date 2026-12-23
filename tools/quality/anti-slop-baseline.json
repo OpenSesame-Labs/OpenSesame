@@ -11,12 +11,12 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 141,
-    "violations": 502,
+    "files": 139,
+    "violations": 496,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 14,
-      "anti-slop/no-known-value-widening": 174,
+      "anti-slop/no-known-value-widening": 169,
       "anti-slop/no-object-parameters": 5,
       "anti-slop/no-reflect-get": 6,
       "anti-slop/no-runtime-typeof": 148,
@@ -24,7 +24,7 @@
       "anti-slop/no-unknown-parameters": 32,
       "anti-slop/no-unknown-returns": 2,
       "anti-slop/no-unsafe-dictionary-type": 12,
-      "anti-slop/require-safety-comment-for-type-assertion": 94
+      "anti-slop/require-safety-comment-for-type-assertion": 93
     }
   },
   "files": {
@@ -81,9 +81,6 @@
     },
     "apps/pages/server/webhook-queue.mjs": {
       "anti-slop/no-runtime-typeof": 10
-    },
-    "apps/pages/src/components/AppShell.route-fallback.test.tsx": {
-      "anti-slop/no-known-value-widening": 1
     },
     "apps/pages/src/components/Icons.test.tsx": {
       "anti-slop/no-runtime-typeof": 1,
@@ -190,10 +187,6 @@
       "anti-slop/no-unknown-parameters": 4,
       "anti-slop/no-unsafe-dictionary-type": 2,
       "anti-slop/require-safety-comment-for-type-assertion": 4
-    },
-    "packages/app-core/src/lib/capabilities/settling.test.ts": {
-      "anti-slop/no-known-value-widening": 4,
-      "anti-slop/require-safety-comment-for-type-assertion": 1
     },
     "packages/app-core/src/lib/capabilities/store-persist.ts": {
       "anti-slop/no-known-value-widening": 4,

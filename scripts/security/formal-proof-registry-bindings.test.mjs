@@ -83,11 +83,16 @@ roots = sorted(
     }
 )
 graph = projection.read_lock(root / "Cargo.lock")
-closures = {
-    review_root: sorted({node.name for node, _, _ in graph.projection(review_root)})
+nodes = {
+    review_root: [node for node, _, _ in graph.projection(review_root)]
     for review_root in roots
 }
-print(json.dumps({"packages": packages, "closures": closures}))
+closures = {key: sorted({node.name for node in found}) for key, found in nodes.items()}
+local = {
+    key: sorted({node.name for node in found if not node.source})
+    for key, found in nodes.items()
+}
+print(json.dumps({"packages": packages, "closures": closures, "local": local}))
 `;
 
 function reviewedCargoFacts() {
@@ -219,6 +224,28 @@ test("multi-package suites declare matching lock and manifest projections", () =
         `${suite.id}: projected manifest ${packagePath} resolves outside the ${lock.root} closure`,
       );
     }
+  }
+});
+
+// An incomplete list does not merely miss drift: the push gate cannot compare
+// the manifests at all, so every push that touches Cargo.toml is refused.
+test("a registered manifest list names every local package in its closure", () => {
+  const facts = reviewedCargoFacts();
+  const declared = Object.keys(facts.packages);
+  for (const suite of readRegistry().suites) {
+    const manifest = suite.manifestProjection;
+    // The domain package alone is compared through the root manifest.
+    if (!manifest || suite.id === "authority") continue;
+    const expected = facts.local[manifest.root].map((name) => {
+      const found = declared.filter((dir) => facts.packages[dir].name === name);
+      assert.equal(found.length, 1, `${suite.id}: ${name} has one manifest`);
+      return `${found[0]}/Cargo.toml`;
+    });
+    assert.deepEqual(
+      [...(manifest.manifests ?? [])].sort(),
+      expected.sort(),
+      `${suite.id}: registered manifests differ from the ${manifest.root} closure`,
+    );
   }
 });
 
