@@ -359,8 +359,7 @@ export function goalOffered(
 }
 
 /**
- * Every live walkthrough that can start from `route`, grouped. A goal no area
- * names still appears, under "More", so it is never unreachable.
+ * Every live walkthrough that can start from `route`, grouped, "More" last.
  */
 export function tutorialLibrary(
   route: GuideRouteId = "/vault",
