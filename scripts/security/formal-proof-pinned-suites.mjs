@@ -14,9 +14,9 @@ const AXIOM_PROOFS = [
 const appCore = (names) =>
   names.map((name) => `packages/app-core/src/lib/${name}.ts`);
 const sqlx = (dir, names) =>
-  names.map((name) => `patches/vendor/sqlx-sqlite-0.9.0/src/${dir}/${name}.rs`);
+  names.map((name) => `patches/vendor/sqlx-sqlite-0.9.1/src/${dir}/${name}.rs`);
 const sqlxSrc = (names) =>
-  names.map((name) => `patches/vendor/sqlx-sqlite-0.9.0/src/${name}.rs`);
+  names.map((name) => `patches/vendor/sqlx-sqlite-0.9.1/src/${name}.rs`);
 const timeSrc = (names) => names.map((name) => `crates/time/src/${name}.rs`);
 const cp = (dir, names) =>
   names.map((name) => `packages/control-plane/src/${dir}/${name}.ts`);
@@ -33,8 +33,8 @@ const SOURCE_LIFETIME_DEPENDENCY_CRATES = `
   a2h agent-events agent-hooks audit authenticator-core authn authz
   bitwarden-server breach-intel broker ceremony claims cli-app-integration
   client-core connection-broker connection-detect connector-host core
-  enforcement env-spec event-seal host-core human-vault ingress-evidence
-  invoke-through lifecycle nats-callout pki-core plugin-settings proof
+  enforcement env-spec event-seal host-core http-client human-vault
+  ingress-evidence invoke-through lifecycle nats-callout pki-core plugin-settings proof
   protocol-aauth provider-bitwarden provider-openbao provider-openfga redaction
   relay rotation-web rotation sealed-store security-events session-observe sql
   task-access task-bus time trusted-exec xkeys
@@ -43,8 +43,8 @@ const SOURCE_LIFETIME_WORKSPACE_CRATES = `
   a2h agent-events agent-hooks audit authenticator-core authn authz
   bitwarden-server breach-intel broker ceremony claims cli-app-integration
   client-core connection-broker connection-detect connector-host core domain
-  enforcement env-spec event-seal gateway host-core human-vault ingress-evidence
-  invoke-through lifecycle nats-callout pki-core plugin-settings proof
+  enforcement env-spec event-seal gateway host-core http-client human-vault
+  ingress-evidence invoke-through lifecycle nats-callout pki-core plugin-settings proof
   protocol-aauth provider-bitwarden provider-openbao provider-openfga redaction
   relay rotation-web rotation sealed-store security-events session-observe
   spiffe-source sql storage task-access task-bus time transport-security
@@ -152,11 +152,11 @@ export const PINNED_FORMAL_SUITES = [
       ...timeSrc(["datetime", "duration", "error", "format", "lib", "naive"]),
       ...timeSrc(["sqlx", "datetime/traits", "datetime/utc"]),
       "crates/time/tests/compatibility.rs",
-      "patches/vendor/sqlx-sqlite-0.9.0/.cargo_vcs_info.json",
-      "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
-      "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml.orig",
-      "patches/vendor/sqlx-sqlite-0.9.0/LICENSE-APACHE",
-      "patches/vendor/sqlx-sqlite-0.9.0/LICENSE-MIT",
+      "patches/vendor/sqlx-sqlite-0.9.1/.cargo_vcs_info.json",
+      "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
+      "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml.orig",
+      "patches/vendor/sqlx-sqlite-0.9.1/LICENSE-APACHE",
+      "patches/vendor/sqlx-sqlite-0.9.1/LICENSE-MIT",
       ...sqlxSrc(["any", "arguments", "column", "database", "error", "lib"]),
       ...sqlxSrc(["logger", "migrate", "query_result", "regexp", "row"]),
       ...sqlxSrc(["transaction", "type_checking", "type_info", "value"]),
@@ -167,13 +167,13 @@ export const PINNED_FORMAL_SUITES = [
       ...sqlx("options", ["auto_vacuum", "connect", "journal_mode"]),
       ...sqlx("options", ["locking_mode", "mod", "parse", "synchronous"]),
       ...sqlx("statement", ["handle", "mod", "unlock_notify", "virtual"]),
-      "patches/vendor/sqlx-sqlite-0.9.0/src/testing/mod.rs",
+      "patches/vendor/sqlx-sqlite-0.9.1/src/testing/mod.rs",
       ...sqlx("types", ["bool", "bytes", "chrono", "float", "int", "json"]),
       ...sqlx("types", ["mod", "str", "text", "time", "uint", "uuid"]),
       "crates/domain/src/lib.rs",
       "crates/domain/build.rs",
       "crates/time/build.rs",
-      "patches/vendor/sqlx-sqlite-0.9.0/build.rs",
+      "patches/vendor/sqlx-sqlite-0.9.1/build.rs",
     ],
     ...cargoRoot("domain", "opensesame-domain"),
     proofs: [
@@ -229,12 +229,12 @@ export const PINNED_FORMAL_SUITES = [
       "crates/transport-security/src/lib.rs",
       "crates/transport-security/src/svid_profile.rs",
       "crates/time/Cargo.toml",
-      "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
+      "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
       "crates/Cargo.toml",
       "patches/Cargo.toml",
       "patches/vendor/Cargo.toml",
       "crates/time/build.rs",
-      "patches/vendor/sqlx-sqlite-0.9.0/build.rs",
+      "patches/vendor/sqlx-sqlite-0.9.1/build.rs",
     ],
     lockProjection: {
       path: "Cargo.lock",
@@ -250,7 +250,7 @@ export const PINNED_FORMAL_SUITES = [
         "crates/spiffe-source/Cargo.toml",
         "crates/time/Cargo.toml",
         "crates/transport-security/Cargo.toml",
-        "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
+        "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
       ],
     },
     proofs: [
@@ -324,12 +324,12 @@ export const PINNED_FORMAL_SUITES = [
       "crates/gateway/src/transport_lifecycle/activation.rs",
       "crates/gateway/src/transport_lifecycle/boot.rs",
       ...crateFiles(SOURCE_LIFETIME_DEPENDENCY_CRATES, "Cargo.toml"),
-      "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
+      "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
       "crates/Cargo.toml",
       "patches/Cargo.toml",
       "patches/vendor/Cargo.toml",
       ...crateFiles(SOURCE_LIFETIME_WORKSPACE_CRATES, "build.rs"),
-      "patches/vendor/sqlx-sqlite-0.9.0/build.rs",
+      "patches/vendor/sqlx-sqlite-0.9.1/build.rs",
       "crates/transport-security/src/svid_profile.rs",
       "crates/transport-security/src/provenance.rs",
     ],
@@ -344,7 +344,7 @@ export const PINNED_FORMAL_SUITES = [
       root: "opensesame-gateway",
       manifests: [
         ...crateFiles(SOURCE_LIFETIME_WORKSPACE_CRATES, "Cargo.toml"),
-        "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
+        "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
       ],
     },
     proofs: [

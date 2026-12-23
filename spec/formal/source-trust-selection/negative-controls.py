@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[3]
 SELECTOR = Path("crates/gateway/src/transport/source_trust_selection.rs")
-REVIEWED_PATCHES = ("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0",)  # verify.sh's --reviewed-patch
+REVIEWED_PATCHES = ("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.1",)  # verify.sh's --reviewed-patch
 CORRESPONDENCE = "transport::boot::source_trust_selection::formal::lean_vectors_match_source_trust_selection"
 EXACT = "transport::boot::source_trust_selection::formal::returns_exact_requested_source_bundle"
 

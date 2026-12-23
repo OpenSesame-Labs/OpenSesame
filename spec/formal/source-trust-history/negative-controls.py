@@ -32,7 +32,7 @@ class Control:
     diagnostic: str
 
 
-SQLX_PATCH, KEEPASS_PATCH = "sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0", "keepass=patches/vendor/keepass-0.17.0"
+SQLX_PATCH, KEEPASS_PATCH = "sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.1", "keepass=patches/vendor/keepass-0.17.0"
 GATEWAY = ("-p", "opensesame-gateway", "--lib")
 TRANSPORT = ("-p", "opensesame-transport-security", "--all-features", "--test", "source_history_reservation")
 SPIFFE = ("-p", "opensesame-spiffe-source", "--all-features")
