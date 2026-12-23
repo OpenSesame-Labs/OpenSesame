@@ -2,7 +2,7 @@
 /**
  * Do the laws of a model say anything its actions do not already say? Each
  * model is broken in many small ways and its unchanged laws are checked again.
- * `law-strength.json` records how many faults go unnoticed; the number may
+ * `model-checks.json` records how many faults go unnoticed; the number may
  * only fall (ADR 0231). Name models to see their survivors:
  *
  *   npm run verify:law-strength -- VaultPresentation
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { behaviorModels, pooled, runTlc, tlcJar, verdict } from "./tlc.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
-const recordPath = "spec/formal-verification/law-strength.json";
+const recordPath = "spec/formal-verification/model-checks.json";
 
 /**
  * Small faults in the actions of a TLA+ model: a guard dropped, a Boolean
@@ -206,9 +206,11 @@ async function main(args) {
     console.log(JSON.stringify(measured, null, 2));
     return;
   }
-  const recorded = JSON.parse(readFileSync(join(root, recordPath), "utf8"));
+  const manifest = JSON.parse(readFileSync(join(root, recordPath), "utf8"));
+  const recorded = manifest.unnoticedFaults;
   if (record) {
-    const text = JSON.stringify(lowered(recorded, measured), null, 2);
+    const unnoticedFaults = lowered(recorded, measured);
+    const text = JSON.stringify({ ...manifest, unnoticedFaults }, null, 2);
     writeFileSync(join(root, recordPath), `${text}\n`);
     return;
   }

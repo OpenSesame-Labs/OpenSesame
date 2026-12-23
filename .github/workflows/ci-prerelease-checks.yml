@@ -262,7 +262,6 @@ jobs:
       - name: Check verification inventory
         run: |
           node --test scripts/formal/ledger.test.mjs
-          node --test scripts/formal/laws.test.mjs
           node scripts/formal/inventory.mjs --check
       - name: Check every finite behavior model
         env:

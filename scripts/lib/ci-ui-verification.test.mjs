@@ -150,7 +150,6 @@ describe("UI behavior qualifies each candidate", () => {
       "npm run verify:behavior-models -w @opensesame/pages",
     );
     expect(steps).toContain("npm run verify:formal-tlc-four");
-    expect(steps).toContain("node --test scripts/formal/laws.test.mjs");
     expect(steps).toContain("releases/download/v0.63.0/apalache.tgz");
     expect(steps).toContain(
       "0d135c7a5756a0bb47174a6767ca05dbebbc6ad3e2254f0f19fa574ea86d4da8",

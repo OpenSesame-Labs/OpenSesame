@@ -37,7 +37,7 @@ there are three. All run in the prerelease behavior-verification job.
 
 `verify:law-strength` breaks each model in many small ways (drops a guard, flips
 a Boolean update, fixes a branch) and counts the faults that no law notices.
-[`law-strength.json`](law-strength.json) records the count per model and it may
+[`model-checks.json`](model-checks.json) records the count per model and it may
 only fall. A mutant that TLC cannot evaluate is not counted, because no law caught
 it. Name a model to list its survivors. A survivor is a question, not
 always a defect: some faults change nothing reachable. The count says nothing
@@ -86,7 +86,7 @@ APALACHE_JAR=/path/to/apalache/lib/apalache.jar npm run verify:formal-symbolic
 1. **base**: `Init => IndInv`.
 2. **step**: from *any* state that satisfies `IndInv`, reachable or not, `Next`
    leads to a state that satisfies it, and every invariant in the model's `.cfg`
-   and every formula in `steps` of [`proofs.json`](proofs.json) holds.
+   and every formula in `steps` of [`model-checks.json`](model-checks.json) holds.
 3. **fault**: the step is refuted once the model is broken as `fault` says. This
    also shows that `ConstInit` and `IndInv` do not contradict each other; if they
    did, base and step would pass and prove nothing.

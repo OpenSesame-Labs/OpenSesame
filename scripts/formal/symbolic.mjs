@@ -5,7 +5,7 @@
  *
  *   base   Init => IndInv
  *   step   IndInv /\ Next => IndInv', and every configured law, before and after
- *   fault  the step fails once the model is broken as `proofs.json` says
+ *   fault  the step fails once the model is broken as `model-checks.json` says
  *
  * The fault also shows that ConstInit and IndInv are satisfiable. Without it a
  * contradiction between them would pass both other checks.
@@ -42,12 +42,14 @@ export function applyFault(source, { from, to }) {
 /** Every model that states an IndInv is proved, and nothing else is listed. */
 export function pairProofs(manifest, provable) {
   if (manifest.schemaVersion !== 1 || !manifest.proofs?.length)
-    throw new Error("proofs.json lists no proofs");
+    throw new Error("model-checks.json lists no proofs");
   const listed = manifest.proofs.map((proof) => proof.model);
   if (new Set(listed).size !== listed.length)
-    throw new Error("proofs.json lists a model twice");
+    throw new Error("model-checks.json lists a model twice");
   if ([...listed].sort().join() !== [...provable].sort().join())
-    throw new Error("proofs.json and the models with an IndInv must match");
+    throw new Error(
+      "model-checks.json and the models with an IndInv must match",
+    );
   for (const proof of manifest.proofs)
     if (!proof.fault?.from || proof.fault.from === proof.fault.to)
       throw new Error(`${proof.model}: a proof needs a fault that breaks it`);
@@ -147,7 +149,9 @@ async function main() {
   const jar = process.env.APALACHE_JAR && resolve(process.env.APALACHE_JAR);
   validateJar(jar);
   const proofs = pairProofs(
-    JSON.parse(readFileSync(join(root, directory, "proofs.json"), "utf8")),
+    JSON.parse(
+      readFileSync(join(root, directory, "model-checks.json"), "utf8"),
+    ),
     provableModels(root),
   );
   const jobs = proofs.flatMap((proof) => {
