@@ -249,7 +249,9 @@ describe("fresh guest admission", () => {
     vaultStatus.mockReturnValueOnce("empty").mockReturnValue("unlocked");
 
     await expect(openVaultAfterSignIn()).resolves.toBe(true);
-    expect(createGuest).toHaveBeenCalledWith({ resume: true });
+    const [opened] = createGuest.mock.calls[0] ?? [];
+    expect(opened).toMatchObject({ resume: true });
+    expect(opened?.guestPerson?.name).toMatch(/^guest-\d+$/);
   });
 });
 
