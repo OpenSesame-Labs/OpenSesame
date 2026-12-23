@@ -4,7 +4,6 @@ import { GetPaymentMethods } from "@distilled.cloud/stripe/stripe";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
-import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
 import {
@@ -16,7 +15,6 @@ import {
   verifyNativeApiConnector,
 } from "./native-api-connectors.js";
 import { invokeNativeApiResource } from "./native-api-resources.js";
-import { projectNativeStripeVaultCards } from "./native-api-stripe-vault.js";
 import {
   type StripeCard,
   stripeCard,
@@ -283,7 +281,9 @@ describe("Stripe's documented failures", () => {
           object: "list",
           url: "/v1/payment_methods",
           has_more: false,
-          data: [stripeCard({ metadata: { note: "x".repeat(1024 * 1024) } })],
+          data: [
+            stripeCard({ metadata: { note: "x".repeat(4 * 1024 * 1024) } }),
+          ],
         }),
     ],
     [
@@ -320,21 +320,43 @@ describe("Stripe's documented failures", () => {
     expect((await vault.read(connectionId)).items).toHaveLength(1);
   });
 
-  it("connects and lists when every card carries all the metadata Stripe allows", async () => {
-    const metadata = Object.fromEntries(
-      Array.from({ length: 50 }, (_, n) => [
-        `${n}`.padEnd(40, "k"),
-        "v".repeat(500),
-      ]),
-    );
-    const vault = await emulated(
-      ...Array.from({ length: 25 }, () => stripeCard({ metadata })),
-    );
-    const { connectionId } = await vault.connect();
-    const result = await vault.read(connectionId);
-    expect(result.items).toHaveLength(20);
-    expect(JSON.stringify(result)).not.toContain("vvv");
-  });
+  // Stripe counts characters, so the same limits can weigh several times more.
+  it.each([
+    ["ASCII", "v", JSON.stringify],
+    ["three-byte", "\u6f22", JSON.stringify],
+    ["four-byte", "\u{1f4b3}", JSON.stringify],
+    [
+      "escaped",
+      "\u6f22",
+      (body: object) => JSON.stringify(body).replaceAll("\u6f22", "\\u6f22"),
+    ],
+  ])(
+    "connects and lists cards full of %s metadata",
+    async (_, char, encode) => {
+      const metadata = Object.fromEntries(
+        Array.from({ length: 50 }, (_, n) => [
+          `${n}${char.repeat(38)}`,
+          char.repeat(500),
+        ]),
+      );
+      const vault = await emulated();
+      const answerWith = (length: number) => () =>
+        new Response(
+          encode({
+            object: "list",
+            url: "/v1/payment_methods",
+            has_more: true,
+            data: Array.from({ length }, () => stripeCard({ metadata })),
+          }),
+        );
+      vault.state.fault = answerWith(1);
+      const { connectionId } = await vault.connect();
+      vault.state.fault = answerWith(20);
+      const result = await vault.read(connectionId);
+      expect(result.items).toHaveLength(20);
+      expect(JSON.stringify(result)).not.toContain(char.repeat(3));
+    },
+  );
 
   it("never shows a response that echoes the key", async () => {
     const vault = await emulated(stripeCard());
@@ -344,49 +366,4 @@ describe("Stripe's documented failures", () => {
       code: "response",
     });
   });
-});
-
-it("shows only ID, brand, saved and mode for any card Stripe could send", () => {
-  const private_ = fc.string({ minLength: 6 }).map((text) => `§${text}`);
-  fc.assert(
-    fc.property(
-      fc.array(
-        fc.record({
-          brand: fc.stringMatching(/^[a-z0-9_]{1,30}$/),
-          customer: fc.option(private_),
-          customer_account: fc.option(private_),
-          livemode: fc.boolean(),
-          last4: private_,
-          name: private_,
-        }),
-        { maxLength: 20 },
-      ),
-      fc.boolean(),
-      (rows, has_more) => {
-        const data = rows.map(({ brand, last4, name, ...row }) => {
-          const card = stripeCard(row, brand);
-          if (card.card) card.card.last4 = last4;
-          card.billing_details.name = name;
-          return card;
-        });
-        const result = projectNativeStripeVaultCards(
-          JSON.parse(
-            JSON.stringify({
-              object: "list",
-              url: "/v1/payment_methods",
-              has_more,
-              data,
-            }),
-          ),
-        );
-        expect(result.items).toEqual(
-          rows.map((row, index) => ({
-            id: data[index]?.id,
-            label: `${data[index]?.id} — ${row.brand}, ${row.customer || row.customer_account ? "saved" : "not saved"} (${row.livemode ? "live" : "sandbox"})`,
-          })),
-        );
-        expect(JSON.stringify(result)).not.toContain("§");
-      },
-    ),
-  );
 });

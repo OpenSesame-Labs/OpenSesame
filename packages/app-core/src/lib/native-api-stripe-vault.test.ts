@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { renderPlanJson } from "../../scripts/emit-connect-presets.mjs";
 import { catalogProvider } from "./connector-catalog.js";
@@ -6,6 +7,7 @@ import {
   parseNativeStripeVaultCards,
   projectNativeStripeVaultCards,
 } from "./native-api-stripe-vault.js";
+import { stripeCard } from "./native-api-stripe-vault.test-support.js";
 
 const card = {
   object: "payment_method",
@@ -151,4 +153,49 @@ describe("Stripe Vault read-only contract", () => {
       "expected response",
     );
   });
+});
+
+it("shows only ID, brand, saved and mode for any card Stripe could send", () => {
+  const private_ = fc.string({ minLength: 6 }).map((text) => `§${text}`);
+  fc.assert(
+    fc.property(
+      fc.array(
+        fc.record({
+          brand: fc.stringMatching(/^[a-z0-9_]{1,30}$/),
+          customer: fc.option(private_),
+          customer_account: fc.option(private_),
+          livemode: fc.boolean(),
+          last4: private_,
+          name: private_,
+        }),
+        { maxLength: 20 },
+      ),
+      fc.boolean(),
+      (rows, has_more) => {
+        const data = rows.map(({ brand, last4, name, ...row }) => {
+          const card = stripeCard(row, brand);
+          if (card.card) card.card.last4 = last4;
+          card.billing_details.name = name;
+          return card;
+        });
+        const result = projectNativeStripeVaultCards(
+          JSON.parse(
+            JSON.stringify({
+              object: "list",
+              url: "/v1/payment_methods",
+              has_more,
+              data,
+            }),
+          ),
+        );
+        expect(result.items).toEqual(
+          rows.map((row, index) => ({
+            id: data[index]?.id,
+            label: `${data[index]?.id} — ${row.brand}, ${row.customer || row.customer_account ? "saved" : "not saved"} (${row.livemode ? "live" : "sandbox"})`,
+          })),
+        );
+        expect(JSON.stringify(result)).not.toContain("§");
+      },
+    ),
+  );
 });

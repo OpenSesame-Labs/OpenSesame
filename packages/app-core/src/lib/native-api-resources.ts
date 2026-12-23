@@ -300,8 +300,8 @@ const resources: readonly Resource[] = [
       path: "/v1/payment_methods",
       query: { type: "card", limit: 20 },
       headers: { "Stripe-Version": "2026-09-30.endive" },
-      // Stripe allows 50 metadata values of 500 characters on every card.
-      maxBytes: 1024 * 1024,
+      // 20 cards, each with 50 metadata pairs of 540 characters, up to 6 bytes each.
+      maxBytes: 4 * 1024 * 1024,
     },
     projectNativeStripeVaultCards,
   ),
