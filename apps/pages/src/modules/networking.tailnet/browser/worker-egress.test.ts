@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
 import { installWorkerEgress } from "./worker-egress.js";
+
 const native = vi.fn(async () => new Response("fixture"));
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -204,4 +205,31 @@ it("refuses a HEAD result when its original signal aborts during empty-stream se
   owner.abort(reason);
   finish();
   await rejection;
+});
+
+it("sends each kind of payload on a page with no SharedArrayBuffer", async () => {
+  const sent: unknown[] = [];
+  class Native extends EventTarget {
+    readyState = 1;
+    binaryType = "arraybuffer";
+    constructor() {
+      super();
+      setTimeout(() => this.dispatchEvent(new Event("open")), 0);
+    }
+    send(value: unknown) {
+      sent.push(value);
+    }
+  }
+  vi.stubGlobal("fetch", native);
+  vi.stubGlobal("WebSocket", Native);
+  // A page that is not cross-origin isolated has no such global.
+  vi.stubGlobal("SharedArrayBuffer", undefined);
+  installWorkerEgress(async () => true, []);
+  const socket = new WebSocket("wss://control.example/ts2021");
+  await new Promise((resolve) => socket.addEventListener("open", resolve));
+  const frame = Uint8Array.of(9, 1, 2, 3, 9);
+  socket.send(frame.subarray(1, 4));
+  socket.send(frame.buffer);
+  socket.send("text");
+  expect(sent).toEqual([Uint8Array.of(1, 2, 3), frame, "text"]);
 });
