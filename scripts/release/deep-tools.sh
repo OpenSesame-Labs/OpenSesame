@@ -3,7 +3,7 @@
 set -euo pipefail
 check="${1:?required check name}"
 case "$check" in
-  mutation-typescript|mutation-duress|mutation-rust|dependencies|sast|secrets|kani|miri|shuttle|fuzz-rust|fuzz-typescript|formal-proofs) ;;
+  mutation-typescript|mutation-duress|mutation-rust|mutation-rust-storage|mutation-rust-gateway|dependencies|sast|secrets|kani|miri|shuttle|fuzz-rust|fuzz-typescript|formal-proofs) ;;
   *) echo "Unknown release check: $check" >&2; exit 1 ;;
 esac
 tools_root="${RUNNER_TEMP:?}/release-tools/$check"
@@ -34,7 +34,7 @@ case "$check" in
     bash scripts/mtls/mtls-fixtures.sh verify nats-server
     printf 'OPENSESAME_MTLS_FIXTURE_DIR=%s\n' "$OPENSESAME_MTLS_FIXTURE_DIR" >> "$GITHUB_ENV"
     ;;
-  mutation-rust)
+  mutation-rust|mutation-rust-storage|mutation-rust-gateway)
     cargo install cargo-mutants --version 25.3.1 --locked --root "$tools_root"
     cargo mutants --version
     ;;

@@ -85,7 +85,7 @@ describe("release mode admission executes fail closed", () => {
 describe("release qualification evidence", () => {
   it("requires every declared mutation, security and CodeQL language leg", () => {
     expect(job(release, "mutation")).toContain(
-      "check: [mutation-typescript, mutation-duress, mutation-rust]",
+      "check: [mutation-typescript, mutation-duress, mutation-rust, mutation-rust-storage, mutation-rust-gateway]",
     );
     expect(job(release, "security")).toContain(
       "check: [dependencies, sast, secrets, kani, miri, shuttle, fuzz-rust, fuzz-typescript, formal-proofs]",

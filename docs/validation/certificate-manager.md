@@ -362,7 +362,8 @@ average rather than drawing on its headroom.
 Per-file coverage of the security-critical modules — these are the files where a
 surviving mutant is a security defect rather than a style nit. `policy.rs`,
 `revocation.rs`, `bundle.rs` and `crates/storage/src/lib.rs` are registered in the
-mutation gate (`npm run test:mutation:rust`); `x509.rs` is not:
+mutation gate (`npm run test:mutation:rust`, and `rust-storage` for the last);
+`x509.rs` is not:
 
 | File | Lines | Functions |
 |---|---|---|

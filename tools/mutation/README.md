@@ -10,12 +10,14 @@ surviving mutant fails the run.
 
 - **Read by:** `npm run test:mutation:ts`, `npm run test:mutation:duress` (root
   [`package.json`](../../package.json)). `npm run test:mutation` runs
-  `test:mutation:ts` and then the Rust half, `test:mutation:rust`
-  (cargo-mutants, configured inline in `package.json`, not here). It drops
+  `test:mutation:ts` and then the Rust half (cargo-mutants, configured inline in
+  `package.json`, not here): `test:mutation:rust`, and `test:mutation:rust-storage`
+  and `test:mutation:rust-gateway` for the two crates slow enough to need a
+  release job each. The gateway one runs only the issuer tests. Rust runs drop
   the shared `CARGO_TARGET_DIR` that `mise.toml` sets: its parallel workers
   would otherwise overwrite, and then test, each other's builds.
 - Not part of `npm run verify` or the fast PR gate. The weekly release pipeline
-  requires all three scoped suites after prerelease; they can also run locally.
+  requires all five scoped suites after prerelease; they can also run locally.
 - Reports land in `artifacts/mutation/`, which is gitignored.
 
 ## Files

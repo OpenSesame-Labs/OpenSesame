@@ -20,10 +20,22 @@ test("parallel Rust mutation workers never share a build directory", () => {
   const { scripts } = JSON.parse(
     readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
   );
-  const runs = scripts["test:mutation:rust"].split(" && ");
-  assert.equal(runs.length, 2);
-  for (const run of runs)
+  const deepCheck = readFileSync(
+    new URL("deep-check.sh", import.meta.url),
+    "utf8",
+  );
+  for (const part of ["rust", "rust-storage", "rust-gateway"]) {
+    const run = scripts[`test:mutation:${part}`];
     assert.match(run, /^env -u CARGO_TARGET_DIR cargo mutants .* -j 2 /);
+    // The release reads the report this command writes, and no other.
+    assert.match(`${run} `, new RegExp(` -o artifacts/mutation/${part} `));
+    assert.match(
+      deepCheck,
+      new RegExp(
+        `npm run test:mutation:${part}\n.*deep-mutation-report.mjs artifacts/mutation/${part}\n`,
+      ),
+    );
+  }
 });
 
 test("Rust mutation requires nonempty, complete, survivor-free results", () => {
