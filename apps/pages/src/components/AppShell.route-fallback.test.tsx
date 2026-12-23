@@ -21,7 +21,9 @@ import { AppShell } from "./AppShell.js";
 import { resetShellRender, seedVault } from "./app-shell.test-harness.js";
 import { registerLegacyShell } from "./legacy-sections.test-support.js";
 
-const seen: { path: string; go: (to: string) => void } = {
+type Seen = { path: string; go: (to: string) => void };
+
+const seen: Seen = {
   path: "",
   go: () => undefined,
 };

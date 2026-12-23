@@ -1,23 +1,35 @@
+import type { CapabilityId } from "@opensesame/capability-composition";
+import { overlapCast } from "@opensesame/os-domain";
 import { describe, expect, it } from "vitest";
 import { planIsSettling } from "./settling.js";
 
 const IAM = "identity.local-iam";
 
-const snapshot = (
-  approved: string[],
-  lifecycle: Record<string, string>,
-  modules = approved.map((id) => `${id}/runtime`),
-) =>
-  ({
+/** The parts of a composition snapshot the answer is read from. */
+function snapshot(
+  approvedCapabilities: CapabilityId[],
+  lifecycle: Parameters<typeof planIsSettling>[0]["lifecycle"],
+  approvedModules = approvedCapabilities.map((id) => `${id}/runtime`),
+): Parameters<typeof planIsSettling>[0] {
+  return {
     generation: 2,
-    plan: {
-      approvedCapabilities: approved,
-      approvedModules: modules,
+    plan: overlapCast({
+      approvedCapabilities,
+      approvedModules,
       capabilities: {},
-    },
+    }),
     lifecycle,
-    // biome-ignore lint/suspicious/noExplicitAny: the ids are the fixture's own
-  }) as any;
+  };
+}
+
+const PENDING = ["approved-not-loaded", "cached-offline", "loading"] as const;
+const SETTLED = [
+  "active",
+  "disabled",
+  "disabled-restart-required",
+  "revocation-pending",
+  "reload-required",
+] as const;
 
 /** The pass of the generation before is the last one that finished. */
 const RUNNING = 1;
@@ -30,7 +42,7 @@ describe("planIsSettling", () => {
     // its module activates. Deciding before that redirected the popup to
     // the vault and ended the sign-in it was opened to complete.
     // Saved for offline use is not loaded either: it is still on its way.
-    for (const state of ["approved-not-loaded", "cached-offline", "loading"]) {
+    for (const state of PENDING) {
       expect(planIsSettling(snapshot([IAM], { [IAM]: state }), RUNNING)).toBe(
         true,
       );
@@ -38,13 +50,7 @@ describe("planIsSettling", () => {
   });
 
   it("lets a settled plan decide, including one that failed to load", () => {
-    for (const state of [
-      "active",
-      "disabled",
-      "disabled-restart-required",
-      "revocation-pending",
-      "reload-required",
-    ]) {
+    for (const state of SETTLED) {
       expect(planIsSettling(snapshot([IAM], { [IAM]: state }), RUNNING)).toBe(
         false,
       );
@@ -53,7 +59,7 @@ describe("planIsSettling", () => {
 
   it("opens the door once the activation pass is over, whatever failed in it", () => {
     // A module that did not load goes back to `approved-not-loaded`.
-    for (const state of ["approved-not-loaded", "cached-offline"]) {
+    for (const state of PENDING) {
       expect(planIsSettling(snapshot([IAM], { [IAM]: state }), FINISHED)).toBe(
         false,
       );
@@ -63,12 +69,14 @@ describe("planIsSettling", () => {
   it("does not wait for a capability with nothing to activate", () => {
     // `settings.core` is linked into the page and `notifications.web-push`
     // here runs in the worker alone: neither ever becomes `active`.
-    const ids = ["settings.core", "notifications.web-push"];
     expect(
       planIsSettling(
         snapshot(
-          ids,
-          Object.fromEntries(ids.map((id) => [id, "approved-not-loaded"])),
+          ["settings.core", "notifications.web-push"],
+          {
+            "settings.core": "approved-not-loaded",
+            "notifications.web-push": "approved-not-loaded",
+          },
           ["notifications.web-push/worker"],
         ),
         RUNNING,
