@@ -42,7 +42,8 @@ function setStatus(next: typeof status) {
 }
 const close = () =>
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
-const shown = () => screen.getByLabelText<HTMLInputElement>("Invite").value;
+const shown = () =>
+  screen.getByLabelText<HTMLInputElement>("Invite link").value;
 
 function Lock() {
   const join = useJoinRoad();
@@ -160,7 +161,7 @@ it("hands back the invite typed over a leaked link, and says nothing false", asy
   window.history.replaceState(null, "", `/?token=${invite("b").invite.token}`);
   captureInviteFromPage();
   show();
-  fireEvent.change(screen.getByLabelText("Invite"), {
+  fireEvent.change(screen.getByLabelText("Invite link"), {
     target: { value: invite("a").invite.token },
   });
   setStatus("unlocked");
@@ -181,7 +182,7 @@ it("closes an invite typed over the one that opened, its late copy included", as
     }),
   );
   await comesBack("b");
-  fireEvent.change(screen.getByLabelText("Invite"), {
+  fireEvent.change(screen.getByLabelText("Invite link"), {
     target: { value: invite("a").invite.token },
   });
   close();

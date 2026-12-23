@@ -23,12 +23,7 @@ import type { JoinErrorCode } from "../../lib/join/client.js";
 export type JoinRoad = "invite" | "open";
 
 export type JoinStep =
-  | "where"
-  | "review"
-  | "approve"
-  | "verify"
-  | "ask"
-  | "done";
+  "where" | "review" | "approve" | "verify" | "ask" | "done";
 
 const LADDERS = {
   invite: ["where", "approve", "verify", "review", "done"],
@@ -99,32 +94,32 @@ const ERROR_TEXT = {
   unavailable_here:
     "This address cannot finish a join. Open the invite on your organization's own OpenSesame address.",
   bad_endpoint: "Use an https address, or http on this computer.",
-  bad_invite: "That is not an invite link or token.",
+  bad_invite: "That is not an invite link. Copy the whole link you were sent.",
   leaked_invite:
-    "That link carried its token where servers log it. Ask the sender for a fresh invite.",
-  unreachable: "The endpoint did not answer.",
+    "That link may have been seen by others on its way. Ask the sender for a fresh invite.",
+  unreachable: "The server did not answer. Check the address, then try again.",
   invite_unknown: "No invite by that link. Ask the sender for a fresh one.",
   invite_spent:
     "That invite can no longer be used: it was opened somewhere else, cancelled, or had too many wrong codes. If you did not open it before, tell the sender — the link may have leaked.",
   invite_expired: "That invite expired. Ask the sender for a fresh one.",
   invite_elsewhere:
-    "This invite was already looked up at another endpoint on this device. Use that endpoint, or ask the sender for a fresh invite.",
+    "This invite was already opened at another server on this device. Use that server, or ask the sender for a fresh invite.",
   invite_presented:
     "This invite was already opened on this device — in another tab, or by a lookup that never answered. Opening it again would cancel it. Finish it there, or ask the sender for a fresh one.",
   code_format: "The code is eight letters, like BCDF-GHJK.",
   code_mismatch:
     "That code did not match. Every miss counts, and the fifth cancels the invite.",
-  claim_refused: "The endpoint refused that choice.",
-  approval_failed: "The endpoint refused to approve this browser.",
-  approval_expired: "Approval lapsed. Ask again.",
+  claim_refused: "The server refused that choice.",
+  approval_failed: "The server refused to approve this browser.",
+  approval_expired: "The approval ran out of time. Ask again.",
   verify_needs_identity:
-    "Verifying needs this deployment's sign-in service, and none is configured.",
+    "Verifying needs this site’s sign-in service, and none is set up.",
   verify_failed: "Verification was refused or expired.",
   note_too_long: "Keep the note under 280 characters.",
-  no_session: "No open session by that id.",
+  no_session: "There is no open session with that name.",
   already_member: "You are already in that session.",
   already_asked: "Your request is already waiting.",
-  invalid_response: "The endpoint's answer was not one this page accepts.",
+  invalid_response: "The server gave an answer this page does not understand.",
 } as const satisfies Readonly<Record<JoinErrorCode, string>>;
 
 export function joinErrorText(code: JoinErrorCode): string {

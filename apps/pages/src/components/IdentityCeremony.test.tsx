@@ -189,7 +189,7 @@ describe("IdentityCeremony", () => {
         issuerOrigin: "http://127.0.0.1:18788",
         bearerOnly: true,
       }),
-      isDeviceIdentityMode: () => false,
+      deviceSessionIsKeyed: () => false,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     expect(screen.getByText("prn_guest")).toBeTruthy();
@@ -209,7 +209,7 @@ describe("IdentityCeremony", () => {
         issuerOrigin: "http://127.0.0.1:18788",
         bearerOnly: true,
       }),
-      isDeviceIdentityMode: () => true,
+      deviceSessionIsKeyed: () => true,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));

@@ -49,7 +49,7 @@ describe("the invite road", () => {
       screen.getByRole("heading", { name: "Join a session" }),
     ).toBeTruthy();
     // The bearer is masked, like any secret.
-    expect(screen.getByLabelText<HTMLInputElement>("Invite").type).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>("Invite link").type).toBe(
       "password",
     );
     // The code is asked before approval's clock starts.
@@ -182,7 +182,7 @@ describe("the invite road", () => {
     store.stash = { endpoint: ENDPOINT, token: TOKEN, offer: OFFER };
     renderInvite();
     typeCode();
-    fireEvent.change(screen.getByLabelText("Endpoint"), {
+    fireEvent.change(screen.getByLabelText("Server address"), {
       target: { value: "https://elsewhere.example" },
     });
     await approveAndVerify("https://elsewhere.example");
@@ -190,7 +190,7 @@ describe("the invite road", () => {
     expect(screen.queryByRole("checkbox", { name: /GitHub/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Look up the invite" }));
     await screen.findByRole("img", {
-      name: /already looked up at another endpoint/,
+      name: /already opened at another server/,
     });
     expect(fakes.presentInvite).not.toHaveBeenCalled();
     expect(fakes.claimInvite).not.toHaveBeenCalled();
@@ -200,7 +200,7 @@ describe("the invite road", () => {
     store.stash = { endpoint: ENDPOINT, token: TOKEN, offer: OFFER };
     renderInvite();
     typeCode();
-    fireEvent.change(screen.getByLabelText("Invite"), {
+    fireEvent.change(screen.getByLabelText("Invite link"), {
       target: { value: OTHER },
     });
     await approveAndVerify();
@@ -227,8 +227,12 @@ describe("the invite road", () => {
     await approveAndVerify();
     fakes.presentInvite.mockRejectedValueOnce(new JoinError("unreachable"));
     fireEvent.click(screen.getByRole("button", { name: "Look up the invite" }));
-    await screen.findByRole("img", { name: "The endpoint did not answer." });
-    await expectInTray("The endpoint did not answer.");
+    await screen.findByRole("img", {
+      name: "The server did not answer. Check the address, then try again.",
+    });
+    await expectInTray(
+      "The server did not answer. Check the address, then try again.",
+    );
     expect(store.marked.has(TOKEN)).toBe(true);
     store.marked.clear();
     fakes.presentInvite.mockRejectedValueOnce(new JoinError("verify_failed"));
@@ -274,9 +278,9 @@ describe("the invite road", () => {
     await lookUp();
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     await screen.findByRole("img", {
-      name: "The endpoint refused that choice.",
+      name: "The server refused that choice.",
     });
-    await expectInTray("The endpoint refused that choice.");
+    await expectInTray("The server refused that choice.");
   });
 
   it("forgets a dead offer so it does not come back", async () => {
@@ -303,11 +307,13 @@ describe("the invite road", () => {
       />,
     );
     expect(
-      screen.getByRole("img", { name: "Not this deployment's own endpoint" }),
+      screen.getByRole("img", {
+        name: "Not the server this page belongs to. Go on only if you trust it.",
+      }),
     ).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Endpoint").value).toBe(
-      "https://elsewhere.example",
-    );
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Server address").value,
+    ).toBe("https://elsewhere.example");
   });
 
   it("refuses a leaked link and spends nothing", () => {

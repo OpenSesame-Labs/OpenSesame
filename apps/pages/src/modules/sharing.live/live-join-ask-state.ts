@@ -8,7 +8,7 @@ import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import { joinLive } from "@opensesame/app-core/lib/live/session.js";
 import { ensureOwnerPerson } from "@opensesame/app-core/lib/local-directory-bootstrap.js";
-import { pinPolicyProblems } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { masterPasswordProblem } from "@opensesame/app-core/lib/vault/prefs.js";
 import { sealNewVault } from "@opensesame/app-core/lib/vaults.js";
 import { useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
@@ -27,9 +27,8 @@ function useAskDraft() {
   const [code, setCode] = useDraftField("code");
   const [name, setName] = useDraftField("name");
   const [note, setNote] = useDraftField("note");
-  const [pin, setPin] = useState("");
+  const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [accepted, setAccepted] = useState(false);
   const [peerTrust, setPeerTrust] = useDraftField("peerTrust");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useDraftField("failed");
@@ -47,9 +46,8 @@ function useAskDraft() {
       note,
       peerTrust,
       useRoutes,
-      pin,
+      password,
       confirm,
-      accepted,
     },
     set: {
       setPasted,
@@ -62,9 +60,8 @@ function useAskDraft() {
         setFailed("");
       },
       setUseRoutes,
-      setPin,
+      setPassword,
       setConfirm,
-      setAccepted,
     },
     busy,
     failed,
@@ -78,25 +75,17 @@ function useAskDraft() {
 type AskFields = ReturnType<typeof useAskDraft>["fields"];
 export type VaultStatus = "empty" | "locked" | "unlocked";
 
-function devicePinProblem(pin: string, confirm: string): string | null {
-  return pin.length === 0
-    ? null
-    : (pinPolicyProblems(pin)[0] ??
-        (confirm.length > 0 && pin !== confirm ? "PINs do not match." : null));
-}
-
+/** Why the joiner's own vault cannot be made yet; null when it can. */
 function deviceSealProblem(
   vaultStatus: VaultStatus,
-  fields: AskFields,
-  pinProblem: string | null,
+  { password, confirm }: AskFields,
 ): string | null {
-  const { pin, confirm, accepted } = fields;
   if (vaultStatus === "unlocked") return null;
-  if (pin.length === 0) return "Choose a PIN for your own vault.";
-  if (pinProblem !== null) return pinProblem;
-  if (confirm.length === 0) return "Confirm your vault PIN.";
-  if (pin !== confirm) return "PINs do not match.";
-  return accepted ? null : "Acknowledge that your vault cannot be recovered.";
+  if (password.length === 0) return "Choose a password for your own vault.";
+  const weak = masterPasswordProblem(password);
+  if (weak !== null) return weak;
+  if (confirm.length === 0) return "Type your vault password again.";
+  return password === confirm ? null : "The two passwords are not the same.";
 }
 
 function askReadiness(
@@ -110,9 +99,7 @@ function askReadiness(
   const needsCode = link?.admission === "invite";
   const normalized = needsCode ? normalizeInviteCode(fields.code) : null;
   const cleanedName = cleanText(fields.name);
-  const pinProblems = pinPolicyProblems(fields.pin);
-  const pinProblem = devicePinProblem(fields.pin, fields.confirm);
-  const sealProblem = deviceSealProblem(vaultStatus, fields, pinProblem);
+  const sealProblem = deviceSealProblem(vaultStatus, fields);
   const ready =
     link !== null &&
     cleanedName.length > 0 &&
@@ -124,8 +111,6 @@ function askReadiness(
     needsCode,
     normalized,
     cleanedName,
-    pinProblems,
-    pinProblem,
     sealProblem,
     ready,
   };
@@ -147,13 +132,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     const stillWanted = draftStillOpen();
     try {
       if (vaultStatus === "empty") {
-        await store.createWithPin(fields.pin);
+        await store.create(fields.password);
         await ensureOwnerPerson(store.activeTomb(), cleanedName);
       } else if (vaultStatus === "locked") {
         // The old vault is locked and cannot be opened from here. Make a new
         // sealed vault for this person; the locked vault stays on the device.
         await sealNewVault(cleanedName, { shareKey: false });
-        await store.createWithPin(fields.pin);
+        await store.create(fields.password);
         await ensureOwnerPerson(store.activeTomb(), cleanedName);
       }
       const trust = await liveUiSeams.joinTrust(cleanText(fields.peerTrust));

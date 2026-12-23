@@ -173,15 +173,22 @@ export function LiveJoinGate({
           </div>
           <div className="setup__stack">
             {review ? (
-              <liveJoinGateSeams.Review
-                review={review}
-                catalog={capabilityPorts.CAPABILITY_CATALOG}
-                alternativesFor={() => []}
-                busy={busy}
-                onApply={() => void accept()}
-                onCancel={onClose}
-                onReplace={() => {}}
-              />
+              <>
+                <p>
+                  Joining lets you see what somebody shares with you, while
+                  their page stays open. This feature is off until you turn it
+                  on.
+                </p>
+                <liveJoinGateSeams.Review
+                  review={review}
+                  catalog={capabilityPorts.CAPABILITY_CATALOG}
+                  alternativesFor={() => []}
+                  busy={busy}
+                  onApply={() => void accept()}
+                  onCancel={onClose}
+                  onReplace={() => {}}
+                />
+              </>
             ) : notAllowed ? (
               <StatusMark tone="err" label={NOT_ALLOWED} />
             ) : (

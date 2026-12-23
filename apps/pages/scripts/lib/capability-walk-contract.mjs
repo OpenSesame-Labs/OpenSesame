@@ -233,7 +233,7 @@ export async function chooseInSetup(page, titles) {
     await alternatives.first().click();
     await page.waitForTimeout(700);
   }
-  const apply = page.getByRole("button", { name: /Apply configuration/ });
+  const apply = page.getByTestId("capability-apply");
   if (await apply.isDisabled()) {
     throw new Error("chooseInSetup: Apply stayed blocked after the review");
   }

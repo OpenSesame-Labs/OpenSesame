@@ -1,7 +1,9 @@
 /** Keyboard entry to the vault's current live-sharing sheet. */
+
 import { expect } from "@playwright/test";
 import { approveByKeyboard } from "./capability-keyboard-contract.mjs";
 import { sealByKeyboard } from "./front-door.mjs";
+import { OWN_PASSWORD } from "./pages-journey.mjs";
 
 export const SHARE_PANEL = '[role="dialog"][aria-label="Share personal"]';
 
@@ -50,15 +52,8 @@ export async function openLive(page, tabTo) {
 
 /** The joining device creates its separate vault through the visible form. */
 export async function sealJoiner(page, tabTo) {
-  await tabTo(page, page.getByLabel("Your vault PIN", { exact: true }));
-  await page.keyboard.insertText("73926584");
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText("73926584");
-  const acknowledge = page.getByRole("checkbox", {
-    name: "I understand this vault cannot be recovered.",
-    exact: true,
-  });
-  await tabTo(page, acknowledge);
-  await page.keyboard.press("Space");
-  await expect(acknowledge).toBeChecked();
+  await tabTo(page, page.getByLabel("Your vault password", { exact: true }));
+  await page.keyboard.insertText(OWN_PASSWORD);
+  await tabTo(page, page.getByLabel("Type it again", { exact: true }));
+  await page.keyboard.insertText(OWN_PASSWORD);
 }

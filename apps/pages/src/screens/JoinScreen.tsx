@@ -74,9 +74,9 @@ function JoinRail({ join }: { join: JoinCeremony }) {
   const at = steps.indexOf(join.step);
   return (
     <div className="setup__chrome">
-      <div className="steps" aria-label="Join steps">
+      <ol className="steps" aria-label="Join steps">
         {steps.map((entry, index) => (
-          <div
+          <li
             key={entry}
             className={`steps__seg${
               index < at ? " is-done" : index === at ? " is-now" : ""
@@ -85,9 +85,9 @@ function JoinRail({ join }: { join: JoinCeremony }) {
           >
             <span className="steps__bar" />
             <span className="steps__label">{`${index + 1} · ${JOIN_RAIL[entry]}`}</span>
-          </div>
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   );
 }
@@ -101,7 +101,7 @@ function Outcome({ join }: { join: JoinCeremony }) {
       {loose ? (
         <StatusMark tone="err" label={joinErrorText(loose)} />
       ) : join.waiting ? (
-        <StatusMark tone="idle" label="Waiting for the operator" />
+        <StatusMark tone="idle" label="Waiting for the person in charge" />
       ) : null}
     </output>
   );

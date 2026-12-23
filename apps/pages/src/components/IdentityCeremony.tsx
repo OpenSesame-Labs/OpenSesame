@@ -1,5 +1,5 @@
 import type { ConnectorStatus } from "@opensesame/app-core/lib/connectors.js";
-import { isDeviceIdentityMode } from "@opensesame/app-core/lib/device-identity.js";
+import { deviceSessionIsKeyed } from "@opensesame/app-core/lib/device-identity-sessions.js";
 import { beginSignIn } from "@opensesame/app-core/lib/federation.js";
 import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
@@ -47,7 +47,7 @@ export const identityCeremonyDependencies = {
   identityBase,
   signOut,
   ensureIdentitySession,
-  isDeviceIdentityMode,
+  deviceSessionIsKeyed,
 };
 
 type Flash = { tone: "ok" | "warn" | "err"; text: string } | null;
@@ -98,12 +98,12 @@ export function IdentityCeremony({
   const guestsAllowed = useGuestsAllowed();
   const requiresSignOut = flash?.text === FRESH_GUEST_SIGN_OUT_MESSAGE;
   // A bearer-only or adopted session has no cookie to renew from: clearing it
-  // to "refresh" would mint another principal and strand its data. This
-  // device's own session is the exception: its principal is the vault's key.
+  // to "refresh" would mint another principal and strand its data. A
+  // device session is the exception when its principal is the open vault's key.
   const renewable =
     !session?.adopted &&
     (!session?.bearerOnly ||
-      identityCeremonyDependencies.isDeviceIdentityMode());
+      identityCeremonyDependencies.deviceSessionIsKeyed(session.accessToken));
 
   const issuer = briefOrigin(
     session?.issuerOrigin ?? identityCeremonyDependencies.identityBase(),

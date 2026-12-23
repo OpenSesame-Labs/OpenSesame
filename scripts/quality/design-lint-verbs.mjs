@@ -36,11 +36,14 @@ const NOTICE_DISMISS_HOMES = new Set([
 
 /**
  * The worded keys of a first visit (ADR 0232): one press each, by a person who
- * has not seen the product and cannot be asked to learn a glyph first.
+ * has not seen the product and cannot be asked to learn a glyph first. Giving
+ * consent is worded for the same reason: the word says what is agreed to.
  */
 const PLAIN_KEY_HOMES = new Set([
   "apps/pages/src/screens/door/CreateVaultForm.tsx",
   "apps/pages/src/components/RecoveryKeyOffer.tsx",
+  "apps/pages/src/screens/capabilities/CapabilityReview.tsx",
+  "apps/pages/src/screens/BrokerAuthorize.tsx",
 ]);
 
 function plainKey(tag, path) {

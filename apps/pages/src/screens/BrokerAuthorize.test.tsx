@@ -24,6 +24,7 @@ const fed = vi.hoisted(() => ({
 }));
 
 import { federationSeams } from "@opensesame/app-core/lib/federation.js";
+
 const originalFederationSeams = { ...federationSeams };
 Object.assign(federationSeams, {
   defaultUpstream: () => ({ displayName: "MockHub", accountKind: "GitHub" }),
@@ -33,7 +34,9 @@ Object.assign(federationSeams, {
   loadSession: fed.loadSession,
 });
 afterAll(() => Object.assign(federationSeams, originalFederationSeams));
+
 import { siteBrokerSeams } from "@opensesame/app-core/lib/site-broker.js";
+
 const originalSiteBrokerSeams = { ...siteBrokerSeams };
 Object.assign(siteBrokerSeams, {
   deliverToRp: vi.fn(originalSiteBrokerSeams.deliverToRp),
@@ -156,7 +159,7 @@ describe("BrokerAuthorize", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with GitHub" }),
     );
-    await screen.findByText("Redirecting to sign-in…");
+    await screen.findByText("Opening sign-in…");
     expect(fed.beginSignIn).toHaveBeenCalledTimes(1);
     const [upstream, options] = fed.beginSignIn.mock.calls[0] ?? [];
     expect(upstream).toEqual({ displayName: "MockHub", accountKind: "GitHub" });
@@ -187,9 +190,7 @@ describe("BrokerAuthorize", () => {
     expect(screen.getByText("Alice")).toBeTruthy();
     expect(screen.getByText(ORIGIN)).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Allow once and remember" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(
       await screen.findByText("Sent to the site. You can close this window."),
     ).toBeTruthy();
@@ -223,7 +224,7 @@ describe("BrokerAuthorize", () => {
   it("denies the origin and tells the user the window can close", async () => {
     fed.loadSession.mockReturnValue(IDENTITY);
     renderBroker(validSearch());
-    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Don’t allow" }));
     expect(
       await screen.findByText("Denied. You can close this window."),
     ).toBeTruthy();
@@ -261,9 +262,7 @@ describe("BrokerAuthorize", () => {
     fed.loadSession.mockReturnValue(IDENTITY);
     mockedDeliver.mockReturnValue("none");
     renderBroker(validSearch());
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Allow once and remember" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
     expect(
       await screen.findByText(/Could not reach the site window/),
     ).toBeTruthy();

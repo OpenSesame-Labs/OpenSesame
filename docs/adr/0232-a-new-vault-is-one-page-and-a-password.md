@@ -110,8 +110,12 @@ opens, and opens again with the same password and with the recovery key.
   it down; one that never did loses the button, and its vault still opens.
 - The first visit cannot use `SharedArrayBuffer`. Nothing on the create page
   needs it.
-- The live-session joiner still makes its vault with its own PIN form and tick
-  box ([ADR 0136](0136-join-a-session-restored.md)).
+- Somebody joining a live session makes their vault with a password too, not
+  the PIN and tick box of [ADR 0136](0136-join-a-session-restored.md).
+- Giving consent is worded for the same reason a first visit is. The review of
+  a feature says in sentences what it turns on, reaches and may ask for, with
+  every declared claim one press below it, and its key says **Turn on**. A
+  site sign-in lists what the site learns, and its key says **Allow**.
 
 ## Alternatives considered
 

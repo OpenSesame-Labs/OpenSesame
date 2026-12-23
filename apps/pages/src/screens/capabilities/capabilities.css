@@ -179,6 +179,31 @@
   overflow-wrap: anywhere;
 }
 
+/* What the change does, in the words of whoever decides it. */
+.caprev__plain {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.caprev__plain dt {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+}
+
+.caprev__plain dd {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.caprev summary {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
 .caprev__conflict {
   display: grid;
   gap: 0.35rem;
@@ -193,9 +218,8 @@
 }
 
 .caprev__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  justify-items: center;
   gap: 0.6rem;
 }
 

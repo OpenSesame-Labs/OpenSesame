@@ -27,6 +27,7 @@ import {
   type DeviceRouteRequest,
   registerDeviceRoutes,
 } from "./device-identity-routes.js";
+import { deviceSessionIsKeyed } from "./device-identity-sessions.js";
 import { readFile } from "./vfs.js";
 
 useDeviceIdentityHarness();
@@ -82,6 +83,28 @@ describe("a key record this build cannot read", () => {
       tomb: "",
       guest: false,
     });
+  });
+});
+
+describe("whether a new session would be the same person", () => {
+  it("is so for a session keyed by the open vault, and for no other bearer", async () => {
+    await open();
+    const { accessToken } = await session();
+    expect(deviceSessionIsKeyed(accessToken)).toBe(true);
+    expect(deviceSessionIsKeyed("dev_unknown")).toBe(false);
+  });
+
+  it("is not so when the principal was random", async () => {
+    await plant(await open(), "not json");
+    const { accessToken } = await session();
+    expect(deviceSessionIsKeyed(accessToken)).toBe(false);
+  });
+
+  it("is not so once the vault is shut", async () => {
+    await open();
+    const { accessToken } = await session();
+    harness.view = { kind: "locked" };
+    expect(deviceSessionIsKeyed(accessToken)).toBe(false);
   });
 });
 
