@@ -106,7 +106,7 @@ mod tests {
     #[cfg(unix)]
     fn acquisition_returns_the_printed_credential() {
         let fixture = ExecutableFixture::new();
-        let executable = fixture.copy("/bin/echo", "gh");
+        let executable = fixture.program("echo", "gh");
         let mut env = env();
         env.insert(
             "OPENSESAME_GH".to_string(),
@@ -127,7 +127,7 @@ mod tests {
     #[cfg(unix)]
     fn acquisition_failure_is_a_class_not_the_output() {
         let fixture = ExecutableFixture::new();
-        let executable = fixture.copy("/usr/bin/env", "gh");
+        let executable = fixture.program("fail", "gh");
         let mut env = env();
         env.insert(
             "OPENSESAME_GH".to_string(),

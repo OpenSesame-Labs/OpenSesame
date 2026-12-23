@@ -73,11 +73,11 @@ fn private_root() -> PathBuf {
 /// Panics when the source is not a readable regular executable or the copy
 /// cannot be created, verified, or read back byte for byte.
 pub fn copy_executable(source: &Path, destination: &Path) {
-    let source = source.canonicalize().expect("canonical executable");
+    let origin = source.canonicalize().expect("canonical executable");
     let mut source = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-        .open(source)
+        .open(&origin)
         .expect("open canonical executable without following links");
     let source_meta = source.metadata().expect("executable metadata");
     assert!(source_meta.is_file(), "source executable is a regular file");
@@ -88,44 +88,18 @@ pub fn copy_executable(source: &Path, destination: &Path) {
     source.rewind().expect("rewind source executable");
 
     let mut copy = std::fs::OpenOptions::new()
-        .read(true)
         .write(true)
         .create_new(true)
         .mode(0o500)
         .open(destination)
         .expect("create executable copy");
-    assert_eq!(
-        std::io::copy(&mut source, &mut copy).expect("copy executable"),
-        source_meta.len()
-    );
+    std::io::copy(&mut source, &mut copy).expect("copy executable");
     copy.sync_all().expect("sync executable copy");
     let copied = copy.metadata().expect("copied executable metadata");
     // SAFETY: `geteuid` takes no arguments and cannot fail.
     assert_eq!(copied.uid(), unsafe { libc::geteuid() });
-    assert!(copied.is_file(), "copy is a regular file");
-    assert_eq!(copied.nlink(), 1, "copy has one link");
-    assert_eq!(copied.mode() & 0o777, 0o500, "copy mode");
-    assert_eq!(copied.len(), source_meta.len(), "copy length");
-
-    source.rewind().expect("rewind source executable");
-    copy.rewind().expect("rewind executable copy");
-    let mut source_chunk = vec![0_u8; 64 * 1024];
-    let mut copy_chunk = vec![0_u8; 64 * 1024];
-    loop {
-        let source_read = source
-            .read(&mut source_chunk)
-            .expect("read source executable");
-        let copy_read = copy.read(&mut copy_chunk).expect("read executable copy");
-        assert_eq!(copy_read, source_read, "copy read length");
-        assert_eq!(
-            copy_chunk[..copy_read],
-            source_chunk[..source_read],
-            "copy bytes"
-        );
-        if source_read == 0 {
-            break;
-        }
-    }
+    let mode_and_links = (copied.mode() & 0o777, copied.nlink());
+    assert_eq!(mode_and_links, (0o500, 1), "copy mode and links");
     drop(copy);
     let named = std::fs::symlink_metadata(destination).expect("named executable copy");
     assert_eq!(
@@ -133,7 +107,24 @@ pub fn copy_executable(source: &Path, destination: &Path) {
         (copied.dev(), copied.ino()),
         "named executable is the opened copy"
     );
+    let bytes = std::fs::read(&origin).expect("read source");
+    assert!(std::fs::read(destination).expect("read copy") == bytes);
 }
+
+/// A program that does what `DOES` said when it was compiled.
+const PROGRAM: &str = r#"fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match (env!("DOES"), args.first()) {
+        ("env", Some(name)) => println!("{}", std::env::var(name).unwrap()),
+        ("env", None) => std::env::vars().for_each(|(n, v)| println!("{n}={v}")),
+        ("count", Some(last)) => (1..=last.parse().unwrap()).for_each(|n: u32| println!("{n}")),
+        ("sleep", Some(ms)) => std::thread::sleep(std::time::Duration::from_millis(ms.parse().unwrap())),
+        (does, _) => {
+            println!("{}", args.join(" "));
+            std::process::exit(i32::from(does != "echo"));
+        }
+    }
+}"#;
 
 /// Caller-owned private ancestry for cross-process tests that need an exact
 /// compiled executable rather than a shebang fixture.
@@ -154,6 +145,32 @@ impl ExecutableFixture {
     pub fn copy(&self, source: impl AsRef<Path>, name: &str) -> PathBuf {
         let destination = self.root.join(name);
         copy_executable(source.as_ref(), &destination);
+        destination
+    }
+
+    /// Compile a program into this fixture under `name`: `echo` its arguments,
+    /// echo them and `fail`, print its `env` or one variable of it, `count` to
+    /// a number, or `sleep` some milliseconds. A renamed copy of a system tool
+    /// fails where coreutils is one program that goes by its own names.
+    ///
+    /// # Panics
+    ///
+    /// When the program cannot be compiled.
+    #[must_use]
+    pub fn program(&self, does: &str, name: &str) -> PathBuf {
+        let destination = self.root.join(name);
+        let source = self.root.join("program.rs");
+        std::fs::write(&source, PROGRAM).expect("program source");
+        // Cargo names itself to a test, and its toolchain's rustc is beside it.
+        let cargo = std::env::var_os("CARGO").unwrap_or_default();
+        let rustc = PathBuf::from(cargo).with_file_name("rustc");
+        let built = Command::new(rustc)
+            .env("DOES", does)
+            .args(["--edition=2021", "--crate-name=program", "-o"])
+            .args([&destination, &source])
+            .status()
+            .expect("start rustc");
+        assert!(built.success(), "compile {name}");
         destination
     }
 }

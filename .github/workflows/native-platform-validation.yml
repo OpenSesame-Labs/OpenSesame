@@ -266,6 +266,13 @@ jobs:
         run: |
           set -euo pipefail
           cargo fmt --all -- --check 2>&1 | tee "$NATIVE_AUDIT_DIR/format.log"
+      - name: Name the runner's node for the bridge
+        # As in complete-verify.yml: the env-spec bridge refuses a `node` that
+        # others could have replaced, and the hosted tool cache is writable.
+        run: |
+          set -euo pipefail
+          node_bin="$(node -p 'process.execPath')" || { echo "::error::no node on PATH"; exit 1; }
+          echo "OPENSESAME_NODE=$node_bin" >> "$GITHUB_ENV"
       - name: Exercise actual CLI startup before command journeys
         id: startup
         run: |
