@@ -115,13 +115,13 @@ class ApprovedSocket extends EventTarget {
       this.socket.send(value);
       return;
     }
-    if (value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) {
-      this.socket.send(ownBytes(new Uint8Array(value)));
-      return;
-    }
+    // Most pages have no `SharedArrayBuffer` at all (it needs cross-origin
+    // isolation), so naming it here would throw on every send.
     this.socket.send(
       ownBytes(
-        new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+        ArrayBuffer.isView(value)
+          ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+          : new Uint8Array(value),
       ),
     );
   }

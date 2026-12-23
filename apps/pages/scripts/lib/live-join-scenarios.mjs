@@ -28,7 +28,7 @@ import {
   startSession,
 } from "./live-join-walk.mjs";
 import { joinedTeam, opensSharedItems } from "./live-joined.mjs";
-import { ownerReleases } from "./live-sockets.mjs";
+import { ownerLeaves, ownerReleases } from "./live-sockets.mjs";
 import { reachableBy } from "./live-tls-front.mjs";
 
 let check;
@@ -279,6 +279,7 @@ export async function carried(browser, owner, kind) {
         `${kind}: the joiner's sockets went to the carrier alone (${joiner.sockets.join(", ")})`,
       );
     }
+    ownerLeaves(owner, server);
     await endSession(panel);
     if (joiner.context) await joiner.context.close();
     else await joiner.page.close();
@@ -318,6 +319,7 @@ export async function declined(browser, owner) {
       (await admitControl(panel, JOINER).count()) === 0,
       "declined: not asked",
     );
+    ownerLeaves(owner, server);
     await endSession(panel);
     await joiner.context.close();
   } finally {

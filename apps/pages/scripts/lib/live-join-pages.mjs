@@ -19,7 +19,7 @@ import {
   peerStates,
   probeChannels,
 } from "./live-join-walk.mjs";
-import { released } from "./live-sockets.mjs";
+import { cutWhileLeaving, released } from "./live-sockets.mjs";
 
 function watchCrash(page, engine, record) {
   page.on(
@@ -29,6 +29,13 @@ function watchCrash(page, engine, record) {
       (crashed) => `${engine} ${crashed.url().slice(0, 200)}`,
     ),
   );
+}
+
+/** What a console error is: the browser's own note where the walk expects one. */
+function errorKind(text, leaving) {
+  if (BROWSER_ICE_FAILED.test(text)) return "BROWSER-ICE";
+  if (cutWhileLeaving(text, leaving)) return "SOCKET-CUT";
+  return "CONSOLE-ERROR";
 }
 
 /**
@@ -58,6 +65,7 @@ export function livePages({ harness, origin, dist, out, passthrough, named }) {
     });
     const sockets = [];
     const held = [];
+    const leaving = new Set();
     await allowFor(engine, made.context, made.page, at);
     await made.context.addInitScript(WATCH_RTC);
     await made.context.addInitScript(COPY_WATCH);
@@ -79,7 +87,7 @@ export function livePages({ harness, origin, dist, out, passthrough, named }) {
       // Where it came from: WebKit names a failed resource only here.
       const where = message.location()?.url;
       harness.record(
-        BROWSER_ICE_FAILED.test(text) ? "BROWSER-ICE" : "CONSOLE-ERROR",
+        errorKind(text, leaving),
         where ? `${text} (${where.slice(0, 200)})` : text,
       );
     });
@@ -94,6 +102,8 @@ export function livePages({ harness, origin, dist, out, passthrough, named }) {
       sockets,
       /** Resolves once this page has let go of its sockets to `host`. */
       released: (host, ms) => released(held, host, ms),
+      /** From here on this page is expected to drop its sockets to `host`. */
+      leaves: (host) => leaving.add(host),
       origin: at,
       dist: from,
       engine,

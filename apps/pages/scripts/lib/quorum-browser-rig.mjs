@@ -12,21 +12,54 @@
  */
 
 import { chromium } from "@playwright/test";
+import { build } from "vite";
 import { EXPECT_TIMEOUT_MS } from "./expect-timeout.mjs";
-import { bundle, root } from "./local-iam-rig.mjs";
+import { root } from "./local-iam-rig.mjs";
 
 export const ORIGIN = "https://opensesame-labs.github.io";
 export const BASE = "/OpenSesame/";
 
+const ENTRY = "q.js";
 let cached = null;
 
-/** The desk, bundled once for every page. */
+/**
+ * The desk, bundled once for every page: file name to code. The desk's graph
+ * splits into chunks, which a classic script cannot, so the page loads modules.
+ */
 export async function pageBundle() {
-  cached ??= await bundle(
-    `${root}/apps/pages/scripts/lib/quorum-browser-entry.mjs`,
-    "quorumBrowser",
-  );
+  cached ??= bundleDesk();
   return cached;
+}
+
+async function bundleDesk() {
+  const [result] = [
+    await build({
+      configFile: false,
+      logLevel: "error",
+      publicDir: false,
+      define: { "process.env.NODE_ENV": '"production"' },
+      resolve: {
+        alias: {
+          "@opensesame/os-domain": `${root}/packages/os-domain/src/browser.ts`,
+        },
+      },
+      worker: { format: "es" },
+      build: {
+        write: false,
+        target: "es2022",
+        lib: {
+          entry: `${root}/apps/pages/scripts/lib/quorum-browser-entry.mjs`,
+          fileName: () => ENTRY,
+          formats: ["es"],
+        },
+      },
+    }),
+  ].flat();
+  return new Map(
+    result.output
+      .filter((file) => file.type === "chunk")
+      .map((file) => [file.fileName, file.code]),
+  );
 }
 
 export async function launch() {
@@ -113,17 +146,18 @@ export class Person {
 /** A person at `origin` (default: the production origin) whose key does or does not do PRF. */
 export async function person(browser, name, options = {}) {
   const { origin = ORIGIN, prf = true } = options;
-  const code = await pageBundle();
+  const scripts = await pageBundle();
   const context = await browser.newContext({ serviceWorkers: "block" });
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === `${BASE}q.js`) {
+    const code = scripts.get(url.pathname.slice(BASE.length));
+    if (code !== undefined) {
       return route.fulfill({ contentType: "text/javascript", body: code });
     }
     return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><title>${name}</title><script src="${BASE}q.js"></script>`,
+      body: `<!doctype html><title>${name}</title><script type="module" src="${BASE}${ENTRY}"></script>`,
     });
   });
   const page = await context.newPage();

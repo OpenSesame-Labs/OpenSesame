@@ -16,7 +16,7 @@ fn runner_with(env: &[(&str, &str)]) -> ScrubbedCommandRunner {
 
 #[cfg(unix)]
 fn exact_runner(
-    source: &str,
+    does: &str,
     binary: &str,
     env: &[(&str, &str)],
 ) -> (
@@ -24,7 +24,7 @@ fn exact_runner(
     ScrubbedCommandRunner,
 ) {
     let fixture = opensesame_trusted_exec::testkit::ExecutableFixture::new();
-    let executable = fixture.copy(source, binary);
+    let executable = fixture.program(does, binary);
     let runner = runner_with(env).with_exact_program(binary, executable);
     (fixture, runner)
 }
@@ -53,7 +53,7 @@ fn adversarial_child_never_sees_the_daemons_own_environment() {
     // child: the runner starts from env_clear, not from inheritance.
     let planted = "OPENSESAME_PLANTED_CHILD_MUST_NOT_SEE";
     std::env::set_var(planted, "PLANTED-SECRET");
-    let (_fixture, runner) = exact_runner("/usr/bin/env", "fixture-env", &[("HOME", "/tmp")]);
+    let (_fixture, runner) = exact_runner("env", "fixture-env", &[("HOME", "/tmp")]);
     let output = runner
         .run_capture(&["fixture-env"], 2_000)
         .expect("captured child environment");
@@ -70,7 +70,7 @@ fn an_exact_program_gets_common_values_without_an_untrusted_path() {
     // A relative entry is never trusted; whether `/usr/bin` is depends on who
     // owns it where the test runs.
     let (_fixture, runner) = exact_runner(
-        "/usr/bin/env",
+        "env",
         "fixture-env",
         &[("HOME", "/home/tester"), ("PATH", "relative/bin:.")],
     );
@@ -91,7 +91,9 @@ fn contract_a_hung_child_is_killed_at_the_timeout() {
     // Killing the shell leaves its child holding the inherited pipes. The
     // runner must still stop waiting for the drain threads after its bounded
     // join, rather than hanging until the grandchild exits.
-    let (_fixture, runner) = exact_runner("/bin/sh", "fixture-shell", &[]);
+    let fixture = opensesame_trusted_exec::testkit::ExecutableFixture::new();
+    let shell = fixture.copy("/bin/sh", "fixture-shell");
+    let runner = runner_with(&[]).with_exact_program("fixture-shell", shell);
     let started = Instant::now();
     let result = runner.run_status(&["fixture-shell", "-c", "/bin/sleep 30"], 150);
     let elapsed = started.elapsed();
@@ -107,19 +109,9 @@ fn contract_a_hung_child_is_killed_at_the_timeout() {
 fn contract_stdout_is_reduced_to_a_non_empty_bit() {
     // `gh auth token` prints a token; the runner must prove it saw output
     // without any API that could hand the bytes back.
-    let directory = tempfile::tempdir().expect("tempdir");
-    let planted = directory.path().join("PLANTED-TOKEN-VALUE");
-    std::fs::write(&planted, b"").expect("fixture file");
-    let (_fixture, runner) = exact_runner("/bin/ls", "fixture-list", &[]);
+    let (_fixture, runner) = exact_runner("fail", "fixture-token", &[]);
     let status = runner
-        .run_status(
-            &[
-                "fixture-list",
-                planted.to_str().expect("utf-8 fixture path"),
-                "/definitely/not/present",
-            ],
-            2_000,
-        )
+        .run_status(&["fixture-token", "PLANTED-TOKEN-VALUE"], 2_000)
         .expect("ran");
     assert!(!status.success);
     assert!(status.stdout_non_empty);
@@ -130,10 +122,10 @@ fn contract_stdout_is_reduced_to_a_non_empty_bit() {
 fn a_chatty_child_cannot_deadlock_the_pipe() {
     // Far more than the 4 KiB observation cap and more than a pipe buffer:
     // only draining keeps this from blocking forever.
-    let (_fixture, runner) = exact_runner("/usr/bin/seq", "fixture-seq", &[]);
+    let (_fixture, runner) = exact_runner("count", "fixture-seq", &[]);
     let started = Instant::now();
     let status = runner
-        .run_status(&["fixture-seq", "1", "50000"], 10_000)
+        .run_status(&["fixture-seq", "50000"], 10_000)
         .expect("ran");
     assert!(status.success);
     assert!(status.stdout_non_empty);
@@ -153,7 +145,7 @@ fn a_missing_binary_is_an_error_not_a_panic() {
 #[cfg(unix)]
 fn capture_returns_stdout_trimmed() {
     use secrecy::ExposeSecret;
-    let (_fixture, runner) = exact_runner("/bin/echo", "fixture-echo", &[]);
+    let (_fixture, runner) = exact_runner("echo", "fixture-echo", &[]);
     let token = runner
         .run_capture(&["fixture-echo", "gho_abc123"], 2_000)
         .expect("captured");
@@ -165,19 +157,9 @@ fn capture_returns_stdout_trimmed() {
 fn capture_error_never_carries_the_secret() {
     // A failing child that printed a credential-shaped string: the error
     // must name the failure class (exit status), not the output.
-    let directory = tempfile::tempdir().expect("tempdir");
-    let planted = directory.path().join("PLANTED-TOKEN-IN-OUTPUT");
-    std::fs::write(&planted, b"").expect("fixture file");
-    let (_fixture, runner) = exact_runner("/bin/ls", "fixture-list", &[]);
+    let (_fixture, runner) = exact_runner("fail", "fixture-token", &[]);
     let error = runner
-        .run_capture(
-            &[
-                "fixture-list",
-                planted.to_str().expect("utf-8 fixture path"),
-                "/definitely/not/present",
-            ],
-            2_000,
-        )
+        .run_capture(&["fixture-token", "PLANTED-TOKEN-IN-OUTPUT"], 2_000)
         .expect_err("non-zero exit");
     let rendered = format!("{error} / {error:?}");
     assert!(!rendered.contains("PLANTED-TOKEN-IN-OUTPUT"), "{rendered}");
@@ -188,9 +170,9 @@ fn capture_error_never_carries_the_secret() {
 fn capture_fails_closed_on_empty_output() {
     // Keep the process alive briefly so the drain thread is scheduled even
     // when the whole daemon test binary is saturating the host.
-    let (_fixture, runner) = exact_runner("/bin/sleep", "fixture-empty", &[]);
+    let (_fixture, runner) = exact_runner("sleep", "fixture-empty", &[]);
     let error = runner
-        .run_capture(&["fixture-empty", "0.1"], 2_000)
+        .run_capture(&["fixture-empty", "100"], 2_000)
         .expect_err("no credential printed");
     assert!(
         format!("{error}").contains("no credential"),
@@ -201,9 +183,9 @@ fn capture_fails_closed_on_empty_output() {
 #[test]
 #[cfg(unix)]
 fn capture_is_capped() {
-    let (_fixture, runner) = exact_runner("/usr/bin/seq", "fixture-seq", &[]);
+    let (_fixture, runner) = exact_runner("count", "fixture-seq", &[]);
     let error = runner
-        .run_capture(&["fixture-seq", "1", "50000"], 10_000)
+        .run_capture(&["fixture-seq", "50000"], 10_000)
         .expect_err("oversized capture");
     assert!(
         format!("{error}").contains("cap"),
@@ -214,15 +196,15 @@ fn capture_is_capped() {
 #[test]
 #[cfg(unix)]
 fn capture_honors_the_timeout() {
-    let (_fixture, runner) = exact_runner("/bin/sleep", "fixture-sleep", &[]);
-    let result = runner.run_capture(&["fixture-sleep", "30"], 150);
+    let (_fixture, runner) = exact_runner("sleep", "fixture-sleep", &[]);
+    let result = runner.run_capture(&["fixture-sleep", "30000"], 150);
     assert!(result.is_err());
 }
 
 #[test]
 #[cfg(unix)]
 fn capture_child_env_is_still_scrubbed() {
-    let (_fixture, runner) = exact_runner("/usr/bin/env", "fixture-env", &[("HOME", "/tmp")]);
+    let (_fixture, runner) = exact_runner("env", "fixture-env", &[("HOME", "/tmp")]);
     // The daemon's own variables must not reach the capturing child
     // either; print the planted variable — empty proves the scrub.
     let planted = "OPENSESAME_PLANTED_CAPTURE_MUST_NOT_SEE";
@@ -289,7 +271,7 @@ mod trusted {
     fn an_operator_named_cli_wins_over_a_planted_path_entry() {
         let fixture = Fixture::new("gh");
         let exact = ExecutableFixture::new();
-        let chosen = exact.copy("/bin/echo", "gh");
+        let chosen = exact.program("echo", "gh");
         let chosen = chosen.to_string_lossy();
         let runner = runner_over(&fixture, &[("OPENSESAME_GH", chosen.as_ref())]);
         let status = runner.run_status(&["gh", "auth", "token"], 2_000);
@@ -313,7 +295,7 @@ mod trusted {
             ("aws", "AWS_PROFILE", ["GH_CONFIG_DIR", "KUBECONFIG"]),
         ] {
             let fixture = ExecutableFixture::new();
-            let executable = fixture.copy("/usr/bin/printenv", cli);
+            let executable = fixture.program("env", cli);
             let mut parent = configured.to_vec();
             parent.extend(HOSTILE);
             let runner = runner_with(&parent).with_exact_program(cli, executable);
@@ -343,7 +325,7 @@ mod trusted {
     #[test]
     fn opensesame_gh_names_the_exact_cli_and_is_not_handed_on() {
         let fixture = ExecutableFixture::new();
-        let chosen = fixture.copy("/usr/bin/printenv", "gh");
+        let chosen = fixture.program("env", "gh");
         let value = chosen.to_string_lossy();
         let runner = runner_with(&[("HOME", "/home/dummy"), ("OPENSESAME_GH", value.as_ref())]);
         let env = runner.run_capture(&["gh"], 2_000).unwrap();
