@@ -43,8 +43,9 @@ function within(value, lowest, highest) {
 }
 
 test("every glob and minimatch range resolves to a published release", () => {
-  // Stryker declares ~10.2.4, a line with no fixed release. Every other
-  // consumer declares a range that admits the published fixed release.
+  // Stryker's ~10.2.4 and Workbox's ^11.0.1 are lines with no fixed release;
+  // cve-lite-reviewed-edges.json records both. Every other consumer declares a
+  // range that admits the published fixed release.
   assert.equal(
     manifest.overrides["@stryker-mutator/core"].minimatch,
     "11.0.13",

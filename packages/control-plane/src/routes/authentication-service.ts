@@ -25,8 +25,12 @@ import {
   SendAuthenticationMagicLinkRequestSchema,
   SetAuthenticationAliasesRequestSchema,
 } from "@opensesame/contracts";
-import type { AuthenticationApplication } from "@opensesame/os-domain";
-import { overlapCast } from "@opensesame/os-domain";
+import {
+  type AuthenticationApplication,
+  type JsonValue,
+  isJsonObject,
+  overlapCast,
+} from "@opensesame/os-domain";
 import { Hono } from "hono";
 import type { AppContext } from "../context.js";
 import { requirePrincipal } from "../middleware/auth.js";
@@ -765,8 +769,9 @@ authenticationServiceRoutes.patch(
   "/backend/auth-configurations/:purpose",
   async (c) => {
     const ctx = c.get("ctx");
+    const body = await c.req.json<JsonValue>();
     const parsed = AuthenticationConfigurationRequestSchema.safeParse({
-      ...(await c.req.json()),
+      ...(isJsonObject(body) ? body : {}),
       purpose: c.req.param("purpose"),
     });
     if (!parsed.success) return c.json({ error: "validation_error" }, 400);

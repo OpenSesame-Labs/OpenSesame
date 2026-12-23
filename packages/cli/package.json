@@ -56,7 +56,7 @@
     "esbuild": "0.28.2",
     "tsx": "4.23.16",
     "typescript": "7.0.2",
-    "vitest": "4.1.12",
+    "vitest": "5.1.2",
     "ws": "8.23.2"
   },
   "license": "MIT",

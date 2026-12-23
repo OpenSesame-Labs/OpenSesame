@@ -1369,7 +1369,7 @@ index 048e23f..b116ea4 100644
 @@ -48,6 +48,7 @@
    },
    "dependencies": {
-     "@smithy/types": "^4.19.0",
+     "@smithy/types": "^4.21.0",
 +    "fast-xml-parser": "5.12.1",
      "tslib": "^2.6.2"
    },

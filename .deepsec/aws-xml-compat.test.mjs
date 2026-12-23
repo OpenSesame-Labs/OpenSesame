@@ -32,11 +32,11 @@ test("DeepSec resolves the audited XML builder tarball in its AWS SDK", () => {
   );
   const selector = "@aws-sdk/xml-builder";
   const relativeTarball =
-    "file:../patches/vendor/aws-sdk-xml-builder-3.972.42.tgz";
+    "file:../patches/vendor/aws-sdk-xml-builder-3.972.45.tgz";
   assert.equal(manifest.devDependencies[selector], relativeTarball);
   assert.equal(manifest.overrides[selector], `$${selector}`);
   const tarball = readFileSync(
-    resolve(workspace, "..", "patches/vendor/aws-sdk-xml-builder-3.972.42.tgz"),
+    resolve(workspace, "..", "patches/vendor/aws-sdk-xml-builder-3.972.45.tgz"),
   );
   const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
   const copies = Object.entries(lock.packages).filter(([path]) =>
@@ -44,7 +44,7 @@ test("DeepSec resolves the audited XML builder tarball in its AWS SDK", () => {
   );
   assert.ok(copies.length > 0);
   for (const [, value] of copies) {
-    assert.equal(value.version, "3.972.42");
+    assert.equal(value.version, "3.972.45");
     assert.equal(value.resolved, relativeTarball);
     assert.equal(value.integrity, integrity);
     assert.equal(value.dependencies["fast-xml-parser"], "5.12.1");
@@ -70,7 +70,7 @@ test("DeepSec resolves the audited XML builder tarball in its AWS SDK", () => {
         resolve(
           workspace,
           "..",
-          "patches/vendor/aws-sdk-xml-builder-3.972.42.tgz",
+          "patches/vendor/aws-sdk-xml-builder-3.972.45.tgz",
         ),
         temporary,
       ),

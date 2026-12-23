@@ -1,19 +1,17 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { rm } from "node:fs/promises";
 import {
   copyFile,
   mkdir,
   mkdtemp,
   readFile,
+  rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
-import { join } from "node:path";
-import { after } from "node:test";
-import test from "node:test";
+import { join, resolve } from "node:path";
+import test, { after } from "node:test";
 import { nativePatchCommand } from "./apply-native-patch.mjs";
 import { selectNativeToolchain } from "./select-toolchain.mjs";
 
@@ -195,7 +193,7 @@ test("existing owned module output is never overwritten", async () => {
   );
   assert.equal(
     (await readFile(join(scope.source, "go.toolchain.rev"), "utf8")).trim(),
-    "7275f792d406d3c386cc807937a45a4a7b699d42",
+    "7ef7b403648ac3a9481a6e88e8b894eff50b0167",
   );
   assert.equal(scope.commands.length, 0);
 });

@@ -1,4 +1,9 @@
-import { isString, isTypeofObject, overlapCast } from "@opensesame/os-domain";
+import {
+  type JsonValue,
+  isString,
+  isTypeofObject,
+  overlapCast,
+} from "@opensesame/os-domain";
 import { Hono } from "hono";
 import { requirePrincipal } from "../middleware/auth.js";
 import type { Variables } from "../middleware/context.js";
@@ -73,7 +78,7 @@ deviceRoutes.post("/approve", requirePrincipal(), async (c) => {
       503,
     );
   }
-  const parsedBody = await c.req.json().catch(() => undefined);
+  const parsedBody = await c.req.json<JsonValue>().catch(() => undefined);
   const body =
     parsedBody && isTypeofObject(parsedBody) && !Array.isArray(parsedBody)
       ? overlapCast(parsedBody)

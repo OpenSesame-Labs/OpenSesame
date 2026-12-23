@@ -22,7 +22,7 @@ export default defineConfig({
     alias: { "@opensesame/os-domain": osDomainBrowser },
   },
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
-  esbuild: { target: "es2022" },
+  oxc: { target: "es2022" },
   build: {
     target: ["es2022", "chrome100", "firefox100", "safari15"],
     outDir: fileURLToPath(

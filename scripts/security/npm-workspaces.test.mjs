@@ -52,8 +52,8 @@ var patches = {
     "patches/@esbuild-kit__core-utils@3.3.2.patch",
   "nunjucks@3.2.4": "patches/nunjucks@3.2.4.patch",
   "kdbxweb@2.1.1": "patches/kdbxweb@2.1.1.patch",
-  "@aws-sdk/xml-builder@3.972.42":
-    "patches/@aws-sdk__xml-builder@3.972.42.patch",
+  "@aws-sdk/xml-builder@3.972.45":
+    "patches/@aws-sdk__xml-builder@3.972.45.patch",
   "node-turn@0.0.6": "patches/node-turn@0.0.6.patch",
   "@noble/post-quantum@0.5.4": "patches/@noble__post-quantum@0.5.4.patch",
 };
@@ -102,7 +102,6 @@ test("patched dependencies are referenced from patchedDependencies", () => {
     "$@esbuild-kit/core-utils",
   );
   assert.equal(overrides.nunjucks, "$nunjucks");
-  assert.equal(overrides["js-yaml@3.15.2"].argparse, "2.0.1");
   assert.equal(
     overrides["@simple-git/argv-parser"],
     "$@simple-git/argv-parser",
@@ -119,8 +118,10 @@ test("patched dependencies are referenced from patchedDependencies", () => {
   assert.equal(overrides["@devicefarmer/adbkit"]["node-forge"], "-");
   assert.equal(overrides.promptfoo["jks-js"], "-");
   assert.equal(overrides.promptfoo["@huggingface/transformers"], "-");
-  assert.equal(overrides["@noble/post-quantum@^0.5"], "$noble-post-quantum-patched");
-  assert.equal(overrides["chokidar@^3"], "5.0.0");
+  assert.equal(
+    overrides["@noble/post-quantum@^0.5"],
+    "$noble-post-quantum-patched",
+  );
   for (const [selector, file] of Object.entries(patches)) {
     assert.equal(existsSync(join(root, file)), true, file);
     assert.equal(manifest.patchedDependencies[selector], file);

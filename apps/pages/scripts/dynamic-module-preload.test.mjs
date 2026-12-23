@@ -79,6 +79,7 @@ function actualPreload(output) {
     "scriptRel",
     "assetsURL",
     "seen",
+    "failedCssLinks",
     "isCssPreloadUrl",
     "preloadOnce",
     "__vitePreload",
@@ -159,6 +160,16 @@ async function cssReadiness(output) {
   await assert.rejects(failed, /Unable to preload CSS/);
   assert.equal(imported, 1, "a failed stylesheet cannot import the component");
   assert.equal(events.at(-1).type, "vite:preloadError");
+  const retried = invoke(async () => {
+    imported++;
+    return 10;
+  }, ["assets/failed.css"]);
+  assert.equal(links.length, 3, "a failed stylesheet is requested again");
+  assert.equal(links[2].href, links[1].href);
+  assert.equal(imported, 1, "the retry waits for its stylesheet too");
+  links[2].listeners.get("load")({ type: "load" });
+  assert.equal(await retried, 10);
+  assert.equal(imported, 2);
 }
 test("dynamic JS hints preserve the real Vite ESM graph, entry preloads, assets and awaited CSS", async () => {
   const fixture = mkdtempSync(join(tmpdir(), "opensesame-preload-"));
