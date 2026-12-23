@@ -24,7 +24,7 @@
     },
     {
       "path": "packages/control-plane/src/routes/interaction-handoff.ts",
-      "sha256": "9e46360ad7e5c27cee0799865a87860b6bd18760f07510c20900315fa61c82c4"
+      "sha256": "3416e69d91a25fd913048a777d64e3bac861d98d8d5bb25eac0fded7febe6c98"
     },
     {
       "path": "packages/control-plane/src/services/interaction-settlement.ts",
@@ -43,5 +43,5 @@
       "sha256": "b53d0cec6685c2460faf554aabbcbbc420732982f9e3ff13c63201b578f63854"
     }
   ],
-  "reviewed_source_state": "Application samples are checked between awaited settlement stages. Hashes bind the reviewed route, settlement service, and controlled-clock regression; database commit-time clocks and rollback beyond the transaction boundary are not modeled. 2026-11-24 (CLOCK-1 unit of work): interaction-settlement-clock.security.test.ts gains the Lean-driven crossing replay; no implementation source changed. 2026-12-23 review (dependency update): sqlx 0.9.0 to 0.9.1 with the vendored sqlx-sqlite patch rebased, reqwest 0.12 to 0.13 with every client built by opensesame-http-client (bundled Mozilla roots and the ring provider, the settings used before), and lint rewrites that keep behaviour (let-else, extracted helpers, #[must_use]). Every changed covered file was read against its previous bytes: no listener, bind, route, guard, admission, generation, epoch or deadline check changed, so the modelled boundary is unaffected. Hashes and dependency projections were recorded after that review. The reviewed manifest set now also holds crates/http-client, a leaf crate that only builds HTTP clients; it opens no listener and reads no trust-source state."
+  "reviewed_source_state": "Application samples are checked between awaited settlement stages. Hashes bind the reviewed route, settlement service, and controlled-clock regression; database commit-time clocks and rollback beyond the transaction boundary are not modeled. 2026-11-24 (CLOCK-1 unit of work): interaction-settlement-clock.security.test.ts gains the Lean-driven crossing replay; no implementation source changed. 2026-12-23 review (dependency update): sqlx 0.9.0 to 0.9.1 with the vendored sqlx-sqlite patch rebased, reqwest 0.12 to 0.13 with every client built by opensesame-http-client (bundled Mozilla roots and the ring provider, the settings used before), and lint rewrites that keep behaviour (let-else, extracted helpers, #[must_use]). Every changed covered file was read against its previous bytes: no listener, bind, route, guard, admission, generation, epoch or deadline check changed, so the modelled boundary is unaffected. Hashes and dependency projections were recorded after that review. The reviewed manifest set now also holds crates/http-client, a leaf crate that only builds HTTP clients; it opens no listener and reads no trust-source state. interaction-handoff.ts differs from its previous review only by a TypeScript type argument on the parsed JSON body, which compiles to the same code."
 }
