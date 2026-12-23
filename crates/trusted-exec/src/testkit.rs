@@ -98,7 +98,11 @@ pub fn copy_executable(source: &Path, destination: &Path) {
     let copied = copy.metadata().expect("copied executable metadata");
     // SAFETY: `geteuid` takes no arguments and cannot fail.
     assert_eq!(copied.uid(), unsafe { libc::geteuid() });
-    assert_eq!(copied.mode() & 0o777, 0o500, "copy mode");
+    assert_eq!(
+        (copied.mode() & 0o777, copied.nlink()),
+        (0o500, 1),
+        "mode, links"
+    );
     drop(copy);
     let named = std::fs::symlink_metadata(destination).expect("named executable copy");
     assert_eq!(
