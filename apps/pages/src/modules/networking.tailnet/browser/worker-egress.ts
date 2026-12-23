@@ -115,8 +115,8 @@ class ApprovedSocket extends EventTarget {
       this.socket.send(value);
       return;
     }
-    // Asked this way round because a page that is not cross-origin isolated has
-    // no `SharedArrayBuffer` to compare against.
+    // Most pages have no `SharedArrayBuffer` at all (it needs cross-origin
+    // isolation), so naming it here would throw on every send.
     this.socket.send(
       ownBytes(
         ArrayBuffer.isView(value)
