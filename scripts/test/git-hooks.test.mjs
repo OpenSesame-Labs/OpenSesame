@@ -254,3 +254,34 @@ test("hook setup is idempotent and installs both executable hooks", (t) => {
     assert.ok(statSync(join(dir, ".githooks", hook)).mode & 0o111);
   }
 });
+
+test("the dependency install sets the hooks only where none are chosen", (t) => {
+  const install = readFileSync(
+    join(root, "scripts/dev/install-dependencies.sh"),
+    "utf8",
+  );
+  const call = install.indexOf("bash scripts/dev/setup-hooks.sh --if-unset");
+  assert.ok(call > 0 && call < install.indexOf("exit 0"));
+
+  const { dir } = fixture(t);
+  const script = join(dir, "scripts/dev/setup-hooks.sh");
+  mkdirSync(dirname(script), { recursive: true });
+  copyFileSync(join(root, "scripts/dev/setup-hooks.sh"), script);
+  assert.equal(spawnSync("git", ["init", "-q", dir]).status, 0);
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" };
+  const setup = (actions) => {
+    const run = spawnSync("bash", [script, "--if-unset"], {
+      env: { ...env, GITHUB_ACTIONS: actions },
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr);
+    return spawnSync("git", ["-C", dir, "config", "core.hooksPath"], {
+      env,
+      encoding: "utf8",
+    }).stdout.trim();
+  };
+  assert.equal(setup("true"), "");
+  assert.equal(setup(""), ".githooks");
+  spawnSync("git", ["-C", dir, "config", "core.hooksPath", "mine"]);
+  assert.equal(setup(""), "mine");
+});

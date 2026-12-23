@@ -5,6 +5,10 @@ unset NODE_OPTIONS
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
+# A checkout that installs dependencies is one that commits: without this, a
+# hosted agent that never runs `setup:hooks` skips pre-commit and its Clippy.
+bash scripts/dev/setup-hooks.sh --if-unset
+
 fingerprint="$(node --input-type=module - "$ROOT" <<'NODE'
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
