@@ -98,11 +98,8 @@ pub fn copy_executable(source: &Path, destination: &Path) {
     let copied = copy.metadata().expect("copied executable metadata");
     // SAFETY: `geteuid` takes no arguments and cannot fail.
     assert_eq!(copied.uid(), unsafe { libc::geteuid() });
-    assert_eq!(
-        (copied.mode() & 0o777, copied.nlink()),
-        (0o500, 1),
-        "mode, links"
-    );
+    let mode_and_links = (copied.mode() & 0o777, copied.nlink());
+    assert_eq!(mode_and_links, (0o500, 1), "copy mode and links");
     drop(copy);
     let named = std::fs::symlink_metadata(destination).expect("named executable copy");
     assert_eq!(
@@ -110,9 +107,8 @@ pub fn copy_executable(source: &Path, destination: &Path) {
         (copied.dev(), copied.ino()),
         "named executable is the opened copy"
     );
-    let expected = std::fs::read(&origin).expect("read source");
-    let bytes = std::fs::read(destination).expect("read copy");
-    assert!(bytes == expected, "copy bytes");
+    let bytes = std::fs::read(&origin).expect("read source");
+    assert!(std::fs::read(destination).expect("read copy") == bytes);
 }
 
 /// A program that does what `DOES` said when it was compiled.
