@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  ReleaseApi,
   assertSource,
   ownerMarker,
   prepareDraft,
@@ -85,8 +86,11 @@ function fakeApi() {
     failAfter: 2,
     latest: null,
     main: source,
+    listed: () => (state.release ? [state.release] : []),
   };
   const api = {
+    pages: ReleaseApi.prototype.pages,
+    release: ReleaseApi.prototype.release,
     async request(path, options = {}) {
       if (options.method) state.writes.push({ path, ...options });
       if (path === "git/ref/heads/main")
@@ -104,7 +108,10 @@ function fakeApi() {
           ? { object: { type: "commit", sha: state.tag } }
           : null;
       if (path === "releases/latest") return state.latest;
-      if (path.startsWith("releases/tags/")) return state.release;
+      // As GitHub does: a lookup by tag never returns a draft.
+      if (path.startsWith("releases/tags/"))
+        return state.release?.draft ? null : state.release;
+      if (path.startsWith("releases?")) return state.listed();
       return fakeWriteRequest(state, path, options);
     },
     async assets() {
@@ -206,6 +213,7 @@ test("wrong-candidate draft and moved tag fail before uploads", async () => {
       id: 1,
       draft: true,
       body: "someone else's draft",
+      tag_name: `v${manifest.version}`,
       target_commitish: source,
     };
     await assert.rejects(
@@ -262,4 +270,39 @@ test("source check rejects a release version rollback and peels annotated tags",
   );
   assert.equal(peeled, source);
   assert.match(ownerMarker(manifest, "c".repeat(64)), /opensesame-candidate:/);
+});
+
+test("a release is found by tag across pages, drafts included, and never guessed", async () => {
+  const { api, state } = fakeApi();
+  const draft = { id: 7, tag_name: "v0.2.0", draft: true };
+  const others = Array.from({ length: 100 }, (_, id) => ({
+    id,
+    tag_name: `v0.1.${id}`,
+  }));
+  const request = api.request;
+  api.request = async (path) =>
+    path === "releases?per_page=100&page=1"
+      ? others
+      : path === "releases?per_page=100&page=2"
+        ? [draft]
+        : request(path);
+  assert.equal(await api.release("v0.2.0"), draft);
+  assert.equal(await api.release("v0.3.0"), null);
+  api.request = request;
+  state.listed = () => [draft, { ...draft, id: 8 }];
+  await assert.rejects(api.release("v0.2.0"), /Ambiguous/);
+  state.listed = () => null;
+  await assert.rejects(api.release("v0.2.0"), /Missing release list/);
+});
+
+test("publication fails when the staged draft has disappeared", async () => {
+  const f = fixture();
+  try {
+    await assert.rejects(
+      publishDraft(fakeApi().api, f.directory, manifest, f.digest),
+      /draft is missing/,
+    );
+  } finally {
+    rmSync(f.directory, { recursive: true, force: true });
+  }
 });

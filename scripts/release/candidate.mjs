@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { isString } from "../lib/json-boundary.mjs";
 import { COMMANDS, COMMAND_OPTIONS } from "./lib/candidate-commands.mjs";
 import { envelopeFromEnv } from "./lib/candidate-model.mjs";
-import { context, demand } from "./lib/candidate-policy.mjs";
+import { POLICY, context, demand } from "./lib/candidate-policy.mjs";
 import { Candidates } from "./lib/candidate-service.mjs";
 
 function argumentsOf(argv) {
@@ -75,17 +75,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     requireToken: command !== "receipt-envelope",
   };
   if (continuationCommand && env.GITHUB_EVENT_NAME === "workflow_run") {
-    contextOptions.events = ["workflow_run"];
-    contextOptions.workflows = [
-      ".github/workflows/dev-nightly-qualify.yml",
-      ".github/workflows/release-weekly-qualify.yml",
-    ];
-    contextOptions.workflowRunParents = {
-      ".github/workflows/dev-nightly-qualify.yml":
-        ".github/workflows/dev-nightly.yml",
-      ".github/workflows/release-weekly-qualify.yml":
-        ".github/workflows/release-weekly.yml",
-    };
+    contextOptions.events = POLICY.qualification_events;
+    contextOptions.workflows = Object.keys(POLICY.continuations);
+    contextOptions.workflowRunParents = POLICY.continuations;
   }
   const ctx = context(env, contextOptions);
   const service = new Candidates(ctx);

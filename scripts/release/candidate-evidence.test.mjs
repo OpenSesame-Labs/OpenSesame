@@ -48,8 +48,8 @@ function evidenceFixture() {
     repository: { full_name: POLICY.repository },
     head_repository: { full_name: POLICY.repository },
     head_branch: "main",
-    path: ".github/workflows/dev-nightly.yml",
-    event: "schedule",
+    path: ".github/workflows/dev-nightly-qualify.yml",
+    event: "workflow_run",
     run_attempt: 1,
     head_sha: control,
     status: "completed",
@@ -117,6 +117,17 @@ test("cross-run receipt requires API success, exact gate job, fresh evidence and
     },
     (data) => {
       data.run.head_sha = source;
+    },
+    // The selector freezes a choice; it never ran the checks it would vouch for.
+    (data) => {
+      data.run.path = ".github/workflows/dev-nightly.yml";
+      data.run.event = "schedule";
+    },
+    (data) => {
+      data.run.event = "workflow_dispatch";
+    },
+    (data) => {
+      data.receipt.producer.workflow_ref = `${POLICY.repository}/.github/workflows/dev-nightly.yml@refs/heads/main`;
     },
     (data) => {
       data.service.ctx.now += 72 * 3600000;
@@ -186,7 +197,6 @@ test("published identical candidate is an explicit no-op while tag collisions an
         if (path.startsWith("/git/ref/"))
           return { object: { type: "commit", sha: tagSha } };
         if (path.startsWith("/releases/assets/")) return bytes;
-        if (path.startsWith("/releases/tags/")) return release;
         throw new Error(`Unexpected fixture path ${path}`);
       },
       pages: async () => [release],
@@ -215,5 +225,20 @@ test("published identical candidate is an explicit no-op while tag collisions an
   await assert.rejects(
     publicationState(service, candidate, { version: "1.2.3" }),
     /different candidate bytes/,
+  );
+  release.draft = true;
+  assert.equal(
+    (await publicationState(service, expected, { version: "1.2.3" })).promote,
+    "true",
+    "this candidate's own draft resumes",
+  );
+  await assert.rejects(
+    publicationState(service, candidate, { version: "1.2.3" }),
+    /draft belongs to a different candidate/,
+  );
+  service.api.pages = async () => [release, release];
+  await assert.rejects(
+    publicationState(service, expected, { version: "1.2.3" }),
+    /Ambiguous releases/,
   );
 });

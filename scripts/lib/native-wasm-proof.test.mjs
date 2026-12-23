@@ -119,26 +119,25 @@ test("weekly qualification accepts a separately selected source only in the main
   const weekly = {
     ...valid(),
     GITHUB_ACTIONS: "true",
-    GITHUB_EVENT_NAME: "schedule",
+    GITHUB_EVENT_NAME: "workflow_run",
     GITHUB_REF: "refs/heads/main",
     GITHUB_SHA: "b".repeat(40),
     GITHUB_WORKFLOW_SHA: "b".repeat(40),
     GITHUB_WORKFLOW_REF:
-      "OpenSesame-Labs/OpenSesame/.github/workflows/release-weekly.yml@refs/heads/main",
+      "OpenSesame-Labs/OpenSesame/.github/workflows/release-weekly-qualify.yml@refs/heads/main",
     REQUESTED_HEAD: "",
   };
   assert.equal(assertNativeCIRequest(weekly), "a".repeat(40));
-  assert.equal(
-    assertNativeCIRequest({
-      ...weekly,
-      GITHUB_EVENT_NAME: "workflow_dispatch",
-    }),
-    "a".repeat(40),
-  );
   for (const patch of [
     { GITHUB_ACTIONS: "false" },
     { GITHUB_EVENT_NAME: "push" },
     { GITHUB_EVENT_NAME: "pull_request" },
+    { GITHUB_EVENT_NAME: "schedule" },
+    { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    {
+      GITHUB_WORKFLOW_REF:
+        "OpenSesame-Labs/OpenSesame/.github/workflows/release-weekly.yml@refs/heads/main",
+    },
     { GITHUB_REF: "refs/heads/other" },
     {
       GITHUB_WORKFLOW_REF:

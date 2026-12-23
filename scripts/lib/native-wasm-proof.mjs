@@ -50,7 +50,7 @@ export function assertNativeCIRequest(env) {
   // the selected source can be older than the controller's event commit.
   // The reusable workflow separately verifies candidate admission and its
   // exact checkout/signature before running this candidate-owned command.
-  const weeklyRef = `${env.GITHUB_REPOSITORY}/.github/workflows/release-weekly.yml@refs/heads/main`;
+  const weeklyRef = `${env.GITHUB_REPOSITORY}/.github/workflows/release-weekly-qualify.yml@refs/heads/main`;
   if (env.GITHUB_WORKFLOW_REF === weeklyRef) {
     assert.equal(env.GITHUB_ACTIONS, "true", "GitHub Actions is required");
     assert.equal(
@@ -58,8 +58,9 @@ export function assertNativeCIRequest(env) {
       "refs/heads/main",
       "Weekly controller must run on main",
     );
-    assert(
-      ["schedule", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME),
+    assert.equal(
+      env.GITHUB_EVENT_NAME,
+      "workflow_run",
       "Weekly controller requires an approved event",
     );
     assert(

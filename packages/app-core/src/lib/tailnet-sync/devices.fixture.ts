@@ -53,7 +53,10 @@ const original = {
 };
 
 /** Run `act` as `on`: its storage is the only storage while it runs. */
-export async function as<T>(on: Device, act: () => Promise<T>): Promise<T> {
+export async function onDevice<T>(
+  on: Device,
+  act: () => Promise<T>,
+): Promise<T> {
   contexts.set(on, host());
   await vfsFlush();
   Object.assign(vfsSeams, on.seams);
@@ -73,7 +76,7 @@ async function closeDevice(on: Device): Promise<void> {
   const previous = host();
   configureHost(contexts.get(on) ?? previous);
   try {
-    await as(on, async () => {
+    await onDevice(on, async () => {
       try {
         await on.store.flushPendingWrites();
       } finally {

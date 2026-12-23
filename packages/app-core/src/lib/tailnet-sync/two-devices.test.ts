@@ -13,7 +13,7 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adoptSnapshot } from "./adopt.js";
-import { type Device, as, device, itemNames } from "./devices.fixture.js";
+import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 import { buildDriveSnapshot } from "./snapshot.js";
@@ -83,7 +83,7 @@ function note(name: string, notes = ""): VaultItem {
 }
 
 function sync(on: Device, drive: MemoryDrive) {
-  return as(on, () => syncOnce(on.store, PAIRING, drive));
+  return onDevice(on, () => syncOnce(on.store, PAIRING, drive));
 }
 
 function byName(on: Device, name: string): VaultItem | undefined {
@@ -103,7 +103,7 @@ async function pairedDevices(...names: string[]) {
   const drive = memoryDrive();
   const laptop = device("laptop");
   const phone = device("phone");
-  await as(laptop, async () => {
+  await onDevice(laptop, async () => {
     await laptop.store.create(PASSWORD);
     await laptop.store.enrollPin(PIN);
     for (const name of names) {
@@ -114,7 +114,7 @@ async function pairedDevices(...names: string[]) {
   await sync(laptop, drive);
   const snapshot = drive.snapshot;
   if (!snapshot) throw new Error("the laptop did not fill the drive");
-  await as(phone, async () => {
+  await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
     await phone.store.unlock(PASSWORD);
@@ -150,15 +150,17 @@ describe("two devices, one drive", () => {
     if (!shared) throw new Error("expected the shared item");
 
     tick();
-    await as(laptop, () => laptop.store.saveItem(note("from the laptop")));
+    await onDevice(laptop, () =>
+      laptop.store.saveItem(note("from the laptop")),
+    );
     tick();
-    await as(phone, () => phone.store.saveItem(note("from the phone")));
+    await onDevice(phone, () => phone.store.saveItem(note("from the phone")));
     tick();
-    await as(laptop, () =>
+    await onDevice(laptop, () =>
       laptop.store.saveItem({ ...shared, notes: "edited on the laptop" }),
     );
     tick();
-    await as(phone, () =>
+    await onDevice(phone, () =>
       phone.store.saveItem({ ...shared, notes: "edited on the phone" }),
     );
 
@@ -185,7 +187,7 @@ describe("two devices, one drive", () => {
     if (!doomed || !before) throw new Error("expected the item and snapshot");
 
     tick();
-    await as(phone, () => phone.store.purgeItem(doomed.id));
+    await onDevice(phone, () => phone.store.purgeItem(doomed.id));
     await sync(phone, drive);
     await sync(laptop, drive);
     expect(itemNames(laptop)).toEqual(["keep"]);
@@ -203,9 +205,9 @@ describe("two devices, one drive", () => {
   it("deletes a folder everywhere and moves what was in it to the root", async () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
-    const folder = await as(laptop, () => laptop.store.addFolder("Work"));
+    const folder = await onDevice(laptop, () => laptop.store.addFolder("Work"));
     tick();
-    await as(laptop, () =>
+    await onDevice(laptop, () =>
       laptop.store.saveItem(
         { ...note("payroll"), folderId: folder.id },
         folder,
@@ -216,7 +218,7 @@ describe("two devices, one drive", () => {
     expect(byName(phone, "payroll")?.folderId).toBe(folder.id);
 
     tick();
-    await as(phone, () => phone.store.deleteFolder(folder.id));
+    await onDevice(phone, () => phone.store.deleteFolder(folder.id));
     await sync(phone, drive);
     await sync(laptop, drive);
 
@@ -230,12 +232,14 @@ describe("two devices, one drive", () => {
   it("lands both devices' changes when they race for the drive", async () => {
     const { drive, laptop, phone } = await pairedDevices("base");
     tick();
-    await as(phone, () => phone.store.saveItem(note("phone wins the race")));
-    const phoneSnapshot = await as(phone, async () =>
+    await onDevice(phone, () =>
+      phone.store.saveItem(note("phone wins the race")),
+    );
+    const phoneSnapshot = await onDevice(phone, async () =>
       buildDriveSnapshot(await phone.store.sealedSnapshot()),
     );
     tick();
-    await as(laptop, () => laptop.store.saveItem(note("laptop retries")));
+    await onDevice(laptop, () => laptop.store.saveItem(note("laptop retries")));
 
     // The phone's write lands between the laptop's read and its write.
     drive.beforeWrite = () => {
@@ -259,7 +263,9 @@ describe("two devices, one drive", () => {
   it("never lets the drive see a name, a note or the PIN wrap", async () => {
     const { drive, laptop, phone } = await pairedDevices("bank", "email");
     tick();
-    await as(phone, () => phone.store.saveItem(note("added on the phone")));
+    await onDevice(phone, () =>
+      phone.store.saveItem(note("added on the phone")),
+    );
     await sync(phone, drive);
     await sync(laptop, drive);
 
@@ -286,8 +292,8 @@ describe("two devices, one drive", () => {
     if (!restored || !starred) throw new Error("expected both items");
 
     tick();
-    await as(laptop, () => laptop.store.trashItem(restored.id));
-    await as(laptop, () => laptop.store.toggleFavorite(starred.id));
+    await onDevice(laptop, () => laptop.store.trashItem(restored.id));
+    await onDevice(laptop, () => laptop.store.toggleFavorite(starred.id));
     await sync(laptop, drive);
     await sync(phone, drive);
     expect(byName(phone, "restored")?.deletedAt).not.toBeNull();
@@ -295,8 +301,8 @@ describe("two devices, one drive", () => {
 
     // Undone on the same device, after the drive already has the first change.
     tick();
-    await as(laptop, () => laptop.store.restoreItem(restored.id));
-    await as(laptop, () => laptop.store.toggleFavorite(starred.id));
+    await onDevice(laptop, () => laptop.store.restoreItem(restored.id));
+    await onDevice(laptop, () => laptop.store.toggleFavorite(starred.id));
     await sync(laptop, drive);
     await sync(phone, drive);
 
@@ -310,12 +316,12 @@ describe("two devices, one drive", () => {
   it("keeps a folder rename, even to a name that sorts lower", async () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
-    const folder = await as(laptop, () => laptop.store.addFolder("Work"));
+    const folder = await onDevice(laptop, () => laptop.store.addFolder("Work"));
     await sync(laptop, drive);
     await sync(phone, drive);
 
     tick();
-    await as(phone, () => phone.store.renameFolder(folder.id, "Alpha"));
+    await onDevice(phone, () => phone.store.renameFolder(folder.id, "Alpha"));
     await sync(laptop, drive);
     await sync(phone, drive);
     await sync(laptop, drive);
@@ -331,14 +337,18 @@ describe("two devices, one drive", () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
     expect(
-      await as(laptop, () => laptop.store.installItemTypeDefinition(LOCK)),
+      await onDevice(laptop, () =>
+        laptop.store.installItemTypeDefinition(LOCK),
+      ),
     ).toMatchObject({ ok: true });
     await sync(laptop, drive);
     await sync(phone, drive);
     expect(itemTypeRegistry().has(LOCK_ID)).toBe(true);
 
     tick();
-    await as(phone, () => phone.store.uninstallItemTypeDefinition(LOCK_ID));
+    await onDevice(phone, () =>
+      phone.store.uninstallItemTypeDefinition(LOCK_ID),
+    );
     await sync(phone, drive);
     // The laptop still has it; syncing must not bring it back anywhere.
     await sync(laptop, drive);
@@ -347,7 +357,7 @@ describe("two devices, one drive", () => {
     expect(itemTypeRegistry().has(LOCK_ID)).toBe(false);
 
     tick();
-    await as(laptop, () => laptop.store.installItemTypeDefinition(LOCK));
+    await onDevice(laptop, () => laptop.store.installItemTypeDefinition(LOCK));
     await sync(laptop, drive);
     await sync(phone, drive);
     expect(itemTypeRegistry().has(LOCK_ID)).toBe(true);

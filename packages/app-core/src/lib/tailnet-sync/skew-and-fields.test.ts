@@ -13,7 +13,7 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adoptSnapshot } from "./adopt.js";
-import { type Device, as, device } from "./devices.fixture.js";
+import { type Device, device, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 
@@ -22,7 +22,7 @@ const NOW = Date.parse("2026-09-01T00:00:00.000Z");
 const HOUR = 3_600_000;
 
 function sync(on: Device, drive: MemoryDrive) {
-  return as(on, () => syncOnce(on.store, PAIRING, drive));
+  return onDevice(on, () => syncOnce(on.store, PAIRING, drive));
 }
 
 function login(on: Device, id: string): AccountItem {
@@ -61,14 +61,14 @@ async function pairedDevices() {
     ],
     username: "ada",
   };
-  await as(laptop, async () => {
+  await onDevice(laptop, async () => {
     await laptop.store.create(PASSWORD);
     await laptop.store.saveItem(bank);
   });
   await sync(laptop, drive);
   const snapshot = drive.snapshot;
   if (!snapshot) throw new Error("the laptop did not fill the drive");
-  await as(phone, async () => {
+  await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
     await phone.store.unlock(PASSWORD);
@@ -91,7 +91,7 @@ describe("a device whose clock runs behind", () => {
 
     // The laptop's clock is an hour fast when it changes the password.
     vi.setSystemTime(NOW + HOUR);
-    await as(laptop, () =>
+    await onDevice(laptop, () =>
       laptop.store.saveItem(withPassword(login(laptop, id), "second")),
     );
     await sync(laptop, drive);
@@ -100,7 +100,7 @@ describe("a device whose clock runs behind", () => {
     vi.setSystemTime(NOW + 60_000);
     await sync(phone, drive);
     expect(storedPassword(login(phone, id))).toBe("second");
-    await as(phone, () =>
+    await onDevice(phone, () =>
       phone.store.saveItem(withPassword(login(phone, id), "third")),
     );
     // Stamped after the laptop's fast clock, not at the phone's own time.
@@ -115,14 +115,14 @@ describe("a device whose clock runs behind", () => {
   it("keeps an item it purged gone, even one a fast clock stamped", async () => {
     const { drive, laptop, phone, id } = await pairedDevices();
     vi.setSystemTime(NOW + HOUR);
-    await as(laptop, () =>
+    await onDevice(laptop, () =>
       laptop.store.saveItem({ ...login(laptop, id), notes: "fast" }),
     );
     await sync(laptop, drive);
 
     vi.setSystemTime(NOW + 60_000);
     await sync(phone, drive);
-    await as(phone, async () => {
+    await onDevice(phone, async () => {
       await phone.store.trashItem(id);
       await phone.store.purgeItem(id);
     });
@@ -142,11 +142,11 @@ describe("two devices editing one item", () => {
     const { drive, laptop, phone, id } = await pairedDevices();
 
     vi.setSystemTime(NOW + 60_000);
-    await as(laptop, () =>
+    await onDevice(laptop, () =>
       laptop.store.saveItem({ ...login(laptop, id), notes: "Call first" }),
     );
     vi.setSystemTime(NOW + 120_000);
-    await as(phone, () =>
+    await onDevice(phone, () =>
       phone.store.saveItem({ ...login(phone, id), username: "ada@bank" }),
     );
 
@@ -175,11 +175,11 @@ describe("two devices editing one item", () => {
     const { drive, laptop, phone, id } = await pairedDevices();
 
     vi.setSystemTime(NOW + 60_000);
-    await as(laptop, () =>
+    await onDevice(laptop, () =>
       laptop.store.saveItem(withPassword(login(laptop, id), "second")),
     );
     vi.setSystemTime(NOW + 120_000);
-    await as(phone, () => {
+    await onDevice(phone, () => {
       const item = login(phone, id);
       return phone.store.saveItem({
         ...item,

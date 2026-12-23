@@ -56,8 +56,8 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = OpenSesame-Labs/OpenSesame
           test "$GITHUB_REF" = refs/heads/main
-          test "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/release-weekly.yml@refs/heads/main"
-          case "$GITHUB_EVENT_NAME" in schedule|workflow_dispatch) ;; *) exit 1 ;; esac
+          test "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/release-weekly-qualify.yml@refs/heads/main"
+          test "$GITHUB_EVENT_NAME" = workflow_run
           [[ "$CONTROLLER_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           test -z "$(git status --porcelain --untracked-files=all)"

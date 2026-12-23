@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           node scripts/release/candidate.mjs select-dev
-          --workflow .github/workflows/dev-nightly.yml --max-age-hours 48
+          --workflow .github/workflows/dev-nightly-qualify.yml --max-age-hours 48
           --selection-file "$RUNNER_TEMP/weekly-selection/selection.json"
           --output "$GITHUB_OUTPUT"
       - name: Retain this attempt's immutable selection record

@@ -868,7 +868,7 @@
       "max-lines": 1162
     },
     "packages/control-plane/src/__tests__/saml-security.test.ts": {
-      "max-lines": 458
+      "max-lines": 456
     },
     "packages/control-plane/src/__tests__/saml-sp.test.ts": {
       "max-lines": 466
@@ -917,7 +917,7 @@
     },
     "packages/control-plane/src/interactions/saml.ts": {
       "complexity": 3,
-      "max-lines": 1269,
+      "max-lines": 1131,
       "max-lines-per-function": 2,
       "max-statements": 2
     },
