@@ -78,6 +78,23 @@ it("rejects an invariant omitted from the config, even if it appears elsewhere",
   );
 });
 
+it("rejects a transition law the ledger does not list or the model lacks", () => {
+  const { root, ledger } = fixture();
+  writeFileSync(
+    join(root, "spec/ui-behavior/Test.cfg"),
+    "SPECIFICATION Spec\nINVARIANTS\n  Safe\nPROPERTIES\n  Keeps\n",
+  );
+  const errors = validateLedger(ledger, root);
+  assert.ok(errors.some((error) => error.includes("properties must match")));
+  assert.ok(errors.some((error) => error.includes("Keeps is not in")));
+  writeFileSync(
+    join(root, "spec/ui-behavior/Test.tla"),
+    "Safe == TRUE\nKeeps == [][TRUE]_x\n",
+  );
+  ledger.behaviors[0].evidence[0].properties = ["Keeps"];
+  assert.deepEqual(validateLedger(ledger, root), []);
+});
+
 it("rejects a model entry pointing to a different configuration", () => {
   const { root, ledger } = fixture();
   writeFileSync(

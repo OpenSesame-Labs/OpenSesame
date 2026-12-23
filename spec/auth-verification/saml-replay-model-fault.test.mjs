@@ -18,7 +18,7 @@ function counterexample(invariant, model = original, spec = "Spec") {
     writeFileSync(join(scratch, "SamlReplayCustody.tla"), model);
     writeFileSync(
       join(scratch, "SamlReplayCustody.cfg"),
-      `SPECIFICATION ${spec}\nCHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
+      `SPECIFICATION ${spec}\nCONSTANTS\n  Ids = {"id-x", "id-y"}\n  Capacity = 2\n  MaxTime = 3\nCHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
     );
     const result = spawnSync(
       "java",
@@ -60,7 +60,7 @@ test("an unexpired assertion can be accepted", () => {
 test("a restart permits replay in volatile custody even without advancing time", () => {
   const model = mutate(
     "Spec == Init /\\ [][Next]_vars",
-    "Spec == Init /\\ [][Next]_vars\nFixedTime == Init /\\ [][Restart \\/ (\\E key \\in Keys, expiry \\in 0..3: Claim(key, expiry))]_vars",
+    "Spec == Init /\\ [][Next]_vars\nFixedTime == Init /\\ [][Restart \\/ (\\E key \\in Keys, expiry \\in 0..MaxTime: Claim(key, expiry))]_vars",
   );
   assert.match(
     counterexample("NoReplayAcrossRestartOrExpiry", model, "FixedTime"),

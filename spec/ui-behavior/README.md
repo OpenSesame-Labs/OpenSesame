@@ -36,7 +36,8 @@ checks that TLC rejects updates that do not restart the reading interval.
 controlled selected index and focus moved either externally or by Left, Right,
 Home and End. TLC checks key movement, wraparound, focus, and prevention of the
 browser default; a fault check catches reversed Left behavior and checks that
-wraparound is reachable. Generated React interactions exercise the actual hook
+wraparound is reachable. An inductive proof covers any number of
+tabs. Generated React interactions exercise the actual hook
 with one to six tabs and external focus changes. The model assumes the parent
 accepts selections and does not cover tab removal, disabled tabs, browser event
 delivery or assistive technologies.

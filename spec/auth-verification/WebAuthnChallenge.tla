@@ -1,22 +1,50 @@
 ------------------------ MODULE WebAuthnChallenge ------------------------
 EXTENDS Naturals, FiniteSets
 
-\* One challenge value and two competing assertion attempts in one process.
+\* One challenge value and competing assertion attempts in one process: two
+\* under TLC, up to six in IndInv below.
 \* Issuance happens at most once, so collision resistance and reuse of a value
 \* across issuances are assumptions. A successful consume is a snapshot at
 \* its read time. The signature check is an external Boolean fact. This does
 \* not model registration attestation, transaction digests, authenticator
 \* counters, origin/RP checks, distributed stores, or proof of cryptography.
 
-Callers == {"first", "second"}
+CONSTANT
+  \* @type: Set(Str);
+  Callers
 Purposes == {"authentication", "transaction", "registration"}
 Allowed == {"authentication", "transaction"}
 Principals == {"unbound", "alice", "bob"}
 Times == {"before", "deadline", "after"}
 Phases == {"idle", "checking", "accepted", "denied"}
 
-VARIABLES issued, present, spent, purpose, principal, now, phase, observed,
-          readTime, requested, actor, signature, action
+VARIABLES
+  \* @type: Bool;
+  issued,
+  \* @type: Bool;
+  present,
+  \* @type: Bool;
+  spent,
+  \* @type: Str;
+  purpose,
+  \* @type: Str;
+  principal,
+  \* @type: Str;
+  now,
+  \* @type: Str -> Str;
+  phase,
+  \* @type: Str -> Bool;
+  observed,
+  \* @type: Str -> Str;
+  readTime,
+  \* @type: Str -> Str;
+  requested,
+  \* @type: Str -> Str;
+  actor,
+  \* @type: Str -> Bool;
+  signature,
+  \* @type: Str;
+  action
 vars == <<issued, present, spent, purpose, principal, now, phase, observed,
           readTime, requested, actor, signature, action>>
 
@@ -97,4 +125,22 @@ AcceptedSignatureValid ==
 AcceptanceUnreachable == \A c \in Callers: phase[c] # "accepted"
 RegistrationDenialUnreachable ==
   ~(purpose = "registration" /\ \E c \in Callers: phase[c] = "denied" /\ observed[c])
+
+\* Inductive proof for every set of at most six competing callers.
+
+ConstInit == Callers \in SUBSET {"c1", "c2", "c3", "c4", "c5", "c6"}
+
+IndInv ==
+  /\ TypeOK
+  /\ SpentCannotReappear
+  /\ present => issued
+  \* Consuming hands the challenge to one caller. This is why one is enough.
+  /\ \A a, b \in Callers: observed[a] /\ observed[b] => a = b
+  /\ \A c \in Callers:
+       /\ observed[c] => spent /\ readTime[c] # "after"
+       /\ phase[c] = "idle" => ~observed[c]
+       /\ phase[c] = "accepted" => observed[c]
+  /\ AcceptedPurposeMatches
+  /\ AcceptedPrincipalMatches
+  /\ AcceptedSignatureValid
 =============================================================================

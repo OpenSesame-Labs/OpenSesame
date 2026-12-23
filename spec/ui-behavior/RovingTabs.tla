@@ -4,15 +4,34 @@ EXTENDS Naturals
 \* A stable nonempty tablist with all tabs mounted and enabled. Focus may be
 \* moved externally before a key is sent. The parent accepts every selection
 \* request synchronously. Dynamic removal, disabled tabs, browser event
-\* delivery and assistive technology are outside this finite model.
+\* delivery and assistive technology are outside this model. TLC checks up to
+\* four tabs; IndInv below leaves the number arbitrary.
+
+CONSTANT
+  \* @type: Int;
+  MaxTabs
 
 Keys == {"left", "right", "home", "end", "other"}
 Actions == Keys \cup {"init", "focus"}
 
-VARIABLES count, selected, focus, previousSelected, previousFocus, action, prevented
+VARIABLES
+  \* @type: Int;
+  count,
+  \* @type: Int;
+  selected,
+  \* @type: Int;
+  focus,
+  \* @type: Int;
+  previousSelected,
+  \* @type: Int;
+  previousFocus,
+  \* @type: Str;
+  action,
+  \* @type: Bool;
+  prevented
 vars == <<count, selected, focus, previousSelected, previousFocus, action, prevented>>
 
-Init == /\ count \in 1..4 /\ selected \in 0..(count - 1) /\ focus = selected
+Init == /\ count \in 1..MaxTabs /\ selected \in 0..(count - 1) /\ focus = selected
         /\ previousSelected = selected /\ previousFocus = focus
         /\ action = "init" /\ prevented = FALSE
 
@@ -37,7 +56,7 @@ Move(key) ==
 Next == (\E at \in 0..(count - 1): Focus(at)) \/ (\E key \in Keys: Move(key))
 Spec == Init /\ [][Next]_vars
 
-TypeOK == /\ count \in 1..4 /\ selected \in 0..(count - 1) /\ focus \in 0..(count - 1)
+TypeOK == /\ count \in 1..MaxTabs /\ selected \in 0..(count - 1) /\ focus \in 0..(count - 1)
           /\ previousSelected \in 0..(count - 1) /\ previousFocus \in 0..(count - 1)
           /\ action \in Actions /\ prevented \in BOOLEAN
 RecognizedKeyMovesFocus == action \in Keys \ {"other"} => focus = selected /\ prevented
@@ -49,4 +68,27 @@ EndMovesLast == action = "end" => selected = count - 1
 
 \* Deliberately false: the fault test requires the wraparound path to exist.
 RightWrapUnreachable == ~(count > 1 /\ action = "right" /\ previousFocus = count - 1 /\ selected = 0)
+
+\* Inductive proof for a tablist of any nonempty length.
+
+ConstInit == MaxTabs \in Nat /\ MaxTabs >= 1
+
+At(index) == 0 <= index /\ index < count
+
+IndInv ==
+  /\ count \in Nat
+  /\ selected \in Nat
+  /\ focus \in Nat
+  /\ previousSelected \in Nat
+  /\ previousFocus \in Nat
+  /\ action \in Actions
+  /\ prevented \in BOOLEAN
+  /\ 1 <= count /\ count <= MaxTabs
+  /\ At(selected) /\ At(focus) /\ At(previousSelected) /\ At(previousFocus)
+  /\ RecognizedKeyMovesFocus
+  /\ OtherKeyDoesNothing
+  /\ LeftMovesBack
+  /\ RightMovesForward
+  /\ HomeMovesFirst
+  /\ EndMovesLast
 =============================================================================

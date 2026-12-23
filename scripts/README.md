@@ -30,6 +30,10 @@ compares its generated cases with the Identity API functions. The toolchain,
 coverage, assumptions, and limits are in [formal authentication and
 authorization verification](../docs/security/formal-auth-verification.md).
 
+`npm run verify:formal-symbolic` proves the parametrized TLA+ models with an SMT
+solver, and `npm run verify:law-strength` checks that their laws notice faults.
+Both are described in [formal verification](../spec/formal-verification/README.md).
+
 Install the Git hooks with `npm run setup:hooks`. Before a push, the mandatory
 formal gate reads the actual ref updates and runs suites when registered
 implementation paths occur in the pushed changes. A suite can also register a

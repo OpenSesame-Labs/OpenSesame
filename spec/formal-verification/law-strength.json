@@ -1,0 +1,122 @@
+{
+  "ConnectorModes": {
+    "mutants": 2,
+    "survivors": 0
+  },
+  "GitHubConnection": {
+    "mutants": 11,
+    "survivors": 5
+  },
+  "RovingTabs": {
+    "mutants": 9,
+    "survivors": 1
+  },
+  "SharedControl": {
+    "mutants": 3,
+    "survivors": 1
+  },
+  "ToastReading": {
+    "mutants": 20,
+    "survivors": 10
+  },
+  "TutorialRoute": {
+    "mutants": 2,
+    "survivors": 2
+  },
+  "VaultInteraction": {
+    "mutants": 13,
+    "survivors": 7
+  },
+  "AgentRegistration": {
+    "mutants": 23,
+    "survivors": 17
+  },
+  "AuthorizationRequest": {
+    "mutants": 10,
+    "survivors": 5
+  },
+  "ClaimLifecycle": {
+    "mutants": 18,
+    "survivors": 12
+  },
+  "DeviceAuthorization": {
+    "mutants": 11,
+    "survivors": 7
+  },
+  "FederatedPendingIntegrity": {
+    "mutants": 6,
+    "survivors": 2
+  },
+  "FederatedTrustBinding": {
+    "mutants": 10,
+    "survivors": 4
+  },
+  "IssuerTrustResolution": {
+    "mutants": 13,
+    "survivors": 4
+  },
+  "LegacyPkcePending": {
+    "mutants": 21,
+    "survivors": 16
+  },
+  "NativeOidcEvidence": {
+    "mutants": 13,
+    "survivors": 7
+  },
+  "PasskeyCredentialRace": {
+    "mutants": 15,
+    "survivors": 10
+  },
+  "ProvisionalSessionReads": {
+    "mutants": 16,
+    "survivors": 9
+  },
+  "SamlReplayCustody": {
+    "mutants": 9,
+    "survivors": 4
+  },
+  "WebAuthnChallenge": {
+    "mutants": 7,
+    "survivors": 4
+  },
+  "AutofillGesture": {
+    "mutants": 17,
+    "survivors": 0
+  },
+  "ControlPlaneSession": {
+    "mutants": 8,
+    "survivors": 0
+  },
+  "DaemonFillPairing": {
+    "mutants": 11,
+    "survivors": 1
+  },
+  "OnboardingRecovery": {
+    "mutants": 8,
+    "survivors": 1
+  },
+  "OpenVaultLease": {
+    "mutants": 10,
+    "survivors": 1
+  },
+  "PwaShellReady": {
+    "mutants": 23,
+    "survivors": 16
+  },
+  "ReleasePromotion": {
+    "mutants": 8,
+    "survivors": 0
+  },
+  "ManifestMerge": {
+    "mutants": 10,
+    "survivors": 0
+  },
+  "TutorialPause": {
+    "mutants": 9,
+    "survivors": 3
+  },
+  "VaultPresentation": {
+    "mutants": 60,
+    "survivors": 2
+  }
+}

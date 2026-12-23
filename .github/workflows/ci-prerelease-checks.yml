@@ -210,7 +210,7 @@ jobs:
     name: Behavior models, proofs and browser properties
     needs: [admission, admit]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -251,15 +251,25 @@ jobs:
             --output "$RUNNER_TEMP/tla2tools.jar"
           printf '%s  %s\n' '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88' "$RUNNER_TEMP/tla2tools.jar" | sha256sum --check
           java -version
+      - name: Obtain the reviewed Apalache release
+        run: |
+          curl --fail --show-error --location --retry 3 --max-time 300 \
+            --proto '=https' --proto-redir '=https' --max-filesize 262144000 \
+            https://github.com/apalache-mc/apalache/releases/download/v0.63.0/apalache.tgz \
+            --output "$RUNNER_TEMP/apalache.tgz"
+          printf '%s  %s\n' '0d135c7a5756a0bb47174a6767ca05dbebbc6ad3e2254f0f19fa574ea86d4da8' "$RUNNER_TEMP/apalache.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/apalache.tgz" -C "$RUNNER_TEMP" apalache/lib/apalache.jar
       - name: Check verification inventory
         run: |
           node --test scripts/formal/ledger.test.mjs
+          node --test scripts/formal/laws.test.mjs
           node scripts/formal/inventory.mjs --check
       - name: Check every finite behavior model
         env:
           TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
         run: |
           npm run verify:behavior-models -w @opensesame/pages
+          npm run verify:formal-tlc-four
           node --test spec/ui-behavior/toast-model-fault.test.mjs
           node --test spec/ui-behavior/roving-tabs-model-fault.test.mjs
           node --test spec/auth-verification/provisional-session-counterexample.test.mjs
@@ -273,6 +283,14 @@ jobs:
           node --test spec/auth-verification/issuer-trust-model-fault.test.mjs
           node --test spec/auth-verification/federated-pending-model-fault.test.mjs
           node --test spec/auth-verification/federated-trust-model-fault.test.mjs
+      - name: Prove the parametrized models with an SMT solver
+        env:
+          APALACHE_JAR: ${{ runner.temp }}/apalache/lib/apalache.jar
+        run: npm run verify:formal-symbolic
+      - name: Check that the laws notice faults in the models
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
+        run: npm run verify:law-strength
       - name: Exercise production behavior against generated cases
         run: |
           npm exec -w @opensesame/pages -- vitest run \

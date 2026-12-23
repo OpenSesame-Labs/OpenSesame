@@ -358,6 +358,7 @@
             "ForgedDoesNotConsumeGenuine",
             "GenuineAttemptConsumes"
           ],
+          "properties": ["EventuallyConsumed"],
           "scope": "TLC checks a finite one-object custody model and eventual consumption under weak fairness of genuine consume attempts; negative controls exercise reachability, a missing deletion, and the absence of fairness."
         },
         {
@@ -899,7 +900,19 @@
             "TypeOK",
             "PresentationMatchesStore",
             "NoStalePendingWhileOpen",
-            "OpenSessionHasNoParkedKey"
+            "OpenSessionHasNoParkedKey",
+            "GuestHasNoProtection",
+            "AtMostOneStage"
+          ],
+          "properties": [
+            "OpensOnlyAfterEveryStep",
+            "CircleFollowsSecondStep",
+            "LockLeavesNothingOpen",
+            "OnlyGuestIsForgotten",
+            "ProtectionNeedsOpenVaultToDrop",
+            "CreationOpensUnprotected",
+            "FactorsMakeProgress",
+            "ProtectionIsTheOwnersChoice"
           ],
           "scope": "TLC checks the finite vault presentation snapshot model with BuggyUnlock=FALSE."
         },
@@ -929,6 +942,11 @@
             "NoDestroyWhileCountedOpen",
             "NoExclusiveWhileLockHeld"
           ],
+          "properties": [
+            "StaleReleaseChangesNoCount",
+            "DestroyGrantedOnlyWhenFree",
+            "FreeTombCanBeDestroyed"
+          ],
           "scope": "TLC checks bounded tab, stale, and generation counts for open-lease forgetting."
         },
         {
@@ -951,7 +969,15 @@
           "invariants": [
             "TypeOK",
             "NoAwaitingBeforeMount",
-            "OpenShellStaysMounted"
+            "OpenShellStaysMounted",
+            "ActivationNeverLeads",
+            "LockedShellIsNotMounted"
+          ],
+          "properties": [
+            "OpensOnlyWhenActivatedOrWaited",
+            "UnlockStartsClosed",
+            "FirstPlanClosesGate",
+            "WaitIsBounded"
           ],
           "scope": "TLC checks computeShellReady parity with awaitingPlanActivation."
         },
@@ -975,7 +1001,12 @@
           "kind": "model",
           "path": "spec/formal-verification/onboarding-recovery/OnboardingRecovery.tla",
           "config": "spec/formal-verification/onboarding-recovery/OnboardingRecovery.cfg",
-          "invariants": ["NoUnlockedWhilePending"],
+          "invariants": ["NoUnlockedWhilePending", "PublishedMatchesOpen"],
+          "properties": [
+            "OpensOnlyFromParkedStep",
+            "ParkingCloses",
+            "EveryStepIsPossible"
+          ],
           "scope": "TLC checks pending second-step publish ordering; OnboardingRecoveryBuggy.cfg is the negative control."
         },
         {
@@ -1001,6 +1032,12 @@
             "NoFillWithoutOrigin",
             "NoFillWithoutEntryMatch"
           ],
+          "properties": [
+            "WithdrawalIsRecorded",
+            "OnlyGestureReturns",
+            "EligibleFillProceeds",
+            "GestureIsHeard"
+          ],
           "scope": "TLC checks the finite autofill gate sketch."
         },
         {
@@ -1020,7 +1057,12 @@
           "kind": "model",
           "path": "spec/formal-verification/sync-manifest/ManifestMerge.tla",
           "config": "spec/formal-verification/sync-manifest/ManifestMerge.cfg",
-          "invariants": ["NoReviveTombstone"],
+          "invariants": ["NoReviveTombstone", "NeverAddsAndUpdates"],
+          "properties": [
+            "TombstoneIsPermanent",
+            "TombstoneVoidsThePlan",
+            "ImportIsNeverLost"
+          ],
           "scope": "TLC checks a two-state tombstone merge sketch."
         },
         {
@@ -1041,6 +1083,11 @@
           "path": "spec/formal-verification/release-promotion/ReleasePromotion.tla",
           "config": "spec/formal-verification/release-promotion/ReleasePromotion.cfg",
           "invariants": ["NoPromotionRewrite"],
+          "properties": [
+            "TamperingIsPermanent",
+            "NewCandidateNeedsNewPromotion",
+            "FaithfulPromotionAuthorizes"
+          ],
           "scope": "TLC checks a finite promotion publish sketch."
         },
         {
@@ -1060,7 +1107,16 @@
           "kind": "model",
           "path": "spec/formal-verification/daemon-fill-pairing/DaemonFillPairing.tla",
           "config": "spec/formal-verification/daemon-fill-pairing/DaemonFillPairing.cfg",
-          "invariants": ["TypeOK", "NoFillWithoutPairing"],
+          "invariants": [
+            "TypeOK",
+            "NoFillWithoutPairing",
+            "ApprovalNeedsPairing"
+          ],
+          "properties": [
+            "PairingGrantsNoValue",
+            "RevokeDropsAuthority",
+            "EachStepTakesEffect"
+          ],
           "scope": "TLC checks a pairing sketch for fill_value."
         }
       ],
@@ -1076,6 +1132,12 @@
           "path": "spec/formal-verification/control-plane-session/ControlPlaneSession.tla",
           "config": "spec/formal-verification/control-plane-session/ControlPlaneSession.cfg",
           "invariants": ["NoZombieSession"],
+          "properties": [
+            "InvalidationIsPermanent",
+            "RevokeRevokes",
+            "ExpireExpires",
+            "LiveSessionResolves"
+          ],
           "scope": "TLC checks a finite provisional-session sketch."
         },
         {
@@ -1099,6 +1161,13 @@
           "path": "spec/formal-verification/tutorial-pause/TutorialPause.tla",
           "config": "spec/formal-verification/tutorial-pause/TutorialPause.cfg",
           "invariants": ["TypeOK", "NoSpeechWhileQuiet", "NoProfileStored"],
+          "properties": [
+            "PauseSilences",
+            "ReloadKeepsQueue",
+            "OnlyResumeDequeues",
+            "AskedGoalIsKept",
+            "ReloadEndsThePause"
+          ],
           "scope": "TLC checks the finite pause, queue, reload, and speak sketch."
         },
         {

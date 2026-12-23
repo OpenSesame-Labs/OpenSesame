@@ -30,6 +30,22 @@ ImportManifest ==
 
 NoReviveTombstone == tombstoned => ~mergeUpdates
 
+\* Laws. Each is written from the claim, not from the action that satisfies
+\* it, so a fault in an action has a second statement to disagree with.
+
+NeverAddsAndUpdates == ~(mergeAdds /\ mergeUpdates)
+TombstoneIsPermanent ==
+  [][(tombstoned => tombstoned') /\ (TombstoneItem => tombstoned')]_vars
+
+\* A plan made before the item was trashed does not survive the trashing.
+TombstoneVoidsThePlan ==
+  [][TombstoneItem => ~mergeAdds' /\ ~mergeUpdates']_vars
+
+\* An imported path is never dropped: it is new exactly when it was trashed.
+ImportIsNeverLost ==
+  [][ImportManifest =>
+       manifestHasPath' /\ (IF tombstoned THEN mergeAdds' ELSE mergeUpdates')]_vars
+
 Spec == Init /\ [][TombstoneItem \/ ImportManifest]_vars
 
 ====
