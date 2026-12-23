@@ -132,7 +132,7 @@ fn only_an_explicit_cert_role_builds_this_adapter() {
         identity_thumbprint: "a".repeat(64),
         trust_generation: 1,
     };
-    let http = reqwest::Client::new();
+    let http = opensesame_http_client::client();
     // Token mode is a different adapter; it is never reached by degrading.
     assert!(OpenBaoCertAuth::new(
         "https://bao.example",

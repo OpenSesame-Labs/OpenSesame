@@ -32,7 +32,7 @@ impl StoreRoot {
 
     #[cfg(not(feature = "testkit"))]
     fn injected_witness_root(&self) -> Option<PathBuf> {
-        None
+        self.rollback_witness_root.map(|never| match never {})
     }
 
     #[cfg(test)]

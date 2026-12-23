@@ -28,6 +28,7 @@ const CLI_MANIFESTS = [
   "crates/event-seal/Cargo.toml",
   "crates/gateway/Cargo.toml",
   "crates/host-core/Cargo.toml",
+  "crates/http-client/Cargo.toml",
   "crates/human-vault/Cargo.toml",
   "crates/ingress-evidence/Cargo.toml",
   "crates/invoke-through/Cargo.toml",

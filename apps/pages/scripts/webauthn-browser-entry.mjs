@@ -30,7 +30,7 @@ const verificationLeaves = Object.freeze([
 
 const pins = Object.freeze({
   "package.json":
-    "cfc7494c689dc9fec1f4be68a773b130609c54f25c355e083bd73590150eed42",
+    "87c793aae6389bc7ce4621bf667af1c9effb01e86c8af31a5e522c7bb0b102ba",
   "esm/index.js":
     "eb81c4ce867adf3f51feea07eea2c1721373e4f0182eaaca00a402dec31b4ad9",
   "esm/authentication/verifyAuthenticationResponse.js":
@@ -50,7 +50,7 @@ const pins = Object.freeze({
   "esm/helpers/convertPEMToBytes.js":
     "ae48e84d5a784878b0da6fd34d968fd65d23bc5a7118d0cd944446bc2b0d16f9",
   "esm/helpers/convertX509PublicKeyToCOSE.js":
-    "0ae43b1bb9328ddec1a8b71ece9c4ec89cd0473921b3877a351a6e411d859a20",
+    "a1a8be03b62df0cf24de6cf1ec23553336de40db8a8fd6b7b9a4c25b110a3735",
   "esm/helpers/cose.js":
     "91da47c289c3d6aa09b6e1b8d0bff801dbe1b5462000a2c338c8ddec8af1f7c4",
   "esm/helpers/decodeAttestationObject.js":
@@ -102,7 +102,7 @@ const pins = Object.freeze({
   "esm/helpers/iso/isoCrypto/verifyAKP.js":
     "9d4fce8e1d56543f514fcdee4695d0bd6594fe6c10afb701bee1f9ae5b14de01",
   "esm/helpers/iso/isoCrypto/verifyEC2.js":
-    "16d4cb6b599d0d2cf034068f325b68f0b3e88f866ccb4651628df26b06899270",
+    "2aa8cfcb21b53eed35c32feeb975f0d379eba9ad9b93bfe6f2acbfda2f89eac1",
   "esm/helpers/iso/isoCrypto/verifyOKP.js":
     "987a661bf6d2826fd4f0585f8a252e9f34a120165866511b29aaa237e8f12fcc",
   "esm/helpers/iso/isoCrypto/verifyRSA.js":
@@ -266,7 +266,7 @@ export function readWebAuthnBrowserInputs() {
   const manifest = JSON.parse(sources["package.json"].source);
   if (
     manifest.name !== "@simplewebauthn/server" ||
-    manifest.version !== "14.2.0"
+    manifest.version !== "14.2.1"
   ) {
     throw new Error("WebAuthn browser entry package pin mismatch");
   }

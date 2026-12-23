@@ -766,7 +766,7 @@ authenticationServiceRoutes.patch(
   async (c) => {
     const ctx = c.get("ctx");
     const parsed = AuthenticationConfigurationRequestSchema.safeParse({
-      ...(await c.req.json()),
+      ...(await c.req.json<object>()),
       purpose: c.req.param("purpose"),
     });
     if (!parsed.success) return c.json({ error: "validation_error" }, 400);

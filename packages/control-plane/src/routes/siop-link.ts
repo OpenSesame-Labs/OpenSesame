@@ -2,7 +2,12 @@
  * Hosted SIOP link routes (ADR 0117).
  */
 
-import { isString, isTypeofObject, overlapCast } from "@opensesame/os-domain";
+import {
+  type JsonValue,
+  isString,
+  isTypeofObject,
+  overlapCast,
+} from "@opensesame/os-domain";
 import { Hono } from "hono";
 import { requirePrincipal } from "../middleware/auth.js";
 import type { Variables } from "../middleware/context.js";
@@ -68,7 +73,7 @@ type SiopLinkErrorResponse = {
 siopLinkRoutes.post("/challenges", requirePrincipal(), async (c) => {
   const ctx = c.get("ctx");
   const principalId = authenticatedPrincipalId(c.get("principalId"));
-  const parsedBody = await c.req.json().catch(() => undefined);
+  const parsedBody = await c.req.json<JsonValue>().catch(() => undefined);
   const body =
     parsedBody && isTypeofObject(parsedBody) && !Array.isArray(parsedBody)
       ? overlapCast(parsedBody)
@@ -122,7 +127,7 @@ siopLinkRoutes.post("/challenges", requirePrincipal(), async (c) => {
 siopLinkRoutes.post("/link", requirePrincipal(), async (c) => {
   const ctx = c.get("ctx");
   const principalId = authenticatedPrincipalId(c.get("principalId"));
-  const parsedBody = await c.req.json().catch(() => undefined);
+  const parsedBody = await c.req.json<JsonValue>().catch(() => undefined);
   const body =
     parsedBody && isTypeofObject(parsedBody) && !Array.isArray(parsedBody)
       ? overlapCast(parsedBody)

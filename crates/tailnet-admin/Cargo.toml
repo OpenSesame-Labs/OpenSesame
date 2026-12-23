@@ -22,6 +22,7 @@ hex = { workspace = true }
 rand = { workspace = true }
 # The OAuth access-token mint only (one fixed POST, redirects off); every
 # device and key call goes through invoke-through.
+opensesame-http-client = { workspace = true }
 reqwest = { workspace = true }
 secrecy = { workspace = true }
 serde = { workspace = true }

@@ -215,7 +215,7 @@ fn client(pki: &Pki, addr: SocketAddr, leaf: Option<&IssuedLeaf>) -> reqwest::Cl
         identity: leaf.map(|l| Arc::new(l.identity())),
         min_version: opensesame_domain::transport::TlsVersion::Tls13,
     };
-    let base = reqwest::Client::builder()
+    let base = opensesame_http_client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(5))

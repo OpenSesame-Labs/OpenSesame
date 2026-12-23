@@ -77,8 +77,20 @@ for rel in changed_locks:
     dest = scratch / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(root / rel, dest)
-for rel in changed_manifests:
+# A squash lands a crate's manifest with the sources the branch changed beside
+# it. A manifest alone leaves a new crate without a target, and builds a
+# migrated dependency against the code main wrote for the old one. The root
+# manifest and lock name the vendored archives and patches under patches/.
+overlay_roots = [
+    f"{os.path.dirname(rel)}/" for rel in changed_manifests if "/" in rel
+] + ["patches/"]
+for rel in sorted(branch_paths):
+    if rel not in changed_manifests and not rel.startswith(tuple(overlay_roots)):
+        continue
     dest = scratch / rel
+    if not (root / rel).exists():
+        dest.unlink(missing_ok=True)
+        continue
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(root / rel, dest)
 if changed_manifests or changed_locks:

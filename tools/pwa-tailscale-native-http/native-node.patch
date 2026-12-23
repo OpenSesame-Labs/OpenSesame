@@ -50,7 +50,7 @@
  	}
 --- a/net/tsdial/tsdial.go
 +++ b/net/tsdial/tsdial.go
-@@ -148,6 +148,24 @@
+@@ -167,6 +167,24 @@
  	d.mu.Unlock()
  }
  
@@ -77,7 +77,7 @@
  // a '?' and/or query parameters.
 --- a/ipn/ipnlocal/node_backend.go
 +++ b/ipn/ipnlocal/node_backend.go
-@@ -827,14 +827,11 @@
+@@ -822,14 +822,11 @@
  	// Rebuild extraDNS from DNS.ExtraRecords (service VIPs, etc).
  	nb.extraDNS = nil
  	for _, rec := range nm.DNS.ExtraRecords {

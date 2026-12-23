@@ -87,7 +87,7 @@ describe("control-plane runtime image", () => {
 
   it("serves traffic from digest-pinned alpine without apt", () => {
     expect(dockerfile).toMatch(
-      /node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5[\s\S]*AS runtime-deps/,
+      /node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33[\s\S]*AS runtime-deps/,
     );
     const afterDeps = dockerfile.split("AS runtime-deps")[1] ?? "";
     expect(afterDeps).toMatch(/adduser -D -u 10001 app/);

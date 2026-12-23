@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from cve_lite_alias import verified_alias
+from cve_lite_reviewed import load_reviewed_edges, reviewed_edge
 from cve_lite_scoped import SEMVER, installed_dependency, parent_matches_lock
 
 
@@ -19,10 +20,27 @@ def override_names(overrides):
     return names
 
 
-def reviewed_promptfoo_hono_edge(root, manifest, lock, location, name, spec, version):
-    """Promptfoo 0.128.0 declares @hono/node-server 2.1.11; the 2.1.5 repair is closed."""
-    del root, manifest, lock, location, name, spec, version
-    return False
+def replacement_alias(manifest, parent, name):
+    """The npm alias an override installs under this name for this parent, if any."""
+    overrides = manifest.get("overrides", {})
+    scoped = overrides.get(parent)
+    value = scoped.get(name) if isinstance(scoped, dict) else None
+    if value is None:
+        value = overrides.get(name)
+    if not isinstance(value, str) or not value.startswith("npm:"):
+        return None
+    package, separator, version = value[4:].rpartition("@")
+    return (package, version) if separator and package else None
+
+
+def range_accepts(version, spec, executable):
+    """Whether npm's own semver admits this version."""
+    result = subprocess.run(
+        ["node", str(SEMVER), str(executable)],
+        input=json.dumps({"checks": [{"spec": spec, "version": version}]}),
+        text=True, capture_output=True, check=True, timeout=30,
+    )
+    return json.loads(result.stdout) == [True]
 
 
 def consumer_edges(root, manifest, lock, executable):
@@ -106,25 +124,35 @@ def consumer_edges(root, manifest, lock, executable):
                         errors.append(f"invalid npm alias: {location} {name}")
                         continue
                     actual_name, effective = target[:at], target[at + 1:]
+                alias = replacement_alias(manifest, metadata.get("name"), name)
+                if alias == (installed.get("name"), version) and locked.get("name") == alias[0]:
+                    actual_name = alias[0]
                 if installed.get("name") != actual_name:
                     errors.append(f"installed package identity mismatch: {location} {name}")
                     continue
-                edges.append((location, name, spec, effective, version))
+                edges.append((location, name, spec, effective, version, metadata.get("name"),
+                              metadata.get("version")))
+        reviewed = load_reviewed_edges(root)
+        unused = set(reviewed)
         if not edges:
-            return errors
+            return errors + [f"unused reviewed edge: {parent} {name}" for parent, name in sorted(unused)]
         result = subprocess.run(
             ["node", str(SEMVER), str(executable)],
             input=json.dumps({"checks": [{"spec": effective, "version": version}
-                                         for _, _, _, effective, version in edges]}),
+                                         for _, _, _, effective, version, _, _ in edges]}),
             text=True, capture_output=True, check=True, timeout=30,
         )
         checks = json.loads(result.stdout)
         if not isinstance(checks, list) or len(checks) != len(edges):
             raise ValueError("invalid npm semver check result")
-        for (location, name, spec, _, version), compatible in zip(edges, checks):
-            if compatible is not True and not reviewed_promptfoo_hono_edge(
-                    root, manifest, lock, location, name, spec, version):
-                errors.append(f"{location or '<root>'} requires {name} {spec}, resolved {version}")
+        for (location, name, spec, _, version, parent, parent_version), compatible in zip(edges, checks):
+            if compatible is True:
+                continue
+            if reviewed_edge(reviewed, lock, executable, (parent, parent_version, name, spec, version)):
+                unused.discard((parent, name))
+                continue
+            errors.append(f"{location or '<root>'} requires {name} {spec}, resolved {version}")
+        errors.extend(f"unused reviewed edge: {parent} {name}" for parent, name in sorted(unused))
     except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError) as error:
         errors.append(f"could not verify consumer edges: {error}")
     return errors

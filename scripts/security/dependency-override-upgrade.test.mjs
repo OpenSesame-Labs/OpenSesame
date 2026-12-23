@@ -77,8 +77,8 @@ test2(
       assert2.equal(packageAt(path)?.version, "2.0.1", path);
     const bip32 = packageAt("node_modules/@scure/bip32");
     for (const name of ["@noble/curves", "@noble/hashes"]) {
-      assert2.equal(bip32.dependencies[name], "2.4.0", name);
-      assert2.equal(packageAt(`node_modules/${name}`).version, "2.4.0", name);
+      assert2.equal(bip32.dependencies[name], "2.5.0", name);
+      assert2.equal(packageAt(`node_modules/${name}`).version, "2.5.0", name);
     }
     const postQuantum = packageAt("node_modules/@noble/post-quantum");
     assert2.equal(
@@ -86,8 +86,8 @@ test2(
       "file:patches/vendor/noble-post-quantum-0.5.4.tgz",
     );
     assert2.deepEqual(postQuantum.dependencies, {
-      "@noble/curves": "2.4.0",
-      "@noble/hashes": "2.4.0",
+      "@noble/curves": "2.5.0",
+      "@noble/hashes": "2.5.0",
     });
     const { ml_kem768 } = await import("@noble/post-quantum/ml-kem.js");
     const keys = ml_kem768.keygen();
@@ -121,7 +121,7 @@ test2(
     assert2.deepEqual(turn.dependencies, {
       crc: "~3.8.0",
       "js-yaml": "3.15.2",
-      log4js: "6.4.0",
+      log4js: "6.9.1",
     });
     const turnRequire = createRequire2(require2.resolve("node-turn"));
     assert2.equal(
@@ -155,7 +155,7 @@ Connection: close\r
   });
 }
 test2(
-  "Promptfoo uses genuine fixed Hono and keeps its CJS and ESM APIs",
+  "Promptfoo uses the fixed Hono server it declares and keeps its CJS and ESM APIs",
   async () => {
     const promptfooLock = packageAt("node_modules/promptfoo");
     const honoLock = packageAt(
@@ -170,7 +170,7 @@ test2(
       promptfooLock.integrity,
       "sha512-+c17BKaVzPvDZsBDt6JK8RB3v/ll2Wu9y3dNmIYLFEpovl2Z5CHbK3C+ErdWaEqIzo2Tsu8JHddge6oB7aRTeg==",
     );
-    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.11");
+    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], undefined);
     assert2.equal(honoLock.version, "2.1.11");
     assert2.equal(
       honoLock.resolved,
@@ -225,30 +225,26 @@ test2(
     }
   },
 );
-test2(
-  "the audited edge set has only Promptfoo's explicit safe override",
-  () => {
-    const promptfoo = packageAt("node_modules/promptfoo");
-    assert2.equal(promptfoo.version, "0.128.0");
-    assert2.equal(promptfoo.dependencies["@hono/node-server"], "2.1.11");
-    assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], "2.1.11");
-    assert2.equal(
-      packageAt("node_modules/promptfoo/node_modules/@hono/node-server")
-        .version,
-      "2.1.11",
-    );
-    assert2.equal(promptfoo.dependencies.zod, "^4.6.7");
-    assert2.equal(packageAt("node_modules/zod").version, "4.6.7");
-    assert2.equal(
-      packageAt("node_modules/node-turn").dependencies["js-yaml"],
-      packageAt("node_modules/js-yaml").version,
-    );
-    assert2.equal(
-      packageAt("node_modules/node-turn").dependencies.log4js,
-      packageAt("node_modules/log4js").version,
-    );
-  },
-);
+test2("the audited consumers declare the versions they install", () => {
+  const promptfoo = packageAt("node_modules/promptfoo");
+  assert2.equal(promptfoo.version, "0.128.0");
+  assert2.equal(promptfoo.dependencies["@hono/node-server"], "2.1.11");
+  assert2.equal(manifest.overrides.promptfoo["@hono/node-server"], undefined);
+  assert2.equal(
+    packageAt("node_modules/promptfoo/node_modules/@hono/node-server").version,
+    "2.1.11",
+  );
+  assert2.equal(promptfoo.dependencies.zod, "^4.6.7");
+  assert2.equal(packageAt("node_modules/zod").version, "4.6.7");
+  assert2.equal(
+    packageAt("node_modules/node-turn").dependencies["js-yaml"],
+    packageAt("node_modules/js-yaml").version,
+  );
+  assert2.equal(
+    packageAt("node_modules/node-turn").dependencies.log4js,
+    packageAt("node_modules/log4js").version,
+  );
+});
 
 // scripts/security/minimatch-consumer-compatibility.test.mjs
 import assert4 from "node:assert/strict";

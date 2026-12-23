@@ -40,10 +40,10 @@ const config = {
       },
     ],
   },
-  esbuild: { target: "es2022" },
+  oxc: { target: "es2022" },
   optimizeDeps: {
     entries: [join(repo, "apps/pages/test/mcp-cross-realm/entry.ts")],
-    esbuildOptions: { target: "es2022" },
+    rolldownOptions: { transform: { target: "es2022" } },
   },
 };
 function insist(condition, message) {

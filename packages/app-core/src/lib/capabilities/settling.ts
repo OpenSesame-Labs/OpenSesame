@@ -12,15 +12,19 @@
  *
  * `approved-not-loaded`, `cached-offline` (the same, with its code saved for
  * offline use) and `loading` are the lifecycles that say "this one is still
- * on its way"; everything else has settled, including the failures and a
- * capability waiting for a reload, so one that cannot load here never holds
- * the door open.
+ * on its way", and only while the change coordinator has not finished this
+ * generation's activation pass. A capability with no page module never leaves
+ * `approved-not-loaded`, and one whose module failed goes back to it, so once
+ * the pass is over neither may hold the door open: a path nothing registered
+ * would stay a blank page for good.
  */
 
 import type {
   CapabilityId,
   CapabilityLifecycle,
+  EffectivePlan,
 } from "@opensesame/capability-composition";
+import { modularApproved } from "./change.js";
 
 const PENDING: readonly CapabilityLifecycle[] = [
   "approved-not-loaded",
@@ -28,12 +32,18 @@ const PENDING: readonly CapabilityLifecycle[] = [
   "loading",
 ];
 
-export function planIsSettling(snapshot: {
-  plan: { approvedCapabilities: readonly CapabilityId[] } | null;
-  lifecycle: Readonly<Partial<Record<CapabilityId, CapabilityLifecycle>>>;
-}): boolean {
-  const approved = snapshot.plan?.approvedCapabilities ?? [];
-  return approved.some((id) => {
+export function planIsSettling(
+  snapshot: {
+    generation: number;
+    plan: EffectivePlan | null;
+    lifecycle: Readonly<Partial<Record<CapabilityId, CapabilityLifecycle>>>;
+  },
+  /** The last generation whose activation pass finished (`change.ts`). */
+  activatedGeneration: number,
+): boolean {
+  if (!snapshot.plan || activatedGeneration === snapshot.generation)
+    return false;
+  return modularApproved(snapshot.plan).some((id) => {
     const state = snapshot.lifecycle[id];
     return state !== undefined && PENDING.includes(state);
   });

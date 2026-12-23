@@ -40,9 +40,9 @@ const mapCopies = copies("source-map-js");
 // consumer of shell-quote. The pin stays, so a consumer that returns cannot
 // bring the vulnerable release back, and each copy it installs is exercised.
 test("shell-quote is absent or pinned to the release that fixes comment escapes", () => {
-  assert.equal(manifest.overrides["shell-quote"], "1.11.0");
+  assert.equal(manifest.overrides["shell-quote"], "1.12.0");
   for (const key of quoteCopies) {
-    assert.equal(lock.packages[key].version, "1.11.0", key);
+    assert.equal(lock.packages[key].version, "1.12.0", key);
   }
   if (quoteCopies.length > 0) return;
   assert.deepEqual(dependents("shell-quote"), []);
@@ -55,7 +55,7 @@ test("shell-quote is absent or pinned to the release that fixes comment escapes"
 for (const key of quoteCopies) {
   test(`shell-quote refuses a later token that escapes a comment through a line terminator (${key})`, () => {
     const { version, exports } = load(key);
-    assert.equal(version, "1.11.0");
+    assert.equal(version, "1.12.0");
     const { quote } = exports;
     for (const terminator of ["\n", "\r", " ", " "]) {
       assert.throws(
@@ -90,14 +90,14 @@ function indexed(line) {
 }
 
 test("source-map-js is installed at the root as the fixed release", () => {
-  assert.equal(manifest.overrides["source-map-js"], "1.2.2");
+  assert.equal(manifest.overrides["source-map-js"], "1.3.0");
   assert.ok(mapCopies.includes("node_modules/source-map-js"));
 });
 
 for (const key of mapCopies) {
   test(`source-map-js rejects the oversized section before synchronous SourceNode iteration (${key})`, () => {
     const { version, exports } = load(key);
-    assert.equal(version, "1.2.2");
+    assert.equal(version, "1.3.0");
     const { SourceMapConsumer, SourceNode } = exports;
     assert.throws(
       () => new SourceMapConsumer(indexed(1e12)),

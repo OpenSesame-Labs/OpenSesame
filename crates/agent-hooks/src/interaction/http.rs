@@ -131,7 +131,7 @@ impl IdentityClient {
     /// [`InteractionConfigError::Transport`] when the TLS client cannot be
     /// built.
     pub fn new(base: Url, bearer: SecretString) -> Result<Self, InteractionConfigError> {
-        let http = Client::builder()
+        let http = opensesame_http_client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)

@@ -3,11 +3,11 @@
   "scope": "Pinned original-node native HTTPS plus independent HTTP/HTTPS selected-peer GET source plan; fresh compile/browser acceptance required.",
   "source": {
     "repository": "https://github.com/tailscale/tailscale",
-    "commit": "b31d8a75af155bcf19853d1a66041782d13e56ae",
-    "tree": "2d2c5029bc26210c4a16de16abe382492a80a9e2",
-    "archiveURL": "https://codeload.github.com/tailscale/tailscale/tar.gz/b31d8a75af155bcf19853d1a66041782d13e56ae",
-    "archiveSha256": "2bddc92dbecd97af4f522f4a9ef44013d10b84a176c906d1d0a739e6a40ed630",
-    "verifiedGitBlobs": 2753,
+    "commit": "27047635f237d1f3e0b08c0f487674757f30d2f7",
+    "tree": "9afe3bb84e4ea93e5e2bed291a02f4512ddce695",
+    "archiveURL": "https://codeload.github.com/tailscale/tailscale/tar.gz/27047635f237d1f3e0b08c0f487674757f30d2f7",
+    "archiveSha256": "2e16859982d8604377e922a4963cd6157ef06061b5a3b8c307b1efb29ee2f075",
+    "verifiedGitBlobs": 3005,
     "licenseSha256": "a7ca6186a7963a0a60740f6047760eecd7a0234e8c38bd7e1e0bbcb324bda45b",
     "criticalFiles": [
       {
@@ -16,11 +16,11 @@
       },
       {
         "path": "go.mod",
-        "sha256": "a83e830a7b4dffa80a6c2478b44758695d01c0a3e35e14b824a4e81824ca67d2"
+        "sha256": "f7bccfa7a419a6d375dd2d81911d1d701ca79e0d7f080916d21ad1dd15bf34e6"
       },
       {
         "path": "go.sum",
-        "sha256": "b52dcc94289be95d6b2f1d3f5766b308bc1f9d99425c6f6dbb8df6bdee148816"
+        "sha256": "7db3652cc0a28b081c9dc2dfdced34ea20f6f4bc65f3f1bb718ec9532f359adc"
       }
     ]
   },
@@ -55,9 +55,9 @@
   },
   "patch": {
     "path": "cmd/tsconnect/wasmbuild/wasmbuild.go",
-    "beforeSha256": "377541f81fcec2e4d779e798a14c0167db1543b48b7da80459582c74d3d0af12",
-    "afterSha256": "886dab39da795b912f23fe4968549358476a8840b279362a73984a314da40356",
-    "sha256": "6091062082e982a2a6dc4dc0d84ebc6e52b83aa2dbb5426efe4dcdd3d53092a3",
+    "beforeSha256": "b1e373c79abc1596030ee4ce2a48e91e77dd095dae9321334f348ab48dc31e79",
+    "afterSha256": "34e75148d02444bf75330626e4ba45b1099b8869ba40fdfc08976a5baa72ec99",
+    "sha256": "694c49624ef76a5bdaddb3fe5c134bb60e00387c57d1d903446e810ba9d2fd6f",
     "intent": "Only add useexitnode to upstream Keep; leave actual ExitNodeID prefs/API/UI unactivated."
   },
   "reproduction": {
@@ -68,7 +68,7 @@
     "VERSION_LONG": "unset/empty",
     "VERSION_SHORT": "unset/empty",
     "metadataQualification": "archive has no source-repository VCS metadata; GOFLAGS includes -buildvcs=false; VERSION_LONG and VERSION_SHORT unset. No byte-identical npm claim.",
-    "officialNpmRawSha256": "51c03c72a840062306ab8e39bde92e77dc068583c08a6b6cf759ceaae99b6d46",
+    "officialNpmRawSha256": "81be85909cd7472c7e9e3e7b1c28fcb46ffcc5a1810dc95eaf372a16734b5fea",
     "environmentPolicy": "Only locale/time/PATH, explicit proxy variants and SSL_CERT_FILE/DIR may be inherited. No HOME, tokens, keys, unrelated flags or arbitrary parent environment."
   },
   "nativeHttp": {
@@ -174,7 +174,7 @@
       },
       {
         "path": "native-node.patch",
-        "sha256": "4db0a5d0c7c174569983c4c80d509348e22010e217b5f74c00bde14547c68ecb"
+        "sha256": "2f9ccb8533f594e738ac3a50ba019333309af53f17d0e26e5978d99de7a6172d"
       },
       {
         "path": "nodepeer.go",
@@ -221,18 +221,18 @@
       },
       {
         "path": "net/tsdial/tsdial.go",
-        "beforeSha256": "6900ffd939e59db4195fe038345347696e6b602d921d8d7cac6034227f7fb9ac",
-        "afterSha256": "44bbb77a40ada4cc9de0bf3d42fae7113d912e4871892bb629052e9db012852a"
+        "beforeSha256": "99607c415cd3659e72d73ccfd18b15f3b89da72a6c4a07b9810c22a27fed7c70",
+        "afterSha256": "098899f29482b82fd4dd4c18b72be9820731824c239bfd23108daa2144a76a05"
       },
       {
         "path": "ipn/ipnlocal/node_backend.go",
-        "beforeSha256": "6e5bd3f1091437cbbbdc3256d2c4e22b95e4373595ed140d38c9d589a542881b",
-        "afterSha256": "a0832d65b115e3c3cb763a5b2833f80efd7e13d3d4db81f7219461202c7a8cf2"
+        "beforeSha256": "565c1b4774d6851d234ad34a2f79b4cbf11da37f9f5a28666d5f52aad85f6b05",
+        "afterSha256": "83bbbab704a88c5798fb31a380b470bcd1e7ea445602eaef070aa421f8e77515"
       },
       {
         "path": "derp/derphttp/derphttp_client.go",
-        "beforeSha256": "32e6e38145afc4f382bf2b76b9e9d8e9c593be71f22e82a4a90220ec39834506",
-        "afterSha256": "c9fb0f090d175d0fa0e3a80d4597cdb24b3f2669d1786e2295c17574948f4903"
+        "beforeSha256": "38dbd3eb7b9c55d62e6c3386a5d3ce665defbab2373b454fc8dc31e3953d2ce0",
+        "afterSha256": "ea2233d50865375839734152adcc54be7db597ea3fd15be067c33bb35d4b2b88"
       }
     ],
     "configuration": {
@@ -247,13 +247,13 @@
   },
   "previousCompiler": {
     "repository": "https://github.com/tailscale/go",
-    "commit": "7275f792d406d3c386cc807937a45a4a7b699d42",
-    "version": "go1.26.6",
+    "commit": "7ef7b403648ac3a9481a6e88e8b894eff50b0167",
+    "version": "go1.27.3",
     "platform": "linux-amd64",
-    "archiveURL": "https://github.com/tailscale/go/releases/download/build-7275f792d406d3c386cc807937a45a4a7b699d42/linux-amd64.tar.gz",
-    "archiveSha256": "720e20bdb17a58acbad3896b3c55179a1cb4669350a3d235250ade5448b5d906",
+    "archiveURL": "https://github.com/tailscale/go/releases/download/build-7ef7b403648ac3a9481a6e88e8b894eff50b0167/linux-amd64.tar.gz",
+    "archiveSha256": "d7add016a4fa533fbd44e5ec07375c8c50f2a0afcc2ea7cc6fee3421488bd40c",
     "publishedReleaseDigestMatches": true,
-    "binarySha256": "e584fecf1a0a28b4d22747045356c9985128672433776c4c76df6b35703d658e",
+    "binarySha256": "beb4cba7c6ec6942542f2a4320f9954707997a09fe6c9530b8ef982161f4036d",
     "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
     "criticalFiles": [
       {
@@ -262,23 +262,23 @@
       },
       {
         "path": "VERSION",
-        "sha256": "19a1647c6e8fcfdd9b4ecc10d4c83303d4211738d01daed0a822558d96896c54"
+        "sha256": "49b1651ee92b70282766993b556905e9464050a811572e047a74f95534ee9ce6"
       },
       {
         "path": "bin/go",
-        "sha256": "e584fecf1a0a28b4d22747045356c9985128672433776c4c76df6b35703d658e"
+        "sha256": "beb4cba7c6ec6942542f2a4320f9954707997a09fe6c9530b8ef982161f4036d"
       }
     ]
   },
   "toolchainSelection": {
     "status": "UNACTIVATED owned compiler/module selection; public constrained root pool remains separate.",
     "selectedCompilerCommit": "9e2a3199de226a7398b8453be6448d7b383aa40e",
-    "patchSha256": "010a2f223cf08f9209d0f18b8843fdd853de8c4f6f58ff3f900230b68df7bd0e",
-    "beforeRevisionSha256": "ef84709d5ba3c76771e744088b60beee2874e3e147890867765264b651d44730",
+    "patchSha256": "880128048d3077503458925a7bb7b37c5edd9deaeaf01d1ca2d52e0e383317f0",
+    "beforeRevisionSha256": "d923499430a2a8028841b14ae4ca018ddac3870b0097dc006b7eb901af21a891",
     "afterRevisionSha256": "535e88b14c4200f9ff7c9680fc3eaaf2200f4f6ab086087bc66206815610f9fc",
     "originalFiles": {
-      "go.mod": "a83e830a7b4dffa80a6c2478b44758695d01c0a3e35e14b824a4e81824ca67d2",
-      "go.sum": "b52dcc94289be95d6b2f1d3f5766b308bc1f9d99425c6f6dbb8df6bdee148816",
+      "go.mod": "f7bccfa7a419a6d375dd2d81911d1d701ca79e0d7f080916d21ad1dd15bf34e6",
+      "go.sum": "7db3652cc0a28b081c9dc2dfdced34ea20f6f4bc65f3f1bb718ec9532f359adc",
       "assert_ts_toolchain_match.go": "706034259edf1e58295742b97add7ca04781a8cff9027ac05641a7b2fb5f1844"
     },
     "module": "golang.org/x/crypto/x509roots/fallback",
@@ -294,87 +294,87 @@
         "after": "golang.org/x/crypto/x509roots/fallback v0.0.0-20261014201258-cf169cd0986f/go.mod h1:HPze8vhfG6fO06AM+VSvxRm4E3+5Yk375mgrJ5M2z1E="
       },
       {
-        "before": "golang.org/x/crypto v0.54.0 h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=",
-        "after": "golang.org/x/crypto v0.60.0 h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I="
+        "before": "golang.org/x/crypto v0.58.0 h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=",
+        "after": "golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo="
       },
       {
-        "before": "golang.org/x/crypto v0.54.0/go.mod h1:KWL8ny2AZdGR2cWmzeHrp2azQPGogOv+HeQaVEXC2dk=",
-        "after": "golang.org/x/crypto v0.60.0/go.mod h1:NhOHI5RBk/SM9yMD4GtHS6kNo+dnvAWYDXffMinM6+U="
+        "before": "golang.org/x/crypto v0.58.0/go.mod h1:Xh+kl5A+M0gMiWDytH2Hhr5Z7WbNCpv/eB/EFgfSk+w=",
+        "after": "golang.org/x/crypto v0.62.0/go.mod h1:qywgRrkk8CUzHAezvsBJWGQjrBXHTAgebh8POubonFg="
       },
       {
-        "before": "golang.org/x/mod v0.37.0 h1:vF1DjpVEshcIqoEaauuHebaLk1O1forxjxBaVn884JQ=",
-        "after": "golang.org/x/mod v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg="
+        "before": "golang.org/x/mod v0.41.0 h1:qJmnOUb4YB+FsEuM3HcWucdZASCPGhsX6uljO6pog0c=",
+        "after": "golang.org/x/mod v0.44.0 h1:hg0fDBZ88WVX4qybWUskhnZCKlW/QT+FsC6RL0a8DhQ="
       },
       {
-        "before": "golang.org/x/mod v0.37.0/go.mod h1:m8S8VeM9r4dzDwjrKO0a1sZP3YjeMamRRlD+fmR2Q/0=",
-        "after": "golang.org/x/mod v0.42.0/go.mod h1:u5fzIrRInkL8MaO1cbRkUHT64v303YIT5KEqpNr7jRs="
+        "before": "golang.org/x/mod v0.41.0/go.mod h1:Ek9pY8RKWXwsWvd3rQiHYtMqkjSUV+s1Rj7j4H5Ur6o=",
+        "after": "golang.org/x/mod v0.44.0/go.mod h1:xvLutBHi5/CniiRvjdOQFmiqkA+6W75eqB/YrRpUnVo="
       },
       {
-        "before": "golang.org/x/net v0.56.0 h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=",
-        "after": "golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM="
+        "before": "golang.org/x/net v0.60.0 h1:79p50tfZlm0J9YfoDsSi639qSXNGVwEzOPLCxM2FsYU=",
+        "after": "golang.org/x/net v0.65.0 h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw="
       },
       {
-        "before": "golang.org/x/net v0.56.0/go.mod h1:D3Ku6r+V6JROoZK144D2XfMHFcMq/0zSfLelVTCFKec=",
-        "after": "golang.org/x/net v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc="
+        "before": "golang.org/x/net v0.60.0/go.mod h1:2DA/G1UfVbCpQPeWTmMPGY7Cs2PkBkwu743bVX5PIVg=",
+        "after": "golang.org/x/net v0.65.0/go.mod h1:ZX1VKpGHFtZWlJzoohc4zR6CQMLvEsAdDFWxAOLWRwQ="
       },
       {
-        "before": "golang.org/x/sync v0.22.0 h1:SZjpbeLmrCk4xhRSZFNZW5gFUeCeFgjekvI/+gfScek=",
+        "before": "golang.org/x/sync v0.24.0 h1:iqiDrGoDgyuvAKrhLQthUEzU/R378N78gXbBjxed7oA=",
         "after": "golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs="
       },
       {
-        "before": "golang.org/x/sync v0.22.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=",
+        "before": "golang.org/x/sync v0.24.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0=",
         "after": "golang.org/x/sync v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0="
       },
       {
-        "before": "golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
-        "after": "golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs="
+        "before": "golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=",
+        "after": "golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s="
       },
       {
-        "before": "golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=",
-        "after": "golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og="
+        "before": "golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=",
+        "after": "golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og="
       },
       {
-        "before": "golang.org/x/term v0.45.0 h1:NwWyBmoJCbfTHpxrWoZ9C6/VxOf7ic219I8xZZFdrf0=",
-        "after": "golang.org/x/term v0.48.0 h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk="
+        "before": "golang.org/x/term v0.47.0 h1:cpyOwQkr2Nzxe2p6KnrTG7Ei2wtzjsuSjhpXXepZ/BM=",
+        "after": "golang.org/x/term v0.49.0 h1:oW3KVlANijdXEC55bgoaNdUeP5RwPj3Wlfc+I41q3+U="
       },
       {
-        "before": "golang.org/x/term v0.45.0/go.mod h1:9aqxs0blBcrm/n0L9QW0aRVD+ktan8ssZromtqJC43w=",
-        "after": "golang.org/x/term v0.48.0/go.mod h1:BRDLHCZr2SUjIeBHHpRyQeC9xzSAVbzY2rvKgafnHf4="
+        "before": "golang.org/x/term v0.47.0/go.mod h1:efAfAuG6RKABvg1ArGebRkvX6LXul14SM67o2e4mUCY=",
+        "after": "golang.org/x/term v0.49.0/go.mod h1:98Ti7e/jKtf56IfbLHjzwo63eyvRZGwnEtVJcqzstEM="
       },
       {
-        "before": "golang.org/x/tools v0.47.0 h1:7Kn5x/d1svx/PzryTsqeoZN4TZwqeH5pGWjefhLi/1Q=",
-        "after": "golang.org/x/tools v0.52.0 h1:ryxg4U63oaUYk7uOLTF37n43f4qgtGvqV4Ioit1BaEs="
+        "before": "golang.org/x/tools v0.51.0 h1:k4Xc/1Om9jwkBJBo4NVLMSARBoWtK10mx+W5BnXCeAI=",
+        "after": "golang.org/x/tools v0.54.0 h1:tT+OZzQ57B3lzu8qJEP7Wuw9EENlPGHJp/r5wQk2JYY="
       },
       {
-        "before": "golang.org/x/tools v0.47.0/go.mod h1:dFHnyTvFWY212G+h7ZY4Vsp/K3U4/7W9TyVaAul8uCA=",
-        "after": "golang.org/x/tools v0.52.0/go.mod h1:ItcP5UNaVGG+Yc4eIYmaFLNJ4soEopkx5Y2d4lcEurs="
+        "before": "golang.org/x/tools v0.51.0/go.mod h1:9eEncMayCV6zRMGhR5eZEC2iBx98qWcF1HZ9Z7wJOoA=",
+        "after": "golang.org/x/tools v0.54.0/go.mod h1:yM00D0osYal/XCryfZXls84vNTsvWhi1iUF433evBo8="
       },
       {
-        "before": "golang.org/x/telemetry v0.0.0-20260625142307-59b4966ccb57 h1:nwGZBCt+FnXUrGsj5vjzAsEmkcaFvd82BbOjECiFYZc=",
-        "after": "golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a h1:wnveMBKHwx8/nIb8WYT5P9vtefdXOvIWxzycCkc5n6Q="
+        "before": "golang.org/x/telemetry v0.0.0-20260924152758-ed294f943157 h1:DftxASHKl6JolFPqoN+2WrFO53JvkHwRXvFqf8gsivA=",
+        "after": "golang.org/x/telemetry v0.0.0-20261209163622-71384a4e5764 h1:XplrEqtxVjqv0/q3JqrSiNv3cZ2rnrDKYxmn4aVW0oM="
       },
       {
-        "before": "golang.org/x/telemetry v0.0.0-20260625142307-59b4966ccb57/go.mod h1:3AWMyWHS+caVoiEXpiq6+tzKA40J4vQT3MYr80ZtQpc=",
-        "after": "golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a/go.mod h1:i+ivNqjDnTF3WTElsdk5g9V5DTSBYgdNo7xTU9SDwYA="
+        "before": "golang.org/x/telemetry v0.0.0-20260924152758-ed294f943157/go.mod h1:i+ivNqjDnTF3WTElsdk5g9V5DTSBYgdNo7xTU9SDwYA=",
+        "after": "golang.org/x/telemetry v0.0.0-20261209163622-71384a4e5764/go.mod h1:+WIkmvIFBubGOOQqxJzhKIAhk4DhcQRH5I6M+rK2o+M="
       },
       {
-        "before": "golang.org/x/text v0.40.0 h1:Ub2Z6/xjgF1WrYQz2nuITOEegKFtiIy+rieRJ5lHZKs=",
-        "after": "golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo="
+        "before": "golang.org/x/text v0.43.0 h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=",
+        "after": "golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs="
       },
       {
-        "before": "golang.org/x/text v0.40.0/go.mod h1:hpnzDAfGV753zIKo+wk3u1bVKCGPbrnF7+7LBF/UHVY=",
-        "after": "golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY="
+        "before": "golang.org/x/text v0.43.0/go.mod h1:hbSIYA/amXcRXTFSZqh8tWHEoqRvvbKPJ2uz/KU+a+s=",
+        "after": "golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU="
       },
       {
-        "before": "github.com/klauspost/compress v1.19.1 h1:VsB4HPswih7mmZ8WleSFQ75c/Ui1M4trX5oAsJnhSlk=",
-        "after": "github.com/klauspost/compress v1.20.2 h1:v5tiZvm1KGLyg5d5oXdXe3lsSPrbEUiKoXGia//I7Qo="
+        "before": "github.com/klauspost/compress v1.20.0 h1:a3C1ke2ohxFymNlb2HWAHjDeKCI90scRskErZkR0ezA=",
+        "after": "github.com/klauspost/compress v1.21.0 h1:sGk6j2IOVftytfzKQhHFlCqk29knNsn5S4tp4k0vNGw="
       },
       {
-        "before": "github.com/klauspost/compress v1.19.1/go.mod h1:cwPg85FWrGar70rWktvGQj8/hthj3wpl0PGDogxkrSQ=",
-        "after": "github.com/klauspost/compress v1.20.2/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI="
+        "before": "github.com/klauspost/compress v1.20.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=",
+        "after": "github.com/klauspost/compress v1.21.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI="
       }
     ],
-    "qualification": "Keep original upstream go.mod/go.sum/assertion bytes. Derive an owned alternate module by exact version and checksum-line replacements for the fallback bundle, the nine minimum Go MVS dependency updates selected by x/net v0.64.0, and github.com/klauspost/compress v1.19.1 to v1.20.2 (GO-2026-6865). No requirement or checksum reordering. Explicit go.toolchain.rev patch preserves the mismatch assertion.",
+    "qualification": "Keep original upstream go.mod/go.sum/assertion bytes. Derive an owned alternate module by exact version and checksum-line replacements for the fallback bundle, the nine minimum Go MVS dependency updates selected by x/crypto v0.62.0, x/net v0.65.0 and x/tools v0.54.0, and github.com/klauspost/compress v1.20.0 to v1.21.0 (at or above the v1.20.2 fix for GO-2026-6865). No requirement or checksum reordering. Explicit go.toolchain.rev patch preserves the mismatch assertion.",
     "files": [
       {
         "path": "select-toolchain.mjs",
@@ -382,64 +382,64 @@
       },
       {
         "path": "select-toolchain.test.mjs",
-        "sha256": "7392df135d20b5f6dab86e246acb6e50169d772b23880f9cb741c8ce695184e5"
+        "sha256": "84104f791b3908055b69c8156c604f42a71bc550b89f72393ac98a7fa8761f42"
       },
       {
         "path": "native-toolchain.patch",
-        "sha256": "010a2f223cf08f9209d0f18b8843fdd853de8c4f6f58ff3f900230b68df7bd0e"
+        "sha256": "880128048d3077503458925a7bb7b37c5edd9deaeaf01d1ca2d52e0e383317f0"
       }
     ],
     "testInput": "Source-backed selector tests require explicit verified PWA_NATIVE_HTTP_SOURCE; owned fixtures use os.tmpdir and clean up. No hardcoded scratch paths, fixture fallback or missing-source skip.",
     "dependencies": [
       {
         "module": "golang.org/x/crypto",
-        "beforeVersion": "v0.54.0",
-        "version": "v0.60.0"
+        "beforeVersion": "v0.58.0",
+        "version": "v0.62.0"
       },
       {
         "module": "golang.org/x/mod",
-        "beforeVersion": "v0.37.0",
-        "version": "v0.42.0"
+        "beforeVersion": "v0.41.0",
+        "version": "v0.44.0"
       },
       {
         "module": "golang.org/x/net",
-        "beforeVersion": "v0.56.0",
-        "version": "v0.64.0"
+        "beforeVersion": "v0.60.0",
+        "version": "v0.65.0"
       },
       {
         "module": "golang.org/x/sync",
-        "beforeVersion": "v0.22.0",
+        "beforeVersion": "v0.24.0",
         "version": "v0.25.0"
       },
       {
         "module": "golang.org/x/sys",
-        "beforeVersion": "v0.47.0",
-        "version": "v0.50.0"
+        "beforeVersion": "v0.49.0",
+        "version": "v0.51.0"
       },
       {
         "module": "golang.org/x/term",
-        "beforeVersion": "v0.45.0",
-        "version": "v0.48.0"
+        "beforeVersion": "v0.47.0",
+        "version": "v0.49.0"
       },
       {
         "module": "golang.org/x/tools",
-        "beforeVersion": "v0.47.0",
-        "version": "v0.52.0"
+        "beforeVersion": "v0.51.0",
+        "version": "v0.54.0"
       },
       {
         "module": "golang.org/x/telemetry",
-        "beforeVersion": "v0.0.0-20260625142307-59b4966ccb57",
-        "version": "v0.0.0-20261009151841-97e8ea77aa2a"
+        "beforeVersion": "v0.0.0-20260924152758-ed294f943157",
+        "version": "v0.0.0-20261209163622-71384a4e5764"
       },
       {
         "module": "golang.org/x/text",
-        "beforeVersion": "v0.40.0",
-        "version": "v0.44.0"
+        "beforeVersion": "v0.43.0",
+        "version": "v0.45.0"
       },
       {
         "module": "github.com/klauspost/compress",
-        "beforeVersion": "v1.19.1",
-        "version": "v1.20.2"
+        "beforeVersion": "v1.20.0",
+        "version": "v1.21.0"
       }
     ]
   },
@@ -450,9 +450,9 @@
     "afterSha256": "9e60d5b63ce8f4e374d31d64886bf601364e744f7f195f1e55db70a8e855d9af",
     "sourceSemantics": {
       "configPath": "logtail/config.go",
-      "sha256": "0d010f243185e90c275c1e631bd390feaad6e0c80e09abbd724722a0c2768cea",
+      "sha256": "daf58d1940059a2dea3effa8f97bf981cfcf8b50377827ebff382321cd7d0f53",
       "implementationPath": "logtail/logtail.go",
-      "implementationSha256": "8506e648fc31336e71cade79310984b11c643308cc09eccc2e81e9117772f7ac"
+      "implementationSha256": "055470821a6ecbf6cdf7651780b039206750215be464c970930c93c91a75b034"
     },
     "qualification": "Apply exact original-node hook first, then this one-field patch. Explicit remote-logtail privacy correction; no global browser fetch patch, fake upload success or reliance on ignored TS_DISABLE_LOGTAIL environment. Original logtail attempt and NeedsLogin-only failed proof retained. Native HTTPS/provider/route guards remain byte-identical.",
     "files": [
@@ -519,10 +519,10 @@
   },
   "composition": {
     "status": "Unactivated assets; no normal PWA provider-runtime completion claim.",
-    "modSha256": "a1ec007c32c6fb131d7c40bb3640e0f6358f4121451ae88c4cc58a0526f91d3d",
-    "sumSha256": "1f5f86aac9798f96aa9df95cc1e0f77d5ef40a9d9a088f2b3531fedd88231231",
+    "modSha256": "2273534a8edac1a161d4a8e4f3df68134d674458480d7000ccfd8b3ad761cace",
+    "sumSha256": "cc2c47cb37b1adb71c24a62ccd3d7d9e9720e6252b6aaff9d40e860f08ba2fe6",
     "runtimeSha256": "0c949f4996f9a89698e4b5c586de32249c3b69b7baadb64d220073cc04acba14",
-    "thirdPartySha256": "9467842c7b63c53ca102a9485075ee375f3ac3a03b51764ed2d247d530df5fa2",
+    "thirdPartySha256": "fe5729149b37198fad6c6227f2923760f3fa1540ad99a7b8d1981cebb80d65d1",
     "zod": {
       "version": "4.6.7",
       "packageSha256": "c2d190d9ee4e0bdb60332aaa2130a6a98d65ddb903fe1d29248b15de57832c45",
@@ -530,10 +530,10 @@
       "entryPoint": "zod/v4/mini"
     },
     "vite": {
-      "version": "8.3.8",
-      "packageSha256": "149cf436b89044371ae3cb35ac0e687ee75c6e8412962c7ce671f3d1a4a09d82"
+      "version": "8.4.4",
+      "packageSha256": "5662034cc76108cc423228b464df2d51be3bd3669b411b607de6b52e73e02ab7"
     },
-    "bridgeSha256": "7053394b70fa9298b4350a0c0fc4009ad1c5ba08d9cf3be75d9eee06ec722f47",
+    "bridgeSha256": "db1b4c7923b95fc289571846e58ec77778e5e49b36789b8c770826590b34b20a",
     "files": [
       {
         "path": "build.mjs",
@@ -545,7 +545,7 @@
       },
       {
         "path": "native-assets.mjs",
-        "sha256": "a519333355200d8cde126c26b1677937205af738770f2d5fe59f1ee67af6297e"
+        "sha256": "edd25c2001f6111e0b05b430501c3422209d72fe5fd9a881f77a9612a7dbb2bb"
       },
       {
         "path": "compose-native.test.mjs",
@@ -569,7 +569,7 @@
       },
       {
         "path": "preparation-diagnostics.mjs",
-        "sha256": "099e8ab0041acf8a4be45e52af80a997f72f7099638fa1763f16297978b91998"
+        "sha256": "6e147b9894af44a53fc0067c31004bd8c0c850c19967e23e14b0f495dfc665ee"
       },
       {
         "path": "build-failure-context.test.mjs",
@@ -585,7 +585,7 @@
       },
       {
         "path": "apply-native-patch.test.mjs",
-        "sha256": "10103fc470d2ae5df41dcd91ac1fb40a4f8e1f3ce38bf4d172480203964f368d"
+        "sha256": "bc6844f0d1fc74dacef118654b04dfc6ae993ff280c3d4bcb0a6ca44b60df97e"
       },
       {
         "path": "compressor-archive.mjs",
@@ -621,11 +621,11 @@
       },
       {
         "path": "native-audit.mjs",
-        "sha256": "8e61b2ff9b4991daeb11a0c8ad24b6e4908b1927363a659f79cc3f9c1547424f"
+        "sha256": "754db0d15af5d69be7b703abbb2c87a0c8e04ffc830983a4070f7e002b41602d"
       },
       {
         "path": "native-audit.test.mjs",
-        "sha256": "9415abfd9bf9eaf96c07556b0b47ee745280bf4461e21bb72a3362ac7c05f8de"
+        "sha256": "dbe9c62cd42d86924ad8edc514086bbdc2e7000deb711bcbdccbdfbcb69f59a5"
       },
       {
         "path": "archive-cache.mjs",
@@ -665,7 +665,7 @@
       },
       {
         "path": "owned-group-lifetime.test.mjs",
-        "sha256": "d896d68a290f84fe639478f85722302a25cf69eba6c4a300d4768cecc3e78b79"
+        "sha256": "f34556fcfa780d90f013244873fa9ce68acd4c47daedf55d07a990be13d45d47"
       }
     ],
     "compressor": {
@@ -675,7 +675,7 @@
       "arguments": ["-11", "-I", "3", "-p", "2", "-b", "1024", "-n", "-c"],
       "qualification": "Owned build-only source compilation, not an installed PWA dependency. Each output must decode to the exact complete input bytes; source archive, notices, compiler and executable provenance are retained. No four-phase Go build or runtime feature change."
     },
-    "bridgeUnminifiedSha256": "072a5af7f3eb729ec1a0ea85d7764a93a662ebf8cf32d7dd773027bcb0b51ce1",
+    "bridgeUnminifiedSha256": "f4068decd3fb5488d5711742cfa6e9f065089f000178559a81c740b320f2822b",
     "runtimeMinifiedSha256": "3e61b3267aa67a553c289335805e5947e2f80935f782d3d6bcb30adb15674017",
     "terser": {
       "version": "5.51.4",
@@ -761,7 +761,7 @@
   "codeqlWasmSecurity": {
     "patch": {
       "path": "codeql-wasm-security.patch",
-      "sha256": "2b3d601aafe0daf10340fa09bc25792932aa6f59b2bd5f88b63e5502ebc566ac",
+      "sha256": "475a702c940bb6aff9b8e030c88be49b5635bda51c8ec46e9a5049ec6308ec8f",
       "beforeSha256": "dd5eae4dc32111fba41d81b51fcbc560f88e98f370e3ccd09687f9d9ee48f9e7",
       "afterSha256": "dd5eae4dc32111fba41d81b51fcbc560f88e98f370e3ccd09687f9d9ee48f9e7"
     },
@@ -773,18 +773,18 @@
       },
       {
         "path": "ipn/ipnlocal/peerapi.go",
-        "beforeSha256": "196158d7c2af81e59b00f9f8db9c17bac8c0fb3666d919c5328d9d8966c131b8",
-        "afterSha256": "d6fc315e4367781debdba7446e4f0bec16217a2e2f127cdbf66609393911f6b6"
+        "beforeSha256": "f01a36a7dd25654d990fd7c979a7d6a7d280af66804e35606b07f09cce0183bd",
+        "afterSha256": "63cab73552378a94c0dcc48c556a66654f0c92e78c57519a5f5e6b6b2e6fb022"
       },
       {
         "path": "ipn/ipnlocal/local.go",
-        "beforeSha256": "a20964a6ece8d80a4f8aaf571ef43690034aac98b8d84fef07ecb7376e303233",
-        "afterSha256": "b25adab7fda6ff9bdfb4acaec05b5bce9e8ca42cd614212490405a758498f593"
+        "beforeSha256": "89b28338782b6f6381e41ba2db9634e8159e8182f4d8fea3da5d378e5248a1fc",
+        "afterSha256": "e714cba8e5d1aed2411ff269756af8cd6599285df72d2c5f3316a058dd6a84cc"
       },
       {
         "path": "control/controlclient/direct.go",
-        "beforeSha256": "f407704da5752a6276f989dffad1c208707d652bf05bd9924659aa27c795968d",
-        "afterSha256": "b1a766e66fa52ba992b17732d5c2d17c40d168d8cfb4b61fda1380aa72205e1c"
+        "beforeSha256": "9fc200ba9212682f5108f83e6ec02447aa8aed723c14a3149dbf0001f7b0d1dc",
+        "afterSha256": "8d6a27327a03291c3b5434d0b41595ce07b614811a2ca4826f458695dceaa37e"
       },
       {
         "path": "net/tlsdial/tlsdial.go",

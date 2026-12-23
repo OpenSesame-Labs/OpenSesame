@@ -134,7 +134,7 @@ impl LiveBao {
             identity: identity.map(|leaf| std::sync::Arc::new(leaf.identity())),
             min_version: TlsVersion::Tls12,
         };
-        reqwest_builder(&profile, reqwest::Client::builder())
+        reqwest_builder(&profile, opensesame_http_client::builder())
             .expect("client profile")
             .no_proxy()
             .resolve(

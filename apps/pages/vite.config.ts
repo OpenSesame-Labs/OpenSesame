@@ -35,7 +35,6 @@ import {
   tailscaleWasmAssets,
   tailscaleWorkerFileName,
 } from "./scripts/tailscale-wasm-assets.mjs";
-import { vercelOidcNamespace } from "./scripts/vercel-oidc-namespace.mjs";
 import { webAuthnBrowserEntry } from "./scripts/webauthn-browser-entry.mjs";
 import { zodCsp } from "./scripts/zod-csp-plugin.mjs";
 
@@ -182,7 +181,7 @@ export default defineConfig({
       "@opensesame/app-core > hash-wasm",
       "@opensesame/app-core > @noble/ciphers/aes.js",
     ],
-    esbuildOptions: { target: "es2022" },
+    rolldownOptions: { transform: { target: "es2022" } },
   },
   server: {
     headers: {
@@ -257,7 +256,7 @@ export default defineConfig({
     },
   },
   // Dependency pre-bundling in dev has its own target and hits the same limitation.
-  esbuild: { target: "es2022" },
+  oxc: { target: "es2022" },
   // Workers are constructed with `{ type: "module" }`; Vite's default IIFE
   // worker output does not load that way, and Chromium reports the failure
   // as a bare `error` event with no message. Emitting real ES modules is
@@ -280,7 +279,6 @@ export default defineConfig({
     shellBuildMetadata(),
     zodCsp(),
     aiBrowserModels(fileURLToPath(new URL("../..", import.meta.url))),
-    vercelOidcNamespace(fileURLToPath(new URL("../..", import.meta.url))),
     process.env.OPENSESAME_AI_COMPLETION_VERIFY === "1" && {
       name: "ai-completion-verifier-entry",
       apply: "build",

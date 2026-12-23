@@ -144,7 +144,7 @@ fn boot(reply: Reply) -> Stack {
         },
         reply,
     ));
-    let client = reqwest::blocking::Client::builder()
+    let client = opensesame_http_client::blocking_builder()
         .timeout(Duration::from_secs(30))
         .build()
         .expect("client");

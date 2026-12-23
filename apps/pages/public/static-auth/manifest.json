@@ -1,16 +1,20 @@
 {
-  "version": "1.0.9",
-  "packageVersion": "1.0.9",
-  "sourceCommit": "e553e607ff03106f60229e66cc16706a2544e789",
-  "sri": "sha384-UpVNmvh0R0gnboYWReVuhrA0aK1fnv/MJwjT3yAIWZPMWy+y2yRjDI1INTJxPpeH",
+  "version": "1.0.10",
+  "packageVersion": "1.0.10",
+  "sourceCommit": "119ed9a0785723610889cde76fb54d31365a787c",
+  "sri": "sha384-lUW9YrX2L4h60qxhL2BAaW3jaxAu0qzjN9oOSt6hH9ginRRKRdg/8HRNtOImrcWx",
   "artifacts": [
     {
-      "path": "apps/pages/public/static-auth/1.0.9/opensesame-auth.min.js",
-      "sri": "sha384-UpVNmvh0R0gnboYWReVuhrA0aK1fnv/MJwjT3yAIWZPMWy+y2yRjDI1INTJxPpeH"
+      "path": "apps/pages/public/static-auth/1.0.10/opensesame-auth.min.js",
+      "sri": "sha384-lUW9YrX2L4h60qxhL2BAaW3jaxAu0qzjN9oOSt6hH9ginRRKRdg/8HRNtOImrcWx"
     },
     {
       "path": "apps/pages/public/auth.js",
       "sri": "sha384-3ja8qPvrKWHcFXbLAgIeUQVb3yVQO2kDbnomLIY1Jq/GR+Gnmf7WoUcvmFIbM8aq"
+    },
+    {
+      "path": "apps/pages/public/static-auth/1.0.9/opensesame-auth.min.js",
+      "sri": "sha384-UpVNmvh0R0gnboYWReVuhrA0aK1fnv/MJwjT3yAIWZPMWy+y2yRjDI1INTJxPpeH"
     },
     {
       "path": "apps/pages/public/static-auth/1.0.8/opensesame-auth.min.js",

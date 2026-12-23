@@ -315,7 +315,7 @@ fn client_profile(pki: &Pki, identity: Option<&IssuedLeaf>) -> ClientProfile {
 
 /// A reqwest client that presents `identity` (if any) and trusts the origin CA.
 pub fn client(pki: &Pki, identity: Option<&IssuedLeaf>, addr: SocketAddr) -> reqwest::Client {
-    let base = reqwest::Client::builder()
+    let base = opensesame_http_client::builder()
         .no_proxy()
         .pool_max_idle_per_host(1)
         .resolve(ORIGIN_NAME, addr);

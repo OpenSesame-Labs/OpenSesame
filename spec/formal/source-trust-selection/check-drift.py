@@ -45,6 +45,7 @@ MANIFESTS = [
     "crates/event-seal/Cargo.toml",
     "crates/gateway/Cargo.toml",
     "crates/host-core/Cargo.toml",
+    "crates/http-client/Cargo.toml",
     "crates/human-vault/Cargo.toml",
     "crates/ingress-evidence/Cargo.toml",
     "crates/invoke-through/Cargo.toml",
@@ -73,7 +74,7 @@ MANIFESTS = [
     "crates/trusted-exec/Cargo.toml",
     "crates/xkeys/Cargo.toml",
     "crates/time/Cargo.toml",
-    "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
+    "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
 ]
 PATHS = [
     "crates/domain/Cargo.toml",
@@ -156,11 +157,12 @@ BUILD_PATHS = [str(Path(path).with_name("build.rs")) for path in MANIFESTS]
 OPTIONAL_PATHS = ["crates/Cargo.toml", *BUILD_PATHS, ".cargo/config", ".cargo/config.toml"]
 NATS_MANIFESTS = [
     "crates/domain/Cargo.toml",
+    "crates/http-client/Cargo.toml",
     "crates/task-bus/Cargo.toml",
     "crates/transport-security/Cargo.toml",
     "crates/xkeys/Cargo.toml",
     "crates/time/Cargo.toml",
-    "patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml",
+    "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
 ]
 NATS_TARGETS = {
     "crates/domain/Cargo.toml": {"package": "opensesame-domain", "lib": ("opensesame_domain", "src/lib.rs")},

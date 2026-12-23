@@ -58,7 +58,7 @@ pub(super) fn build_state(args: &Args) -> anyhow::Result<(App, bool)> {
     }
     let host_api = args.host_api.trim_end_matches('/').to_string();
     let hsts = host_api.starts_with("https://");
-    let http = reqwest::Client::builder()
+    let http = opensesame_http_client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .connect_timeout(std::time::Duration::from_secs(2))
         .redirect(reqwest::redirect::Policy::none())

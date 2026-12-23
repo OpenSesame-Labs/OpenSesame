@@ -119,10 +119,14 @@ async fn oauth_exchange_refuses_private_dns_before_sending_client_secrets() {
             ..Default::default()
         },
     );
-    let error =
-        crate::flow::post_token_endpoint(&reqwest::Client::new(), &provider, &config, vec![])
-            .await
-            .unwrap_err();
+    let error = crate::flow::post_token_endpoint(
+        &opensesame_http_client::client(),
+        &provider,
+        &config,
+        vec![],
+    )
+    .await
+    .unwrap_err();
     assert!(error.to_string().contains("private"));
     assert!(!error.to_string().contains("client-secret-canary"));
     assert!(

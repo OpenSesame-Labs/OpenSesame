@@ -118,7 +118,7 @@ impl OpenFgaClient {
     ///
     /// The HTTP client cannot be initialized.
     pub fn try_new(base: impl Into<String>, store_id: impl Into<String>) -> Result<Self> {
-        Self::with_builder(base, store_id, reqwest::Client::builder())
+        Self::with_builder(base, store_id, opensesame_http_client::builder())
     }
 
     fn with_builder(

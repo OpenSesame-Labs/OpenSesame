@@ -256,7 +256,7 @@ impl OpenBaoHttpAuthority {
         Self {
             base: base.into().trim_end_matches('/').to_string(),
             token: token.into(),
-            http: reqwest::Client::new(),
+            http: opensesame_http_client::client(),
         }
     }
 

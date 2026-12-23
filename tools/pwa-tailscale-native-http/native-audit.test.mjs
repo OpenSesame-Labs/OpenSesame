@@ -5,6 +5,7 @@ import {
   decodeNativeProductionTags,
   jsonObjects,
 } from "./native-audit.mjs";
+
 const target = "tailscale.com/cmd/tsconnect/wasm";
 function fixture() {
   return {
@@ -123,21 +124,29 @@ test("missing scanner inventory, changed compiler, partial graph and malformed f
 });
 
 test("production tags decode unknown JSON through the bounded token-list schema", async () => {
-  const valid = "netgo,tailscale_go,ts_omit_ssh";
-  assert.equal(await decodeNativeProductionTags(valid), valid);
+  const compiler = ["goexperiment.jsonv2", "tailscale_go"];
+  const valid = "netgo,ts_omit_ssh";
+  assert.equal(await decodeNativeProductionTags(valid, compiler), valid);
   for (const value of [
     null,
     42,
     {},
-    ["tailscale_go"],
+    ["netgo"],
     "",
-    "netgo,not_tailscale_go",
-    "tailscale_go,ts_omit_useexitnode",
-    "tailscale_go,tailscale_go",
-    "tailscale_go, bad",
-    "tailscale_go;unexpected",
-    "tailscale_go,",
-    `tailscale_go,${"x".repeat(16384)}`,
+    "netgo,ts_omit_useexitnode",
+    "netgo,netgo",
+    "netgo, bad",
+    "netgo;unexpected",
+    "netgo,",
+    `netgo,${"x".repeat(16384)}`,
   ])
-    await assert.rejects(decodeNativeProductionTags(value));
+    await assert.rejects(decodeNativeProductionTags(value, compiler));
+});
+
+test("a compiler that does not mark its own builds as Tailscale's is refused", async () => {
+  for (const compiler of [[], ["not_tailscale_go"], ["goexperiment.jsonv2"]])
+    await assert.rejects(
+      decodeNativeProductionTags("netgo,tailscale_go", compiler),
+      /final production feature selection/,
+    );
 });

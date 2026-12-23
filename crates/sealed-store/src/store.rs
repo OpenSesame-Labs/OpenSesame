@@ -64,7 +64,6 @@ pub fn init_store(root: &Path, recipients: &[String]) -> Result<StoreRoot, Store
     Recipients::write(root, recipients)?;
     Ok(StoreRoot {
         path: root.to_path_buf(),
-        #[cfg(feature = "testkit")]
         rollback_witness_root: None,
     })
 }

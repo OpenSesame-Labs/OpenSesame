@@ -32,7 +32,7 @@ export async function buildDuressFixture() {
       },
       rollupOptions: {
         output: {
-          inlineDynamicImports: true,
+          codeSplitting: false,
         },
       },
     },

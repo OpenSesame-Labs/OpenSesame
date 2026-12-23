@@ -51,7 +51,7 @@ jobs:
     steps:
     - name: Refuse a caller or manual dispatch outside main
       run: '[ "$GITHUB_REF" = refs/heads/main ]'
-    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.workflow_sha }}
         fetch-depth: 0
@@ -116,7 +116,7 @@ jobs:
     # that checkout finishes, then restore them beside src at the workspace root.
     # Commands in src reach that tree through ../.ci-control.
     - name: Check out trusted pipeline helpers
-      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.workflow_sha }}
         path: .ci-control
@@ -132,7 +132,7 @@ jobs:
     - name: Park trusted helpers outside the candidate checkout
       run: mv .ci-control "$RUNNER_TEMP/ci-control"
       working-directory: ${{ github.workspace }}
-    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ env.CANDIDATE_REVISION }}
         persist-credentials: false
@@ -179,7 +179,7 @@ jobs:
     # that checkout finishes, then restore them beside src at the workspace root.
     # Commands in src reach that tree through ../.ci-control.
     - name: Check out trusted pipeline helpers
-      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.workflow_sha }}
         path: .ci-control
@@ -195,7 +195,7 @@ jobs:
     - name: Park trusted helpers outside the candidate checkout
       run: mv .ci-control "$RUNNER_TEMP/ci-control"
       working-directory: ${{ github.workspace }}
-    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ env.CANDIDATE_REVISION }}
         persist-credentials: false
@@ -241,7 +241,7 @@ jobs:
       bridge_sha256: ${{ steps.verify.outputs.bridge_sha256 }}
     steps:
     - name: Check out trusted pipeline helpers
-      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.workflow_sha }}
         path: .ci-control
@@ -296,7 +296,7 @@ jobs:
       CARGO_TERM_COLOR: never
     steps:
     - name: Check out trusted pipeline helpers
-      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.workflow_sha }}
         path: .ci-control
@@ -310,7 +310,7 @@ jobs:
           scripts/ci
           /scripts/release/pages-release.mjs
           /scripts/lib/pages-release.mjs
-    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ env.CANDIDATE_REVISION }}
         persist-credentials: false
@@ -328,7 +328,7 @@ jobs:
         working_directory: src
     - name: Prepare Linux keychain dependencies without changing system packages
       run: bash ../.ci-control/scripts/ci/prepare-dbus.sh "$RUNNER_TEMP/opensesame-dbus"
-    - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: ${{ needs.resolve.outputs.candidate_id }}-bridge
         path: src/bridge
@@ -391,7 +391,7 @@ jobs:
       payload_digest: ${{ steps.manifest.outputs.payload_digest }}
     steps:
     - name: Check out trusted pipeline helpers
-      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.workflow_sha }}
         path: .ci-control

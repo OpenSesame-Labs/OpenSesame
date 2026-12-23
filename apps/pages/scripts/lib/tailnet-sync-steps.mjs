@@ -24,7 +24,7 @@ export function syncSteps(base) {
   }
 
   async function saveItem(page, name) {
-    await visit(page, "settings/vaults");
+    await visit(page, "settings/item-types");
     const account = page.getByRole("switch", { name: "Account", exact: true });
     const held = page.getByRole("img", {
       name: /^Account stays on: this vault has \d+ items? of it\.$/,

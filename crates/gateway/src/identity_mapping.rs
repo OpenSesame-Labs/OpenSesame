@@ -208,7 +208,7 @@ impl IdentityMappingClient {
         {
             return Err(refused("mapping destination refused"));
         }
-        let base = reqwest::Client::builder()
+        let base = opensesame_http_client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(2))

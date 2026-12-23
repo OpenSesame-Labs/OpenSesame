@@ -61,7 +61,7 @@ def retry_vector_controls(scratch: Path, env: dict, helper: dict, checker: Path,
     for label, case, diagnostic in cases:
         vectors.write_text("\n".join(case) + ("\n" if case else ""))
         result = helper["checked_cargo"](scratch, env, ["opensesame-task-bus"], checker, command,
-                                         reviewed_patches=("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0",))
+                                         reviewed_patches=("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.1",))
         require_failure(result, test, diagnostic, label)
     vectors.write_text("\n".join(rows) + "\n")
 
@@ -72,9 +72,9 @@ def copy_snapshot(target: Path, nats: bool = False) -> dict:
     names = [entry["path"] for entry in selected["sources"] + selected["optional_sources"]]
     names += ["Cargo.toml", "Cargo.lock", str(SUITE / "check-drift.py"), str(SUITE / "verify.sh")]
     # The checker re-runs the vendored SQLx verifier: its tree, archive and both workspaces' bindings.
-    vendored = ROOT / "patches/vendor/sqlx-sqlite-0.9.0"
+    vendored = ROOT / "patches/vendor/sqlx-sqlite-0.9.1"
     names += [str(path.relative_to(ROOT)) for path in sorted(vendored.rglob("*")) if not path.is_dir()]
-    names += ["patches/vendor/sqlx-sqlite-0.9.0.crate", "tests/fuzz/cargo/Cargo.toml", "tests/fuzz/cargo/Cargo.lock"]
+    names += ["patches/vendor/sqlx-sqlite-0.9.1.crate", "tests/fuzz/cargo/Cargo.toml", "tests/fuzz/cargo/Cargo.lock"]
     for name in dict.fromkeys(names):
         source, destination = ROOT / name, target / name
         if source.is_symlink():
@@ -94,7 +94,7 @@ def nats_controls() -> None:
         nats = coverage["nats"]
         check = ["python3", "-I", str(SUITE / "check-drift.py"), "--nats"]
         require(invoke(target, check, env), True, "reviewed sources", "NATS reviewed baseline")
-        vendored = target / "patches/vendor/sqlx-sqlite-0.9.0/src/row.rs"
+        vendored = target / "patches/vendor/sqlx-sqlite-0.9.1/src/row.rs"
         original_vendored = vendored.read_bytes()
         vendored.write_bytes(original_vendored + b"\n// unreviewed vendored edit\n")
         require(invoke(target, check, env), False, "SQLx source differs beyond the manifest fix", "NATS unreviewed vendored SQLx edit")
@@ -208,7 +208,7 @@ def main() -> None:
         coverage = copy_snapshot(target)
         check = ["python3", "-I", str(SUITE / "check-drift.py")]
         require(invoke(target, check, env), True, "reviewed sources", "reviewed baseline")
-        vendored = target / "patches/vendor/sqlx-sqlite-0.9.0/src/row.rs"
+        vendored = target / "patches/vendor/sqlx-sqlite-0.9.1/src/row.rs"
         original_vendored = vendored.read_bytes()
         vendored.write_bytes(original_vendored + b"\n// unreviewed vendored edit\n")
         require(invoke(target, check, env), False, "SQLx source differs beyond the manifest fix", "unreviewed vendored SQLx edit")

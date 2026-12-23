@@ -10,7 +10,7 @@ pub(super) fn operator_client(base: &str) -> anyhow::Result<reqwest::Client> {
     let origin = reqwest::Url::parse(base)?;
     // Do not replay the operator header through a proxy or redirect. Resolve
     // localhost only to loopback even if the machine's resolver is altered.
-    let mut builder = reqwest::Client::builder()
+    let mut builder = opensesame_http_client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
@@ -302,7 +302,7 @@ mod tests {
             assert!(stream.read(&mut request).await.unwrap() > 0);
             let _ = hold.await;
         });
-        let client = reqwest::Client::builder()
+        let client = opensesame_http_client::builder()
             .no_proxy()
             .timeout(Duration::from_millis(100))
             .build()

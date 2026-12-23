@@ -38,6 +38,7 @@
 
 import dgram from "node:dgram";
 import { chromium, firefox, webkit } from "@playwright/test";
+import { answerLocalNetwork } from "./local-network-permission.mjs";
 import { persistentLiveBrowser } from "./persistent-live-browser.mjs";
 
 export const ENGINES = ["chromium", "firefox", "webkit"];
@@ -159,8 +160,7 @@ export async function allowFor(engine, context, page, origin) {
     origin,
   });
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Browser.setPermission", {
-    permission: { name: "local-network-access" },
+  await answerLocalNetwork(cdp, {
     setting: "granted",
     origin,
   });

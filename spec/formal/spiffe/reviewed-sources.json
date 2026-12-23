@@ -165,9 +165,9 @@
     },
     {
       "path": "crates/transport-security/Cargo.toml",
-      "sha256": "eddf59255b6f4b7469cbc16d05ef2c86c75a8703c16cc8e0f07288097f5f3de5",
+      "sha256": "79795614398937b39979f3e3aba47d18d60d85b8672a3667e92147103e2a8cb7",
       "base_blob": "7590761f7e7ef26959be40eeaa5b91fb8617eef2",
-      "reviewed_blob": "1175f2eed9196a047fe0df74fb9ad9682ae00730"
+      "reviewed_blob": "7818114f731b063f59e71a0041104e87aeff603b"
     },
     {
       "path": "crates/transport-security/src/generations.rs",
@@ -231,9 +231,9 @@
     },
     {
       "path": "scripts/security/verify-vendored-sqlx.py",
-      "sha256": "9e5379943c90e2c65db4a64a47a4111c23a579aa24252827867fa1dde90afb7b",
+      "sha256": "8032c2b184471a55e4458487f2ac04478ec1d8d1fec30d8f4e766ed0019ad303",
       "base_blob": "1d9776a6c01608eb81f4114b01a5811186369fb8",
-      "reviewed_blob": "1d9776a6c01608eb81f4114b01a5811186369fb8"
+      "reviewed_blob": "521d783f75808fc10677267663d67390efe05f4e"
     }
   ]
 }

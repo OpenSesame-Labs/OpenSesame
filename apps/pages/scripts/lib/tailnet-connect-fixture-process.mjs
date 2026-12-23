@@ -7,9 +7,9 @@ import { promisify } from "node:util";
 
 const execute = promisify(execFile);
 const HEADSCALE_SHA =
-  "af2a232ff407c100f05980b4d8fceaafc7fdb2e8de5eba8e184a8bb029cb6c00";
+  "4f55dc066924bdc234a4b300c7330df4fbd89d42ba180176b6335d4a3c19759b";
 const TAILSCALE_SHA =
-  "50748df1045e60b5b695f19f4c56b0da36c019948b440fb456b6584a50f0d8b9";
+  "624ea093d47d62cf56f17b8332d74b8decda4a1faa610ebc60a1de334b2b3dc9";
 
 export async function command(binary, args, options = {}) {
   try {
@@ -28,16 +28,16 @@ export async function command(binary, args, options = {}) {
 }
 
 async function verifiedDownload(path, url, digest) {
-  let bytes;
-  try {
-    bytes = await readFile(path);
-  } catch {
-    await command("curl", ["-fLsS", "--retry", "3", "-o", path, url], {
-      timeout: 180_000,
-    });
-    bytes = await readFile(path);
-  }
-  if (createHash("sha256").update(bytes).digest("hex") !== digest)
+  const matches = async () =>
+    createHash("sha256")
+      .update(await readFile(path))
+      .digest("hex") === digest;
+  // A cached copy of an earlier pin is fetched again, never trusted.
+  if (await matches().catch(() => false)) return;
+  await command("curl", ["-fLsS", "--retry", "3", "-o", path, url], {
+    timeout: 180_000,
+  });
+  if (!(await matches()))
     throw new Error("Tailnet fixture binary SHA-256 mismatch");
 }
 
@@ -49,20 +49,20 @@ export async function fixtureBinaries(cache) {
   const archive = join(cache, "tailscale.tgz");
   await verifiedDownload(
     headscale,
-    "https://github.com/juanfont/headscale/releases/download/v0.27.1/headscale_0.27.1_linux_amd64",
+    "https://github.com/juanfont/headscale/releases/download/v0.29.8/headscale_0.29.8_linux_amd64",
     HEADSCALE_SHA,
   );
   await verifiedDownload(
     archive,
-    "https://pkgs.tailscale.com/stable/tailscale_1.102.4_amd64.tgz",
+    "https://pkgs.tailscale.com/stable/tailscale_1.104.4_amd64.tgz",
     TAILSCALE_SHA,
   );
   await chmod(headscale, 0o700);
   await command("tar", ["-xzf", archive, "-C", cache]);
   return {
     headscale,
-    tailscale: join(cache, "tailscale_1.102.4_amd64", "tailscale"),
-    tailscaled: join(cache, "tailscale_1.102.4_amd64", "tailscaled"),
+    tailscale: join(cache, "tailscale_1.104.4_amd64", "tailscale"),
+    tailscaled: join(cache, "tailscale_1.104.4_amd64", "tailscaled"),
   };
 }
 

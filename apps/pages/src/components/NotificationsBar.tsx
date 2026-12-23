@@ -28,6 +28,7 @@ import { buildHealthReport } from "@opensesame/app-core/lib/vault/health.js";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -88,15 +89,21 @@ export function useNoticeCount(): number {
   return useNotices().count;
 }
 
+type BarProps = {
+  form?: NotificationsForm;
+  onClose?: () => void;
+  /** Told whether the sheet is open, for a parent that would unmount it. */
+  onReading?: (open: boolean) => void;
+};
+
 function NotificationsBarDefault({
   form = "key",
   onClose,
-}: {
-  form?: NotificationsForm;
-  onClose?: () => void;
-}) {
+  onReading,
+}: BarProps) {
   const { notices, health, queued, count } = useNotices();
   const [open, setOpen] = useState(form === "panel");
+  useLayoutEffect(() => onReading?.(open), [onReading, open]);
 
   // An arrival that a toast or a desktop ring already announced does not also
   // open this sheet. Only one that nothing could show (the tab is away and
@@ -278,13 +285,7 @@ export const notificationsBarSeams = {
   NotificationsBar: NotificationsBarDefault,
 };
 
-export function NotificationsBar({
-  form,
-  onClose,
-}: {
-  form?: NotificationsForm;
-  onClose?: () => void;
-} = {}) {
+export function NotificationsBar(props: BarProps = {}) {
   const Impl = notificationsBarSeams.NotificationsBar;
-  return <Impl form={form} onClose={onClose} />;
+  return <Impl {...props} />;
 }

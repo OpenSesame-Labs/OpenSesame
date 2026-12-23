@@ -189,7 +189,7 @@ async fn request(plan: &ProbePlan, with_certificate: bool) -> bool {
     if !with_certificate {
         profile.identity = None;
     }
-    let base = reqwest::Client::builder()
+    let base = opensesame_http_client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(2))

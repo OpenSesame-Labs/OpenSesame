@@ -11,6 +11,7 @@ import {
   readSamlBrowserCryptoInputs,
   samlBrowserCrypto,
 } from "./saml-browser-crypto.mjs";
+
 const root = process.cwd().endsWith("/apps/pages")
   ? resolve(process.cwd(), "../..")
   : process.cwd();
@@ -86,7 +87,7 @@ async function compile(plugins, specifier = "reflect-metadata") {
           format: "iife",
           name: "ReflectionFixture",
           extend: true,
-          inlineDynamicImports: true,
+          codeSplitting: false,
         },
       },
     },

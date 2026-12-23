@@ -19,13 +19,15 @@ import type { EffectivePlan } from "@opensesame/capability-composition";
 import { overlapCast } from "@opensesame/os-domain";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useEffect, useSyncExternalStore } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App, type AppSlots } from "./App.js";
+import { planSettlingSeams } from "./bindings/capabilities.js";
 import { shellReadySeams, useShellReady } from "./bindings/shell-ready.js";
 import { unlockCeremonyStore } from "./lib/unlock-ceremony-store.js";
 
 const realSeams = { ...shellReadySeams };
+const realSettling = { ...planSettlingSeams };
 const listeners = new Set<() => void>();
 const counts = { mounts: 0, unmounts: 0 };
 const env = {
@@ -276,5 +278,66 @@ describe("shell after unlock", () => {
       expect(screen.getByText("consent screen")).toBeTruthy();
       expect(counts).toEqual({ mounts: 1, unmounts: 0 });
     });
+  });
+});
+
+function Where() {
+  return <output aria-label="path">{useLocation().pathname}</output>;
+}
+
+describe("a path nothing answers", () => {
+  afterEach(() => {
+    cleanup();
+    listeners.clear();
+    Object.assign(planSettlingSeams, realSettling);
+  });
+
+  it("waits for the activation pass, then goes to the vault", async () => {
+    // One module is still loading. `settings.core` has none to load, so it
+    // is `approved-not-loaded` for good and must not hold the door.
+    Object.assign(env, {
+      status: "unlocked",
+      activated: 1,
+      snapshot: {
+        ...INITIAL_SNAPSHOT,
+        generation: 2,
+        lifecycle: {
+          "settings.core": "approved-not-loaded",
+          "agents.access": "loading",
+        },
+        plan: overlapCast<unknown, EffectivePlan>({
+          approvedCapabilities: ["settings.core", "agents.access"],
+          approvedModules: ["agents.access/runtime"],
+          capabilities: {},
+        }),
+      },
+    });
+    Object.assign(planSettlingSeams, {
+      subscribeActivated: subscribe,
+      activatedGeneration: () => env.activated,
+      useComposition: () => useEnv(() => env.snapshot),
+    });
+    const at = () => screen.getByLabelText("path").textContent;
+    render(
+      <MemoryRouter initialEntries={["/no-such-page"]}>
+        <App
+          slots={{
+            ...slots,
+            useShellReady: () => true,
+            useRouteContributions: () => [],
+            VaultSection: () => <p>vault stub</p>,
+            AppShell: ({ children }) => (
+              <div>
+                <Where />
+                {children}
+              </div>
+            ),
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(at()).toBe("/no-such-page");
+    publish({ activated: 2 });
+    await waitFor(() => expect(at()).toBe("/vault"));
   });
 });

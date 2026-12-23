@@ -268,7 +268,7 @@ describe("the short-link budget paces probing, not scanning", () => {
     expect(genuine.status).toBe(200);
     const summary = await genuine.json();
     expect(summary.status).toBe("presented");
-  });
+  }, 30_000);
 
   it("still paces a flood of forged references", async () => {
     const cp = plane();

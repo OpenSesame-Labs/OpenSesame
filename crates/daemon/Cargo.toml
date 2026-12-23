@@ -36,6 +36,7 @@ clap = { workspace = true }
 ecdsa = { version = "0.17", default-features = false, features = ["algorithm"] }
 p256 = { version = "0.14", default-features = false, features = ["getrandom", "ecdsa", "pkcs8"] }
 rand = { workspace = true }
+opensesame-http-client = { workspace = true }
 reqwest = { workspace = true }
 secrecy = { workspace = true }
 serde = { workspace = true }

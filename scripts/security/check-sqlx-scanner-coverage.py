@@ -28,7 +28,7 @@ def check(scanner: Path) -> None:
         "affected": [{
             "package": {"ecosystem": "crates.io", "name": "sqlx-sqlite"},
             "ranges": [{"type": "SEMVER", "events": [
-                {"introduced": "0.9.0"}, {"fixed": "0.9.1"},
+                {"introduced": "0.9.1"}, {"fixed": "0.9.2"},
             ]}],
         }],
     }
@@ -53,7 +53,7 @@ def check(scanner: Path) -> None:
             data = json.loads(report.read_text())
             found = any(
                 package.get("package", {}).get("name") == "sqlx-sqlite"
-                and package.get("package", {}).get("version") == "0.9.0"
+                and package.get("package", {}).get("version") == "0.9.1"
                 and any(item.get("id") == TEST_ID for item in package.get("vulnerabilities", []))
                 for result in data.get("results", [])
                 for package in result.get("packages", [])

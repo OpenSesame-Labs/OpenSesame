@@ -107,7 +107,10 @@ async function enumerateOriginFiles(page) {
       }
       return { values };
     } catch (error) {
-      if (error instanceof DOMException && error.name === "NotFoundError")
+      if (
+        error instanceof DOMException &&
+        ["NotFoundError", "NotReadableError"].includes(error.name)
+      )
         return { retry: true };
       throw error;
     }
@@ -166,7 +169,10 @@ async function readFilePart(page, name, evidence, plaintexts) {
           modified: file.lastModified,
         };
       } catch (error) {
-        if (error instanceof DOMException && error.name === "NotFoundError")
+        if (
+          error instanceof DOMException &&
+          ["NotFoundError", "NotReadableError"].includes(error.name)
+        )
           return { retry: true };
         throw error;
       }
@@ -183,7 +189,11 @@ function originSnapshot(values) {
   );
 }
 
-/** Snapshot app-owned files, retrying a concurrent removal of an enumerated file. */
+/**
+ * Snapshot app-owned files, retrying when one is removed or rewritten under
+ * the read. A rewrite makes the opened file `NotReadableError`; one that stays
+ * unreadable still fails, after the last attempt.
+ */
 export async function originFileValues(
   page,
   filePartManifests = [],

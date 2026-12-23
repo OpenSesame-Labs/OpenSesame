@@ -32,12 +32,12 @@
       "rootDependency": "picomatch-v4-patched",
       "override": "picomatch@^4"
     },
-    "@levischuck/tiny-cbor@0.3.6": {
-      "patch": "patches/@levischuck__tiny-cbor@0.3.6.patch",
-      "tarball": "patches/vendor/levischuck-tiny-cbor-0.3.6.tgz",
-      "upstreamIntegrity": "sha512-uh1K62xhRZbEbnXEPUJ1WHd7uJTAKg65EX/7S/DDX3u2lexCvSjqrOOR3rb+5TDhCyGVHflu/HEtFjuEQ6y+qw==",
-      "rootDependency": "tiny-cbor-v3-patched",
-      "override": "@levischuck/tiny-cbor@^0.3"
+    "@levischuck/tiny-cbor@0.4.2": {
+      "patch": "patches/@levischuck__tiny-cbor@0.4.2.patch",
+      "tarball": "patches/vendor/levischuck-tiny-cbor-0.4.2.tgz",
+      "upstreamIntegrity": "sha512-SDXcTvhpDIkNgiOoJDZmVsIIUcvLUzu0umNWMaNLippV3IZHPavwi5rnKViCy/sTbSZUGXBWHr0VXlO5BoSF2w==",
+      "rootDependency": "tiny-cbor-v4-patched",
+      "override": "@levischuck/tiny-cbor@^0.4"
     },
     "typed-rest-client@2.3.1": {
       "patch": "patches/typed-rest-client@2.3.1.patch",
@@ -61,11 +61,11 @@
       "workspaceDependency": "packages/app-core/package.json",
       "upstreamTarball": "https://registry.npmjs.org/kdbxweb/-/kdbxweb-2.1.1.tgz"
     },
-    "@aws-sdk/xml-builder@3.972.42": {
-      "patch": "patches/@aws-sdk__xml-builder@3.972.42.patch",
-      "tarball": "patches/vendor/aws-sdk-xml-builder-3.972.42.tgz",
-      "upstreamIntegrity": "sha512-smX8/gNP8Kjq+CWTBMZQLQ912vOQjiWExzwzvMO+eujPB5RY8IbtF0AGdUUXHKN7KoDWK9dIcuW0WG269kiP6w==",
-      "upstreamTarball": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.42.tgz"
+    "@aws-sdk/xml-builder@3.972.45": {
+      "patch": "patches/@aws-sdk__xml-builder@3.972.45.patch",
+      "tarball": "patches/vendor/aws-sdk-xml-builder-3.972.45.tgz",
+      "upstreamIntegrity": "sha512-sUQoJdm6x7UTNYZmHFG+gBiV7A66T+e4Olc1FupTmigT0wbARd/nmLZk0/KkC4qi9YXHE6RaALGiSZf0iETinQ==",
+      "upstreamTarball": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.45.tgz"
     },
     "node-turn@0.0.6": {
       "patch": "patches/node-turn@0.0.6.patch",
@@ -78,7 +78,7 @@
       "tarball": "patches/vendor/noble-post-quantum-0.5.4.tgz",
       "upstreamIntegrity": "sha512-leww0zzIirrvwaYMPI9fj6aRIlA/c6Y0/lifQQ1YOOyHEr0MNH3yYpjXeiVG+tWdPps4XxGclFWX2INPO3Yo5w==",
       "rootDependency": "noble-post-quantum-patched",
-      "override": "@noble/post-quantum"
+      "override": "@noble/post-quantum@^0.5"
     }
   },
   "notInstalled": {

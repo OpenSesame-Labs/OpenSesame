@@ -19,7 +19,7 @@ import { nativePatchCommand } from "./apply-native-patch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const before = "7275f792d406d3c386cc807937a45a4a7b699d42\n";
+const before = "7ef7b403648ac3a9481a6e88e8b894eff50b0167\n";
 const after = "9e2a3199de226a7398b8453be6448d7b383aa40e\n";
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "native-patch-"));
@@ -215,8 +215,9 @@ test("malformed counts, shifted context and unreviewed target paths fail even in
     original.replace("@@ -1 +1 @@", "@@ -1,2 +1 @@"),
     original.replace("@@ -1 +1 @@", "@@ -2 +2 @@"),
     original.replaceAll("go.toolchain.rev", "../escape"),
-    original.replace("-7275", "-8275"),
+    original.replace(`-${before}`, `-0${before.slice(1)}`),
   ]) {
+    assert.notEqual(patch, original);
     f.pins.toolchainSelection.patchSha256 = hash(patch);
     await savePins(f);
     await writeFile(join(f.tools, "native-toolchain.patch"), patch);
@@ -266,31 +267,48 @@ test("stale later targets cannot partially apply any earlier target", {
   for (const path of paths)
     assert.equal(await readFile(join(f.source, path), "utf8"), "new\n");
 });
-test("the actual zero-context exit-route insertion is exact and repeatable on owned line fixtures", {
+test("the actual exit-route insertion lands inside Keep, is repeatable and refuses shifted context", {
   timeout: 10000,
 }, async (t) => {
-  const expected = [];
-  for (let repeat = 0; repeat < 2; repeat++) {
+  const path = "cmd/tsconnect/wasmbuild/wasmbuild.go";
+  const hunk = (await readFile(join(here, "exit-route.patch"), "utf8"))
+    .trimEnd()
+    .split("\n")
+    .slice(3);
+  const context = hunk.filter((line) => line.startsWith(" "));
+  const added = hunk.filter((line) => line.startsWith("+"));
+  assert.equal(context[2], " var Keep = []featuretags.FeatureTag{");
+  assert.deepEqual(added, [
+    '+\t"useexitnode", // private compilation probe: existing exit-node routing',
+  ]);
+  const filler = Array.from({ length: 49 }, (_, index) => `line-${index}`);
+  const apply = async (padding) => {
     const f = await fixture(t);
-    const path = "cmd/tsconnect/wasmbuild/wasmbuild.go";
-    const original = `${Array.from({ length: 71 }, (_, index) => `line-${index}`).join("\n")}\n`;
-    const lines = original.trimEnd().split("\n");
-    lines.splice(
-      69,
-      0,
-      '\t"useexitnode", // private compilation probe: existing exit-node routing',
-    );
-    const result = `${lines.join("\n")}\n`;
+    const text = (lines) =>
+      `${[...padding, ...lines.map((line) => line.slice(1)), "end"].join("\n")}\n`;
+    const original = text(context);
+    const result = text(hunk);
     f.pins.patch.beforeSha256 = hash(original);
     f.pins.patch.afterSha256 = hash(result);
     await savePins(f);
     await mkdir(dirname(join(f.source, path)), { recursive: true });
     await writeFile(join(f.source, path), original);
-    assert.equal(await run(f, "exit-route.patch"), 0);
-    expected.push(hash(await readFile(join(f.source, path))));
-    assert.equal(expected.at(-1), hash(result));
+    const code = await run(f, "exit-route.patch");
+    return {
+      code,
+      unchanged: original,
+      expected: result,
+      actual: await readFile(join(f.source, path), "utf8"),
+    };
+  };
+  for (let repeat = 0; repeat < 2; repeat++) {
+    const { code, expected, actual } = await apply(filler);
+    assert.equal(code, 0);
+    assert.equal(actual, expected);
   }
-  assert.equal(expected[0], expected[1]);
+  const shifted = await apply([...filler, "one more upstream line"]);
+  assert.notEqual(shifted.code, 0);
+  assert.equal(shifted.actual, shifted.unchanged);
 });
 test("symlinks and arbitrary invocation flags are refused", {
   timeout: 10000,

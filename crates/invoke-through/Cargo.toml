@@ -17,7 +17,7 @@ hyper = { workspace = true }
 hyper-util = { workspace = true }
 hyper-rustls = { workspace = true }
 # Named for the types `tls` exposes only; already in the tree via hyper-rustls / hyper-util.
-rustls = { version = "0.23.43", default-features = false, features = ["std"] }
+rustls = { version = "0.23.43", default-features = false, features = ["ring", "std"] }
 tower-service = "0.3.3"
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -1285,7 +1285,7 @@ pub(crate) async fn api(
     body: Option<&Value>,
 ) -> anyhow::Result<Value> {
     let url = format!("{}{path}", server.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
+    let client = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(30))
         .build()?;

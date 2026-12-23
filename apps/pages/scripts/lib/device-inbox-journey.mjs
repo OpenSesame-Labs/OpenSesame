@@ -24,7 +24,7 @@ import {
   ORIGIN,
   PATIENCE,
   accessCollection,
-  answerBackupSuggestion,
+  answerSuggestions,
   asked,
   bell,
   clickNotification,
@@ -111,7 +111,7 @@ async function raisedAndTold(t) {
   await expect
     .poll(() => main.title(), { timeout: PATIENCE })
     .not.toMatch(/^\(\d+\)/);
-  await answerBackupSuggestion(background, width);
+  await answerSuggestions(background, width);
   await expect(bell(background, width)).toHaveCount(0);
   await raiseRequest(main, panel, REASON);
   await expect(panel.getByRole("treeitem")).toHaveCount(1);

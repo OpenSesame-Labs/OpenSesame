@@ -203,7 +203,7 @@ async fn over_the_wire(
     method: reqwest::Method,
     path: &str,
 ) -> (u16, Vec<(String, String)>, Vec<u8>) {
-    let response = reqwest::Client::new()
+    let response = opensesame_http_client::client()
         .request(method, format!("{base}{path}"))
         .header("origin", super::tests::EXT)
         .header("authorization", format!("Bearer {}", super::tests::TOKEN))

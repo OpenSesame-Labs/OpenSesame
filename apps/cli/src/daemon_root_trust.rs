@@ -19,7 +19,7 @@ pub async fn run(base: &str, operator: Option<&str>) -> anyhow::Result<()> {
         anyhow::anyhow!("OPENSESAME_OPERATOR_TOKEN is required to enroll CLI root trust")
     })?;
     let entry = confirm_enrollment()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let health = client.get(format!("{base}/health")).send().await?;
     if !health.status().is_success() {
         anyhow::bail!("daemon is not healthy at {base}");

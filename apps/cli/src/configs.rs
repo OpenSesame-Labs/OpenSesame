@@ -104,7 +104,7 @@ impl EnvArg {
 )]
 pub async fn run(server: &str, output: &str, cmd: ConfigCmd) -> anyhow::Result<()> {
     let token = crate::load_access_token()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = server.trim_end_matches('/');
     let value: serde_json::Value = match cmd {
         ConfigCmd::Ls { project } => {

@@ -189,7 +189,7 @@ impl HttpHost {
                 "the bridge needs a client identity for the Host (OPENSESAME_CALLOUT_TLS_IDENTITY_SOURCE)",
             ));
         }
-        let builder = reqwest::Client::builder()
+        let builder = opensesame_http_client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(2))

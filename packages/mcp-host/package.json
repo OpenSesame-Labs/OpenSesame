@@ -23,7 +23,7 @@
     "@opensesame/observability": "*",
     "@opensesame/os-domain": "*",
     "@opensesame/telemetry": "*",
-    "posthog-node": "6.9.2",
+    "posthog-node": "6.10.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -32,7 +32,7 @@
     "@types/node": "26.6.12",
     "tsx": "4.23.16",
     "typescript": "7.0.2",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "license": "MIT",
   "repository": {

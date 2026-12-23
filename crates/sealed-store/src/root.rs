@@ -26,12 +26,20 @@ pub enum StoreError {
     Other(String),
 }
 
+/// A rollback-witness root handed in by a test harness.
+#[cfg(feature = "testkit")]
+pub(crate) type InjectedWitnessRoot = PathBuf;
+
+/// Outside the test harnesses the type has no values, so the compiler proves
+/// that a release always uses the platform-local data directory.
+#[cfg(not(feature = "testkit"))]
+pub(crate) type InjectedWitnessRoot = std::convert::Infallible;
+
 /// Opened store root directory.
 #[derive(Debug, Clone)]
 pub struct StoreRoot {
     pub path: PathBuf,
-    #[cfg(feature = "testkit")]
-    pub(crate) rollback_witness_root: Option<PathBuf>,
+    pub(crate) rollback_witness_root: Option<InjectedWitnessRoot>,
 }
 
 impl StoreRoot {
@@ -46,7 +54,6 @@ impl StoreRoot {
         }
         Ok(Self {
             path,
-            #[cfg(feature = "testkit")]
             rollback_witness_root: None,
         })
     }

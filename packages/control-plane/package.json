@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@gdp-ts/core": "0.1.0",
-    "@hono/node-server": "2.1.12",
+    "@hono/node-server": "2.1.13",
     "@node-saml/node-saml": "5.2.0",
     "@opensesame/agent-protocols": "*",
     "@opensesame/audit": "*",
@@ -47,7 +47,7 @@
     "@opensesame/wallet": "*",
     "@opensesame/webhooks": "*",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.28",
+    "hono": "5.0.5",
     "jose": "6.3.1",
     "ldapts": "9.3.6",
     "nodemailer": "10.6.7",
@@ -61,11 +61,11 @@
     "@opensesame/mock-upstream-idp": "*",
     "@opensesame/static-auth": "*",
     "@opensesame/testing": "*",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
     "fast-check": "4.11.0",
     "typescript": "7.0.2",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=22"

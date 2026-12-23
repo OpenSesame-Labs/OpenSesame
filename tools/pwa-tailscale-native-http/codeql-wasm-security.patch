@@ -22,7 +22,7 @@
  func handleC2NLogtailFlush(b *LocalBackend, w http.ResponseWriter, r *http.Request) {
 --- a/ipn/ipnlocal/peerapi.go
 +++ b/ipn/ipnlocal/peerapi.go
-@@ -805,7 +805,7 @@
+@@ -906,7 +906,7 @@
  
  	if pretty {
  		// Non-standard response for interactive debugging.
@@ -31,8 +31,8 @@
  		writePrettyDNSReply(w, res)
  		return
  	}
-@@ -873,13 +873,14 @@
- 	return msg
+@@ -982,13 +982,14 @@
+ 	return b.Finish()
  }
  
 -func writePrettyDNSReply(w io.Writer, res []byte) (err error) {
@@ -47,7 +47,7 @@
  			w.Write(j)
  			return
  		}
-@@ -938,6 +939,7 @@
+@@ -1047,6 +1048,7 @@
  	}
  	j, _ := json.Marshal(gotIPs)
  	j = append(j, '\n')
@@ -57,7 +57,7 @@
  }
 --- a/ipn/ipnlocal/local.go
 +++ b/ipn/ipnlocal/local.go
-@@ -8377,7 +8377,11 @@
+@@ -8465,7 +8465,11 @@
  	}
  	// Make a best-effort to remove the profile-specific data directory, if one exists.
  	if pd := b.profileDataPathLocked(p); pd != "" {
@@ -72,7 +72,7 @@
  	}
 --- a/control/controlclient/direct.go
 +++ b/control/controlclient/direct.go
-@@ -1515,8 +1515,8 @@
+@@ -1517,8 +1517,8 @@
  	return nil
  }
  
@@ -83,7 +83,7 @@
  func encode(v any) ([]byte, error) {
  	b, err := json.Marshal(v)
  	if err != nil {
-@@ -1524,7 +1524,7 @@
+@@ -1526,7 +1526,7 @@
  	}
  	if DevKnob.DumpNetMaps() {
  		if _, ok := v.(*tailcfg.MapRequest); ok {

@@ -10,14 +10,14 @@ from pathlib import Path
 
 PINS = {
     "cve-lite-cli": {
-        "version": "1.42.0", "bin": "cve-lite", "entry": "dist/index.js",
-        "integrity": "sha512-U/fxxsHC0wpk/D9sHtpeW3RFPFUEKtNBud5dvbQbsCve7aLOX04M11pTe+rwn0AHiI9bWPGZaFhGXZBc15FsWw==",
-        "tree": "7fb1571a47ead5155cb2d7fe12882693c8c7963dfcdc16eb752e6ba14e2c1ad5",
+        "version": "1.48.0", "bin": "cve-lite", "entry": "dist/index.js",
+        "integrity": "sha512-vcV6ySgOJC0QHXUcEtH4eHIseRAVzjF1zFyNL3eBHS/BBMD5edb06wEpw5Q/3lwnK8FR1/EwlhaK/4E5CcgtQA==",
+        "tree": "9e9fa067916b0a729ac877da633bee0eb6d1503ce388382047a623a19ad8fc5a",
     },
     "vitest": {
-        "version": "4.1.12", "bin": "vitest", "entry": "vitest.mjs",
-        "integrity": "sha512-5eWdz2yb3ajxWF3C8C4TjkXl7FGm3n2E/VlazALrQHzK7nYMSGFnCZto0bbPNl77AwkOZVLk0YnBAejUu0NiWA==",
-        "tree": "f6f265b29043793c47eb36c4b369f633b96416f482c69494d2326a827618ad91",
+        "version": "5.1.2", "bin": "vitest", "entry": "vitest.mjs",
+        "integrity": "sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==",
+        "tree": "e08c080ed6ab0936f8f7f875bd998953a6d23de5b9acc1c4279b999aa2a401dd",
     },
 }
 

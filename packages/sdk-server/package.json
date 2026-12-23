@@ -28,7 +28,7 @@
     "jose": "6.3.1"
   },
   "peerDependencies": {
-    "hono": "^4.7.0"
+    "hono": "^4.7.0 || ^5.0.0"
   },
   "peerDependenciesMeta": {
     "hono": {
@@ -39,9 +39,9 @@
     "@opensesame/mock-upstream-idp": "*",
     "@opensesame/testing": "*",
     "@types/node": "26.6.12",
-    "hono": "4.13.28",
+    "hono": "5.0.5",
     "typescript": "7.0.2",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "license": "MIT",
   "repository": {

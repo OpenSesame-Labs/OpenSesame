@@ -27,7 +27,7 @@ export async function bundleVerify(root, out) {
         name: "SiopVerify",
         formats: ["es"],
       },
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { output: { codeSplitting: false } },
     },
   });
   const output = Array.isArray(result) ? result[0].output : result.output;
@@ -62,7 +62,7 @@ export async function bundleFixture(root) {
         name: "SiopIamFixture",
         formats: ["iife"],
       },
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { output: { codeSplitting: false } },
     },
   });
   const output = Array.isArray(result) ? result[0].output : result.output;

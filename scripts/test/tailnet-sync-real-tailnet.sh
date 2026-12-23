@@ -21,17 +21,17 @@
 # never skips, when they are missing. Binaries are fetched once into
 # .cache/tailnet-fixtures/ and checked against the sha256 pins below, which
 # match upstream's published checksums:
-#   tailscale_1.102.4_amd64.tgz     pkgs.tailscale.com/…/tailscale_1.102.4_amd64.tgz.sha256
-#   headscale_0.27.1_linux_amd64    github.com/juanfont/headscale v0.27.1 checksums.txt
+#   tailscale_1.104.4_amd64.tgz     pkgs.tailscale.com/…/tailscale_1.104.4_amd64.tgz.sha256
+#   headscale_0.29.8_linux_amd64    github.com/juanfont/headscale v0.29.8 checksums.txt
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-TS_VERSION="1.102.4"
-TS_SHA256="50748df1045e60b5b695f19f4c56b0da36c019948b440fb456b6584a50f0d8b9"
-HS_VERSION="0.27.1"
-HS_SHA256="af2a232ff407c100f05980b4d8fceaafc7fdb2e8de5eba8e184a8bb029cb6c00"
+TS_VERSION="1.104.4"
+TS_SHA256="624ea093d47d62cf56f17b8332d74b8decda4a1faa610ebc60a1de334b2b3dc9"
+HS_VERSION="0.29.8"
+HS_SHA256="4f55dc066924bdc234a4b300c7330df4fbd89d42ba180176b6335d4a3c19759b"
 CACHE="${ROOT}/.cache/tailnet-fixtures"
 TAILNET="tail4c2e.ts.net"
 HS_PORT="${TAILNET_HS_PORT:-18080}"

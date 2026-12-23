@@ -615,7 +615,7 @@ projectRoutes.patch("/:id", requirePrincipal(), (c) =>
       }
       const { project, role } = access;
 
-      const body = await c.req.json().catch(() => undefined);
+      const body = await c.req.json<JsonObject>().catch(() => undefined);
       if (!isJsonObject(body)) {
         return c.json({ error: "validation_error" }, 400);
       }

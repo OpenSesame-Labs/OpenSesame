@@ -35,10 +35,10 @@ export default defineConfig({
       "@opensesame/app-core > hash-wasm",
       "@opensesame/app-core > @noble/ciphers/aes.js",
     ],
-    esbuildOptions: { target: "es2022" },
+    rolldownOptions: { transform: { target: "es2022" } },
   },
-  esbuild: { target: "es2022" },
-  // The app's own targets: esbuild cannot downlevel the destructuring
+  oxc: { target: "es2022" },
+  // The app's own targets: the bundler cannot downlevel the destructuring
   // react-router and app-core use to Vite's default legacy set.
   build: { target: ["es2022", "chrome100", "firefox100", "safari15"] },
   worker: { format: "es" },

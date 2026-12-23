@@ -90,7 +90,7 @@ pub(crate) fn test_router(host_api: &str) -> (axum::Router, App) {
 }
 
 pub(crate) fn test_state(host_api: &str) -> App {
-    let http = reqwest::Client::builder()
+    let http = opensesame_http_client::builder()
         .timeout(std::time::Duration::from_millis(400))
         .connect_timeout(std::time::Duration::from_millis(200))
         .build()

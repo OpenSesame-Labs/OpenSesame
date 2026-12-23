@@ -1,24 +1,24 @@
 {
   "sdk": {
-    "version": "native-b31d8a75a-go1.27.5",
-    "browserSDKVersion": "1.102.3-3-tb31d8a75a-g5e651e16f",
-    "browserSDKHash": "318a91bdbc32d4aa57a7ffa554368d390e96bf7128419b4561f98001e86e3795",
-    "gzipHash": "d3ac0ddbeaecd953b5b6f61066ba7d135e830efc8ab1b95943414368993bd9b9",
-    "wasmHash": "c318487ba329c7928c5d8a55e6b719f6449ab2fa4846678d2181d69d8e588b5d",
+    "version": "native-27047635f-go1.27.5",
+    "browserSDKVersion": "1.104.4-t938213198-g700acb35f",
+    "browserSDKHash": "3f282a9fbfe36b47c0692e6f20cb3950076fcf366a6f8561a0a77c945890697a",
+    "gzipHash": "7605c623a4b93cf88aa32c90d206bb5fc49e59b37583da230b62ca6185507f52",
+    "wasmHash": "23c57906d742e7cf4988f510ca439af72b3998fff0e1de7bbd1ed88c2ca09cde",
     "runtimeHash": "3e61b3267aa67a553c289335805e5947e2f80935f782d3d6bcb30adb15674017",
-    "nativeHTTPHash": "7053394b70fa9298b4350a0c0fc4009ad1c5ba08d9cf3be75d9eee06ec722f47"
+    "nativeHTTPHash": "db1b4c7923b95fc289571846e58ec77778e5e49b36789b8c770826590b34b20a"
   },
   "native": {
-    "sourceMetadataSha256": "324cd8082fad3eb3918b91dc0fee98311ab75f18cc6da8a268307c1b06fce180",
-    "manifestSha256": "157505feb4b212df9a2cbb0f58fa7a1aadc0dfb771162152321e0507844c7e15",
-    "sourceCommit": "b31d8a75af155bcf19853d1a66041782d13e56ae",
+    "sourceMetadataSha256": "0b255040a8f4c58c85b28f6fba55a8801fd646c56b97a734348e951dbff978ab",
+    "manifestSha256": "cd06b8061ae108fa82ec4f6b2d5b18e920717a4ac2d89364fcad04314b72ce1e",
+    "sourceCommit": "27047635f237d1f3e0b08c0f487674757f30d2f7",
     "compilerCommit": "9e2a3199de226a7398b8453be6448d7b383aa40e",
     "publicRootsVersion": "v0.0.0-20261014201258-cf169cd0986f"
   },
   "assets": {
-    "wasm": "tailscale/main-d3ac0ddbeaecd953.wasm.gz",
+    "wasm": "tailscale/main-7605c623a4b93cf8.wasm.gz",
     "runtime": "tailscale/go-runtime-3e61b3267aa67a55.js",
-    "nativeHTTP": "tailscale/native-http-7053394b70fa9298.js",
+    "nativeHTTP": "tailscale/native-http-db1b4c7923b95fc2.js",
     "license": "tailscale/LICENSE.txt",
     "notices": "tailscale/OPEN-SOURCE-LICENSES.md"
   }

@@ -213,7 +213,7 @@ async fn download(url: &str, partial: &Path) -> anyhow::Result<()> {
             attempt.error("a redirect left the named host or https")
         }
     });
-    let client = reqwest::Client::builder()
+    let client = opensesame_http_client::builder()
         .redirect(policy)
         .https_only(true)
         .build()?;

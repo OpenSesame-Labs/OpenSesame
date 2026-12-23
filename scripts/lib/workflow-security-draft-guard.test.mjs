@@ -115,7 +115,7 @@ describe("negative controls: required-check reporters", () => {
           run: 'echo "CI required result: draft or missing draft admission" >&2\nexit 1',
         },
         {
-          uses: "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           if: "github.event_name != 'pull_request' || github.event.pull_request.draft == false",
         },
         {

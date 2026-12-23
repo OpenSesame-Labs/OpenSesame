@@ -145,7 +145,7 @@ pub async fn mint_installation_token(
     config: &GitHubAppConfig,
 ) -> anyhow::Result<InstallationToken> {
     let jwt = mint_app_jwt(config)?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = config.api_base.trim_end_matches('/');
     let installation_id = if let Some(id) = &config.installation_id {
         id.clone()

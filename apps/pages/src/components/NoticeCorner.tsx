@@ -93,6 +93,10 @@ export function NoticeCorner({
     if (!keys.current.has(notice)) keys.current.set(notice, nextKey.current++);
     return keys.current.get(notice) ?? 0;
   };
+  // A notice can expire while its sheet is being read. The bell stays until
+  // the sheet closes, or the sheet would vanish with it.
+  const [reading, setReading] = useState(false);
+  const showBell = notices.length > 0 || reading;
   const visible = visibleNotices(notices, held);
   const latestError = [...notices]
     .reverse()
@@ -100,7 +104,7 @@ export function NoticeCorner({
   const latestUpdate = [...notices]
     .reverse()
     .find((notice) => visible.includes(notice) && notice.tone !== "err");
-  useNoticeFocus(visible.map(keyOf).join("\0"), corner);
+  useNoticeFocus(`${showBell}\0${visible.map(keyOf).join("\0")}`, corner);
   useEffect(() => {
     if (held && !notices.includes(held)) hold(null);
   }, [held, notices, hold]);
@@ -135,7 +139,7 @@ export function NoticeCorner({
   return (
     <div
       className="notice-corner"
-      data-active={notices.length ? "" : undefined}
+      data-active={showBell ? "" : undefined}
       ref={corner}
     >
       <output
@@ -161,7 +165,7 @@ export function NoticeCorner({
         ) : null}
       </output>
       <div className="notice-corner__cards">{visible.map(card)}</div>
-      {notices.length ? <NotificationsBar /> : null}
+      {showBell ? <NotificationsBar onReading={setReading} /> : null}
     </div>
   );
 }
