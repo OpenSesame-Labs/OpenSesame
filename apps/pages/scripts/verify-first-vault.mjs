@@ -121,6 +121,28 @@ async function create(page, walk) {
   await press();
 }
 
+/** Printed, the page is the sheet's first sentence and the key, nothing else. */
+async function onPaper(page, key) {
+  await page.emulateMedia({ media: "print" });
+  const printed = await page.evaluate(() => {
+    const seen = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const { parentElement: owner, data } = walk.currentNode;
+      if (data.trim() && owner.checkVisibility({ visibilityProperty: true }))
+        seen.push(data);
+    }
+    return seen.join(" ");
+  });
+  await page.emulateMedia({ media: "screen" });
+  const bare = (text) => text.replace(/\s/g, "");
+  const sentence = await page
+    .locator(".recovery-offer > p")
+    .first()
+    .innerText();
+  assert.equal(bare(printed), bare(sentence + key), "paper has the key only");
+}
+
 async function keepTheRecoveryKey(page, walk) {
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.waitFor({ timeout: 30_000 });
@@ -130,6 +152,7 @@ async function keepTheRecoveryKey(page, walk) {
   const shown = sheet.locator(".recovery-offer__key[aria-busy=false]");
   await shown.waitFor({ timeout: 30_000 });
   const key = await shown.innerText();
+  await onPaper(page, key);
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
   return key;
@@ -216,7 +239,10 @@ async function walkOnce(walk) {
         .locator("body")
         .innerText()
         .catch(() => "");
-      console.error(`  ${page.url()} showed: ${said.replace(/\s+/g, " ")}`);
+      const shown = said
+        .replace(/\s+/g, " ")
+        .replace(/(?:\b[0-9A-Z]{4}\b[ -]?){4,}/g, "[key] ");
+      console.error(`  ${page.url()} showed: ${shown}`);
     }
     if (errors.length) console.error(`  page errors: ${errors.join(" | ")}`);
     process.exitCode = 1;

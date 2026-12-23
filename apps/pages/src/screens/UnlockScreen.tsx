@@ -42,20 +42,23 @@ import { SetupScreen, type SetupStep } from "./SetupScreen.js";
 import { useUnlockBusy } from "./unlock/GuestRoad.js";
 import { PendingImportNote } from "./unlock/ImportRoad.js";
 import {
-  METHOD_LABEL,
   RESEND_COOLDOWN_MS,
   isCeremonyMethod,
   isTypedProtector,
   unlockGoVerb,
   unlockTitle,
 } from "./unlock/labels.js";
-import { MethodIcon } from "./unlock/MethodIcon.js";
-import { NoPrimaryNote } from "./unlock/NoPrimaryNote.js";
-import { PinConfirmation, SealActions, UnlockSteps } from "./unlock/Notes.js";
+import {
+  MethodTabs,
+  NoPrimaryNote,
+  PinConfirmation,
+  SealActions,
+  SignInConfigurationNote,
+  UnlockSteps,
+} from "./unlock/Notes.js";
 import { PasskeyChoice } from "./unlock/PasskeyChoice.js";
 import { ProtectorField } from "./unlock/ProtectorField.js";
 import { SecondStepFields } from "./unlock/SecondStepFields.js";
-import { SignInConfigurationNote } from "./unlock/SignInConfigurationNote.js";
 import { SignInPanel } from "./unlock/SignInPanel.js";
 import { TrustedUnlockGate } from "./unlock/TrustedUnlockGate.js";
 import { UnlockFoot } from "./unlock/UnlockFoot.js";
@@ -70,9 +73,12 @@ import {
 import { useFederatedProviders } from "./unlock/use-federated-providers.js";
 import { usePasskeyCeremony } from "./unlock/use-passkey-ceremony.js";
 import { usePasskeyRoad } from "./unlock/use-passkey-road.js";
-import { useUnlockRoute, useUnlockTargets } from "./unlock/use-unlock-gate.js";
+import {
+  useCountdown,
+  useUnlockRoute,
+  useUnlockTargets,
+} from "./unlock/use-unlock-gate.js";
 import { useUnlockLockV5 } from "./unlock/use-unlock-lock-v5.js";
-import { useCountdown } from "./unlock/useCountdown.js";
 import { VaultsScreen } from "./VaultsScreen.js";
 import "./unlock.css";
 
@@ -549,51 +555,30 @@ function UnlockForm({
           {noPrimary ? <NoPrimaryNote /> : null}
 
           {showMethodTabs ? (
-            <div
-              ref={methodsRef}
-              className="unlock__methods"
-              role="tablist"
-              aria-label="Unlock method"
-            >
-              {methods.map((id) => (
-                <button
-                  key={id}
-                  ref={
-                    id === "passkey"
-                      ? passkeyRef
-                      : firstRun && id === "pin"
-                        ? sealPinRef
-                        : undefined
-                  }
-                  type="button"
-                  role="tab"
-                  aria-selected={activeMethod === id}
-                  className={
-                    activeMethod === id
-                      ? "unlock__method unlock__method--active"
-                      : "unlock__method"
-                  }
-                  // Not gated on `busy`: switching methods is exactly how you
-                  // escape a blocking passkey prompt, so the tabs must stay
-                  // live while a ceremony is pending.
-                  disabled={lockedFor > 0}
-                  onClick={() => {
-                    cancelPasskeyCeremony();
-                    // The fallback notice steers toward one road; any other
-                    // tab — PIN or not — replaces that steer, so it goes.
-                    dismissNotice("unlock:authenticator");
-                    setMethod(id);
-                    setError(null);
-                    setConfirm("");
-                    setProtectorSecret("");
-                    setReveal(false); // one toggle serves every field
-                  }}
-                >
-                  <MethodIcon id={id} />
-                  {METHOD_LABEL[id]}
-                </button>
-              ))}
-            </div>
+            <MethodTabs
+              listRef={methodsRef}
+              methods={methods}
+              active={activeMethod}
+              disabled={lockedFor > 0}
+              tabRef={(id) =>
+                id === "passkey"
+                  ? passkeyRef
+                  : firstRun && id === "pin"
+                    ? sealPinRef
+                    : undefined
+              }
+              onPick={(id) => {
+                cancelPasskeyCeremony();
+                // The fallback notice steers toward one road; any other
+                // tab — PIN or not — replaces that steer, so it goes.
+                dismissNotice("unlock:authenticator");
+                setMethod(id);
+                setError(null);
+                setConfirm("");
+                setProtectorSecret("");
+                setReveal(false); // one toggle serves every field
+              }}
+            />
           ) : null}
 
           {awaitingSecondStep ? (

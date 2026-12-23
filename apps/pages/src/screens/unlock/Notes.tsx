@@ -1,14 +1,22 @@
-/** The two standing notes on the unlock form: storage that will not last, and a lockout. */
+/** The small standing parts of the unlock form: its notes, and a method’s glyph. */
 
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { VaultHeader } from "@opensesame/vault-core";
 import type { Ref } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
-import { IconArrowRight, IconPasskey } from "../../components/Icons.js";
+import { IconKey } from "../../components/IconKey.js";
+import {
+  IconArrowRight,
+  IconLock,
+  IconPasskey,
+  IconSettings,
+  IconShield,
+} from "../../components/Icons.js";
 import {
   VAULT_ELSEWHERE,
   turnsOnUsualFeatures,
 } from "../setup/apply-configuration.js";
+import { METHOD_LABEL, isCeremonyMethod } from "./labels.js";
 
 /** A browser that keeps nothing across tabs. Said once, on the form, because it changes what is safe to store. */
 export function DurabilityNote({ durable }: { durable: boolean }) {
@@ -235,5 +243,135 @@ export function UnlockSteps({
         </span>
       </li>
     </ol>
+  );
+}
+
+/**
+ * A vault with an authenticator code but no passkey, PIN or password: a code can
+ * only ever follow a key, so nothing here can open it. Said in the page, as a
+ * plain line, rather than drawn as three tabs that all fail. It is guidance for
+ * a standing condition with roads out (delete, or continue as a guest), not a
+ * failed operation, so it never goes to the tray.
+ */
+export function NoPrimaryNote() {
+  return <p className="hint">No key opens it.</p>;
+}
+
+/** The glyph on an unlock method's tab: a key for a ceremony, a lock for a PIN. */
+function MethodIcon({ id }: { id: UnlockTabId }) {
+  if (isCeremonyMethod(id)) return <IconPasskey size={16} />;
+  return id === "pin" ? <IconLock size={16} /> : <IconShield size={16} />;
+}
+
+type Host = Readonly<{
+  reason?: string | undefined;
+  fixUrl?: string | null | undefined;
+}>;
+
+/** This origin cannot run a passkey ceremony: say why, and the road that fixes it. */
+export function PasskeyHostNote({ host }: { host: Host }) {
+  return (
+    <output className="note note--warn">
+      <span>
+        {host.reason}
+        {host.fixUrl ? (
+          <>
+            {" "}
+            {/* A button, same as the Settings twin's healPasskeyHost
+                — the unlock screen was the one auth surface still
+                repairing its environment through a raw anchor. */}
+            <button
+              type="button"
+              className="unlock__switch"
+              onClick={() => window.location.assign(host.fixUrl ?? "")}
+            >
+              Continue on localhost
+            </button>{" "}
+            (same vault data), then unlock with passkey.
+          </>
+        ) : (
+          <> Open this app on a DNS hostname, then try again.</>
+        )}
+      </span>
+    </output>
+  );
+}
+
+/** Setup left no way to sign in: one sentence, and the road that fixes it. */
+export function SignInConfigurationNote({
+  shown,
+  keyRef,
+  onConfigure,
+}: {
+  shown: boolean;
+  keyRef: Ref<HTMLButtonElement>;
+  onConfigure: () => void;
+}) {
+  if (!shown) return null;
+  return (
+    <div className="note unlock__unset">
+      <span>
+        No sign-in provider is set up on this device yet. Your vault does not
+        need one.
+      </span>
+      <IconKey
+        label="Set up a sign-in provider"
+        small
+        keyRef={keyRef}
+        onClick={onConfigure}
+      >
+        <IconSettings size={16} />
+      </IconKey>
+    </div>
+  );
+}
+
+/** The keys this vault opens with, one tab each. */
+export function MethodTabs({
+  listRef,
+  methods,
+  active,
+  disabled,
+  tabRef,
+  onPick,
+}: {
+  listRef: Ref<HTMLDivElement>;
+  methods: readonly UnlockTabId[];
+  active: UnlockTabId;
+  /**
+   * Locked out only, never busy: switching methods is how a person escapes a
+   * blocking passkey prompt, so the tabs stay live while one is pending.
+   */
+  disabled: boolean;
+  tabRef: (id: UnlockTabId) => Ref<HTMLButtonElement> | undefined;
+  onPick: (id: UnlockTabId) => void;
+}) {
+  return (
+    <div
+      ref={listRef}
+      className="unlock__methods"
+      role="tablist"
+      aria-label="Unlock method"
+    >
+      {methods.map((id) => (
+        <button
+          key={id}
+          ref={tabRef(id)}
+          type="button"
+          role="tab"
+          aria-selected={active === id}
+          className={
+            active === id
+              ? "unlock__method unlock__method--active"
+              : "unlock__method"
+          }
+          disabled={disabled}
+          onClick={() => onPick(id)}
+        >
+          <MethodIcon id={id} />
+          {METHOD_LABEL[id]}
+        </button>
+      ))}
+    </div>
   );
 }

@@ -17,6 +17,7 @@
  */
 
 import type { GuideRouteId } from "@opensesame/app-core/tutorial/registry/routes.js";
+import { useEffect, useState } from "react";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { useSupportRoute } from "../../tutorial/session.js";
 
@@ -60,4 +61,23 @@ export function useUnlockTargets() {
     ),
     sealActionsRef: useGuideTarget<HTMLDivElement>("unlock.seal-actions"),
   };
+}
+
+/** Whole seconds until `until`, ticking once a second; 0 when there is none. */
+export function useCountdown(until: number | null): number {
+  const [remaining, setRemaining] = useState(() =>
+    until ? Math.max(0, Math.ceil((until - Date.now()) / 1000)) : 0,
+  );
+  useEffect(() => {
+    if (!until) {
+      setRemaining(0);
+      return;
+    }
+    const tick = () =>
+      setRemaining(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [until]);
+  return remaining;
 }

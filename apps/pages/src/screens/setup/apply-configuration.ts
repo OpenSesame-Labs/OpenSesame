@@ -92,9 +92,9 @@ async function applyRecommendedSetup(): Promise<void> {
 export const FEATURES_WAIT_MS = 8000;
 
 /**
- * Turning the features on fetches files and queues behind other tabs. On a
- * stalled connection that can take for ever, and a person would be left on
- * "Creating your vault…" with no vault: past the wait it finishes behind them.
+ * Turning the features on waits for a lock that every tab shares. A tab that
+ * never lets go would leave a person on "Creating your vault…" with no vault:
+ * past the wait, the features finish behind them.
  */
 async function applyRecommendedSetupInTime(): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;

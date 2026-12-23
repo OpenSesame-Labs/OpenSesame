@@ -444,9 +444,9 @@
   body:has(.recovery-offer) * {
     visibility: hidden;
   }
-  .recovery-offer > p:first-child,
-  .recovery-offer__key,
-  .recovery-offer__key * {
+  body .recovery-offer > p:first-child,
+  body .recovery-offer .recovery-offer__key,
+  body .recovery-offer .recovery-offer__key * {
     visibility: visible;
     color: #000;
   }

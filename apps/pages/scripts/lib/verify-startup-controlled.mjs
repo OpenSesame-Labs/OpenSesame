@@ -20,7 +20,9 @@ async function cacheFilled(page, dependencyPath) {
     { timeout: 60_000, polling: 250 },
   );
   let kept = -1;
+  const until = Date.now() + 60_000;
   for (let still = 0; still < 4; ) {
+    assert.ok(Date.now() < until, "the worker finishes filling its cache");
     const now = await page.evaluate(async () => {
       let count = 0;
       for (const name of await caches.keys())

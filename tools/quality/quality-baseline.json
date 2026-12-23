@@ -18,7 +18,7 @@
   "totals": {
     "files": 434,
     "violations": 689,
-    "oversizedLines": 205756
+    "oversizedLines": 205601
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -119,7 +119,7 @@
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
-      "max-lines": 801,
+      "max-lines": 786,
       "max-lines-per-function": 1,
       "max-statements": 1
     },
