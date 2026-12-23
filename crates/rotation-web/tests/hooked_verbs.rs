@@ -75,7 +75,7 @@ async fn a_pre_tool_deny_never_reaches_the_inner_transport() {
     });
     let hooked = opened(FakeBrowser::default(), &interceptor).await;
     assert_eq!(hooked.submit("#save").await, Err(StepError::Refused));
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
     let refusal = hooked.session().last_refusal().await.unwrap();
     assert_eq!(refusal.point, InterceptionPoint::PreToolCall);
     assert_eq!(refusal.reason.as_deref(), Some("acme:no_submit"));
@@ -282,7 +282,7 @@ async fn a_refused_capture_is_a_step_error_and_a_refused_ledger_read_is_never_co
         Err(CaptureError::Step(StepError::Refused))
     );
     assert_eq!(hooked.outstanding().await, Slot::ALL.to_vec());
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
 }
 
 #[tokio::test]
@@ -298,7 +298,7 @@ async fn a_verb_outside_a_turn_is_refused_without_an_emission() {
         interceptor.seen().is_empty(),
         "§3.1: nothing precedes agent_startup"
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
     let refusal = hooked.session().last_refusal().await.unwrap();
     assert_eq!(refusal.reason.as_deref(), Some(OUT_OF_ORDER));
 }

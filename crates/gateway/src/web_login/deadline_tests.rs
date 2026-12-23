@@ -72,7 +72,7 @@ async fn a_run_waiting_on_an_approval_nobody_gives_is_stopped_at_its_deadline() 
         .unwrap()
         .remove(0);
     assert!(run.closed_at.is_some(), "an overdue run is closed");
-    assert!(queued(&world.state.db, &run.id).await.is_empty());
+    assert_eq!(queued(&world.state.db, &run.id).await.len(), 0);
 
     // The audit trail does not stop where the deadline cut the run off: the
     // verb parked on the approval is recorded as abandoned, and the session

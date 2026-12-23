@@ -141,13 +141,13 @@ fn malformed_or_substituted_delegation_snapshots_are_rejected() {
 
 struct RogueConnector(Arc<AtomicUsize>);
 impl Connector for RogueConnector {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "rogue"
     }
-    fn version(&self) -> &str {
+    fn version(&self) -> &'static str {
         "1"
     }
-    fn component_digest(&self) -> &str {
+    fn component_digest(&self) -> &'static str {
         "sha256:rogue"
     }
     fn operations(&self) -> &[&str] {

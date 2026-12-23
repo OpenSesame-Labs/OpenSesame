@@ -69,15 +69,15 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/u;
  * `OPENSESAME_BOAT_AGENT_REF` at another full commit SHA.
  */
 export const BOAT_AGENT_PINNED_COMMIT =
-  "a89684800a024fb482d2fd1f98377d6cab9ad95c";
+  "c743d88af86ca24e8fd0e61fdc3fbb62614f7589";
 
 /**
  * The zero-provision start command: fetch one immutable commit from
  * the public repository, verify the checkout is exactly that commit
- * before any install script runs, install only this package's
- * workspace graph from the frozen lockfile, and run the relay agent
- * entry with the lockfile-pinned tsx. Boat sandboxes ship Node and
- * Chrome.
+ * before anything is installed, install only this package's workspace
+ * graph from the lockfile with install scripts off, and run the relay
+ * agent entry with the lockfile-pinned tsx. npm puts every workspace's
+ * tools in the root `node_modules`. Boat sandboxes ship Node and Chrome.
  */
 export function defaultBoatAgentCommand(
   ref: string = BOAT_AGENT_PINNED_COMMIT,
@@ -96,10 +96,10 @@ export function defaultBoatAgentCommand(
     `git checkout -q --detach '${ref}'`,
     `test "$(git rev-parse HEAD)" = "${ref}"`,
     "",
-    "npm install --frozen-lockfile --filter @opensesame/agent-sandboxes...",
+    "npm ci --ignore-scripts --no-audit --no-fund -w @opensesame/agent-sandboxes",
     "cd packages/agent-sandboxes",
-    'export AGENT_BROWSER="$HOME/opensesame-agent/packages/cua-password-reset/node_modules/.bin/agent-browser"',
-    "exec ./node_modules/.bin/tsx src/boat-agent-main.ts",
+    'export AGENT_BROWSER="$HOME/opensesame-agent/node_modules/.bin/agent-browser"',
+    "exec ../../node_modules/.bin/tsx src/boat-agent-main.ts",
   ].join("\n");
 }
 

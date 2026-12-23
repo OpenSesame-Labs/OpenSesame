@@ -1079,10 +1079,10 @@ async fn the_connections_list_names_only_real_connections() {
     // so listing it would offer something every other route reports as absent.
     let (status, listed) = call(&state, "GET", "/api/v1/connections", None).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(listed["connections"]
-        .as_array()
-        .expect("connections")
-        .is_empty());
+    assert_eq!(
+        listed["connections"].as_array().expect("connections").len(),
+        0
+    );
 
     call(
         &state,
@@ -1417,7 +1417,7 @@ async fn a_session_cannot_reach_another_sessions_connection() {
     // Bob sees none of it, and cannot name it either.
     let (status, theirs) = as_session(&state, &bob, "GET", "/api/v1/connections", None).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(theirs["connections"].as_array().expect("array").is_empty());
+    assert_eq!(theirs["connections"].as_array().expect("array").len(), 0);
     for (method, uri, body) in [
         ("GET", format!("/api/v1/connections/{id}"), None),
         ("GET", format!("/api/v1/connections/{id}/events"), None),

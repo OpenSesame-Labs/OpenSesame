@@ -156,7 +156,7 @@ impl Invoker {
         Self::from_client(build_client(None), rules, None)
     }
 
-    /// Broker over WebPKI and an address set an egress preflight already
+    /// Broker over `WebPKI` and an address set an egress preflight already
     /// approved. The URI hostname remains rustls' verification name; the
     /// pinned resolver only prevents a second DNS lookup from rebinding the
     /// credentialed dial to another address.
@@ -249,6 +249,11 @@ impl Invoker {
     /// socket to agree also prevents a mixed-port pin set from being widened
     /// by that rewrite. Hyper dials a literal IP without asking the resolver,
     /// so a literal host must itself be one of the pinned addresses.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvokeError::EgressDenied`] when the request does not name
+    /// exactly the pinned host, address and port.
     pub fn validate_pinned_destination(
         &self,
         prepared: &PreparedRequest,

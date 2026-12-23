@@ -293,7 +293,7 @@ fn associate_is_refused_while_no_pairing_window_is_open() {
 
     // Nothing was persisted.
     let file = opensesame_pm_bridges::pairing::load_pairings(BRIDGE_NAME).unwrap();
-    assert!(file.associations.is_empty());
+    assert_eq!(file.associations.len(), 0);
 }
 
 #[test]

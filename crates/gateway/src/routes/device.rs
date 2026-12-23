@@ -12,6 +12,7 @@ use opensesame_claims::{hash_eq, hash_low_entropy, hash_secret};
 
 use crate::app_state::{AppState, ApprovedDevice};
 use crate::middleware::auth::{require_demo_bootstrap, require_operator};
+use crate::native_device::{Create, Exchange};
 
 /// Failed `user_code` guesses tolerated across the whole instance per window.
 ///
@@ -90,7 +91,6 @@ pub async fn authorize(
             expires_at: Utc::now() + Duration::minutes(15),
             approved: None,
         };
-        use crate::native_device::Create;
         match crate::native_device::create(&st, &device_digest, &pending, &user_code).await {
             Ok(Create::Inserted) => {
                 let mut complete = verification_uri.clone();
@@ -105,7 +105,7 @@ pub async fn authorize(
                 }))
                 .into_response();
             }
-            Ok(Create::Collision) => continue,
+            Ok(Create::Collision) => {}
             Ok(Create::Capacity) => {
                 return (
                     StatusCode::TOO_MANY_REQUESTS,
@@ -139,7 +139,6 @@ pub async fn token(State(st): State<AppState>, Json(req): Json<DeviceTokenReques
     }
     let result =
         crate::native_device::exchange(&st, &hash_secret(&req.device_code), &req.client_id).await;
-    use crate::native_device::Exchange;
     match result {
         Ok(Exchange::Granted { session_id, claims }) => {
             let meta = claims.public_view();
@@ -228,15 +227,12 @@ pub async fn approve(
     if let Err(resp) = require_operator(&st, &headers) {
         return resp;
     }
-    let revision = match approval::membership_revision(&req) {
-        Ok(revision) => revision,
-        Err(()) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error":"membership_revision_required"})),
-            )
-                .into_response()
-        }
+    let Ok(revision) = approval::membership_revision(&req) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error":"membership_revision_required"})),
+        )
+            .into_response();
     };
     approval::approve_native(&st, &headers, &req, revision).await
 }

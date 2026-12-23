@@ -234,7 +234,7 @@ async fn every_one_of_the_eleven_verbs_is_allowed_in_an_open_turn() {
     let mask = MaskManifest::solved(LayoutEpoch(1), 0, 0);
     assert!(hooked.screenshot_redacted(mask).await.is_ok());
     assert!(hooked.verify_login(&reference).await.is_ok());
-    assert!(hooked.outstanding().await.is_empty());
+    assert_eq!(hooked.outstanding().await.len(), 0);
     assert!(!hooked.ledger_refused());
     assert!(hooked
         .capture_credential(Slot::ClientId, "#id")

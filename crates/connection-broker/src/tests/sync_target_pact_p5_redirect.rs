@@ -43,7 +43,7 @@ pub(crate) fn code_disables_redirects(src: &str) -> bool {
 /// The shared broker client in `lib.rs` / `constructor.rs` and the pinned
 /// egress client keep `redirect::Policy::none()`: each `.redirect(` argument
 /// must be `Policy::none()`, not an unrelated marker in the same file
-/// (Codex PRRT_kwDOTwzAKs65fDy4, PRRT_kwDOTwzAKs65wAMQ).
+/// (Codex `PRRT_kwDOTwzAKs65fDy4`, `PRRT_kwDOTwzAKs65wAMQ`).
 #[test]
 fn codex_thread_egress_client_sources_disable_redirects() {
     for (name, src) in [
@@ -157,7 +157,7 @@ fn paren_inside(at_paren: &str) -> Option<&str> {
             b')' => {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(&at_paren[1..index + 1]);
+                    return Some(&at_paren[1..=index]);
                 }
             }
             _ => {}

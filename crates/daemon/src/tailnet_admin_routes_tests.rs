@@ -216,8 +216,8 @@ async fn an_oauth_key_without_tags_is_refused_before_it_is_asked() {
         (status, answered["error"].clone()),
         (StatusCode::BAD_REQUEST, json!("tags_required"))
     );
-    assert!(stub.lock().unwrap().seen.is_empty());
-    assert!(store.audit().recent(10).unwrap().is_empty());
+    assert_eq!(stub.lock().unwrap().seen.len(), 0);
+    assert_eq!(store.audit().recent(10).unwrap().len(), 0);
 }
 
 #[tokio::test]

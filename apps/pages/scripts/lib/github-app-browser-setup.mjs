@@ -246,6 +246,7 @@ export async function bindRepository(
     `fixture-owner/${name}`,
   );
   await page.getByTestId("backup-sync-controls").waitFor();
+  if (phase === "after") await turnOnBackup(page);
   await providerIdle(fixture);
   // Baseline may write on binding; record it, then measure exactly one explicit manual write.
   if (phase !== "after") {
@@ -255,6 +256,16 @@ export async function bindRepository(
       .getByRole("img", { name: /^Last sync / })
       .waitFor();
   }
+}
+/** A new repository binding stays off until the person turns it on. */
+async function turnOnBackup(page) {
+  const toggle = page.getByRole("switch", {
+    name: "GitHub backup",
+    exact: true,
+  });
+  await expect(toggle).toBeEnabled();
+  if (!(await toggle.isChecked())) await toggle.click();
+  await expect(toggle).toBeChecked();
 }
 export async function explicitWrite(page, name, { fixture, first }) {
   const before = fixture.snapshot(name);

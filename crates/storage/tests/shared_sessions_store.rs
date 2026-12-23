@@ -571,11 +571,8 @@ async fn a_roster_drops_a_lapsed_grant_without_touching_its_row() {
         .expect("grant lands");
 
     let after = brief.expires_at + Duration::seconds(1);
-    assert!(db
-        .active_session_grants(opened.id, after)
-        .await
-        .unwrap()
-        .is_empty());
+    let found = db.active_session_grants(opened.id, after).await.unwrap();
+    assert_eq!(found.len(), 0);
     // The row is still there and still un-revoked. Expiry is a clock reading,
     // not a write, so nothing rewrote history to make the grant go away.
     let row = db

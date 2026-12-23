@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(m.spec.operations.len(), 2);
         assert_eq!(m.spec.operations[1].risk, OperationRisk::Write);
         assert!(m.spec.operations[1].approval_recommended);
-        assert!(m.spec.outbound.hosts.is_empty());
+        assert_eq!(m.spec.outbound.hosts.len(), 0);
     }
 
     #[test]

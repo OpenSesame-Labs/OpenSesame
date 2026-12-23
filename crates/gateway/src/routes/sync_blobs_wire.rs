@@ -152,10 +152,10 @@ mod tests {
                 ciphertext: vec![1, 2],
             }]
         );
-        assert!(decode(r#"{"blobs":[]}"#)
-            .expect("empty push")
-            .blobs
-            .is_empty());
+        assert_eq!(
+            decode(r#"{"blobs":[]}"#).expect("empty push").blobs.len(),
+            0
+        );
     }
 
     #[test]
@@ -181,8 +181,8 @@ mod tests {
             r#"{"blobs":[{"id":"a","epoch":1,"ciphertext":[256]}]}"#,
             r#"{"blobs":[],"blobs":[]}"#,
             r#"{"blobs":{}}"#,
-            r#"[]"#,
-            r#"{}"#,
+            r"[]",
+            r"{}",
         ] {
             let error = decode(body).expect_err(body);
             assert!(!error.contains(PLAINTEXT_FORBIDDEN), "{body}: {error}");

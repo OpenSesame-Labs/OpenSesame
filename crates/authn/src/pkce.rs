@@ -32,7 +32,7 @@ mod tests {
     fn challenge_is_s256() {
         let p = Pkce::s256();
         assert_eq!(p.method, "S256");
-        assert!(!p.verifier.is_empty());
+        assert_ne!(p.verifier.len(), 0);
         assert_ne!(p.verifier, p.challenge);
     }
 }

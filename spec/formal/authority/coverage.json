@@ -37,11 +37,11 @@
     },
     {
       "path": "crates/time/src/datetime.rs",
-      "sha256": "87d9d99c508a5d5cff8d50f93ba198419551ffbd9760cf511bf655b4edbd14e6"
+      "sha256": "7fb4772a665d28e418a643bce7bd13c9bd0fcf8789dc15e987688f9a8ef458b3"
     },
     {
       "path": "crates/time/src/duration.rs",
-      "sha256": "81be37831729ddc5da58573fe25362ac9460411280da6c79833515e824f71d7b"
+      "sha256": "83a6649127c5c912fa18a57d3a73a2128b4a0031b503b76575fa177ac183e4ed"
     },
     {
       "path": "crates/time/src/error.rs",
@@ -49,7 +49,7 @@
     },
     {
       "path": "crates/time/src/format.rs",
-      "sha256": "5ee04cad0c8adaddb28098871589282027aca6c32ded1b1f0b60429bc8a641ad"
+      "sha256": "b80e27345914736a597448907a4d410951410c5eeb1aa909be0510564125413e"
     },
     {
       "path": "crates/time/src/lib.rs",
@@ -57,7 +57,7 @@
     },
     {
       "path": "crates/time/src/naive.rs",
-      "sha256": "d82f47ba2eddd52d77c20ca984088dfa5c47226724807427a56596d433782bee"
+      "sha256": "38cfc94ab09eee3ce81fa1f7d75f54bfd7765cd0f37a721a348bd2f891306dcf"
     },
     {
       "path": "crates/time/src/sqlx.rs",
@@ -69,7 +69,7 @@
     },
     {
       "path": "crates/time/src/datetime/utc.rs",
-      "sha256": "1a4f0d19143181497fa3e4411d5b8b64ff1d53d8bd139269615be82e2b541047"
+      "sha256": "2b103e0a7fc42d90386f68f810f99ddae46ed1a3caa10163c5dd338063cabaa2"
     },
     {
       "path": "crates/time/tests/compatibility.rs",

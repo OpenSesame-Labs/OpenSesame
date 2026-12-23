@@ -210,7 +210,7 @@ mod tests {
         let frame = encode_frame(b"").unwrap();
         assert_eq!(frame, vec![0, 0, 0, 0]);
         let (decoded, consumed) = decode_frame(&frame).unwrap();
-        assert!(decoded.is_empty());
+        assert_eq!(decoded.len(), 0);
         assert_eq!(consumed, 4);
     }
 

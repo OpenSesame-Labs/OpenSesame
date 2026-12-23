@@ -28,6 +28,10 @@ use std::sync::Arc;
 const TEST_KEY: [u8; 32] = [42; 32];
 const TEST_TOKEN: &str = "receipt-test-owner-token";
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the signed guest, its provider and its receipt are one end-to-end run"
+)]
 async fn owner_wasm_egress_preserves_upstream_status_and_headers() {
     let state = test_demo_state().await;
     let boot = state.bootstrap.lock().unwrap().as_ref().unwrap().clone();
@@ -113,7 +117,7 @@ async fn owner_wasm_egress_preserves_upstream_status_and_headers() {
         token_type: "Bearer".into(),
         expires_at: None,
         scopes: vec![],
-        configuration: Default::default(),
+        configuration: std::collections::BTreeMap::default(),
     };
     let sealed = crypto::seal(
         &TEST_KEY,

@@ -24,13 +24,14 @@ import {
   ORIGIN,
   PATIENCE,
   accessCollection,
+  answerBackupSuggestion,
   asked,
   bell,
   clickNotification,
-  dismissFirstTip,
   expectFocusLanded,
   notified,
   openInboxRecord,
+  openNotices,
   openTab,
   press,
   raiseRequest,
@@ -110,6 +111,7 @@ async function raisedAndTold(t) {
   await expect
     .poll(() => main.title(), { timeout: PATIENCE })
     .not.toMatch(/^\(\d+\)/);
+  await answerBackupSuggestion(background, width);
   await expect(bell(background, width)).toHaveCount(0);
   await raiseRequest(main, panel, REASON);
   await expect(panel.getByRole("treeitem")).toHaveCount(1);
@@ -151,13 +153,7 @@ async function arrivedFromTheDoorbell(t) {
   // From elsewhere in the page, then by the bell.
   await accessCollection(background, "sessions", "local-sessions");
   await expect(background).toHaveURL(onView("sessions"));
-  await bell(background, width).first().click();
-  // Exercise the phone's More sheet road alongside its direct header bell.
-  if (width < 900)
-    await background
-      .getByRole("dialog", { name: "More", exact: true })
-      .getByRole("button", { name: /^Notifications/ })
-      .click();
+  await openNotices(background, width);
   await background.getByRole("button", { name: "Review requests" }).click();
   await expect(background).toHaveURL(onView("requests"));
   await expectFocusLanded(background, "the bell's key");
@@ -262,7 +258,6 @@ export async function deviceInboxJourney({ width, rig }) {
   await startWithNotificationPrompt(context, rp);
   expect(hostChunk(), "the device host is its own chunk").toBeDefined();
   await lockedDevice(context, width);
-  await dismissFirstTip(context);
   // The second tab: in the background, and it hears what the first does.
   const background = await openTab(context, width, "sessions", {
     background: true,

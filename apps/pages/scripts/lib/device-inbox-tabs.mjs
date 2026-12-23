@@ -126,18 +126,31 @@ export function bell(page, width) {
     : page.locator(".cx__btn--attn");
 }
 
+/** The sheet of notices, by this layout's road to it. */
+export async function openNotices(page, width) {
+  await bell(page, width).click();
+  // The phone's bell is in its More sheet.
+  if (width < 900)
+    await page
+      .getByRole("dialog", { name: "More", exact: true })
+      .getByRole("button", { name: /^Notifications/ })
+      .click();
+  const sheet = page.getByRole("dialog", { name: "Notifications" });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
 /**
- * The first sign-in brings one tip, made once per device, and it lights the
- * bell like any notice. The person reads and dismisses it before the walk, so
- * that from then on a lit bell means a request.
+ * A vault with nothing backing it up says so under the bell. The person
+ * answers that first, so the bell is quiet until a request waits.
  */
-export async function dismissFirstTip(context) {
-  const page = await openTab(context, 1280, "requests");
-  await bell(page, 1280).click();
-  const tray = page.getByRole("dialog", { name: "Notifications" });
-  await tray.getByRole("button", { name: /^Dismiss/ }).click();
-  await expect(bell(page, 1280)).toHaveCount(0);
-  await page.close();
+export async function answerBackupSuggestion(page, width) {
+  await expect(bell(page, width)).toHaveCount(1);
+  const sheet = await openNotices(page, width);
+  await expect(sheet).toContainText("Back this vault up automatically");
+  await sheet.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
 }
 
 /**
@@ -265,33 +278,16 @@ export async function openInboxRecord(page, row) {
   );
 }
 
-/** The cursor is on the row, or reaching it has already opened its pane. */
-async function cursorArrived(row) {
-  if (!(await row.isVisible())) return true;
-  return row.evaluate((node) => node.matches(".is-active, .is-cursor"));
-}
-
-/**
- * Select the real rail cursor; a row anchor itself is not the tree's tab stop.
- * An arrival lands its own focus a moment after the pane is drawn, which can
- * take the keys typed before it, so they are typed again until the row has it.
- */
+/** Select the real rail cursor; a row anchor itself is not the tree's tab stop. */
 async function railCursor(page, row) {
-  await expect(row).toBeVisible();
-  let typed = false;
-  await expect(async () => {
-    if (typed && (await cursorArrived(row))) return;
-    const index = await row.evaluate((node) =>
-      [
-        ...node.closest('[role="tree"]').querySelectorAll('[role="treeitem"]'),
-      ].indexOf(node),
-    );
-    if (index < 0) throw new Error("Rail row has no tree cursor position");
-    await row.locator("xpath=ancestor::*[@role='tree'][1]").focus();
-    await page.keyboard.type(`${index + 1}gg`);
-    typed = true;
-    await expect.poll(() => cursorArrived(row), { timeout: 1500 }).toBe(true);
-  }).toPass({ timeout: PATIENCE });
+  const index = await row.evaluate((node) =>
+    [
+      ...node.closest('[role="tree"]').querySelectorAll('[role="treeitem"]'),
+    ].indexOf(node),
+  );
+  if (index < 0) throw new Error("Rail row has no native tree cursor position");
+  await row.locator("xpath=ancestor::*[@role='tree'][1]").focus();
+  await page.keyboard.type(`${index + 1}gg`);
 }
 
 async function revealAccessTree(page) {
@@ -307,6 +303,8 @@ async function revealAccessTree(page) {
   await expect(page).toHaveURL(`${BASE}/access`);
   await expect(accessWorkspace(page)).toHaveAttribute("data-pane", "tree");
   await expect(phoneTree).toBeVisible();
+  // The arrival puts the cursor in the tree; a key pressed before that is lost.
+  await expect(phoneTree.locator(":focus")).toHaveCount(1);
 }
 
 export async function receipts(main, width) {

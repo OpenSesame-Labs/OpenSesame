@@ -106,7 +106,7 @@ async fn a_startup_deny_processes_nothing_and_still_shuts_down_with_error() {
         panic!("a denied startup must refuse the run");
     };
     assert_eq!(refusal.reason.as_deref(), Some("acme:not_today"));
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
     let records = hooked.session().records().await;
     assert_eq!(points_of(&records), ["agent_startup", "agent_shutdown"]);
     assert_eq!(interceptor.seen()[1]["summary"]["reason"], "error");
@@ -126,7 +126,7 @@ async fn an_input_deny_means_the_turn_never_begins() {
         rotate(&hooked).await,
         Err(HostedRunError::Refused(_))
     ));
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
     let records = hooked.session().records().await;
     assert_eq!(
         points_of(&records),
@@ -151,7 +151,7 @@ async fn an_input_transform_that_changes_the_request_is_refused() {
         refusal.reason.as_deref(),
         Some("host_error:transform_invalid")
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
 }
 
 #[tokio::test]
@@ -363,5 +363,5 @@ async fn a_refused_navigation_is_named_as_a_refusal_not_a_broken_runner() {
         report.outcome,
         RunOutcome::Blocked(BlockedReason::HookRefused)
     );
-    assert!(hooked.inner().calls().is_empty());
+    assert_eq!(hooked.inner().calls().len(), 0);
 }

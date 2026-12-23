@@ -64,15 +64,15 @@ async fn the_scanner_starts_the_run_and_reports_nothing_until_the_run_does() {
     // The rung was announced; the outcome was not — a success now would
     // resolve the alert before anything was fixed.
     assert_eq!(world.published(EVENT_RENEWAL_DUE).await.len(), 1);
-    assert!(world.published(EVENT_RENEWAL_SUCCEEDED).await.is_empty());
-    assert!(world.published(EVENT_RENEWAL_FAILED).await.is_empty());
+    assert_eq!(world.published(EVENT_RENEWAL_SUCCEEDED).await.len(), 0);
+    assert_eq!(world.published(EVENT_RENEWAL_FAILED).await.len(), 0);
 
     // The run ends, and reports for itself.
     drive_until_idle(&world.state, &org).await;
     assert_eq!(jobs(&world.state, &org).await[0].state, "completed");
     let succeeded = world.published(EVENT_RENEWAL_SUCCEEDED).await;
     assert_eq!(succeeded.len(), 1, "one outcome, from the run");
-    assert!(world.published(EVENT_RENEWAL_FAILED).await.is_empty());
+    assert_eq!(world.published(EVENT_RENEWAL_FAILED).await.len(), 0);
 }
 
 #[tokio::test]

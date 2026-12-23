@@ -20,15 +20,12 @@ async fn bundled_sqlite_is_fixed_and_persists_wal_transactions() {
         .expect("SQLite version");
     println!("Bundled SQLite: {version}");
     let mut parts = version.split('.').map(|part| part.parse::<u32>().unwrap());
-    let (major, minor, patch) = (
+    let release = (
         parts.next().unwrap(),
         parts.next().unwrap(),
         parts.next().unwrap(),
     );
-    assert!(
-        (major, minor, patch) >= (3, 54, 0),
-        "SQLite {version} is vulnerable"
-    );
+    assert!(release >= (3, 54, 0), "SQLite {version} is vulnerable");
     assert!(
         parts.next().is_none(),
         "unexpected SQLite version {version}"

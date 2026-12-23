@@ -142,7 +142,7 @@ fn an_out_of_bounds_pointer_is_a_refusal_not_a_host_read() {
     );
     let outcome = sandbox.spawn(&guest).expect("a bad pointer is not a trap");
     assert_eq!(outcome.status, -3, "BadPointer");
-    assert!(outcome.emitted.is_empty());
+    assert_eq!(outcome.emitted.len(), 0);
     assert_eq!(broker.emitted().len(), 0, "the broker was never reached");
 }
 
@@ -185,5 +185,5 @@ fn a_token_reaches_the_guest_as_a_handle_and_never_as_bytes() {
     let outcome = sandbox.spawn(&guest).expect("acquiring a token succeeds");
     assert_eq!(outcome.status, 1, "the handle, not the token");
     assert_eq!(broker.scopes(), vec!["repo:read".to_owned()]);
-    assert!(outcome.emitted.is_empty());
+    assert_eq!(outcome.emitted.len(), 0);
 }

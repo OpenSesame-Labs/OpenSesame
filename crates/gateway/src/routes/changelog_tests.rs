@@ -108,7 +108,7 @@ async fn list_returns_metadata_without_secret_values() {
         .unwrap();
     let list_json: serde_json::Value = serde_json::from_slice(&list_body).unwrap();
     let events = list_json["events"].as_array().expect("events");
-    assert!(!events.is_empty());
+    assert_ne!(events.len(), 0);
     let text = list_json.to_string();
     assert!(!text.contains("must-not-appear"));
     assert_eq!(events[0]["event_type"], "secret.value.changed");

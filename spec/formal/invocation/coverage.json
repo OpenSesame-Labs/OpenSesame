@@ -8,7 +8,7 @@
     },
     {
       "path": "crates/broker/src/lib.rs",
-      "sha256": "676eb7edbf9c5a28299c6b89df8206de0f19b9453918c031c96e6953add202d3"
+      "sha256": "5fe24b80c65108b9fdcbf41faca4cf90406e81a7b36ab472bfd81f7585ef6f72"
     },
     {
       "path": "crates/broker/tests/adversarial_broker/invocation_binding.rs",
@@ -16,7 +16,7 @@
     },
     {
       "path": "crates/broker/src/frozen.rs",
-      "sha256": "e207306e9a951f42f9cd933158acf232101c82bf0a4dcfaffdebdb7f65864361"
+      "sha256": "45a4a394f1b29107d725eba25f4ed02916c287ea9d2791e776d03b54e84e43b1"
     },
     {
       "path": "crates/broker/src/independent_executor.rs",
@@ -60,7 +60,7 @@
     },
     {
       "path": "crates/connection-broker/src/egress_json.rs",
-      "sha256": "7d59482d1f386ee698883ba22c99e148782dd5113f3549e4aff9f051012b7de0"
+      "sha256": "97842f6f16c923b3afbc6aaa18a59dc26a42bb3e0461c9ee7b32d0e76061d99a"
     },
     {
       "path": "crates/connection-broker/src/tests/owner_egress_vectors.rs",
@@ -68,11 +68,11 @@
     },
     {
       "path": "crates/broker/src/frozen_recovery.rs",
-      "sha256": "b2338220da969df5ba6c085d76e7eee00ef4e758820b40a3b624205b74ec58b9"
+      "sha256": "203bc41cd3613f13737a6f5cede95c2fff1348117be0fb835a7e17298911bf5b"
     },
     {
       "path": "crates/gateway/src/routes/tasks_opening.rs",
-      "sha256": "b1a101942f1280c42e3fcde44bc10e9adcd7717ba4a0609991f589ff380c06a0"
+      "sha256": "d79368a46e34f25ac4b7cd8a9750e3b1bab7f663f7f8d09217ef6e3ebc68165f"
     },
     {
       "path": "crates/gateway/src/middleware/auth.rs",
@@ -80,11 +80,11 @@
     },
     {
       "path": "crates/gateway/src/routes/tasks_bootstrap_tests.rs",
-      "sha256": "f320b536d3d98d4f087cf190820751674946c7afbb8c5b6c6197861cd42f781f"
+      "sha256": "ff7b4815ce3206274e01af8f85ab0e155aec93e2468eb2de0a773ea31ccd46fb"
     },
     {
       "path": "crates/gateway/src/routes/tasks_opening_tests.rs",
-      "sha256": "13c9445e8eeed36b0f7f0902afa79e641ed7511c6d070349778317df7c220fbb"
+      "sha256": "1eb98fbc1f77a4fea49d12bc3781bb2e23c0efe2ebb5c25c4062a4e069d383a1"
     },
     {
       "path": "crates/gateway/src/routes/intents_budget.rs",

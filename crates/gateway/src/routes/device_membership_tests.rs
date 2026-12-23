@@ -40,6 +40,10 @@ async fn revoke(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the interleaving across two replicas is the claim, so its order stays in one place"
+)]
 async fn replica_withdrawal_blocks_late_approval_and_old_device_redemption() {
     let first = test_demo_state().await;
     let mut second = first.clone();
@@ -200,6 +204,27 @@ async fn remote_untagged_approval_is_rejected_while_local_bootstrap_is_kept() {
     );
 }
 
+async fn post(
+    router: &axum::Router,
+    state: &AppState,
+    path: &str,
+    value: serde_json::Value,
+    operator: bool,
+) -> Response {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/json");
+    if operator {
+        request = request.header("x-opensesame-operator", &state.operator_token);
+    }
+    router
+        .clone()
+        .oneshot(request.body(Body::from(value.to_string())).unwrap())
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn legacy_revision_withdrawal_is_scoped_to_one_principal_and_organization() {
     const INCARNATION: &str = "00000000-0000-4000-8000-000000000001";
@@ -210,27 +235,6 @@ async fn legacy_revision_withdrawal_is_scoped_to_one_principal_and_organization(
     let p2 = PrincipalId::new().to_string();
     let o1 = OrganizationId::new().to_string();
     let o2 = OrganizationId::new().to_string();
-
-    async fn post(
-        router: &axum::Router,
-        state: &AppState,
-        path: &str,
-        value: serde_json::Value,
-        operator: bool,
-    ) -> Response {
-        let mut request = Request::builder()
-            .method("POST")
-            .uri(path)
-            .header(header::CONTENT_TYPE, "application/json");
-        if operator {
-            request = request.header("x-opensesame-operator", &state.operator_token);
-        }
-        router
-            .clone()
-            .oneshot(request.body(Body::from(value.to_string())).unwrap())
-            .await
-            .unwrap()
-    }
 
     let mut tokens = Vec::new();
     for (principal, organization) in [(&p1, &o1), (&p2, &o1), (&p1, &o2)] {
@@ -307,9 +311,9 @@ async fn legacy_revision_withdrawal_is_scoped_to_one_principal_and_organization(
         .await,
     )
     .await;
-    let stale = post(&router, &state, "/api/v1/device/approve", json!({
+    let refused = post(&router, &state, "/api/v1/device/approve", json!({
         "user_code":issued["user_code"], "principal":p1, "organization_id":o1, "organization_role":"member",
         "membership_incarnation":INCARNATION, "authority_revision":REVISION
     }), true).await;
-    assert_eq!(stale.status(), StatusCode::CONFLICT);
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
 }

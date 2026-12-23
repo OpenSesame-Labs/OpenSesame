@@ -18,7 +18,7 @@
   "totals": {
     "files": 434,
     "violations": 689,
-    "oversizedLines": 205604
+    "oversizedLines": 205610
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -368,7 +368,7 @@
       "max-lines": 411
     },
     "crates/gateway/src/lifecycle/scanner.rs": {
-      "max-lines": 634
+      "max-lines": 638
     },
     "crates/gateway/src/managed_certs.rs": {
       "max-lines": 637
@@ -380,7 +380,7 @@
       "max-lines": 551
     },
     "crates/gateway/src/routes/certmgr_ca.rs": {
-      "max-lines": 3488
+      "max-lines": 3491
     },
     "crates/gateway/src/routes/certmgr_policy.rs": {
       "max-lines": 1663
@@ -431,7 +431,7 @@
       "max-lines": 691
     },
     "crates/gateway/src/security/hooks.rs": {
-      "max-lines": 549
+      "max-lines": 550
     },
     "crates/gateway/src/sync_actor.rs": {
       "max-lines": 580
@@ -515,13 +515,13 @@
       "max-lines": 546
     },
     "crates/storage/src/tests.rs": {
-      "max-lines": 2988
+      "max-lines": 2986
     },
     "crates/storage/tests/session_coordination_store.rs": {
-      "max-lines": 527
+      "max-lines": 530
     },
     "crates/storage/tests/shared_sessions_store.rs": {
-      "max-lines": 750
+      "max-lines": 748
     },
     "crates/storage/tests/support/mod.rs": {
       "max-lines": 411

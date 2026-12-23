@@ -73,6 +73,6 @@ async fn organizations_upgrade_keeps_ciphers_files_and_cascades() {
             .unwrap(),
         1
     );
-    assert!(db.bitwarden_attachments("u1").await.unwrap().is_empty());
+    assert_eq!(db.bitwarden_attachments("u1").await.unwrap().len(), 0);
     assert_eq!(db.bitwarden_blob("a1").await.unwrap(), None);
 }

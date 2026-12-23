@@ -3,7 +3,9 @@ import { readFile, readdir, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isCliAppApprovalBlocked } from "../../packages/app-core/src/lib/cli-app-integration/policy-runtime.js";
 import { nativeProcessFixture as processFixture } from "../../packages/cli/src/fixtures/password-agent/native-process.js";
+
 const TOKEN = "ops_fake-token";
 let directory: string;
 let database: string;
@@ -83,7 +85,7 @@ describe("2password native CLI process gauntlet", { timeout: 30_000 }, () => {
       (await calls()).filter((call) => call.args.includes("edit")),
     ).toHaveLength(1);
   });
-  it("env write materializes, retired env resolve refuses, reveal materializes for a human, and run strips token and preserves child flags", async () => {
+  it("env write materializes, retired env resolve refuses, reveal needs a human terminal and app approval, and run strips token and preserves child flags", async () => {
     const template = join(directory, "template.env");
     const target = join(directory, "resolved.env");
     expect((await cli(["env", "write", template, "API=op://v/i/f"])).code).toBe(
@@ -115,9 +117,19 @@ describe("2password native CLI process gauntlet", { timeout: 30_000 }, () => {
     expect(deniedRead.stderr).toContain(
       "stdin and stdout must both be interactive terminals",
     );
-    const revealed = await humanTerminal(readArgs);
-    expect(revealed).toContain("private-canary\r\n");
-    expect(revealed).toContain('"lane":"reveal"');
+    if (isCliAppApprovalBlocked()) {
+      const refused = await humanTerminal(readArgs).catch(
+        (error: { code: number; stdout: string; stderr: string }) => error,
+      );
+      expect(refused).toMatchObject({ code: 1 });
+      expect(JSON.stringify(refused)).toContain("temporarily unavailable");
+      expect(JSON.stringify(refused)).not.toContain("private-canary");
+      expect(await calls()).toHaveLength(0);
+    } else {
+      const revealed = await humanTerminal(readArgs);
+      expect(revealed).toContain("private-canary\r\n");
+      expect(revealed).toContain('"lane":"reveal"');
+    }
     env.OP_SERVICE_ACCOUNT_TOKEN = TOKEN;
     const script =
       "process.stdout.write(JSON.stringify({secret:process.env.API,token:process.env.OP_SERVICE_ACCOUNT_TOKEN,args:process.argv.slice(1)}));process.exit(7)";
@@ -133,6 +145,24 @@ describe("2password native CLI process gauntlet", { timeout: 30_000 }, () => {
       "--json",
       "--api",
     ]);
+    if (isCliAppApprovalBlocked()) {
+      const fromFile = await cli([
+        "env",
+        "run",
+        template,
+        "--",
+        process.execPath,
+        "-e",
+        "process.stdout.write(process.env.API)",
+      ]);
+      for (const refused of [ran, fromFile]) {
+        expect(refused.code).toBe(1);
+        expect(refused.stderr).toContain("temporarily unavailable");
+        expect(refused.stdout).toBe("");
+      }
+      expect(await calls()).toHaveLength(0);
+      return;
+    }
     expect(ran.code).toBe(7);
     expect(JSON.parse(ran.stdout)).toEqual({
       secret: "private-canary\n",

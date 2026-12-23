@@ -220,8 +220,9 @@ describe("configured protocol controls", () => {
     const dom = new JSDOM();
     const form = dom.window.document.createElement("fieldset");
     form.innerHTML =
-      '<div class="cx-modes"><label><input type="radio" checked>OAuth application</label></div><label for="mode">OAuth application</label><select id="mode"><option value="client_secret_basic" selected>Basic</option></select><label for="secret">OAuth client secret</label><input id="secret" type="password" value="do-not-collect"><label for="endpoint">Token endpoint</label><input id="endpoint" type="url" readonly>';
+      '<div class="cx-modes" role="radiogroup"><span role="radio" aria-checked="false">MCP server</span><input type="radio" aria-hidden="true"><span role="radio" aria-checked="true">OAuth application</span><input type="radio" aria-hidden="true" checked></div><label for="mode">OAuth application</label><select id="mode"><option value="client_secret_basic" selected>Basic</option></select><label for="secret">OAuth client secret</label><input id="secret" type="password" value="do-not-collect"><label for="endpoint">Token endpoint</label><input id="endpoint" type="url" readonly>';
     const observed = nativeAuthFieldObservation(form);
+    expect(observed.methodChoiceCount).toBe(2);
     expect(observed.methodLabel).toBe("OAuth application");
     expect(observed.selections).toEqual({
       "OAuth application": "client_secret_basic",

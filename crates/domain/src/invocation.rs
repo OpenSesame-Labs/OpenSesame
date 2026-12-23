@@ -19,7 +19,7 @@ pub enum InvocationState {
 }
 
 impl InvocationState {
-    /// Stable column value persisted in `invocations.state` (snake_case, not `Debug`).
+    /// Stable column value persisted in `invocations.state` (`snake_case`, not `Debug`).
     #[must_use]
     pub const fn as_sql_value(self) -> &'static str {
         match self {

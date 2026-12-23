@@ -321,7 +321,10 @@ async fn authorize_capacity_fence_holds_under_interleaving() {
     .unwrap();
     assert_eq!(retained, 500);
     assert_eq!(created + fenced, 32);
-    assert_eq!(pending_count(&state).await, MAX_PENDING_DEVICE_CODES as i64);
+    assert_eq!(
+        usize::try_from(pending_count(&state).await).unwrap(),
+        MAX_PENDING_DEVICE_CODES
+    );
 }
 
 #[tokio::test]
@@ -357,5 +360,5 @@ async fn approve_failure_fence_holds_under_interleaving() {
         .fetch_one(state.db.pool())
         .await
         .unwrap();
-    assert!(failures <= MAX_APPROVE_FAILURES as i64);
+    assert!(usize::try_from(failures).unwrap() <= MAX_APPROVE_FAILURES);
 }

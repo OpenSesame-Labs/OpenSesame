@@ -37,7 +37,7 @@ fn an_empty_crl_is_still_a_valid_signed_list() {
         now + Duration::days(1),
     )
     .unwrap();
-    assert!(parse_crl(&der).unwrap().serials.is_empty());
+    assert_eq!(parse_crl(&der).unwrap().serials.len(), 0);
     verify_crl(&der, &root.certificate_pem).unwrap();
     let pem = crl_to_pem(&der);
     assert!(pem.starts_with("-----BEGIN X509 CRL-----"));

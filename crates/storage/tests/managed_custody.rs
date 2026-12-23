@@ -245,11 +245,13 @@ async fn given_a_renewed_certificate_when_it_is_retired_then_it_leaves_the_expir
         .unwrap());
 
     // then — the scanner stops warning about a deadline that no longer matters
-    assert!(db
-        .list_certificates_expiring_before(ORG_ONE, horizon)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.list_certificates_expiring_before(ORG_ONE, horizon)
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
     let stored = db
         .get_certificate(ORG_ONE, &record.id)
         .await

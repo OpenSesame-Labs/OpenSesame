@@ -115,17 +115,15 @@ class ApprovedSocket extends EventTarget {
       this.socket.send(value);
       return;
     }
-    // Never name SharedArrayBuffer here: a page that is not cross-origin
-    // isolated has no such global, so testing against it throws on every send.
-    if (ArrayBuffer.isView(value)) {
-      this.socket.send(
-        ownBytes(
-          new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
-        ),
-      );
-      return;
-    }
-    this.socket.send(ownBytes(new Uint8Array(value)));
+    // Most pages have no `SharedArrayBuffer` at all (it needs cross-origin
+    // isolation), so naming it here would throw on every send.
+    this.socket.send(
+      ownBytes(
+        ArrayBuffer.isView(value)
+          ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+          : new Uint8Array(value),
+      ),
+    );
   }
   close(code?: number, reason?: string): void {
     this.closed = true;

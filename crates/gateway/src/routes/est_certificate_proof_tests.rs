@@ -196,6 +196,10 @@ async fn a_proxy_without_origin_cannot_use_password_fallback() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the rejected anchors and generations share one pinned listener"
+)]
 async fn a_bootstrap_pin_rejects_additional_listener_anchors_and_wrong_generations() {
     let _guard = test_env::lock();
     let mut state = sealed_state().await;

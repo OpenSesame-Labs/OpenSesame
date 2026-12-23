@@ -160,8 +160,7 @@ fn ident_at(source: &str) -> &str {
     let end = source
         .char_indices()
         .find(|(_, ch)| !super::is_ident_char(*ch))
-        .map(|(index, _)| index)
-        .unwrap_or(source.len());
+        .map_or(source.len(), |(index, _)| index);
     &source[..end]
 }
 

@@ -3,6 +3,10 @@
 use super::*;
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every refused recovery is compared with the one opening its owner received"
+)]
 async fn frozen_invocation_discloses_opening_only_to_its_owner() {
     let mut state = crate::app_state::test_demo_state().await;
     let boot = state.bootstrap.lock().unwrap().clone().unwrap();
@@ -226,7 +230,7 @@ async fn frozen_invocation_discloses_opening_only_to_its_owner() {
         assert!(!row.contains(opening));
     }
     let trace = String::from_utf8(logs.lock().unwrap().clone()).unwrap();
-    assert!(!trace.is_empty());
+    assert_ne!(trace.len(), 0);
     assert!(!trace.contains(opening));
     assert!(!trace.contains(digest));
 

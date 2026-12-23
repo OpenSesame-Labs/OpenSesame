@@ -1,4 +1,4 @@
-//! GuestState fence tests: egress intersection and response caps.
+//! `GuestState` fence tests: egress intersection and response caps.
 
 use super::*;
 
