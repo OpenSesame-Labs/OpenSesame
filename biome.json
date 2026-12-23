@@ -71,6 +71,7 @@
   "overrides": [
     {
       "includes": [
+        "apps/pages/public/static-auth/1.0.10/opensesame-auth.min.js",
         "apps/pages/public/static-auth/1.0.9/opensesame-auth.min.js",
         "apps/pages/public/auth.js",
         "apps/pages/public/static-auth/1.0.8/opensesame-auth.min.js",
