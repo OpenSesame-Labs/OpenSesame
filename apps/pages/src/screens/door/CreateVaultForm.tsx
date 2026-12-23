@@ -23,9 +23,14 @@ import {
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconEye, IconEyeOff } from "../../components/Icons.js";
 import { landFocus } from "../../lib/focus.js";
+import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { makeVault } from "../setup/apply-configuration.js";
-import { GoToMyVault, UsualFeaturesNote } from "../unlock/Notes.js";
+import {
+  DurabilityNote,
+  GoToMyVault,
+  UsualFeaturesNote,
+} from "../unlock/Notes.js";
 import { useRefocusAfterFailure } from "../unlock/use-refocus-after-failure.js";
 import "../door.css";
 
@@ -240,6 +245,7 @@ export function CreateVaultForm({
   const createTarget = useGuideTarget<HTMLButtonElement>("unlock.create");
   const confirmRef = useRef<HTMLInputElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const { durable } = useVault();
   const [reveal, setReveal] = useState(false);
   const form = useCreateVault(
     { passwordRef, confirmRef, buttonRef },
@@ -255,6 +261,7 @@ export function CreateVaultForm({
       noValidate
       onSubmit={(event) => void form.onSubmit(event)}
     >
+      <DurabilityNote durable={durable} />
       <PasswordField
         id="new-password"
         label="Password"

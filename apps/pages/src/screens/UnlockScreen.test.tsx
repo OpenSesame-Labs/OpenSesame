@@ -877,7 +877,7 @@ describe("UnlockScreen — password unlock", () => {
   it("warns when the browser offers no persistent storage", () => {
     v.state.durable = false;
     render(<UnlockScreen />);
-    expect(screen.getByText(/no persistent storage/)).toBeTruthy();
+    expect(screen.getByText(/won’t keep your vault/)).toBeTruthy();
   });
 
   it("backs out of the reset affordance without destroying", () => {

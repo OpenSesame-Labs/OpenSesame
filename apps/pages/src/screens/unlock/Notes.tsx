@@ -16,9 +16,9 @@ export function DurabilityNote({ durable }: { durable: boolean }) {
   return (
     <output className="note note--warn">
       <span>
-        This browser gives this app no persistent storage, so the vault will be
-        gone when the tab closes — private windows and some embedded browsers do
-        this. Do not put your only copy of anything in here.
+        This browser won’t keep your vault. It will be gone when you close this
+        tab. This happens in private windows and inside some other apps. To keep
+        a vault, open this page in a normal browser window.
       </span>
     </output>
   );

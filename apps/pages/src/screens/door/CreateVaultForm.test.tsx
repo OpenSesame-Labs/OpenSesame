@@ -84,6 +84,27 @@ describe("the create form", () => {
     Object.assign(makeVaultDependencies, originalMaking);
   });
 
+  it("warns first when this browser cannot keep a vault", () => {
+    expect(screen.queryByText(/won’t keep your vault/)).toBeNull();
+    cleanup();
+    const { useVault } = vaultHooksSeams;
+    const state = { ...vaultStore.getSnapshot(), durable: false };
+    Object.assign(vaultHooksSeams, { useVault: () => state });
+    render(
+      <CreateVaultForm
+        passwordRef={createRef()}
+        disabled={false}
+        onBusy={vi.fn()}
+      />,
+    );
+    Object.assign(vaultHooksSeams, { useVault });
+    const warning = screen.getByText(/won’t keep your vault/);
+    expect(
+      warning.compareDocumentPosition(screen.getByLabelText("Password")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("makes the vault with the usual features, then offers the recovery key", async () => {
     type(GOOD);
     press();
