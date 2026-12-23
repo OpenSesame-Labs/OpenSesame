@@ -1616,10 +1616,11 @@ jobs:
           mv "$RUNNER_TEMP/ci-control" .ci-control
           printf '%s\n' '.ci-control/' >> .git/info/exclude
           # These helpers resolve the repository from their own path. The
-          # candidate workspace stays on this checkout.
-          ln -s ../Cargo.toml .ci-control/Cargo.toml
-          ln -s ../Cargo.lock .ci-control/Cargo.lock
-          ln -s ../rust-toolchain.toml .ci-control/rust-toolchain.toml
+          # candidate workspace stays on this checkout. A cone checkout keeps
+          # the root files, so their links replace the trusted copies.
+          ln -sf ../Cargo.toml .ci-control/Cargo.toml
+          ln -sf ../Cargo.lock .ci-control/Cargo.lock
+          ln -sf ../rust-toolchain.toml .ci-control/rust-toolchain.toml
           ln -s ../crates .ci-control/crates
           ln -s ../apps .ci-control/apps
           ln -s ../tests .ci-control/tests
@@ -1694,10 +1695,11 @@ jobs:
           mv "$RUNNER_TEMP/ci-control" .ci-control
           printf '%s\n' '.ci-control/' >> .git/info/exclude
           # These helpers resolve the repository from their own path. The
-          # candidate workspace stays on this checkout.
-          ln -s ../Cargo.toml .ci-control/Cargo.toml
-          ln -s ../Cargo.lock .ci-control/Cargo.lock
-          ln -s ../rust-toolchain.toml .ci-control/rust-toolchain.toml
+          # candidate workspace stays on this checkout. A cone checkout keeps
+          # the root files, so their links replace the trusted copies.
+          ln -sf ../Cargo.toml .ci-control/Cargo.toml
+          ln -sf ../Cargo.lock .ci-control/Cargo.lock
+          ln -sf ../rust-toolchain.toml .ci-control/rust-toolchain.toml
           ln -s ../crates .ci-control/crates
           ln -s ../apps .ci-control/apps
           ln -s ../tests .ci-control/tests

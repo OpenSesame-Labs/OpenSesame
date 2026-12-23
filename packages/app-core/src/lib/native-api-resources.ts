@@ -18,8 +18,9 @@ import { projectNativePrivacyCards } from "./native-api-privacy.js";
 import { projectNativeRazorpayPayments } from "./native-api-razorpay.js";
 import { type Resource, jsonResource } from "./native-api-resource.js";
 import { nativeServiceInventories } from "./native-api-service-inventories.js";
-import { projectNativeStripeIssuingCards } from "./native-api-stripe-issuing.js";
 import { projectNativeStripeBalance } from "./native-api-stripe.js";
+import { projectNativeStripeIssuingCards } from "./native-api-stripe-issuing.js";
+import { projectNativeStripeVaultCards } from "./native-api-stripe-vault.js";
 import type { NativeApiReadResult } from "./native-api-verify.js";
 import type { NativeMethod } from "./native-connector-schema.js";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
@@ -289,6 +290,20 @@ const resources: readonly Resource[] = [
       headers: { "Stripe-Version": "2026-09-30.endive" },
     },
     projectNativeStripeIssuingCards,
+  ),
+  jsonResource(
+    "List cards",
+    {
+      providerId: "stripe-vault",
+      operationId: "provider.cards.read",
+      method: "GET",
+      path: "/v1/payment_methods",
+      query: { type: "card", limit: 20 },
+      headers: { "Stripe-Version": "2026-09-30.endive" },
+      // 20 cards, each with 50 metadata pairs of 540 characters, up to 6 bytes each.
+      maxBytes: 4 * 1024 * 1024,
+    },
+    projectNativeStripeVaultCards,
   ),
   jsonResource(
     "Read account balance",

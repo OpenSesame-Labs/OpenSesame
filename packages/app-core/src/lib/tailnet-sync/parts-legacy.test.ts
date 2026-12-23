@@ -15,7 +15,7 @@ import { PAIRING } from "./drive.fixture.js";
 import { putMissingParts, readDrivePart, writeDrivePart } from "./parts.js";
 
 const original = driveClientSeams.fetch;
-const KEY = "AbCdEfGhIjKl-_09";
+const PART = "AbCdEfGhIjKl-_09";
 
 afterEach(() => {
   driveClientSeams.fetch = original;
@@ -28,7 +28,7 @@ function legacyManifest(): string {
     mediaType: "application/octet-stream",
     size: MAX_LEGACY_ENCRYPTED_FILE_PART_BYTES - 16,
     key: `${"A".repeat(43)}=`,
-    parts: [{ key: KEY, nonce: "A".repeat(16) }],
+    parts: [{ key: PART, nonce: "A".repeat(16) }],
   });
 }
 
@@ -39,9 +39,11 @@ describe("legacy drive parts", () => {
     legacy[legacy.length - 1] = 17;
     let body = legacy;
     driveClientSeams.fetch = async () => new Response(body);
-    expect(await readDrivePart(PAIRING, KEY)).toEqual(legacy);
+    expect(await readDrivePart(PAIRING, PART)).toEqual(legacy);
     body = new Uint8Array(MAX_LEGACY_ENCRYPTED_FILE_PART_BYTES + 1);
-    await expect(readDrivePart(PAIRING, KEY)).rejects.toThrow("oversized body");
+    await expect(readDrivePart(PAIRING, PART)).rejects.toThrow(
+      "oversized body",
+    );
   });
 
   it("never writes a legacy-sized part", async () => {
@@ -53,13 +55,13 @@ describe("legacy drive parts", () => {
     };
     await writeDrivePart(
       PAIRING,
-      KEY,
+      PART,
       new Uint8Array(MAX_ENCRYPTED_FILE_PART_BYTES),
     );
     await expect(
       writeDrivePart(
         PAIRING,
-        KEY,
+        PART,
         new Uint8Array(MAX_ENCRYPTED_FILE_PART_BYTES + 1),
       ),
     ).rejects.toThrow("size limit");

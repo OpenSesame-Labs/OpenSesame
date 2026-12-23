@@ -29,12 +29,13 @@ it("keeps cleanup visible on retry failure and reflects the durable result after
     return view;
   });
   const onChanged = vi.fn();
+  const onFlash = vi.fn();
   render(
     <NativeConnectorRecovery
       view={view}
       controller={controller}
       onChanged={onChanged}
-      onFlash={vi.fn()}
+      onFlash={onFlash}
     />,
   );
   await userEvent.click(
@@ -53,4 +54,7 @@ it("keeps cleanup visible on retry failure and reflects the durable result after
   expect(onChanged).toHaveBeenLastCalledWith(
     expect.objectContaining({ status: "configuration", recovery: [] }),
   );
+  const [[refusal]] = onFlash.mock.calls;
+  expect(refusal).toEqual({ tone: "err", text: "Provider unavailable." });
+  expect(onFlash.mock.calls).toEqual([[refusal], [null, refusal]]);
 });
