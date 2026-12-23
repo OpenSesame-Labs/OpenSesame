@@ -288,9 +288,9 @@ describe("a tour gives way to the person", () => {
 
   it("stays when the person gets themselves where it was going", () => {
     const step = { ...opening, step: 2, target: "shell.lock" };
-    const { stops, go } = page(step, "/vault", "connection.create");
+    const { stops, go } = page(step, "/vault", "settings.security.review");
     press("New item");
-    go("/connections");
+    go("/settings");
     expect(stops.count).toBe(0);
   });
 
