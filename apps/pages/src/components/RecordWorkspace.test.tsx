@@ -15,6 +15,7 @@ import { NARROW_QUERY } from "../lib/use-narrow.js";
 import { FakeMediaQueryList } from "../lib/use-narrow.test-fake.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { RecordWorkspace } from "./RecordWorkspace.js";
+import { countOf } from "./record-workspace-contract.js";
 
 let narrow = false;
 
@@ -119,6 +120,14 @@ it("keeps an editor open when the list cursor moves", () => {
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("alpha");
 });
 
+it("counts one record as one", () => {
+  expect(countOf(1, "Providers")).toBe("1 provider");
+  expect(countOf(1, "Spending passes")).toBe("1 spending pass");
+  expect(countOf(1, "People")).toBe("1 person");
+  expect(countOf(1, "Policies")).toBe("1 policy");
+  expect(countOf(0, "Providers")).toBe("0 providers");
+});
+
 it("lists an add-on without counting it", () => {
   render(
     <MemoryRouter initialEntries={["/identity?view=devices"]}>
@@ -137,9 +146,7 @@ it("lists an add-on without counting it", () => {
   );
   expect(screen.getByRole("treeitem", { name: "Pair CLI" })).toBeTruthy();
   expect(screen.getByRole("treeitem", { name: "Desk.device" })).toBeTruthy();
-  expect(document.querySelector(".buffer__line")?.textContent).toBe(
-    "1 devices",
-  );
+  expect(document.querySelector(".buffer__line")?.textContent).toBe("1 device");
   expect(document.querySelector(".vault__status-meta")?.textContent).toBe("1");
 });
 

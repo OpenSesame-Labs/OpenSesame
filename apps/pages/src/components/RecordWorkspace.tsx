@@ -5,6 +5,7 @@ import { RecordAdd } from "./RecordAdd.js";
 import { RecordList } from "./RecordList.js";
 import {
   type RecordWorkspaceProps,
+  countOf,
   countedWorkspaceRows,
 } from "./record-workspace-contract.js";
 import { useRecordWorkspace } from "./record-workspace-state.js";
@@ -61,7 +62,7 @@ export function RecordWorkspace(props: RecordWorkspaceProps) {
           ) : (
             <div className="buffer">
               <p className="buffer__line">
-                {countedWorkspaceRows(rows).length} {title.toLowerCase()}
+                {countOf(countedWorkspaceRows(rows).length, title)}
               </p>
             </div>
           )}

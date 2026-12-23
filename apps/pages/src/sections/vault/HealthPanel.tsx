@@ -86,7 +86,22 @@ export function HealthPanel() {
         </div>
       </div>
 
-      {report.scored === 0 ? (
+      {report.scored === 0 && report.unchecked > 0 ? (
+        <div className="health">
+          <p className="health__line" ref={summaryRef}>
+            {report.unchecked} unchecked
+          </p>
+          <div className="note" ref={findingsRef}>
+            <span>
+              {report.unchecked === 1
+                ? "This vault’s one password leaves"
+                : `All ${report.unchecked} passwords here leave`}{" "}
+              room for a pepper only you know, or came from an older version, so
+              the vault cannot score {report.unchecked === 1 ? "it" : "them"}.
+            </span>
+          </div>
+        </div>
+      ) : report.scored === 0 ? (
         // The empty report is the verdict and the whole list at once, so it
         // answers for both targets a health tutorial points at.
         <div className="empty" ref={findingsRef}>

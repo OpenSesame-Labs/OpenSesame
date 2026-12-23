@@ -9,6 +9,7 @@ import {
   fakeAgentAnswering,
   supportVocabulary,
 } from "@opensesame/support-agent";
+import { createItem } from "@opensesame/vault-core";
 import {
   cleanup,
   fireEvent,
@@ -169,6 +170,20 @@ describe("CommandBar — command or ask", () => {
         "Searching for “router”",
       ),
     );
+  });
+
+  it("searches for words that are no command but name an item", async () => {
+    const { useVault } = vaultHooksSeams;
+    const items = [createItem("note", "GitHub work")];
+    Object.assign(vaultHooksSeams, {
+      useVault: () => ({ items, status: "unlocked" }),
+    });
+    renderBar(false);
+    await userEvent.type(commandField(), "github{Enter}");
+    expect(await screen.findByText("Searching for “github”")).toBeTruthy();
+    await userEvent.type(commandField(), "is github down?{Enter}");
+    expect(await screen.findByText(/No match/)).toBeTruthy();
+    Object.assign(vaultHooksSeams, { useVault });
   });
 
   it("hands a sentence no verb claims to Support as a question", async () => {

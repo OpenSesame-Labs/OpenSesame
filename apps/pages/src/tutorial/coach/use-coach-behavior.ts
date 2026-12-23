@@ -23,6 +23,7 @@ import {
 import { contextMenuOpen, statusBubbleOpen } from "../../lib/keymap-targets.js";
 import type { SupportController } from "../session.js";
 import { COACH_EXIT_SELECTOR, FIRST_VAULT_SHELL_STEPS } from "./CoachParts.js";
+import { focusIsElsewhere, inView } from "./scroll-renderer.js";
 
 /** How long a step change glides, matching `--coach-glide` in the stylesheet. */
 const GLIDE_MS = 300;
@@ -216,14 +217,16 @@ export function useCoachFocus(
       // ran. The body is also connected, but focusing it does not give the
       // keyboard a useful starting point. A still-mounted control can become
       // hidden or disabled as well, so check that it actually took focus.
-      // Allow the browser to scroll it into view after the tour moved the page.
+      // Scroll to it only when the tour moved it out of sight: a list taller
+      // than a phone would be pulled up over what stood above it.
+      if (focusIsElsewhere()) return;
       if (
         before instanceof HTMLElement &&
         before !== document.body &&
         before !== document.documentElement &&
         isPointable(before)
       ) {
-        before.focus();
+        before.focus({ preventScroll: inView(before) });
         if (document.activeElement === before) return;
       }
       resolveGuideTargetElement("shell.support")?.focus();

@@ -57,6 +57,25 @@ describe("account editor: methods and generators", () => {
     ).toBeTruthy();
   });
 
+  it("lands the keyboard on an added address or custom field", async () => {
+    open("/vault/new/account");
+    await userEvent.click(screen.getByRole("button", { name: "Add address" }));
+    await userEvent.keyboard("github.com");
+    const addresses = screen.getAllByRole("textbox", { name: /^Address \d/ });
+    expect(addresses.at(-1)).toHaveProperty("value", "github.com");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add custom field" }),
+    );
+    await userEvent.keyboard("Seat");
+    await userEvent.click(screen.getByRole("button", { name: "Add field" }));
+    await userEvent.keyboard("Row");
+    const names = screen.getAllByLabelText("Field name");
+    expect(names.map((field) => field.getAttribute("value"))).toEqual([
+      "Seat",
+      "Row",
+    ]);
+  });
+
   it("closes the picker with Escape and puts focus back on the +", async () => {
     open("/vault/new/account");
     const plus = screen.getByRole("button", { name: "Add login method" });

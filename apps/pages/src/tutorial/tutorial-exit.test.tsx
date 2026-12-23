@@ -13,14 +13,19 @@ import {
   setSessionTutorialsPaused,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { RESUME_WALKTHROUGH } from "@opensesame/app-core/lib/tutorial-queue-present.js";
+import * as targets from "@opensesame/app-core/tutorial/registry/targets.js";
 import { GUIDE_LANG_VERSION, type GuideProgram } from "@opensesame/guide-lang";
 import type {
   GuideCancelReason,
   GuideOutcome,
+  GuideTourView,
 } from "@opensesame/guide-runtime";
 import type { SupportSession } from "@opensesame/support-agent";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type SupportEngine, createSupportController } from "./session.js";
+import { stubSupportController } from "./support-controller.test-support.js";
+import { useStepAside } from "./tutorial-exit.js";
 
 const PROGRAM: GuideProgram = {
   version: GUIDE_LANG_VERSION,
@@ -188,5 +193,102 @@ describe("leaving a tour", () => {
       listNotices().some((notice) => notice.act?.label === RESUME_WALKTHROUGH),
     ).toBe(false);
     controller.destroy();
+  });
+});
+
+describe("a tour gives way to the person", () => {
+  afterEach(cleanup);
+  // Its guide points at the Lock key and nothing else.
+  const GOAL = "vault.lock";
+  const opening = {
+    step: 1,
+    count: 2,
+    kind: "narrate",
+    message: "Lock the vault.",
+    target: null,
+    side: "bottom",
+    action: false,
+    degraded: false,
+    canBack: false,
+  } satisfies GuideTourView;
+
+  function Page({
+    support,
+    route,
+    tour,
+  }: {
+    support: ReturnType<typeof stubSupportController>["support"];
+    route: string;
+    tour: GuideTourView;
+  }) {
+    useStepAside(support, GOAL, tour, route);
+    return (
+      <>
+        <button type="button">New item</button>
+        <p>Words</p>
+        <div className="coach">
+          <button type="button">Next</button>
+        </div>
+      </>
+    );
+  }
+  function page(tour: GuideTourView = opening) {
+    const { support, stops } = stubSupportController("/vault");
+    const at = (route: string) => (
+      <Page support={support} route={route} tour={tour} />
+    );
+    const { rerender } = render(at("/vault"));
+    return { stops, go: (route: string) => rerender(at(route)) };
+  }
+  const press = (name: string) => {
+    const element = screen.getByText(name);
+    fireEvent.pointerDown(element);
+    fireEvent.click(element);
+  };
+
+  it("leaves when its opening words are passed over for a control", () => {
+    const { stops } = page();
+    press("Words");
+    press("Next");
+    expect(stops.count).toBe(0);
+    press("New item");
+    expect(stops).toEqual({ count: 1, reason: "user" });
+  });
+
+  it("stays for a press on the control it points at", () => {
+    const { stops, go } = page();
+    vi.spyOn(targets, "resolveGuideTargetElement").mockImplementation((id) =>
+      id === "shell.lock" ? screen.getByText("New item") : null,
+    );
+    press("New item");
+    go("/identity");
+    expect(stops.count).toBe(0);
+    vi.restoreAllMocks();
+  });
+
+  it("does not follow the person into another section", () => {
+    const { stops, go } = page({ ...opening, step: 2, target: "shell.lock" });
+    press("New item");
+    expect(stops.count).toBe(0);
+    // Within the section the tour is about, it goes on.
+    go("/vault/health");
+    expect(stops.count).toBe(0);
+    go("/identity");
+    expect(stops).toEqual({ count: 1, reason: "user" });
+  });
+
+  it("leaves for a shortcut pressed while its card holds the keyboard", () => {
+    const { stops, go } = page();
+    fireEvent.keyDown(screen.getByText("Next"), { key: "i" });
+    go("/identity");
+    expect(stops.count).toBe(1);
+  });
+
+  it("stays when it changed the section itself", () => {
+    const { stops, go } = page({ ...opening, step: 2 });
+    press("New item");
+    press("Next");
+    go("/settings");
+    expect(stops.count).toBe(0);
   });
 });

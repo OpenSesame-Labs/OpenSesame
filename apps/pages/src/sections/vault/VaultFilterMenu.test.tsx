@@ -37,6 +37,7 @@ const vault = vi.hoisted(
 );
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -116,6 +117,11 @@ describe("the vault filter key", () => {
     expect(
       screen.getByRole("link", { name: /Favorites/ }).getAttribute("href"),
     ).toBe("/vault?f=favorites");
+  });
+
+  it("names a filter in words when the vault holds none of its type", () => {
+    renderSection("/vault?f=passkey");
+    expect(filterKey().getAttribute("aria-label")).toBe("Filter — Passkeys");
   });
 
   it("closes the sheet when a road is taken", () => {

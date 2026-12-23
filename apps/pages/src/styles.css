@@ -1804,6 +1804,12 @@ body {
     margin: -0.75rem;
   }
 
+  /* Only the target grows. The mark is painted at its own size, or its ink
+     and its hatch cover the words beside it. */
+  .status-mark[data-touch-twin] {
+    background-clip: content-box;
+  }
+
   /* Panel headers reserve the full touch target within their bounds. */
   .panel__head > [data-touch-twin] {
     margin: 0;

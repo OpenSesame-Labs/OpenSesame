@@ -3,6 +3,7 @@ import {
   forgetSessionAnswers,
   guidanceSeams,
   loadGuidance,
+  rememberTourAnswered,
   setGuidanceMode,
 } from "@opensesame/app-core/lib/guidance.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
@@ -243,7 +244,8 @@ describe("declining a first-visit offer", () => {
 
 /**
  * What a device that never chose a mode gets (ADR 0221): the screen's tour
- * starts itself, except in a browser a script drives, where it is offered.
+ * starts itself the first time, and is offered after that and in a browser a
+ * script drives.
  */
 const offered = () => within(seat).queryByRole("complementary");
 
@@ -277,6 +279,19 @@ describe("the first-visit default", () => {
     const { started } = visit();
     expect(offered()).toBeNull();
     expect(started).toHaveLength(1);
+  });
+
+  it("offers, once this device has met a walkthrough", () => {
+    rememberTourAnswered("vault.item.first");
+    const { started } = visit();
+    expect(started).toHaveLength(0);
+    expect(offered()).not.toBeNull();
+  });
+
+  it("keeps starting on every new screen when a person chose that", () => {
+    setGuidanceMode("auto");
+    rememberTourAnswered("vault.item.first");
+    expect(visit().started).toHaveLength(1);
   });
 
   it("offers instead of starting when a script drives the browser", () => {

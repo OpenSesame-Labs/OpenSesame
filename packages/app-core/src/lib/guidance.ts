@@ -29,7 +29,9 @@ import { kvGet, kvSet } from "./kv.js";
 export const GUIDANCE_KEY = "guidance.v1";
 
 /**
- * `auto` starts a screen's walkthrough the first time the screen is met;
+ * `auto` starts a screen's walkthrough the first time the screen is met
+ * (while it is only the default, the first walkthrough on the device alone:
+ * `startsByItself`);
  * `offer` puts a one-press card there instead; `off` does neither. The
  * library in the Support sheet is unaffected by all three. Helpful tips
  * (the one recommendation after an act) follow `tipsMaySpeak`, not the mode
@@ -156,13 +158,25 @@ export function tipsMaySpeak(record: GuidanceRecord): boolean {
   return !(record.chosen && record.mode === "off");
 }
 
+/**
+ * Whether a walkthrough may start with nobody asking. A person who chose
+ * "Start on every new screen" gets that. The unchosen default
+ * starts one, the newcomer's, and every screen after it offers instead: a
+ * person who has met one walkthrough knows they exist, and the next one would
+ * be in the way of what they came to do.
+ */
+export function startsByItself(record: GuidanceRecord): boolean {
+  if (record.mode !== "auto") return false;
+  return record.chosen || record.tours.length === 0;
+}
+
 export function setGuidanceMode(mode: GuidanceMode): void {
   const current = loadGuidance();
   if (current.mode === mode && current.chosen) return;
   store({ ...current, mode, chosen: true });
 }
 
-/** Back to the default nobody chose: tips speak, tours start themselves. */
+/** Back to the default nobody chose: tips speak, one tour starts itself. */
 export function resetGuidanceMode(): void {
   const current = loadGuidance();
   if (!current.chosen) return;

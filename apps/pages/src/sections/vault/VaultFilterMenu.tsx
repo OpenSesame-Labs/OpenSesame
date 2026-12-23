@@ -18,6 +18,7 @@
 import {
   type Road,
   buildRoads,
+  filterName,
 } from "@opensesame/app-core/sections/vault/vault-filter-menu-model.js";
 import type { Folder, VaultItem } from "@opensesame/vault-core";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
@@ -101,7 +102,8 @@ export function VaultFilterMenu({
   // claiming the resting state.
   const resting = filter === "all" && !folderId;
   const narrowed = !resting;
-  const label = `Filter — ${active?.label ?? (resting ? "All items" : filter)}`;
+  const name = active?.label ?? (resting ? "All items" : filterName(filter));
+  const label = `Filter — ${name}`;
 
   return (
     <div className="vfilter">
@@ -115,9 +117,7 @@ export function VaultFilterMenu({
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <span className="vfilter__label">
-          {active?.label ?? (resting ? "All items" : filter)}
-        </span>
+        <span className="vfilter__label">{name}</span>
         <IconChevronDown size={16} />
       </button>
 

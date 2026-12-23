@@ -1,7 +1,7 @@
 /**
- * First-visit help (ADR 0221). By default a screen's walkthrough starts
- * itself the first time it is met; a device can choose to be offered it
- * instead, or to be asked never. The library remains available in every mode.
+ * First-visit help (ADR 0221). By default one walkthrough starts itself, the
+ * first a device meets, and later screens offer theirs; a device can choose
+ * to have every one start, to be offered them all, or to be asked never. The library remains available in every mode.
  * Answers live in sealed device preferences. An active tutorial owns every
  * route it visits, even between visible steps.
  */
@@ -12,10 +12,12 @@ import {
 } from "@opensesame/app-core/lib/dirty-edit.js";
 import {
   type GuidanceMode,
+  type GuidanceRecord,
   loadGuidance,
   noteScreenAnswered,
   rememberTourAnswered,
   screenAnsweredThisSession,
+  startsByItself,
 } from "@opensesame/app-core/lib/guidance.js";
 import {
   sessionTutorialsPaused,
@@ -82,15 +84,14 @@ export const firstVisitSeams = {
   useGate: useTutorialGate,
 };
 
-/** The mode this device acts on: an unchosen default reads as `offer` when driven. */
-export function effectiveMode(
-  guidance: Readonly<{ mode: GuidanceMode; chosen: boolean }>,
-): GuidanceMode {
-  return guidance.mode === "auto" &&
-    !guidance.chosen &&
-    firstVisitSeams.driven()
-    ? "offer"
-    : guidance.mode;
+/**
+ * The mode this device acts on. An unchosen default reads as `offer` once a
+ * walkthrough has been answered, and always when a script drives the browser.
+ */
+export function effectiveMode(guidance: GuidanceRecord): GuidanceMode {
+  if (guidance.mode !== "auto") return guidance.mode;
+  if (!startsByItself(guidance)) return "offer";
+  return !guidance.chosen && firstVisitSeams.driven() ? "offer" : "auto";
 }
 
 const githubSetupReady = () =>

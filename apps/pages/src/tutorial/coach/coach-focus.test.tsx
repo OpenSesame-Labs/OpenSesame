@@ -292,15 +292,30 @@ describe("returning focus when the tutorial closes", () => {
     launcher.remove();
   });
 
-  it("returns to the original control when it is still usable", () => {
+  it("leaves the keyboard on what the person moved it to", () => {
+    const trigger = outside("button");
+    const { unmount } = render(<Card />);
+    const chosen = outside("input");
+    unmount();
+    expect(document.activeElement).toBe(chosen);
+    trigger.remove();
+    chosen.remove();
+  });
+
+  it.each([
+    ["in view", 40, true],
+    ["above the screen", -40, false],
+  ])("returns to a usable control %s", (_where, bottom, preventScroll) => {
     const launcher = outside("button");
     const trigger = outside("button");
+    trigger.getBoundingClientRect = () => new DOMRect(0, bottom - 20, 20, 20);
     const focus = vi.spyOn(trigger, "focus");
     vi.spyOn(targets, "resolveGuideTargetElement").mockReturnValue(launcher);
     const { unmount } = render(<Card />);
     unmount();
     expect(document.activeElement).toBe(trigger);
-    expect(focus).toHaveBeenCalledWith();
+    // A control in view is focused where it is; the page does not jump to it.
+    expect(focus).toHaveBeenCalledWith({ preventScroll });
     trigger.remove();
     launcher.remove();
   });

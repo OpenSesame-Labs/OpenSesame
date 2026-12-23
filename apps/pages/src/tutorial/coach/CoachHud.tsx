@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import { type SupportController, useSupport } from "../session.js";
+import { useStepAside } from "../tutorial-exit.js";
 import "./coach.css";
 import {
   CLOSING_TEXT,
@@ -329,6 +330,7 @@ function Coach({
     requiredAction && tour.action && !missing ? tour.target : null,
   );
   useEscapeToExit(support);
+  useStepAside(support, guide.goal, tour, support.view().route);
   const view: CardPresentation = {
     firstVault,
     requiredAction,

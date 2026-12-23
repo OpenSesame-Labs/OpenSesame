@@ -6,9 +6,9 @@
  * should a person who has just arrived here be shown". The order is authored:
  * each route names the tours that introduce it, most useful first, and after
  * those come the tours written for that route that no list names. The first
- * one the shared gate offers (`goalOffered`) that this device has not answered
- * yet is the offer. A screen with every candidate answered offers nothing, so
- * an offer is made at most once per tour, ever.
+ * one the shared gate offers (`goalOffered`) is the offer. A screen speaks
+ * once: when any of its tours has been answered it says nothing more, and the
+ * rest are found in the library.
  *
  * A route with no entry of its own inherits its parent's
  * (`/settings/features/networking` → `/settings/features` → `/settings`).
@@ -209,7 +209,8 @@ export function firstVisitCandidates(
 /**
  * The walkthrough to offer on arriving at `route`, or null.
  *
- * `answered` is the goals this device already started or declined. The gate
+ * `answered` is the goals this device already started or declined; one of
+ * this screen's among them means the screen has had its say. The gate
  * is the library's own, so an offer can never name a tour the Tutorials tab
  * would refuse — a control that is not drawn, a requirement that does not
  * hold, a capability that is not installed.
@@ -219,8 +220,9 @@ export function firstVisitTour(
   answered: ReadonlySet<string>,
   options: LibraryOptions = {},
 ): Tutorial | null {
-  for (const id of firstVisitCandidates(route)) {
-    if (answered.has(id)) continue;
+  const candidates = firstVisitCandidates(route);
+  if (candidates.some((id) => answered.has(id))) return null;
+  for (const id of candidates) {
     const goal = guideGoal(id);
     if (goal === null) continue;
     if (!tutorialStartsFrom(goal, route)) continue;

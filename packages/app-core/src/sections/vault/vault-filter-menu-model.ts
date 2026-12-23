@@ -6,6 +6,7 @@ import {
   type Folder,
   type VaultItem,
   itemTypeId,
+  itemTypeRegistry,
   typePlural,
 } from "@opensesame/vault-core";
 import { resolveFilterSlug } from "../../lib/vault-filter-slug.js";
@@ -25,6 +26,15 @@ export type Road = {
 export type SharedItemRoadMark = {
   incoming: readonly unknown[];
 };
+
+/**
+ * What a filter is called when no road draws it: the type's own plural for a
+ * type this vault holds none of, and the slug as given for anything unknown.
+ */
+export function filterName(filter: string): string {
+  const typeId = resolveFilterSlug(filter);
+  return itemTypeRegistry().has(typeId) ? typePlural(typeId) : filter;
+}
 
 export function buildRoads(
   items: VaultItem[],

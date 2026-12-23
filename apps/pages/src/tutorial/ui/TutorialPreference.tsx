@@ -14,12 +14,12 @@ import { type Ref, useSyncExternalStore } from "react";
 import { useGuidance } from "../../lib/use-guidance.js";
 
 const MODES: readonly { value: GuidanceMode; label: string }[] = [
-  { value: "auto", label: "Start automatically" },
+  { value: "auto", label: "Start on every new screen" },
   { value: "offer", label: "Offer a tutorial" },
   { value: "off", label: "Only when I ask" },
 ];
 
-/** The unchosen default: tips on, and a new screen starts its tour (ADR 0221). */
+/** The unchosen default: tips on, one tour starts, later ones are offered. */
 const DEFAULT_VALUE = "default";
 
 export function TutorialPreference({
@@ -30,8 +30,8 @@ export function TutorialPreference({
   modeRef?: Ref<HTMLSelectElement>;
 }) {
   const guidance = useGuidance();
-  // Tips speak and tours start themselves unless chosen otherwise (a driven
-  // browser is offered them instead). Drawn as its own
+  // Tips speak, one tour starts itself and later screens offer theirs, unless
+  // chosen otherwise (a driven browser is only offered them). Drawn as its own
   // option, always selectable, so "Only when I ask" silences tips too and
   // a person can come back to the default.
   const value = guidance.chosen ? guidance.mode : DEFAULT_VALUE;
@@ -58,7 +58,7 @@ export function TutorialPreference({
           setSessionTutorialsPaused(false);
         }}
       >
-        <option value={DEFAULT_VALUE}>Default (start automatically)</option>
+        <option value={DEFAULT_VALUE}>Default (start once, then offer)</option>
         {MODES.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

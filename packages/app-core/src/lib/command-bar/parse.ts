@@ -261,3 +261,19 @@ export function readCommand(utterance: string): InterpretResult {
         reason: "No match. Try “copy password for …” or “go to vault”.",
       };
 }
+
+/**
+ * Words that are no command but name something in the vault are a search for
+ * it: a person who types "github" is looking for it, not asking a question.
+ */
+export function orSearch(
+  read: InterpretResult,
+  utterance: string,
+  names: readonly string[],
+): InterpretResult {
+  const words = utterance.toLowerCase();
+  if (read.source !== "none" || words === "") return read;
+  return names.some((name) => name.toLowerCase().includes(words))
+    ? { source: "parse", command: { action: "search", query: utterance } }
+    : read;
+}

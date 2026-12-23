@@ -1,9 +1,18 @@
 /** @vitest-environment jsdom */
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
+import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { emitVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { type VaultItem, createItem } from "@opensesame/vault-core";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
@@ -98,6 +107,114 @@ describe("saving keeps the list it was made from", () => {
     open(`/vault/${existing.id}/edit?f=note`);
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     expect(await landed()).toBe(`/vault/${existing.id}?f=note`);
+  });
+});
+
+describe("a draft the person was taken away from", () => {
+  const snapshot = vaultStore.getSnapshot();
+  let status: "unlocked" | "locked" = "unlocked";
+  beforeEach(() => {
+    status = "unlocked";
+    clearNotices();
+    vi.spyOn(vaultStore, "getSnapshot").mockImplementation(() => ({
+      ...snapshot,
+      status,
+    }));
+  });
+  afterEach(() => {
+    emitVaultLock();
+    vi.restoreAllMocks();
+  });
+
+  let follow: (to: string) => void = () => {};
+  function Away() {
+    const navigate = useNavigate();
+    follow = (to) => void navigate(to);
+    return (
+      <button type="button" onClick={() => void navigate("/identity")}>
+        elsewhere
+      </button>
+    );
+  }
+  function begin(path = "/vault/new/note") {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Away />
+        <Routes>
+          <Route path="/vault/new/:kind?" element={<ItemEditor mode="new" />} />
+          <Route
+            path="/vault/:itemId/edit"
+            element={<ItemEditor mode="edit" />}
+          />
+          <Route path="*" element={<Landed />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+  const rename = async (name: string) => {
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), name);
+  };
+  const leave = () =>
+    userEvent.click(screen.getByRole("button", { name: "elsewhere" }));
+  const resume = () => act(() => follow(listNotices()[0]?.open?.to ?? ""));
+
+  it("is kept, and put back with what was typed", async () => {
+    begin();
+    await rename("Wifi");
+    await leave();
+    expect(listNotices()).toHaveLength(1);
+    // Nothing the person typed is in the notice, which outlives the form.
+    expect(JSON.stringify(listNotices())).not.toContain("Wifi");
+    resume();
+    expect(screen.getByLabelText("Name")).toHaveProperty("value", "Wifi");
+    await waitFor(() => expect(listNotices()).toEqual([]));
+    // Left again untouched, it is still theirs.
+    await leave();
+    expect(listNotices()).toHaveLength(1);
+    resume();
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await landed();
+    expect(saveItem.mock.calls[0]?.[0].name).toBe("Wifi");
+    expect(listNotices()).toEqual([]);
+  });
+
+  it("puts an edit back on the item it began from", async () => {
+    begin(`/vault/${existing.id}/edit`);
+    await rename("Renamed");
+    await leave();
+    resume();
+    expect(screen.getByLabelText("Name")).toHaveProperty("value", "Renamed");
+  });
+
+  it("leaves nothing behind when untouched, cancelled or locked", async () => {
+    begin();
+    await leave();
+    expect(listNotices()).toEqual([]);
+    cleanup();
+
+    begin();
+    await rename("Dropped");
+    await userEvent.click(screen.getByRole("link", { name: "Cancel" }));
+    expect(listNotices()).toEqual([]);
+    cleanup();
+
+    begin();
+    await rename("Locked away");
+    status = "locked";
+    await leave();
+    expect(listNotices()).toEqual([]);
+  });
+
+  it("is gone once the vault locks", async () => {
+    begin();
+    await rename("Wifi");
+    await leave();
+    const back = listNotices()[0]?.open?.to ?? "";
+    act(() => emitVaultLock());
+    expect(listNotices()).toEqual([]);
+    act(() => follow(back));
+    expect(screen.getByLabelText("Name")).not.toHaveProperty("value", "Wifi");
   });
 });
 
