@@ -28,6 +28,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -151,7 +152,8 @@ const browser = await chromium.launch({ executablePath: chromiumPath });
 const engine = {
   engine: "chromium",
   version: browser.version(),
-  playwright: "1.65.0",
+  playwright: createRequire(import.meta.url)("@playwright/test/package.json")
+    .version,
   platform: `${process.platform} ${process.arch}`,
   node: process.version,
 };
