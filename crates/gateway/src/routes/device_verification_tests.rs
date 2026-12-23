@@ -79,6 +79,7 @@ async fn public_sdk_script_exercises_real_host_and_cleans_up() {
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(60),
         tokio::process::Command::new("node")
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .args(["--import", "tsx", "scripts/test/customer-sdk-live.mts"])
             .env("OPENSESAME_TEST_HOST_URL", format!("http://{address}"))
             .env("OPENSESAME_OPERATOR_TOKEN", &state.operator_token)

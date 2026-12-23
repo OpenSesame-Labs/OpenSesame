@@ -53,7 +53,8 @@ import {
   updateIsOwed,
 } from "./worker/plan-sync.js";
 import {
-  freshScriptUrl,
+  askAgain,
+  followReleases,
   newestAttempt,
   scheduleRecheck,
   stuckWaiting,
@@ -154,21 +155,13 @@ async function enterTransition(
   await transitionWorker();
 }
 
-/** Ask for the same script again under a fresh URL (`worker/activation.ts`). */
-function askAgain(container: ServiceWorkerContainer, scriptUrl: string) {
-  return async () =>
-    register(
-      container,
-      freshScriptUrl(await currentRegistration(container), scriptUrl),
-    );
-}
-
 /** Run the reconcile again on the latest snapshot, after the one in flight. */
 function reconcileAgain(): void {
   const snapshot = state.latest;
   if (!snapshot) return;
   state.reconciling = state.reconciling
     .then(() => reconcile(snapshot))
+    .then(() => (state.container ? followReleases(state.container) : undefined))
     .catch(() => undefined);
 }
 
