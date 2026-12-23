@@ -276,7 +276,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/tutorial/registry/areas.ts`,
-    hash: "cec4b7ed8476b96da5e2558049a13a4146e310198590e49ee248f139dacb4480",
+    hash: "67f36b846bc9be48318f1faa0a178123f63027f238980d0928c448ac7d68c59a",
     exportName: "TUTORIAL_AREAS",
     assetName: "generated-data/tutorial-areas.json",
     declaration: "export const TUTORIAL_AREAS: readonly TutorialArea[] =",
@@ -316,7 +316,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "settings-goals",
-    "b436b2467b5f8b889011c6722ec0c3a73439c132c5a909893676539b37a0d1c4",
+    "9df301569d6b037f479fc31e609c863015c550d9f83ebce7fdeb08bfeb496901",
     ["SETTINGS_GOALS"],
   ),
   tutorialDataModule(

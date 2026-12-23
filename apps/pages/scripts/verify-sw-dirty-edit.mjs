@@ -6,7 +6,7 @@
 // The walk starts from a load born under the worker, as a returning visit is.
 // Then a guest opens a new item, the built sw.js shell revision changes, and
 // the page says the update is waiting instead of reloading. Leaving the edit
-// lets the reload land. Offline is a status mark, not a statusline glyph.
+// changes nothing: a reload would erase a guest's vault. Locking lets it land. Offline is a status mark, not a statusline glyph.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -27,7 +27,7 @@ const out = path.resolve(
   import.meta.dirname,
   "../../../artifacts/sw-dirty-edit",
 );
-const UPDATE_READY = "Update ready — Save, then reload";
+const UPDATE_READY = "Update ready — installs when you lock the vault";
 
 if (!fs.existsSync(path.join(dist, "index.html"))) {
   console.error(`no build at ${dist} — run the pages build first`);
@@ -118,13 +118,28 @@ try {
     .getByRole("link", { name: "Cancel", exact: true })
     .locator("visible=true")
     .click();
+  await page
+    .getByRole("link", { name: "New item", exact: true })
+    .waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(2_500);
+  check(
+    (await timeOrigin()) === originWhileEditing,
+    "leaving the edit keeps the guest's vault open",
+  );
+  check(await ready.count(), "the update is still said to be waiting");
+
+  await page
+    .getByRole("button", { name: "Lock vault", exact: true })
+    .locator("visible=true")
+    .first()
+    .click();
   await until(
     timeOrigin,
     (next) => next !== originWhileEditing,
-    "leaving the edit reloads for the waiting release",
+    "locking the vault lets the waiting release land",
     20_000,
   );
-  check(true, "leaving the edit reloads for the waiting release");
+  check(true, "locking the vault lets the waiting release land");
 } catch (error) {
   exit = 1;
   console.error(error);

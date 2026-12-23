@@ -79,7 +79,7 @@ export async function submitFirstRunUnlock(input: {
   // A password is the create page's (ADR 0232); this form seals with a key
   // that belongs to the device.
   if (input.activeMethod !== "pin") {
-    throw new Error("Seal this device with a passkey or a PIN.");
+    throw new Error("Choose a passkey or a PIN for this vault.");
   }
   if (input.pin !== input.confirm) {
     throw new Error("The two entries do not match.");

@@ -70,12 +70,18 @@ itself as automated, and such a browser is never given the automatic tour.
    shown, so one copied by hand works however the page is left; putting it off
    takes it out again, and the sheet says that first. A page left with the
    sheet open keeps the key, and asks again another day. Keys made before this still open.
-6. **Nothing starts by itself before a vault exists.** A gate's tours are
-   available from Support, and never automatic there.
+6. **Nothing starts by itself until a vault is open.** A gate's tours are
+   available from Support, and never automatic there: not over the page that
+   makes a vault, and not over the one that unlocks it.
 7. **The first service-worker claim does not reload the page.** An app update
    that arrives while a vault is being made waits until it is locked. The first
    document finishes without cross-origin isolation, as it did before the
    worker existed; the next load has it.
+   Later updates wait as well, for as long as a vault is open or being
+   opened, the wait for a second-step code included: a reload locks a vault,
+   and erases one being tried without saving. The update lands when
+   the vault is locked, or in a tab hidden for 30 seconds, and never there over
+   a guest's vault.
 8. **A failure is said beside the form it is about**, as well as in the tray.
 9. **Two worded keys.** "Create my vault" and "I've saved it" carry their
    words. DESIGN.md's rule that an executing action is an icon key assumes a
@@ -92,8 +98,12 @@ opens, and opens again with the same password and with the recovery key.
 - A vault sealed with a password can be opened on a second device, which a PIN
   vault cannot. An exported header can be attacked offline, which is why the
   strength rule stands.
-- Settings › Security still offers only Remove for a password (ADR 0180 §2).
-  Changing one there is needed now and is the next change after this.
+- Settings › Security adds, changes and removes a password, replacing ADR
+  0180 §2. A change does not ask for the old one: the vault is already open, a
+  PIN never asked either, and somebody who came in by their recovery key does
+  not know it. Whoever holds an open vault can already read all of it.
+- "Forgotten how to unlock?" offers the recovery key first, where the vault
+  has one, and deleting only after it.
 - A deployment that relied on Google through the broker being on must add it
   once: "Choose features first", then the Identity tab. A device that had
   already saved any setting keeps the broker on, because the old record wrote

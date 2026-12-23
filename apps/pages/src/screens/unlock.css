@@ -644,6 +644,17 @@
   text-underline-offset: 2px;
 }
 
+/* Two choices on one line read as one phrase. */
+.unlock__danger {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.unlock__danger p {
+  margin: 0;
+}
+
 .unlock__hint {
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--line);

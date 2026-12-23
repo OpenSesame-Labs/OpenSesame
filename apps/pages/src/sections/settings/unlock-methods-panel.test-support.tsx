@@ -39,6 +39,7 @@ export const store = {
   enrollPasskey: vi.fn(),
   removePasskey: vi.fn(),
   enrollPin: vi.fn(),
+  enrollPassword: vi.fn(),
   removePin: vi.fn(),
   removePassword: vi.fn(),
   beginTotpEnrollment: vi.fn(),

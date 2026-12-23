@@ -75,12 +75,12 @@ describe("UnlockScreen — first run", () => {
     render(<UnlockScreen />);
     goLocalOnly();
     expect(
-      screen.getByRole("heading", { name: "Seal this device" }),
+      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
     ).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
     expect(submitButton().getAttribute("aria-label")).toContain(
-      "Seal with passkey",
+      "Create vault with passkey",
     );
     expect(v.store.createWithPasskey).not.toHaveBeenCalled();
     expect(submitButton().disabled).toBe(false);
@@ -97,7 +97,7 @@ describe("UnlockScreen — first run", () => {
     chooseSealMethod("PIN");
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
     expect(submitButton().getAttribute("aria-label")).toContain(
-      "Seal with PIN",
+      "Create vault with PIN",
     );
     expect(submitButton().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Device PIN"), {
@@ -163,7 +163,7 @@ describe("UnlockScreen — first run", () => {
     render(<UnlockScreen />);
     goLocalOnly();
     expect(
-      screen.getByRole("heading", { name: "Seal this device" }),
+      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
     ).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
@@ -1125,7 +1125,7 @@ describe("UnlockScreen — TOTP step-up", () => {
   it("confirms the authenticator code after primary unlock", async () => {
     render(<UnlockScreen />);
     expect(
-      screen.getByRole("heading", { name: "Confirm it is you" }),
+      screen.getByRole("heading", { name: "Confirm it’s you" }),
     ).toBeTruthy();
     const input = screen.getByLabelText("Authenticator code");
     expect(submitButton().disabled).toBe(true);

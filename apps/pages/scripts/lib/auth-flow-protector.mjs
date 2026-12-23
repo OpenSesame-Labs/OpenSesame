@@ -29,7 +29,7 @@ async function sealWithPin(page, pin) {
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(pin);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
-  await page.getByRole("button", { name: "Seal with PIN" }).click();
+  await page.getByRole("button", { name: "Create vault with PIN" }).click();
   await remindMeLater(page);
 }
 
@@ -138,7 +138,7 @@ async function unlockFromRecoveryKey(page, h, { key, seed }) {
     "a wrong recovery key is refused in plain words",
   );
   check(
-    !/Confirm it is you/.test(refused),
+    !/Confirm it’s you/.test(refused),
     "a wrong recovery key reaches no second step",
   );
   const field = page.getByLabel("Recovery key", { exact: true });

@@ -254,7 +254,11 @@ export function UnlockSteps({
  * failed operation, so it never goes to the tray.
  */
 export function NoPrimaryNote() {
-  return <p className="hint">No key opens it.</p>;
+  return (
+    <p className="door__note">
+      This vault has no password, passkey or PIN, so nothing here can open it.
+    </p>
+  );
 }
 
 /** The glyph on an unlock method's tab: a key for a ceremony, a lock for a PIN. */

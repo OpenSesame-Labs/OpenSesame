@@ -122,6 +122,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     title: "Keys and unlocking",
     goals: [
       "settings.security.review",
+      "vault.password.change",
       "vault.second-step.code",
       "vault.recovery-codes",
       "vaults.duress-code",

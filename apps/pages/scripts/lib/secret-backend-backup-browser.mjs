@@ -24,7 +24,7 @@ async function sealTarget(page) {
   await page.getByLabel("Device PIN", { exact: true }).fill(TARGET_PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(TARGET_PIN);
   await page
-    .getByRole("button", { name: "Seal with PIN", exact: true })
+    .getByRole("button", { name: "Create vault with PIN", exact: true })
     .click();
   await waitOpen(page);
   await remindMeLater(page);

@@ -46,8 +46,7 @@ type GoVerbInput = {
 function busyVerb(input: GoVerbInput): string {
   if (input.firstRun) {
     if (input.activeMethod === "passkey") return "Waiting for passkey…";
-    if (input.activeMethod === "pin") return "Sealing…";
-    return "Deriving key…";
+    return "Creating your vault…";
   }
   if (input.awaitingSecondStep || input.awaitingPasskeyDuressCode) {
     return "Checking code…";
@@ -70,11 +69,11 @@ const UNLOCK_VERB = {
 export function unlockGoVerb(input: GoVerbInput): string {
   if (input.busy) return busyVerb(input);
   if (input.firstRun) {
-    if (input.activeMethod === "passkey") return "Seal with passkey";
-    if (input.activeMethod === "pin") return "Seal with PIN";
-    return "Seal this device";
+    if (input.activeMethod === "passkey") return "Create vault with passkey";
+    if (input.activeMethod === "pin") return "Create vault with PIN";
+    return "Create my vault";
   }
-  if (input.awaitingSecondStep) return "Confirm MFA";
+  if (input.awaitingSecondStep) return "Confirm code";
   if (input.awaitingPasskeyDuressCode || input.guestUnlock) return "Unlock";
   return UNLOCK_VERB[input.activeMethod];
 }
@@ -86,7 +85,7 @@ export function unlockTitle(input: {
   awaitingSecondStep: boolean;
 }): string {
   if (input.signIn) return "Sign in";
-  if (input.firstRun) return "Seal this device";
-  if (input.awaitingSecondStep) return "Confirm it is you";
+  if (input.firstRun) return "Use a passkey or PIN";
+  if (input.awaitingSecondStep) return "Confirm it’s you";
   return "Unlock";
 }
