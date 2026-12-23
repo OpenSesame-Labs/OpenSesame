@@ -43,10 +43,18 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
     const initial = await page.evaluate(() =>
       Number(sessionStorage.getItem("__startup_worker_navigation_check")),
     );
-    let requests = 0;
+    // The page both preloads and imports this module, and an import that starts
+    // after a failed preload fetches it again. Fail it for the whole first
+    // document, so only a second document can recover.
+    let documents = 0;
+    let refused = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) documents += 1;
+    });
     await context.route(`**${dependencyPath}`, (route) => {
-      requests += 1;
-      return requests === 1 ? route.fulfill({ status: 503 }) : route.continue();
+      if (documents > 1) return route.continue();
+      refused += 1;
+      return route.fulfill({ status: 503 });
     });
     await page.reload({ waitUntil: "commit" });
     await page.waitForFunction(
@@ -57,10 +65,11 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       { timeout: 30_000 },
     );
     await setup.waitFor({ timeout: 30_000 });
+    assert.ok(refused > 0, "the controlled page asked for the dependency");
     assert.equal(
-      requests,
+      documents,
       2,
-      "a controlled page retries the failed dependency",
+      "a controlled page reloads once for the failed dependency",
     );
     console.log(
       "PASS: a worker-controlled phone recovers from a failed eager module",
