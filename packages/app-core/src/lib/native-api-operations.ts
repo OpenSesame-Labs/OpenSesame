@@ -50,6 +50,8 @@ export type NativeApiOperationDefinition = {
   origin?: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** For a fixed read whose full page can outweigh the shared limit. */
+  maxBytes?: number;
   /** Called once, just before a request can leave; nothing thrown before it was sent. */
   onDispatch?: () => void;
 };
@@ -276,6 +278,8 @@ export async function executeNativeApiRequest(
     const signals = [definition.signal, transport.signal].filter(
       (signal): signal is AbortSignal => signal !== undefined,
     );
+    if (definition.maxBytes !== undefined)
+      request.maxBytes = definition.maxBytes;
     if (signals.length) request.signal = AbortSignal.any(signals);
     if (definition.method === "POST") {
       safeProjection(

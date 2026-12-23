@@ -41,18 +41,21 @@ export type NativeApiHttpRequest = {
   signal?: AbortSignal;
   /** Statuses the provider documents as proof; their body is never read. */
   validStatuses?: readonly number[];
+  /** The most this answer may weigh; only a compiled contract raises it. */
+  maxBytes?: number;
 };
 
 async function reply(
   response: Response,
   signal: AbortSignal,
+  maxBytes = 256 * 1024,
 ): Promise<BoundaryValue> {
   if (signal.aborted) {
     void response.body?.cancel().catch(() => undefined);
     throw new NativeApiError("network");
   }
   try {
-    return await nativeResponseJson(response, { maxBytes: 256 * 1024, signal });
+    return await nativeResponseJson(response, { maxBytes, signal });
   } catch {
     throw new NativeApiError("response", response.status);
   }
@@ -131,7 +134,7 @@ export async function nativeApiHttp(
       if (controller.signal.aborted) throw new NativeApiError("network");
       body = answeredByStatus(request, response)
         ? {}
-        : await reply(response, controller.signal);
+        : await reply(response, controller.signal, request.maxBytes);
     } finally {
       try {
         // Keep the original request deadline and cancellation live through cleanup.

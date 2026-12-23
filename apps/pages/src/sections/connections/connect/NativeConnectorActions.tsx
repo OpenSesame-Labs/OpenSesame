@@ -25,7 +25,10 @@ import {
   nativeVerified,
   nativeVisibleFields,
 } from "./native-connector-ui-values.js";
-import { useNativeActionWithdrawal } from "./useNativeActionWithdrawal.js";
+import {
+  useNativeActionWithdrawal,
+  useOwnFlash,
+} from "./useNativeActionWithdrawal.js";
 
 function NativeActionResults({
   result,
@@ -94,7 +97,8 @@ function useNativeActionModel({
   onFlash,
 }: ActionProps) {
   const [values, setValues] = useState(() => nativeDefaults(action.fields));
-  const pending = useSecretBackendAction(onFlash);
+  const notice = useOwnFlash(onFlash, action.id);
+  const pending = useSecretBackendAction(notice.raise);
   const { busy, failure } = pending;
   const [result, setResult] = useState<SafeActionResult | null>(null);
   const [readRevision, setReadRevision] = useState(0);
@@ -106,8 +110,7 @@ function useNativeActionModel({
     event.preventDefault();
     if (!enabled || busy || missing) return;
     setResult(null);
-    // The page header repeats a failure; a retry must take it down too.
-    if (failure) onFlash(null);
+    notice.withdraw();
     setReadRevision((revision) => revision + 1);
     await pending.run(async (owner) => {
       try {

@@ -46,13 +46,15 @@ const draft = {
 };
 declareConnectionsTutorial();
 
+const VERIFY = "/v1/payment_methods?type=card&limit=1";
+const LIST = "/v1/payment_methods?type=card&limit=20";
 const fixtures: Awaited<ReturnType<typeof stripeOracle>>[] = [];
 afterEach(async () => {
   cleanup();
   for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
 });
 async function oracle() {
-  const o = await stripeOracle("/v1/payment_methods?type=card&limit=20");
+  const o = await stripeOracle([VERIFY, LIST]);
   fixtures.push(o);
   o.reply(cards);
   return o;
@@ -169,7 +171,7 @@ it("configures the common Stripe Vault form, seals/reloads its key and reads onl
       (request) =>
         request.authorized &&
         request.emptyBody &&
-        request.path === "/v1/payment_methods?type=card&limit=20",
+        (request.path === VERIFY || request.path === LIST),
     ),
   ).toBe(true);
   expect(o.context.egressCalls).toEqual([]);
@@ -201,7 +203,7 @@ it("refuses a wrong key at the independent native HTTPS header oracle", async ()
     {
       authorized: false,
       emptyBody: true,
-      path: "/v1/payment_methods?type=card&limit=20",
+      path: VERIFY,
     },
   ]);
   expect(
@@ -336,7 +338,7 @@ it("unmounting its actual common action cancels the original TLS stream with no 
   await hold.closed;
   expect(page.onFlash).not.toHaveBeenCalled();
   expect(
-    screen.queryByRole("region", { name: /Stripe Vault cards/ }),
+    screen.queryByRole("region", { name: /^Showing \d+ cards/ }),
   ).toBeNull();
   expect(o.browser).not.toHaveBeenCalled();
 });
@@ -356,7 +358,8 @@ it("takes a failed read's notice down once the retry works", async () => {
   await read();
   await screen.findByRole("region", { name: "Showing 1 cards" });
   expect(screen.queryByRole("img", { name: text })).toBeNull();
-  expect(page.onFlash.mock.lastCall).toEqual([null]);
+  const [[raised]] = page.onFlash.mock.calls;
+  expect(page.onFlash.mock.lastCall).toEqual([null, raised]);
   await read();
   await screen.findByRole("region", { name: "Showing 1 cards" });
   expect(page.onFlash).toHaveBeenCalledTimes(2);

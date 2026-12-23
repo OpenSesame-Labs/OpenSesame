@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { useOwnFlash } from "./connect/useNativeActionWithdrawal.js";
+import { useScopedState } from "./use-scoped-state.js";
 import { useFlashNotice } from "./useFlashNotice.js";
 
 afterEach(() => {
@@ -52,4 +54,42 @@ describe("a connector page's failure mark, mirrored into the bell", () => {
     hook.unmount();
     expect(listNotices()).toEqual([]);
   });
+});
+
+/** Two actions on one page, over the page's real notice. */
+function page() {
+  return renderHook(() => {
+    const [flash, setFlash] = useScopedState<Flash>("stripe-vault");
+    return {
+      flash,
+      list: useOwnFlash(setFlash, "list"),
+      verify: useOwnFlash(setFlash, "verify"),
+    };
+  });
+}
+const failed = (text: string): Flash => ({ tone: "err", text });
+
+it("takes down the notice the retried action raised", () => {
+  const { result } = page();
+  act(() => result.current.list.raise(failed("list")));
+  expect(result.current.flash?.text).toBe("list");
+  act(() => result.current.list.withdraw());
+  expect(result.current.flash).toBeNull();
+});
+
+it("leaves a newer notice from another action, even one worded the same", () => {
+  const { result } = page();
+  act(() => result.current.list.raise(failed("offline")));
+  act(() => result.current.verify.raise(failed("offline")));
+  act(() => result.current.list.withdraw());
+  expect(result.current.flash?.text).toBe("offline");
+  act(() => result.current.verify.withdraw());
+  expect(result.current.flash).toBeNull();
+});
+
+it("leaves the page's notice alone when the action never failed", () => {
+  const { result } = page();
+  act(() => result.current.verify.raise(failed("verify")));
+  act(() => result.current.list.withdraw());
+  expect(result.current.flash?.text).toBe("verify");
 });

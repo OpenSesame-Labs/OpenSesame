@@ -59,9 +59,9 @@ async function emulated(...cards: StripeCard[]) {
   };
 }
 /** The same call made by Stripe's typed SDK, the one Alchemy deploys with. */
-function sdkCards(url: string) {
+function sdkCards(url: string, limit = 20) {
   return Effect.runPromise(
-    GetPaymentMethods({ type: "card", limit: 20 }).pipe(
+    GetPaymentMethods({ type: "card", limit }).pipe(
       Effect.provide(Stripe.ApiVersion.of("2026-09-30.endive")),
       Effect.provide(
         Stripe.credentials({
@@ -90,11 +90,14 @@ const saved = () =>
 describe("agreement with Stripe's typed SDK", () => {
   it("sends the request the SDK sends", async () => {
     const vault = await emulated(stripeCard());
-    await vault.connect();
-    await sdkCards(vault.url);
-    const [ours, theirs] = vault.state.requests;
-    expect(wire(ours)).toEqual(wire(theirs));
-    expect(wire(ours).authorization).toBe(`Bearer ${key}`);
+    const { connectionId } = await vault.connect();
+    await vault.read(connectionId);
+    await sdkCards(vault.url, 1);
+    await sdkCards(vault.url, 20);
+    const [connect, read, one, twenty] = vault.state.requests;
+    expect(wire(connect)).toEqual(wire(one));
+    expect(wire(read)).toEqual(wire(twenty));
+    expect(wire(read).authorization).toBe(`Bearer ${key}`);
   });
 
   it("reads every card the SDK reads, across brands, wallets and owners", async () => {
@@ -280,7 +283,7 @@ describe("Stripe's documented failures", () => {
           object: "list",
           url: "/v1/payment_methods",
           has_more: false,
-          data: [stripeCard({ metadata: { note: "x".repeat(262_144) } })],
+          data: [stripeCard({ metadata: { note: "x".repeat(1024 * 1024) } })],
         }),
     ],
     [
@@ -315,6 +318,22 @@ describe("Stripe's documented failures", () => {
     });
     vault.state.fault = null;
     expect((await vault.read(connectionId)).items).toHaveLength(1);
+  });
+
+  it("connects and lists when every card carries all the metadata Stripe allows", async () => {
+    const metadata = Object.fromEntries(
+      Array.from({ length: 50 }, (_, n) => [
+        `${n}`.padEnd(40, "k"),
+        "v".repeat(500),
+      ]),
+    );
+    const vault = await emulated(
+      ...Array.from({ length: 25 }, () => stripeCard({ metadata })),
+    );
+    const { connectionId } = await vault.connect();
+    const result = await vault.read(connectionId);
+    expect(result.items).toHaveLength(20);
+    expect(JSON.stringify(result)).not.toContain("vvv");
   });
 
   it("never shows a response that echoes the key", async () => {

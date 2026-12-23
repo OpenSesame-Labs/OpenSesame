@@ -1,8 +1,11 @@
 /** @vitest-environment jsdom */
+import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { useScopedState } from "../use-scoped-state.js";
 import { NativeConnectorSummary } from "./NativeConnectorSummary.js";
+import { NativeMcpTools } from "./NativeMcpTools.js";
 import {
   nativeUiController,
   nativeUiDescriptor,
@@ -310,4 +313,82 @@ it("reports a missing expiry as unknown without inferring an unlimited token lif
   expect(result.container.textContent).not.toMatch(
     /never expires|long-lived|renews itself/i,
   );
+});
+
+type Controller = ReturnType<typeof nativeUiController>;
+
+function Page({
+  controller,
+  mcp = false,
+  revision = 1,
+}: {
+  controller: Controller;
+  mcp?: boolean;
+  revision?: number;
+}) {
+  const view = nativeUiView();
+  const [flash, setFlash] = useScopedState<Flash>("algolia");
+  const shared = { view, controller, onChanged: () => {}, onFlash: setFlash };
+  return (
+    <>
+      <p data-testid="header">{flash?.text}</p>
+      {mcp ? (
+        <NativeMcpTools {...shared} />
+      ) : (
+        <NativeConnectorSummary
+          key={revision}
+          {...shared}
+          descriptor={nativeUiDescriptor()}
+          onRemoved={() => {}}
+        />
+      )}
+    </>
+  );
+}
+const header = () => screen.getByTestId("header").textContent;
+const press = (name: string) =>
+  userEvent.click(screen.getByRole("button", { name }));
+
+it("takes a failed verification's notice down once verifying works, even after a saved revision remounts it", async () => {
+  const controller = nativeUiController(nativeUiView());
+  controller.verify.mockRejectedValueOnce(new Error("Provider is down."));
+  const page = render(<Page controller={controller} />);
+  await press("Verify Algolia access");
+  await waitFor(() => expect(header()).toBe("Provider is down."));
+  page.rerender(<Page controller={controller} revision={2} />);
+  expect(header()).toBe("Provider is down.");
+  await press("Verify Algolia access");
+  await waitFor(() => expect(header()).toBe(""));
+});
+
+it("takes a failed tool discovery's notice down once discovery works", async () => {
+  const controller = nativeUiController(nativeUiView());
+  controller.invoke
+    .mockRejectedValueOnce(new Error("Provider is down."))
+    .mockResolvedValueOnce({ label: "Tools", items: [] });
+  render(<Page controller={controller} mcp />);
+  await press("Discover MCP tools");
+  await waitFor(() => expect(header()).toBe("Provider is down."));
+  await press("Discover MCP tools");
+  await screen.findByText("Tools · 0 tools");
+  expect(header()).toBe("");
+});
+
+it("keeps a failed verification on the page when another action is retried", async () => {
+  const controller = nativeUiController(nativeUiView());
+  controller.invoke
+    .mockRejectedValueOnce(new Error("Read failed."))
+    .mockResolvedValueOnce({ label: "Algolia indexes", items: [] });
+  controller.verify.mockRejectedValueOnce(new Error("Verify failed."));
+  render(<Page controller={controller} />);
+  await userEvent.click(
+    screen.getByText("Read Algolia indexes", { selector: "summary" }),
+  );
+  await press("Read Algolia indexes");
+  await waitFor(() => expect(header()).toBe("Read failed."));
+  await press("Verify Algolia access");
+  await waitFor(() => expect(header()).toBe("Verify failed."));
+  await press("Read Algolia indexes");
+  await screen.findByRole("region", { name: "Algolia indexes" });
+  expect(header()).toBe("Verify failed.");
 });

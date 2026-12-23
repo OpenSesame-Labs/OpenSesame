@@ -21,7 +21,7 @@ const STRIPE_READ_URLS = new Map([
   ["stripe-issuing", "https://api.stripe.com/v1/issuing/cards?limit=20"],
   [
     "stripe-vault",
-    "https://api.stripe.com/v1/payment_methods?type=card&limit=20",
+    "https://api.stripe.com/v1/payment_methods?type=card&limit=1",
   ],
 ]);
 

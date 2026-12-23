@@ -13,7 +13,10 @@ import type {
   NativeConnectorController,
   SafeActionResult,
 } from "./native-connector-ui.js";
-import { useNativeActionWithdrawal } from "./useNativeActionWithdrawal.js";
+import {
+  useNativeActionWithdrawal,
+  useOwnFlash,
+} from "./useNativeActionWithdrawal.js";
 
 function toolAction(
   tool: SafeActionResult["items"][number],
@@ -52,7 +55,8 @@ export function NativeMcpTools({
   disabled?: boolean;
 }) {
   const [discovery, setDiscovery] = useState<SafeActionResult | null>(null);
-  const pending = useSecretBackendAction(onFlash);
+  const notice = useOwnFlash(onFlash, "mcp.tools.list");
+  const pending = useSecretBackendAction(notice.raise);
   const { busy, failure } = pending;
   const enabled = !disabled && view.status === "connected";
   const scope = JSON.stringify([
@@ -68,6 +72,7 @@ export function NativeMcpTools({
   async function discover() {
     if (!enabled || busy) return;
     setDiscovery(null);
+    notice.withdraw();
     await pending.run(async (owner) => {
       try {
         const found = await controller.invoke(

@@ -81,7 +81,7 @@ function certificate() {
 
 function routeOracle(
   tls: ReturnType<typeof certificate>,
-  expectedPath: string,
+  expectedPath: string | readonly string[],
   contract: PaymentOracleContract,
 ) {
   const requests: { authorized: boolean; path: string; emptyBody: boolean }[] =
@@ -93,7 +93,7 @@ function routeOracle(
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
     const authorized =
       request.method === "GET" &&
-      request.url === expectedPath &&
+      [expectedPath].flat().some((path) => path === request.url) &&
       request.headers.authorization === contract.authorization &&
       Object.entries(contract.headers).every(
         ([name, value]) => request.headers[name] === value,
@@ -181,7 +181,7 @@ function oracleFetch(
 
 /** Independent HTTPS route/auth oracle behind the real captured native transport boundary. */
 export async function stripeOracle(
-  expectedPath = "/v1/balance",
+  expectedPath: string | readonly string[] = "/v1/balance",
   contract: PaymentOracleContract = stripeContract,
 ) {
   const storage = await runtimeFixture();

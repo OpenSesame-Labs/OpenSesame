@@ -22,7 +22,7 @@ const cards = {
 };
 const verify = {
   method: "GET",
-  url: "https://api.stripe.com/v1/payment_methods?type=card&limit=20",
+  url: "https://api.stripe.com/v1/payment_methods?type=card&limit=1",
   headers: { "Stripe-Version": "2026-09-30.endive" },
 };
 type Read = { method: string; url: string; headers: Record<string, string> };
