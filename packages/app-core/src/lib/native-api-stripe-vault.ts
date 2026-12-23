@@ -15,8 +15,9 @@ const cards = z.object({
     .array(
       z.object({
         object: z.literal("payment_method"),
-        // Cards saved before PaymentMethods keep their card_ or src_ id.
-        id: z.string().regex(/^(?:pm|card|src)_[A-Za-z0-9]{1,128}$/),
+        // Older cards keep a card_ or src_ ID and Stripe promises no prefix, so
+        // an unfamiliar one must not cost the whole list.
+        id: z.string().regex(/^[A-Za-z0-9_]{1,255}$/),
         type: z.literal("card"),
         livemode: z.boolean(),
         // Stripe sets neither on a card that was used but never saved.

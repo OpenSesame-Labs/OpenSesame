@@ -340,3 +340,24 @@ it("unmounting its actual common action cancels the original TLS stream with no 
   ).toBeNull();
   expect(o.browser).not.toHaveBeenCalled();
 });
+it("takes a failed read's notice down once the retry works", async () => {
+  const o = await oracle();
+  const s = await saved();
+  const page = mount(s.view.connectionId);
+  const read = () =>
+    userEvent.click(screen.getByRole("button", { name: "List cards" }));
+  await screen.findByRole("button", { name: "List cards" });
+  o.reply({ error: { message: "private" } }, 503);
+  await read();
+  const text = "Provider did not return the expected response";
+  await screen.findByRole("img", { name: text });
+  expect(page.onFlash.mock.calls).toEqual([[{ tone: "err", text }]]);
+  o.reply(cards);
+  await read();
+  await screen.findByRole("region", { name: "Showing 1 cards" });
+  expect(screen.queryByRole("img", { name: text })).toBeNull();
+  expect(page.onFlash.mock.lastCall).toEqual([null]);
+  await read();
+  await screen.findByRole("region", { name: "Showing 1 cards" });
+  expect(page.onFlash).toHaveBeenCalledTimes(2);
+});

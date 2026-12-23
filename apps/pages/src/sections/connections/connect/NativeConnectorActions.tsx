@@ -8,6 +8,13 @@ import { useSecretBackendAction } from "../secret-backends/useSecretBackendActio
 import { NativeInputFields } from "./NativeConnectorFields.js";
 import { NativeMcpArgumentGuide } from "./NativeMcpArgumentGuide.js";
 import { NativeSecretResult } from "./NativeSecretResult.js";
+import type {
+  NativeActionDescriptor,
+  NativeConnectorCallbacks,
+  NativeConnectorController,
+  NativeConnectorDescriptor,
+  SafeActionResult,
+} from "./native-connector-ui.js";
 import {
   nativeDefaults,
   nativeError,
@@ -18,19 +25,15 @@ import {
   nativeVerified,
   nativeVisibleFields,
 } from "./native-connector-ui-values.js";
-import type {
-  NativeActionDescriptor,
-  NativeConnectorCallbacks,
-  NativeConnectorController,
-  NativeConnectorDescriptor,
-  SafeActionResult,
-} from "./native-connector-ui.js";
 import { useNativeActionWithdrawal } from "./useNativeActionWithdrawal.js";
 
 function NativeActionResults({
   result,
   origins,
-}: { result: SafeActionResult; origins: readonly string[] }) {
+}: {
+  result: SafeActionResult;
+  origins: readonly string[];
+}) {
   return (
     <section aria-label={result.label}>
       <output>{result.label}</output>
@@ -103,6 +106,8 @@ function useNativeActionModel({
     event.preventDefault();
     if (!enabled || busy || missing) return;
     setResult(null);
+    // The page header repeats a failure; a retry must take it down too.
+    if (failure) onFlash(null);
     setReadRevision((revision) => revision + 1);
     await pending.run(async (owner) => {
       try {

@@ -49,7 +49,11 @@ function Settings({
   a,
   b,
   onFlash,
-}: { a: string; b: string; onFlash: (flash: Flash) => void }) {
+}: {
+  a: string;
+  b: string;
+  onFlash: (flash: Flash | null) => void;
+}) {
   const provider = catalogProvider("linear");
   if (!provider) throw new Error("Missing Linear catalog entry");
   const [rows, setRows] = useTailscaleConnections();
@@ -182,7 +186,7 @@ async function fixture() {
       scrubCallback: vi.fn(),
     }),
   );
-  const onFlash = vi.fn<(flash: Flash) => void>();
+  const onFlash = vi.fn<(flash: Flash | null) => void>();
   const mounted = render(
     <MemoryRouter initialEntries={["/settings/connections/linear"]}>
       <Settings a={a} b={b} onFlash={onFlash} />
