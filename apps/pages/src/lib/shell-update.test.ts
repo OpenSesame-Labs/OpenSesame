@@ -19,14 +19,17 @@ import {
   holdUpdateWhileOpen,
   installSessionReload,
 } from "./sw-update-guard.js";
+import { withUnlockCeremony } from "./unlock-ceremony-arm.js";
 
-let state: Pick<VaultState, "status" | "guest">;
+type Read = Pick<VaultState, "status" | "guest"> &
+  Partial<Pick<VaultState, "awaitingSecondStep">>;
+let state: Read;
 let tell: () => void = () => {};
 let stop: () => void = () => {};
 
 beforeEach(() => {
   state = { status: "locked", guest: false };
-  // SAFETY: the fixture carries `status` and `guest`, the only VaultState fields the guard reads.
+  // SAFETY: the fixture carries the only VaultState fields the guard reads.
   vi.spyOn(vaultStore, "getSnapshot").mockImplementation(
     () => state as VaultState,
   );
@@ -60,6 +63,28 @@ describe("an update and an open vault", () => {
     expect(reloadIsHeld()).toBe(false);
   });
 
+  it("waits while a second step is still to come", () => {
+    stop = holdUpdateWhileOpen();
+    vaultIs({ status: "locked", guest: false, awaitingSecondStep: true });
+    expect(reloadIsHeld()).toBe(true);
+    vaultIs({ status: "locked", guest: false, awaitingSecondStep: false });
+    expect(reloadIsHeld()).toBe(false);
+  });
+
+  it("waits while a vault is being opened, and no longer when that fails", async () => {
+    let settle: (error?: Error) => void = () => {};
+    const attempt = withUnlockCeremony(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          settle = (error) => (error ? reject(error) : resolve());
+        }),
+    );
+    expect(reloadIsHeld()).toBe(true);
+    settle(new Error("wrong password"));
+    await expect(attempt).rejects.toThrow("wrong password");
+    expect(reloadIsHeld()).toBe(false);
+  });
+
   it("waits for a vault that was open already", () => {
     state = { status: "unlocked", guest: true };
     stop = holdUpdateWhileOpen();
@@ -69,13 +94,18 @@ describe("an update and an open vault", () => {
   });
 
   it.each([
-    { guest: false, reloads: 1 },
-    { guest: true, reloads: 0 },
+    { guest: false, awaitingSecondStep: false, reloads: 1 },
+    { guest: true, awaitingSecondStep: false, reloads: 0 },
+    { guest: false, awaitingSecondStep: true, reloads: 0 },
   ])(
-    "in a hidden tab reloads $reloads times when guest is $guest",
-    async ({ guest, reloads }) => {
+    "in a hidden tab reloads $reloads times (guest $guest, code due $awaitingSecondStep)",
+    async ({ guest, awaitingSecondStep, reloads }) => {
       vi.useFakeTimers();
-      state = { status: "unlocked", guest };
+      state = {
+        status: awaitingSecondStep ? "locked" : "unlocked",
+        guest,
+        awaitingSecondStep,
+      };
       vi.spyOn(worker, "updateIsOwed").mockReturnValue(true);
       const reload = vi
         .spyOn(worker, "forceSessionReload")

@@ -17,6 +17,7 @@ import {
   wrapVaultKeyWithPassword,
 } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
+import { headerWithPassword } from "./master-wrap.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -141,6 +142,19 @@ describe("rewrapVaultKey edge cases", () => {
       "",
     );
     expect(next.hint).toBeUndefined();
+  });
+});
+
+describe("headerWithPassword", () => {
+  it("drops the reminder written for the password it replaces", async () => {
+    const { header, rawVaultKey } = await createVault(PASSWORD, "the usual");
+    const next = await headerWithPassword(
+      header,
+      rawVaultKey,
+      "velvet harbour thistle",
+    );
+    expect(next.hint).toBeUndefined();
+    expect(next.wrap).not.toEqual(header.wrap);
   });
 });
 

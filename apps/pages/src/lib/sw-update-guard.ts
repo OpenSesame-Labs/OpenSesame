@@ -40,11 +40,14 @@ export function lockAfterDraft(store: { lock: () => void }): void {
   void saveDirtyDrafts().finally(() => store.lock());
 }
 
-/** Hold a release for as long as a vault is open on this page. */
+/** The first step is done and the person has gone to fetch their code. */
+const awaitsCode = () => vaultStore.getSnapshot().awaitingSecondStep === true;
+
+/** Hold a release while a vault is open here, or halfway to it. */
 export function holdUpdateWhileOpen(): () => void {
   let release: (() => void) | null = null;
   const settle = () => {
-    if (vaultStore.getSnapshot().status === "unlocked") {
+    if (vaultStore.getSnapshot().status === "unlocked" || awaitsCode()) {
       release ??= holdReload();
       return;
     }
@@ -65,6 +68,7 @@ function mayUpdateUnseen(): boolean {
   return (
     document.visibilityState === "hidden" &&
     updateIsOwed() &&
+    !awaitsCode() &&
     vaultStore.getSnapshot().guest !== true
   );
 }

@@ -77,8 +77,9 @@ itself as automated, and such a browser is never given the automatic tour.
    that arrives while a vault is being made waits until it is locked. The first
    document finishes without cross-origin isolation, as it did before the
    worker existed; the next load has it.
-   Later updates wait as well, for as long as a vault is open: a reload locks
-   a vault, and erases one being tried without saving. The update lands when
+   Later updates wait as well, for as long as a vault is open or being
+   opened, the wait for a second-step code included: a reload locks a vault,
+   and erases one being tried without saving. The update lands when
    the vault is locked, or in a tab hidden for 30 seconds, and never there over
    a guest's vault.
 8. **A failure is said beside the form it is about**, as well as in the tray.
