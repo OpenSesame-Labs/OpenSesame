@@ -11,6 +11,7 @@ import {
 } from "./federated-pending-link.js";
 import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
+  FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
   adoptFederatedIdentity,
   continueAsGuest,
   guestAuthDependencies,
@@ -50,6 +51,15 @@ afterEach(() => {
   clearNotices();
   Object.assign(guestAuthDependencies, original);
   clearGuestSessionPerson();
+});
+
+it("tells the person what to do when a guest cannot start", () => {
+  expect(FRESH_GUEST_SIGN_OUT_MESSAGE).toBe(
+    "Sign out of the current account first, then continue as a fresh guest.",
+  );
+  expect(FRESH_GUEST_STATUS_UNKNOWN_MESSAGE).toBe(
+    "Check your connection, then try again.",
+  );
 });
 
 it("refuses a fresh guest while this device holds an approved Host grant", async () => {

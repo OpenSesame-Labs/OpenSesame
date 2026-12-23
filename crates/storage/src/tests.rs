@@ -201,9 +201,9 @@ async fn migrate_and_org_boundary() {
     let db = Db::connect_memory().await.unwrap();
     let org = OrganizationId::new();
     db.create_organization(&org, "acme").await.unwrap();
-    assert!(db.authority_quorum_ok().await.unwrap());
+    assert!(Store::quorum_ok(&db).await.unwrap());
     db.set_authority_quorum(false).await.unwrap();
-    assert!(!db.authority_quorum_ok().await.unwrap());
+    assert!(!Store::quorum_ok(&db).await.unwrap());
 }
 
 #[tokio::test]

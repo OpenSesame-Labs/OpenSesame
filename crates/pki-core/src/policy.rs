@@ -1032,6 +1032,15 @@ mod tests {
             evaluate(&with_dns(FieldRule::deny(["*"])), &candidate()).unwrap_err()[0].reason,
             "value \"api.example.com\" is explicitly denied"
         );
+
+        // An address rule reads a block as numbers, not as text.
+        let addressed = PolicyCandidate {
+            sans: vec![SanEntry::Ip("10.1.2.3".parse().unwrap())],
+            ..candidate()
+        };
+        let mut in_block = PolicyRules::default();
+        in_block.san.ip = FieldRule::allow(["10.0.0.0/8"]);
+        assert!(evaluate(&in_block, &addressed).is_ok());
     }
 
     #[test]
@@ -1048,7 +1057,11 @@ mod tests {
         assert!(!glob_matches("exact", "exactly"));
         assert!(glob_matches("", ""));
         assert!(!glob_matches("*.example.com", "com"));
-        assert!(!glob_matches("*a*b*c*d*e*f*g*h*i*", "abcdefghi"));
+        assert!(!glob_matches("*api*.example.com", "a.api.example.com"));
+        assert!(glob_matches("*.b*.com", "aaa.b.com"));
+        // Seven wildcards are considered and an eighth is refused.
+        assert!(glob_matches("a*b*c*d*e*f*g*h", "abcdefgh"));
+        assert!(!glob_matches("a*b*c*d*e*f*g*h*", "abcdefgh"));
     }
 
     #[test]
@@ -1058,7 +1071,10 @@ mod tests {
         assert!(ip_matches("10.1.2.0/24", "10.1.2.255"));
         assert!(!ip_matches("10.1.2.0/24", "10.1.3.0"));
         assert!(ip_matches("10.1.2.3", "10.1.2.3"));
+        assert!(ip_matches("10.1.2.3/32", "10.1.2.3"));
+        assert!(!ip_matches("10.1.2.3/32", "10.1.2.4"));
         assert!(!ip_matches("10.1.2.3", "10.1.2.4"));
+        assert!(ip_matches("2001:db8:0:0::1", "2001:db8::1"));
         assert!(ip_matches("0.0.0.0/0", "203.0.113.9"));
         assert!(ip_matches("2001:db8::/32", "2001:db8:1234::1"));
         assert!(!ip_matches("2001:db8::/32", "2001:db9::1"));
@@ -1076,6 +1092,8 @@ mod tests {
         assert!(cidr_contains(network, 9, "10.129.0.1".parse().unwrap()));
         assert!(!cidr_contains(network, 9, "10.127.0.1".parse().unwrap()));
         assert!(cidr_contains(network, 0, "203.0.113.1".parse().unwrap()));
+        assert!(ip_matches("172.16.0.0/12", "172.31.0.1"));
+        assert!(!ip_matches("172.16.0.0/12", "172.32.0.1"));
     }
 
     #[test]
@@ -1111,28 +1129,19 @@ mod tests {
             fields(&evaluate(&with_dc(shorter), &with_dc_subject).unwrap_err()),
             ["subject.dc"]
         );
+        let bare = |mode| {
+            with_dc(DcRule {
+                mode,
+                components: Vec::new(),
+            })
+        };
+        assert!(evaluate(&bare(RuleMode::Require), &with_dc_subject).is_ok());
         assert_eq!(
-            evaluate(
-                &with_dc(DcRule {
-                    mode: RuleMode::Require,
-                    components: Vec::new()
-                }),
-                &candidate()
-            )
-            .unwrap_err()[0]
-                .reason,
+            evaluate(&bare(RuleMode::Require), &candidate()).unwrap_err()[0].reason,
             AT_LEAST_ONE_REQUIRED
         );
         assert_eq!(
-            evaluate(
-                &with_dc(DcRule {
-                    mode: RuleMode::Allow,
-                    components: Vec::new()
-                }),
-                &with_dc_subject
-            )
-            .unwrap_err()[0]
-                .reason,
+            evaluate(&bare(RuleMode::Allow), &with_dc_subject).unwrap_err()[0].reason,
             NO_VALUE_PERMITTED
         );
         let deny = DcRule {
@@ -1158,124 +1167,82 @@ mod tests {
     /// mutation run flagged it as unprotected.
     #[test]
     fn adversarial_dc_prefix_agreement_is_not_a_match() {
-        let with_dc = |rule: DcRule| PolicyRules {
-            subject: SubjectRules {
-                dc: rule,
-                ..SubjectRules::default()
-            },
-            ..PolicyRules::default()
+        let parts = |dc: &[&str]| dc.iter().map(|part| (*part).to_string()).collect();
+        let refused = |mode, rule: &[&str], subject: &[&str]| {
+            let rules = PolicyRules {
+                subject: SubjectRules {
+                    dc: DcRule {
+                        mode,
+                        components: parts(rule),
+                    },
+                    ..SubjectRules::default()
+                },
+                ..PolicyRules::default()
+            };
+            let named = PolicyCandidate {
+                subject: SubjectDn {
+                    dc: parts(subject),
+                    ..SubjectDn::default()
+                },
+                ..candidate()
+            };
+            evaluate(&rules, &named).is_err_and(|found| fields(&found) == ["subject.dc"])
         };
-        let subject_of = |dc: &[&str]| PolicyCandidate {
-            subject: SubjectDn {
-                cn: Some("api".into()),
-                dc: dc.iter().map(|part| (*part).to_string()).collect(),
-                ..SubjectDn::default()
-            },
-            ..candidate()
-        };
-
-        // The subject extends the allowed sequence: every zipped pair agrees,
-        // and only the length check rejects it.
-        let allow_two = DcRule {
-            mode: RuleMode::Allow,
-            components: vec!["corp".into(), "example".into()],
-        };
-        assert_eq!(
-            fields(
-                &evaluate(
-                    &with_dc(allow_two.clone()),
-                    &subject_of(&["corp", "example", "com"])
-                )
-                .unwrap_err()
-            ),
-            ["subject.dc"],
-            "a subject extending the allowed dc sequence must not be permitted"
-        );
-
-        // The exact sequence is still accepted, so the rule is not simply
-        // rejecting everything.
-        assert!(evaluate(&with_dc(allow_two), &subject_of(&["corp", "example"])).is_ok());
-
-        // And the reverse: the rule is longer than the subject, which likewise
-        // agrees on the zipped prefix.
-        let allow_three = DcRule {
-            mode: RuleMode::Allow,
-            components: vec!["corp".into(), "example".into(), "com".into()],
-        };
-        assert_eq!(
-            fields(
-                &evaluate(&with_dc(allow_three), &subject_of(&["corp", "example"])).unwrap_err()
-            ),
-            ["subject.dc"],
-            "a subject shorter than the allowed dc sequence must not be permitted"
-        );
-
-        // Wildcards must not paper over the length difference either.
-        let allow_wild = DcRule {
-            mode: RuleMode::Allow,
-            components: vec!["*".into(), "*".into()],
-        };
-        assert_eq!(
-            fields(
-                &evaluate(
-                    &with_dc(allow_wild),
-                    &subject_of(&["corp", "example", "com"])
-                )
-                .unwrap_err()
-            ),
-            ["subject.dc"],
-            "wildcards match components, not an arbitrary number of them"
-        );
+        let (two, three) = (["corp", "example"], ["corp", "example", "com"]);
+        for mode in [RuleMode::Allow, RuleMode::Require] {
+            // Every zipped pair agrees here; only the length check refuses.
+            assert!(refused(mode, &two, &three));
+            assert!(refused(mode, &three, &two));
+            // A wildcard is one component, not any number of them.
+            assert!(refused(mode, &["*", "*"], &three));
+            // The exact sequence is accepted, so not everything is refused.
+            assert!(!refused(mode, &two, &two));
+        }
+        assert!(refused(RuleMode::Deny, &two, &two));
+        assert!(!refused(RuleMode::Deny, &two, &three));
     }
 
     #[test]
     fn scalar_constraints_cover_every_mode() {
-        let with_key = |constraint: Constraint<KeyAlgorithm>| PolicyRules {
-            key_algorithms: constraint,
-            ..PolicyRules::default()
-        };
+        use KeyAlgorithm::{EcdsaP256, Ed25519};
         let unknown = PolicyCandidate {
             key_algorithm: None,
             ..candidate()
         };
-        assert!(evaluate(&with_key(Constraint::default()), &candidate()).is_ok());
-        assert_eq!(
-            evaluate(&with_key(Constraint::allow([])), &candidate()).unwrap_err()[0].reason,
-            NO_VALUE_PERMITTED
-        );
-        assert!(evaluate(&with_key(Constraint::allow([])), &unknown).is_ok());
-        assert!(evaluate(
-            &with_key(Constraint::allow([KeyAlgorithm::EcdsaP256])),
-            &candidate()
-        )
-        .is_ok());
-        assert_eq!(
-            evaluate(
-                &with_key(Constraint::allow([KeyAlgorithm::Ed25519])),
-                &candidate()
-            )
-            .unwrap_err()[0]
-                .reason,
-            "value \"ecdsa-p256\" is not permitted"
-        );
-        assert_eq!(
-            evaluate(
-                &with_key(Constraint::require([], [KeyAlgorithm::Ed25519])),
-                &unknown
-            )
-            .unwrap_err()[0]
-                .reason,
-            REQUIRED_BUT_ABSENT
-        );
-        assert_eq!(
-            evaluate(
-                &with_key(Constraint::require([], [KeyAlgorithm::Ed25519])),
-                &candidate()
-            )
-            .unwrap_err()[0]
-                .reason,
-            "value \"ecdsa-p256\" is not among the required values"
-        );
+        let check = |constraint: Constraint<KeyAlgorithm>, candidate: &PolicyCandidate| {
+            let rules = PolicyRules {
+                key_algorithms: constraint,
+                ..PolicyRules::default()
+            };
+            evaluate(&rules, candidate).map_err(|found| found[0].reason.clone())
+        };
+        let refused = |reason: &str| Err(reason.to_string());
+        let known = candidate();
+        for (constraint, candidate, expected) in [
+            (Constraint::default(), &known, Ok(())),
+            (Constraint::allow([]), &known, refused(NO_VALUE_PERMITTED)),
+            (Constraint::allow([]), &unknown, Ok(())),
+            (Constraint::allow([EcdsaP256]), &known, Ok(())),
+            (
+                Constraint::allow([Ed25519]),
+                &known,
+                refused("value \"ecdsa-p256\" is not permitted"),
+            ),
+            (Constraint::require([EcdsaP256], []), &known, Ok(())),
+            (Constraint::require([], [EcdsaP256]), &known, Ok(())),
+            (
+                Constraint::require([], [Ed25519]),
+                &unknown,
+                refused(REQUIRED_BUT_ABSENT),
+            ),
+            (
+                Constraint::require([], [Ed25519]),
+                &known,
+                refused("value \"ecdsa-p256\" is not among the required values"),
+            ),
+        ] {
+            assert_eq!(check(constraint, candidate), expected);
+        }
     }
 
     #[test]
@@ -1339,6 +1306,14 @@ mod tests {
         };
         assert_eq!(
             fields(&evaluate(&require, &candidate()).unwrap_err()),
+            ["basic_constraints.ca"]
+        );
+        let unstated = PolicyCandidate {
+            basic_constraints: None,
+            ..candidate()
+        };
+        assert_eq!(
+            fields(&evaluate(&require, &unstated).unwrap_err()),
             ["basic_constraints.ca"]
         );
         assert_eq!(
@@ -1490,6 +1465,7 @@ mod tests {
     fn max_validity_is_layered_on_top_of_the_rules_document() {
         let rules = PolicyRules::default();
         assert!(evaluate_with_max_validity(&rules, Some(7200), &candidate()).is_ok());
+        assert!(evaluate_with_max_validity(&rules, Some(3600), &candidate()).is_ok());
         assert!(evaluate_with_max_validity(&rules, None, &candidate()).is_ok());
         let violations = evaluate_with_max_validity(&rules, Some(60), &candidate()).unwrap_err();
         assert_eq!(violations[0].field, "ttl_seconds");

@@ -222,3 +222,62 @@ fn a_keyfile_of_arbitrary_bytes_is_not_a_panic() {
         );
     }
 }
+
+#[test]
+fn a_keepass_1_file_with_more_padding_than_payload_is_refused() {
+    // About one seed in 256 decrypts to valid cipher padding. The payload that
+    // is left then ends in a random byte, which the format reads as a length.
+    let mut file = vec![0; 124 + 16];
+    file[..8].copy_from_slice(&[0x03, 0xd9, 0xa2, 0x9a, 0x65, 0xfb, 0x4b, 0xb5]);
+    file[8] = 2; // AES
+    for seed in 0..4096_u16 {
+        file[16..18].copy_from_slice(&seed.to_le_bytes());
+        assert!(map_kdbx(&file, Some("password"), None, None).is_err());
+    }
+}
+
+/// A header that names one field, holding `value`, before anything is derived.
+fn kdbx_with_field(major: u8, field: u8, value: &[u8]) -> Vec<u8> {
+    let mut file = vec![
+        0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5, 0, 0, major, 0,
+    ];
+    file.push(field);
+    let length = u32::try_from(value.len()).expect("a short field");
+    let width = if major == 4 { 4 } else { 2 };
+    file.extend_from_slice(&length.to_le_bytes()[..width]);
+    file.extend_from_slice(value);
+    // The end marker. Without it the KDF screen refuses the file first.
+    file.extend(vec![0; 1 + width]);
+    file
+}
+
+#[test]
+fn a_number_field_too_short_for_its_number_is_refused() {
+    // KDBX 3: compression, transform rounds, inner stream. KDBX 4: compression.
+    for (major, field, full) in [(3, 3, 4), (3, 6, 8), (3, 10, 4), (4, 3, 4)] {
+        for length in 0..full {
+            let file = kdbx_with_field(major, field, &vec![0; length]);
+            assert!(
+                map_kdbx(&file, Some("password"), None, None).is_err(),
+                "KDBX {major} field {field} of {length} bytes"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_dictionary_number_too_short_for_its_type_is_refused() {
+    // KDBX 4 public custom data: one entry named "k", then the end marker.
+    for (kind, full) in [(0x04, 4_u8), (0x05, 8), (0x0c, 4), (0x0d, 8)] {
+        for length in 0..full {
+            let mut dictionary = vec![0, 1, kind, 1, 0, 0, 0, b'k', length, 0, 0, 0];
+            dictionary.extend(vec![0; usize::from(length)]);
+            dictionary.push(0);
+            let file = kdbx_with_field(4, 12, &dictionary);
+            assert!(
+                map_kdbx(&file, Some("password"), None, None).is_err(),
+                "type {kind:#x} of {length} bytes"
+            );
+        }
+    }
+}

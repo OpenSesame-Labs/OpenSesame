@@ -121,8 +121,9 @@ Proofs live in `#[cfg(kani)]` modules next to the code. Current bounds:
 - Session control (`crates/session-observe/src/lease.rs`): exhaustive
   `ControlState` enum
 
-`npm run audit:kani` runs `cargo kani` over `opensesame-domain` and
-`opensesame-rotation` only; the session-observe proofs are not part of it.
+`npm run audit:kani` runs `cargo kani` over all three crates. Each Kani release
+carries its own Rust toolchain, so raising the workspace `rust-version` can
+need a newer Kani; the release pins it in `scripts/release/deep-tools.sh`.
 
 ## Shuttle vs Turmoil
 

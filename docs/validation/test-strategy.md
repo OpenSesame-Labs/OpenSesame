@@ -63,8 +63,8 @@ stops refusing still executes the same lines.
 `npm run test:mutation` runs Stryker over the TypeScript planes and
 `cargo-mutants` over a scoped set of Rust files in the decision crates —
 redaction, task-bus, relay, connection-detect, human-vault, sealed-store,
-gateway, pki-core and storage (the exact `--file` list is
-`test:mutation:rust` in the root `package.json`). It is scoped rather
+gateway, pki-core and storage (the exact `--file` lists are the
+`test:mutation:rust*` scripts in the root `package.json`). It is scoped rather
 than workspace-wide on purpose: a surviving mutant in a decision function is a
 fence with no test behind it, while a surviving mutant in glue code is usually
 noise, and drowning the first in the second helps nobody.

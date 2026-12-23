@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [mutation-typescript, mutation-duress, mutation-rust]
+        check: [mutation-typescript, mutation-duress, mutation-rust, mutation-rust-storage, mutation-rust-gateway]
     env:
       CANDIDATE_REVISION: ${{ needs.admit-source.outputs.revision }}
       CARGO_BUILD_JOBS: '2'

@@ -260,3 +260,29 @@ fn pkcs8_armour_stripping_rejects_an_empty_body() {
         pkcs8_pem_to_der("-----BEGIN PRIVATE KEY-----\n!!\n-----END PRIVATE KEY-----\n").is_err()
     );
 }
+
+#[test]
+fn a_bundle_becomes_its_certificates_in_order() {
+    let (root, issued, _) = hierarchy();
+    let chain = format!("{}{}", issued.certificate_pem, root.certificate_pem);
+    let fingerprints: Vec<_> = certificates_der(&chain)
+        .unwrap()
+        .iter()
+        .map(|der| x509::fingerprint_of_der(der))
+        .collect();
+    assert_eq!(
+        fingerprints,
+        [
+            issued.fingerprint_sha256,
+            fingerprint_sha256(&root.certificate_pem).unwrap()
+        ]
+    );
+}
+
+#[test]
+fn a_keystore_is_too_large_only_past_eight_mebibytes() {
+    // The documented limit, spelled out so a changed constant is noticed.
+    let refusal = |size| parse_pkcs12(&vec![0x41; size], "changeit").unwrap_err();
+    assert_eq!(refusal(8_388_608), PkiError::Pkcs12);
+    assert_eq!(refusal(8_388_609), PkiError::TooLarge);
+}

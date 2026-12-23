@@ -83,6 +83,20 @@ fn depth_is_bounded() {
 }
 
 #[test]
+fn nested_lists_reach_the_same_depth_as_nested_objects() {
+    let lists = |levels: usize| {
+        let mut doc = json!("leaf");
+        for _ in 0..levels {
+            doc = json!([doc]);
+        }
+        redact_json(&doc).to_string()
+    };
+    assert!(lists(11).contains("leaf"));
+    assert!(!lists(12).contains("leaf"));
+    assert!(lists(12).contains(MARKER));
+}
+
+#[test]
 fn a_long_hostile_line_scrubs_quickly() {
     let start = std::time::Instant::now();
     let _ = redact_text(&format!("{}password=x", "a.".repeat(100_000)));

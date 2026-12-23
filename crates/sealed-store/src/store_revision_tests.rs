@@ -29,8 +29,10 @@ fn delayed_competing_creator_cannot_overwrite_the_winner() {
             )
         });
         checked_rx.recv().unwrap();
-        root.insert("a", &Entry::parse("first"), &key).unwrap();
+        // Release B before judging A: a panic here would leave B waiting forever.
+        let first = root.insert("a", &Entry::parse("first"), &key);
         completed_tx.send(()).unwrap();
+        first.unwrap();
         assert!(matches!(
             delayed.join().unwrap(),
             Err(StoreError::AlreadyExists(_))

@@ -132,7 +132,7 @@ fn kept_kind(value: &Value) -> bool {
         Value::Null => "null",
         _ => return false,
     };
-    ENGINE.key_keep.iter().any(|keep| keep == kind)
+    ENGINE.key_keep.contains(&kind.to_owned())
 }
 
 fn walk(value: &Value, depth: usize) -> Value {

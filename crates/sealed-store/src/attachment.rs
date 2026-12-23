@@ -708,20 +708,13 @@ fn summary_of(name: &str, manifest: &AttachmentManifest) -> AttachmentSummary {
 
 /// Read exactly `buf.len()` bytes, treating a short stream as an error.
 fn read_exact_chunk(source: &mut dyn Read, buf: &mut [u8]) -> Result<(), StoreError> {
-    let mut filled = 0;
-    while filled < buf.len() {
-        match source.read(&mut buf[filled..]) {
-            Ok(0) => {
-                return Err(StoreError::Crypto(
-                    "source ended before the declared length".into(),
-                ))
-            }
-            Ok(n) => filled += n,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(StoreError::Io(e)),
+    source.read_exact(buf).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::UnexpectedEof {
+            StoreError::Crypto("source ended before the declared length".into())
+        } else {
+            StoreError::Io(error)
         }
-    }
-    Ok(())
+    })
 }
 
 fn hex_lower(bytes: &[u8]) -> String {

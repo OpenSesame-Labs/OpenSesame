@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -7,6 +13,34 @@ import {
   assertMutationReport,
   assertStrykerReport,
 } from "./deep-mutation-report.mjs";
+
+test("parallel Rust mutation workers never share a build directory", () => {
+  // mise.toml points every Cargo build at one directory. Two workers that share
+  // it can run each other's binary, and then no caught or missed is evidence.
+  const { scripts } = JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  const deepCheck = readFileSync(
+    new URL("deep-check.sh", import.meta.url),
+    "utf8",
+  );
+  for (const part of ["rust", "rust-storage", "rust-gateway"]) {
+    const run = scripts[`test:mutation:${part}`];
+    // cargo-mutants creates its output folder but not that folder's parent.
+    assert.match(
+      run,
+      /^mkdir -p artifacts\/mutation && env -u CARGO_TARGET_DIR cargo mutants .* -j 2 /,
+    );
+    // The release reads the report this command writes, and no other.
+    assert.match(`${run} `, new RegExp(` -o artifacts/mutation/${part} `));
+    assert.match(
+      deepCheck,
+      new RegExp(
+        `npm run test:mutation:${part}\n.*deep-mutation-report.mjs artifacts/mutation/${part}\n`,
+      ),
+    );
+  }
+});
 
 test("Rust mutation requires nonempty, complete, survivor-free results", () => {
   const directory = mkdtempSync(join(tmpdir(), "opensesame-mutants-test-"));

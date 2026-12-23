@@ -3,7 +3,7 @@
 set -euo pipefail
 check="${1:?required check name}"
 case "$check" in
-  mutation-typescript|mutation-duress|mutation-rust|dependencies|sast|secrets|kani|miri|shuttle|fuzz-rust|fuzz-typescript|formal-proofs) ;;
+  mutation-typescript|mutation-duress|mutation-rust|mutation-rust-storage|mutation-rust-gateway|dependencies|sast|secrets|kani|miri|shuttle|fuzz-rust|fuzz-typescript|formal-proofs) ;;
   *) echo "Unknown release check: $check" >&2; exit 1 ;;
 esac
 test "$(git rev-parse HEAD)" = "${SOURCE_SHA:?}"
@@ -30,6 +30,14 @@ case "$check" in
   mutation-rust)
     npm run test:mutation:rust
     node scripts/release/deep-mutation-report.mjs artifacts/mutation/rust
+    ;;
+  mutation-rust-storage)
+    npm run test:mutation:rust-storage
+    node scripts/release/deep-mutation-report.mjs artifacts/mutation/rust-storage
+    ;;
+  mutation-rust-gateway)
+    npm run test:mutation:rust-gateway
+    node scripts/release/deep-mutation-report.mjs artifacts/mutation/rust-gateway
     ;;
   dependencies)
     npm run audit:osv

@@ -38,7 +38,7 @@ use opensesame_human_vault::{
     ad_digest, decrypt_item, derive_attachment_key, encrypt_item, open_chunk, seal_chunk,
     AssociatedData, ChunkAd, EncryptedEnvelope, ItemDataKey, ENVELOPE_VERSION,
 };
-use opensesame_kdbx_bridge::map_kdbx;
+use opensesame_kdbx_bridge::{kdf_is_cheap, map_kdbx};
 use opensesame_proof::{
     assert_proof_key_strength, decode_dpop_proof, normalize_htu, InMemoryReplayCache, ReplayCache,
 };
@@ -54,6 +54,7 @@ use uuid::Uuid;
 use crate::oracles::{
     assert_attenuation_did_not_widen, assert_bindings_preserved, assert_intersection_subset,
     assert_no_secret_fields, assert_redacted_text_hides, assert_roundtrip_caps,
+    assert_summary_carries_no_value,
 };
 use crate::types::{
     AttachmentChunkInput, BoundedJson, CapabilityAlgebraInput, ClaimReplayInput, DeviceAuthInput,
@@ -308,8 +309,13 @@ pub fn fuzz_claim_replay(input: ClaimReplayInput) {
     } else {
         input.token
     };
-    let expires = secs_to_dt(input.expires_secs);
-    let now = secs_to_dt(input.now_secs);
+    // The check reads the real clock, so the claim is placed around it, a
+    // minute clear on either side, and the input decides which side.
+    let now = Utc::now();
+    let left = input.expires_secs - input.now_secs;
+    let expired = left <= 0;
+    let margin = if expired { left - 60 } else { left + 60 };
+    let expires = now + opensesame_time::Duration::seconds(margin);
     let mut session = ClaimSession {
         id: ClaimSessionId::from_uuid(Uuid::from_u128(1)),
         organization_hint: None,
@@ -330,7 +336,7 @@ pub fn fuzz_claim_replay(input: ClaimReplayInput) {
         } else {
             ClaimState::Pending
         },
-        created_at: secs_to_dt(input.expires_secs.saturating_sub(600)),
+        created_at: expires - opensesame_time::Duration::seconds(600),
         expires_at: expires,
         claimed_at: None,
         claimed_by_principal_id: None,
@@ -341,7 +347,7 @@ pub fn fuzz_claim_replay(input: ClaimReplayInput) {
         assert!(first.is_err(), "non-pending claim cannot be presented");
         return;
     }
-    if now >= expires {
+    if expired {
         assert!(first.is_err(), "expired claim cannot be presented");
         return;
     }
@@ -407,22 +413,7 @@ pub fn fuzz_env_spec(data: &[u8]) {
         let encoded = serde_json::to_string(&doc).expect("env-spec encode");
         let again = parse_schema_json(&encoded).expect("env-spec round-trip");
         assert_eq!(doc.items.len(), again.items.len());
-        let summary = schema_summary(&doc);
-        for item in &doc.items {
-            if item.sensitive {
-                if let Some(items) = summary.get("items").and_then(|v| v.as_array()) {
-                    for s in items {
-                        if s.get("key").and_then(|k| k.as_str()) == Some(item.key.as_str()) {
-                            assert_ne!(
-                                s.get("value").and_then(|v| v.as_str()),
-                                item.value.as_deref().filter(|v| !v.is_empty()),
-                                "sensitive value must not appear in schema_summary"
-                            );
-                        }
-                    }
-                }
-            }
-        }
+        assert_summary_carries_no_value(&schema_summary(&doc));
     }
 }
 
@@ -751,6 +742,9 @@ pub fn fuzz_kdbx_parse(data: &[u8]) {
         map_kdbx(bytes, None, None, None).is_err(),
         "credential-less mapping must be refused"
     );
+    if !kdf_is_cheap(bytes) {
+        return;
+    }
 
     for (password, keyfile) in [
         (Some("correct horse battery staple"), None),

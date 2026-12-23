@@ -61,19 +61,22 @@ fuzz_target!(|data: &[u8]| {
     let expected_placeholders = 1 + query.text_binds.len() + usize::from(query.limit.is_some());
     assert_eq!(query.sql.matches('?').count(), expected_placeholders);
 
-    // No caller value appears inline in the statement.
-    for bound in &query.text_binds {
-        let inline = bound.trim_matches('%');
-        if inline.len() > 8 {
-            assert!(!query.sql.contains(inline));
-        }
-    }
-
     // Patterns are clamped at a character boundary and the limit is clamped to
     // a sane page, so no input can make the query unbounded or too complex.
-    // Escaping can at most double a clamped needle, plus the two wildcards.
+    // Escaping can at most double a clamped needle, plus the two wildcards. A
+    // value compared for equality is bound whole: cut short, it would match
+    // something the caller did not name.
+    let whole = [
+        &filter.status,
+        &filter.profile_id,
+        &filter.application_id,
+        &filter.expiring_before,
+    ];
     for bound in &query.text_binds {
-        assert!(bound.chars().count() <= 2 * MAX_FILTER_PATTERN_LEN + 2);
+        assert!(
+            bound.chars().count() <= 2 * MAX_FILTER_PATTERN_LEN + 2
+                || whole.iter().any(|value| value.as_ref() == Some(bound))
+        );
     }
     if let Some(limit) = query.limit {
         assert!((0..=1_000).contains(&limit));

@@ -252,3 +252,110 @@ impl Db {
         Ok(rows.iter().map(stored_certificate_policy).collect())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        SealedCertificateMaterial, StoredCrlState, StoredEnrollmentConfig, StoredEstConfig,
+        StoredHsmConnector, StoredScepConfig,
+    };
+
+    #[test]
+    fn every_record_that_holds_a_secret_names_itself_and_hides_it() {
+        let sealed = Some(SealedCertificateMaterial {
+            key_id: "sealing-key".into(),
+            ciphertext: vec![201, 202],
+            nonce: vec![203, 204],
+            aad_digest: "digest".into(),
+        });
+        let text = String::new;
+        let rendered = [
+            format!("{:?}", sealed.clone().unwrap()),
+            format!(
+                "{:?}",
+                StoredEnrollmentConfig {
+                    id: "record".into(),
+                    organization_id: text(),
+                    application_id: text(),
+                    profile_id: text(),
+                    method: text(),
+                    enabled: true,
+                    config_json: text(),
+                    auto_renew_enabled: false,
+                    renew_before_seconds: None,
+                    sealed_secret: sealed.clone(),
+                    version: 1,
+                    created_at: text(),
+                    updated_at: text(),
+                }
+            ),
+            format!(
+                "{:?}",
+                StoredCrlState {
+                    id: "record".into(),
+                    organization_id: text(),
+                    ca_id: text(),
+                    crl_number: 1,
+                    this_update: text(),
+                    next_update: text(),
+                    sealed_der: sealed.clone(),
+                    mirror_urls_json: None,
+                    version: 1,
+                    created_at: text(),
+                    updated_at: text(),
+                }
+            ),
+            format!(
+                "{:?}",
+                StoredHsmConnector {
+                    id: "record".into(),
+                    organization_id: text(),
+                    label: text(),
+                    sealed_pin: sealed.clone(),
+                    module_hint: text(),
+                    key_label_prefix: None,
+                    gateway_ref: None,
+                    status: text(),
+                    version: 1,
+                    created_at: text(),
+                    updated_at: text(),
+                }
+            ),
+            format!(
+                "{:?}",
+                StoredEstConfig {
+                    id: "record".into(),
+                    organization_id: text(),
+                    profile_id: text(),
+                    sealed_passphrase: sealed.clone(),
+                    bootstrap_chain_pem: None,
+                    require_bootstrap: true,
+                    version: 1,
+                    created_at: text(),
+                    updated_at: text(),
+                }
+            ),
+            format!(
+                "{:?}",
+                StoredScepConfig {
+                    id: "record".into(),
+                    organization_id: text(),
+                    profile_id: text(),
+                    challenge_mode: text(),
+                    sealed_static_secret: sealed,
+                    ra_signs_with_ca: false,
+                    include_ca_cert: false,
+                    allow_cert_renewal: false,
+                    version: 1,
+                    created_at: text(),
+                    updated_at: text(),
+                }
+            ),
+        ];
+        for (index, line) in rendered.iter().enumerate() {
+            assert!(line.contains("[REDACTED]"), "{line}");
+            assert!(!line.contains("201") && !line.contains("203"), "{line}");
+            assert!(index == 0 || line.contains("id: \"record\""), "{line}");
+        }
+    }
+}

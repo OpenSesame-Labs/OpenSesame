@@ -90,7 +90,7 @@ npm run test:coverage:ts    # scripts/quality/ts-coverage-gate.mjs; floors ratch
 npm run test:coverage:rust  # cargo llvm-cov --fail-under-lines/-functions
 npm run test:mutation       # Stryker (TS) + cargo-mutants (Rust), scoped high-value files
 npm run test:mutation:ts    # stryker run → artifacts/mutation/typescript.json
-npm run test:mutation:rust  # cargo mutants → artifacts/mutation/rust
+npm run test:mutation:rust  # cargo mutants → artifacts/mutation/rust; rust-storage and rust-gateway run the two slow crates
 npm run test:fuzz:batch     # Jazzer.js long pass (FUZZ_SECONDS=300)
 npm run db:migrate          # @opensesame/database db:migrate
 npm run db:reset            # @opensesame/database db:reset
