@@ -12,6 +12,9 @@
  * A `File` does not survive a reload, and nothing here tries to make it.
  */
 
+import { holdReload } from "../dirty-edit.js";
+import { vaultStore } from "./store.js";
+
 /**
  * What the file picker offers, for the door and for the Import key alike: the
  * formats the pipeline reads. A dotenv file is the first of them.
@@ -76,3 +79,89 @@ export function subscribePendingImport(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+/*
+ * The recovery key offered right after a vault is made (ADR 0232).
+ *
+ * A new vault has one way in. The moment it opens is when a second one costs
+ * least, so whoever made it says so here and the shell draws the offer. It is
+ * memory only: a reload or a lock withdraws it. The key shown may be on paper
+ * by then, so it stays in the vault, and the sealed preference that names it
+ * unanswered has the vault-opened recommendation ask again.
+ */
+
+let making = false;
+let offered = false;
+let created = false;
+/**
+ * An app update reloads the page, and a reload locks the vault. Nobody should
+ * be shown a lock over the vault they made a moment ago, so an update waits
+ * until this one is locked.
+ */
+let releaseUpdate: (() => void) | null = null;
+const offerListeners = new Set<() => void>();
+
+function setOffered(next: boolean): void {
+  if (offered === next) return;
+  offered = next;
+  emitOffer();
+}
+
+function emitOffer(): void {
+  for (const listener of [...offerListeners]) listener();
+}
+
+/**
+ * A vault is being made here and its recovery key will be asked about. Until
+ * the returned function is called an app update waits, and so does anything
+ * else that wants the first word once the vault opens.
+ */
+export function beginMakingVault(): () => void {
+  making = true;
+  const release = holdReload();
+  return () => {
+    making = false;
+    release();
+    emitOffer();
+  };
+}
+
+/** The recovery question is on the screen, or about to be. */
+export function recoveryQuestionOpen(): boolean {
+  return making || offered;
+}
+
+/** A vault was just made on this device and is open. */
+export function offerRecoveryKey(): void {
+  if (vaultStore.getSnapshot().status !== "unlocked") return;
+  created = true;
+  releaseUpdate ??= holdReload();
+  setOffered(true);
+}
+
+export function recoveryKeyOffered(): boolean {
+  return offered;
+}
+
+/** True from the making of a vault in this page until it is locked. */
+export function vaultJustCreated(): boolean {
+  return making || created;
+}
+
+export function settleRecoveryOffer(): void {
+  setOffered(false);
+}
+
+export function subscribeRecoveryOffer(listener: () => void): () => void {
+  offerListeners.add(listener);
+  return () => {
+    offerListeners.delete(listener);
+  };
+}
+
+vaultStore.onLock(() => {
+  created = false;
+  setOffered(false);
+  releaseUpdate?.();
+  releaseUpdate = null;
+});

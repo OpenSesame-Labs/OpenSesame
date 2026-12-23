@@ -294,7 +294,7 @@ describe("a guest start holds the gate only for the reveal", () => {
   });
 
   const guestButton = () =>
-    screen.getByRole("button", { name: "Skip sign-in and continue as guest" });
+    screen.getByRole("button", { name: "Try it without saving" });
 
   function startGuest() {
     render(
@@ -307,7 +307,7 @@ describe("a guest start holds the gate only for the reveal", () => {
     fireEvent.click(guestButton());
   }
 
-  it.each([null, "Set up your own", "Join a session"])(
+  it.each([null, "Choose features first", "Join a session"])(
     "leaves only the open vault when %s was opened meanwhile",
     async (road) => {
       startGuest();

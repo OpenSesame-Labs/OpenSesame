@@ -58,13 +58,15 @@ function readCaptureInputs(env) {
   return { pagesBase, sha, outRoot, repoRoot };
 }
 
-/** Front door: "Set up your own" is visible and no guest road is offered. */
+/** The create page: its form is drawn, with setup as a link under it. */
 async function captureFrontDoor(page, outRoot) {
   const setupOwn = page.getByRole("button", {
-    name: "Set up your own",
+    name: "Choose features first",
     exact: true,
   });
-  await setupOwn.waitFor({ state: "visible", timeout: 20_000 });
+  await page
+    .getByRole("button", { name: "Create my vault", exact: true })
+    .waitFor({ state: "visible", timeout: 20_000 });
   const frontPath = join(outRoot, "live-front-door.png");
   await page.screenshot({ path: frontPath, animations: "disabled" });
 
@@ -77,7 +79,7 @@ async function captureFrontDoor(page, outRoot) {
   return { setupOwn, frontPath };
 }
 
-/** Setup choices: Minimal and Full are both offered after "Set up your own". */
+/** Setup choices: Minimal and Full are both offered after "Choose features first". */
 async function captureSetupChoices(page, setupOwn, outRoot) {
   await setupOwn.click();
   await page
@@ -95,23 +97,23 @@ async function captureSetupChoices(page, setupOwn, outRoot) {
   return { fullChoice, choicesPath };
 }
 
-/** Full profile sign-in: no guest button, and the no-account road is there. */
-async function captureFullSignInRoad(page, fullChoice, outRoot) {
+/** After choosing Full: back on the create page, and no guest button. */
+async function captureFullCreatePage(page, fullChoice, outRoot) {
   await fullChoice.click();
   await page
-    .getByRole("heading", { level: 1, name: "Sign in" })
+    .getByRole("heading", { level: 1, name: "Create your vault" })
     .waitFor({ state: "visible", timeout: 20_000 });
   const guestContinue = await page
     .getByRole("button", { name: "Continue as guest", exact: true })
     .count();
   if (guestContinue !== 0) {
-    throw new Error("Full profile sign-in must not offer Continue as guest");
+    throw new Error("The create page must not offer Continue as guest");
   }
-  const withoutAccount = await page.getByText("Use without an account").count();
-  if (withoutAccount === 0) {
-    throw new Error("Full profile sign-in road missing on live Pages");
+  const create = await page.getByText("Create my vault").count();
+  if (create === 0) {
+    throw new Error("Create page missing after the Full choice on live Pages");
   }
-  const guestPath = join(outRoot, "live-full-sign-in-road.png");
+  const guestPath = join(outRoot, "live-full-create-page.png");
   await page.screenshot({ path: guestPath, animations: "disabled" });
   return guestPath;
 }
@@ -319,7 +321,7 @@ export async function captureLiveSmokeEvidence(env, deps = {}) {
       setupOwn,
       outRoot,
     );
-    const guestPath = await captureFullSignInRoad(page, fullChoice, outRoot);
+    const guestPath = await captureFullCreatePage(page, fullChoice, outRoot);
 
     const manifest = {
       format: "cd-pwa-preview-smoke-evidence",
@@ -331,7 +333,7 @@ export async function captureLiveSmokeEvidence(env, deps = {}) {
       shots: {
         "live-front-door.png": await sha256File(frontPath),
         "live-setup-choices-full.png": await sha256File(choicesPath),
-        "live-full-sign-in-road.png": await sha256File(guestPath),
+        "live-full-create-page.png": await sha256File(guestPath),
       },
     };
     await writeFile(

@@ -15,6 +15,8 @@ export type DraftSaver = () =>
 type Hold = { id: string };
 
 const holds = new Map<string, Hold>();
+/** Reasons to put off an update's reload that are not an unsaved edit. */
+const reloadHolds = new Set<symbol>();
 const savers = new Map<string, DraftSaver>();
 const listeners = new Set<() => void>();
 const saverListeners = new Set<() => void>();
@@ -30,6 +32,23 @@ function emitSavers(): void {
 /** The page has something the person has not saved. */
 export function anyDirtyEdit(): boolean {
   return holds.size > 0;
+}
+
+/** An automatic update has to wait: an unsaved edit, or somebody asked it to. */
+export function reloadIsHeld(): boolean {
+  return anyDirtyEdit() || reloadHolds.size > 0;
+}
+
+/**
+ * Put off an update's reload without claiming that anything is unsaved: tours
+ * and drafts go on as usual. The returned function lets it happen.
+ */
+export function holdReload(): () => void {
+  const hold = Symbol("reload hold");
+  reloadHolds.add(hold);
+  return () => {
+    if (reloadHolds.delete(hold)) emit();
+  };
 }
 
 /** A saver is registered, whether or not its editor is dirty right now. */
@@ -100,6 +119,7 @@ export async function saveDirtyDrafts(): Promise<void> {
 /** Test seam: forget every hold and saver. */
 export function resetDirtyEdits(): void {
   holds.clear();
+  reloadHolds.clear();
   savers.clear();
   emit();
   emitSavers();

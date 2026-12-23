@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   lockVault,
+  openNewSecret,
   openSettingsCategory,
   sealWithPin,
   unlockWithPin,
@@ -48,9 +49,7 @@ async function go(page, base, route) {
 }
 
 async function addItem(page, { name, secret }) {
-  const create = page.getByRole("link", { name: "New item", exact: true });
-  await create.first().waitFor({ timeout: 20000 });
-  await create.first().click();
+  await openNewSecret(page);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Secret value", { exact: true }).fill(secret);
   await page

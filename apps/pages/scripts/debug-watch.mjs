@@ -2,6 +2,7 @@
 // console errors, page errors, and failed requests with stacks. Deleted when
 // the session ends.
 import { chromium } from "@playwright/test";
+
 const exe = process.env.PLAYWRIGHT_CHROMIUM;
 const launchOptions = { headless: true };
 if (exe) {
@@ -31,7 +32,7 @@ console.log(
 );
 // Smoke the changed surface once: setup tabs end to end.
 try {
-  await page.getByRole("button", { name: /Set up your own/ }).click();
+  await page.getByRole("button", { name: /Choose features first/ }).click();
   for (const tab of ["backups", "ai", "identity", "mfa", "sync"]) {
     await page.getByRole("tab", { name: new RegExp(tab, "i") }).click();
     await page.waitForTimeout(200);

@@ -28,15 +28,25 @@ import {
 } from "./NotificationsBar.js";
 
 const beginSignIn = vi.fn();
+const openProviders = vi.fn();
+type Chosen = ReturnType<typeof notificationsBarDependencies.chosenUpstream>;
+const PROVIDER: Chosen = {
+  id: "acme",
+  displayName: "Acme",
+  issuer: "https://idp.acme.example",
+  accountKind: "Acme",
+};
 const defaultUseVault = notificationsBarDependencies.useVault;
 Object.assign(notificationsBarDependencies, {
   beginSignIn,
+  openProviders,
 });
 
 afterEach(() => {
   cleanup();
   clearNotices();
   beginSignIn.mockReset();
+  openProviders.mockReset();
   notificationsBarDependencies.useVault = defaultUseVault;
 });
 
@@ -80,6 +90,7 @@ describe("NotificationsBar", () => {
   });
 
   it("shows a pending guest claim and can start the claim sign-in", () => {
+    notificationsBarDependencies.chosenUpstream = () => PROVIDER;
     pushNotice({
       kind: "guest_claim",
       title: "Claim this guest session",
@@ -98,6 +109,29 @@ describe("NotificationsBar", () => {
     expect(screen.getByText("WORD-WORD")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sign in to claim" }));
     expect(beginSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a guest claim to the providers where none is set up", () => {
+    notificationsBarDependencies.chosenUpstream = () => null;
+    pushNotice({
+      kind: "guest_claim",
+      title: "Claim this guest session",
+      body: "Complete the claim ceremony.",
+      userCode: "WORD-WORD",
+    });
+    render(
+      <MemoryRouter>
+        <NotificationsBar />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Notifications — 1 pending" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Notifications" })).toBeTruthy();
+    expect(screen.getByText("WORD-WORD")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to claim" }));
+    expect(beginSignIn).not.toHaveBeenCalled();
+    expect(openProviders).toHaveBeenCalledTimes(1);
   });
 
   it("keeps password-health findings in the global notifications panel", () => {

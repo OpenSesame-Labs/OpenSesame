@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { doorGuest } from "./lib/front-door.mjs";
 import {
+  accountTypeOn,
   lockVault,
-  openSettingsCategory,
   sealWithPin,
   unlockWithPin,
 } from "./lib/pages-journey.mjs";
@@ -28,22 +28,6 @@ const browser = await harness.launch({
     ? ["--no-sandbox", "--disable-dev-shm-usage"]
     : [],
 });
-
-async function enableAccounts(page) {
-  await openSettingsCategory(page, "Item types");
-  const account = page.getByRole("switch", { name: "Account", exact: true });
-  if ((await account.getAttribute("aria-checked")) !== "true")
-    await account.click();
-  await page.waitForFunction(() => {
-    const control = document.querySelector(
-      '[role="switch"][aria-label="Account"]',
-    );
-    return (
-      control?.getAttribute("aria-checked") === "true" &&
-      control.getAttribute("aria-busy") !== "true"
-    );
-  });
-}
 
 async function newAccount(page, name, website) {
   const query = website ? `?uri=${encodeURIComponent(website)}` : "";
@@ -280,7 +264,7 @@ try {
   for (const width of [320, 390]) {
     await withPhone(width, async (page) => {
       await doorGuest(page).tap();
-      await enableAccounts(page);
+      await accountTypeOn(page);
       await generateAndCopy(page);
     });
     await withPhone(width, async (page) => {

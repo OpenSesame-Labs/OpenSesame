@@ -1,4 +1,4 @@
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm } from "./front-door.mjs";
 
 /**
  * Capture verbs for a vault with something in it, and for the shell's one
@@ -7,10 +7,9 @@ import { passTheDoor } from "./front-door.mjs";
  */
 export function vaultSteps({ press, visit }) {
   return {
-    /** The first-run seal form: past the door, sign-in's no-account road. */
+    /** The form that seals a first vault with a passkey or a PIN. */
     async localSeal(page) {
-      await passTheDoor(page);
-      await press(page.getByRole("button", { name: "Use without an account" }));
+      await openDeviceKeyForm(page);
       await page.waitForTimeout(800);
     },
     /**
@@ -39,13 +38,13 @@ export function vaultSteps({ press, visit }) {
       await page.waitForTimeout(500);
     },
     /**
-     * Add secrets through the editor, one per `{ name, secret }`: the default
-     * kind of a new item. A vault with items in it is what a list, a trip's
+     * Add secrets through the editor, one per `{ name, secret }`: the plain
+     * kind of item. A vault with items in it is what a list, a trip's
      * choice of what stays home and a search all need.
      */
     async secrets(page, items) {
       for (const { name, secret } of items) {
-        await visit(page, "vault/new");
+        await visit(page, "vault/new/secret");
         await page.getByLabel("Name", { exact: true }).fill(name);
         await page.getByLabel("Secret value", { exact: true }).fill(secret);
         await press(page.getByRole("button", { name: "Save item" }).first());

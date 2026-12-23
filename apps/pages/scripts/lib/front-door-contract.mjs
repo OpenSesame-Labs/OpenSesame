@@ -1,6 +1,6 @@
 // The front door and the ceremony behind it (ADR 0115, ADR 0150), on the production
-// origin: what a device nobody has set up shows first, and what "Set up your
-// own" walks through. Split from verify-static-origin.mjs like the other
+// origin: what a device nobody has set up shows first, and what "Choose
+// features first" walks through. Split from verify-static-origin.mjs like the other
 // contracts so the walk stays one screen per file.
 
 import { readFileSync } from "node:fs";
@@ -31,29 +31,38 @@ async function count(page, role, name, exact = false) {
 }
 
 /**
- * A. The first screen: three roads — set up your own, join a session, import
- * a file — and the guest road as the corner Skip. No sign-in: a device with
- * no vault has nothing to sign in to (ADR 0150 §1, ADR 0188).
+ * A. The first screen: one form that makes a vault from a password, and a link
+ * for every other start (ADR 0232). No sign-in: a device with no vault has
+ * nothing to sign in to, and no provider is set up until a person adds one.
  */
 export async function checkFrontDoor(page, check, text) {
   check(
-    (await page
-      .getByRole("heading", { level: 1, name: "open-sesame", exact: true })
-      .count()) === 1,
-    "first screen is the front door, titled by the wordmark",
+    (await count(page, "heading", "Create your vault", true)) === 1,
+    "the first screen is the form that makes a vault",
+  );
+  check(
+    /You don’t need an account or an email/.test(text),
+    "the first screen says no account or email is needed",
   );
   check(!/This device is empty/.test(text), "no setup wall");
+  for (const field of ["Password", "Type it again"])
+    check(
+      (await page.getByLabel(field, { exact: true }).count()) === 1,
+      `the create form asks for "${field}"`,
+    );
   for (const [name, label] of [
-    ["Set up your own", "setup road on the front door"],
-    [
-      "Join a session",
-      "join road on the front door, even on the shared origin (ADR 0150)",
-    ],
+    ["Create my vault", "one main action on the door"],
+    ["Try it without saving", "guest road on the door"],
     [
       "Import passwords from a file",
-      "import road on the front door: a vault can begin from a backup or a .env file (ADR 0188)",
+      "import road on the door: a vault can begin from a backup or a .env file (ADR 0188)",
     ],
-    ["Skip sign-in and continue as guest", "Skip link present"],
+    [
+      "Join a session",
+      "join road on the door, even on the shared origin (ADR 0150)",
+    ],
+    ["Use a passkey or PIN instead", "device-key road on the door"],
+    ["Choose features first", "setup road on the door"],
   ]) {
     check((await count(page, "button", name)) === 1, label);
   }
@@ -61,7 +70,7 @@ export async function checkFrontDoor(page, check, text) {
     ["Continue with Google", "no Google button on the door"],
     ["Continue as guest", "no full-size guest button on the door"],
     ["Skip to the guest vault", "no unlock-footer guest link on the door"],
-    ["Use without an account", "no local-only road on the door"],
+    ["Sign in instead", "no sign-in until a provider is set up"],
   ]) {
     check((await count(page, "button", name, true)) === 0, label);
   }
@@ -78,19 +87,18 @@ export async function checkFrontDoor(page, check, text) {
 }
 
 /**
- * A2. "Set up your own": the composition ceremony (ADR 0130).
+ * A2. "Choose features first": the composition ceremony (ADR 0130).
  *
  * A device that has approved nothing opens on the configuration choice
  * (ADR 0154). Custom enters the one tab, `capabilities`, and nothing else.
  * The ceremonies for connectors, backups, AI, identity and MFA are
  * contributions their capabilities register, so a household that never
  * chose external connectors is never asked for a directory endpoint —
- * which is the product requirement this walk exists to hold. Skip all still
- * retires the door: plain sign-in, and setup lives behind unlock. Join stays
- * on that sign-in, because a setup record does not take the road away.
+ * which is the product requirement this walk exists to hold. Skip all leads
+ * back to the create page, with every road still on it.
  */
 export async function walkSetupCeremony(page, check, snap) {
-  await page.getByRole("button", { name: "Set up your own" }).click();
+  await page.getByRole("button", { name: "Choose features first" }).click();
   const onChoice = await snap(page, "A2-setup-configuration");
   for (const choice of ["Minimal", "Default", "Full", "Custom"]) {
     check(
@@ -171,11 +179,10 @@ export async function walkSetupCeremony(page, check, snap) {
   await page.getByRole("button", { name: "Skip all" }).click();
   const back = await snap(page, "A2-back");
   check(
-    /^Sign in$/m.test(back) &&
-      (await count(page, "button", "Deployment setup")) === 0 &&
-      (await count(page, "button", "Set up your own")) === 0 &&
+    /Create your vault/.test(back) &&
+      (await count(page, "button", "Create my vault")) === 1 &&
       (await count(page, "button", "Join a session")) === 1 &&
       (await count(page, "button", "Import passwords from a file")) === 1,
-    "skip all retires the front door: plain sign-in keeps join and import (setup lives behind unlock)",
+    "skip all leads back to the create page, with join and import still on it",
   );
 }

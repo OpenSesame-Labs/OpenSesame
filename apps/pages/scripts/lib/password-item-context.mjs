@@ -30,6 +30,14 @@ function envValues(text) {
     });
 }
 
+const GUEST_VAULT = /os:\/\/guest_[0-9a-f-]{36}\//g;
+
+/** A guest vault carries its own id; compare references without it. */
+function withoutVaultId(text) {
+  assert.ok(new Set(text.match(GUEST_VAULT)).size <= 1, "one vault is named");
+  return text.replace(GUEST_VAULT, "os://guest/");
+}
+
 /**
  * A standalone secret: created in New item, read through the field's own copy,
  * written out by reference on the toolbar, and as a plaintext .env asked for twice.
@@ -71,7 +79,10 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
       .click(),
   );
   assert.equal(template.name, "references.env.tpl");
-  assert.equal(template.text, `GAUNTLET_API_VALUE=${reference}\n`);
+  assert.equal(
+    withoutVaultId(template.text),
+    `GAUNTLET_API_VALUE=${reference}\n`,
+  );
 
   // A plaintext file asks twice: the first press writes nothing.
   const plaintext = tools.getByRole("button", {
@@ -177,7 +188,9 @@ export async function verifyAccountPassword(
       .getByRole("button", { name: "Download reference template", exact: true })
       .click(),
   );
-  const refs = envValues(template.text).map(([, value]) => value);
+  const refs = envValues(withoutVaultId(template.text)).map(
+    ([, value]) => value,
+  );
   for (const [label, suffix] of [
     ["Password", "secret"],
     ["API key", "key"],

@@ -10,11 +10,11 @@
  * Features (`guest-access.ts`), which is on unless somebody turned it
  * off. Every placement reads that switch here, so none can drift from it.
  *
- * One pattern, two placements, both reading the switch. The front door's
- * corner says "Continue as guest". The unlock footer says "Skip to
+ * One pattern, two placements, both reading the switch. The create screen's
+ * link says "Try it without saving". The unlock footer says "Skip to
  * the guest vault" — the same tomb, not a second sign-in phrase. The sign-in
- * panel carries neither: its only no-account road is the local seal ("Use
- * without an account"). A keyless guest tomb does not draw the footer link
+ * panel carries neither: "Use without an account" there leads back to the
+ * create screen. A keyless guest tomb does not draw the footer link
  * either; Unlock on that screen already resumes the tomb.
  */
 
@@ -130,6 +130,9 @@ export function useUnlockBusy() {
   return [pending || working, setBusy] as const;
 }
 
+/** With no vault yet: a guest one, gone when it locks. */
+export const GUEST_START_LINK = "Try it without saving";
+
 /** Beside a sealed vault: the guest tomb, in the unlock form's footer. */
 export const GUEST_VAULT_LINK = "Skip to the guest vault";
 
@@ -140,9 +143,7 @@ export const GUEST_VAULT_LINK = "Skip to the guest vault";
  * arrival whether or not the road is drawn: with guests off, the link opens
  * the ordinary sign-in screen and nothing else.
  */
-function useGuestArrivalFocus(
-  lands = true,
-): (node: HTMLButtonElement | null) => void {
+function useGuestArrivalFocus(): (node: HTMLButtonElement | null) => void {
   const ref = useRef<HTMLButtonElement | null>(null);
   // The same button is what a tutorial points at (`unlock.guest`, ADR 0166).
   const target = useGuideTarget<HTMLButtonElement>("unlock.guest");
@@ -154,41 +155,38 @@ function useGuestArrivalFocus(
     [target],
   );
   useEffect(() => {
-    if (!lands || !peekGuestArrival()) return;
+    if (!peekGuestArrival()) return;
     const frame = requestAnimationFrame(() => {
       if (takeGuestArrival()) landFocus(ref.current);
     });
     return () => cancelAnimationFrame(frame);
-  }, [lands]);
+  }, []);
   return bind;
 }
 
 /**
- * First run only: the guest action in the corner of the card. On the
- * front door it is the one guest placement (ADR 0150 §1), so a `/guest` link
- * `lands` on it there.
+ * First run only: the guest link under the create form. It is the one guest
+ * placement there, so a `/guest` link lands on it. The words say what a guest
+ * vault is for: its items go when it locks, unless a key is added first.
  */
 export function GuestSkip({
   busy,
   onGuest,
-  lands = false,
 }: {
   busy: boolean;
   onGuest: () => void;
-  lands?: boolean;
 }) {
-  const ref = useGuestArrivalFocus(lands);
+  const ref = useGuestArrivalFocus();
   if (!useGuestsAllowed()) return null;
   return (
     <button
       ref={ref}
       type="button"
-      className="unlock__switch signin__skip"
-      aria-label="Skip sign-in and continue as guest"
+      className="unlock__switch"
       disabled={busy}
       onClick={onGuest}
     >
-      {lands ? "Continue as guest" : "Skip"}
+      {GUEST_START_LINK}
     </button>
   );
 }

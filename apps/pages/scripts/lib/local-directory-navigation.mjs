@@ -70,7 +70,8 @@ export async function openIdentityView(page, tabTo, name) {
     .filter({ visible: true })
     .first();
   await tabTo(page, tree);
-  const identity = tree.getByRole("treeitem", { name: /^Identity/i });
+  // The section, not the vault's "identity-documents" type folder.
+  const identity = tree.getByRole("treeitem", { name: /^Identity/i, level: 1 });
   if ((await identity.getAttribute("aria-expanded")) !== "true") {
     await moveTo(page, tree, identity);
     await page.keyboard.press("ArrowRight");

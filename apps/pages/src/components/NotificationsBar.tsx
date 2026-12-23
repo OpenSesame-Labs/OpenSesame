@@ -5,10 +5,7 @@
  * load — here instead of stacking banners above their own content.
  */
 
-import {
-  beginSignIn,
-  defaultUpstream,
-} from "@opensesame/app-core/lib/federation.js";
+import { beginSignIn } from "@opensesame/app-core/lib/federation.js";
 import {
   arrivalSurface,
   desktopRinging,
@@ -21,6 +18,11 @@ import {
   subscribeNotices,
 } from "@opensesame/app-core/lib/notices.js";
 import { loadQueue } from "@opensesame/app-core/lib/queue.js";
+import { routerSeam } from "@opensesame/app-core/lib/router-seam.js";
+import {
+  ADD_PROVIDER_ROUTE,
+  chosenUpstream,
+} from "@opensesame/app-core/lib/setup.js";
 import { dismissQueuedTutorials } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { buildHealthReport } from "@opensesame/app-core/lib/vault/health.js";
 import {
@@ -45,7 +47,8 @@ import { IconBell, IconLogin, IconShield, IconX } from "./Icons.js";
 
 export const notificationsBarDependencies = {
   beginSignIn,
-  defaultUpstream,
+  chosenUpstream,
+  openProviders: (): void => routerSeam.navigate(ADD_PROVIDER_ROUTE),
   useVault,
 };
 
@@ -237,9 +240,16 @@ function NotificationsBarDefault({
                       label: "Sign in to claim",
                       icon: <IconLogin size={18} />,
                       onClick: () => {
-                        void notificationsBarDependencies.beginSignIn(
-                          notificationsBarDependencies.defaultUpstream(),
-                        );
+                        const upstream =
+                          notificationsBarDependencies.chosenUpstream();
+                        if (upstream) {
+                          void notificationsBarDependencies.beginSignIn(
+                            upstream,
+                          );
+                          return;
+                        }
+                        notificationsBarDependencies.openProviders();
+                        close();
                       },
                     }}
                     secondary={{

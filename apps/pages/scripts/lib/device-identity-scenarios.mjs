@@ -12,7 +12,7 @@ import {
   capabilityOffSwitch,
   capabilityOnSwitch,
 } from "./always-on.mjs";
-import { doorGuest, passTheDoor } from "./front-door.mjs";
+import { doorGuest } from "./front-door.mjs";
 import {
   lockVault,
   sealLocalOnly,
@@ -213,7 +213,6 @@ export async function memberVault(browser) {
   );
   const { page, context } = await env.newPage(browser);
   await page.goto(`${env.ORIGIN}${env.BASE}`, { waitUntil: "networkidle" });
-  await passTheDoor(page);
   await sealLocalOnly(page);
 
   const first = await hostCall(page, "/v1/principals/provisional", mintInit);

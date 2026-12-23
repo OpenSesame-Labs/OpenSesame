@@ -189,7 +189,7 @@ function joinScreenFor(joining: NonNullable<Joining>, onDone: () => void) {
   );
 }
 
-/** The front door's second road, beside "Set up your own". */
+/** Join somebody's session: a link on the create page, and on the lock screen. */
 export function JoinRoadButton({
   onOpen,
   variant = "road",

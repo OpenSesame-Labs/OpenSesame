@@ -3,10 +3,6 @@ import type {
   ConnectorId,
   ConnectorStatus,
 } from "@opensesame/app-core/lib/connectors.js";
-import {
-  beginSignIn,
-  defaultUpstream,
-} from "@opensesame/app-core/lib/federation.js";
 import { claimGuestAuth } from "@opensesame/app-core/lib/guest-auth.js";
 import { failureSentence } from "@opensesame/app-core/lib/probe-failure.js";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -39,8 +35,6 @@ export const connectionCeremonyDependencies = {
   checkNow,
   useConnectivityMonitor,
   useConnectors,
-  beginSignIn,
-  defaultUpstream,
   claimGuestAuth,
   useConnect,
   KeyVaultCeremony,

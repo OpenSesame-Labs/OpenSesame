@@ -24,7 +24,11 @@ import {
   ownerAdmitsByHand,
   startSession,
 } from "./lib/live-join-walk.mjs";
-import { addCapabilities, sealWithPin } from "./lib/pages-journey.mjs";
+import {
+  addCapabilities,
+  openNewSecret,
+  sealWithPin,
+} from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -92,11 +96,9 @@ async function device(browser, options = {}) {
   return made;
 }
 
-/** New item is a secret (ADR 0153): a name and one concealed value. */
+/** A secret: a name and one concealed value. */
 async function createSecret(page, { name, value }) {
-  const create = page.getByRole("link", { name: "New item", exact: true });
-  await create.first().waitFor({ timeout: 20_000 });
-  await create.first().click();
+  await openNewSecret(page);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Secret value", { exact: true }).fill(value);
   await page

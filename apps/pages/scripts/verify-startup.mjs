@@ -66,7 +66,7 @@ try {
   });
   await transientPage.goto(server.href, { waitUntil: "commit" });
   await transientPage
-    .getByRole("button", { name: "Set up your own", exact: true })
+    .getByRole("button", { name: "Create my vault", exact: true })
     .waitFor({ timeout: 30_000 });
   assert.equal(entryRequests, 2, "one failed entry gets one automatic retry");
   assert.equal(
@@ -79,7 +79,7 @@ try {
   failNextEntry = true;
   await transientPage.reload({ waitUntil: "commit" });
   await transientPage
-    .getByRole("button", { name: "Set up your own", exact: true })
+    .getByRole("button", { name: "Create my vault", exact: true })
     .waitFor({ timeout: 30_000 });
   assert.equal(entryRequests, 4, "a later visit can recover independently");
   await transient.close();
@@ -150,7 +150,7 @@ try {
     });
     await transientDependencyPage.goto(server.href, { waitUntil: "commit" });
     await transientDependencyPage
-      .getByRole("button", { name: "Set up your own", exact: true })
+      .getByRole("button", { name: "Create my vault", exact: true })
       .waitFor({ timeout: 30_000 });
     assert.equal(dependencyRequests, 2, "a temporary eager failure recovers");
     await transientDependency.close();
@@ -211,7 +211,7 @@ try {
       { timeout: 30_000 },
     );
     await isolatedPage
-      .getByRole("button", { name: "Set up your own", exact: true })
+      .getByRole("button", { name: "Create my vault", exact: true })
       .waitFor({ timeout: 30_000 });
     await isolatedPage.waitForTimeout(3_000);
     assert.equal(
@@ -251,7 +251,7 @@ try {
     { timeout: 30_000 },
   );
   await stalePage
-    .getByRole("button", { name: "Set up your own", exact: true })
+    .getByRole("button", { name: "Create my vault", exact: true })
     .waitFor({ timeout: 30_000 });
   const stop = Date.now() + 15_000;
   while (failedChunks < 2 && Date.now() < stop)
@@ -312,27 +312,31 @@ try {
       await page.locator(".boot__wordmark text").textContent(),
       /OPEN SESAME/,
     );
-    const lede = await page.locator(".boot__lede").innerText();
     const notesTitle = await page.locator(".boot__notes h2").innerText();
     assert.equal(await page.getByRole("button").count(), 0);
     await screenshot(page, `${name}-opening`);
     releaseEntry();
 
-    const setup = page.getByRole("button", {
-      name: "Set up your own",
+    const create = page.getByRole("button", {
+      name: "Create my vault",
       exact: true,
     });
-    await setup.waitFor({ state: "visible", timeout: 30_000 });
+    await create.waitFor({ state: "visible", timeout: 30_000 });
     assert.equal(await page.locator(".boot").count(), 0);
-    assert.equal(await page.locator(".door__lede").innerText(), lede);
+    assert.match(
+      await page.locator(".door__lede").innerText(),
+      /don’t need an account or an email/,
+    );
     assert.equal(
       await page.locator(".unlock__notes-title").innerText(),
       notesTitle,
     );
     for (const road of [
+      "Choose features first",
+      "Use a passkey or PIN instead",
       "Join a session",
       "Import passwords from a file",
-      "Skip sign-in and continue as guest",
+      "Try it without saving",
     ]) {
       await page.getByRole("button", { name: road }).waitFor({
         state: "visible",
@@ -346,18 +350,15 @@ try {
     }
     await screenshot(page, `${name}-front-door`);
 
-    // A real action changes the device's setup state. After a reload, the
-    // startup state must yield to sign-in rather than a hard-coded front door.
-    await setup.click();
+    // A real action changes the device's setup state. The create page is
+    // still the way to a vault afterwards, and after a reload too.
+    await page
+      .getByRole("button", { name: "Choose features first", exact: true })
+      .click();
     await page.getByRole("button", { name: "Skip all" }).click();
-    await page
-      .getByRole("button", { name: "Use without an account" })
-      .waitFor({ timeout: 30_000 });
+    await create.waitFor({ timeout: 30_000 });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page
-      .getByRole("button", { name: "Use without an account" })
-      .waitFor({ timeout: 30_000 });
-    assert.equal(await setup.count(), 0);
+    await create.waitFor({ timeout: 30_000 });
     assert.deepEqual(errors, []);
     await screenshot(page, `${name}-returning`);
     await context.close();

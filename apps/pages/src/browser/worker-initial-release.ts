@@ -35,12 +35,11 @@ export function createInitialWorkerReleaseProof(
   pageModuleUrl: string,
   scopeUrl: string,
 ): RegisterWorkerOptions["initialReleaseProof"] | null {
-  if (
-    !isSecureContext ||
-    !crossOriginIsolated ||
-    navigator.serviceWorker?.controller
-  )
-    return null;
+  // Isolation is not asked for. A static host sends no COOP/COEP, so its first
+  // page is never isolated, and reloading to gain that took the page away from
+  // a person who was already pressing or typing on it (ADR 0232). Nothing on
+  // the first page needs isolation, and the next visit has it.
+  if (!isSecureContext || navigator.serviceWorker?.controller) return null;
   const scope = entryScope(pageModuleUrl, scopeUrl);
   if (!scope) return null;
   return (worker, signal) => {

@@ -1,15 +1,12 @@
 /** Walk the first-vault tutorial by doing what it asks, including the copy. */
 
 import { unlink } from "node:fs/promises";
-import path from "node:path";
-import {
-  addTutorialAuthenticator,
-  sealFirstVault,
-} from "./auth-flow-passkey.mjs";
+import { createPage, remindMeLater } from "./front-door.mjs";
 import { checkZoomViewport } from "./tutorial-interact.mjs";
 import { checkKeyboardViewport } from "./tutorial-keyboard-viewport.mjs";
+import { checkLateSealScroll } from "./tutorial-late-seal-scroll.mjs";
 import {
-  checkControlReachable,
+  checkTutorialNextBlocked,
   tutorialStepChecker,
 } from "./tutorial-measure.mjs";
 import { readShellHandoff } from "./tutorial-page.mjs";
@@ -21,53 +18,27 @@ import {
   saveAndCopyPassword,
 } from "./tutorial-pepper.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
-import {
-  dismissGateOffers,
-  pickSetupChoice,
-} from "./verification-checklist-setup.mjs";
 
-const SETUP_STEP_TARGET = {
-  Default: "setup.default",
-  Minimal: "setup.minimal",
-  Full: "setup.full",
-  Custom: "setup.custom",
-};
+/** The create page's steps, then the shell's: a password made and copied. */
+const CREATE_STEPS = 3;
+const TOTAL_STEPS = 11;
+const PASSWORD = "copper lantern meadow";
 
-export async function runFirstVaultPass({
-  newPage,
-  width,
-  setupChoice = "Default",
-  ...options
-}) {
-  for (const protection of ["passkey", "fallback", "pin-only"]) {
-    const { page, context } = await newPage(width);
-    try {
-      await firstVaultPass({
-        page,
-        context,
-        width,
-        protection,
-        setupChoice,
-        ...options,
-      });
-      if (options.keepShots && options.out)
-        await unlink(
-          path.join(options.out, `${width}-${protection}-failure.png`),
-        ).catch(() => {});
-    } catch (error) {
-      if (options.keepShots)
-        await page
-          .screenshot({
-            path: `${options.out}/${width}-${protection}-failure.png`,
-          })
-          .catch(() => {});
-      options.check(
-        false,
-        `${protection} first vault: walking threw — ${String(error.message).split("\n").slice(0, 4).join(" ")}`,
-      );
-    } finally {
-      await context.close();
-    }
+export async function runFirstVaultPass({ newPage, width, ...options }) {
+  const { page, context } = await newPage(width);
+  const shot = `${options.out}/${width}-first-vault-failure.png`;
+  try {
+    await firstVaultPass({ page, context, width, ...options });
+    if (options.keepShots && options.out) await unlink(shot).catch(() => {});
+  } catch (error) {
+    if (options.keepShots)
+      await page.screenshot({ path: shot }).catch(() => {});
+    options.check(
+      false,
+      `first vault: walking threw — ${String(error.message).split("\n").slice(0, 4).join(" ")}`,
+    );
+  } finally {
+    await context.close();
   }
 }
 
@@ -81,116 +52,84 @@ async function firstVaultPass({
   out,
   width,
   keepShots,
-  protection,
-  setupChoice,
 }) {
+  // Tours start themselves for a person; `navigator.webdriver` turns that off.
   await context.addInitScript(() =>
     Object.defineProperty(navigator, "webdriver", { get: () => false }),
   );
-  if (protection === "pin-only") {
-    await context.addInitScript(() => {
-      Object.defineProperty(globalThis, "PublicKeyCredential", {
-        configurable: true,
-        value: undefined,
-      });
-    });
-  }
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin,
   });
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await page
-    .getByRole("button", { name: "Set up your own" })
-    .waitFor({ timeout: 30000 });
-  const label = `${protection} first vault`;
-  await meetFirstTour(page, check, label, protection === "fallback");
-  const total = protection === "pin-only" ? 16 : 12;
-  const step = tutorialStepChecker(page, check, phone, total, label, readStep, {
-    out,
-    width,
-    keepShots,
-  });
-  await enterVault(page, context, step, check, phone, protection, {
-    out,
-    width,
-    keepShots,
-    setupChoice,
-  });
+  await createPage(page).waitFor({ timeout: 30000 });
+  const label = "first vault";
+  await askForTheTour(page, check, label);
+  const step = tutorialStepChecker(
+    page,
+    check,
+    phone,
+    TOTAL_STEPS,
+    label,
+    readStep,
+    { out, width, keepShots },
+  );
+  await createVault(page, step, check, phone, label);
   await makePassword(page, step, check, phone, label);
 }
 
 /**
- * A first visit starts the walkthrough by itself (ADR 0221 §3). `replay` leaves
- * it with Escape and starts it again from the library, as a person who changed
- * their mind would.
+ * The create page is short enough to need no tour, so none starts over it
+ * (ADR 0232). A person who asks for one gets it, may leave it with Escape,
+ * and may ask again.
  */
-async function meetFirstTour(page, check, label, replay) {
-  const began = await page
-    .locator('.coach[data-coach-target="unlock.setup"]')
-    .waitFor({ timeout: 15_000 })
+async function askForTheTour(page, check, label) {
+  const uninvited = await page
+    .locator(".coach")
+    .waitFor({ timeout: 4_000 })
     .then(
       () => true,
       () => false,
     );
-  check(began, `${label}: a first visit starts the walkthrough`);
-  if (began && !replay) return;
+  check(!uninvited, `${label}: no walkthrough starts over the create page`);
+  await startTutorial(page, "gate.front-door");
+  await page.locator(".coach").waitFor({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await page.locator(".coach").waitFor({ state: "detached", timeout: 5_000 });
   await startTutorial(page, "gate.front-door");
 }
 
-async function enterVault(
-  page,
-  context,
-  step,
-  check,
-  phone,
-  protection,
-  { out, width, keepShots, setupChoice = "Default" },
-) {
-  const setupTarget =
-    SETUP_STEP_TARGET[setupChoice] ?? SETUP_STEP_TARGET.Default;
-  await step("unlock.setup", 1);
-  await page.locator(".coach__btn--go").focus();
-  await page.keyboard.press("ArrowRight");
-  check(
-    (await page.locator('.coach[data-coach-target="unlock.setup"]').count()) ===
-      1,
-    "first vault: Next cannot skip a required action",
-  );
+async function createVault(page, step, check, phone, label) {
+  const next = page.locator(".coach__btn--go");
+  const password = page.getByLabel("Password", { exact: true });
+  const again = page.getByLabel("Type it again", { exact: true });
+  await step("unlock.create-password", 1);
   if (phone && page.viewportSize().width <= 390)
     await checkZoomViewport(page, check);
-  else
-    await page
-      .getByRole("button", { name: "Set up your own", exact: true })
-      .click();
-  await dismissGateOffers(page);
-  await step(setupTarget, 2);
-  await pickSetupChoice(page, setupChoice);
-  await step("unlock.local-only", 3);
-  await page.getByRole("button", { name: "Use without an account" }).click();
-  await step("unlock.seal-actions", 4);
-  if (!phone && protection !== "pin-only") {
-    await checkControlReachable(
-      page,
-      check,
-      page.getByRole("tab", { name: "PIN", exact: true }),
-      `${protection} PIN fallback tab`,
-    );
-  }
-  // Register after the phone zoom check detaches its separate CDP session.
-  if (protection !== "pin-only")
-    await addTutorialAuthenticator(context, page, protection === "passkey");
-  await sealFirstVault(page, {
-    step,
-    check,
-    phone,
-    protection,
-    label: `${protection} first vault`,
-    out,
-    width,
-    keepShots,
-  });
+  await password.fill(PASSWORD);
+  if (phone && process.env.TUTORIALS_KEYBOARD_VIEWPORT === "1")
+    await checkKeyboardViewport(page, check, label, {
+      fieldLabel: "Password",
+      target: "unlock.create-password",
+      shot: "password-keyboard",
+    });
+  await next.click();
+  await step("unlock.create-confirm", 2);
+  await again.fill(PASSWORD);
+  if (phone && process.env.TUTORIALS_KEYBOARD_VIEWPORT === "1")
+    await checkKeyboardViewport(page, check, label, {
+      fieldLabel: "Type it again",
+      target: "unlock.create-confirm",
+      shot: "confirm-keyboard",
+    });
+  await next.click();
+  await step("unlock.create", CREATE_STEPS);
+  if (phone && page.viewportSize().width <= 320)
+    await checkLateSealScroll(page, step, check);
+  // An action step's Next is aria-disabled: a person can still press it, and
+  // the card ignores the press.
+  await checkTutorialNextBlocked(page, check, next, "unlock.create");
+  await page.getByRole("button", { name: "Create my vault" }).click();
+  await remindMeLater(page);
 }
 
 async function makePassword(page, step, check, phone, label) {

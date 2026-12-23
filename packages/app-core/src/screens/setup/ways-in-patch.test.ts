@@ -11,7 +11,7 @@ const idp = {
 
 describe("applyWaysInPatch", () => {
   it("changes only what the patch names", () => {
-    const current = loadSettings();
+    const current = applyWaysInPatch(loadSettings(), { builtin: true });
     const next = applyWaysInPatch(current, { identityApi: "https://id.x" });
     expect(next.identityApi).toBe("https://id.x");
     expect(next.hostApi).toBe(current.hostApi);

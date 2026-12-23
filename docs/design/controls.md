@@ -9,6 +9,10 @@ ADR 0225 makes one narrow accessibility exception: a notification's
 `notice-dismiss` button visibly says **Dismiss** and has an accessible name
 that includes its notification title. The lint permits it only in the three
 notification surfaces; other executing actions keep the icon-key rule.
+ADR 0232 makes a second: **Create my vault** and the recovery-key sheet's
+**I've saved it** carry their words (`.plain-key`), because each is pressed
+once, by somebody who has never seen the product. The sheet's **Print** and
+**Download** are choices (`btn choice`). Nothing else may use `.plain-key`.
 
 ## Native dropdowns
 

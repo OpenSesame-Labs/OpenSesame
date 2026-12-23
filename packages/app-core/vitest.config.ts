@@ -7,7 +7,6 @@ const osDomain = (path: string) =>
 export default defineConfig({
   define: {
     "process.env.NODE_DEBUG_NATIVE": "false",
-    __GATE_SETUP_ROAD__: JSON.stringify(""),
   },
   resolve: {
     // The same browser entry points the Pages build resolves, so the core is

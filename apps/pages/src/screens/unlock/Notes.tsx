@@ -1,10 +1,22 @@
-/** The two standing notes on the unlock form: storage that will not last, and a lockout. */
+/** The small standing parts of the unlock form: its notes, and a method’s glyph. */
 
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { VaultHeader } from "@opensesame/vault-core";
 import type { Ref } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
-import { IconArrowRight, IconPasskey } from "../../components/Icons.js";
+import { IconKey } from "../../components/IconKey.js";
+import {
+  IconArrowRight,
+  IconLock,
+  IconPasskey,
+  IconSettings,
+  IconShield,
+} from "../../components/Icons.js";
+import {
+  VAULT_ELSEWHERE,
+  turnsOnUsualFeatures,
+} from "../setup/apply-configuration.js";
+import { METHOD_LABEL, isCeremonyMethod } from "./labels.js";
 
 /** A browser that keeps nothing across tabs. Said once, on the form, because it changes what is safe to store. */
 export function DurabilityNote({ durable }: { durable: boolean }) {
@@ -12,9 +24,9 @@ export function DurabilityNote({ durable }: { durable: boolean }) {
   return (
     <output className="note note--warn">
       <span>
-        This browser gives this app no persistent storage, so the vault will be
-        gone when the tab closes — private windows and some embedded browsers do
-        this. Do not put your only copy of anything in here.
+        This browser won’t keep your vault. It will be gone when you close this
+        tab. This happens in private windows and inside some other apps. To keep
+        a vault, open this page in a normal browser window.
       </span>
     </output>
   );
@@ -81,24 +93,25 @@ export function PinConfirmation({
   );
 }
 
-/** The key form's acknowledgement or reminder, followed by its storage notice. */
+/** Said where a vault is made, unless the person chose the features first. */
+export function UsualFeaturesNote() {
+  return turnsOnUsualFeatures() ? (
+    <p className="door__note">
+      The usual features are turned on for you. Settings can change them.
+    </p>
+  ) : null;
+}
+
+/** What a new key means, or an old one's reminder, then the storage notice. */
 export function FormNotes({
   firstRun,
   activeMethod,
-  acceptRef,
-  ackGuideRef,
-  accepted,
-  setAccepted,
   header,
   awaitingSecondStep,
   durable,
 }: {
   firstRun: boolean;
   activeMethod: UnlockTabId;
-  acceptRef: Ref<HTMLInputElement>;
-  ackGuideRef?: Ref<HTMLLabelElement>;
-  accepted: boolean;
-  setAccepted: (value: boolean) => void;
   header: VaultHeader | null;
   awaitingSecondStep: boolean;
   durable: boolean;
@@ -106,22 +119,14 @@ export function FormNotes({
   return (
     <>
       {firstRun ? (
-        <div className="unlock__terms">
-          <p id="master-help">
-            {activeMethod === "passkey"
-              ? "If you lose access to this passkey, you cannot recover items encrypted on this device. If the passkey cannot secure this vault, choose PIN instead."
-              : "There is no recovery. Forget this PIN and the encrypted items on this device are unreadable — by you and by us."}
+        <>
+          <p className="door__note">
+            We can’t reset this for you. Only this{" "}
+            {activeMethod === "passkey" ? "passkey" : "PIN"} opens your vault.
+            Next, you can save a recovery key.
           </p>
-          <label className="check" ref={ackGuideRef}>
-            <input
-              type="checkbox"
-              ref={acceptRef}
-              checked={accepted}
-              onChange={(e) => setAccepted(e.target.checked)}
-            />
-            <span>I understand this vault cannot be recovered.</span>
-          </label>
-        </div>
+          <UsualFeaturesNote />
+        </>
       ) : header?.hint && activeMethod === "password" && !awaitingSecondStep ? (
         <p className="unlock__hint">
           <strong>Reminder:</strong> {header.hint}
@@ -132,11 +137,29 @@ export function FormNotes({
   );
 }
 
+export const goToMyVaultDependencies = {
+  reload: (): void => location.reload(),
+};
+
+/** The way on when another tab made the vault: this page starts again. */
+export function GoToMyVault({ said }: { said: string | null | undefined }) {
+  return said === VAULT_ELSEWHERE ? (
+    <button
+      type="button"
+      className="unlock__switch"
+      onClick={() => goToMyVaultDependencies.reload()}
+    >
+      Go to my vault
+    </button>
+  ) : null;
+}
+
 /** The notice, failure state and one submit action form one tutorial surface. */
 export function SealActions({
   guideRef,
   buttonRef,
   error,
+  aside,
   lockedFor,
   failedAttempts,
   disabled,
@@ -149,6 +172,8 @@ export function SealActions({
   guideRef: Ref<HTMLDivElement> | undefined;
   buttonRef: Ref<HTMLButtonElement>;
   error: string | null;
+  /** Why the form changed by itself; an error outranks it. */
+  aside: string | null;
   lockedFor: number;
   failedAttempts: number;
   disabled: boolean;
@@ -161,6 +186,12 @@ export function SealActions({
     <div className="unlock__seal-actions" ref={guideRef}>
       <FormNotes {...notes} />
       <FailureNotice id="unlock:error" title="Unlock" message={error} />
+      {/* Beside the key it is about: the tray's bell is not where a person
+          who just pressed Unlock is looking (ADR 0232). */}
+      {(error ?? aside) ? (
+        <p className="unlock__said">{error ?? aside}</p>
+      ) : null}
+      <GoToMyVault said={error} />
       <LockoutNote lockedFor={lockedFor} failedAttempts={failedAttempts} />
       {showAction ? (
         <div className="go-row">
@@ -212,5 +243,135 @@ export function UnlockSteps({
         </span>
       </li>
     </ol>
+  );
+}
+
+/**
+ * A vault with an authenticator code but no passkey, PIN or password: a code can
+ * only ever follow a key, so nothing here can open it. Said in the page, as a
+ * plain line, rather than drawn as three tabs that all fail. It is guidance for
+ * a standing condition with roads out (delete, or continue as a guest), not a
+ * failed operation, so it never goes to the tray.
+ */
+export function NoPrimaryNote() {
+  return <p className="hint">No key opens it.</p>;
+}
+
+/** The glyph on an unlock method's tab: a key for a ceremony, a lock for a PIN. */
+function MethodIcon({ id }: { id: UnlockTabId }) {
+  if (isCeremonyMethod(id)) return <IconPasskey size={16} />;
+  return id === "pin" ? <IconLock size={16} /> : <IconShield size={16} />;
+}
+
+type Host = Readonly<{
+  reason?: string | undefined;
+  fixUrl?: string | null | undefined;
+}>;
+
+/** This origin cannot run a passkey ceremony: say why, and the road that fixes it. */
+export function PasskeyHostNote({ host }: { host: Host }) {
+  return (
+    <output className="note note--warn">
+      <span>
+        {host.reason}
+        {host.fixUrl ? (
+          <>
+            {" "}
+            {/* A button, same as the Settings twin's healPasskeyHost
+                — the unlock screen was the one auth surface still
+                repairing its environment through a raw anchor. */}
+            <button
+              type="button"
+              className="unlock__switch"
+              onClick={() => window.location.assign(host.fixUrl ?? "")}
+            >
+              Continue on localhost
+            </button>{" "}
+            (same vault data), then unlock with passkey.
+          </>
+        ) : (
+          <> Open this app on a DNS hostname, then try again.</>
+        )}
+      </span>
+    </output>
+  );
+}
+
+/** Setup left no way to sign in: one sentence, and the road that fixes it. */
+export function SignInConfigurationNote({
+  shown,
+  keyRef,
+  onConfigure,
+}: {
+  shown: boolean;
+  keyRef: Ref<HTMLButtonElement>;
+  onConfigure: () => void;
+}) {
+  if (!shown) return null;
+  return (
+    <div className="note unlock__unset">
+      <span>
+        No sign-in provider is set up on this device yet. Your vault does not
+        need one.
+      </span>
+      <IconKey
+        label="Set up a sign-in provider"
+        small
+        keyRef={keyRef}
+        onClick={onConfigure}
+      >
+        <IconSettings size={16} />
+      </IconKey>
+    </div>
+  );
+}
+
+/** The keys this vault opens with, one tab each. */
+export function MethodTabs({
+  listRef,
+  methods,
+  active,
+  disabled,
+  tabRef,
+  onPick,
+}: {
+  listRef: Ref<HTMLDivElement>;
+  methods: readonly UnlockTabId[];
+  active: UnlockTabId;
+  /**
+   * Locked out only, never busy: switching methods is how a person escapes a
+   * blocking passkey prompt, so the tabs stay live while one is pending.
+   */
+  disabled: boolean;
+  tabRef: (id: UnlockTabId) => Ref<HTMLButtonElement> | undefined;
+  onPick: (id: UnlockTabId) => void;
+}) {
+  return (
+    <div
+      ref={listRef}
+      className="unlock__methods"
+      role="tablist"
+      aria-label="Unlock method"
+    >
+      {methods.map((id) => (
+        <button
+          key={id}
+          ref={tabRef(id)}
+          type="button"
+          role="tab"
+          aria-selected={active === id}
+          className={
+            active === id
+              ? "unlock__method unlock__method--active"
+              : "unlock__method"
+          }
+          disabled={disabled}
+          onClick={() => onPick(id)}
+        >
+          <MethodIcon id={id} />
+          {METHOD_LABEL[id]}
+        </button>
+      ))}
+    </div>
   );
 }

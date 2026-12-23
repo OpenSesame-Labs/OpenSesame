@@ -15,7 +15,7 @@ import {
   readSeed,
   withdrawSelfAuthenticator,
 } from "./auth-flow-enroll.mjs";
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { readTray } from "./tray-contract.mjs";
 
 const tabs = (page) =>
@@ -24,17 +24,13 @@ const tabs = (page) =>
     .evaluateAll((els) => els.map((el) => el.textContent.trim()));
 
 async function sealWithPin(page, pin) {
-  await passTheDoor(page);
-  await page.getByRole("button", { name: "Use without an account" }).click();
+  await openDeviceKeyForm(page);
   await page.waitForTimeout(500);
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(pin);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
-  await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
   await page.getByRole("button", { name: "Seal with PIN" }).click();
-  await page.waitForTimeout(5000);
+  await remindMeLater(page);
 }
 
 /** Add a recovery key from Settings and return the secret the page handed over. */
@@ -82,7 +78,10 @@ async function enrollBoth(page, h) {
     "no recovery key is enrolled to begin with",
   );
   const key = await enrollRecoveryKey(page);
-  check(key.length >= 40, "the recovery key was handed over as a file, once");
+  check(
+    /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(key),
+    "the recovery key was handed over as a file, once",
+  );
   const row = page.locator(".sw--method", { hasText: "Recovery key" });
   await snap(page, "3-protector-enrolled");
   check(

@@ -70,7 +70,7 @@ describe("VaultProtectionBrowserService", () => {
     await store.saveItem(note);
 
     const candidate = await store.protection.enrollCandidate("recovery-key");
-    expect(candidate.recoverySecretB64).toBeTruthy();
+    expect(candidate.recoverySecret).toBeTruthy();
     await store.protection.commitEnrollment(candidate.operationId);
     expect(
       store.protection.listProtectors().some((r) => r.kind === "recovery-key"),
@@ -86,7 +86,7 @@ describe("VaultProtectionBrowserService", () => {
     );
     expect(reloaded.getSnapshot().header?.wrap?.ctB64).toBe(wrapCt);
 
-    const recoverySecret = candidate.recoverySecretB64;
+    const recoverySecret = candidate.recoverySecret;
     if (!recoverySecret) {
       throw new Error("expected recovery secret");
     }

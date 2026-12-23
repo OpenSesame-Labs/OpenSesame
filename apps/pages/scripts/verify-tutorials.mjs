@@ -43,7 +43,6 @@ import {
   enableEverything,
   ensureModelsOff,
 } from "./lib/enable-capabilities.mjs";
-import { passTheDoor } from "./lib/front-door.mjs";
 import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { inShard, isFirstShard, parseShard } from "./lib/shard.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -146,13 +145,10 @@ async function sealedShell(width) {
   say("  opening the door");
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   // The app root is a lazy chunk: on a slow runner the network goes idle before
-  // the door is drawn, and passTheDoor looks once. Wait for either screen.
+  // the create page is drawn. Wait for it.
   await page
-    .getByRole("button", { name: "Set up your own" })
-    .or(page.getByRole("heading", { level: 1, name: "Sign in" }))
-    .first()
+    .getByRole("button", { name: "Create my vault" })
     .waitFor({ timeout: 30000 });
-  await passTheDoor(page);
   say("  sealing a vault");
   await sealLocalOnly(page);
   // `installed` walks only what this build already approved. `except-ai`

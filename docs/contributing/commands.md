@@ -205,10 +205,19 @@ PLAYWRIGHT_CHROMIUM=<chromium-binary> \
 PLAYWRIGHT_CHROMIUM=<chromium-binary> \
   npm run verify:static -w @opensesame/pages
 # Drives dist/ under https://opensesame-labs.github.io/OpenSesame/ in
-# headless Chromium: first screen is the front door's three roads + the guest
-# Skip (no setup wall, no sign-in), guest walks every section, Google via a
-# mocked shoo.dev lands unlocked once setup is skipped, deep links resolve. Fails on any page error, console error, loopback request,
+# headless Chromium: first screen is the create page with the guest link on it
+# (no setup wall, no sign-in), guest walks every section, Google via a mocked
+# shoo.dev lands unlocked once a person adds it in setup, deep links resolve. Fails on any page error, console error, loopback request,
 # missing asset, or on-screen "No Identity API" copy.
+PLAYWRIGHT_CHROMIUM=<chromium-binary> \
+  npm run verify:first-vault -w @opensesame/pages
+# Run after touching the create page, first-visit tours, the service worker's
+# first claim, or anything drawn over a new vault (ADR 0232). Four first-time
+# visitors (desktop, a late service worker, two phones) with tutorials on press
+# only what such a person would press. Fails unless every one has a vault that
+# opens again with its password, on one page load, with each mistake explained
+# beside the field. FIRST_VAULT_URL walks a deployed site instead of dist/;
+# FIRST_VAULT_OUT writes screenshots to an ignored folder.
 PLAYWRIGHT_CHROMIUM=<chromium-binary> \
   npm run verify:mobile -w @opensesame/pages
 # Same harness, the phone journey (DESIGN.md § Touch): 320, 390, 430 and

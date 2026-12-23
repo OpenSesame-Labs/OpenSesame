@@ -26,12 +26,11 @@ import { identityHookSeams } from "../bindings/identity.js";
 import { expectInTray } from "../components/tray.test-support.js";
 
 /**
- * The front door (ADR 0115, ADR 0150 §1): two roads made large — set up your
- * own, join a session — and the guest road as the corner Skip. No sign-in:
- * a device with no vault has nothing to sign in to. Its contract is the
- * arrival — what is on the screen, in which order, and where the keyboard
- * lands — because the roads themselves only open ceremonies other suites
- * cover.
+ * The front door (ADR 0232): one form that makes a vault from a password, and
+ * a link for every other start. No sign-in: a device with no vault has nothing
+ * to sign in to. Its contract is the arrival — what is on the screen, in which
+ * order, and where the keyboard lands — because the links only open screens
+ * other suites cover. The form's own contract is `CreateVaultForm.test.tsx`.
  */
 
 const state = { identityApi: "" };
@@ -71,6 +70,7 @@ function renderDoor(overrides: Partial<Parameters<typeof FrontDoor>[0]> = {}) {
   const props = {
     onOpenSetup: vi.fn(),
     onOpenJoin: vi.fn(),
+    onUseDeviceKey: vi.fn(),
     ...overrides,
   };
   render(<FrontDoor {...props} />);
@@ -121,89 +121,62 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the front door", () => {
-  it("titles the screen with the wordmark and offers two roads and nothing else", () => {
+  it("asks for a password and has one main button", () => {
     renderDoor();
     expect(
-      screen.getByRole("heading", { level: 1, name: "open-sesame" }),
+      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
-    expect(document.querySelector("h1.wordmark .wordmark__slots")).toBeTruthy();
+    expect(document.querySelector(".wordmark .wordmark__slots")).toBeTruthy();
+    expect(
+      screen.getByText(/You don’t need an account or an email/),
+    ).toBeTruthy();
+    const mains = document.querySelectorAll("button.plain-key");
+    expect([...mains].map((button) => button.textContent)).toEqual([
+      "Create my vault",
+    ]);
     const names = screen
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label") ?? button.textContent);
-    // Document order is Tab order: the corner skip, then the two roads.
-    expect(names).toEqual(
-      expect.arrayContaining([
-        "Skip sign-in and continue as guest",
-        "Set up your own",
-        "Join a session",
-      ]),
-    );
-    expect(names.indexOf("Set up your own")).toBeLessThan(
-      names.indexOf("Join a session"),
-    );
-    const setup = screen.getByRole("button", {
-      name: "Set up your own",
-      description: "Create a new vault on this device.",
-    });
-    expect(setup.getAttribute("aria-describedby")).toBe("door-setup-kind");
-    expect(setup.textContent).toBe("Set up your own");
-    // Sign-in is for a device that holds a vault (ADR 0150 §1).
-    expect(
-      screen.queryByRole("button", { name: "Continue with Google" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Continue as guest" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Skip to the guest vault" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Use without an account" }),
-    ).toBeNull();
-    expect(screen.queryByText("or sign in")).toBeNull();
+    // Document order is Tab order: the form, then the other ways to start.
+    const order = [
+      "Create my vault",
+      "Try it without saving",
+      "Import passwords from a file",
+      "Join a session",
+      "Use a passkey or PIN instead",
+      "Choose features first",
+    ].map((name) => names.indexOf(name));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    for (const name of ["Continue with Google", "Sign in instead"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
   });
 
-  it("lands the keyboard on the first road, even where an Identity API exists", () => {
+  it("lands the keyboard on the password, even where an Identity API exists", () => {
     state.identityApi = "https://id.example.com";
     renderDoor();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Set up your own" }),
-    );
+    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
   });
 
-  it("moves among the visible choices without activating a road or consuming browser shortcuts", () => {
-    const props = renderDoor();
-    const first = screen.getByRole("button", { name: "Set up your own" });
-    const join = screen.getByRole("button", { name: "Join a session" });
-    fireEvent.keyDown(first, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(join);
-    expect(fireEvent.keyDown(join, { key: "ArrowLeft", altKey: true })).toBe(
-      true,
-    );
-    expect(document.activeElement).toBe(join);
-    fireEvent.keyDown(join, { key: "Home" });
-    expect(document.activeElement).toBe(first);
-    fireEvent.keyDown(first, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Import passwords from a file" }),
-    );
-    expect(props.onOpenSetup).not.toHaveBeenCalled();
-    expect(props.onOpenJoin).not.toHaveBeenCalled();
+  it("opens each other way to start", () => {
+    const onSignIn = vi.fn();
+    const props = renderDoor({ onSignIn });
+    for (const [name, opened] of [
+      ["Choose features first", props.onOpenSetup],
+      ["Join a session", props.onOpenJoin],
+      ["Use a passkey or PIN instead", props.onUseDeviceKey],
+      ["Sign in instead", onSignIn],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(opened).toHaveBeenCalledTimes(1);
+    }
   });
 
-  it("opens each road", () => {
-    const props = renderDoor();
-    fireEvent.click(screen.getByRole("button", { name: "Set up your own" }));
-    expect(props.onOpenSetup).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Join a session" }));
-    expect(props.onOpenJoin).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps guest one press away in the corner, never behind a road (AGENTS.md §5)", async () => {
+  it("keeps guest one press away, never behind another screen (AGENTS.md §5)", async () => {
     renderDoor();
     const skip = screen.getByRole("button", {
-      name: "Skip sign-in and continue as guest",
+      name: "Try it without saving",
     });
     fireEvent.click(skip);
     expect(continueAsGuest).toHaveBeenCalledTimes(1);
@@ -218,7 +191,7 @@ describe("the front door", () => {
     renderDoor();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     );
     await waitFor(() =>
@@ -234,7 +207,7 @@ describe("the front door", () => {
     renderDoor();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     );
 
@@ -249,15 +222,15 @@ describe("the front door", () => {
     renderDoor();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     );
 
     await expectInTray(FRESH_GUEST_STATUS_UNKNOWN_MESSAGE);
     const retry = screen.getByRole("button", { name: "Try again" });
-    const setup = screen.getByRole("button", { name: "Set up your own" });
+    const create = screen.getByRole("button", { name: "Create my vault" });
     expect(
-      retry.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING,
+      retry.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(retry);
     await waitFor(() => expect(continueAsGuest).toHaveBeenCalledTimes(2));
@@ -280,19 +253,19 @@ describe("the front door", () => {
     expect(corner?.querySelector(".gate-seat")).not.toBeNull();
     expect(
       screen.getAllByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     ).toHaveLength(1);
   });
 
-  it("is the guest Skip a tutorial can point at, and the road stays one press away", () => {
+  it("gives every control a tutorial can point at", () => {
     renderDoor();
     const skip = screen.getByRole("button", {
-      name: "Skip sign-in and continue as guest",
+      name: "Try it without saving",
     });
     expect(resolveGuideTargetElement("unlock.guest")).toBe(skip);
     expect(resolveGuideTargetElement("unlock.setup")).toBe(
-      screen.getByRole("button", { name: "Set up your own" }),
+      screen.getByRole("button", { name: "Choose features first" }),
     );
     expect(resolveGuideTargetElement("setup.join")).toBe(
       screen.getByRole("button", { name: "Join a session" }),

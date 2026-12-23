@@ -31,7 +31,7 @@ import { identityHookSeams } from "../../bindings/identity.js";
 
 const state = {
   identityApi: "",
-  signIn: defaultSignInMethods(),
+  signIn: { ...defaultSignInMethods(), builtin: true },
 };
 
 const originalSettingsSeams = { ...settingsSeams };
@@ -121,7 +121,8 @@ function ensureLocalStorage(): Storage {
 
 beforeEach(() => {
   state.identityApi = "";
-  state.signIn = defaultSignInMethods();
+  // The person added Google through the compiled-in broker (ADR 0232).
+  state.signIn = { ...defaultSignInMethods(), builtin: true };
   beginSignIn.mockClear();
   ensureLocalStorage().clear();
 });
@@ -278,7 +279,7 @@ describe("SignInPanel — where the keyboard lands", () => {
   });
 
   it("leaves the keyboard where it is when setup left no provider at all", () => {
-    state.signIn = { ...defaultSignInMethods(), builtin: false, providers: [] };
+    state.signIn = { builtin: false, providers: [] };
     renderPanel();
     // Nothing in the bar to land on; the local-only seal below the bar is the
     // only road, and Tab reaches it.

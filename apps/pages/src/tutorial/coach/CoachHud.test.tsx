@@ -10,10 +10,8 @@
  */
 
 import {
-  FIRST_VAULT_PIN_STEPS,
   FIRST_VAULT_SHELL_GUIDE,
   firstVaultGateGuide,
-  firstVaultSignInGuide,
 } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import { guideGoalIds } from "@opensesame/app-core/tutorial/registry/goals.js";
 import { registerGuidePredicates } from "@opensesame/app-core/tutorial/registry/predicates.js";
@@ -38,21 +36,21 @@ import { coachMessage, firstVaultTourProgress } from "./CoachParts.js";
 
 afterEach(disposeSupport);
 
-it("tells an already-mounted PIN road how to leave the held wait", () => {
+it("tells already-open password options how to leave the held wait", () => {
   // SAFETY: this fixture satisfies GuideTourView for coachMessage; it only branches on step/kind/action/degraded.
   const tour = {
     step: 4,
     count: 8,
     kind: "point",
-    message: "Seal with passkey.",
-    target: "unlock.seal-actions",
+    message: "Open Password options.",
+    target: "editor.password-options",
     side: "bottom",
     action: false,
     degraded: false,
     canBack: true,
   } as GuideTourView;
   expect(coachMessage(tour, true, true, "")).toBe(
-    "PIN is selected. Select Next.",
+    "Password options are open. Select Next.",
   );
 });
 
@@ -114,46 +112,20 @@ describe("the tutorial card", () => {
     return planGuideSteps(compiled.program).stepCount;
   }
 
-  it("shows one total per seal road, from the first card to the last", () => {
-    // Door walk: eight authored steps on the PIN road, four on the passkey's.
-    // Opening the PIN fields as a passkey fallback never changes the total.
-    for (const target of ["setup.minimal", "unlock.seal-actions"]) {
-      expect(firstVaultTourProgress(target, 8, 0)).toEqual({
-        offset: 0,
-        count: 16,
-      });
-      expect(firstVaultTourProgress(target, 4, 0)).toEqual({
-        offset: 0,
-        count: 12,
-      });
-    }
-    // The sign-in continuation resumes after the door's two setup steps.
-    expect(firstVaultTourProgress("unlock.local-only", 6, 0)).toEqual({
-      offset: 2,
-      count: 16,
+  it("counts the create page and the shell as one walk", () => {
+    expect(firstVaultTourProgress("unlock.create")).toEqual({
+      offset: 0,
+      count: 11,
     });
-    expect(firstVaultTourProgress("unlock.local-only", 2, 0)).toEqual({
-      offset: 2,
-      count: 12,
+    expect(firstVaultTourProgress("vault.create")).toEqual({
+      offset: 3,
+      count: 11,
     });
-    // The shell's password walk follows whichever gate came before it.
-    expect(firstVaultTourProgress(null, 8, 4)).toEqual({
-      offset: 4,
-      count: 12,
-    });
-    expect(firstVaultTourProgress(null, 8, 8)).toEqual({
-      offset: 8,
-      count: 16,
-    });
+    expect(firstVaultTourProgress(null)).toEqual({ offset: 3, count: 11 });
   });
 
   it("pins the meter's gate and shell lengths to the authored walks", () => {
-    // No WebAuthn host in this environment, so the door's own walk is the
-    // PIN road: two setup steps, the road to the seal decision, then the
-    // four PIN seal fields.
-    expect(plannedSteps(firstVaultGateGuide())).toBe(8);
-    expect(plannedSteps(firstVaultSignInGuide())).toBe(6);
-    expect(FIRST_VAULT_PIN_STEPS.length).toBe(4);
+    expect(plannedSteps(firstVaultGateGuide())).toBe(3);
     expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(8);
   });
 

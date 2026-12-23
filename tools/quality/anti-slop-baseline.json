@@ -11,12 +11,12 @@
     "(npm run lint:anti-slop:files), so a file someone touches leaves this ledger."
   ],
   "totals": {
-    "files": 143,
-    "violations": 507,
+    "files": 141,
+    "violations": 502,
     "byRule": {
       "anti-slop/no-chained-type-assertions": 4,
       "anti-slop/no-conditional-empty-object-spread": 14,
-      "anti-slop/no-known-value-widening": 179,
+      "anti-slop/no-known-value-widening": 174,
       "anti-slop/no-object-parameters": 5,
       "anti-slop/no-reflect-get": 6,
       "anti-slop/no-runtime-typeof": 148,
@@ -206,9 +206,6 @@
     "packages/app-core/src/lib/capabilities/store.ts": {
       "anti-slop/require-safety-comment-for-type-assertion": 1
     },
-    "packages/app-core/src/lib/capabilities/worker/test-harness.ts": {
-      "anti-slop/no-known-value-widening": 1
-    },
     "packages/app-core/src/lib/claims/ceremony-complete.test.ts": {
       "anti-slop/no-object-parameters": 1
     },
@@ -343,9 +340,6 @@
     },
     "packages/app-core/src/lib/vault/protection/adapters/webauthn-prf.ts": {
       "anti-slop/no-known-value-widening": 3
-    },
-    "packages/app-core/src/lib/vault/protection/browser-enroll.ts": {
-      "anti-slop/no-known-value-widening": 4
     },
     "packages/app-core/src/lib/wallet-assignments.ts": {
       "anti-slop/no-known-value-widening": 3

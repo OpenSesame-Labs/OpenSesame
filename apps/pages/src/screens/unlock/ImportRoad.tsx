@@ -1,8 +1,8 @@
 /**
  * Start a vault from a file (ADR 0188).
  *
- * The front door's third road, and a quiet link on first-run sign-in, for a
- * person who already has what they want in the vault: an OpenSesame backup
+ * A quiet link under the create form and on first-run sign-in, for a person
+ * who already has what they want in the vault: an OpenSesame backup
  * (`opensesame-offline-backup-….json`), a `.env` file, or another manager's
  * export. Choosing a file reads nothing. The file is held in memory
  * (`lib/vault/pending-import.ts`) while the person seals the vault the way
@@ -18,7 +18,6 @@ import {
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { type ComponentType, useRef, useState } from "react";
 import { usePendingImport } from "../../bindings/pending-import.js";
-import { RoadButton } from "../../components/GateTools.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconDownload, IconX } from "../../components/Icons.js";
 
@@ -83,50 +82,27 @@ export function useGuidedImport() {
   };
 }
 
-/**
- * `road` is the door's card, beside Set up your own and Join a session.
- * `foot` is the sign-in screen's link, beside Use without an account.
- */
-export function ImportRoadButton({
-  variant = "road",
-}: {
-  variant?: "road" | "foot";
-}) {
+/** The link beside the create form, and beside first-run sign-in. */
+export function ImportRoadButton() {
   const { open, element } = useGuidedImport();
-  if (variant === "foot") {
-    return (
-      <>
-        <button
-          type="button"
-          className="unlock__switch"
-          aria-label="Import passwords from a file"
-          title="a browser or password-manager export, an OpenSesame backup or a .env file"
-          onClick={open}
-        >
-          Import passwords
-        </button>
-        {element}
-      </>
-    );
-  }
   return (
     <>
-      <RoadButton
-        className="road road--wide"
+      <button
+        type="button"
+        className="unlock__switch"
         aria-label="Import passwords from a file"
-        descriptionId="door-import-kind"
+        title="a browser or password-manager export, an OpenSesame backup or a .env file"
         onClick={open}
-        name="Import passwords"
-        icon={<IconDownload size={20} />}
-        description="Use a browser export, a vault backup or a .env file."
-      />
+      >
+        Import passwords
+      </button>
       {element}
     </>
   );
 }
 
 /**
- * The seal screen's one fact about the file: which it is, and the key that
+ * The create screen's one fact about the file: which it is, and the key that
  * lets it go. Nothing was read, so nothing more can be said of it.
  */
 export function PendingImportNote() {

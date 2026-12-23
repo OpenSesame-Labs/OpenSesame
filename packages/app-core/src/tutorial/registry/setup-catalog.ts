@@ -70,15 +70,29 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: null,
   },
   {
-    id: "unlock.seal-ack",
-    description: "Acknowledges the new vault's recovery notice.",
+    id: "unlock.create-password",
+    description: "The password field for a new vault.",
+    role: "action",
+    routes: ["/unlock"],
+    capabilityId: null,
+  },
+  {
+    id: "unlock.create-confirm",
+    description: "The same new password, typed again.",
+    role: "action",
+    routes: ["/unlock"],
+    capabilityId: null,
+  },
+  {
+    id: "unlock.create",
+    description: "Creates the vault with the password typed above.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,
   },
   {
     id: "unlock.seal-actions",
-    description: "The recovery notice and action that seal a new vault.",
+    description: "The action that seals a new vault with a passkey or PIN.",
     role: "surface",
     routes: ["/unlock"],
     capabilityId: null,
@@ -117,7 +131,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "unlock.guest",
     description:
-      "Select Skip on the welcome screen or Skip to the guest vault on the unlock screen. A guest vault is sealed on this device, apart from every other vault, which it never reads. A new guest vault holds no key, so locking erases its items; protect it with a PIN or authenticator code and the vault survives lock, reopening with that key.",
+      "Select Try it without saving on the create screen or Skip to the guest vault on the unlock screen. A guest vault is sealed on this device, apart from every other vault, which it never reads. A new guest vault holds no key, so locking erases its items; protect it with a PIN or authenticator code and the vault survives lock, reopening with that key.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,
@@ -125,7 +139,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "unlock.local-only",
     description:
-      "Create a local vault without an account and protect it with a passkey or PIN. Account recovery is unavailable.",
+      "Create a vault without an account. You choose its password next.",
     role: "action",
     routes: ["/unlock/signin"],
     capabilityId: null,
@@ -163,7 +177,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "unlock.setup",
     description:
-      "Open setup to configure optional features and sign-in providers.",
+      "Choose features and sign-in providers before creating the vault.",
     role: "ceremony",
     routes: ["/unlock"],
     capabilityId: "setup.first_run",

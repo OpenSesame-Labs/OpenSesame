@@ -38,6 +38,7 @@ import {
   useSections,
 } from "./RailRows.js";
 import { Recommender, VaultOpenedSignal } from "./Recommender.js";
+import { RecoveryKeyOffer } from "./RecoveryKeyOffer.js";
 import { Statusline } from "./Statusline.js";
 import { ToastStack } from "./ToastStack.js";
 
@@ -161,6 +162,8 @@ function Shell({ children }: { children?: ReactNode }) {
       <Statusline />
 
       <KeymapSheet open={keymapOpen} close={closeKeymap} />
+      {/* Last, so it is the topmost sheet: a vault was just made (ADR 0232). */}
+      <RecoveryKeyOffer />
     </div>
   );
 }

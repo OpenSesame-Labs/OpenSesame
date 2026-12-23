@@ -13,9 +13,8 @@ it no longer speaks Host, bar the bounded exceptions that amend
 It is a sealed **Vault** for human items plus the sections below, most of them optional.
 Agents never call `getSecret()`.
 
-The vault key for items on this device can be unwrapped with a **passkey** (WebAuthn
-PRF) or a **PIN** (a vault made before ADR 0180 may still hold a **master password**,
-which Settings can only remove), with optional authenticator MFA after primary unlock. Credentials are not stored. A reload or a cold link asks again.
+The vault key for items on this device can be unwrapped with a **password** (how a new
+vault starts, ADR 0232), a **passkey** (WebAuthn PRF), a **PIN** or a **recovery key**, with optional authenticator MFA after primary unlock. Credentials are not stored. A reload or a cold link asks again.
 
 ## Rails
 
@@ -102,9 +101,8 @@ the sealed body. The file is parsed in the tab with the File API; nothing is upl
 parsed value reaches plaintext storage on the way in. The key and the sheet belong to the
 always-on `vault.interop-formats` capability (`src/modules/vault.interop-formats/`).
 
-A device with no vault yet has the same road on its **front door** — **Import a file** — and on
-first-run sign-in: a backup (`opensesame-offline-backup-….json`) or a `.env` file is held, unread,
-while the vault is sealed with a passkey or a PIN, and the same sheet then opens on it by itself
+A device with no vault yet has the same road on its **create page**, **Import passwords**: a backup (`opensesame-offline-backup-….json`) or a `.env` file is held, unread,
+while the vault is made, and the same sheet then opens on it by itself
 (ADR 0188). An encrypted backup is opened by its own unlock — its PIN, passkey or master
 password — whichever the new vault was sealed with.
 

@@ -125,16 +125,13 @@ export async function until(read, ok, what, timeout = 60_000) {
 }
 
 /**
- * Hold a context's pages until the core worker has taken the first one.
+ * Hold a context's pages until the core worker controls them from birth.
  *
  * A device's first load runs under no worker. The core worker installs
- * (precaching the shell, which takes as long as the machine is slow), claims
- * the page, and the page reloads once, by design: it does not yet know which
- * release it booted under (`onControllerChange`, `worker/plan-sync.ts`). A
- * walk that opens a guest vault before that reload loses it, and waits for a
- * "Lock vault" key that a reloaded front door never shows. `controller` being
- * set is not the signal: the reload follows it. A document born with a
- * controller is, and is not reloaded for the claim again.
+ * (precaching the shell, which takes as long as the machine is slow) and
+ * claims the page where it stands: a first claim never reloads it, because a
+ * person may already be typing (ADR 0232). A walk that needs a document that
+ * was *born* controlled — a returning visit — reloads for one itself.
  *
  * Call `trackControlledBirth(context)` before the context's first page loads,
  * then `await untilBornControlled(page)` before touching the door.
@@ -145,13 +142,24 @@ export const trackControlledBirth = (context) =>
       navigator.serviceWorker?.controller?.scriptURL ?? null;
   });
 
-export const untilBornControlled = (page, timeout = 30_000) =>
-  until(
-    () => page.evaluate(() => window.__osBornControlled ?? null),
-    (script) => script !== null && new URL(script).pathname.endsWith("/sw.js"),
-    "the core worker to take the first load and the page to reload under it",
+const underCoreWorker = (script) =>
+  script !== null && new URL(script).pathname.endsWith("/sw.js");
+
+export async function untilBornControlled(page, timeout = 30_000) {
+  await until(
+    () =>
+      page.evaluate(
+        () => navigator.serviceWorker?.controller?.scriptURL ?? null,
+      ),
+    underCoreWorker,
+    "the core worker to take the first load",
     timeout,
   );
+  const born = () => page.evaluate(() => window.__osBornControlled ?? null);
+  if (underCoreWorker(await born())) return;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await until(born, underCoreWorker, "a load born under the worker", timeout);
+}
 
 export const notificationsOf = (page) =>
   page.evaluate(async () => {

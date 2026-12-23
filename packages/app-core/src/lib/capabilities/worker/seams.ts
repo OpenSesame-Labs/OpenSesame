@@ -1,8 +1,7 @@
 /**
- * The four pieces of the platform the worker controller touches, behind
- * replaceable defaults: the `ServiceWorkerContainer`, whether this document is
- * cross-origin isolated, the base URL every worker script and scope is
- * resolved against, and the page reload a controller change triggers.
+ * The pieces of the platform the worker controller touches, behind replaceable
+ * defaults: the `ServiceWorkerContainer`, the base URL every worker script and
+ * scope is resolved against, and the page reload a controller change triggers.
  *
  * Nothing here imports `virtual:pwa-register` or workbox-window: the
  * registration call is the platform's own.
@@ -15,11 +14,6 @@ function serviceWorkerContainerDefault(): ServiceWorkerContainer | null {
   const scope: { navigator?: { serviceWorker?: ServiceWorkerContainer } } =
     overlapCast(globalThis);
   return scope.navigator?.serviceWorker ?? null;
-}
-
-function crossOriginIsolatedDefault(): boolean {
-  const scope: { crossOriginIsolated?: boolean } = overlapCast(globalThis);
-  return scope.crossOriginIsolated === true;
 }
 
 function baseUrlDefault(): string {
@@ -42,7 +36,6 @@ function laterDefault(run: () => void, ms: number): () => void {
 export const workerControllerSeams = {
   later: laterDefault,
   serviceWorkerContainer: serviceWorkerContainerDefault,
-  crossOriginIsolated: crossOriginIsolatedDefault,
   baseUrl: baseUrlDefault,
   reload: reloadDefault,
 };

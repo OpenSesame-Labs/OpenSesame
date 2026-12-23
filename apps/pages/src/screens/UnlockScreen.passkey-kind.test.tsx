@@ -65,9 +65,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(kinds.querySelector("[aria-selected=true]")?.textContent).toBe(
       "This device",
     );
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     fireEvent.click(submitButton());
     await waitFor(() =>
       expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
@@ -111,9 +108,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
     );
     render(<UnlockScreen />);
     goLocalOnly();
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     sealOnce();
     // This device could not seal: the form is on Security key, ready to go again.
     await waitFor(() =>
@@ -128,7 +122,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(ids).not.toContain("unlock:error");
     const note = listNotices().find((n) => n.id === "unlock:authenticator");
     expect(note?.tone).toBe("info");
-    expect(note?.body).toMatch(/Security key is selected/);
+    expect(note?.body).toMatch(/Use a security key/);
 
     // The key cannot either: the form is on the PIN road.
     sealOnce();
@@ -146,7 +140,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     );
     expect(
       listNotices().find((n) => n.id === "unlock:authenticator")?.body,
-    ).toMatch(/PIN instead/);
+    ).toMatch(/Use a PIN or a password instead/);
   });
 
   it("clears the fallback notice when PIN cancels a pending security key", async () => {
@@ -157,9 +151,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
       .mockImplementationOnce(() => new Promise(() => {}));
     render(<UnlockScreen />);
     goLocalOnly();
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     sealOnce();
     await waitFor(() =>
       expect(
@@ -181,9 +172,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
     );
     const view = render(<UnlockScreen />);
     goLocalOnly();
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     sealOnce();
     await waitFor(() =>
       expect(

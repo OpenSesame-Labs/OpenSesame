@@ -341,7 +341,6 @@ const original = { ...workerControllerSeams };
 /** What the seams did, for a test to assert on. */
 type HarnessEnv = {
   reloads: number;
-  isolated: boolean;
   timers: { run: () => void; ms: number; live: boolean }[];
   /** Run every timer of at most `upToMs` still waiting, as if its time had come. */
   elapse: (upToMs?: number) => void;
@@ -349,7 +348,6 @@ type HarnessEnv = {
 
 export const env: HarnessEnv = {
   reloads: 0,
-  isolated: false,
   timers: [],
   elapse(upToMs = Number.POSITIVE_INFINITY) {
     for (const timer of [...env.timers]) {
@@ -364,7 +362,6 @@ export const env: HarnessEnv = {
 export function installSeams(): void {
   resetWorkerController();
   env.reloads = 0;
-  env.isolated = false;
   env.timers = [];
   workerControllerSeams.later = (run, ms) => {
     const timer = { run, ms, live: true };
@@ -374,7 +371,6 @@ export function installSeams(): void {
     };
   };
   workerControllerSeams.baseUrl = () => BASE;
-  workerControllerSeams.crossOriginIsolated = () => env.isolated;
   workerControllerSeams.reload = () => {
     env.reloads += 1;
   };
@@ -390,7 +386,7 @@ export function arm(
   container: FakeContainer | null,
   store: FakeStore,
   distribution = DISTRIBUTION,
-): Readonly<{ stop: () => void; settled: () => Promise<void> }> {
+) {
   workerControllerSeams.serviceWorkerContainer = () =>
     container?.asContainer() ?? null;
   const stop = registerWorkerForPlan(store, { distribution });

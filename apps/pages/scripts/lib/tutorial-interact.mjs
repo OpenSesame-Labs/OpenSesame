@@ -14,7 +14,6 @@ import {
   startTutorial,
   unlockIfLocked,
 } from "./tutorial-walk.mjs";
-import { dismissGateOffers } from "./verification-checklist-setup.mjs";
 
 const gone = (page, timeout = 4000) =>
   page
@@ -118,7 +117,7 @@ export async function moveAdvancesTheTour(page, { check, base }) {
   );
 }
 
-/** Zoom and pan the phone, then use the highlighted setup control by touch. */
+/** Zoom and pan the phone, then use the highlighted password field by touch. */
 export async function checkZoomViewport(page, check) {
   const session = await page.context().newCDPSession(page);
   try {
@@ -129,7 +128,7 @@ export async function checkZoomViewport(page, check) {
       y: Math.min(
         visualViewport.height - 2,
         document
-          .querySelector('[data-guide-targets~="unlock.setup"]')
+          .querySelector('[data-guide-targets~="unlock.create-password"]')
           .getBoundingClientRect().top -
           visualViewport.offsetTop -
           2,
@@ -167,13 +166,13 @@ export async function checkZoomViewport(page, check) {
     await checkZoomPosition(page, check, "zoomed and panned");
     if (process.env.TUTORIALS_SHOTS === "1" && process.env.TUTORIALS_OUT) {
       await page.screenshot({
-        path: `${process.env.TUTORIALS_OUT}/${page.viewportSize().width}-setup-panned.png`,
+        path: `${process.env.TUTORIALS_OUT}/${page.viewportSize().width}-create-panned.png`,
       });
     }
     const point = await page.evaluate(() => {
       const v = visualViewport;
       const target = document
-        .querySelector('[data-guide-targets~="unlock.setup"]')
+        .querySelector('[data-guide-targets~="unlock.create-password"]')
         .getBoundingClientRect();
       return {
         x:
@@ -189,12 +188,12 @@ export async function checkZoomViewport(page, check) {
       };
     });
     await page.touchscreen.tap(point.x, point.y);
-    await page
-      .locator("fieldset.capset__roads button")
-      .first()
-      .waitFor({ state: "visible", timeout: 30_000 });
-    await dismissGateOffers(page);
-    check(true, "first vault: the setup control works by touch while zoomed");
+    await page.waitForFunction(
+      () => document.activeElement?.id === "new-password",
+      undefined,
+      { timeout: 5_000 },
+    );
+    check(true, "first vault: the password field works by touch while zoomed");
   } finally {
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
     await session.detach();
@@ -219,7 +218,7 @@ async function checkZoomPosition(page, check, label) {
     const text = card.querySelector(".coach__text");
     const exit = card.querySelector('[aria-label="Exit tutorial"]');
     const target = document.querySelector(
-      '[data-guide-targets~="unlock.setup"]',
+      '[data-guide-targets~="unlock.create-password"]',
     );
     const box = (element) => element.getBoundingClientRect();
     const a = box(card),
@@ -336,12 +335,14 @@ export async function checkShortKeyboardCard(page, session, check) {
 /** Finish the tour by touch at 2× zoom in a short phone viewport. */
 export async function closeWithZoomCheck(page, check) {
   const original = page.viewportSize();
-  const controls = await page.evaluate(measureZoomedCompletion);
-  check(
-    controls.allFit,
-    "first vault: completion controls fit and are reachable",
-  );
   const card = page.locator(".coach__card");
+  // Copying ends the last step; its card is still there until the close one is.
+  await page.locator(".coach__card--close.is-placed").waitFor();
+  await card.evaluate((node) =>
+    Promise.all(node.getAnimations().map((move) => move.finished)),
+  );
+  const { allFit } = await page.evaluate(measureZoomedCompletion);
+  check(allFit, "first vault: completion controls fit and are reachable");
   const replayLabel = (
     await card.locator(".coach__keys button").first().innerText()
   ).trim();

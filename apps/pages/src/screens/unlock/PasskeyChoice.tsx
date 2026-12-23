@@ -1,5 +1,5 @@
 import type { PasskeyAttachment } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
-import { PasskeyHostNote } from "./PasskeyHostNote.js";
+import { PasskeyHostNote } from "./Notes.js";
 
 type Host = Readonly<{
   ok: boolean;

@@ -218,15 +218,13 @@ describe("an unsaved edit", () => {
   });
 });
 
-describe("an isolated first claim with an executing-entry port proof", () => {
+describe("a first claim with an executing-entry port proof", () => {
   async function fresh(
     prove: (
       worker: ServiceWorker,
       signal: AbortSignal,
     ) => Promise<string | null>,
-    isolated = true,
   ) {
-    env.isolated = isolated;
     const container = new FakeContainer(null);
     const original: ServiceWorker = overlapCast({
       scriptURL: CORE_URL,
@@ -325,14 +323,4 @@ describe("an isolated first claim with an executing-entry port proof", () => {
       expect(env.reloads).toBe(1);
     },
   );
-
-  it("retains immediate reload for a fresh page without header isolation", async () => {
-    let calls = 0;
-    await fresh(async () => {
-      calls++;
-      return "rel-1";
-    }, false);
-    expect(calls).toBe(0);
-    expect(env.reloads).toBe(1);
-  });
 });
