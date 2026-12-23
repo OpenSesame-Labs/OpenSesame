@@ -16,6 +16,8 @@ import { openSessionMenu, openSessionSection } from "./session-section.mjs";
  * to type again at every unlock.
  */
 export const PIN = "48291037";
+/** What a person joining a live session gives the vault they make there. */
+export const OWN_PASSWORD = "copper lantern meadow";
 
 export async function waitOpen(page) {
   const deadline = performance.now() + 20000;

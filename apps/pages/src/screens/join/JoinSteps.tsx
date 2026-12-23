@@ -38,17 +38,37 @@ function fieldMark(join: JoinCeremony, field: Field) {
   return <StatusMark tone="err" label={joinErrorText(join.error)} />;
 }
 
+const FOREIGN_SERVER =
+  "Not the server this page belongs to. Go on only if you trust it.";
+
+/**
+ * What is wrong, or worth a second look, in words. The mark in a field is a
+ * symbol: its own words are only heard, or found by pointing at it.
+ */
+export function JoinSaid({
+  join,
+  configured,
+}: Pick<Props, "join" | "configured">) {
+  const text = join.error
+    ? joinErrorText(join.error)
+    : join.step === "where" &&
+        endpointMark(join.endpoint.trim(), configured) === "other"
+      ? FOREIGN_SERVER
+      : null;
+  return text ? <p className="unlock__said">{text}</p> : null;
+}
+
 function EndpointField({ join, configured }: Props) {
   const mark = endpointMark(join.endpoint.trim(), configured);
   const status =
     fieldMark(join, "endpoint") ??
     (mark === "other" ? (
-      <StatusMark tone="warn" label="Not this deployment's own endpoint" />
+      <StatusMark tone="warn" label={FOREIGN_SERVER} />
     ) : null);
   return (
     <FieldShell
       id="join-endpoint"
-      label="Endpoint"
+      label="Server address"
       type="url"
       mono
       lead={<IconAuthority size={17} />}
@@ -68,8 +88,8 @@ function Where(props: Props) {
       <fieldset className="preset join__group" aria-label="How you get in">
         {(
           [
-            ["invite", "Invite", "a link and a code"],
-            ["open", "Open session", "an endpoint anyone may ask"],
+            ["invite", "I was invited", "with a link and a code"],
+            ["open", "I’ll ask to join", "at a server I know"],
           ] as const
         ).map(([road, name, kind]) => (
           <button
@@ -92,11 +112,11 @@ function Where(props: Props) {
               recording never shows it (it already left the address bar). */}
           <FieldShell
             id="join-invite"
-            label="Invite"
+            label="Invite link"
             type="password"
             mono
             lead={<IconSecret size={17} />}
-            placeholder="Link or osc_dlg_ token"
+            placeholder="Paste the link you were sent"
             autoComplete="off"
             value={join.inviteText}
             disabled={join.busy}
@@ -154,7 +174,7 @@ function Offer({ join, offer }: { join: JoinCeremony; offer: JoinOffer }) {
     <>
       <Facts
         rows={[
-          ["Endpoint", join.endpoint],
+          ["Server", join.endpoint],
           ["Offer ends", joinExpiry(offer.expiresAt)],
         ]}
       />
@@ -199,8 +219,11 @@ function Approve({ join, account }: { join: JoinCeremony; account: string }) {
   return (
     <Facts
       rows={[
-        ["Endpoint", join.endpoint],
-        ["Read this to the operator", join.prompt?.userCode ?? "—"],
+        ["Server", join.endpoint],
+        [
+          "Read this to the person who invited you",
+          join.prompt?.userCode ?? "—",
+        ],
         ["Your account", account || "sign in to show it"],
       ]}
     />
@@ -253,7 +276,7 @@ function Ask({ join }: { join: JoinCeremony }) {
       />
       <FieldShell
         id="join-note"
-        label="Note for the operator"
+        label="Note for the person in charge"
         type="text"
         lead={<IconNote size={17} />}
         value={join.note}
@@ -269,7 +292,7 @@ function answerText(
   decision: "pending" | "admitted" | "refused",
   mode: "observer" | "participant" | null,
 ): string {
-  if (decision === "pending") return "waiting on the operator";
+  if (decision === "pending") return "waiting for the person in charge";
   return decision === "admitted" && mode ? `admitted, as ${mode}` : decision;
 }
 
@@ -279,7 +302,7 @@ function Done({ join }: { join: JoinCeremony }) {
     return (
       <Facts
         rows={[
-          ["Endpoint", join.endpoint],
+          ["Server", join.endpoint],
           ["Session", join.sessionId],
           ["Answer", answerText(decision, join.receipt?.mode ?? null)],
         ]}
@@ -289,7 +312,7 @@ function Done({ join }: { join: JoinCeremony }) {
   return (
     <Facts
       rows={[
-        ["Endpoint", join.endpoint],
+        ["Server", join.endpoint],
         ["Connections", String(join.claimed)],
       ]}
     />
@@ -318,14 +341,14 @@ export function JoinStepBody(props: Props) {
               <CodeField join={join} />
             </>
           ) : (
-            <Facts rows={[["Endpoint", join.endpoint]]} />
+            <Facts rows={[["Server", join.endpoint]]} />
           )
         ) : null}
         {join.step === "approve" ? (
           <Approve join={join} account={props.account} />
         ) : null}
         {join.step === "verify" ? (
-          <Facts rows={[["Endpoint", join.endpoint]]} />
+          <Facts rows={[["Server", join.endpoint]]} />
         ) : null}
         {join.step === "ask" ? <Ask join={join} /> : null}
         {join.step === "done" ? <Done join={join} /> : null}

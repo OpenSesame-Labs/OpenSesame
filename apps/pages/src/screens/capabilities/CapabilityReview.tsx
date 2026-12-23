@@ -1,5 +1,7 @@
 /**
- * Before / after — what Apply would change, from the store's review.
+ * Before / after — what Apply would change, from the store's review: first
+ * in the words of somebody deciding, then, under Technical details, every
+ * claim the receipt binds.
  *
  * The review is the consent object: capabilities enabled and disabled, the
  * modules, egress and permissions the after-plan gains, any worker change
@@ -10,19 +12,25 @@
  */
 
 import type {
+  BrowserPermission,
   CapabilityCatalog,
   CapabilityId,
   CompositionChangeReview,
+  EgressClass,
   PlanConflict,
 } from "@opensesame/capability-composition";
 import { type KeyboardEvent, useEffect, useRef } from "react";
-import { IconCheck, IconX } from "../../components/Icons.js";
+import "../door.css";
 
 function Row({
   name,
   ids,
   titleOf,
-}: { name: string; ids: readonly string[]; titleOf: (id: string) => string }) {
+}: {
+  name: string;
+  ids: readonly string[];
+  titleOf: (id: string) => string;
+}) {
   return (
     <>
       <dt>{name}</dt>
@@ -49,7 +57,7 @@ function ConflictRow({
         {` — ${conflict.message}`}
       </p>
       {alternatives.length > 0 ? (
-        <div
+        <fieldset
           className="capcard__alts"
           aria-label={`Instead of ${titleOf(conflict.capability)}`}
         >
@@ -64,7 +72,7 @@ function ConflictRow({
               <span className="preset__kind">instead</span>
             </button>
           ))}
-        </div>
+        </fieldset>
       ) : null}
     </li>
   );
@@ -86,6 +94,59 @@ function workerLine(review: CompositionChangeReview): string {
   const transition = review.workerTransition;
   if (!transition) return "unchanged";
   return `${transition.from ?? "core"} → ${transition.to ?? "core"}`;
+}
+
+const REACHES = {
+  "application-assets": "more of this app’s own files",
+  "external-service": "services on the internet that you choose or set up",
+  "peer-or-local-network": "another person’s browser, or devices near you",
+  "user-mediated-navigation": "pages and links you open yourself",
+} as const satisfies Readonly<Record<EgressClass, string>>;
+
+const ASKS = {
+  notifications: "show notifications",
+  camera: "use the camera",
+  microphone: "use the microphone",
+  "clipboard-write": "copy to the clipboard",
+  "persistent-storage": "keep its data on this device",
+  webauthn: "use your fingerprint, face or security key",
+  "web-share": "open the share menu",
+  "file-system-access": "open and save files you pick",
+} as const satisfies Readonly<Record<BrowserPermission, string>>;
+
+/** The same review as sentences. Only what this change does is said. */
+function plainLines(
+  review: CompositionChangeReview,
+  titleOf: (id: string) => string,
+): { term: string; text: string }[] {
+  const names = (ids: readonly string[]) => ids.map(titleOf).join(", ");
+  const own = (kinds: typeof review.addedEgress) => [
+    ...new Set(kinds.map((entry) => REACHES[entry.class])),
+  ];
+  const asked = review.addedEgress.filter((entry) => !entry.automatic);
+  const unasked = review.addedEgress.filter((entry) => entry.automatic);
+  return [
+    { term: "Turns on", text: names(review.enabled) },
+    { term: "Turns off", text: names(review.disabled) },
+    { term: "Can connect to", text: own(asked).join("; ") },
+    { term: "Connects by itself to", text: own(unasked).join("; ") },
+    {
+      term: "Can ask to",
+      text: review.addedPermissions.map((id) => ASKS[id]).join("; "),
+    },
+    {
+      term: "Afterwards",
+      text:
+        review.requiresDocumentReload.length > 0 ||
+        review.restartRequiredFor.length > 0
+          ? "the app may need to start again"
+          : "",
+    },
+    {
+      term: "You still need to accept",
+      text: names(review.consent.requiredNotAccepted),
+    },
+  ].filter((line) => line.text !== "");
 }
 
 /** Before / after as one list of claims, each read from the review alone. */
@@ -144,47 +205,48 @@ function ReviewDelta({
   );
 }
 
+/** The button says what pressing it does. */
+function applyVerb(review: CompositionChangeReview): string {
+  const on = review.enabled.length > 0;
+  const off = review.disabled.length > 0;
+  if (on && !off) return "Turn on";
+  if (off && !on) return "Turn off";
+  return "Save changes";
+}
+
 function ReviewFoot({
   busy,
   blocked,
+  verb,
   onApply,
   onCancel,
 }: {
   busy: boolean;
   blocked: boolean;
+  verb: string;
   onApply: () => void;
   onCancel: () => void;
 }) {
-  const verb = busy ? "Applying…" : "Apply configuration";
   return (
     <div className="caprev__foot">
       <button
         type="button"
-        className="icon-btn"
-        aria-label="Cancel"
-        title="Cancel"
+        className="plain-key"
+        aria-busy={busy}
+        disabled={busy || blocked}
+        data-testid="capability-apply"
+        onClick={onApply}
+      >
+        {busy ? "Working…" : verb}
+      </button>
+      <button
+        type="button"
+        className="unlock__switch"
         disabled={busy}
         onClick={onCancel}
       >
-        <IconX size={18} />
+        Cancel
       </button>
-      <div className="go-row">
-        <button
-          type="button"
-          className="go"
-          aria-label={verb}
-          title={verb}
-          aria-busy={busy}
-          disabled={busy || blocked}
-          data-testid="capability-apply"
-          onClick={onApply}
-        >
-          <IconCheck size={18} />
-        </button>
-        <span className="go-verb" aria-hidden="true">
-          {verb}
-        </span>
-      </div>
     </div>
   );
 }
@@ -231,7 +293,18 @@ export function CapabilityReview({
       data-testid="capability-review"
       onKeyDown={onKeyDown}
     >
-      <ReviewDelta review={review} titleOf={titleOf} />
+      <dl className="caprev__plain">
+        {plainLines(review, titleOf).map(({ term, text }) => (
+          <div key={term}>
+            <dt>{term}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+      <details>
+        <summary>Technical details</summary>
+        <ReviewDelta review={review} titleOf={titleOf} />
+      </details>
       {review.conflicts.length > 0 ? (
         <ul className="reqs__list" aria-label="Conflicts">
           {review.conflicts.map((conflict) => (
@@ -248,6 +321,7 @@ export function CapabilityReview({
       <ReviewFoot
         busy={busy}
         blocked={blocked}
+        verb={applyVerb(review)}
         onApply={onApply}
         onCancel={onCancel}
       />

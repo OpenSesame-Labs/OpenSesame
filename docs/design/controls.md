@@ -12,7 +12,9 @@ notification surfaces; other executing actions keep the icon-key rule.
 ADR 0232 makes a second: **Create my vault** and the recovery-key sheet's
 **I've saved it** carry their words (`.plain-key`), because each is pressed
 once, by somebody who has never seen the product. The sheet's **Print** and
-**Download** are choices (`btn choice`). Nothing else may use `.plain-key`.
+**Download** are choices (`btn choice`). Giving consent is worded too: the
+feature review's **Turn on** and a site sign-in's **Allow**. Nothing else may
+use `.plain-key`.
 
 ## Native dropdowns
 

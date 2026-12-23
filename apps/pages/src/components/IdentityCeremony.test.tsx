@@ -165,13 +165,13 @@ describe("IdentityCeremony", () => {
   it("clears the credential before refreshing, or the refresh is a no-op", () => {
     const clearSession = vi.fn();
     Object.assign(identityCeremonyDependencies, {
+      isDeviceIdentityMode: () => false,
       clearSession,
       useIdentitySession: () => ({
         principalId: "prn_abc123",
         accessToken: "t",
         issuerOrigin: "http://127.0.0.1:18788",
       }),
-      isDeviceIdentityMode: () => false,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));
@@ -205,34 +205,34 @@ describe("IdentityCeremony", () => {
     Object.assign(identityCeremonyDependencies, {
       clearSession,
       useIdentitySession: () => ({
-        principalId: `prn_${"k".repeat(43)}`,
+        principalId: "prn_device",
         accessToken: "t",
         issuerOrigin: "http://127.0.0.1:18788",
         bearerOnly: true,
       }),
       isDeviceIdentityMode: () => true,
+      deviceSessionIsKeyed: () => true,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));
     expect(clearSession).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["with only its bearer", { bearerOnly: true }],
-    ["not marked bearer-only", {}],
-  ])(
-    "offers no refresh to a device session %s whose principal is not the vault's key",
-    (_, flags) => {
+  it.each([true, undefined])(
+    "offers no refresh to a device session with a random principal (bearerOnly %s)",
+    (bearerOnly) => {
       Object.assign(identityCeremonyDependencies, {
         useIdentitySession: () => ({
-          principalId: `prn_${"r".repeat(16)}`,
+          principalId: "prn_random",
           accessToken: "t",
           issuerOrigin: "http://127.0.0.1:18788",
-          ...flags,
+          bearerOnly,
         }),
         isDeviceIdentityMode: () => true,
+        deviceSessionIsKeyed: () => false,
       });
       render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
+      expect(screen.getByText("prn_random")).toBeTruthy();
       expect(
         screen.queryByRole("button", { name: "Refresh session" }),
       ).toBeNull();
@@ -256,6 +256,7 @@ describe("IdentityCeremony", () => {
 
   it("reports a failed refresh instead of claiming success", async () => {
     Object.assign(identityCeremonyDependencies, {
+      isDeviceIdentityMode: () => false,
       ensureIdentitySession: vi
         .fn()
         .mockRejectedValue(new Error("Identity unavailable")),
@@ -264,7 +265,6 @@ describe("IdentityCeremony", () => {
         accessToken: "t",
         issuerOrigin: "http://127.0.0.1:18788",
       }),
-      isDeviceIdentityMode: () => false,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));

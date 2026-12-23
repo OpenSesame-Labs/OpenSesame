@@ -57,6 +57,7 @@ export type JoinErrorCode =
   | "bad_endpoint"
   | "bad_invite"
   | "leaked_invite"
+  | "cut_invite"
   | "unreachable"
   | "invite_unknown"
   | "invite_spent"

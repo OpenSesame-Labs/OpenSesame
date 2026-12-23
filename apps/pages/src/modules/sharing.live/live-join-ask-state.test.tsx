@@ -46,28 +46,29 @@ describe("the live join ask", () => {
   it("creates a new sealed vault when the local vault is locked", () => {
     const { result } = renderHook(() => useAsk(link, "locked"));
     expect(result.current.ready).toBe(false);
-    expect(result.current.sealProblem).toBe("Choose a PIN for your own vault.");
+    expect(result.current.sealProblem).toBe(
+      "Choose a password for your own vault.",
+    );
     act(() => {
-      result.current.set.setPin("73926584");
-      result.current.set.setConfirm("73926584");
-      result.current.set.setAccepted(true);
+      result.current.set.setPassword("copper lantern meadow");
+      result.current.set.setConfirm("copper lantern meadow");
     });
     expect(result.current.ready).toBe(true);
   });
 
-  it("creates the joiner's own vault with a visible PIN policy", () => {
+  it("creates the joiner's own vault with a password, as the front door does", () => {
     const { result } = renderHook(() => useAsk(link, "empty"));
     expect(result.current.ready).toBe(false);
-    expect(result.current.sealProblem).toBe("Choose a PIN for your own vault.");
-    act(() => result.current.set.setPin("12345678"));
-    expect(result.current.pinProblem).toBeTruthy();
+    expect(result.current.sealProblem).toBe(
+      "Choose a password for your own vault.",
+    );
+    act(() => result.current.set.setPassword("short"));
+    expect(result.current.sealProblem).toMatch(/12 characters/);
     expect(result.current.ready).toBe(false);
     act(() => {
-      result.current.set.setPin("73926584");
-      result.current.set.setConfirm("73926584");
-      result.current.set.setAccepted(true);
+      result.current.set.setPassword("copper lantern meadow");
+      result.current.set.setConfirm("copper lantern meadow");
     });
-    expect(result.current.pinProblem).toBeNull();
     expect(result.current.sealProblem).toBeNull();
     expect(result.current.ready).toBe(true);
   });
@@ -99,8 +100,10 @@ describe("the live join ask", () => {
       "live-name",
       "live-note",
     ]);
-    expect(form.getByLabelText("Your vault PIN")).toBeTruthy();
-    expect(form.getByLabelText("Confirm PIN")).toBeTruthy();
-    expect(form.getByText("Choose a PIN for your own vault.")).toBeTruthy();
+    expect(form.getByLabelText("Your vault password")).toBeTruthy();
+    expect(form.getByLabelText("Type it again")).toBeTruthy();
+    expect(
+      form.getByText("Choose a password for your own vault."),
+    ).toBeTruthy();
   });
 });

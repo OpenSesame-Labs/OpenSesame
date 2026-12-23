@@ -137,6 +137,24 @@ describe("capturing an invite from the address bar", () => {
     expect(window.location.search).toBe("?x=1");
   });
 
+  it.each([
+    ["live", `live=v1.o.${"A".repeat(40)}`],
+    ["live", "live="],
+    ["invite", `token=${TOKEN.slice(0, 20)}`],
+  ])("marks a cut %s link and takes it out of the address", (of, part) => {
+    window.history.replaceState(null, "", `/?x=1#${part}&view=list`);
+    expect(captureInviteFromPage()).toEqual({ kind: "cut", of });
+    expect(window.location.search).toBe("?x=1");
+    expect(window.location.hash).toBe("#view=list");
+    expect(takeCapturedInvite()).toEqual({ kind: "cut", of });
+  });
+
+  it("leaves another flow's token alone", () => {
+    window.history.replaceState(null, "", "/#token=osc_clm_abc");
+    expect(captureInviteFromPage()).toBeNull();
+    expect(window.location.hash).toBe("#token=osc_clm_abc");
+  });
+
   it("takes an invite pasted into an already-open tab, and says so", () => {
     const heard = vi.fn();
     const stop = onInviteArrival(heard);

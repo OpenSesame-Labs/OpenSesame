@@ -13,6 +13,7 @@ import {
   displayName,
   loadSession,
 } from "@opensesame/app-core/lib/federation.js";
+import { chosenUpstream } from "@opensesame/app-core/lib/setup.js";
 import {
   type BrokerRequest,
   approveConsent,
@@ -26,17 +27,15 @@ import {
   parseBrokerRequest,
   touchConsent,
 } from "@opensesame/app-core/lib/site-broker.js";
+import { releasedScope } from "@opensesame/app-core/lib/site-broker-records.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { GateHelpSeat } from "../tutorial/gate-seat.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { useSupportRoute } from "../tutorial/session.js";
+import "./door.css";
 import "./broker.css";
 import { FailureNotice } from "../components/FailureNotice.js";
-import { FormCommit } from "../components/FormCommit.js";
-import { IconKey } from "../components/IconKey.js";
-import { IconX } from "../components/Icons.js";
-import { StatusMark } from "../components/StatusMark.js";
 
 type Phase =
   | { kind: "invalid"; error: string; detail: string; state?: string }
@@ -47,6 +46,28 @@ type Phase =
   | { kind: "busy"; label: string }
   | { kind: "done"; via: string }
   | { kind: "error"; message: string };
+
+/**
+ * The provider this person chose. A site's visitor may never have opened a
+ * vault here and has chosen none, so the compiled-in one answers for them.
+ */
+const upstreamForSite = () => chosenUpstream() ?? defaultUpstream();
+
+/** What the site learns, for each thing it asked for or is sent. */
+const LEARNS = new Map([
+  ["openid", "that it is you when you come back"],
+  ["profile", "your name and picture"],
+  ["email", "your email address"],
+  ["phone", "your phone number"],
+  ["address", "your postal address"],
+]);
+
+function learns(scope: string): string[] {
+  return scope
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((name) => LEARNS.get(name) ?? name);
+}
 
 function resumePath(request: BrokerRequest): string {
   const params = new URLSearchParams({
@@ -59,24 +80,33 @@ function resumePath(request: BrokerRequest): string {
   return `/broker/authorize?${params.toString()}`;
 }
 
-/** The sentence a failed phase would have painted; it goes to the tray. */
+/**
+ * A failed phase, told twice: `said` on the card, for the person who came to
+ * sign in, and `message` in the tray, with what the site's maker needs.
+ */
 function brokerFailure(
   phase: Phase,
-): { title: string; message: string } | null {
+): { title: string; message: string; said: string } | null {
   if (phase.kind === "invalid") {
     return {
       title: "Invalid request",
       message: `${phase.error} — ${phase.detail}`,
+      said: "The site that sent you here did not ask in a way that is safe to answer. Nothing was shared. Go back to the site and try again, or tell the people who run it.",
     };
   }
   if (phase.kind === "blocked") {
     return {
       title: "Domain not allowed",
       message: `${phase.request.origin} — ${phase.detail}`,
+      said: `Your rules do not allow signing in to ${phase.request.origin}. Nothing was shared.`,
     };
   }
   if (phase.kind === "error") {
-    return { title: "Sign-in failed", message: phase.message };
+    return {
+      title: "Sign-in failed",
+      message: phase.message,
+      said: phase.message,
+    };
   }
   return null;
 }
@@ -99,7 +129,7 @@ export function BrokerAuthorize() {
       if (released.current) return;
       released.current = true;
       if (remember) {
-        approveConsent(request.origin, request.scope);
+        approveConsent(request.origin, releasedScope(request.scope, session));
       } else {
         touchConsent(request.origin);
       }
@@ -169,7 +199,7 @@ export function BrokerAuthorize() {
     }
 
     const prior = consentFor(request.origin);
-    if (consentCovers(prior, request.scope)) {
+    if (consentCovers(prior, releasedScope(request.scope, session))) {
       touchConsent(request.origin);
       release(request, session, false);
       return;
@@ -179,9 +209,9 @@ export function BrokerAuthorize() {
   }, [parsed, release, searchParams]);
 
   const startUpstream = async (request: BrokerRequest) => {
-    setPhase({ kind: "busy", label: "Redirecting to sign-in…" });
+    setPhase({ kind: "busy", label: "Opening sign-in…" });
     try {
-      const upstream = defaultUpstream();
+      const upstream = upstreamForSite();
       await beginSignIn(upstream, {
         scope: request.scope.includes("openid")
           ? request.scope
@@ -208,7 +238,7 @@ export function BrokerAuthorize() {
           <p className="broker__brand">OpenSesame</p>
           <GateHelpSeat />
         </div>
-        <h1>Sign in for a static site</h1>
+        <h1>Sign in to another site</h1>
       </header>
 
       <FailureNotice
@@ -222,13 +252,12 @@ export function BrokerAuthorize() {
           <p className="broker__status">Checking request…</p>
         ) : null}
 
-        {/* The failure is a mark on the card that stands for the request; its
-            sentence is the mark's label and a notice in the tray. */}
+        {/* What went wrong, in words, on the card that stands for the request;
+            the site's own fault is spelled out by the notice in the tray. */}
         {failure ? (
           <div className="broker__card">
-            <h2>
-              {failure.title} <StatusMark tone="err" label={failure.message} />
-            </h2>
+            <h2>{failure.title}</h2>
+            <p>{failure.said}</p>
           </div>
         ) : null}
 
@@ -247,17 +276,17 @@ export function BrokerAuthorize() {
           <div className="broker__card">
             <h2>Sign in first</h2>
             <p>
-              Approving{" "}
               <code className="broker__origin">{phase.request.origin}</code>{" "}
-              needs you signed in at OpenSesame via{" "}
-              {defaultUpstream().displayName} ({defaultUpstream().accountKind}).
+              asked OpenSesame who you are. Sign in with{" "}
+              {upstreamForSite().accountKind}, then choose what to tell it.
+              Nothing is sent before you agree.
             </p>
             <button
               type="button"
               className="broker__btn"
               onClick={() => void startUpstream(phase.request)}
             >
-              Continue with {defaultUpstream().accountKind}
+              Continue with {upstreamForSite().accountKind}
             </button>
           </div>
         ) : null}
@@ -269,20 +298,34 @@ export function BrokerAuthorize() {
               Signed in as <strong>{displayName(phase.identity)}</strong>.
             </p>
             <p>
-              Release your identity assertion to{" "}
-              <code className="broker__origin">{phase.request.origin}</code>?
+              <code className="broker__origin">{phase.request.origin}</code>{" "}
+              will learn:
             </p>
+            <ul>
+              {learns(releasedScope(phase.request.scope, phase.identity)).map(
+                (text) => (
+                  <li key={text}>{text}</li>
+                ),
+              )}
+            </ul>
             <p>
-              Scopes: <code>{phase.request.scope}</code>
+              Next time, OpenSesame will sign you in to this site without
+              asking.
             </p>
-            <FormCommit
-              label="Allow once and remember"
+            <button
+              type="button"
+              className="plain-key"
               onClick={() => release(phase.request, phase.identity, true)}
             >
-              <IconKey label="Deny" onClick={() => deny(phase.request)}>
-                <IconX size={16} />
-              </IconKey>
-            </FormCommit>
+              Allow
+            </button>
+            <button
+              type="button"
+              className="broker__link"
+              onClick={() => deny(phase.request)}
+            >
+              Don’t allow
+            </button>
             <button
               type="button"
               className="broker__link"

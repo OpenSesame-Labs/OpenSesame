@@ -214,9 +214,10 @@ function requestFixture() {
     ...pageOf(null),
     async goto() {},
     getByLabel: () => field,
+    getByTestId: () => field,
     locator: () => advanced,
     getByRole(role, { name, exact }) {
-      if (role === "heading" || name === "Apply configuration") return field;
+      if (role === "heading") return field;
       if (role === "checkbox") {
         assert.ok(name.test("Pair through relay.example.test"));
         return {

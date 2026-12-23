@@ -311,7 +311,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Join a session" }),
     ).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Invite").value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>("Invite link").value).toBe(
       captured.invite.token,
     );
   });

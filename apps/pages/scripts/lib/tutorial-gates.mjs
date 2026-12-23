@@ -321,7 +321,7 @@ export async function popupPass(env) {
     waitUntil: "domcontentloaded",
   });
   await page
-    .getByRole("heading", { name: "Sign in for a static site" })
+    .getByRole("heading", { name: "Sign in to another site" })
     .waitFor({ timeout: 20000 });
   await walkHere("broker popup", ["gate.broker.consent"]);
   await page.goto(`${origin}${base}?error=access_denied`, {

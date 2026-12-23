@@ -374,7 +374,7 @@ describe("a guest start holds the gate only for the reveal", () => {
     // The vault can lock again before the reveal has let this screen go.
     expect(document.querySelector(".unlock")).not.toBeNull();
     act(() => vaultStore.lock());
-    expect(screen.getByLabelText("Invite")).toHaveProperty("value", token);
+    expect(screen.getByLabelText("Invite link")).toHaveProperty("value", token);
     expect(takeCapturedInvite()).toBeNull();
   });
 });

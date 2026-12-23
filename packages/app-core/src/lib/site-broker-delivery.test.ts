@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deliverToRp } from "./site-broker.js";
+import { releasedScope } from "./site-broker-records.js";
 
 describe("deliverToRp fallbacks", () => {
   const successMessage = {
@@ -81,5 +82,33 @@ describe("deliverToRp fallbacks", () => {
     expect(deliverToRp(successMessage, "http://localhost:5173")).toBe("none");
     vi.stubGlobal("window", { opener: null, close: vi.fn() });
     expect(deliverToRp(successMessage, "http://localhost:5173")).toBe("none");
+  });
+});
+
+describe("what a release tells a site", () => {
+  const token = (claims: string) =>
+    `e30.${Buffer.from(claims).toString("base64url")}.c2ln`;
+
+  it("adds what the assertion carries to what was asked for", () => {
+    const idToken = token(
+      JSON.stringify({
+        iss: "https://idp.example",
+        sub: "1",
+        nonce: "n",
+        name: "Alice",
+        email: "a@b.example",
+        email_verified: true,
+        groups: ["staff"],
+      }),
+    );
+    expect(releasedScope("openid", { idToken })).toBe(
+      "openid profile email groups",
+    );
+    expect(releasedScope("", { idToken: token('{"sub":"1"}') })).toBe("openid");
+  });
+
+  it("falls back on the session when the assertion cannot be read", () => {
+    const session = { idToken: "opaque", email: "a@b.example" };
+    expect(releasedScope("openid", session)).toBe("openid email");
   });
 });

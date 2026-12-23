@@ -82,3 +82,8 @@ use the hosted Identity authorization-code/PKCE profile with an RP-specific
 audience. Immutable SDK bytes and SRI constrain distribution but do not attest
 to the publisher's trustworthiness. The upstream bearer-audience limitation
 documented above remains true; consent and subject derivation do not remove it.
+
+2026-12-23: the assertion goes to the site as it was issued, so it can carry
+more than the site asked for. The consent page lists what the assertion
+carries as well as what was asked, and a remembered consent releases without
+asking only what it already named.

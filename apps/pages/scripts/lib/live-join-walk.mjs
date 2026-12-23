@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { SHARED_ITEM } from "./live-item-labels.mjs";
 import { answerAddresses, namesSameMachine } from "./live-join-addresses.mjs";
 import {
-  PIN,
+  OWN_PASSWORD,
   addCapabilities,
   openNewSecret,
   sealWithPin,
@@ -248,20 +248,15 @@ export async function joinerAsks(
   await page
     .getByRole("heading", { level: 1, name: "Join a session" })
     .waitFor({ timeout: 20_000 });
-  const apply = page.getByRole("button", { name: "Apply configuration" });
+  const apply = page.getByTestId("capability-apply");
   if (await apply.isVisible().catch(() => false)) await apply.click();
   await page.getByLabel("Your name").waitFor({ timeout: 20_000 });
   if (code) await page.getByLabel("Code").fill(code.toLowerCase());
   await page.getByLabel("Your name").fill(name);
-  const pin = page.getByLabel("Your vault PIN", { exact: true });
-  if (await pin.isVisible()) {
-    await pin.fill(PIN);
-    await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-    await page
-      .getByLabel("I understand this vault cannot be recovered.", {
-        exact: true,
-      })
-      .check();
+  const own = page.getByLabel("Your vault password", { exact: true });
+  if (await own.isVisible()) {
+    await own.fill(OWN_PASSWORD);
+    await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
   }
   if (peerTrust || routes !== null) {
     const advanced = page.locator("details.live-advanced").filter({

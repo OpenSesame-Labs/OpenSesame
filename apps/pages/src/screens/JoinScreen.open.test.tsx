@@ -19,8 +19,8 @@ describe("the open road", () => {
     render(
       <JoinScreen captured={null} configured={ENDPOINT} onDone={() => {}} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Open session/ }));
-    expect(screen.queryByLabelText("Invite")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /ask to join/ }));
+    expect(screen.queryByLabelText("Invite link")).toBeNull();
     expect(screen.queryByLabelText("Code")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(
@@ -36,7 +36,7 @@ describe("the open road", () => {
 
   it("asks with a note, says it is waiting, and retires nothing", async () => {
     await toSessions();
-    fireEvent.change(screen.getByLabelText("Note for the operator"), {
+    fireEvent.change(screen.getByLabelText("Note for the person in charge"), {
       target: { value: "from design" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Ask to join" }));
@@ -46,7 +46,7 @@ describe("the open road", () => {
       "session:1",
       "from design",
     );
-    expect(screen.getByText("waiting on the operator")).toBeTruthy();
+    expect(screen.getByText("waiting for the person in charge")).toBeTruthy();
     // Nothing has joined yet: the front door is not retired.
     expect(fakes.completeSetup).not.toHaveBeenCalled();
     expect(fakes.endJoinAuthority).toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe("the open road", () => {
     await toSessions();
     expect(fakes.listOpenSessions).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Start over" }));
-    fireEvent.change(screen.getByLabelText("Endpoint"), {
+    fireEvent.change(screen.getByLabelText("Server address"), {
       target: { value: "https://other.example" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
