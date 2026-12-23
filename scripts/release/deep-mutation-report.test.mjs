@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -7,6 +13,18 @@ import {
   assertMutationReport,
   assertStrykerReport,
 } from "./deep-mutation-report.mjs";
+
+test("parallel Rust mutation workers never share a build directory", () => {
+  // mise.toml points every Cargo build at one directory. Two workers that share
+  // it can run each other's binary, and then no caught or missed is evidence.
+  const { scripts } = JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  assert.match(
+    scripts["test:mutation:rust"],
+    /^env -u CARGO_TARGET_DIR cargo mutants .* -j 2 /,
+  );
+});
 
 test("Rust mutation requires nonempty, complete, survivor-free results", () => {
   const directory = mkdtempSync(join(tmpdir(), "opensesame-mutants-test-"));
