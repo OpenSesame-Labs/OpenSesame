@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify published Keepass plus the exact reviewed timestamp and padding patches."""
+"""Verify published Keepass plus the exact reviewed timestamp, padding and length patches."""
 from __future__ import annotations
 
 import hashlib
@@ -27,6 +27,9 @@ PATCHED_FILES = {
     "src/db/types/times.rs": "68c7e81fcfd30725d887b6f462aef593a4167e31baa3fd45ecc740a4eaef8785",
     "src/db/types/value.rs": "59797c4f360a1530f6062eb049bc490efa42d80f8391d3ed84216eace6a085cd",
     "src/format/kdb.rs": "6ca9083ca27487c114bdae4d25f591329e2465db1472298a12c19e781c0c7e2e",
+    "src/format/kdbx3.rs": "2dbcc123395118706611e51336aa717081a0a9f5457ce8da230a5daa05d7534e",
+    "src/format/kdbx4/parse.rs": "784133a89cf79a376818bc2aa4726edc1d460dfaa549ea8a0b1c475a0ebccc44",
+    "src/format/variant_dictionary.rs": "9e2e2f86227e8e2f71453073c5ab06aa4bb99805b7984560460d410a74b51066",
     "src/format/xml_db/custom_serde.rs": "844c84c9958e181cc9dc613ca5fad009879cc50e53ec045eabc9eba2e0014445",
     "src/format/xml_db/entry.rs": "520af184709f80b7f236467ab58e984db70af96e2d952d451c6806197dc04fb0",
     "src/format/xml_db/group.rs": "e8f18b2d396f5b388d45d8abb16f926e307ea2bea5b26d5fe77dac9dab525aa2",
@@ -124,4 +127,4 @@ if __name__ == "__main__":
     except (OSError, ValueError, UnicodeDecodeError, tarfile.TarError, tomllib.TOMLDecodeError) as error:
         print(f"vendored Keepass verification: FAIL: {error}", file=sys.stderr)
         raise SystemExit(1) from error
-    print("vendored Keepass verification: published 0.17.0 plus reviewed timestamp and padding patches")
+    print("vendored Keepass verification: published 0.17.0 plus reviewed timestamp, padding and length patches")
