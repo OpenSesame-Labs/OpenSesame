@@ -33,7 +33,7 @@ it.each([0, 1])(
         join(root, "scripts/lib/audit-directory.sh"),
       );
       mkdirSync(join(pkg, "src"), { recursive: true });
-      mkdirSync(join(pkg, "node_modules/.bin"), { recursive: true });
+      mkdirSync(join(root, "node_modules/.bin"), { recursive: true });
       mkdirSync(bin);
       copyFileSync(
         fileURLToPath(
@@ -54,7 +54,7 @@ it.each([0, 1])(
       }
       writeFileSync(join(bin, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
       writeFileSync(
-        join(pkg, "node_modules/.bin/jazzer"),
+        join(root, "node_modules/.bin/jazzer"),
         '#!/bin/sh\nprintf "%s\\n" "$NODE_OPTIONS" "$@" >> "$GATE_CALLS"\nexit "$GATE_STATUS"\n',
         { mode: 0o700 },
       );
