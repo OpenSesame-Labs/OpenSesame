@@ -146,7 +146,7 @@ describe("opensesame image metadata", () => {
       /CMD \["curl", "-fsS", "http:\/\/127\.0\.0\.1:8787\/health\/live"\]/,
     );
     expect(docker).toMatch(
-      /alpine:3\.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf/,
+      /alpine:3\.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e/,
     );
     expect(docker).toMatch(/apk add --no-cache ca-certificates curl \\/);
     expect(docker).not.toMatch(/apk add[^\n]*gcompat/);

@@ -7,7 +7,7 @@ deployable server/workload surfaces use this image.
 Build the in-image compile (`runtime`). The default target is
 `runtime-from-prebuilt`, which GHCR publish uses: it copies
 `ops/compose/prebuilt/opensesame` (mode 0755) and does not run cargo.
-Both targets inherit `alpine-runtime`, Alpine 3.22. The binary is
+Both targets inherit `alpine-runtime`, Alpine 3.25. The binary is
 `x86_64-unknown-linux-musl` and statically linked. The GHCR job
 cross-compiles it on the Ubuntu runner (`scripts/ci/prepare-musl.sh`), and
 the bookworm `runtime` stage cross-compiles it with `musl-tools`. The image
