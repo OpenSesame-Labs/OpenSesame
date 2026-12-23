@@ -118,4 +118,13 @@ DisappearanceHasCause ==
        ~previous.hover /\ ~previous.focused)
 
 DismissCloses == action = "dismiss" => ~visible
+ShowStartsAFreshCard ==
+  action = "show" => ~previous.visible /\ visible /\ ~hover /\ ~focused /\ remaining = MaxTicks
+IdleTickSpendsTime ==
+  action = "tick" /\ ~previous.hover /\ ~previous.focused => remaining = previous.remaining - 1
+HoldMatchesItsEvent ==
+  /\ action = "pointer-enter" => hover
+  /\ action = "pointer-leave" => ~hover
+  /\ action = "focus-enter" => focused
+  /\ action = "focus-leave" => ~focused
 =============================================================================

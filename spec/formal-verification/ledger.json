@@ -78,7 +78,8 @@
             "LeftMovesBack",
             "RightMovesForward",
             "HomeMovesFirst",
-            "EndMovesLast"
+            "EndMovesLast",
+            "FocusAloneSelectsNothing"
           ],
           "scope": "TLC checks stable tablists of one to four tabs and externally moved focus; a negative control detects reversed Left movement and checks wraparound reachability."
         },
@@ -114,8 +115,10 @@
             "DefaultCreationIsOff",
             "DefaultEditPreservesEnabled",
             "ChangedBindingClearsConfirmation",
-            "SameBindingPreservesConfirmation"
+            "SameBindingPreservesConfirmation",
+            "ConfirmationNeedsAnActiveBackup"
           ],
+          "properties": ["SwitchTakesEffect"],
           "scope": "TLC checks an abstraction of local target configuration and recorded confirmation."
         },
         {
@@ -148,6 +151,7 @@
             "RejectedDoesNotChange",
             "AcceptedRequestToggles"
           ],
+          "properties": ["OnlyActivationToggles"],
           "scope": "TLC checks a controlled-switch abstraction."
         },
         {
@@ -178,7 +182,8 @@
             "GitHubContextSurvivesLateLoading",
             "UnrelatedSiblingDoesNotInheritGitHubContext",
             "LateContributionIsReflected",
-            "GateOverrideWins"
+            "GateOverrideWins",
+            "LoadingMatchesItsEvent"
           ],
           "scope": "TLC checks route context and navigation after React effects settle."
         },
@@ -210,6 +215,12 @@
             "LateCompletionPreservesNewSession",
             "CurrentNeverRetired"
           ],
+          "properties": [
+            "ReplacedAttemptIsRetired",
+            "CurrentLeasePublishes",
+            "LateLeaseIsReleased",
+            "SwitchChangesScope"
+          ],
           "scope": "TLC checks a bounded attempt, lease and scope model."
         },
         {
@@ -238,7 +249,12 @@
             "UnmatchedDoesNotConsume",
             "ConflictingStoresAreRejected",
             "StaleOrCorruptCannotBeAccepted",
-            "LogoutClearsSlots"
+            "LogoutClearsSlots",
+            "WrittenStateIsUsable",
+            "ExpiryEndsFreshness",
+            "OnlyAStoredStateIsFresh",
+            "MatchingTakeAccepted",
+            "EmptySlotsReportAbsent"
           ],
           "scope": "TLC checks two abstract state values, two storage lanes and nondeterministic expiration under atomic slot operations."
         },
@@ -298,6 +314,7 @@
             "InvalidAtStartCannotAuthenticate",
             "BadPrefixNeverReads"
           ],
+          "properties": ["DenialHasReason", "EvidenceCanVanish"],
           "scope": "TLC checks one resolver attempt with atomic snapshot reads and monotonic invalidation; a separate negative check demonstrates a revocation after the session read."
         },
         {
@@ -356,8 +373,13 @@
             "SpentNeverReappears",
             "AcceptanceRequiresLiveEvidence",
             "ForgedDoesNotConsumeGenuine",
-            "GenuineAttemptConsumes"
+            "GenuineAttemptConsumes",
+            "IssueStoresEvidence",
+            "LiveEvidenceAccepted",
+            "SuccessIsCounted",
+            "OwnerEndsEvidence"
           ],
+          "properties": ["EventuallyConsumed"],
           "scope": "TLC checks a finite one-object custody model and eventual consumption under weak fairness of genuine consume attempts; negative controls exercise reachability, a missing deletion, and the absence of fairness."
         },
         {
@@ -393,8 +415,10 @@
             "AcceptedWasLiveAtRead",
             "AcceptedPurposeMatches",
             "AcceptedPrincipalMatches",
-            "AcceptedSignatureValid"
+            "AcceptedSignatureValid",
+            "IssueStoresChallenge"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks one issuance and two competing callers with a controlled deadline and abstract signature result; negative controls detect missing consumption and registration-purpose acceptance."
         },
         {
@@ -433,8 +457,12 @@
             "ApprovedHasActor",
             "RejectedDoesNotChange",
             "PollingPreservesState",
-            "AutomaticExpiryNotEarly"
+            "AutomaticExpiryNotEarly",
+            "ExpiryTakesEffect",
+            "OnlyApprovalNamesTheApprover",
+            "TimelyDecisionSucceeds"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks a fresh domain session with a monotonic clock and bounded polls, including expiry, actor attribution and immutable digests; negative controls detect late approval and consumption without approval."
         },
         {
@@ -468,8 +496,13 @@
             "NoLateProgress",
             "CompletionRequiresReview",
             "DenialRequiresReview",
-            "AutomaticExpiryNotEarly"
+            "AutomaticExpiryNotEarly",
+            "EndingTakesEffect",
+            "LateClaimExpires",
+            "OnlyCompletionNamesACompleter",
+            "TimelyProgressSucceeds"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks one claim with a monotonic clock and at most four version advances, including immutable digests, review before settlement, expiry and revocation."
         },
         {
@@ -505,8 +538,15 @@
             "ClaimRequiresPendingAndPerson",
             "NoLateClaim",
             "ClaimedKeepsOwner",
-            "NoEarlyExpiry"
+            "NoEarlyExpiry",
+            "RevocationTakesEffect",
+            "ExpiryTakesEffect",
+            "NoLatePending",
+            "ClaimedEndsOnlyByRevocation",
+            "TerminalRecordNeverChanges",
+            "TimelyRequestsSucceed"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks one registration with a monotonic clock and at most three version advances, including claim, expiry and revocation; negative controls detect late and empty claims."
         },
         {
@@ -555,8 +595,11 @@
             "ExpiredAssertionDenied",
             "FullCustodyDenies",
             "OtherIssuerPreserved",
-            "AcceptedWasFresh"
+            "AcceptedWasFresh",
+            "AcceptedAssertionIsRetained",
+            "UsableAssertionAccepted"
           ],
+          "properties": ["SeenFollowsAcceptance"],
           "scope": "TLC checks two issuers, two assertion IDs, a capacity of two, expiry and restart; a negative control demonstrates replay after restart."
         },
         {
@@ -582,7 +625,8 @@
             "TypeOK",
             "ModernAcceptBindsPayload",
             "LegacyCannotGrantUnboundContext",
-            "AcceptedCoreMatches"
+            "AcceptedCoreMatches",
+            "AuthenticPayloadAccepted"
           ],
           "scope": "TLC checks modern and legacy formats over bounded core and provenance values, with attacker-controlled payload changes."
         },
@@ -623,7 +667,9 @@
             "AcceptedHasSingleProvenance",
             "AcceptedSourceBound",
             "AcceptedIdBound",
-            "LegacyCannotGainDynamicTrust"
+            "LegacyCannotGainDynamicTrust",
+            "UnchangedTrustAccepted",
+            "RejectionNamesNoAuthority"
           ],
           "scope": "TLC checks bounded source, record, kind and provenance changes between start and callback; fault controls require matching acceptance and rebound rejection to be reachable."
         },
@@ -663,8 +709,11 @@
             "OrgPrecedesByo",
             "OrgWasAdmitted",
             "ByoWasActive",
-            "NoUnwitnessedTrust"
+            "NoUnwitnessedTrust",
+            "StaticWasTrusted",
+            "DoneMeansAnswered"
           ],
+          "properties": ["AnswerIsFinal", "StaticIsReadFirst"],
           "scope": "TLC checks static selection and asynchronously changing organization, approval and visitor records; separate reachability checks expose fallthrough and stale results."
         },
         {
@@ -697,6 +746,13 @@
             "AcceptedLiveAtConfirmation",
             "RemovalWasAuthorized",
             "PositiveCounterSpentOncePerGeneration"
+          ],
+          "properties": [
+            "AcceptanceIsEarned",
+            "InvalidNeverAccepted",
+            "ValidAttemptAccepted",
+            "AttemptRunsOnce",
+            "StoreChangesTakeEffect"
           ],
           "scope": "TLC explores two verifiers, one credential ID, two owners and one replacement, including verification without a counter and zero-counter authenticators."
         },
@@ -744,7 +800,10 @@
             "DecisionMatchesInput",
             "WithdrawalNamesNoDecider",
             "ExpiryHasNoDecision",
-            "ApprovalComesFromDecision"
+            "ApprovalComesFromDecision",
+            "TimelyDecisionSettles",
+            "TimelyWithdrawalCancels",
+            "LateReadExpires"
           ],
           "scope": "TLC checks a finite lifecycle model over three deadline positions, several bindings and supplied decision actors."
         },
@@ -800,7 +859,10 @@
             "FocusLeaveKeepsHovered",
             "TimeDecreasesOnlyWhenIdle",
             "DisappearanceHasCause",
-            "DismissCloses"
+            "DismissCloses",
+            "ShowStartsAFreshCard",
+            "IdleTickSpendsTime",
+            "HoldMatchesItsEvent"
           ],
           "scope": "TLC checks a bounded notification lifetime, same-card updates and independent pointer and keyboard reading states."
         },
@@ -899,7 +961,19 @@
             "TypeOK",
             "PresentationMatchesStore",
             "NoStalePendingWhileOpen",
-            "OpenSessionHasNoParkedKey"
+            "OpenSessionHasNoParkedKey",
+            "GuestHasNoProtection",
+            "AtMostOneStage"
+          ],
+          "properties": [
+            "OpensOnlyAfterEveryStep",
+            "CircleFollowsSecondStep",
+            "LockLeavesNothingOpen",
+            "OnlyGuestIsForgotten",
+            "ProtectionNeedsOpenVaultToDrop",
+            "CreationOpensUnprotected",
+            "FactorsMakeProgress",
+            "ProtectionIsTheOwnersChoice"
           ],
           "scope": "TLC checks the finite vault presentation snapshot model with BuggyUnlock=FALSE."
         },
@@ -929,6 +1003,11 @@
             "NoDestroyWhileCountedOpen",
             "NoExclusiveWhileLockHeld"
           ],
+          "properties": [
+            "StaleReleaseChangesNoCount",
+            "DestroyGrantedOnlyWhenFree",
+            "FreeTombCanBeDestroyed"
+          ],
           "scope": "TLC checks bounded tab, stale, and generation counts for open-lease forgetting."
         },
         {
@@ -951,7 +1030,20 @@
           "invariants": [
             "TypeOK",
             "NoAwaitingBeforeMount",
-            "OpenShellStaysMounted"
+            "OpenShellStaysMounted",
+            "ActivationNeverLeads",
+            "LockedShellIsNotMounted",
+            "LockedShellHasNotWaited"
+          ],
+          "properties": [
+            "OpensOnlyWhenActivatedOrWaited",
+            "UnlockStartsClosed",
+            "FirstPlanClosesGate",
+            "WaitIsBounded",
+            "OpenShellNeverCloses",
+            "OnlyTheFirstPlanCloses",
+            "WaitOnlyWhileOutstanding",
+            "LatchClears"
           ],
           "scope": "TLC checks computeShellReady parity with awaitingPlanActivation."
         },
@@ -975,7 +1067,12 @@
           "kind": "model",
           "path": "spec/formal-verification/onboarding-recovery/OnboardingRecovery.tla",
           "config": "spec/formal-verification/onboarding-recovery/OnboardingRecovery.cfg",
-          "invariants": ["NoUnlockedWhilePending"],
+          "invariants": ["NoUnlockedWhilePending", "PublishedMatchesOpen"],
+          "properties": [
+            "OpensOnlyFromParkedStep",
+            "ParkingCloses",
+            "EveryStepIsPossible"
+          ],
           "scope": "TLC checks pending second-step publish ordering; OnboardingRecoveryBuggy.cfg is the negative control."
         },
         {
@@ -1001,6 +1098,12 @@
             "NoFillWithoutOrigin",
             "NoFillWithoutEntryMatch"
           ],
+          "properties": [
+            "WithdrawalIsRecorded",
+            "OnlyGestureReturns",
+            "EligibleFillProceeds",
+            "GestureIsHeard"
+          ],
           "scope": "TLC checks the finite autofill gate sketch."
         },
         {
@@ -1020,7 +1123,12 @@
           "kind": "model",
           "path": "spec/formal-verification/sync-manifest/ManifestMerge.tla",
           "config": "spec/formal-verification/sync-manifest/ManifestMerge.cfg",
-          "invariants": ["NoReviveTombstone"],
+          "invariants": ["NoReviveTombstone", "NeverAddsAndUpdates"],
+          "properties": [
+            "TombstoneIsPermanent",
+            "TombstoneVoidsThePlan",
+            "ImportIsNeverLost"
+          ],
           "scope": "TLC checks a two-state tombstone merge sketch."
         },
         {
@@ -1041,6 +1149,11 @@
           "path": "spec/formal-verification/release-promotion/ReleasePromotion.tla",
           "config": "spec/formal-verification/release-promotion/ReleasePromotion.cfg",
           "invariants": ["NoPromotionRewrite"],
+          "properties": [
+            "TamperingIsPermanent",
+            "NewCandidateNeedsNewPromotion",
+            "FaithfulPromotionAuthorizes"
+          ],
           "scope": "TLC checks a finite promotion publish sketch."
         },
         {
@@ -1060,7 +1173,16 @@
           "kind": "model",
           "path": "spec/formal-verification/daemon-fill-pairing/DaemonFillPairing.tla",
           "config": "spec/formal-verification/daemon-fill-pairing/DaemonFillPairing.cfg",
-          "invariants": ["TypeOK", "NoFillWithoutPairing"],
+          "invariants": [
+            "TypeOK",
+            "NoFillWithoutPairing",
+            "ApprovalNeedsPairing"
+          ],
+          "properties": [
+            "PairingGrantsNoValue",
+            "RevokeDropsAuthority",
+            "EachStepTakesEffect"
+          ],
           "scope": "TLC checks a pairing sketch for fill_value."
         }
       ],
@@ -1076,6 +1198,12 @@
           "path": "spec/formal-verification/control-plane-session/ControlPlaneSession.tla",
           "config": "spec/formal-verification/control-plane-session/ControlPlaneSession.cfg",
           "invariants": ["NoZombieSession"],
+          "properties": [
+            "InvalidationIsPermanent",
+            "RevokeRevokes",
+            "ExpireExpires",
+            "LiveSessionResolves"
+          ],
           "scope": "TLC checks a finite provisional-session sketch."
         },
         {
@@ -1099,6 +1227,13 @@
           "path": "spec/formal-verification/tutorial-pause/TutorialPause.tla",
           "config": "spec/formal-verification/tutorial-pause/TutorialPause.cfg",
           "invariants": ["TypeOK", "NoSpeechWhileQuiet", "NoProfileStored"],
+          "properties": [
+            "PauseSilences",
+            "ReloadKeepsQueue",
+            "OnlyResumeDequeues",
+            "AskedGoalIsKept",
+            "ReloadEndsThePause"
+          ],
           "scope": "TLC checks the finite pause, queue, reload, and speak sketch."
         },
         {

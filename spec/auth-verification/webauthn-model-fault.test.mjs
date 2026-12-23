@@ -18,13 +18,14 @@ function counterexample(invariant, model = original) {
     writeFileSync(join(scratch, "WebAuthnChallenge.tla"), model);
     writeFileSync(
       join(scratch, "WebAuthnChallenge.cfg"),
-      `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
+      `SPECIFICATION Spec\nCONSTANT Callers = {"first", "second"}\nCHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
     );
     const result = spawnSync(
       "java",
       [
         "-XX:+UseParallelGC",
         "-Xmx2g",
+        `-Djava.io.tmpdir=${scratch}`,
         "-cp",
         resolve(jar),
         "tlc2.TLC",

@@ -93,4 +93,9 @@ ChangedBindingClearsConfirmation ==
 SameBindingPreservesConfirmation ==
   (lastAction = "configure" /\ previousBinding = binding) =>
     confirmed = previousConfirmed
+ConfirmationNeedsAnActiveBackup ==
+  lastAction = "confirm" => previousBinding # NoBinding /\ previousEnabled /\ confirmed
+SwitchTakesEffect ==
+  [](binding # NoBinding =>
+       ENABLED (SetEnabled(TRUE) /\ enabled') /\ ENABLED (SetEnabled(FALSE) /\ ~enabled'))
 =============================================================================

@@ -101,6 +101,27 @@ ClaimRequiresPendingAndPerson ==
 NoLateClaim == action = "claim" /\ result = "changed" => now = "before"
 ClaimedKeepsOwner == registration.claimant # "none" => registration.owner = registration.claimant
 NoEarlyExpiry == action = "expire" /\ result = "changed" => now # "before"
+RevocationTakesEffect ==
+  action = "revoke" /\ previous.status \notin {"expired", "revoked"} => registration.status = "revoked"
+ExpiryTakesEffect ==
+  action = "expire" /\ now # "before" /\ previous.status \in {"unclaimed", "claim_pending"} =>
+    registration.status = "expired"
+NoLatePending == action = "pending" /\ result = "changed" => now = "before"
+\* A claimed registration cannot be reopened for somebody else to claim. The
+\* version bound ends a run before a second claim, so the takeover itself is
+\* not reachable here and only this first step can be ruled out.
+ClaimedEndsOnlyByRevocation ==
+  previous.status = "claimed" => registration.status \in {"claimed", "revoked"}
+TerminalRecordNeverChanges == previous.status \in {"expired", "revoked"} => registration = previous
+TimelyRequestsSucceed ==
+  /\ action = "pending" /\ now = "before" /\ previous.status \in {"unclaimed", "claim_pending"} =>
+       result = "changed" /\ registration.status = "claim_pending"
+  /\ action = "claim" /\ now = "before" /\ previous.status = "claim_pending" /\ actor \in Actors =>
+       result = "changed" /\ registration.status = "claimed"
+\* The clock visits every instant, so no deadline case goes unexplored.
+ClockVisitsEveryInstant ==
+  [][action' = "advance" => (now = "before" /\ now' = "deadline") \/
+                             (now = "deadline" /\ now' = "after")]_vars
 
 \* Deliberately false reachability checks for negative controls.
 ClaimUnreachable == registration.status # "claimed"
