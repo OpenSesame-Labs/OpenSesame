@@ -13,8 +13,9 @@
 use std::fmt::Write as _;
 
 use opensesame_human_vault::{
-    chunk_ad_digest, derive_attachment_key, open_chunk, ChunkAd, ItemDataKey, ENVELOPE_VERSION,
-    OSCHUNK_HEADER_LEN, OSCHUNK_MAGIC,
+    chunk_ad_digest, decrypt_item_with_ad, derive_attachment_key, encrypt_item, open_chunk,
+    AssociatedData, ChunkAd, ItemDataKey, VaultCryptoError, ENVELOPE_VERSION, OSCHUNK_HEADER_LEN,
+    OSCHUNK_MAGIC,
 };
 
 /// Fixed inputs. These are arbitrary but frozen.
@@ -106,4 +107,29 @@ fn the_golden_ad_is_actually_load_bearing() {
     let mut wrong = golden_ad();
     wrong.chunk_index = 1;
     assert!(open_chunk(&key, &frame, &wrong).is_err());
+}
+
+/// An item opens to its own bytes for the place it was sealed for, and nowhere
+/// else.
+#[test]
+fn an_item_opens_only_for_the_place_the_caller_names() {
+    let place = |collection: &str| AssociatedData {
+        envelope_version: ENVELOPE_VERSION,
+        item_id: "Taxes/w2".into(),
+        organization_id: "org:one".into(),
+        project_id: "project:one".into(),
+        collection_id: collection.into(),
+        key_id: "idk:one".into(),
+        revision: 1,
+    };
+    let key = ItemDataKey(ITEM_KEY);
+    let sealed = encrypt_item(&key, GOLDEN_PLAINTEXT, place("col:one")).expect("seal");
+    assert_eq!(
+        decrypt_item_with_ad(&key, &sealed, &place("col:one")).expect("same place"),
+        GOLDEN_PLAINTEXT
+    );
+    assert!(matches!(
+        decrypt_item_with_ad(&key, &sealed, &place("col:two")),
+        Err(VaultCryptoError::AdMismatch)
+    ));
 }
