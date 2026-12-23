@@ -29,9 +29,11 @@ export async function publicationState(
     !target || target === candidate.source_sha,
     `Version collision: ${tag} points at another source`,
   );
-  const release = await service.api.get(`/releases/tags/${tag}`, {
-    optional: true,
-  });
+  // GitHub's lookup by tag never returns a draft, so read the whole list.
+  const releases = await service.api.pages("/releases");
+  const tagged = releases.filter((item) => item.tag_name === tag);
+  demand(tagged.length <= 1, `Ambiguous releases for tag ${tag}`);
+  const release = tagged[0];
   let promote = true;
   if (release) {
     demand(
@@ -67,9 +69,7 @@ export async function publicationState(
         "Published version has no candidate identity; choose a new stable version",
       );
   }
-  const stable = (await service.api.pages("/releases")).filter(
-    (item) => !item.draft && !item.prerelease,
-  );
+  const stable = releases.filter((item) => !item.draft && !item.prerelease);
   for (const previous of stable) {
     const previousSha = await tagCommit(service.api, previous.tag_name);
     demand(
@@ -83,10 +83,10 @@ export async function publicationState(
 
 export async function verifyPromotion(service, raw, directory, refs) {
   demand(
-    service.ctx.workflow === ".github/workflows/release-weekly.yml",
-    "Only weekly release controller can authorize publication",
+    service.ctx.workflow === ".github/workflows/release-weekly-qualify.yml",
+    "Only the weekly release qualification can authorize publication",
   );
-  await service.admission("release-weekly");
+  await service.admission("release-weekly-qualify");
   const candidate = envelope(raw);
   const verified = await service.verify(candidate, directory);
   const specifications = [
