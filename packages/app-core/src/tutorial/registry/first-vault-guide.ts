@@ -25,13 +25,13 @@ export function firstVaultGateGuide(): string {
 export const FIRST_VAULT_PIN_STEPS = [
   'focus "unlock.seal-pin-entry" "Enter a PIN of 8 or more characters." side=top',
   'focus "unlock.seal-pin-confirm" "Enter the same PIN again." side=top',
-  'focus "unlock.seal" "Select Seal with PIN to create the vault." side=top',
+  'focus "unlock.seal" "Select Create vault with PIN to create the vault." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 
 /** Seal with a passkey: one ceremony, so its step holds until it is done. */
 export const FIRST_VAULT_PASSKEY_STEPS = [
-  'focus "unlock.seal-actions" "Select Seal with passkey, then approve the prompt. If it does not work, select PIN, or Use a password instead." side=right',
+  'focus "unlock.seal-actions" "Select Create vault with passkey, then approve the prompt. If it does not work, select PIN, or Use a password instead." side=right',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 

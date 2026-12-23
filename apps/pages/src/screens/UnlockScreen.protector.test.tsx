@@ -338,4 +338,43 @@ describe("UnlockScreen — age key and age passkey", () => {
     expect(submitButton().disabled).toBe(true);
     expect(screen.getByText(/Passkeys need a DNS hostname/)).toBeTruthy();
   });
+
+  it("answers a forgotten password with the recovery key, before deleting", () => {
+    lockedWith("recovery");
+    render(<UnlockScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    );
+    const road = screen.getByRole("button", { name: "Use my recovery key" });
+    const erase = screen.getByRole("button", { name: "Delete this vault" });
+    expect(document.activeElement).toBe(road);
+    expect(
+      road.compareDocumentPosition(erase) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(road);
+    expect(
+      screen
+        .getByRole("tab", { name: "Recovery key" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(document.activeElement).toBe(field("Recovery key"));
+    expect(
+      screen.queryByRole("button", { name: "Delete this vault" }),
+    ).toBeNull();
+  });
+
+  it("offers no recovery key where the vault has none", () => {
+    lockedWith();
+    render(<UnlockScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Use my recovery key" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(
+      screen.getByRole("button", { name: "Forgotten how to unlock?" }),
+    ).toBeTruthy();
+  });
 });

@@ -90,6 +90,14 @@ export const CORE_GUIDE_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: "vault.protectors.manage",
   },
   {
+    id: "settings.password",
+    description:
+      "The Password row under Security: it opens the sheet that sets or changes the password for this vault. Nothing in the vault is changed.",
+    role: "ceremony",
+    routes: ["/settings"],
+    capabilityId: null,
+  },
+  {
     id: "settings.second-step",
     description:
       "The authenticator app control in Security's Second step settings. It adds or removes the authenticator method.",

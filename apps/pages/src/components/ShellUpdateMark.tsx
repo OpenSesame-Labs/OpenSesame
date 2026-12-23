@@ -1,5 +1,5 @@
 /**
- * Offline, or a release waiting on an unsaved edit. A glyph in the rail and
+ * Offline, or a release waiting on an open vault. A glyph in the rail and
  * the phone bar. The sentence is the accessible name (DESIGN.md § Status).
  */
 
@@ -15,7 +15,7 @@ export function ShellUpdateMark() {
   if (!label) return null;
   return (
     <span className="rail__presence">
-      <StatusMark tone="warn" label={label} />
+      <StatusMark tone={offline ? "warn" : "ok"} label={label} />
     </span>
   );
 }

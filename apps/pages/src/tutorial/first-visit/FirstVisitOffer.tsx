@@ -73,11 +73,11 @@ export const firstVisitSeams = {
    */
   driven: (): boolean => navigator.webdriver === true,
   /**
-   * This device has no vault yet. Whoever is here came to make one, and a tour
-   * over that form is one more thing between them and it (ADR 0232). The help
-   * key still has every walkthrough.
+   * No vault is open here. Whoever is at the gate came to make one or to open
+   * theirs, and a tour over that form takes the words they are typing
+   * (ADR 0232). The help key still has every walkthrough.
    */
-  vaultless: (): boolean => vaultStore.getSnapshot().status === "empty",
+  outside: (): boolean => vaultStore.getSnapshot().status !== "unlocked",
   /** The library's own gate: what is drawn, what holds, what is installed. */
   useGate: useTutorialGate,
 };
@@ -234,7 +234,7 @@ function useFirstVisitPlacement({
         timer = setTimeout(speak, firstVisitSeams.retryMs);
         return;
       }
-      if (gateScreen && firstVisitSeams.vaultless()) return;
+      if (gateScreen && firstVisitSeams.outside()) return;
       if (screenAnsweredThisSession(route)) return;
       const tour = firstVisitTour(route, answered, gate);
       if (tour === null) return;

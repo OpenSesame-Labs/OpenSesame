@@ -118,7 +118,7 @@ export async function finishUnlockWithCode(
     .getByLabel("Authenticator code", { exact: true })
     .waitFor({ timeout: 20_000 });
   const asked = await snap(page, `${name}-code-asked`);
-  check(/Confirm it is you/.test(asked), "the code is asked for after the key");
+  check(/Confirm it’s you/.test(asked), "the code is asked for after the key");
   check(/Authenticator code/.test(asked), "code field on screen");
   check(
     (await page.locator(".steps__seg.is-now .steps__label").textContent()) ===
@@ -134,17 +134,14 @@ export async function finishUnlockWithCode(
   );
   const refused = `${await snap(page, `${name}-wrong-code`)} ${await readTray(page)}`;
   check(/not valid/i.test(refused), "a wrong code is refused in plain words");
-  check(
-    /Confirm it is you/.test(refused),
-    "still on step 2 after a wrong code",
-  );
+  check(/Confirm it’s you/.test(refused), "still on step 2 after a wrong code");
   await page
     .getByLabel("Authenticator code", { exact: true })
     .fill(totp(secret));
   await waitOpen(page);
   const open = await snap(page, `${name}-open`);
   check(
-    /vault\/|:\/\s*$/m.test(open) && !/Confirm it is you/.test(open),
+    /vault\/|:\/\s*$/m.test(open) && !/Confirm it’s you/.test(open),
     "the vault is open",
   );
   check(
@@ -157,7 +154,7 @@ export async function finishUnlockWithCode(
 export async function finishUnlockSelfSupplied(page, name, { check, snap }) {
   await waitOpen(page);
   const open = await snap(page, `${name}-self-supplied`);
-  check(!/Confirm it is you/.test(open), "no code is asked — it is supplied");
+  check(!/Confirm it’s you/.test(open), "no code is asked — it is supplied");
   check(
     (await page.getByRole("button", { name: "Lock vault" }).count()) > 0,
     "the vault is open",

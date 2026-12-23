@@ -282,7 +282,7 @@ export const CORE_HELP_TOPICS: readonly HelpTopic[] = [
     id: "help.settings.security.review",
     title: "Where are the unlock settings?",
     answer:
-      "Open Settings → Security to manage vault keys and second steps. You can protect a new vault with a passkey or PIN.",
+      "Open Settings → Security to manage vault keys and second steps. Select Change beside Password to choose a new password; you do not need the old one while the vault is open. You can also add a passkey or a PIN.",
     routes: [],
     goal: "settings.security.review",
     keywords: [

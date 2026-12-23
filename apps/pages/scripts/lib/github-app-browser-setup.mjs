@@ -27,7 +27,7 @@ export async function newVault(page, { origin, base, pin, record }) {
   await page.getByLabel("Device PIN", { exact: true }).fill(pin);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
   await page
-    .getByRole("button", { name: "Seal with PIN", exact: true })
+    .getByRole("button", { name: "Create vault with PIN", exact: true })
     .click();
   await waitOpen(page);
   await remindMeLater(page);

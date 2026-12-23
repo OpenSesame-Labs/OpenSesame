@@ -58,7 +58,7 @@ async function startStandalonePasskey(page, env) {
 export async function walkStandalonePinFallback(page, env) {
   await startStandalonePasskey(page, env);
   await addTutorialAuthenticator(page.context(), page, false);
-  await page.getByRole("button", { name: "Seal with passkey" }).click();
+  await page.getByRole("button", { name: "Create vault with passkey" }).click();
   await waitForSecurityKey(page, {
     out: env.out,
     width: env.width,
@@ -82,7 +82,9 @@ export async function walkStandalonePinFallback(page, env) {
   await page.getByRole("button", { name: "Exit tutorial" }).click();
   await page.locator(".coach").waitFor({ state: "detached" });
   env.check(
-    await page.getByRole("heading", { name: "Seal this device" }).isVisible(),
+    await page
+      .getByRole("heading", { name: "Use a passkey or PIN" })
+      .isVisible(),
     "passkey guide: exiting before sealing leaves the vault unopened",
   );
 }
@@ -95,7 +97,9 @@ export async function verifyStandalonePasskeySuccess(env) {
     await openDeviceKeyForm(page);
     await addTutorialAuthenticator(context, page, true);
     await startStandalonePasskey(page, env);
-    await page.getByRole("button", { name: "Seal with passkey" }).click();
+    await page
+      .getByRole("button", { name: "Create vault with passkey" })
+      .click();
     await waitOpen(page);
     await remindMeLater(page);
     await page.locator(".coach").waitFor({ state: "detached", timeout: 15000 });
@@ -112,7 +116,7 @@ async function reachSealScreen(page, ORIGIN, BASE) {
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await openDeviceKeyForm(page);
   await page
-    .getByRole("heading", { name: "Seal this device" })
+    .getByRole("heading", { name: "Use a passkey or PIN" })
     .waitFor({ timeout: 15000 });
 }
 
@@ -164,7 +168,7 @@ async function passkeyPrfJourney({
     sealed.includes("Next, you can save a recovery key."),
     "the seal copy says what to do about a lost passkey",
   );
-  await page.getByRole("button", { name: "Seal with passkey" }).click();
+  await page.getByRole("button", { name: "Create vault with passkey" }).click();
   const inside = await page
     .getByRole("link", { name: "New item", exact: true })
     .waitFor({ timeout: 20000 })
@@ -172,7 +176,7 @@ async function passkeyPrfJourney({
       () => true,
       () => false,
     );
-  check(inside, "Seal with passkey landed inside the app");
+  check(inside, "Create vault with passkey landed inside the app");
   await snap(page, "4-passkey-sealed");
   await remindMeLater(page);
   await lock(page);
@@ -201,7 +205,7 @@ async function passkeyNoPrfJourney(
       .getAttribute("aria-selected")) === "true",
     "the device road leads the passkey seal",
   );
-  await page.getByRole("button", { name: "Seal with passkey" }).click();
+  await page.getByRole("button", { name: "Create vault with passkey" }).click();
   const steppedPast = await expect(
     page.getByRole("tab", { name: "Security key" }),
   )
@@ -220,9 +224,10 @@ async function passkeyNoPrfJourney(
     "the tray sheet stays closed — the caret keeps its field",
   );
   check(
-    (await page.getByRole("heading", { name: "Seal this device" }).count()) ===
-      1,
-    "still on Seal this device",
+    (await page
+      .getByRole("heading", { name: "Use a passkey or PIN" })
+      .count()) === 1,
+    "still on Use a passkey or PIN",
   );
   check(
     /cannot protect a vault/.test(

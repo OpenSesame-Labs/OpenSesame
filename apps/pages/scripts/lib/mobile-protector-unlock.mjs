@@ -20,7 +20,7 @@ export async function sealWithPin(page) {
   await page.getByRole("tab", { name: "PIN" }).tap();
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Seal with PIN" }).tap();
+  await page.getByRole("button", { name: "Create vault with PIN" }).tap();
   await waitOpen(page);
   await remindMeLater(page);
 }

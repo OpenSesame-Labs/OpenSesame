@@ -35,7 +35,7 @@ describe("ShellUpdateMark", () => {
     render(<ShellUpdateMark />);
     expect(
       screen.getByRole("img", {
-        name: "Update ready — Save, then reload",
+        name: "Update ready — installs when you lock the vault",
       }),
     ).toBeTruthy();
   });

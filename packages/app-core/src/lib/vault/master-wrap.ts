@@ -24,7 +24,7 @@ import {
 import { assertKeepsPrimaryUnlock } from "./unlock-methods.js";
 import { assertNewPassword } from "./unlock-secret-guard.js";
 
-/** `header` with a password wrap added. */
+/** `header` with a password wrap added, or put in place of the one it had. */
 export async function headerWithPassword(
   header: VaultHeader,
   rawVaultKey: Uint8Array,
@@ -32,7 +32,8 @@ export async function headerWithPassword(
 ): Promise<VaultHeader> {
   await assertNewPassword(password);
   const { kdf, wrap } = await wrapVaultKeyWithPassword(rawVaultKey, password);
-  return { ...header, kdf, wrap };
+  const { hint: _old, ...rest } = header;
+  return { ...rest, kdf, wrap };
 }
 
 /** `header` without its password wrap; refused when it is the last way in. */

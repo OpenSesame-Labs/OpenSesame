@@ -9,7 +9,6 @@ import {
 } from "../../../components/CeremonyShell.js";
 import { IconPasskey, IconTrash } from "../../../components/Icons.js";
 import { useVaultStore } from "../../../lib/vault/hooks.js";
-import { SecretKeyCard } from "./SecretKeyCard.js";
 import {
   KEY_NOUN,
   KEY_TITLE,
@@ -18,6 +17,7 @@ import {
   keyIcon,
 } from "./key-kinds.js";
 import type { Run } from "./run.js";
+import { SecretKeyCard } from "./SecretKeyCard.js";
 
 export {
   KEY_NOUN,
@@ -157,11 +157,9 @@ export function KeyCard({
     );
   }
 
-  // A password is never enrolled or changed (ADR 0180): its only sheet is the
-  // removal above, so nothing but a PIN is drawn past here.
-  if (kind === "password") return null;
   return (
     <SecretKeyCard
+      kind={kind}
       view={view}
       busy={busy}
       run={run}
@@ -204,7 +202,7 @@ export function KeyCeremony({
   onDone: () => void;
   reason?: "authenticator";
 }) {
-  const others = (["passkey", "pin"] as const).filter(
+  const others = (["password", "passkey", "pin"] as const).filter(
     (id) => id !== kind && !enrolled.includes(id),
   );
   const alts: CeremonyAlt[] = [];

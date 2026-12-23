@@ -37,7 +37,7 @@ export async function pinMfaJourney({
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Seal with PIN" }).click();
+  await page.getByRole("button", { name: "Create vault with PIN" }).click();
   await waitOpen(page);
   await remindMeLater(page);
   check(await vaultShown(page), "sealed device landed inside the app");
