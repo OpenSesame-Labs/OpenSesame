@@ -60,7 +60,7 @@ cross-frame, redirect-race and engine origin semantics are not modelled.
 ## Reviewed sources
 
 - `packages/app-core/src/lib/guest-auth.ts`: `dfbcca45eb1dc2c9b4684bbd067a8278289b8abe`
-- `packages/app-core/src/lib/local-guest.ts`: `00a08e579c3de6bfe08b6fd28abe861b7b492e0d`
+- `packages/app-core/src/lib/local-guest.ts`: `722484c8d72afc1f04f203951076b1fd795978cd`
 - `packages/app-core/src/lib/identity.ts`: `e0485ac9d329655c7d21a69cdd0118e0a0e8c97c`
 - `packages/app-core/src/lib/identity-cookie-inspection.ts`: `ea77513a3432f17079e3a950a0b0272bffb86a14`
 - `packages/app-core/src/lib/identity-probe.ts`: `eeff84e7fc64eccc07426cd49cf04aca60a76364`

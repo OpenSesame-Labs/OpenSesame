@@ -13,17 +13,18 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLayoutEffect } from "react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import {
+  Link,
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
-import {
-  batchNextPath,
-  continueBatch,
-  noBackupNoteSeams,
-  readBatchRun,
-  recentBatchIds,
-} from "./EditorActions.js";
+import { noBackupNoteSeams } from "./EditorActions.js";
 import { ItemEditor } from "./ItemEditor.js";
 
 const original = { ...vaultHooksSeams };
@@ -186,9 +187,17 @@ describe("a run of new items", () => {
 
   /** What the router's history entry holds, as the browser would keep it. */
   let historyState: unknown;
+  let go: ReturnType<typeof useNavigate>;
   function HistoryProbe() {
     historyState = useLocation().state;
-    return null;
+    go = useNavigate();
+    return (
+      <>
+        <Link to="/vault/new">New item</Link>
+        <Link to="/vault/new/card">New card</Link>
+        <Link to="/elsewhere">Leave</Link>
+      </>
+    );
   }
 
   function openRun(path: string) {
@@ -202,6 +211,7 @@ describe("a run of new items", () => {
             element={<ItemEditor mode="edit" />}
           />
           <Route path="/vault/:itemId" element={<div>saved</div>} />
+          <Route path="/elsewhere" element={<div>elsewhere</div>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -285,28 +295,86 @@ describe("a run of new items", () => {
     });
   });
 
-  describe("batch run state", () => {
-    it("ignores state that is not a run", () => {
-      expect(readBatchRun(undefined)).toBeUndefined();
-      expect(
-        readBatchRun({ batch: { round: "1", saved: [] } }),
-      ).toBeUndefined();
-      expect(
-        readBatchRun({ batch: { round: 1, saved: [{ id: "a" }] } }),
-      ).toBeUndefined();
+  // A sealed draft keeps its id, so typing into it again overwrites the item.
+  describe("New item pressed around a save", () => {
+    /** Hold the vault write open until the returned key is pressed. */
+    function holdSave() {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const write = saveRunItem.getMockImplementation();
+      saveRunItem.mockImplementationOnce(async (item) => {
+        await held;
+        await write?.(item);
+      });
+      return async () => act(async () => release());
+    }
+
+    async function nameAndSave(name: string) {
+      const field = screen.getByLabelText("Name");
+      await userEvent.clear(field);
+      await userEvent.type(field, name);
+      await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    }
+
+    async function expectSecondItem() {
+      expect(screen.queryByDisplayValue("First")).toBeNull();
+      await nameAndSave("Second");
+      expect(await screen.findByText("saved")).toBeTruthy();
+      const names = runItems.map((item) => item.name);
+      expect(names).toEqual(["Existing", "First", "Second"]);
+    }
+
+    it("opens a fresh draft when pressed while the save is running", async () => {
+      const release = holdSave();
+      openRun("/vault/new");
+      await nameAndSave("First");
+      await userEvent.click(screen.getByRole("link", { name: "New item" }));
+      await release();
+      expect(screen.queryByText("saved")).toBeNull();
+      await expectSecondItem();
     });
 
-    it("counts rounds and keeps the newest ids first", () => {
-      let run = continueBatch(undefined, "a");
-      for (const id of ["b", "c", "d"]) run = continueBatch(run, id);
-      expect(readBatchRun({ batch: run })).toEqual(run);
-      expect(run.round).toBe(4);
-      expect(recentBatchIds(run)).toEqual(["d", "c", "b"]);
+    it("opens a fresh draft when it overtakes the move to the saved item", async () => {
+      openRun("/vault/new");
+      const overtake = () => queueMicrotask(() => void go("/vault/new"));
+      document.addEventListener("os-edit-committed", overtake, { once: true });
+      await nameAndSave("First");
+      await waitFor(() => expect(runItems).toHaveLength(2));
+      await expectSecondItem();
     });
 
-    it("carries only the type and folder in the link", () => {
-      expect(batchNextPath("note", null)).toBe("/vault/new/note");
-      expect(batchNextPath("note", "work")).toBe("/vault/new/note?folder=work");
+    it("leaves a draft of another type alone when the save lands", async () => {
+      const release = holdSave();
+      openRun("/vault/new/note");
+      await nameAndSave("First");
+      await userEvent.click(screen.getByRole("link", { name: "New card" }));
+      const field = screen.getByLabelText("Name");
+      await userEvent.clear(field);
+      await userEvent.type(field, "Typed meanwhile");
+      await release();
+      expect(runItems).toHaveLength(2);
+      expect(screen.getByDisplayValue("Typed meanwhile")).toBeTruthy();
+    });
+
+    it("does not pull the person back once they have left", async () => {
+      const release = holdSave();
+      openRun("/vault/new/note");
+      await nameAndSave("First");
+      await userEvent.click(screen.getByRole("link", { name: "Leave" }));
+      await release();
+      expect(runItems).toHaveLength(2);
+      expect(screen.getByText("elsewhere")).toBeTruthy();
+    });
+
+    it("keeps what was typed when nothing has been saved", async () => {
+      openRun("/vault/new");
+      const field = screen.getByLabelText("Name");
+      await userEvent.clear(field);
+      await userEvent.type(field, "Half written");
+      await userEvent.click(screen.getByRole("link", { name: "New item" }));
+      expect(screen.getByDisplayValue("Half written")).toBeTruthy();
     });
   });
 });
