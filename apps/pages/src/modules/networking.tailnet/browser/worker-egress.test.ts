@@ -83,7 +83,7 @@ it("sends exact bytes on a page that has no SharedArrayBuffer", async () => {
   const sent: unknown[] = [];
   class Native extends EventTarget {
     readyState = 1;
-    send(value: unknown) {
+    send(value: Parameters<WebSocket["send"]>[0]) {
       sent.push(value);
     }
   }

@@ -136,7 +136,8 @@ export class FileCheckpointJournal implements CheckpointJournal {
     try {
       text = await readFile(this.filename(runId), "utf8");
     } catch (error) {
-      if (hasCode(error, "ENOENT")) return { events: [], digest: EMPTY_DIGEST };
+      if (error instanceof Error && hasCode(error, "ENOENT"))
+        return { events: [], digest: EMPTY_DIGEST };
       throw error;
     }
     if (text.length > 32_000_000) throw new Error("Journal exceeds its bound");
@@ -186,7 +187,7 @@ async function journalKey(filename: string): Promise<Uint8Array> {
   try {
     return await readJournalKey(filename);
   } catch (error) {
-    if (!hasCode(error, "ENOENT")) throw error;
+    if (!(error instanceof Error && hasCode(error, "ENOENT"))) throw error;
     const key = randomBytes(32);
     return (await createWhole(filename, key)) ? key : readJournalKey(filename);
   }

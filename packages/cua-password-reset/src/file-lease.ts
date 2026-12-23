@@ -20,7 +20,7 @@ export async function createWhole(
     await link(draft, filename);
     return true;
   } catch (error) {
-    if (hasCode(error, "EEXIST")) return false;
+    if (error instanceof Error && hasCode(error, "EEXIST")) return false;
     throw error;
   } finally {
     await unlink(draft).catch(() => {});
@@ -79,7 +79,7 @@ async function isTorn(filename: string, text: string): Promise<boolean> {
   try {
     return Date.now() - (await stat(filename)).mtimeMs > TORN_LEASE_MS;
   } catch (error) {
-    if (hasCode(error, "ENOENT")) return false;
+    if (error instanceof Error && hasCode(error, "ENOENT")) return false;
     throw error;
   }
 }
@@ -97,7 +97,7 @@ function isRunning(pid: number): boolean {
     return true;
   } catch (error) {
     // EPERM means the process exists and belongs to someone else.
-    return !hasCode(error, "ESRCH");
+    return !(error instanceof Error && hasCode(error, "ESRCH"));
   }
 }
 
@@ -125,7 +125,7 @@ async function readLease(filename: string): Promise<string | undefined> {
   try {
     return await readFile(filename, "utf8");
   } catch (error) {
-    if (hasCode(error, "ENOENT")) return undefined;
+    if (error instanceof Error && hasCode(error, "ENOENT")) return undefined;
     throw error;
   }
 }
@@ -145,6 +145,6 @@ async function writeDraft(
   return draft;
 }
 
-export function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
+export function hasCode(error: Error, code: string): boolean {
+  return "code" in error && error.code === code;
 }
