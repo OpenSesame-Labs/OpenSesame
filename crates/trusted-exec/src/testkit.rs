@@ -108,9 +108,7 @@ pub fn copy_executable(source: &Path, destination: &Path) {
         "named executable is the opened copy"
     );
     let bytes = std::fs::read(&origin).expect("read source");
-    // Not `assert_eq!`: a mismatch would print both executables.
-    let unchanged = std::fs::read(destination).expect("read copy") == bytes;
-    assert!(unchanged, "copy holds the source bytes");
+    assert!(bytes.eq(&std::fs::read(destination).expect("read copy")));
 }
 
 /// A program that does what `DOES` said when it was compiled.
