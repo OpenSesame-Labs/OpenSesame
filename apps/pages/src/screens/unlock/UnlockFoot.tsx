@@ -1,7 +1,7 @@
 /**
  * The unlock form's footer: the roads off it that are not the key.
  *
- * First run offers the way back to a password (ADR 0231). Beside a sealed
+ * First run offers the way back to a password (ADR 0232). Beside a sealed
  * vault it offers the guest tomb and the question for a key that is forgotten;
  * the sign-in panel and a keyless guest tomb draw neither (AGENTS.md §5).
  */

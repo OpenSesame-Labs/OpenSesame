@@ -121,7 +121,7 @@ describe("the setup ceremony", () => {
   });
 
   it("arrives with no way in, and adds the compiled-in broker on a press", () => {
-    // A vault needs nobody's account (ADR 0231); one press still adds Google.
+    // A vault needs nobody's account (ADR 0232); one press still adds Google.
     openWaysIn();
     expect(ways()).toEqual([]);
     addBroker();

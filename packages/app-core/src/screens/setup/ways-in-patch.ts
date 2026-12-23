@@ -34,7 +34,7 @@ export function applyWaysInPatch(
 }
 
 /**
- * Choosing the compiled-in broker is what turns it on (ADR 0231). Returns the
+ * Choosing the compiled-in broker is what turns it on (ADR 0232). Returns the
  * way back, for a sign-in that never started.
  */
 export function turnOnBroker(): () => void {

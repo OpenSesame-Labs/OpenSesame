@@ -125,7 +125,7 @@ export const turnsOnUsualFeatures = () =>
   makeVaultDependencies.loadSetup() === null;
 
 /**
- * Make this device's vault, whatever seals it (ADR 0231), then offer its
+ * Make this device's vault, whatever seals it (ADR 0232), then offer its
  * recovery key. A passkey prompt needs the press that asked for it, and may be
  * refused, so with `prompts` the features wait until there is a vault. An app
  * update waits throughout: the offer takes the hold over from here.

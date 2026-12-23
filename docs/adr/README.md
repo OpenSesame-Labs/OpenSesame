@@ -294,4 +294,5 @@ looks arbitrary, the ADR it cites explains it.
 | [0228](0228-verifier-bound-magic-link-return.md) | Bind first-party magic-link returns to the initiating browser | Accepted |
 | [0229](0229-every-control-is-explainable.md) | Every control is explainable, one way | Accepted |
 | [0230](0230-workload-oidc-identities.md) | Workload identities: platform OIDC in, config values and transit sealing out | Accepted |
-| [0231](0231-a-new-vault-is-one-page-and-a-password.md) | A new vault is one page and a password | Accepted |
+| [0231](0231-symbolic-proofs-and-independent-laws.md) | Models are proved symbolically, and their laws must notice faults | Accepted |
+| [0232](0232-a-new-vault-is-one-page-and-a-password.md) | A new vault is one page and a password | Accepted |

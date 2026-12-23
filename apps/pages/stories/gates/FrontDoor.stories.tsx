@@ -4,7 +4,7 @@ import { FrontDoor } from "../../src/screens/FrontDoor.js";
 import { figma } from "../figma.js";
 
 /**
- * The front door: the first screen of a device with no vault (ADR 0231). One
+ * The front door: the first screen of a device with no vault (ADR 0232). One
  * form makes the vault from a password; every other start is a link under it.
  * The wordmark decodes from the cipher, one slot at a time under the cursor,
  * and the cipher dial idles behind the card.

@@ -11,7 +11,7 @@
  * Three kinds of way in, and each is complete on its own:
  *
  *  - **What this build brokers.** `TRUSTED_UPSTREAMS` compiles a
- *    browser-capable upstream into every build. Off until added (ADR 0231).
+ *    browser-capable upstream into every build. Off until added (ADR 0232).
  *  - **Providers the operator brings.** Google, Microsoft Entra ID, Okta,
  *    Auth0, WorkOS, Better Auth, any OIDC issuer — run *by this browser*, code
  *    flow with PKCE, against the provider's own discovery document (ADR 0078).

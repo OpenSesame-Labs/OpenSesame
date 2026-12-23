@@ -344,7 +344,7 @@ export function VaultOpenedSignal(): null {
   const kept = status === "unlocked" && guest !== true;
   useEffect(() => {
     // A vault made a moment ago has its own first question on screen, the
-    // recovery key, and holds nothing yet to lose (ADR 0231).
+    // recovery key, and holds nothing yet to lose (ADR 0232).
     if (kept && !vaultJustCreated()) signalRecommendation("vault.opened");
   }, [kept]);
   return null;

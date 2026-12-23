@@ -249,7 +249,7 @@ export async function setShowHidden(page, on) {
 
 /**
  * The editor for a new secret, from the New item key. A new vault has the usual
- * item types (ADR 0231), so that key opens on a password; this picks the kind.
+ * item types (ADR 0232), so that key opens on a password; this picks the kind.
  */
 export async function openNewSecret(page) {
   const create = page.getByRole("link", { name: "New item", exact: true });

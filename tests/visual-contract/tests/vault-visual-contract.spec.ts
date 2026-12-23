@@ -3,7 +3,7 @@
  * against a live apps/pages build/preview (see ../playwright.config.ts).
  *
  * The flow is the one a first visitor walks today (ADR 0090, ADR 0115,
- * ADR 0231):
+ * ADR 0232):
  *  - apps/pages/src/app-root.tsx            (the gate before the shell)
  *  - apps/pages/src/screens/FrontDoor.tsx   (.door: the page that makes a vault,
  *                                            with the other ways as links)
@@ -86,7 +86,7 @@ async function openFrontDoor(page: Page): Promise<void> {
   await expect(page.locator(".door .cipher-wordmark--settled")).toBeVisible();
 }
 
-/** The device-key road: seal a first vault with a PIN (ADR 0231). */
+/** The device-key road: seal a first vault with a PIN (ADR 0232). */
 async function openLocalOnlySeal(page: Page): Promise<void> {
   await openFrontDoor(page);
   await page
@@ -154,7 +154,7 @@ async function completeFirstRunSeal(
 test.describe("Pages visual contract", () => {
   test("pages: front door on a fresh device", async ({ page }, testInfo) => {
     await openFrontDoor(page);
-    // One form and nothing in front of it (ADR 0090, ADR 0231); the guest
+    // One form and nothing in front of it (ADR 0090, ADR 0232); the guest
     // road is load-bearing (AGENTS.md §5) and is a link under it.
     await expect(
       page.getByRole("button", { name: "Create my vault", exact: true }),

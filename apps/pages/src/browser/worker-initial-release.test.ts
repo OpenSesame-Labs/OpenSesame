@@ -184,7 +184,7 @@ describe("initial executing-entry private port proof", () => {
   });
 
   // The host sends no COOP/COEP, so the very first document is never isolated,
-  // and that is the visit a reload took a press from (ADR 0231).
+  // and that is the visit a reload took a press from (ADR 0232).
   it("does not require a cross-origin isolated first document", () => {
     vi.stubGlobal("crossOriginIsolated", false);
     expect(createInitialWorkerReleaseProof(ENTRY, SCOPE)).not.toBeNull();

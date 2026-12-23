@@ -1,6 +1,6 @@
 /**
  * The first screen of a device with no vault: create one, on this page
- * (ADR 0231, amending ADR 0115 and ADR 0150 §1).
+ * (ADR 0232, amending ADR 0115 and ADR 0150 §1).
  *
  * It used to be a choice of roads, and the vault was four screens behind the
  * first of them. A first-time tester never got there. So the page is the form

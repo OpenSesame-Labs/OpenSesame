@@ -1,7 +1,7 @@
 # ADR 0188 — A vault can begin from a file
 
 - **Status:** Accepted
-- **Amended by:** [ADR 0231](0231-a-new-vault-is-one-page-and-a-password.md) (the
+- **Amended by:** [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md) (the
   chosen file waits on the create page)
 - **Date:** 2026-10-11
 - **Amends:** [ADR 0115](0115-front-door-and-connector-directory.md) and

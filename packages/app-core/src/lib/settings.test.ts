@@ -302,7 +302,7 @@ describe("the ways into this deployment", () => {
     ]);
   });
 
-  it("offers no provider until a person adds one (ADR 0231)", async () => {
+  it("offers no provider until a person adds one (ADR 0232)", async () => {
     const { loadSettings, signInMethods } = await import("./settings.js");
     // The compiled-in broker is a third party nobody here chose, so no stored
     // list reads as no provider at all.

@@ -1,4 +1,4 @@
-# ADR 0231 — A new vault is one page and a password
+# ADR 0232 — A new vault is one page and a password
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

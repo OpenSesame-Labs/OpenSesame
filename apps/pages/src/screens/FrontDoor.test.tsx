@@ -26,7 +26,7 @@ import { identityHookSeams } from "../bindings/identity.js";
 import { expectInTray } from "../components/tray.test-support.js";
 
 /**
- * The front door (ADR 0231): one form that makes a vault from a password, and
+ * The front door (ADR 0232): one form that makes a vault from a password, and
  * a link for every other start. No sign-in: a device with no vault has nothing
  * to sign in to. Its contract is the arrival — what is on the screen, in which
  * order, and where the keyboard lands — because the links only open screens

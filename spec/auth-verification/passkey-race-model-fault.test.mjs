@@ -21,13 +21,14 @@ function counterexample(invariant, model = original) {
     writeFileSync(join(scratch, "PasskeyCredentialRace.tla"), model);
     writeFileSync(
       join(scratch, "PasskeyCredentialRace.cfg"),
-      `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
+      `SPECIFICATION Spec\nCONSTANTS\n  Callers = {"first", "second"}\n  MaxGeneration = 2\n  MaxCounter = 1\nCHECK_DEADLOCK FALSE\nINVARIANT ${invariant}\n`,
     );
     const result = spawnSync(
       "java",
       [
         "-XX:+UseParallelGC",
         "-Xmx2g",
+        `-Djava.io.tmpdir=${scratch}`,
         "-cp",
         resolve(jar),
         "tlc2.TLC",
@@ -85,8 +86,8 @@ test("omitting the owner check allows unauthorized removal", () => {
 
 test("omitting counter advancement permits duplicate positive counters", () => {
   const mutant = mutate(
-    '(nextCounter = "one" /\\ counter < 1)',
-    '(nextCounter = "one")',
+    "(nextCounter > 0 /\\ counter < nextCounter)",
+    "(nextCounter > 0)",
   );
   assert.match(
     counterexample("PositiveCounterSpentOncePerGeneration", mutant),

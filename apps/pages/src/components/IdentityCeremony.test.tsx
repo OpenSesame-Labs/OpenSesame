@@ -112,7 +112,7 @@ describe("IdentityCeremony", () => {
     ).toBeTruthy();
   });
 
-  it("asks for a provider first where none is set up (ADR 0231)", () => {
+  it("asks for a provider first where none is set up (ADR 0232)", () => {
     const openProviders = vi.fn();
     const onClose = vi.fn();
     Object.assign(identityCeremonyDependencies, {
@@ -189,6 +189,7 @@ describe("IdentityCeremony", () => {
         issuerOrigin: "http://127.0.0.1:18788",
         bearerOnly: true,
       }),
+      isDeviceIdentityMode: () => false,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     expect(screen.getByText("prn_guest")).toBeTruthy();
@@ -196,6 +197,23 @@ describe("IdentityCeremony", () => {
       screen.queryByRole("button", { name: "Refresh session" }),
     ).toBeNull();
     expect(clearSession).not.toHaveBeenCalled();
+  });
+
+  it("offers refresh to this device's own session, whose principal is the vault's key", () => {
+    const clearSession = vi.fn();
+    Object.assign(identityCeremonyDependencies, {
+      clearSession,
+      useIdentitySession: () => ({
+        principalId: "prn_device",
+        accessToken: "t",
+        issuerOrigin: "http://127.0.0.1:18788",
+        bearerOnly: true,
+      }),
+      isDeviceIdentityMode: () => true,
+    });
+    render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));
+    expect(clearSession).toHaveBeenCalledTimes(1);
   });
 
   it("offers no refresh to an adopted (pasted) token, which has no cookie", () => {

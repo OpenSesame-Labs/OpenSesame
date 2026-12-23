@@ -1,5 +1,5 @@
 // The first screen of a device with no vault, for the browser walks (ADR
-// 0231): one form that makes a vault from a password, and links under it for
+// 0232): one form that makes a vault from a password, and links under it for
 // every other start — guest, import, join, a passkey or PIN, choosing features.
 
 import { expect } from "@playwright/test";

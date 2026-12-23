@@ -95,7 +95,7 @@ decorative but the brand's own plates.
 
 **Key characteristics:**
 - A new vault is one page: a password typed twice and one worded key
-  ([ADR 0231](docs/adr/0231-a-new-vault-is-one-page-and-a-password.md)). A
+  ([ADR 0232](docs/adr/0232-a-new-vault-is-one-page-and-a-password.md)). A
   passkey or a PIN is a link away, and a recovery key is offered once the
   vault is open
 - One paper surface: the whole workspace is a light, hairline-divided

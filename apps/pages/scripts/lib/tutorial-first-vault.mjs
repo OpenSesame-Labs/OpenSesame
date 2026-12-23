@@ -79,7 +79,7 @@ async function firstVaultPass({
 
 /**
  * The create page is short enough to need no tour, so none starts over it
- * (ADR 0231). A person who asks for one gets it, may leave it with Escape,
+ * (ADR 0232). A person who asks for one gets it, may leave it with Escape,
  * and may ask again.
  */
 async function askForTheTour(page, check, label) {

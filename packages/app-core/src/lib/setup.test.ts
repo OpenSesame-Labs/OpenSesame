@@ -207,7 +207,7 @@ const own = {
 };
 
 describe("the provider a one-press sign-in goes to", () => {
-  it("is nobody on a device where none was added (ADR 0231)", () => {
+  it("is nobody on a device where none was added (ADR 0232)", () => {
     signIn({});
     expect(chosenUpstream()).toBeNull();
   });

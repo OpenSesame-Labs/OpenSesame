@@ -1,6 +1,6 @@
 /**
  * The one form between a new person and their vault: a password, the same
- * password again, one worded button (ADR 0231).
+ * password again, one worded button (ADR 0232).
  *
  * The button is never greyed out. Pressed too early it says, under the field
  * that needs it, what is still missing, and puts the caret there: a control

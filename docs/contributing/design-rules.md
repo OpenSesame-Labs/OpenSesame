@@ -109,7 +109,7 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   API, no Host, no daemon, no localhost — may be placed in front of its first
   screen. On a device with no vault that screen is the **create page**
   (`screens/FrontDoor.tsx`, `screens/door/CreateVaultForm.tsx`,
-  [ADR 0231](../adr/0231-a-new-vault-is-one-page-and-a-password.md)): a
+  [ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)): a
   password typed twice and one key, **Create my vault**. Every other way to
   start is a link under it: **Try it without saving** (the guest vault),
   **Import passwords** ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md):
@@ -265,7 +265,7 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   stays isolated are load-bearing
   and must not be deleted or inverted.
 - **A new vault is sealed with a strong password, or with a passkey or a PIN**
-  ([ADR 0231](../adr/0231-a-new-vault-is-one-page-and-a-password.md), amending
+  ([ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md), amending
   [ADR 0180](../adr/0180-vaults-are-sealed-by-passkey-not-password.md)).
   The create page takes a password of at least 12 characters that passes the
   strength estimate (`masterPasswordProblem` in `lib/vault/prefs.ts`) and says

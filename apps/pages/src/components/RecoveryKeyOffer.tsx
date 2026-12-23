@@ -1,5 +1,5 @@
 /**
- * "Save your recovery key", once, right after a vault is made (ADR 0231).
+ * "Save your recovery key", once, right after a vault is made (ADR 0232).
  *
  * The key is added to the vault before it is shown, so whatever is copied off
  * this screen opens the vault, even when the page is closed without an answer.

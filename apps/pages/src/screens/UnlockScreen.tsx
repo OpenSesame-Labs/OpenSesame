@@ -99,7 +99,7 @@ type SetupCeremony = { step?: SetupStep; join?: boolean };
 type FirstRunRoad = "create" | "signin" | "device-key";
 
 /**
- * A device with no vault opens on the page that makes one (ADR 0231); nothing
+ * A device with no vault opens on the page that makes one (ADR 0232); nothing
  * is put in front of it (ADR 0090), sign-in included: that is a link on the
  * page, where a provider is configured at all. A shared link opens join
  * itself (ADR 0136), and a managed instance's required roots sit beside it.

@@ -175,6 +175,39 @@ networking. These artifacts assume the pending cookie has already passed its
 separate integrity check and do not prove issuer ownership, repository
 atomicity, credentials, token exchange, claim validation or OIDC conformance.
 
+## Faults the models' laws missed
+
+`verify:law-strength` breaks each model mechanically
+([ADR 0231](../../docs/adr/0231-symbolic-proofs-and-independent-laws.md)). On
+2026-12-23 the laws of these 13 models missed 101 of 172 faults. Each was
+classified by comparing its full reachable state graph with the original's, then
+by writing the law that should have caught it. 95 are now caught.
+
+| What the missed fault did | Count | Examples |
+| --- | --- | --- |
+| Permitted something forbidden | 9 | A passkey attempt accepted whatever the check said; an accepted SAML assertion was not retained; a claimed registration was reopened for claiming; an untrusted issuer was answered as static. |
+| Left a security control without effect | 15 | Revoking, expiring, retiring or removing changed nothing. |
+| Refused or stalled a legitimate request | 35 | A timely approval, claim or matching sign-in never succeeded. |
+| Recorded the wrong fact | 19 | Consuming a device session replaced its approver; a rejected callback named an authority. |
+| Stopped the model exploring | 17 | The clock skipped or never left the deadline; no evidence was ever revoked during a read. |
+| Needs no law | 6 | See below. |
+
+These were gaps in the laws, not defects found in the product.
+
+The first two rows went unnoticed for one of three reasons. The law read a
+variable that the faulty action wrote (`acceptedLive` starts true, so accepting
+everything satisfied `AcceptedLiveAtConfirmation`). The law's condition became
+unreachable (without retention, `RetainedReplayDenied` never applies). Or the
+law said what an action may not do and never that it must do something.
+
+The six that remain:
+
+| Fault | Why no law is added |
+| --- | --- |
+| `FederatedPendingIntegrity` `Verify`, `FederatedTrustBinding` `Complete`: phase guard dropped | Deciding again from unchanged inputs gives the same decision. No state is added. |
+| `NativeOidcEvidence` `Consume`: `issued` guard dropped | Presenting evidence before it is issued is rejected, as it should be. The guard only limits what callers try. |
+| `PasskeyCredentialRace` `Finish`: three changes to `acceptedLive` | Two give the identical state graph. The third changes the value for rejected attempts, which nothing reads. `AcceptanceIsEarned` checks the claim without this variable. |
+
 ## Run locally
 
 Install the pinned toolchain using the standard Lean tooling, or use the

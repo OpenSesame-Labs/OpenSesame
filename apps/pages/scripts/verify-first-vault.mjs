@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Could a person who has never seen this app get a vault? (ADR 0231)
+ * Could a person who has never seen this app get a vault? (ADR 0232)
  *
  * The walk knows nothing about the product. It presses the one main button on
  * the screen, reads what the page says, types where it is asked to, and fails

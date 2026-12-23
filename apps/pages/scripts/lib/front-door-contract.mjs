@@ -32,7 +32,7 @@ async function count(page, role, name, exact = false) {
 
 /**
  * A. The first screen: one form that makes a vault from a password, and a link
- * for every other start (ADR 0231). No sign-in: a device with no vault has
+ * for every other start (ADR 0232). No sign-in: a device with no vault has
  * nothing to sign in to, and no provider is set up until a person adds one.
  */
 export async function checkFrontDoor(page, check, text) {

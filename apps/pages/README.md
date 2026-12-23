@@ -14,7 +14,7 @@ It is a sealed **Vault** for human items plus the sections below, most of them o
 Agents never call `getSecret()`.
 
 The vault key for items on this device can be unwrapped with a **password** (how a new
-vault starts, ADR 0231), a **passkey** (WebAuthn PRF), a **PIN** or a **recovery key**, with optional authenticator MFA after primary unlock. Credentials are not stored. A reload or a cold link asks again.
+vault starts, ADR 0232), a **passkey** (WebAuthn PRF), a **PIN** or a **recovery key**, with optional authenticator MFA after primary unlock. Credentials are not stored. A reload or a cold link asks again.
 
 ## Rails
 

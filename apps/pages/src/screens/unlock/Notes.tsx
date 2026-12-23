@@ -187,7 +187,7 @@ export function SealActions({
       <FormNotes {...notes} />
       <FailureNotice id="unlock:error" title="Unlock" message={error} />
       {/* Beside the key it is about: the tray's bell is not where a person
-          who just pressed Unlock is looking (ADR 0231). */}
+          who just pressed Unlock is looking (ADR 0232). */}
       {(error ?? aside) ? (
         <p className="unlock__said">{error ?? aside}</p>
       ) : null}

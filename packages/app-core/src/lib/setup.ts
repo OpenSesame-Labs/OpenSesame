@@ -162,7 +162,7 @@ export function brokeredSignInReady(): boolean {
 
 /**
  * The provider a one-press "Sign in" goes to on this device, or null where
- * nobody has added one (ADR 0231). A saved identity connection is not a
+ * nobody has added one (ADR 0232). A saved identity connection is not a
  * candidate: it is started from its own record, which pins how it signs in.
  */
 export function chosenUpstream(): TrustedUpstream | null {

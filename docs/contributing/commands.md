@@ -212,7 +212,7 @@ PLAYWRIGHT_CHROMIUM=<chromium-binary> \
 PLAYWRIGHT_CHROMIUM=<chromium-binary> \
   npm run verify:first-vault -w @opensesame/pages
 # Run after touching the create page, first-visit tours, the service worker's
-# first claim, or anything drawn over a new vault (ADR 0231). Four first-time
+# first claim, or anything drawn over a new vault (ADR 0232). Four first-time
 # visitors (desktop, a late service worker, two phones) with tutorials on press
 # only what such a person would press. Fails unless every one has a vault that
 # opens again with its password, on one page load, with each mistake explained

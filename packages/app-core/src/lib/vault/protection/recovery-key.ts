@@ -93,7 +93,7 @@ export async function openWithRecoveryKey(input: {
 
 /*
  * The recovery key as a person reads it, writes it down and types it back:
- * 160 random bits in Crockford base32, eight groups of four (ADR 0231).
+ * 160 random bits in Crockford base32, eight groups of four (ADR 0232).
  *
  * The alphabet leaves out I, L, O and U, and a typed I, L or O is read as the
  * digit it looks like, so a key copied by hand from paper still opens. Keys

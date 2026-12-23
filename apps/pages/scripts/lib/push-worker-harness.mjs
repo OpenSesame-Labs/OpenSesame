@@ -130,7 +130,7 @@ export async function until(read, ok, what, timeout = 60_000) {
  * A device's first load runs under no worker. The core worker installs
  * (precaching the shell, which takes as long as the machine is slow) and
  * claims the page where it stands: a first claim never reloads it, because a
- * person may already be typing (ADR 0231). A walk that needs a document that
+ * person may already be typing (ADR 0232). A walk that needs a document that
  * was *born* controlled — a returning visit — reloads for one itself.
  *
  * Call `trackControlledBirth(context)` before the context's first page loads,

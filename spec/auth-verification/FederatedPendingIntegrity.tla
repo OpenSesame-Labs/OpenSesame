@@ -46,6 +46,10 @@ ModernAcceptBindsPayload == phase = "accepted" /\ format = "modern" =>
 LegacyCannotGrantUnboundContext == phase = "accepted" /\ format = "legacy" =>
   org = "none" /\ byo = "none"
 AcceptedCoreMatches == phase = "accepted" => core = signedCore
+AuthenticPayloadAccepted ==
+  action = "verify" /\ core = signedCore /\
+    ((format = "modern" /\ org = signedOrg /\ byo = signedByo) \/
+     (format = "legacy" /\ org = "none" /\ byo = "none")) => phase = "accepted"
 
 LegacyContextRejectionUnreachable ==
   ~(format = "legacy" /\ signedOrg # "none" /\ org = signedOrg /\ phase = "rejected")

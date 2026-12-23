@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-09-12
-- Front door replaced by: [ADR 0231](0231-a-new-vault-is-one-page-and-a-password.md)
+- Front door replaced by: [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md)
 - Amended by: [ADR 0150](0150-live-sessions-browser-to-browser.md) §1 (the
   door is two roads, Set up your own and Join a session, with guest as the
   corner Skip; the sign-in panel leaves the door), and

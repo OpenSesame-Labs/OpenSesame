@@ -238,7 +238,7 @@ describe("UnlockScreen — recovery key", () => {
         ),
       ).toBe(true),
     );
-    // Said beside the field as well, not only behind the bell (ADR 0231).
+    // Said beside the field as well, not only behind the bell (ADR 0232).
     expect(
       screen.getByText("That recovery key did not unlock the vault."),
     ).toBeTruthy();

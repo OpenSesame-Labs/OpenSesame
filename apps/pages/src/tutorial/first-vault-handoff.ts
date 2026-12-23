@@ -27,7 +27,7 @@ export function resetFirstVaultHandoff(): void {
 
 /**
  * True once, and only when nothing else is asking: the recovery key is the
- * first question a new vault puts (ADR 0231), and a card over that sheet would
+ * first question a new vault puts (ADR 0232), and a card over that sheet would
  * talk about controls nobody can reach.
  */
 export function takeFirstVaultGuide(): boolean {

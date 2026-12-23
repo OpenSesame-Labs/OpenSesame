@@ -6,7 +6,7 @@
  * `full` — the same `resolveWalks` set as the checklist), then walks the
  * mobile first-vault tutorial on each build at a phone viewport
  * (390×844, touch) with `runFirstVaultPass`, saving a PNG per coach beat.
- * The create page is the same on every build (ADR 0231). minimal-local has no
+ * The create page is the same on every build (ADR 0232). minimal-local has no
  * account item type, so its walk turns on the Account pack where the stock
  * builds go straight to the shell guide.
  *

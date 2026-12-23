@@ -81,7 +81,7 @@ export function subscribePendingImport(listener: Listener): () => void {
 }
 
 /*
- * The recovery key offered right after a vault is made (ADR 0231).
+ * The recovery key offered right after a vault is made (ADR 0232).
  *
  * A new vault has one way in. The moment it opens is when a second one costs
  * least, so whoever made it says so here and the shell draws the offer. It is

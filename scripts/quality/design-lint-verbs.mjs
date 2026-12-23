@@ -35,7 +35,7 @@ const NOTICE_DISMISS_HOMES = new Set([
 ]);
 
 /**
- * The worded keys of a first visit (ADR 0231): one press each, by a person who
+ * The worded keys of a first visit (ADR 0232): one press each, by a person who
  * has not seen the product and cannot be asked to learn a glyph first.
  */
 const PLAIN_KEY_HOMES = new Set([

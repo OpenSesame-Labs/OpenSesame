@@ -52,7 +52,7 @@ export function VaultsScreen({ providers, onPicked }: Props) {
   const vaults = useDeviceVaults();
   const guestsAllowed = useGuestsAllowed();
   const [tab, setTab] = useState<"device" | "signin">("device");
-  // With no provider set up (ADR 0231) the tab would open on nothing.
+  // With no provider set up (ADR 0232) the tab would open on nothing.
   const canSignIn = providers.length > 0 || !noWayIn();
   const signingIn = canSignIn && tab === "signin";
   const [busy, setBusy] = useState(false);

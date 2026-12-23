@@ -76,7 +76,7 @@ function focusList(panes: Panes, list: HTMLElement, detail: HTMLElement) {
 export function useVaultFocus(panes: Panes) {
   const { key } = useLocation();
   // A new vault opens under its recovery-key sheet, which takes the arrival's
-  // focus. Answering it is the arrival (ADR 0231).
+  // focus. Answering it is the arrival (ADR 0232).
   const covered = useSyncExternalStore(
     subscribeRecoveryOffer,
     recoveryQuestionOpen,

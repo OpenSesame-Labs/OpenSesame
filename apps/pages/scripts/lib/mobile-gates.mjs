@@ -27,7 +27,7 @@ export async function setupCeremony(page, stop, { audit, harness }) {
   await helpKey(page, stop("setup-ceremony"), harness);
 }
 
-/** The door offers its one main action and every other start (ADR 0231). */
+/** The door offers its one main action and every other start (ADR 0232). */
 export async function doorRoads(page, stop, harness) {
   for (const name of [
     "Create my vault",

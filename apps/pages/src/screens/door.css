@@ -263,7 +263,7 @@
     cursor: pointer;
   }
 }
-/* ——— Create your vault (ADR 0231) ————————————————————————— */
+/* ——— Create your vault (ADR 0232) ————————————————————————— */
 .door__title {
   font-size: 1.5rem;
   font-weight: 650;
@@ -363,7 +363,7 @@
   }
 }
 
-/* The recovery key, big enough to copy by hand (ADR 0231). */
+/* The recovery key, big enough to copy by hand (ADR 0232). */
 .recovery-offer {
   font-size: 1rem;
   line-height: 1.5;
@@ -415,7 +415,7 @@
 }
 
 /* The one act a novice screen asks for, in words the size of a thumb. The
-   word is the exception ADR 0231 records: a glyph has to be learned first. */
+   word is the exception ADR 0232 records: a glyph has to be learned first. */
 .plain-key {
   appearance: none;
   width: 100%;

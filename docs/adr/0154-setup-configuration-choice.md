@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-09-30
-- Amended by: [ADR 0231](0231-a-new-vault-is-one-page-and-a-password.md) (making a
+- Amended by: [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md) (making a
   vault applies Default; the choice is a link, not a step)
 - Supplements: [ADR 0114](0114-tabbed-setup-ceremony.md),
   [ADR 0130](0130-operator-controlled-capability-composition.md) §5,

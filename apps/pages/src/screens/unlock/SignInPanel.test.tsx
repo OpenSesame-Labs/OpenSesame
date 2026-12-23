@@ -121,7 +121,7 @@ function ensureLocalStorage(): Storage {
 
 beforeEach(() => {
   state.identityApi = "";
-  // The person added Google through the compiled-in broker (ADR 0231).
+  // The person added Google through the compiled-in broker (ADR 0232).
   state.signIn = { ...defaultSignInMethods(), builtin: true };
   beginSignIn.mockClear();
   ensureLocalStorage().clear();

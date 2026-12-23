@@ -76,7 +76,7 @@ export async function submitFirstRunUnlock(input: {
     }
     return;
   }
-  // A password is the create page's (ADR 0231); this form seals with a key
+  // A password is the create page's (ADR 0232); this form seals with a key
   // that belongs to the device.
   if (input.activeMethod !== "pin") {
     throw new Error("Seal this device with a passkey or a PIN.");

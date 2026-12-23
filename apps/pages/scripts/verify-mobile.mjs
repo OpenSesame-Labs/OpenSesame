@@ -130,7 +130,7 @@ async function openOverflowRow(page, pattern, label) {
   await page.waitForTimeout(350);
 }
 
-/** The create page: its form, and the links to every other start (ADR 0231). */
+/** The create page: its form, and the links to every other start (ADR 0232). */
 async function frontDoor(page, stop) {
   await helpKey(page, stop("front-door"), harness);
   await audit(page, stop("front-door"));

@@ -57,6 +57,12 @@ AcceptedIdBound == phase = "accepted" /\ startedSource # "legacy" =>
   startedId = acceptedId
 LegacyCannotGainDynamicTrust == phase = "accepted" /\ startedSource = "legacy" =>
   acceptedSource = "static"
+UnchangedTrustAccepted ==
+  action = "complete" /\ currentKind = "oidc" /\ pendingKind = "oidc" /\ provenanceCount <= 1 /\
+    ((startedSource = currentSource /\ startedId = currentId) \/
+     (startedSource = "legacy" /\ currentSource = "static")) => phase = "accepted"
+RejectionNamesNoAuthority ==
+  phase # "accepted" => acceptedSource = "none" /\ acceptedId = "none"
 
 MatchingAcceptanceUnreachable ==
   ~(phase = "accepted" /\ startedSource = "org" /\ currentSource = "org" /\ startedId = currentId)

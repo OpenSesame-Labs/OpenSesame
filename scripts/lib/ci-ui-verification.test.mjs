@@ -149,6 +149,13 @@ describe("UI behavior qualifies each candidate", () => {
     expect(steps).toContain(
       "npm run verify:behavior-models -w @opensesame/pages",
     );
+    expect(steps).toContain("npm run verify:formal-tlc-four");
+    expect(steps).toContain("releases/download/v0.63.0/apalache.tgz");
+    expect(steps).toContain(
+      "0d135c7a5756a0bb47174a6767ca05dbebbc6ad3e2254f0f19fa574ea86d4da8",
+    );
+    expect(steps).toContain("npm run verify:formal-symbolic");
+    expect(steps).toContain("npm run verify:law-strength");
     expect(steps).toContain("toast-model-fault.test.mjs");
     expect(steps).toContain("roving-tabs-model-fault.test.mjs");
     expect(steps).toContain("provisional-session-counterexample.test.mjs");
@@ -276,7 +283,9 @@ describe("generated browser evidence", () => {
 
   it("requires accepted, rejected and disabled attempts in a normal trace", () => {
     const trace = (coverage) =>
-      JSON.stringify({ snapshots: [{ name: "state", value: { coverage } }] });
+      JSON.stringify({
+        metadata: { snapshots: [{ name: "state", value: { coverage } }] },
+      });
     expect(() => switchCoverage("{}")).toThrow(/accepted/);
     expect(() =>
       switchCoverage(trace({ accepted: 1, rejected: 0, disabled: 1 })),
@@ -287,7 +296,9 @@ describe("generated browser evidence", () => {
 
   it("requires all four tab-navigation keys in a normal trace", () => {
     const trace = (coverage) =>
-      JSON.stringify({ snapshots: [{ name: "state", value: { coverage } }] });
+      JSON.stringify({
+        metadata: { snapshots: [{ name: "state", value: { coverage } }] },
+      });
     expect(() => tabsCoverage("{}")).toThrow(/left/);
     expect(() =>
       tabsCoverage(trace({ left: 1, right: 1, home: 0, end: 1 })),

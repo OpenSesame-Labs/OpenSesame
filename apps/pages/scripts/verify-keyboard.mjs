@@ -95,7 +95,7 @@ try {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
     // The create page lands on its first field. Tab walks the form, then the
-    // links to every other start, in the order they are read (ADR 0231).
+    // links to every other start, in the order they are read (ADR 0232).
     await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
     const guest = page.getByRole("button", {
       name: "Try it without saving",

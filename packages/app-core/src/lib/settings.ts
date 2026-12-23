@@ -198,7 +198,7 @@ function optionalString(value: JsonValue | undefined): string | undefined {
 /**
  * What a deployment nobody has set up offers: nothing. A vault needs no
  * account, and a sign-in button beside "create your vault" was read as the way
- * to create one (ADR 0231). The compiled-in broker is one provider a person
+ * to create one (ADR 0232). The compiled-in broker is one provider a person
  * can add; a device that already recorded it as on keeps it.
  */
 export function defaultSignInMethods(): SignInMethods {

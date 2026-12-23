@@ -25,6 +25,7 @@ function rejectsFault(original, replacement, invariant) {
       "java",
       [
         "-XX:+UseParallelGC",
+        `-Djava.io.tmpdir=${scratch}`,
         "-cp",
         resolve(jar),
         "tlc2.TLC",

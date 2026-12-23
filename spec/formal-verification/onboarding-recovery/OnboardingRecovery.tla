@@ -34,6 +34,19 @@ BuggyPublishWhilePending ==
 
 NoUnlockedWhilePending == ~(pending /\ publishedUnlocked)
 
+\* Laws. Each is written from the claim, not from the action that satisfies
+\* it, so a fault in an action has a second statement to disagree with.
+
+PublishedMatchesOpen == publishedUnlocked = open
+
+\* The vault opens only out of a parked second step, and parking closes it.
+OpensOnlyFromParkedStep == [][~open /\ open' => pending /\ ~pending']_vars
+ParkingCloses == [][ParkSecondStep => pending' /\ ~open']_vars
+EveryStepIsPossible ==
+  [] IF pending
+     THEN ENABLED (FinishUnlock /\ open' /\ publishedUnlocked')
+     ELSE ENABLED (ParkSecondStep /\ pending')
+
 Spec == Init /\ [][ParkSecondStep \/ FinishUnlock \/ BuggyPublishWhilePending]_vars
 
 ====

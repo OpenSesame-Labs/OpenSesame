@@ -20,7 +20,7 @@ The six baselines it enforces:
 
 | Baseline | What it captures |
 | --- | --- |
-| `pages-desktop.png` / `pages-mobile.png` | The create page of a fresh device: a password typed twice, Create my vault, and the other ways to start as links (ADR 0231) |
+| `pages-desktop.png` / `pages-mobile.png` | The create page of a fresh device: a password typed twice, Create my vault, and the other ways to start as links (ADR 0232) |
 | `vault-unlock-desktop.png` / `vault-unlock-mobile.png` | The device-PIN seal form behind "Use a passkey or PIN instead" (Device PIN, Confirm PIN) |
 | `vault-list-desktop.png` / `vault-list-mobile.png` | The empty vault, right after sealing |
 
@@ -62,7 +62,7 @@ This drives `playwright test` (config: `playwright.config.ts`), which:
    "Use a passkey or PIN instead" link to the seal form
    (`apps/pages/src/screens/UnlockScreen.tsx`: select the PIN tab, fill
    Device PIN and Confirm PIN, use the "Seal with PIN" button, then put off
-   the recovery key; ADR 0231), and the vault
+   the recovery key; ADR 0232), and the vault
    (`apps/pages/src/sections/VaultSection.tsx`, `.vault`). Desktop shows
    the empty `"Nothing here"` list; phone opens its Sections tree with Vault
    expanded and all selected, retaining the empty list behind it. Both verify

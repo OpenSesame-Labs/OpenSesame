@@ -47,7 +47,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   }
 
   it("opens on the create page on a fresh device, with guest one press away and no sign-in", () => {
-    // A device with no vault has nothing to sign in to (ADR 0231), and the
+    // A device with no vault has nothing to sign in to (ADR 0232), and the
     // guest road stays one press away (AGENTS.md §5).
     fresh();
     render(<UnlockScreen />);

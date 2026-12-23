@@ -38,6 +38,7 @@
     "test-results/**",
     "target/**"
   ],
+  "disableTypeChecks": false,
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner"],
   "vitest": {

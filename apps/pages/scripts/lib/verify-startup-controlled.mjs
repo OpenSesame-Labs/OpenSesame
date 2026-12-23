@@ -67,7 +67,7 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
     });
     await page.goto(href, { waitUntil: "commit" });
     await create.waitFor({ timeout: 30_000 });
-    // The first controller claims this page without reloading it (ADR 0231).
+    // The first controller claims this page without reloading it (ADR 0232).
     await page.waitForFunction(
       () => Boolean(navigator.serviceWorker?.controller),
       null,

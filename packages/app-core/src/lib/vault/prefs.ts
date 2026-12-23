@@ -27,7 +27,7 @@ export type VaultPrefs = {
   legacyIdentityNoticeSeen?: boolean | undefined;
   /**
    * The recovery key that was shown and never answered for: the page was left
-   * with the sheet open (ADR 0231). It still opens the vault, but nobody has
+   * with the sheet open (ADR 0232). It still opens the vault, but nobody has
    * said they hold it. System-owned.
    */
   unansweredRecoveryKey?: string | undefined;

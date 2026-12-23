@@ -208,7 +208,7 @@ const browser = await launch();
   const { page, context, shooCalls } = await newPage(browser, { shoo: true });
   setStep("C-google");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  // No provider is set up until a person adds one (ADR 0231), so nothing on
+  // No provider is set up until a person adds one (ADR 0232), so nothing on
   // the create page leads to a third party.
   check(
     (await page.getByRole("button", { name: "Sign in instead" }).count()) === 0,

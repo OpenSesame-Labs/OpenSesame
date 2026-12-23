@@ -94,7 +94,8 @@ channels do not have separate Git branches. The operating contract is
   live matrices, Android/Apple, mTLS, `npm run verify`, parity, native platforms,
   containers, native-Wasm, coverage, sync authorization, autofill and exact-artifact
   smoke. Its unconditional behavior-verification job also checks the evidence
-  ledger, finite UI/authentication models, Lean model proofs and generated
+  ledger, finite UI/authentication models, their inductive SMT proofs and law
+  strength, Lean model proofs and generated
   implementation and browser properties. Those checks have the scoped limits
   described in [formal verification](../../spec/formal-verification/README.md);
   they do not prove the entire application or authentication standards. Every

@@ -76,6 +76,20 @@ AcceptedUsesEligibleReads ==
 InvalidAtStartCannotAuthenticate == phase = "accepted" => goodAtStart
 
 BadPrefixNeverReads == ~prefix => ~readToken /\ ~readSession /\ ~readPrincipal
+DenialHasReason ==
+  [][phase # "denied" /\ phase' = "denied" =>
+       \/ phase = "idle" /\ ~prefix'
+       \/ phase = "token" /\ ~token
+       \/ phase = "session" /\ (~session \/ expired \/ revoked)
+       \/ phase = "principal" /\ ~eligible]_vars
+\* Without these steps no race is explored and the other laws say little.
+EvidenceCanVanish ==
+  [](phase \in running =>
+       /\ token => ENABLED (DropToken /\ ~token')
+       /\ session => ENABLED (DropSession /\ ~session')
+       /\ ~expired => ENABLED (Expire /\ expired')
+       /\ ~revoked => ENABLED (Revoke /\ revoked')
+       /\ eligible => ENABLED (Suspend /\ ~eligible'))
 
 \* This deliberately stronger candidate is NOT an invariant: revocation can
 \* happen after ReadSession and before Return. A negative check exhibits it.

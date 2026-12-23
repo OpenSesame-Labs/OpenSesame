@@ -12,7 +12,7 @@ export const DRIVER_GATES = {
   "verify-local-iam.mjs": ["sign-in"],
   "verify-quorum-browser.mjs": ["sign-in"],
   "verify-static-origin.mjs": ["static"],
-  // A first-time visitor with tutorials on ends with a vault (ADR 0231).
+  // A first-time visitor with tutorials on ends with a vault (ADR 0232).
   "verify-first-vault.mjs": ["static"],
   "verify-encrypted-search.mjs": ["static"],
   "verify-portable-drop.mjs": ["static"],

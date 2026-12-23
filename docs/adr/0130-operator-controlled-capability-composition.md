@@ -4,7 +4,7 @@
 - Date: 2026-09-22
 - Amended by: [ADR 0135](0135-always-on-capabilities-and-feature-rollups.md)
   (always-on capabilities and feature rollups)
-- Amended by: [ADR 0231](0231-a-new-vault-is-one-page-and-a-password.md)
+- Amended by: [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md)
   (the Default set is applied when a vault is made, and the page says so)
 - Supersedes in part: [ADR 0114](0114-tabbed-setup-ceremony.md) (§5: the fixed
   tab list is derived)

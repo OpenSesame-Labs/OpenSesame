@@ -1,11 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { shellBuildMetadata } from "../../apps/pages/scripts/shell-build-metadata-plugin.mjs";
 
 // Globs below are repository-relative; the config lives in tools/mutation/.
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 export default defineConfig({
   root,
+  // Pages' test setup reads the shell's build metadata from this plugin.
+  plugins: [shellBuildMetadata()],
   test: {
     environment: "node",
     include: [
