@@ -11,6 +11,12 @@ describe("secure URL boundary", () => {
   it.each([
     "https://idp.example/path",
     "http://localhost:8788",
+    "http://localhost..:8788",
+    "http://localhost4:8788",
+    "http://localhost6:8788",
+    "http://localhost.localdomain:8788",
+    "http://ip6-localhost:8788",
+    "http://ip6-loopback:8788",
     "http://sub.localhost:8788",
     "http://127.0.0.1:8788",
     "http://127.255.255.255:8788",
@@ -57,6 +63,7 @@ describe("secure URL boundary", () => {
     "https://[fe80::1]/token",
     "https://service.internal/token",
     "https://service.local/token",
+    "https://service.internal../token",
   ])("remote issuers cannot redirect to private endpoint %s", (endpoint) => {
     expect(() =>
       assertDiscoveredUrl(endpoint, "token_endpoint", "https://idp.example"),

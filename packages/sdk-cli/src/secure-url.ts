@@ -33,7 +33,7 @@ PRIVATE_HOSTS.addSubnet("fe80::", 10, "ipv6");
 function blockListContains(list: BlockList, host: string): boolean {
   const family = isIP(host);
   if (family === 4) return list.check(host, "ipv4");
-  // Stryker disable next-line ConditionalExpression: non-IPv4 valid IPs are IPv6; invalid names fail BlockList either way
+  // Stryker disable next-line ConditionalExpression,StringLiteral: non-IPv4 valid IPs are IPv6; BlockList reads every other family name as IPv6, and invalid names fail either way
   if (family === 6) return list.check(host, "ipv6");
   return false;
 }

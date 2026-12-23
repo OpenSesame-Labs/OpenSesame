@@ -208,15 +208,21 @@ describe("an owner that stops being active around the write", () => {
     expect(f.created).toEqual([]);
   });
 
-  it.each(["prn_1", "prn_owner"])(
-    "rolls the new row back when %s is suspended during the write",
-    async (owner) => {
+  it.each([
+    ["prn_1", "suspended"],
+    ["prn_owner", "suspended"],
+    ["prn_owner", "deleted"],
+  ])(
+    "rolls the new row back when %s is %s during the write",
+    async (owner, change) => {
       if (owner === "prn_owner") seedAddressOwner();
       f.createImpl = async (record) => {
-        f.principals.set(
-          owner,
-          principal({ id: owner, state: "suspended", assurance: "verified" }),
-        );
+        if (change === "deleted") f.principals.delete(owner);
+        else
+          f.principals.set(
+            owner,
+            principal({ id: owner, state: "suspended", assurance: "verified" }),
+          );
         return record;
       };
       const { transaction } = f.ctx.repos;
@@ -288,6 +294,7 @@ describe("the lookup is scoped by tenant", () => {
     });
     expect(result).toMatchObject({ ok: true, alreadyLinked: false });
     expect(f.created[0]).toMatchObject({
+      id: expect.stringMatching(/^xid_[0-9a-f-]{36}$/),
       principalId: "prn_1",
       tenant: "org_b",
     });

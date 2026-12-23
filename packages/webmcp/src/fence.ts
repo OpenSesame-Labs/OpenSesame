@@ -38,7 +38,7 @@ const SECRET_MARKERS = [
  * Credentials a substring cannot name. A model key is `osk_` and exactly 43
  * base64url characters (ADR 0192); `osk_` alone sits inside `kiosk_mode`, so it
  * is matched by its shape, on the text as written (the body is case-sensitive).
- * The same pattern as `SECRET_PATTERNS` in `@opensesame/observability`;
+ * The same pattern as `SECRET_PATTERN` in `@opensesame/observability`;
  * `fence.characterization.test.ts` runs both against the same fixtures.
  */
 const SECRET_PATTERNS: readonly RegExp[] = [/osk_[A-Za-z0-9_-]{43}/];
