@@ -54,7 +54,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 # stage does not install a glibc compatibility layer or libstdc++. libdbus is
 # compiled into the binary (dbus crate `vendored` feature, static). Alpine
 # dbus-libs is not installed: this binary does not need it.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine-runtime
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS alpine-runtime
 # The pinned base can predate Alpine security fixes; take them from the
 # release's own repository (docs/security/alert-triage.md, source images).
 RUN apk upgrade --no-cache \
