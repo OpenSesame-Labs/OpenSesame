@@ -12,7 +12,7 @@ import {
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
-import { lockManager, sessionStore } from "../ports.js";
+import { type LockManagerLike, lockManager, sessionStore } from "../ports.js";
 import { kvDelete, kvGet, kvRefresh, kvSet, kvSetDurable } from "./kv.js";
 
 /** @deprecated Legacy singleton — detect only; never mint again. */
@@ -82,6 +82,30 @@ export function guestVaultLabel(): string {
   return readGuestSessionPerson()?.name ?? "guest";
 }
 
+export const GUEST_LOCK_WAIT_MS = 10_000;
+export const GUEST_LOCK_BUSY_MESSAGE =
+  "Another OpenSesame tab is still starting a guest. Close it, then try again.";
+
+/** Bound the wait for a tab that never lets go; work that began finishes. */
+async function underOrdinalLock<T>(
+  locks: LockManagerLike,
+  work: () => Promise<T>,
+): Promise<T> {
+  const wait = new AbortController();
+  const timer = setTimeout(() => wait.abort(), GUEST_LOCK_WAIT_MS);
+  const begin = () => {
+    clearTimeout(timer);
+    return work();
+  };
+  try {
+    const { signal } = wait;
+    return await locks.request("opensesame-guest-ordinal", { signal }, begin);
+  } catch (caught) {
+    if (!wait.signal.aborted) throw caught;
+    throw new Error(GUEST_LOCK_BUSY_MESSAGE, { cause: caught });
+  }
+}
+
 function nextGuestOrdinal(): number {
   const raw = kvGet(GUEST_ORDINAL_KEY);
   let n = 0;
@@ -96,24 +120,24 @@ function nextGuestOrdinal(): number {
 
 /** Prepare a fresh actor without replacing another guest's stored identity. */
 export async function prepareIsolatedGuestPerson(): Promise<GuestSessionPerson> {
+  const id = `local_${crypto.randomUUID()}`;
   const locks = lockManager();
-  const mint = async () => {
-    try {
-      if (!locks) throw new Error("No shared ordinal lock.");
+  try {
+    if (!locks) throw new Error("No shared ordinal lock.");
+    return await underOrdinalLock(locks, async () => {
       await kvRefresh(GUEST_ORDINAL_KEY, 64);
       const current = Number.parseInt(kvGet(GUEST_ORDINAL_KEY) ?? "0", 10);
       const next =
         Number.isSafeInteger(current) && current >= 0 ? current + 1 : 1;
       await kvSetDurable(GUEST_ORDINAL_KEY, String(next));
-      return { id: `local_${crypto.randomUUID()}`, name: `guest-${next}` };
-    } catch {
-      // The label is only display metadata. An unreadable disk must not block
-      // an otherwise isolated, memory-only guest.
-      const ordinal = (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) + 1;
-      return { id: `local_${crypto.randomUUID()}`, name: `guest-${ordinal}` };
-    }
-  };
-  return locks ? locks.request("opensesame-guest-ordinal", mint) : mint();
+      return { id, name: `guest-${next}` };
+    });
+  } catch {
+    // The label is only display metadata. A held lock or an unreadable disk
+    // must not block an otherwise isolated, memory-only guest.
+    const ordinal = (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) + 1;
+    return { id, name: `guest-${ordinal}` };
+  }
 }
 
 /** Activate only after the guest's vault has successfully acquired its lease. */
@@ -188,7 +212,7 @@ export async function mintGuestSessionPersonLocked(
     validate?.();
     return mintGuestSessionPerson();
   }
-  return locks.request("opensesame-guest-ordinal", async () => {
+  return underOrdinalLock(locks, async () => {
     await kvRefresh(GUEST_ORDINAL_KEY, 64);
     // The lock acquisition yields. Revalidate at the actual person-mint
     // boundary so a sign-in that landed while waiting wins instead.
@@ -212,7 +236,7 @@ export async function guestSessionPersonLocked(): Promise<GuestSessionPerson> {
     throw new Error("The guest vault's identity could not be verified.");
   const locks = lockManager();
   if (!locks) return mintGuestSessionPerson();
-  return locks.request("opensesame-guest-ordinal", async () => {
+  return underOrdinalLock(locks, async () => {
     await kvRefresh(GUEST_ORDINAL_KEY, 64);
     const existing = readGuestSessionPerson();
     if (existing) return existing;
