@@ -335,12 +335,14 @@ export async function checkShortKeyboardCard(page, session, check) {
 /** Finish the tour by touch at 2× zoom in a short phone viewport. */
 export async function closeWithZoomCheck(page, check) {
   const original = page.viewportSize();
-  const controls = await page.evaluate(measureZoomedCompletion);
-  check(
-    controls.allFit,
-    "first vault: completion controls fit and are reachable",
-  );
   const card = page.locator(".coach__card");
+  // Copying ends the last step; its card is still there until the close one is.
+  await page.locator(".coach__card--close.is-placed").waitFor();
+  await card.evaluate((node) =>
+    Promise.all(node.getAnimations().map((move) => move.finished)),
+  );
+  const { allFit } = await page.evaluate(measureZoomedCompletion);
+  check(allFit, "first vault: completion controls fit and are reachable");
   const replayLabel = (
     await card.locator(".coach__keys button").first().innerText()
   ).trim();
