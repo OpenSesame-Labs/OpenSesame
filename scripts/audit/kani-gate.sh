@@ -17,10 +17,11 @@ if ! cargo kani --version >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "==> cargo kani (grant boundaries, rotation state machine)"
+echo "==> cargo kani (grant boundaries, rotation and session control state machines)"
 cargo kani \
   -p opensesame-domain \
   -p opensesame-rotation \
+  -p opensesame-session-observe \
   --lib
 
 echo "kani-gate: CLEAN"

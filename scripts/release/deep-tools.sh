@@ -71,7 +71,7 @@ case "$check" in
     gitleaks version
     ;;
   kani)
-    cargo install kani-verifier --version 0.65.0 --locked --root "$tools_root"
+    cargo install kani-verifier --version 0.68.0 --locked --root "$tools_root"
     cargo kani setup
     cargo kani --version
     ;;
