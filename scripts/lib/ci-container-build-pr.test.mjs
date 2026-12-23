@@ -91,6 +91,8 @@ describe("candidate-bound container validation", () => {
     expect(yaml).toContain("push: false");
     expect(yaml).toContain("timeout-minutes: 45");
     expect(yaml).toContain("file: ops/compose/Dockerfile");
+    // The default target needs a prebuilt binary this workflow never makes.
+    expect(yaml).toMatch(/^ {10}target: runtime$/m);
     expect(yaml).toContain("context: .");
     expect(yaml).toContain("opensesame:candidate-${{ inputs.source_sha }}");
     expect(yaml).toContain("persist-credentials: false");

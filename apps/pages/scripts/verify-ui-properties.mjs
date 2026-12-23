@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,6 +72,14 @@ function argumentsFor(target, width, mutant, url, trace) {
   return args;
 }
 
+/** The states of a binary trace, one JSON object per line. */
+function traceStates(trace) {
+  return execFileSync(process.execPath, [bombadil, "trace", "--json", trace], {
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+}
+
 async function explore(args, mutantViolation) {
   const child = spawn(process.execPath, args, {
     stdio: ["ignore", "pipe", "pipe"],
@@ -108,6 +116,8 @@ async function run(target, width, mutant = false) {
     target.name,
     mutant ? `mutant-${width}` : String(width),
   );
+  // The trace is one binary file; Bombadil does not create its folder.
+  await mkdir(dirname(trace), { recursive: true });
   console.log(
     `Bombadil target ${target.name} at ${width}px${mutant ? " (self-check)" : ""}`,
   );
@@ -121,9 +131,7 @@ async function run(target, width, mutant = false) {
     target.name === "capability-switch" &&
     !process.env.BOMBADIL_REPRODUCE
   ) {
-    const coverage = switchCoverage(
-      await readFile(join(trace, "trace.jsonl"), "utf8"),
-    );
+    const coverage = switchCoverage(traceStates(trace));
     console.log(`Switch attempts: ${JSON.stringify(coverage)}`);
   }
   if (
@@ -131,9 +139,7 @@ async function run(target, width, mutant = false) {
     target.name === "roving-tabs" &&
     !process.env.BOMBADIL_REPRODUCE
   ) {
-    const coverage = tabsCoverage(
-      await readFile(join(trace, "trace.jsonl"), "utf8"),
-    );
+    const coverage = tabsCoverage(traceStates(trace));
     console.log(`Tab keyboard actions: ${JSON.stringify(coverage)}`);
   }
 }
