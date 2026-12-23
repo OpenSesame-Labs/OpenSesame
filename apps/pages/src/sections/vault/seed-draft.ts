@@ -20,7 +20,7 @@ import {
   prefillNewDraft,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import type { VaultItem } from "@opensesame/vault-core";
+import type { Folder, VaultItem } from "@opensesame/vault-core";
 import {
   type RefObject,
   useEffect,
@@ -34,6 +34,8 @@ import { withoutListContext } from "../../lib/vault-list-path.js";
 export type SeededDraft = {
   readonly item: VaultItem | null;
   readonly error: string | null;
+  /** A draft put back as it was left, with the folder it had chosen. */
+  readonly kept?: { readonly folder: Folder | undefined };
 };
 
 /**
@@ -72,6 +74,8 @@ type KeptDraft = {
   readonly item: VaultItem;
   /** The saved record the edit began from; an edit never lands on another. */
   readonly from: string | null;
+  /** Its folder, which the vault may not have until the item is saved. */
+  readonly folder: Folder | undefined;
 };
 
 const kept = new Map<string, KeptDraft>();
@@ -94,10 +98,14 @@ function seedKept(
 ): SeededDraft | null {
   const draft = keptId === null ? undefined : kept.get(keptId);
   if (draft === undefined) return null;
-  if (mode === "new") return { item: draft.item, error: null };
+  const back = {
+    item: draft.item,
+    error: null,
+    kept: { folder: draft.folder },
+  };
+  if (mode === "new") return back;
   if (existing === undefined) return null;
-  if (existing.updatedAt === draft.from)
-    return { item: draft.item, error: null };
+  if (existing.updatedAt === draft.from) return back;
   return {
     item: existing,
     error:
@@ -121,22 +129,38 @@ export function useSeededDraft(
   }, [mode, existing, kindParam, search]);
 }
 
+/** Whether two drafts hold the same values; every patch makes a new object. */
+const sameDraft = (one: VaultItem | null, other: VaultItem): boolean =>
+  one === other || JSON.stringify(one) === JSON.stringify(other);
+
 /**
- * Keep what was typed when the form goes away without Save or Cancel, and say
- * so with the way back. A form nobody typed in leaves nothing behind, and
- * neither does one that is being saved: that save finishes on its own.
+ * Keep what was changed when the form goes away without Save or Cancel, and
+ * say so with the way back. The draft itself is compared with how it opened,
+ * so a pin or a removed login method counts as much as typing does, and a
+ * form nobody changed leaves nothing behind. Neither does one that is being
+ * saved: that save finishes on its own.
  */
 export function useKeptDraft(
   form: RefObject<HTMLFormElement | null>,
   draft: { readonly current: VaultItem | null },
+  folder: { readonly current: Folder | undefined },
+  initial: SeededDraft,
   existing: VaultItem | undefined,
 ): void {
   const { pathname } = useLocation();
   const [search] = useSearchParams();
   const resumed = readKeptDraftId(search);
-  const touched = useRef(resumed !== null && kept.has(resumed));
-  const from = useRef(existing?.updatedAt ?? null);
   const opened = useRef({ pathname, search });
+  const from = useRef<string | null>(null);
+  // What the draft is compared with: null for one that was already kept, and
+  // undefined once it is saved or cancelled, until the person acts again.
+  const before = useRef<VaultItem | null | undefined>(undefined);
+
+  // The form starts over from these values whenever they change.
+  useLayoutEffect(() => {
+    before.current = initial.kept === undefined ? initial.item : null;
+    from.current = existing?.updatedAt ?? null;
+  }, [initial, existing]);
 
   // Passive, so the notice is gone once the draft is back on screen.
   useEffect(() => {
@@ -147,12 +171,15 @@ export function useKeptDraft(
     const element = form.current;
     if (element === null) return;
     const settle = (): void => {
-      touched.current = false;
+      before.current = undefined;
       const itemId = draft.current?.id;
       if (itemId !== undefined) kept.delete(itemId);
     };
-    const onInput = (): void => {
-      touched.current = true;
+    // Captured, so heard before the control's own handler: the draft is still
+    // unchanged, and a Cancel that takes the form away at once (as the shipped
+    // renderer does) has already been heard.
+    const onAct = (): void => {
+      if (before.current === undefined) before.current = draft.current;
     };
     const onClick = (event: Event): void => {
       if (
@@ -160,29 +187,36 @@ export function useKeptDraft(
         event.target.closest("[data-pane-close]")
       )
         settle();
+      else onAct();
     };
-    element.addEventListener("input", onInput);
-    element.addEventListener("click", onClick);
+    element.addEventListener("input", onAct, true);
+    element.addEventListener("click", onClick, true);
     element.addEventListener("os-edit-committed", settle);
     return () => {
-      element.removeEventListener("input", onInput);
-      element.removeEventListener("click", onClick);
+      element.removeEventListener("input", onAct, true);
+      element.removeEventListener("click", onClick, true);
       element.removeEventListener("os-edit-committed", settle);
       const item = draft.current;
       const saving = element.querySelector('.go[aria-busy="true"]') !== null;
-      if (!touched.current || item === null || saving) return;
+      // A drop is sent once from its own form; it is never an item to edit.
+      if (item === null || item.kind === "drop" || saving) return;
+      if (before.current === undefined || sameDraft(before.current, item))
+        return;
       if (vaultStore.getSnapshot().status !== "unlocked") return;
-      keep(item, from.current, opened.current);
+      keep(
+        { item, from: from.current, folder: folder.current },
+        opened.current,
+      );
     };
-  }, [form, draft]);
+  }, [form, draft, folder]);
 }
 
 function keep(
-  item: VaultItem,
-  from: string | null,
+  draft: KeptDraft,
   opened: { pathname: string; search: URLSearchParams },
 ): void {
-  kept.set(item.id, { item, from });
+  const { item } = draft;
+  kept.set(item.id, draft);
   const back = new URLSearchParams(opened.search);
   back.set(KEPT_PARAM, item.id);
   dismissNotice(noticeId(item.id));

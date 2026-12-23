@@ -119,7 +119,6 @@ function EditorForm({ mode, renew }: EditorFormProps) {
 
   const draftRef = useLatest(draft);
   const formRef = useRef<HTMLFormElement>(null);
-  useKeptDraft(formRef, draftRef, existing);
   const batch = useBatchAdd(mode, formRef, renew);
   const persistRef = useRef<() => Promise<EditorPersistResult>>(async () => ({
     ok: false,
@@ -147,7 +146,12 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     folders,
     patch,
     setError,
+    initial.kept?.folder,
   );
+  const selectedFolder = path.choices.find(
+    (entry) => entry.id === draft?.folderId,
+  );
+  useKeptDraft(formRef, draftRef, useLatest(selectedFolder), initial, existing);
   useWebMcpLoginDraft(draft, folders, patch);
   const { Create, Suggestions } = useEditorContributions(draft?.kind);
 
@@ -165,9 +169,6 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     );
   }
 
-  const selectedFolder = path.choices.find(
-    (entry) => entry.id === draft.folderId,
-  );
   const changeType = (
     typeId: string,
     name?: string,

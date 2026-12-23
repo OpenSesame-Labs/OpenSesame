@@ -3,7 +3,11 @@ import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { emitVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { type VaultItem, createItem } from "@opensesame/vault-core";
+import {
+  type Folder,
+  type VaultItem,
+  createItem,
+} from "@opensesame/vault-core";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -29,7 +33,7 @@ import {
 import { ItemEditor } from "./ItemEditor.js";
 
 const original = { ...vaultHooksSeams };
-const saveItem = vi.fn<(item: VaultItem) => Promise<void>>();
+const saveItem = vi.fn<(item: VaultItem, folder?: Folder) => Promise<void>>();
 const existing = createItem("note", "Existing note");
 const folders = [{ id: "work", name: "Work", createdAt: "2026-01-01" }];
 
@@ -185,6 +189,46 @@ describe("a draft the person was taken away from", () => {
     await leave();
     resume();
     expect(screen.getByLabelText("Name")).toHaveProperty("value", "Renamed");
+  });
+
+  it("keeps an edit made only with a button", async () => {
+    begin(`/vault/${existing.id}/edit`);
+    await userEvent.click(screen.getByRole("button", { name: "Pin item" }));
+    await leave();
+    resume();
+    await userEvent.click(screen.getByRole("button", { name: "Unpin item" }));
+    cleanup();
+
+    // Pressed twice, the item is as it was: there is nothing to keep.
+    clearNotices();
+    begin(`/vault/${existing.id}/edit`);
+    await userEvent.click(screen.getByRole("button", { name: "Pin item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Unpin item" }));
+    await leave();
+    expect(listNotices()).toEqual([]);
+  });
+
+  it("keeps the new folder a typed path names, and saves into it", async () => {
+    begin();
+    await rename("Travel/Wifi");
+    await leave();
+    resume();
+    expect(screen.getByLabelText("Folder")).toHaveProperty("value", "Travel/");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await landed();
+    const [item, folder] = saveItem.mock.calls[0] ?? [];
+    expect(folder).toMatchObject({ name: "Travel" });
+    expect(item).toMatchObject({ name: "Wifi", folderId: folder?.id });
+  });
+
+  it("is dropped by a Cancel that takes the form away at once", async () => {
+    begin();
+    await rename("Dropped");
+    const cancel = screen.getByRole("link", { name: "Cancel" });
+    // The shipped renderer answers on the link itself, before the form hears.
+    cancel.addEventListener("click", () => act(() => follow("/identity")));
+    cancel.click();
+    expect(listNotices()).toEqual([]);
   });
 
   it("leaves nothing behind when untouched, cancelled or locked", async () => {
