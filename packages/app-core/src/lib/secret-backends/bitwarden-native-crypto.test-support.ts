@@ -94,6 +94,7 @@ function gcmOpen(value: CBORType, key: Uint8Array, xaes: boolean): Uint8Array {
     "aes-256-gcm",
     xaes ? xaesKey(key, nonce) : key,
     xaes ? nonce.slice(12) : nonce,
+    { authTagLength: 16 },
   );
   cipher.setAAD(encodeCBOR(["Encrypt0", protectedBytes, new Uint8Array()]));
   cipher.setAuthTag(ciphertext.slice(-16));

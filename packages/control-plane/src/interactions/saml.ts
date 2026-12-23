@@ -1,9 +1,4 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-} from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 // The DOM helpers node-saml itself validates with. Reaching for the same
 // parser — rather than a second XML dependency, or a regex over signed
 // material — is what keeps "what we routed on" and "what was verified" the
@@ -18,11 +13,7 @@ import {
 import { parseDomFromString, xpath } from "@node-saml/node-saml/lib/xml.js";
 import { appendAuditEvent } from "@opensesame/audit";
 import {
-  type JsonObject,
-  type JsonValue,
   type Organization,
-  isJsonObject,
-  isNumber,
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
@@ -46,6 +37,7 @@ import {
   ProvisionalMintRefusedError,
   mintProvisionalForInteraction,
 } from "./handlers.js";
+import { issueCompletionCode } from "./saml-completion.js";
 import { SamlAuthError } from "./saml-errors.js";
 import { claimSamlEntityId, issuerForResult } from "./saml-issuer-claim.js";
 
@@ -141,11 +133,6 @@ export type SamlAuthStart = {
   requestId: string;
 };
 
-export type SamlCompletion = {
-  interactionUid: string;
-  result: SamlAssertionResult;
-};
-
 export type SamlResponseOutcome =
   | {
       flow: "sp";
@@ -215,131 +202,6 @@ const metadataCache = new Map<
 /** Test hook, and the operator's answer to a rotated IdP certificate. */
 export function resetSamlMetadataCache(): void {
   metadataCache.clear();
-}
-
-/**
- * Completion codes: the SP-initiated hand-back from the ACS to the interaction.
- *
- * The code is a short-lived, AES-GCM-sealed envelope rather than an entry in a
- * process-local map. A response verified on one replica is therefore resumable
- * on another, and a restart between the ACS redirect and the GET it provokes
- * does not strand the browser. The sealed payload names the interaction and the
- * assertion this process just verified; it carries no standing authority of its
- * own, and single use is claimed in the durable SAML replay ledger so a copied
- * completion URL cannot be spent twice.
- */
-const COMPLETION_CODE_TTL_MS = 2 * 60 * 1000;
-
-function completionCodeKey(ctx: AppContext): Buffer {
-  return createHash("sha256")
-    .update("opensesame:saml-completion:v1\0")
-    .update(ctx.config.claimPepper)
-    .digest();
-}
-
-/** Test hook retained for suites that reset module state between cases. */
-export function resetSamlCompletionCodes(): void {
-  // Completion codes are stateless; single use lives in the durable replay
-  // ledger, which the suite resets through its own SAML store.
-}
-
-function issueCompletionCode(
-  ctx: AppContext,
-  completion: SamlCompletion,
-  now: number,
-): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", completionCodeKey(ctx), iv);
-  const plaintext = Buffer.from(
-    JSON.stringify({
-      exp: now + COMPLETION_CODE_TTL_MS,
-      interactionUid: completion.interactionUid,
-      result: completion.result,
-    }),
-    "utf8",
-  );
-  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  return [
-    "v1",
-    iv.toString("base64url"),
-    cipher.getAuthTag().toString("base64url"),
-    ciphertext.toString("base64url"),
-  ].join(".");
-}
-
-function completionFromPayload(record: JsonObject): SamlCompletion | undefined {
-  const interactionUid = record.interactionUid;
-  const result = record.result;
-  if (!isString(interactionUid) || !isJsonObject(result)) return undefined;
-  const subject = result.subject;
-  const nameIdFormat = result.nameIdFormat;
-  const organizationId = result.organizationId;
-  if (
-    !isString(subject) ||
-    !isString(nameIdFormat) ||
-    !isString(organizationId)
-  ) {
-    return undefined;
-  }
-  const email = isString(result.email) ? result.email : undefined;
-  const name = isString(result.name) ? result.name : undefined;
-  return {
-    interactionUid,
-    result: {
-      subject,
-      nameIdFormat,
-      organizationId,
-      ...(email !== undefined ? { email } : undefined),
-      ...(name !== undefined ? { name } : undefined),
-    },
-  };
-}
-
-/** Single-use: the durable replay claim is what consumes the code. */
-export async function takeSamlCompletion(
-  ctx: AppContext,
-  code: string | undefined,
-  now: number,
-): Promise<SamlCompletion | undefined> {
-  if (!code) return undefined;
-  const [version, ivRaw, tagRaw, ciphertextRaw] = code.split(".");
-  if (
-    version !== "v1" ||
-    !ivRaw ||
-    !tagRaw ||
-    !ciphertextRaw ||
-    code.length > 8192
-  ) {
-    return undefined;
-  }
-  let payload: JsonValue;
-  try {
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      completionCodeKey(ctx),
-      Buffer.from(ivRaw, "base64url"),
-    );
-    decipher.setAuthTag(Buffer.from(tagRaw, "base64url"));
-    const plaintext = Buffer.concat([
-      decipher.update(Buffer.from(ciphertextRaw, "base64url")),
-      decipher.final(),
-    ]).toString("utf8");
-    payload = JSON.parse(plaintext);
-  } catch {
-    return undefined;
-  }
-  if (!isJsonObject(payload)) return undefined;
-  const exp = payload.exp;
-  if (!isNumber(exp) || exp <= now || exp > now + COMPLETION_CODE_TTL_MS) {
-    return undefined;
-  }
-  const completion = completionFromPayload(payload);
-  if (!completion) return undefined;
-  const replayKey = `otc:${createHash("sha256").update(code).digest("hex")}`;
-  if (await ctx.stores.saml.replay.seen(replayKey, new Date(exp))) {
-    return undefined;
-  }
-  return completion;
 }
 
 function pemFromBase64(certificate: string): string {

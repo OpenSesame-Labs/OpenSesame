@@ -1,4 +1,8 @@
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
+import {
+  type BoundaryValue,
+  type JsonObject,
+  overlapCast,
+} from "@opensesame/os-domain";
 import { eq } from "drizzle-orm";
 import { isUniqueViolation } from "./client-origin-store.js";
 import {
@@ -49,7 +53,7 @@ export interface OAuthClientRecord {
   allowedResources: string[];
   metadataUri?: string;
   metadataDigest?: string;
-  jwks?: { keys: import("@opensesame/os-domain").JsonObject[] };
+  jwks?: { keys: JsonObject[] };
   state: ClientState;
   origin?: string;
   ownershipStatus?: OwnershipStatus;
