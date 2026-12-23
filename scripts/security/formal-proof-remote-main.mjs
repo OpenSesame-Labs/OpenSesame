@@ -4,6 +4,24 @@ import { hasControl } from "./formal-proof-push-gate-registry.mjs";
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 
+// Fetching from a bare URL with a filter makes Git record that URL as a remote
+// holding these two settings alone. It sets no URL of its own, so the name
+// still reaches the same place. Any other setting could redirect it.
+const partialCloneSettings = new Set(["promisor", "partialclonefilter"]);
+
+function redirects(root, name, git) {
+  const prefix = `remote.${name}.`;
+  const settings = decoder
+    .decode(git(root, ["config", "--null", "--name-only", "--list"]))
+    .split("\0")
+    .filter((key) => key.startsWith(prefix))
+    .map((key) => key.slice(prefix.length));
+  return (
+    settings.length === 0 ||
+    settings.some((setting) => !partialCloneSettings.has(setting))
+  );
+}
+
 export function pushDestination(root, remote, git, exact = false) {
   if (!remote || hasControl(remote))
     throw new Error(
@@ -14,6 +32,7 @@ export function pushDestination(root, remote, git, exact = false) {
     .split("\n")
     .filter(Boolean);
   if (!names.includes(remote)) return remote;
+  if (!redirects(root, remote, git)) return remote;
   if (exact)
     throw new Error("Ambiguous push destination; use an explicit URL or path");
   const urls = decoder
@@ -26,7 +45,7 @@ export function pushDestination(root, remote, git, exact = false) {
     );
   if (urls.length !== 1 || !urls[0] || hasControl(urls[0]))
     throw new Error("Cannot resolve the push destination");
-  if (names.includes(urls[0]))
+  if (names.includes(urls[0]) && redirects(root, urls[0], git))
     throw new Error("Ambiguous push destination; use an explicit URL or path");
   return urls[0];
 }
