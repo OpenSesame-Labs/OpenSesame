@@ -21,7 +21,7 @@ surviving mutant fails the run.
 | File | What it is |
 |---|---|
 | `stryker.config.json` | The main slice: redaction and agent-payload fences, URL trust boundaries, guest auth, notices and certificates, the audit chain, identity linking, provisional policy, the agent-auth pages, SIOP issuer and validity, capability-composition closure and withdrawal, the unlock duress gates, Pages keymap and tree motion. Runs related tests only (`vitest.related: true`). Report: `artifacts/mutation/typescript.json`. |
-| `vitest.mutation.config.ts` | The Vitest config the main slice runs under: every package and app with a Vitest suite is a project with its own config, so its environment, aliases and setup are the ones its own `npm test` uses. |
+| `vitest.mutation.config.ts` | The Vitest config the main slice runs under. Each package that owns a mutated file is a project with its own config, so its environment, aliases and setup are the ones its own `npm test` uses. The three largest (Identity API, `app-core`, Pages) load only the suites that hold their mutated files. Add a file to `mutate` and its suites here together; never use Stryker's `testFiles`, which stops it from killing mutants in module-level code. |
 | `stryker.duress.config.json` | The three duress-unlock modules in `packages/app-core/src/screens/unlock/`, against a fixed test set (`related: false`). Report: `artifacts/mutation/duress-unlock.json`. |
 | `vitest.duress-mutation.config.ts` | That fixed test set: five duress red-team suites in `packages/app-core/src/lib/duress/redteam/` (`unlock-gates`, `unlock-continue`, `unlock-duress.behavior`, `unlock-duress.pact`, `unlock-uv-prf.bridge`) and `apps/pages/src/lib/duress/redteam/gaps.honest.test.ts`. |
 

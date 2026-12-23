@@ -142,7 +142,8 @@ export function assertDiscoveryBelongsToIssuer(
 /** Remove a slash suffix in linear time, including on malformed input. */
 function stripTrailingSlashes(value: string): string {
   let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  // Before the first character this reads NaN, which ends the loop.
+  while (value.charCodeAt(end - 1) === 47) end -= 1;
   return value.slice(0, end);
 }
 
@@ -151,12 +152,16 @@ function stripTrailingSlashes(value: string): string {
 export async function assertResolvedPublicHost(
   raw: string,
   issuer: string,
+  resolve: (
+    host: string,
+    options: { all: true; verbatim: true },
+  ) => Promise<readonly { address: string }[]> = lookup,
 ): Promise<void> {
   const url = new URL(raw);
   if (isPrivateHost(new URL(issuer).hostname)) return;
   const host = stripIpv6Brackets(url.hostname).replace(/\.+$/u, "");
   if (isIP(host) !== 0) return;
-  const addresses = await lookup(host, { all: true, verbatim: true });
+  const addresses = await resolve(host, { all: true, verbatim: true });
   if (addresses.some((entry) => isPrivateHost(entry.address))) {
     throw new Error(
       "endpoint resolves to a private or loopback address, but the issuer is remote",

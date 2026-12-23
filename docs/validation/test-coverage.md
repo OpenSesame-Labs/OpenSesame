@@ -186,3 +186,8 @@ link-profile, token, token.adversarial, response, matrix, property, and
 adversarial suites. `tools/mutation/vitest.mutation.config.ts` runs each
 package's suites under that package's own Vitest config, so they boot under
 Stryker as they do under `npm test`.
+
+The suites are chosen in that config and not with Stryker's `testFiles` option.
+With `testFiles` set, Stryker 10 switches every mutant on after its module has
+loaded, so a mutant in module-level code (an allowlist, a policy table, a Content
+Security Policy string) reads as survived whatever the tests assert.
