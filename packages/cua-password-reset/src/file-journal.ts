@@ -52,6 +52,7 @@ export class FileCheckpointJournal implements CheckpointJournal {
   private operation: Promise<void> = Promise.resolve();
   private readonly expected = new Map<string, string>();
   private readonly held = new Set<string>();
+  private readonly filenames = new Map<string, string>();
 
   private constructor(
     private readonly directory: string,
@@ -163,12 +164,17 @@ export class FileCheckpointJournal implements CheckpointJournal {
     return { events, digest: previous };
   }
 
+  /** The tag is slow by design and fixed for a run, so derive it only once. */
   private filename(runId: string): string {
+    const known = this.filenames.get(runId);
+    if (known !== undefined) return known;
     const tag = journalFilenameTag(runId, this.key);
-    return join(
+    const filename = join(
       this.directory,
       `${createHmac("sha256", this.key).update(tag).digest("hex")}.journal`,
     );
+    this.filenames.set(runId, filename);
+    return filename;
   }
 
   private lockname(runId: string): string {

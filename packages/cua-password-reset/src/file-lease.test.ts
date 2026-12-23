@@ -121,7 +121,10 @@ describe("journal lease", () => {
     expect(await readdir(directory)).toEqual(["whole"]);
   });
 
-  it("gives journals opened together one shared key", async () => {
+  // Each journal derives its own deliberately slow filename tag.
+  it("gives journals opened together one shared key", {
+    timeout: 30_000,
+  }, async () => {
     const journals = await Promise.all(
       Array.from({ length: 12 }, () => FileCheckpointJournal.open(directory)),
     );
