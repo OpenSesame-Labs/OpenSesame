@@ -56,6 +56,12 @@ fn an_oversized_or_unknown_field_record_is_refused() {
     assert!(ConnectionTransport::parse_json(&big).is_err());
     let unknown = br#"{"policy":"server_tls","execution_target":"host","proxy":"http://x"}"#;
     assert!(ConnectionTransport::parse_json(unknown).is_err());
+    let topology = br#"{"policy":"db.internal","db.internal":1}"#;
+    let said = ConnectionTransport::parse_json(topology)
+        .unwrap_err()
+        .to_string();
+    assert!(said.contains("line 1, column "), "{said}");
+    assert!(!said.contains("db.internal"), "{said}");
     let over_long = "a".repeat(65);
     assert!(ConnectionTransport::parse_json(mtls_json(&over_long).as_bytes()).is_err());
 }

@@ -212,8 +212,13 @@ impl ServiceBindingSet {
     /// `MalformedConfiguration` for any syntax, unknown-field, coercion, or
     /// structural failure; the message never echoes the input.
     pub fn parse_json(json: &str) -> Result<Self, TransportError> {
-        let set: Self = serde_json::from_str(json)
-            .map_err(|e| TransportError::malformed(format!("service bindings: {e}")))?;
+        // serde quotes the name or value it refuses, so only its place is said.
+        let set: Self = serde_json::from_str(json).map_err(|e| {
+            let (line, column) = (e.line(), e.column());
+            TransportError::malformed(format!(
+                "service bindings: not readable at line {line}, column {column}"
+            ))
+        })?;
         set.validate()?;
         Ok(set)
     }

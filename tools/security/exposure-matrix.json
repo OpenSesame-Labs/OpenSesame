@@ -8028,14 +8028,14 @@
       "9dfa31c4"
     ],
     "crates/domain/src/transport/binding.rs": [
-      "b78bf1bb",
-      "e2465d95",
-      "15b1e980",
-      "03ecab63",
-      "280bcf7d",
-      "cbd97772",
-      "ea405b53",
-      "7c8a5f50"
+      "1706b3fd",
+      "e4d470bc",
+      "3c7ac9d3",
+      "382e893b",
+      "596b749b",
+      "9553a40f",
+      "70d02fd2",
+      "faefa2df"
     ],
     "crates/domain/src/transport/spiffe_attest_tests.rs": [
       "d4333270",

@@ -181,14 +181,6 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.digest]
 opt-level = 3
-# Argon2id fills 64 MiB for every password a test opens a store with.
-[profile.dev.package.argon2]
-opt-level = 3
-[profile.dev.package.blake2]
-opt-level = 3
-# Every storage test migrates a fresh database, almost all of it inside SQLite.
-[profile.dev.package.libsqlite3-sys]
-opt-level = 3
 
 # RUSTSEC-2026-0374: upstream consumer migrations replace unmaintained basic-toml
 # with maintained toml; immutable pins until those fixes reach crates.io.

@@ -177,15 +177,20 @@ impl ConnectionTransport {
     /// # Errors
     ///
     /// `MalformedConfiguration` for an oversized, unknown-field, locator-bearing
-    /// or incoherent record.
+    /// or incoherent record; the message never echoes the record.
     pub fn parse_json(bytes: &[u8]) -> Result<Self, TransportError> {
         if bytes.len() > MAX_TRANSPORT_JSON_BYTES {
             return Err(TransportError::malformed(format!(
                 "connection transport exceeds {MAX_TRANSPORT_JSON_BYTES} bytes"
             )));
         }
-        serde_json::from_slice(bytes)
-            .map_err(|e| TransportError::malformed(format!("connection transport: {e}")))
+        // serde quotes the name or value it refuses, so only its place is said.
+        serde_json::from_slice(bytes).map_err(|e| {
+            let (line, column) = (e.line(), e.column());
+            TransportError::malformed(format!(
+                "connection transport: not readable at line {line}, column {column}"
+            ))
+        })
     }
 
     /// The record as JSON.

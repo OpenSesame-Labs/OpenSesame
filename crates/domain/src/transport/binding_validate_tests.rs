@@ -151,6 +151,15 @@ fn parse_json_refuses_unknown_fields_and_coercion() {
         let err = ServiceBindingSet::parse_json(&doc.to_string()).unwrap_err();
         assert_eq!(err.code(), "malformed_configuration", "{pointer}={value}");
     }
+    for topology in [
+        r#"{"db.internal": 1}"#,
+        r#"{"revision": "db.internal"}"#,
+        r#"{"revision": 1, "bindings": "db.internal"}"#,
+    ] {
+        let said = ServiceBindingSet::parse_json(topology).unwrap_err();
+        assert!(!said.to_string().contains("db.internal"), "{said}");
+        assert!(said.to_string().contains("line 1, column "), "{said}");
+    }
     assert!(ServiceBindingSet::parse_json("not json").is_err());
     assert!(ServiceBindingSet::parse_json("[]").is_err());
 }
