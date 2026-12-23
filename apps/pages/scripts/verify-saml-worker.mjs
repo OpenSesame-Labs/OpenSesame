@@ -41,7 +41,7 @@ async function workerSource() {
       rollupOptions: {
         ...config.build.rollupOptions,
         input: resolve(root, "src/sw.ts"),
-        output: { format: "es", inlineDynamicImports: true },
+        output: { format: "es", codeSplitting: false },
       },
     },
   });

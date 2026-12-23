@@ -37,7 +37,7 @@ export default defineConfig({
       output: {
         format: "iife",
         entryFileNames: "sw-push.js",
-        inlineDynamicImports: true,
+        codeSplitting: false,
       },
     },
   },

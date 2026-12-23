@@ -102,7 +102,7 @@ async function compile(plugins, name, unowned = false) {
       rollupOptions: {
         input: entry,
         preserveEntrySignatures: "strict",
-        output: { format: "es", inlineDynamicImports: true },
+        output: { format: "es", codeSplitting: false },
       },
     },
   });

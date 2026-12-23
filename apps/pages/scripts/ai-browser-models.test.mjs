@@ -170,7 +170,7 @@ async function bundleOfficialSdk(changed) {
       minify: false,
       target: "es2022",
       lib: { entry, formats: ["es"] },
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { output: { codeSplitting: false } },
     },
   });
   const output = Array.isArray(result) ? result[0].output : result.output;

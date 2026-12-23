@@ -65,7 +65,7 @@ async function compile(entry, plugins, name) {
       rollupOptions: {
         input: entry,
         preserveEntrySignatures: "strict",
-        output: { format: "es", inlineDynamicImports: true },
+        output: { format: "es", codeSplitting: false },
       },
     },
   });
