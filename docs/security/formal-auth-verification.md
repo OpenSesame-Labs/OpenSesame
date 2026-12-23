@@ -369,6 +369,11 @@ unmapped or ambiguous packages, alternate workspace roots, nested manifests,
 unsupported paths and malformed dependency tables fail closed. Both current
 and legacy Cargo build/dev dependency table spellings are included.
 
+The registered manifest list must name every local package in the root's lock
+closure, vendored patches included. A list that falls behind stops the gate from
+comparing the manifests, so it refuses every push that touches `Cargo.toml`.
+`formal-proof-registry-bindings.test.mjs` compares each list with `Cargo.lock`.
+
 The lock graph conservatively includes optional, development and target-specific
 dependencies but does not encode active features or target choice. These
 projections do not establish feature unification from packages outside the

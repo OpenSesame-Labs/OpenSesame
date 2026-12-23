@@ -4,6 +4,13 @@ import { SPIFFE_PEER_DOMAIN_SUITE } from "./formal-proof-spiffe-peer-domain.mjs"
 // gateway closure is the same reviewed manifest set as the SPIFFE peer-domain
 // suite.
 const GATEWAY_MANIFESTS = SPIFFE_PEER_DOMAIN_SUITE.manifestProjection.manifests;
+const GATEWAY_INPUTS = [
+  ...GATEWAY_MANIFESTS,
+  "crates/Cargo.toml",
+  "patches/Cargo.toml",
+  "patches/vendor/Cargo.toml",
+  ...GATEWAY_MANIFESTS.map((path) => path.replace(/Cargo\.toml$/u, "build.rs")),
+];
 export const HOST_CLI_SUITE = {
   id: "host-cli",
   implementation: [
@@ -33,11 +40,7 @@ export const HOST_CLI_SUITE = {
     "crates/connection-broker/src/delegation_lineage.rs",
     "crates/connection-broker/src/tests/delegation_mode_tests.rs",
     "crates/relay/src/lib.rs",
-    ...GATEWAY_MANIFESTS,
-    "crates/Cargo.toml",
-    ...GATEWAY_MANIFESTS.map((path) =>
-      path.replace(/Cargo\.toml$/u, "build.rs"),
-    ),
+    ...GATEWAY_INPUTS,
   ],
   lockProjection: { path: "Cargo.lock", root: "opensesame-gateway" },
   manifestProjection: {
@@ -74,7 +77,6 @@ export const INVOCATION_SUITE = {
     "crates/audit/src/lib.rs",
     "crates/domain/src/receipt.rs",
     "crates/broker/tests/adversarial_broker/invocation_binding.rs",
-    "crates/gateway/Cargo.toml",
     "crates/broker/tests/adversarial_broker/outcome_indeterminate.rs",
     "crates/connection-broker/src/egress_json.rs",
     ...crate(
@@ -94,6 +96,7 @@ export const INVOCATION_SUITE = {
     ),
     ...crate("gateway/src/routes", "intents_budget intents_effect_fence_tests"),
     ...crate("gateway/src", "connector_egress connector_egress_binding_tests"),
+    ...GATEWAY_INPUTS,
   ],
   lockProjection: { path: "Cargo.lock", root: "opensesame-gateway" },
   manifestProjection: {
@@ -101,6 +104,7 @@ export const INVOCATION_SUITE = {
     package: "crates/gateway/Cargo.toml",
     lock: "Cargo.lock",
     root: "opensesame-gateway",
+    manifests: GATEWAY_MANIFESTS,
   },
   proofs: [
     ...invocationProof
