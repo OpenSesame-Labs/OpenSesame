@@ -24,6 +24,9 @@ Release and merge-gate tooling run from a terminal or CI.
 See [CI and artifact promotion](../../docs/operators/ci-promotion.md) for the
 nightly and weekly controllers, artifact inventory, evidence and recovery.
 `POLICY.producers` includes continuation parents such as `release-weekly.yml`.
+The parent only freezes a selection. Its `*-qualify.yml` continuation
+(`POLICY.continuations`) runs the checks, issues every receipt and calls the
+publisher, so receipts and release callers are matched against that name.
 
 ## land-signed-stack
 

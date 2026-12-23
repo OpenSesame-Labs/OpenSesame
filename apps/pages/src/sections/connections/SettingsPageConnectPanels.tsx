@@ -5,13 +5,10 @@ import type {
   Connection,
   Provider,
 } from "@opensesame/app-core/lib/connections.js";
-import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { isNativeDeviceConnection } from "@opensesame/app-core/lib/device-connector-view.js";
 import { isSecretBackendProvider } from "@opensesame/app-core/lib/secret-backends/presets.js";
 import { isSelfHostedConnector } from "@opensesame/app-core/lib/self-hosted-connectors.js";
 import type { Flash } from "@opensesame/app-core/sections/connections/shared.js";
-import { useState } from "react";
-import { AiConnectionPanels } from "./ai/AiConnectionPanels.js";
 import { ModelKeysPanel } from "./ai/keys/ModelKeysPanel.js";
 import { BoatPanels } from "./boat/BoatPanels.js";
 import { ConnectPanels, isConnectConnection } from "./connect/ConnectPanels.js";
@@ -20,8 +17,11 @@ import {
   nativeSettingsDescriptor,
 } from "./connect/NativeConnectorPanels.js";
 import { GithubNativeAppPanels } from "./GithubNativeAppPanels.js";
-import { IdentityConnectionPanels } from "./identity/IdentityConnectionPanels.js";
-import { SecretBackendPanels } from "./secret-backends/SecretBackendPanels.js";
+import {
+  HeldAiPanels,
+  HeldIdentityPanels,
+  HeldSecretBackendPanels,
+} from "./HeldPanels.js";
 import { TailscalePanels } from "./tailscale/TailscalePanels.js";
 
 type Props = {
@@ -90,21 +90,10 @@ export function SettingsPageConnectPanels(props: Props) {
     !isConnectConnection(connection) &&
     (!connection || nativeAiRecord)
   )
-    return <AiSettingsPanels {...props} />;
+    return <HeldAiPanels {...props} />;
   if (isSecretBackendProvider(provider.id) && !isConnectConnection(connection))
-    return (
-      <SecretBackendPanels
-        key={`${provider.id}/${connection?.connectionId ?? "new"}`}
-        {...props}
-      />
-    );
-  if (identityExperience)
-    return (
-      <IdentityConnectionPanels
-        key={`${provider.id}/${connection?.connectionId ?? "new"}`}
-        {...props}
-      />
-    );
+    return <HeldSecretBackendPanels {...props} />;
+  if (identityExperience) return <HeldIdentityPanels {...props} />;
   if (nativeExperience) return <NativeSettingsPanels {...props} />;
   return <HostedSettingsPanels {...props} />;
 }
@@ -113,49 +102,6 @@ function readNativeAiRecord(connection: Connection | null) {
   return connection && !isConnectConnection(connection)
     ? readAiConnection(connection.connectionId)
     : null;
-}
-
-/**
- * Which panel is on screen. A save writes its row before it finishes, and that
- * row changes `connection` here. Replacing the panel then would abort the
- * save's last check and lose its answer, so the panel stays until the save
- * ends, and stays after it when the new row is the one it saved. A connection
- * that existed before the save is somebody navigating, and is another panel.
- */
-function useAiPanel(providerId: string, connectionId: string | undefined) {
-  const [before, setBefore] = useState<readonly string[] | null>(null);
-  const arrived = { providerId, seen: connectionId, own: connectionId };
-  const [shown, setShown] = useState({ ...arrived, turn: 0 });
-  const fresh = { ...arrived, turn: shown.turn + 1 };
-  const ownRow =
-    before !== null && !!connectionId && !before.includes(connectionId);
-  let panel = shown;
-  if (shown.providerId !== providerId) panel = fresh;
-  else if (!ownRow && shown.seen !== connectionId)
-    panel =
-      shown.own === connectionId ? { ...shown, seen: connectionId } : fresh;
-  if (panel !== shown) setShown(panel);
-  const setSaving = (saving: boolean) =>
-    setBefore(saving ? readDeviceRows().map((row) => row.connectionId) : null);
-  const onSaved = (own: string) => setShown((was) => ({ ...was, own }));
-  return { key: panel.turn, setSaving, onSaved };
-}
-
-function AiSettingsPanels({ provider, connection, onFlash, onChanged }: Props) {
-  const panel = useAiPanel(provider.id, connection?.connectionId);
-  return (
-    <AiConnectionPanels
-      key={panel.key}
-      providerId={provider.id}
-      connectionId={connection?.connectionId}
-      onFlash={onFlash}
-      onChanged={(saved) => {
-        if (saved) panel.onSaved(saved);
-        onChanged();
-      }}
-      onSaving={panel.setSaving}
-    />
-  );
 }
 
 function HostedSettingsPanels(props: Props) {

@@ -16,8 +16,8 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 435,
-    "violations": 690,
+    "files": 434,
+    "violations": 689,
     "oversizedLines": 205767
   },
   "files": {
@@ -188,9 +188,6 @@
     "apps/pages/src/sections/connections/SettingsPage.tsx": {
       "complexity": 1,
       "max-lines-per-function": 1
-    },
-    "apps/pages/src/sections/connections/SettingsPageConnectPanels.tsx": {
-      "complexity": 1
     },
     "apps/pages/src/sections/connections/ai/AiGeneratedImage.tsx": {
       "max-lines-per-function": 1

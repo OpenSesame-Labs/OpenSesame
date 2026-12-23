@@ -22,6 +22,13 @@ GitHub scheduling can run late: dependencies and candidate identity determine
 order. A missing eligible candidate fails visibly. Jobs never independently
 select whatever happens to be latest when they start.
 
+Both controllers only select. Each one's successful run starts its continuation
+(`dev-nightly-qualify.yml`, `release-weekly-qualify.yml`) on `workflow_run`,
+which runs the checks. A green controller is therefore not a qualified build:
+watch the continuation. Receipts name the continuation that ran the gate, weekly
+selection looks for dev receipts there, and only the weekly continuation can
+authorize publication. A receipt or caller naming a controller is refused.
+
 The weekly controller stores its first successful selection as an immutable
 artifact. Rerunning all jobs in that same run retains that candidate and original
 dev receipt even if a newer nightly candidate exists. The retry verifies the

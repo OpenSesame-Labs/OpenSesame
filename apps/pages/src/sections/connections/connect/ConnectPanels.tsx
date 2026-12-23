@@ -15,10 +15,8 @@ import { useState } from "react";
 import { useIdentitySession } from "../../../bindings/identity.js";
 import { useVault } from "../../../lib/vault/hooks.js";
 import { AiConnectionPanels } from "../ai/AiConnectionPanels.js";
-import {
-  IdentityConnectionPanels,
-  isIdentityConnectionProvider,
-} from "../identity/IdentityConnectionPanels.js";
+import { HeldIdentityPanels } from "../HeldPanels.js";
+import { isIdentityConnectionProvider } from "../identity/IdentityConnectionPanels.js";
 import { TailscalePanels } from "../tailscale/TailscalePanels.js";
 import { ConnectorPanel } from "./ConnectorPanel.js";
 import { ConnectorSettingsForm } from "./ConnectorSettingsForm.js";
@@ -123,12 +121,7 @@ function LocalConnectPanels(props: Props) {
       />
     );
   if (isIdentityConnectionProvider(provider.id))
-    return (
-      <IdentityConnectionPanels
-        key={`${provider.id}/${connection?.connectionId ?? "new"}`}
-        {...props}
-      />
-    );
+    return <HeldIdentityPanels {...props} />;
   if (!plan || plan.refused) return null;
   if (provider.id !== "linear") return <NativeConnectorPanels {...props} />;
   return <LinearPanels {...props} plan={plan} />;

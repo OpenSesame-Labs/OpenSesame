@@ -26,18 +26,30 @@ export const POLICY = Object.freeze({
     ".github/workflows/candidate-build.yml": ["schedule", "workflow_dispatch"],
     ".github/workflows/release-weekly.yml": ["schedule", "workflow_dispatch"],
   },
+  // A selector only freezes one choice. Its continuation runs the checks under
+  // workflow_run, so the continuation is what issues and holds every receipt.
+  continuations: {
+    ".github/workflows/dev-nightly-qualify.yml":
+      ".github/workflows/dev-nightly.yml",
+    ".github/workflows/release-weekly-qualify.yml":
+      ".github/workflows/release-weekly.yml",
+  },
+  qualification_events: ["workflow_run"],
   stages: {
-    dev: { workflow: ".github/workflows/dev-nightly.yml", gate: "Dev gate" },
+    dev: {
+      workflow: ".github/workflows/dev-nightly-qualify.yml",
+      gate: "Dev gate",
+    },
     prerelease: {
-      workflow: ".github/workflows/release-weekly.yml",
+      workflow: ".github/workflows/release-weekly-qualify.yml",
       gate: "Prerelease gate",
     },
     mutation: {
-      workflow: ".github/workflows/release-weekly.yml",
+      workflow: ".github/workflows/release-weekly-qualify.yml",
       gate: "Release mutation gate",
     },
     security: {
-      workflow: ".github/workflows/release-weekly.yml",
+      workflow: ".github/workflows/release-weekly-qualify.yml",
       gate: "Release security gate",
     },
   },
