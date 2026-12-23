@@ -17,8 +17,8 @@
   },
   "totals": {
     "files": 434,
-    "violations": 689,
-    "oversizedLines": 205610
+    "violations": 688,
+    "oversizedLines": 205177
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -111,15 +111,14 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/screens/SetupScreen.tsx": {
-      "max-lines": 407,
       "max-lines-per-function": 1
     },
     "apps/pages/src/screens/UnlockScreen.test.tsx": {
-      "max-lines": 1282
+      "max-lines": 1271
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
-      "max-lines": 801,
+      "max-lines": 786,
       "max-lines-per-function": 1,
       "max-statements": 1
     },
