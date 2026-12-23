@@ -14,10 +14,16 @@ describe("Boat bootstrap command", () => {
     );
     expect(command).toContain("git rev-parse HEAD");
     expect(command.indexOf("git rev-parse HEAD")).toBeLessThan(
-      command.indexOf("npm install"),
+      command.indexOf("npm ci"),
     );
-    expect(command).toContain("--frozen-lockfile");
-    expect(command).toContain("./node_modules/.bin/tsx");
+    // npm knows neither pnpm's flags nor its per-package tool folders.
+    expect(command).toContain(
+      "npm ci --ignore-scripts --no-audit --no-fund -w @opensesame/agent-sandboxes\n",
+    );
+    expect(command).toContain(
+      'AGENT_BROWSER="$HOME/opensesame-agent/node_modules/.bin/agent-browser"',
+    );
+    expect(command).toContain("exec ../../node_modules/.bin/tsx ");
     expect(command).not.toContain("dlx");
     expect(command).toContain("src/boat-agent-main.ts");
   });
