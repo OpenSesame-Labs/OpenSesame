@@ -26,13 +26,41 @@ import {
 
 test("an exact destination that names a remote fails closed", () => {
   const git = (_root, args) => {
-    assert.deepEqual(args, ["remote"]);
-    return Buffer.from("origin\n");
+    if (args[0] === "remote") return Buffer.from("origin\n");
+    assert.deepEqual(args, ["config", "--null", "--name-only", "--list"]);
+    return Buffer.from("core.bare\0remote.origin.url\0");
   };
   assert.throws(
     () => pushDestination("/unused", "origin", git, true),
     /ambiguous push destination/i,
   );
+});
+
+test("the gate's own fetch does not refuse the next push", (t) => {
+  const f = fixture(t);
+  installHook(f);
+  const url = `file://${f.remote}`;
+  f.git("remote", "set-url", "origin", url);
+  f.git("--git-dir", f.remote, "config", "uploadpack.allowFilter", "true");
+  const other = join(f.dir, "other");
+  f.git("clone", "-q", f.remote, other);
+  const inOther = (...args) =>
+    f.git("-C", other, "-c", "core.hooksPath=/dev/null", ...args);
+  inOther("config", "user.name", "Test");
+  inOther("config", "user.email", "test@example.invalid");
+  inOther("config", "commit.gpgsign", "false");
+  inOther("switch", "-q", "main");
+  inOther("commit", "-q", "--allow-empty", "-m", "main moves");
+  inOther("push", "-q", "origin", "main");
+  const first = push(f, "HEAD", "refs/heads/one");
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(f.git("remote").split("\n").sort(), [url, "origin"]);
+  const second = push(f, "HEAD", "refs/heads/two");
+  assert.equal(second.status, 0, second.stderr);
+  f.git("config", `remote.${url}.pushurl`, join(f.dir, "elsewhere"));
+  const redirected = push(f, "HEAD", "refs/heads/three");
+  assert.notEqual(redirected.status, 0);
+  assert.match(redirected.stderr, /ambiguous push destination/i);
 });
 
 test("fetch-side history cannot suppress proofs for a separate push URL", (t) => {

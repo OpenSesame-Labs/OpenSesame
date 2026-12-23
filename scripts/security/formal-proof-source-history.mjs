@@ -65,6 +65,9 @@ const CLI_MANIFESTS = [
   "crates/vault-item-types/Cargo.toml",
   "crates/worker/Cargo.toml",
   "crates/xkeys/Cargo.toml",
+  "crates/time/Cargo.toml",
+  "patches/vendor/keepass-0.17.0/Cargo.toml",
+  "patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml",
 ];
 
 // Every SQL input executed by the Host migration list is reviewed.
@@ -207,6 +210,8 @@ export const SOURCE_HISTORY_SUITE = {
     ...STORAGE_MIGRATIONS,
     ...CLI_MANIFESTS,
     "apps/Cargo.toml",
+    "patches/Cargo.toml",
+    "patches/vendor/Cargo.toml",
     "crates/Cargo.toml",
     ...CLI_MANIFESTS.map((path) => path.replace(/Cargo\.toml$/u, "build.rs")),
   ],
