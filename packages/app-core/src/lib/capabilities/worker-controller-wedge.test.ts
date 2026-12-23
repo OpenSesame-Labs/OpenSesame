@@ -7,7 +7,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { workerStatus } from "./worker-controller.js";
 import {
   CORE_URL,
   FakeContainer,
@@ -21,6 +20,7 @@ import {
   restoreSeams,
   selection,
 } from "./worker/test-harness.js";
+import { workerStatus } from "./worker-controller.js";
 
 beforeEach(installSeams);
 afterEach(restoreSeams);
@@ -44,6 +44,12 @@ async function pump(rounds: number): Promise<void> {
     env.elapse(5_000);
   }
 }
+
+const coreOnly = () => ({
+  plan: plan(),
+  selection: selection("shell-only"),
+  receipt: null,
+});
 
 describe("a replacement the browser leaves waiting (another tab restarted the old worker)", () => {
   it("is asked for again under a fresh URL, and then holds the scope", async () => {
@@ -192,5 +198,93 @@ describe("a replacement the browser leaves waiting (another tab restarted the ol
     await settled();
     expect(container.registered).toEqual([]);
     expect(workerStatus().variant).toBe("push");
+  });
+});
+
+describe("an ordinary release the browser leaves waiting", () => {
+  const start = async (container: FakeContainer) => {
+    await arm(container, new FakeStore(coreOnly())).settled();
+  };
+
+  it("is asked for again under a fresh URL, and then holds the scope", async () => {
+    const container = new FakeContainer(CORE_URL);
+    await start(container);
+    expect(container.registered).toEqual([]);
+    const wedged = container.releaseArrives("installed");
+    await pump(3);
+    expect(container.registered.map((r) => r.url)).toEqual([`${CORE_URL}?r=1`]);
+    expect(wedged.state).toBe("redundant");
+    expect(container.waitingWorker).toBe(null);
+    expect(container.activeScript).toBe(`${CORE_URL}?r=1`);
+  });
+
+  it("is picked up when it was already waiting as the page loaded", async () => {
+    const container = new FakeContainer(`${CORE_URL}?r=4`);
+    container.releaseArrives("installed");
+    await start(container);
+    await pump(3);
+    expect(container.registered.map((r) => r.url)).toEqual([`${CORE_URL}?r=5`]);
+    expect(container.waitingWorker).toBe(null);
+  });
+
+  it("is left alone when it activates by itself, however slowly it installs", async () => {
+    const container = new FakeContainer(CORE_URL);
+    await start(container);
+    container.releaseArrives("installing");
+    await pump(3);
+    expect(container.registered).toEqual([]);
+    container.finishInstall("activate");
+    await pump(3);
+    expect(container.registered).toEqual([]);
+  });
+
+  it("keeps the release that runs when the new one fails to install", async () => {
+    const container = new FakeContainer(CORE_URL);
+    await start(container);
+    container.releaseArrives("installing");
+    await pump(1);
+    container.finishInstall("redundant");
+    await pump(2);
+    env.elapse();
+    await pump(2);
+    expect(container.registered).toEqual([]);
+    expect(container.activeScript).toBe(CORE_URL);
+  });
+
+  it("follows the next release after one has landed", async () => {
+    const container = new FakeContainer(CORE_URL);
+    await start(container);
+    container.releaseArrives("installed");
+    await pump(3);
+    container.releaseArrives("installed");
+    await pump(3);
+    expect(container.registered.map((r) => r.url)).toEqual([
+      `${CORE_URL}?r=1`,
+      `${CORE_URL}?r=2`,
+    ]);
+  });
+
+  it("is come back to a bounded number of times when it never activates", async () => {
+    const container = new FakeContainer(CORE_URL);
+    await start(container);
+    container.wedges = 1_000_000;
+    container.releaseArrives("installed");
+    let counted = 0;
+    const asked: number[] = [];
+    for (let round = 0; round < 6; round += 1) {
+      await pump(3);
+      env.elapse(60_000);
+      await pump(2);
+      // Given up on: nothing more is asked until the look-again timer runs.
+      const settledAt = container.registered.length;
+      await pump(3);
+      expect(container.registered).toHaveLength(settledAt);
+      asked.push(settledAt - counted);
+      counted = settledAt;
+      env.elapse();
+    }
+    expect(asked.slice(0, 4).every((n) => n >= 1)).toBe(true);
+    expect(asked.slice(4)).toEqual([0, 0]);
+    expect(container.activeScript).toBe(CORE_URL);
   });
 });

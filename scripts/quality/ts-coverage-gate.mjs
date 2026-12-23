@@ -23,6 +23,15 @@ const candidates = ["apps", "packages", "examples", "tests", "tools"]
   )
   .sort();
 
+/**
+ * The options a package's own test script gives `vitest run`. Without them this
+ * gate selects other tests than `npm test` does, such as Playwright specs.
+ */
+function vitestOptions(test) {
+  const command = test.split("&&").find((part) => part.includes("vitest run"));
+  return command.split("vitest run")[1].split(/\s+/).filter(Boolean);
+}
+
 const packages = [];
 const unmeasured = [];
 for (const directory of candidates) {
@@ -37,7 +46,7 @@ for (const directory of candidates) {
   const test = manifest.scripts?.test;
   if (test === undefined || test === "") continue;
   if (test.includes?.("vitest run") === true) {
-    packages.push(directory);
+    packages.push({ directory, options: vitestOptions(test) });
   } else {
     unmeasured.push({ directory, test });
   }
@@ -56,13 +65,14 @@ if (unmeasured.length > 0) {
   console.error("");
 }
 
-for (const directory of packages) {
+for (const { directory, options } of packages) {
   const name = relative(root, directory).replaceAll("/", "-");
   console.log(`\n==> TypeScript coverage: ${relative(root, directory)}`);
   const result = spawnSync(
     join(root, "node_modules", ".bin", "vitest"),
     [
       "run",
+      ...options,
       "--coverage",
       "--coverage.provider=v8",
       "--coverage.include=src/**/*.{ts,tsx}",
@@ -111,7 +121,7 @@ function percentage([covered, total]) {
 
 const coverage = {};
 const perPackage = [];
-for (const directory of packages) {
+for (const { directory } of packages) {
   const name = relative(root, directory).replaceAll("/", "-");
   const report = join(outputRoot, name, "coverage-final.json");
   const packageCoverage = JSON.parse(readFileSync(report, "utf8"));

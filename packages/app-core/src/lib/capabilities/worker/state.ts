@@ -63,6 +63,10 @@ export type ControllerState = {
   recoveries: number;
   /** Cancels the pending look-again timer, if one is set. */
   recheckCancel: (() => void) | null;
+  /** The registration whose arriving releases this page is following. */
+  followed: ServiceWorkerRegistration | null;
+  /** An arriving release is being seen through to activation. */
+  landingRelease: boolean;
 };
 
 const INITIAL_STATUS: WorkerStatus = {
@@ -103,6 +107,8 @@ function initialFields(): ControllerState {
     asked: 0,
     recoveries: 0,
     recheckCancel: null,
+    followed: null,
+    landingRelease: false,
   };
 }
 
