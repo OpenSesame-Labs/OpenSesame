@@ -26,7 +26,7 @@ with a digest.
   suites, the CTK suites and the `login_surrogate_*` suites and `default_build`).
   It is not a fuzz target and is not in the authority-fabric gate.
 - **Agent Hooks host:** `src/hooks/` emits agent-hooks/0.1 around its runs
-  through the canonical core `agent-hooks-sdk` (pinned `=0.1.0-alpha.5`).
+  through the canonical core `agent-hooks-sdk` (pinned `=0.8.0-beta.1`).
   `tests/agent_hooks_ctk.rs` (claim A, the run as a tool router: 4 of the 47
   vectors apply, 4 pass) and `tests/agent_hooks_ctk_mock_loop.rs` (claim B, the
   emission engine under a mock model and tools: 46 pass, 1 skipped for the

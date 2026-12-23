@@ -5,6 +5,7 @@
 use opensesame_agent_hooks::interceptor::REASON_CONTEXT_UNREADABLE;
 use opensesame_agent_hooks::sdk::{
     AgentContext, AgentContextBuilder, EnforcementMode, InterceptionEmitter, InterceptionRecord,
+    SpecVersion,
 };
 use opensesame_agent_hooks::{
     HookPolicy, OpenSesameInterceptor, LABEL_CREDENTIAL_MATERIAL, REASON_LABEL_FLOW_DENIED,
@@ -32,13 +33,18 @@ fn policy() -> HookPolicy {
 }
 
 fn emitter() -> InterceptionEmitter {
-    let mut emitter = InterceptionEmitter::new(EnforcementMode::Enforce, None);
+    let mut emitter = InterceptionEmitter::new(SpecVersion::V0_1, EnforcementMode::Enforce, None);
     emitter.register(Box::new(OpenSesameInterceptor::new(policy())));
     emitter
 }
 
 fn builder() -> AgentContextBuilder {
-    AgentContextBuilder::new("support-agent", "opensesame-test", "session-1")
+    AgentContextBuilder::new(
+        SpecVersion::V0_1,
+        "support-agent",
+        "opensesame-test",
+        "session-1",
+    )
 }
 
 /// What a one-hop host does: resurface the labels persisted with the data

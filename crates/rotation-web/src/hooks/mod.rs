@@ -100,5 +100,5 @@ pub use run::{
     host_run, run_capture_steps_hooked, run_change_password_hooked, HostInput, HostedRunError,
     Reported, RunKind, RunRequest,
 };
-pub use session::{HookSession, RecordSink, SessionConfig, FRAMEWORK};
+pub use session::{HookSession, RecordSink, SessionConfig, FRAMEWORK, SPEC};
 pub use transport::{HookedTransport, BROWSER_VERBS, CEREMONY_VERBS};

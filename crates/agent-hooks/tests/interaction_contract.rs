@@ -10,7 +10,9 @@ mod interaction_mock;
 use std::path::PathBuf;
 
 use interaction_mock::{approver, serve, Step, BEARER};
-use opensesame_agent_hooks::sdk::{AgentContextBuilder, EnforcementMode, InterceptionEmitter};
+use opensesame_agent_hooks::sdk::{
+    AgentContextBuilder, EnforcementMode, InterceptionEmitter, SpecVersion,
+};
 use opensesame_agent_hooks::{
     redact_for_approver, BoundApprovalResolver, HookPolicy, OpenSesameInterceptor,
 };
@@ -154,11 +156,16 @@ async fn captured_requests() -> (Value, Value) {
     let server = serve(vec![Step::Spend], 201).await;
     let policy = HookPolicy::parse(r#"{"version": 1, "unlisted_tools": "escalate"}"#).unwrap();
     let resolver = BoundApprovalResolver::new(approver(&server.base));
-    let mut emitter = InterceptionEmitter::new(EnforcementMode::Enforce, Some(Box::new(resolver)));
+    let mut emitter = InterceptionEmitter::new(
+        SpecVersion::V0_1,
+        EnforcementMode::Enforce,
+        Some(Box::new(resolver)),
+    );
     emitter.register(Box::new(OpenSesameInterceptor::new(policy)));
     emitter.set_approval_redactor(redact_for_approver);
-    let mut ctx = AgentContextBuilder::new("release-agent", "opensesame-test", "s-1")
-        .pre_tool_call("c1", "deploy", json!({}));
+    let mut ctx =
+        AgentContextBuilder::new(SpecVersion::V0_1, "release-agent", "opensesame-test", "s-1")
+            .pre_tool_call("c1", "deploy", json!({}));
     emitter.emit(&mut ctx).await.expect("approved");
     let seen = server.seen.lock().unwrap();
     (seen.auth_requests[0].clone(), seen.interactions[0].clone())

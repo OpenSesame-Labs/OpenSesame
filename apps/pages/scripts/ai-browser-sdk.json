@@ -1,25 +1,25 @@
 {
   "sdk": {
     "name": "ai",
-    "version": "7.1.7",
-    "sha256": "661290f6716b7a88a6e1fc156c666aa2edf3ec0656e9ad34625dfe54084b935b"
+    "version": "7.1.8",
+    "sha256": "5191be20cf7f322916e0cf0a1ec4030253f4fa0e17493e010b921ba1d5049ab3"
   },
   "gateway": {
     "name": "@ai-sdk/gateway",
-    "version": "4.0.169",
-    "sha256": "52ac7600fb226c37548b82dfde50a538621fa131180d77d22df4dfd9ae689f90"
+    "version": "4.0.170",
+    "sha256": "a856419b3a70000dd9ed8cde5a7ba49963fd0cb2d0aa85ed70500640ea19e845"
   },
   "facade": "packages/app-core/src/lib/command-bar/interpret-generate-object.ts",
   "caller": "packages/app-core/src/lib/command-bar/interpret.ts",
   "sources": {
-    "sdkSource": "6362492d5fefcc64c06eb0066ebbac223235892615ab5156d74f2e6e6ec24120",
-    "sdkSharedSource": "d9e8c7be03ed939e91cc4a78268615afb5b3fe00f234a64f566ab0384e7ee0bf",
-    "gatewaySource": "b7fff8aea1df0b889754bdb0f3c4da5ea67b83ba18da6cbd20bb9a9440393481",
+    "sdkSource": "b710f7a20372e48eeaed2afed46b09ce0cfae47a696da3b63874fc327912af3f",
+    "sdkSharedSource": "73a35a1ca2ea4748ba35f1dc8123dd6ba65f47ca4f28f951a0104a1de3e8787c",
+    "gatewaySource": "083decf14ccf6e9d0737c490e4fed2ed7585753edcc5774e43997f95eacc12ba",
     "facadeSource": "de06516dad69aea60d261d3a763bd9b231b52cdb3e9c9afd8eb56da2c418f3f4",
     "callerSource": "09ab63db71f532639a1990d9829ffee47339e055d2c61da4db224002114b9194"
   },
   "fragments": {
-    "sdkSharedImport": "} from \"./default-stop-condition-BJlQaDFZ.js\";",
+    "sdkSharedImport": "} from \"./default-stop-condition-CTn7L8yH.js\";",
     "sdkDefault": "(globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway).languageModel(model)",
     "gatewayDefault": "const gateway = createGateway();",
     "facadeGuard": "!z.safeParse(explicitModel, options.model).success",
@@ -33,5 +33,5 @@
     "function getGatewayAuthToken(",
     "function createGateway("
   ],
-  "sdkShared": "default-stop-condition-BJlQaDFZ.js"
+  "sdkShared": "default-stop-condition-CTn7L8yH.js"
 }

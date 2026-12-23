@@ -131,6 +131,7 @@ impl RecordLog {
 
 #[cfg(test)]
 mod tests {
+    use super::super::session::SPEC;
     use std::sync::Mutex;
 
     use agent_hooks::{
@@ -151,9 +152,9 @@ mod tests {
 
     /// `count` real records with sequences `0..count`.
     fn records(count: usize) -> Vec<InterceptionRecord> {
-        let mut emitter = InterceptionEmitter::new(EnforcementMode::Enforce, None);
+        let mut emitter = InterceptionEmitter::new(SPEC, EnforcementMode::Enforce, None);
         emitter.register(Box::new(Allow));
-        let mut builder = AgentContextBuilder::new("agent", "test", "session");
+        let mut builder = AgentContextBuilder::new(SPEC, "agent", "test", "session");
         (0..count)
             .map(|_| {
                 let mut context = builder.agent_startup(Vec::new());

@@ -340,5 +340,5 @@ OpenSesame claims Agent Hooks 0.1 as an **interceptor** (the policy and guard
 above) and as a **host** for its own agent-driven runs, in two separately stated
 claims with what each does and does not show:
 [Agent Hooks 0.1 conformance](../validation/agent-hooks-conformance.md). The
-upstream contract is pinned exactly (`agent-hooks-sdk =0.1.0-alpha.5`); a bump is
+upstream contract is pinned exactly (`agent-hooks-sdk =0.8.0-beta.1`); a bump is
 a deliberate re-read of the spec with ADR 0159 updated.

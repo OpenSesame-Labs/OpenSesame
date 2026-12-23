@@ -9,7 +9,7 @@ OpenSesame judgement on the interceptor's side. Host / authority plane.
 
 It does not re-implement the contract. The canonical Rust core,
 [`agent-hooks-sdk`](https://crates.io/crates/agent-hooks-sdk) (MIT, pinned
-exactly to `=0.1.0-alpha.5`, re-exported as `sdk`), owns envelope validation,
+exactly to `=0.8.0-beta.1`, re-exported as `sdk`), owns envelope validation,
 canonical JSON, context identity, verdict validation and composition.
 
 ## Where it fits
