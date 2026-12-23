@@ -9,6 +9,7 @@ describe("wallet issuers", () => {
   it("recognizes catalog wallet issuers only", () => {
     expect(isWalletIssuer("privacy")).toBe(true);
     expect(isWalletIssuer("stripe")).toBe(false);
+    expect(isWalletIssuer("stripe-vault")).toBe(false);
   });
 
   it("offers temporary cards only when an issuer is connected", () => {
@@ -16,6 +17,7 @@ describe("wallet issuers", () => {
     expect(
       temporaryCardsAvailable([
         { providerId: "stripe", status: "active" },
+        { providerId: "stripe-vault", status: "active" },
         { providerId: "privacy", status: "revoked" },
       ]),
     ).toBe(false);

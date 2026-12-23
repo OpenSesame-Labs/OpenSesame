@@ -34,6 +34,7 @@ const READONLY_PAYMENT_PROVIDERS = new Set([
   "agentcard",
   "stripe",
   "stripe-issuing",
+  "stripe-vault",
   "razorpay",
   "lithic",
   "privacy",

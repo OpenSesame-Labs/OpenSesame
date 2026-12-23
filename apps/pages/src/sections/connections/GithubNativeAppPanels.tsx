@@ -48,7 +48,7 @@ export function GithubNativeAppPanels(props: {
   connection: Connection | null;
   guideReady?: boolean;
   online: boolean;
-  onFlash: (flash: Flash) => void;
+  onFlash: (flash: Flash | null) => void;
   onChanged: () => void;
 }) {
   const methodRef = useOptionalGuideTarget<HTMLDivElement>(

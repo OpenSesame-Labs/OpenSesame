@@ -17,6 +17,7 @@ import {
   NETWORKING_PROVIDER_IDS,
   SECRET_BACKEND_PROVIDER_IDS,
   STORAGE_PROVIDER_IDS,
+  WALLET_CARD_VAULT_PROVIDER_IDS,
   WALLET_ISSUER_PROVIDER_IDS,
   WALLET_PROVIDER_IDS,
 } from "./embedded-catalog-data.js";
@@ -47,6 +48,7 @@ export const BUNDLED_CATALOG_IDS: readonly string[] = [
   ...CLOUD_CREDENTIAL_PROVIDER_IDS,
   ...WALLET_PROVIDER_IDS,
   ...WALLET_ISSUER_PROVIDER_IDS,
+  ...WALLET_CARD_VAULT_PROVIDER_IDS,
   "vercel-sandbox",
   "e2b",
   "browserbase-cdp",

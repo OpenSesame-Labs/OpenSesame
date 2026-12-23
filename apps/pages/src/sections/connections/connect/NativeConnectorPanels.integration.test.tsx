@@ -14,6 +14,7 @@ import {
   installConnectorIntegration,
   integrationProvider,
 } from "./native-connector-integration.test-support.js";
+
 installConnectorIntegration();
 type ProviderCase = {
   id: string;
@@ -187,7 +188,11 @@ it("refuses an action from an old rendered revision, then accepts the newly disp
       saved.revision + 2,
     ),
   );
-  expect(onFlash).toHaveBeenCalledTimes(1);
+  const [[refusal]] = onFlash.mock.calls;
+  expect(onFlash.mock.calls).toEqual([
+    [expect.objectContaining({ tone: "err" })],
+    [null, refusal],
+  ]);
 });
 it("allows Datadog setup with advice but refuses an actual denied fetch without storing a connection", async () => {
   const fixture = connectorIntegration();

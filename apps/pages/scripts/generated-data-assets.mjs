@@ -156,14 +156,14 @@ const generatedModules = Object.freeze([
   {
     kind: "rows",
     path: `${root}/packages/app-core/src/lib/connect-presets.generated.ts`,
-    hash: "54db1e86b11675f073ceccb99d0bc536d6d0f5259859601afe0a55929f4115ef",
+    hash: "13d573f20f93d533546075d5f673ed1970b62cb08574b9d772203181b0d922fa",
     exportName: "CONNECT_PLAN_JSON",
     assetName: "generated-data/connect-presets.json",
   },
   {
     kind: "rows",
     path: `${root}/packages/app-core/src/lib/connector-catalog.generated.ts`,
-    hash: "171d5f74c402a38c6ae95514b0242c717c82099e9bee4f1034813f984d55c9be",
+    hash: "790cd94e26b34724dad2ad127baa67ddb278b93939da3da45f74cf16c0f3bfb5",
     exportName: "CATALOG_ROW_JSON",
     assetName: "generated-data/connector-catalog.json",
   },

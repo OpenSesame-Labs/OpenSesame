@@ -51,7 +51,7 @@ function LiveLinearSettings({
   onFlash,
   advanced,
 }: {
-  onFlash: (flash: Flash) => void;
+  onFlash: (flash: Flash | null) => void;
   advanced: boolean;
 }) {
   const provider = catalogProvider("linear");
@@ -152,7 +152,7 @@ function fixture(advanced = false) {
       scrubCallback: vi.fn(),
     }),
   );
-  const onFlash = vi.fn<(flash: Flash) => void>();
+  const onFlash = vi.fn<(flash: Flash | null) => void>();
   render(
     <MemoryRouter initialEntries={["/settings/connections/linear"]}>
       <LiveLinearSettings onFlash={onFlash} advanced={advanced} />

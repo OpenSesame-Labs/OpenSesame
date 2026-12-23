@@ -26,11 +26,11 @@ import { NativeConnectorSummary } from "./NativeConnectorSummary.js";
 import { NativeMcpTools } from "./NativeMcpTools.js";
 import { NativeVaultBackupControls } from "./NativeS3BackupControls.js";
 import { nativeConnectorController } from "./native-connector-controller.js";
-import { nativeVerified } from "./native-connector-ui-values.js";
 import type {
   NativeActionDescriptor,
   NativeConnectorDescriptor,
 } from "./native-connector-ui.js";
+import { nativeVerified } from "./native-connector-ui-values.js";
 import {
   nativeDeviceProviderDescriptor,
   productionDeviceAvailability,
@@ -246,7 +246,7 @@ function actions(
 
 function backupControls(
   view: NativeConnectorView,
-  onFlash: (flash: Flash) => void,
+  onFlash: (flash: Flash | null) => void,
 ) {
   const target = view.configuration.parameters;
   const supported =
@@ -285,7 +285,7 @@ export function NativeConnectorPanels({
 }: {
   provider: Provider;
   connection: Connection | null;
-  onFlash: (flash: Flash) => void;
+  onFlash: (flash: Flash | null) => void;
   onChanged: () => void;
   renderConfiguration?: (form: ReactNode) => ReactNode;
 }) {

@@ -115,6 +115,16 @@ export async function allowKeyboardMachine(page, tabTo) {
   await page.keyboard.press("Enter");
 }
 
+/** A phone draws one shell offer above the task, never two (ADR 0225). */
+async function oneShellOffer(page) {
+  if (page.viewportSize().width > 900) return;
+  const drawn = await page
+    .locator(".first-visit-seat:not(:empty), .recommendation-preview")
+    .filter({ visible: true })
+    .count();
+  expect(drawn, "shell offers stacked above the vault").toBeLessThan(2);
+}
+
 /** Joining opens the person's own vault; return to shared items with keys. */
 export async function reopenKeyboardSession(page, tabTo) {
   try {
@@ -125,6 +135,7 @@ export async function reopenKeyboardSession(page, tabTo) {
     });
   }
   await focusIn(page, ".vault", "after Connect opens the local vault");
+  await oneShellOffer(page);
   const open = page
     .getByRole("button", { name: "Open live session", exact: true })
     .filter({ visible: true });
