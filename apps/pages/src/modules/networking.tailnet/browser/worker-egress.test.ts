@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
 import { installWorkerEgress } from "./worker-egress.js";
+
 const native = vi.fn(async () => new Response("fixture"));
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -78,6 +79,39 @@ it("cancellation before an asynchronous socket grant prevents any late construct
   expect(closed).toHaveBeenCalledTimes(1);
 });
 
+it("sends exact bytes on a page that has no SharedArrayBuffer", async () => {
+  const sent: unknown[] = [];
+  class Native extends EventTarget {
+    readyState = 1;
+    send(value: unknown) {
+      sent.push(value);
+    }
+  }
+  vi.stubGlobal("fetch", native);
+  vi.stubGlobal("WebSocket", Native);
+  installWorkerEgress(async () => true, []);
+  const socket = new WebSocket("wss://relay.example/derp");
+  await vi.waitFor(() => expect(socket.readyState).toBe(1));
+  const whole = Uint8Array.of(9, 1, 2, 3, 9);
+  // What a browser gives a page that is not cross-origin isolated.
+  const shared = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "SharedArrayBuffer",
+  );
+  Reflect.deleteProperty(globalThis, "SharedArrayBuffer");
+  try {
+    socket.send(whole.subarray(1, 4));
+    socket.send(whole.buffer);
+    socket.send("text");
+  } finally {
+    if (shared) Object.defineProperty(globalThis, "SharedArrayBuffer", shared);
+  }
+  expect(sent).toEqual([
+    Uint8Array.of(1, 2, 3),
+    Uint8Array.of(9, 1, 2, 3, 9),
+    "text",
+  ]);
+});
 it("settles the original empty HEAD stream before publishing a metadata-preserving readable response", async () => {
   let finish: () => void = () => {};
   const original = new Response(
