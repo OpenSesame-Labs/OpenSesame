@@ -51,7 +51,7 @@ async fn local_workers_use_real_auth_and_dispose_independently() {
         .await
         .unwrap();
     assert_ne!(first.address(), second.address());
-    let client = reqwest::Client::builder()
+    let client = opensesame_http_client::builder()
         .no_proxy()
         .pool_max_idle_per_host(0)
         .build()
@@ -228,7 +228,7 @@ async fn invalid_configuration_refuses_to_start_and_empty_bindings_deny() {
     let mut no_token = start_local(&["encrypted-remote"], String::new())
         .await
         .unwrap();
-    let response = reqwest::Client::builder()
+    let response = opensesame_http_client::builder()
         .no_proxy()
         .build()
         .unwrap()

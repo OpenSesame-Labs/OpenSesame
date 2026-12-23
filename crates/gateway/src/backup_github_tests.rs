@@ -76,7 +76,7 @@ async fn malformed_head_is_refused_before_any_following_git_request() {
         axum::serve(listener, router).await.unwrap();
     });
     let client = GithubSnapshotClient {
-        http: reqwest::Client::new(),
+        http: opensesame_http_client::client(),
         api_base: format!("http://{addr}"),
         token: uuid::Uuid::new_v4().to_string(),
     };

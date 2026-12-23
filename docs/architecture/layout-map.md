@@ -54,6 +54,7 @@ Do not add new top-level directories or loose root files — find the group.
 | `crates/uds-authn` | UDS peer-credential attestation, same-user allowlist (ADR 0048 §8) |
 | `crates/tailscale-authn` | Tailnet caller identity via tailscaled LocalAPI whois (ADR 0048 §8) |
 | `crates/invoke-through` | Memory-resident invoke-through broker — egress allowlist, no redirects (ADR 0048 D6/D7) |
+| `crates/http-client` | The one constructor for `reqwest` clients — bundled Mozilla roots on every platform, never the operating system's list; `clippy.toml` refuses reqwest's own constructors |
 | `crates/transport-security` | Native TLS for the authority plane — rustls listeners/clients, `TlsIdentity` / `TrustBundle`, atomic `TransportGenerations`, SPIFFE and RFC 9525 verifiers; `testkit` feature issues disposable PKI for tests (ADR 0132) |
 | `crates/domain/src/transport` | Pure transport contracts — `TransportPolicy`, `ServiceBindingSet` (default deny, exact selectors), non-deserializable `VerifiedPeer`, status views, stable error codes; TS mirror in `packages/os-domain` / `packages/contracts` (ADR 0132) |
 | `crates/spiffe-source` | SPIFFE Workload API X.509-SVID source → `TransportGenerations`; exact configured SPIFFE ID, per-domain bundles, snapshot replacement; SPIRE is an optional issuer (ADR 0132 §2) |

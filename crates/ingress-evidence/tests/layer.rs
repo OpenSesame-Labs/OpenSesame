@@ -129,7 +129,7 @@ async fn forged_fields_on_a_plain_listener_yield_no_identity() {
         .expect("bind");
     let addr = listener.local_addr().expect("addr");
     let task = tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
-    let response = reqwest::Client::builder()
+    let response = opensesame_http_client::builder()
         .no_proxy()
         .build()
         .expect("client")

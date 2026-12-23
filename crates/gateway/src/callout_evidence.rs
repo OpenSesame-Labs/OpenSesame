@@ -360,7 +360,7 @@ async fn fetch(url: &url::Url, allow_private: bool) -> Result<Vec<u8>, EvidenceE
     {
         return Err(EvidenceError::IssuerUnreachable);
     }
-    let http = reqwest::Client::builder()
+    let http = opensesame_http_client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(2))

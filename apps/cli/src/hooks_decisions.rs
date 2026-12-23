@@ -95,7 +95,7 @@ struct Reply {
 /// 401/403 moves on to the next, anything else is the answer.
 async fn fetch(server: &str, query: &[(&'static str, String)]) -> Result<Reply> {
     let url = format!("{}{DECISIONS_PATH}", server.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
+    let client = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(30))
         .build()?;

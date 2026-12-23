@@ -147,9 +147,9 @@ pub fn b64(value: &Value) -> Vec<u8> {
 }
 
 pub fn aes_open(key: &[u8], blob: &Value, aad: &[u8]) -> Option<Vec<u8>> {
-    Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key))
+    Aes256Gcm::new(&Key::<Aes256Gcm>::try_from(key).unwrap())
         .decrypt(
-            Nonce::from_slice(&b64(&blob["ivB64"])),
+            <&Nonce<_>>::try_from(b64(&blob["ivB64"]).as_slice()).unwrap(),
             Payload {
                 msg: &b64(&blob["ctB64"]),
                 aad,

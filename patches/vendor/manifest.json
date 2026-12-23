@@ -61,11 +61,11 @@
       "workspaceDependency": "packages/app-core/package.json",
       "upstreamTarball": "https://registry.npmjs.org/kdbxweb/-/kdbxweb-2.1.1.tgz"
     },
-    "@aws-sdk/xml-builder@3.972.42": {
-      "patch": "patches/@aws-sdk__xml-builder@3.972.42.patch",
-      "tarball": "patches/vendor/aws-sdk-xml-builder-3.972.42.tgz",
-      "upstreamIntegrity": "sha512-smX8/gNP8Kjq+CWTBMZQLQ912vOQjiWExzwzvMO+eujPB5RY8IbtF0AGdUUXHKN7KoDWK9dIcuW0WG269kiP6w==",
-      "upstreamTarball": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.42.tgz"
+    "@aws-sdk/xml-builder@3.972.45": {
+      "patch": "patches/@aws-sdk__xml-builder@3.972.45.patch",
+      "tarball": "patches/vendor/aws-sdk-xml-builder-3.972.45.tgz",
+      "upstreamIntegrity": "sha512-sUQoJdm6x7UTNYZmHFG+gBiV7A66T+e4Olc1FupTmigT0wbARd/nmLZk0/KkC4qi9YXHE6RaALGiSZf0iETinQ==",
+      "upstreamTarball": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.45.tgz"
     },
     "node-turn@0.0.6": {
       "patch": "patches/node-turn@0.0.6.patch",

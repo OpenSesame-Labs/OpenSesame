@@ -41,7 +41,7 @@ fn client(base: &str, store: &str) -> OpenFgaClient {
     OpenFgaClient::with_builder(
         base,
         store,
-        reqwest::Client::builder()
+        opensesame_http_client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(3)),
     )

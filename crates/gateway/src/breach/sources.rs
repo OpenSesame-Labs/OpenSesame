@@ -35,7 +35,7 @@ pub const USER_AGENT: &str = "OpenSesame-breach-scanner";
 pub const MAX_CATALOGUE_BYTES: usize = 16 * 1024 * 1024;
 
 fn client() -> anyhow::Result<reqwest::Client> {
-    reqwest::Client::builder()
+    opensesame_http_client::builder()
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECONDS))
         .redirect(reqwest::redirect::Policy::none())
         .user_agent(USER_AGENT)

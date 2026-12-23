@@ -76,7 +76,7 @@ impl BlockyEndpoint {
 
         Ok(Self {
             base: url,
-            client: reqwest::Client::new(),
+            client: opensesame_http_client::client(),
         })
     }
 

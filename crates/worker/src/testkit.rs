@@ -199,7 +199,7 @@ impl MtlsWorker {
                 .transpose()?,
             min_version: opensesame_domain::transport::TlsVersion::Tls13,
         };
-        let builder = reqwest::Client::builder()
+        let builder = opensesame_http_client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(5))

@@ -75,7 +75,7 @@ fn vet(addrs: &[SocketAddr]) -> Result<(), Refusal> {
 /// [`Refusal::Blocked`] when the endpoint or any address it resolves to is
 /// not deliverable; [`Refusal::Unresolved`] when the name does not resolve.
 pub async fn pinned_client(url: &Url, timeout: Duration) -> Result<reqwest::Client, Refusal> {
-    let builder = reqwest::Client::builder()
+    let builder = opensesame_http_client::builder()
         .timeout(timeout)
         // A redirect is a response, never a chase: following one would let an
         // allowed host hand us an address the fence already refused.

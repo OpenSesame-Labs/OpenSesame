@@ -97,7 +97,10 @@ async fn streamed_responses_stop_at_the_actual_byte_limit() {
         }),
     );
     let base = serve(app).await;
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = opensesame_http_client::builder()
+        .no_proxy()
+        .build()
+        .unwrap();
     let response = client.get(format!("{base}/stream")).send().await.unwrap();
     assert!(response.content_length().is_none());
     assert!(read_bounded(response, 3, "test body").await.is_err());
@@ -200,7 +203,7 @@ fn bearer_challenges_parse_strictly() {
 
 fn test_transport() -> Transport {
     Transport::testing(
-        reqwest::Client::builder()
+        opensesame_http_client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .build()

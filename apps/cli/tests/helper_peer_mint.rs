@@ -233,7 +233,7 @@ fn a_helper_mints_only_what_the_operator_allowed_through_the_real_daemon() {
 
     // Over TCP the operator token is still required, and nothing is forwarded
     // without it.
-    let tcp = reqwest::blocking::Client::builder()
+    let tcp = opensesame_http_client::blocking_builder()
         .no_proxy()
         .timeout(Duration::from_secs(30))
         .build()

@@ -66,7 +66,7 @@ async fn call(
     body: Option<String>,
 ) -> Result<Reply> {
     let url = format!("{}{APPROVER_PATH}", server.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
+    let client = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(30))
         .build()?;

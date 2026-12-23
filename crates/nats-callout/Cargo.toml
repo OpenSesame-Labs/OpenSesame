@@ -46,6 +46,7 @@ opensesame-time = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
 nkeys = "0.6.0"
+opensesame-http-client = { workspace = true }
 reqwest = { workspace = true }
 rustls = { version = "0.23.43", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 secrecy = { workspace = true }

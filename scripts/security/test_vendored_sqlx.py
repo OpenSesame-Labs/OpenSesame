@@ -62,16 +62,16 @@ class VendoredSqlxTest(unittest.TestCase):
     def test_rejects_changed_lock_identity(self):
         lock = self.root / "tests/fuzz/cargo/Cargo.lock"
         content = lock.read_text()
-        marker = 'name = "libsqlite3-sys"\nversion = "0.39.1"'
+        marker = 'name = "libsqlite3-sys"\nversion = "0.40.0"'
         self.assertEqual(content.count(marker), 1)
-        lock.write_text(content.replace(marker, 'name = "libsqlite3-sys"\nversion = "0.38.2"'))
+        lock.write_text(content.replace(marker, 'name = "libsqlite3-sys"\nversion = "0.39.1"'))
         with self.assertRaisesRegex(ValueError, "SQLite is not the reviewed fixed version"):
             verification.verify(self.root)
 
     def test_rejects_changed_patch_path(self):
         manifest = self.root / "Cargo.toml"
         content = manifest.read_text()
-        marker = 'sqlx-sqlite = { path = "patches/vendor/sqlx-sqlite-0.9.0" }'
+        marker = 'sqlx-sqlite = { path = "patches/vendor/sqlx-sqlite-0.9.1" }'
         self.assertEqual(content.count(marker), 1)
         manifest.write_text(content.replace(marker, 'sqlx-sqlite = { path = "elsewhere" }'))
         with self.assertRaisesRegex(ValueError, "outside the verified source"):

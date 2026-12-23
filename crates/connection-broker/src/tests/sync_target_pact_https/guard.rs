@@ -203,11 +203,10 @@ fn peel_ref(mut recv: &str) -> &str {
     }
 }
 
-// `!=` binds tighter than `^` / ordered compares, so `flag ^
-// Scheme::scheme(&url)` does not dominate (Kimi council chunk03 P2).
-const COMBINED: &[u8] = b"!&|^<>";
-
 fn scheme_at(expr: &str) -> Option<usize> {
+    // `!=` binds tighter than `^` / ordered compares, so `flag ^
+    // Scheme::scheme(&url)` does not dominate (Kimi council chunk03 P2).
+    const COMBINED: &[u8] = b"!&|^<>";
     let bytes = expr.as_bytes();
     let mut index = 0usize;
     while index < bytes.len() {

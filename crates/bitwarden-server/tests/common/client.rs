@@ -31,7 +31,10 @@ pub struct Account {
 }
 
 pub fn http() -> reqwest::Client {
-    reqwest::Client::builder().no_proxy().build().unwrap()
+    opensesame_http_client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
 }
 
 /// `{kdfType, iterations, memory (MiB), parallelism}`.

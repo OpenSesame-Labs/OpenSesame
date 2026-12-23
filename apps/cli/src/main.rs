@@ -679,7 +679,7 @@ async fn login(
 }
 
 async fn device_login(server: &str, show_qr: bool) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let response = client
         .post(format!("{server}/api/v1/device/authorize"))
         .json(&json!({"client_id":"opensesame-cli","scope":"opensesame.session"}))
@@ -802,7 +802,7 @@ fn redact_session_tokens(mut session: serde_json::Value) -> serde_json::Value {
 }
 
 async fn status(server: &str) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let ready: serde_json::Value = client
         .get(format!("{server}/health/ready"))
         .send()
@@ -820,7 +820,7 @@ async fn status(server: &str) -> anyhow::Result<()> {
 
 async fn whoami(server: &str) -> anyhow::Result<()> {
     let token = load_access_token()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let body: WhoAmI = client
         .get(format!("{server}/api/v1/whoami"))
         .bearer_auth(token)
@@ -847,7 +847,7 @@ async fn invoke(
         json!({})
     };
     let token = load_access_token()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let receipt: serde_json::Value = client
         .post(format!("{server}/api/v1/intents"))
         .bearer_auth(token)
@@ -870,7 +870,7 @@ async fn invoke(
 
 async fn verify_receipt(server: &str, id: &str) -> anyhow::Result<()> {
     let token = load_access_token()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let body: serde_json::Value = client
         .post(format!("{server}/api/v1/receipts/{id}/verify"))
         .bearer_auth(token)
@@ -884,7 +884,7 @@ async fn verify_receipt(server: &str, id: &str) -> anyhow::Result<()> {
 }
 
 async fn provider_cmd(server: &str, output: &str, cmd: ProviderCmd) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = server.trim_end_matches('/');
     let value: serde_json::Value = match cmd {
         ProviderCmd::List => {
@@ -913,7 +913,7 @@ async fn provider_cmd(server: &str, output: &str, cmd: ProviderCmd) -> anyhow::R
 
 async fn connection_cmd(server: &str, output: &str, cmd: ConnectionCmd) -> anyhow::Result<()> {
     let token = load_access_token()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = server.trim_end_matches('/');
     let value = match cmd {
         ConnectionCmd::List => {
@@ -1134,7 +1134,7 @@ async fn crypto_cmd(server: &str, cmd: CryptoCmd) -> anyhow::Result<()> {
 
 async fn export_connections(server: &str, output: Option<PathBuf>) -> anyhow::Result<()> {
     let token = load_access_token()?;
-    let value: serde_json::Value = reqwest::Client::new()
+    let value: serde_json::Value = opensesame_http_client::client()
         .get(format!(
             "{}/api/v1/connections",
             server.trim_end_matches('/')
@@ -1168,7 +1168,7 @@ async fn import_connections(server: &str, input: PathBuf) -> anyhow::Result<()> 
             .unwrap_or_else(|| value.clone()),
     )?;
     let token = load_access_token()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let url = format!("{}/api/v1/connections", server.trim_end_matches('/'));
     let mut imported = Vec::with_capacity(connections.len());
     for connection in connections {
@@ -1223,7 +1223,7 @@ fn read_bounded(path: &std::path::Path) -> anyhow::Result<Vec<u8>> {
 
 async fn load_cli_connection(server: &str, connection_id: &str) -> anyhow::Result<CliConnection> {
     let token = load_access_token()?;
-    let body: serde_json::Value = reqwest::Client::new()
+    let body: serde_json::Value = opensesame_http_client::client()
         .get(format!(
             "{}/api/v1/connections",
             server.trim_end_matches('/')
@@ -1244,7 +1244,7 @@ async fn load_cli_connection(server: &str, connection_id: &str) -> anyhow::Resul
 
 async fn tui(server: &str) -> anyhow::Result<()> {
     let token = load_access_token()?;
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = server.trim_end_matches('/');
     let provider_body: serde_json::Value = client
         .get(format!("{base}/api/v1/providers"))
@@ -1361,7 +1361,7 @@ fn draw_tui(
 }
 
 async fn doctor(server: &str) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let prm = client
         .get(format!("{server}/.well-known/oauth-protected-resource"))
         .send()
@@ -1414,7 +1414,7 @@ fn parse_capability(raw: &str) -> anyhow::Result<serde_json::Value> {
 }
 
 async fn task_cmd(server: &str, output: &str, cmd: TaskCmd) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = server.trim_end_matches('/');
     let op = operator_token()?;
     match cmd {
@@ -1505,7 +1505,7 @@ async fn task_cmd(server: &str, output: &str, cmd: TaskCmd) -> anyhow::Result<()
 }
 
 async fn intent_cmd(server: &str, output: &str, cmd: IntentCmd) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = server.trim_end_matches('/');
     let op = operator_token()?;
     match cmd {

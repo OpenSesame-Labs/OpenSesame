@@ -145,7 +145,7 @@ pub async fn run(args: DaemonArgs) -> anyhow::Result<()> {
         }
         DaemonCmd::Start => start_daemon(&home, &pidfile, &logfile),
         DaemonCmd::Status => {
-            let client = reqwest::Client::new();
+            let client = opensesame_http_client::client();
             match client.get(format!("{base}/health")).send().await {
                 Ok(resp) => {
                     let body: serde_json::Value = resp.json().await.unwrap_or(json!({"raw":"ok"}));
@@ -227,7 +227,7 @@ async fn show_logs(base: &str, logfile: &str) {
                    "hint": "the log is sealed; its key is beside it or at OPENSESAME_LOG_KEY_FILE"})
         );
     } else {
-        let client = reqwest::Client::new();
+        let client = opensesame_http_client::client();
         match client.get(format!("{base}/health")).send().await {
             Ok(resp) => {
                 let body: serde_json::Value = resp.json().await.unwrap_or(json!({"raw":"ok"}));

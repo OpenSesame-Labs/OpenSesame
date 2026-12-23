@@ -47,7 +47,7 @@ pub async fn run(base: &str, token: Option<&str>, cmd: HelpersCmd) -> anyhow::Re
         opensesame_host_core::daemon::base_url_is_local(base),
         "daemon URL `{base}` is not loopback; operator token stays on this machine"
     );
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     match cmd {
         HelpersCmd::Allow {
             connection,

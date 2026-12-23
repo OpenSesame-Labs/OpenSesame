@@ -84,7 +84,7 @@ pub fn seal_root_capsule(
     let cipher = Aes256Gcm::new_from_slice(kek).map_err(|_| ProtectionError::Crypto)?;
     let ct = cipher
         .encrypt(
-            Nonce::from_slice(iv),
+            iv.into(),
             Payload {
                 msg: &pt,
                 aad: &aad,
@@ -111,11 +111,8 @@ pub fn open_root_capsule(
     let iv = STANDARD
         .decode(&sealed.iv_b64)
         .map_err(|_| ProtectionError::MalformedEncoding("capsule iv".into()))?;
-    if iv.len() != 12 {
-        return Err(ProtectionError::MalformedEncoding(
-            "capsule iv length".into(),
-        ));
-    }
+    let iv = <&Nonce<_>>::try_from(iv.as_slice())
+        .map_err(|_| ProtectionError::MalformedEncoding("capsule iv length".into()))?;
     let ct = STANDARD
         .decode(&sealed.ct_b64)
         .map_err(|_| ProtectionError::MalformedEncoding("capsule ct".into()))?;
@@ -123,7 +120,7 @@ pub fn open_root_capsule(
     let cipher = Aes256Gcm::new_from_slice(kek).map_err(|_| ProtectionError::Crypto)?;
     let raw = cipher
         .decrypt(
-            Nonce::from_slice(&iv),
+            iv,
             Payload {
                 msg: &ct,
                 aad: &aad,

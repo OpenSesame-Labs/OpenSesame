@@ -51,7 +51,8 @@ opensesame-session-observe = { path = "../../crates/session-observe" }
 anyhow = { workspace = true }
 clap = { workspace = true }
 jsonwebtoken = { workspace = true }
-reqwest = { workspace = true, features = ["blocking", "json", "rustls-tls"] }
+opensesame-http-client = { workspace = true, features = ["blocking"] }
+reqwest = { workspace = true, features = ["blocking"] }
 sqlx = { workspace = true }
 secrecy = { workspace = true }
 serde = { workspace = true }

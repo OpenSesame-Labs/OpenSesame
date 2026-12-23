@@ -263,7 +263,7 @@ impl Backend for NativeBackend {
             .host_str()
             .ok_or_else(|| anyhow::anyhow!("Invalid request URL"))?
             .trim_matches(['[', ']']);
-        let client = reqwest::Client::builder()
+        let client = opensesame_http_client::builder()
             .no_proxy()
             .retry(reqwest::retry::never())
             .redirect(reqwest::redirect::Policy::none())

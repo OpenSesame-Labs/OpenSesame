@@ -51,7 +51,7 @@ fn via_proxy(
         identity: identity.map(|leaf| Arc::new(leaf.identity())),
         min_version: TlsVersion::Tls13,
     };
-    let base = reqwest::Client::builder()
+    let base = opensesame_http_client::builder()
         .no_proxy()
         .resolve(INGRESS_NAME, proxy);
     reqwest_builder(&profile, base)
@@ -168,7 +168,10 @@ async fn assert_anonymous_refused_and_health_local(edge: &Edge, proxy: &Proxy, o
         "require_and_verify"
     );
     let handled_before = origin.handled.0.load(Ordering::SeqCst);
-    let http = reqwest::Client::builder().no_proxy().build().expect("http");
+    let http = opensesame_http_client::builder()
+        .no_proxy()
+        .build()
+        .expect("http");
     let health = http
         .get(format!("http://{}/healthz", proxy.health))
         .send()
@@ -305,7 +308,10 @@ async fn bypassing_the_proxy_yields_no_protected_operation() {
         let app = support::router_with_trust(&pki, handled.clone(), origin_trust(&pki))
             .layer(plain_provenance_layer("host-plain"));
         let task = tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
-        let http = reqwest::Client::builder().no_proxy().build().expect("http");
+        let http = opensesame_http_client::builder()
+            .no_proxy()
+            .build()
+            .expect("http");
         let response = http
             .get(format!("http://{addr}/whoami"))
             .header("client-cert", client_cert(&pki.alice))

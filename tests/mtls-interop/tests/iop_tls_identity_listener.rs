@@ -64,11 +64,13 @@ fn client(anchors: &std::path::Path, leaf: Option<&Leaf>, port: u16) -> Result<r
         },
         min_version: TlsVersion::Tls13,
     };
-    Ok(reqwest_builder(&profile, reqwest::Client::builder())?
-        .no_proxy()
-        .resolve(SERVER_DNS, (std::net::Ipv4Addr::LOCALHOST, port).into())
-        .timeout(std::time::Duration::from_secs(20))
-        .build()?)
+    Ok(
+        reqwest_builder(&profile, opensesame_http_client::builder())?
+            .no_proxy()
+            .resolve(SERVER_DNS, (std::net::Ipv4Addr::LOCALHOST, port).into())
+            .timeout(std::time::Duration::from_secs(20))
+            .build()?,
+    )
 }
 
 /// The production Rust client against the production Node listener.

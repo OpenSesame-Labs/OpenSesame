@@ -48,7 +48,7 @@ async fn leftover_provider_login() -> LeftoverLogin {
 }
 
 async fn leftover_status(login: &LeftoverLogin) -> StatusCode {
-    reqwest::Client::new()
+    opensesame_http_client::client()
         .get(format!("{}/session", login.base))
         .header(reqwest::header::COOKIE, format!("sid={}", login.cookie))
         .send()

@@ -17,6 +17,7 @@ thiserror = { workspace = true }
 async-trait = { workspace = true }
 opensesame-time = { workspace = true }
 tokio = { workspace = true }
+opensesame-http-client = { workspace = true }
 reqwest = { workspace = true }
 url = { workspace = true }
 

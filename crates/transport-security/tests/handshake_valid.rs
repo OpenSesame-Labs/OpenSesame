@@ -90,7 +90,7 @@ async fn reqwest_client_built_from_profile_authenticates_and_exposes_tls_info() 
     )
     .await;
 
-    let base = reqwest::Client::builder()
+    let base = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(5));
     let http = reqwest_builder(&client_profile(&server_ca, Some(client.identity())), base)

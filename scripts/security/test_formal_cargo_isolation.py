@@ -219,7 +219,7 @@ class WrapperTests(unittest.TestCase):
 
         checker = Path("spec/formal/spiffe/check-drift.py")
         with patch.object(MODULE.subprocess, "run", record):
-            for patches in [(), ("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0",)]:
+            for patches in [(), ("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.1",)]:
                 calls.clear()
                 MODULE.checked_cargo(root, {}, ["opensesame-domain"], checker, ["test"], reviewed_patches=patches)
                 init = next(call for call in calls if "init" in call)

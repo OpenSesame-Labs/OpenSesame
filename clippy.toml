@@ -3,3 +3,15 @@ too-many-lines-threshold = 100
 too-many-arguments-threshold = 7
 excessive-nesting-threshold = 4
 type-complexity-threshold = 250
+
+# reqwest trusts the operating system's certificate authorities unless told
+# otherwise. crates/http-client pins the bundled roots; build clients there.
+disallowed-methods = [
+    { path = "reqwest::Client::new", replacement = "opensesame_http_client::client" },
+    { path = "reqwest::Client::builder", replacement = "opensesame_http_client::builder" },
+    { path = "reqwest::ClientBuilder::new", replacement = "opensesame_http_client::builder" },
+    { path = "reqwest::get", replacement = "opensesame_http_client::client" },
+    { path = "reqwest::blocking::Client::new", replacement = "opensesame_http_client::blocking_builder", allow-invalid = true },
+    { path = "reqwest::blocking::Client::builder", replacement = "opensesame_http_client::blocking_builder", allow-invalid = true },
+    { path = "reqwest::blocking::get", replacement = "opensesame_http_client::blocking_builder", allow-invalid = true },
+]

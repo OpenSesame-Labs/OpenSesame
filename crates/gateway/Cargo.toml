@@ -51,6 +51,7 @@ rustls-pki-types = { version = "1.15.1", features = ["std"] }
 tower = { workspace = true }
 sqlx = { workspace = true }
 anyhow = { workspace = true }
+opensesame-http-client = { workspace = true }
 reqwest = { workspace = true }
 axum = { workspace = true }
 opensesame-time = { workspace = true }

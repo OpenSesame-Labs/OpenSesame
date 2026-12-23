@@ -189,7 +189,7 @@ async fn what_the_approver_sends_is_what_the_identity_api_accepts() {
 async fn what_the_mock_answers_is_what_the_identity_api_answers() {
     let doc = openapi();
     let server = serve(vec![Step::Spend], 201).await;
-    let http = reqwest::Client::new();
+    let http = opensesame_http_client::client();
     let post = |path: &str, body: Value| {
         http.post(format!("{}{path}", server.base))
             .bearer_auth(BEARER)
