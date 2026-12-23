@@ -19,7 +19,11 @@ import {
   registerWorkerForPlan,
   workerControllerSettled,
 } from "../worker-controller.js";
-import { FakeWorker, type InstallOutcome } from "./fake-worker.js";
+import {
+  FakeWorker,
+  type HarnessEnv,
+  type InstallOutcome,
+} from "./fake-worker.js";
 import { workerControllerSeams } from "./seams.js";
 import { resetWorkerController } from "./state.js";
 import type {
@@ -214,6 +218,16 @@ export class FakeContainer {
     return { postMessage: (m) => this.posted.push(m) };
   }
 
+  /** A new version of the running script that no `register` asked for. */
+  releaseArrives(state: "installing" | "installed"): FakeWorker {
+    const worker = new FakeWorker(this.activeScript ?? CORE_URL, state);
+    this.lastInstalling = worker;
+    if (state === "installed") this.waitingWorker = worker;
+    else this.installingScript = worker.scriptURL;
+    this.emit("updatefound");
+    return worker;
+  }
+
   /** The browser finishing the install the last `register` started. */
   finishInstall(outcome: "activate" | "redundant"): void {
     const worker = this.lastInstalling;
@@ -234,6 +248,7 @@ export class FakeContainer {
         ? (this.lastInstalling ?? new FakeWorker(this.installingScript))
         : null,
       waiting: this.waitingWorker,
+      addEventListener: this.addEventListener.bind(this),
       pushManager: {
         getSubscription: async () =>
           this.holdsPushSubscription
@@ -286,8 +301,7 @@ export class FakeContainer {
       this.installingScript = null;
     } else this.installingScript = url;
     const registration = this.view();
-    // A redundant worker is not held by the registration for long; it is
-    // returned as installing only so the caller can watch it fail.
+    // Returned as installing only so the caller can watch it fail.
     const watched = this.installOutcome !== "activate";
     return {
       ...registration,
@@ -337,14 +351,6 @@ export class FakeContainer {
 }
 
 const original = { ...workerControllerSeams };
-
-/** What the seams did, for a test to assert on. */
-type HarnessEnv = {
-  reloads: number;
-  timers: { run: () => void; ms: number; live: boolean }[];
-  /** Run every timer of at most `upToMs` still waiting, as if its time had come. */
-  elapse: (upToMs?: number) => void;
-};
 
 export const env: HarnessEnv = {
   reloads: 0,
