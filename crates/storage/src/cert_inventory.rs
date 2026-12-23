@@ -294,3 +294,95 @@ impl Db {
         .await?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        certificate_issuance_state_is_terminal, certificate_time_is_expired, db_u64,
+        split_statements, validate_metadata_document, validate_san_json, validate_sealed_material,
+        SealedCertificateMaterial,
+    };
+    use serde_json::json;
+
+    // Limits are spelled out so a changed constant is noticed.
+    #[test]
+    fn names_on_a_certificate_stop_at_their_limits() {
+        let accepted = |dns: Vec<String>, ips: Vec<String>| {
+            validate_san_json(&json!({"dns_names": dns, "ip_addrs": ips}).to_string()).is_ok()
+        };
+        let many = |count| vec!["a".to_string(); count];
+        assert!(accepted(many(100), many(16)));
+        assert!(!accepted(many(101), many(0)));
+        assert!(!accepted(many(0), many(17)));
+        assert!(accepted(vec!["a".repeat(253)], vec![]));
+        assert!(!accepted(vec!["a".repeat(254)], vec![]));
+        assert!(!accepted(vec![], vec!["a".repeat(254)]));
+        assert!(!accepted(vec![String::new()], vec![]));
+        assert!(!accepted(vec![], vec![String::new()]));
+    }
+
+    #[test]
+    fn certificate_metadata_stops_at_its_limits() {
+        let accepted = |document: String| validate_metadata_document(&document).is_ok();
+        let padded = |size: usize| format!("{{}}{}", " ".repeat(size - 2));
+        assert!(accepted(padded(16_384)));
+        assert!(!accepted(padded(16_385)));
+        let keys = |count: usize| {
+            let fields = (0..count).map(|index| (index.to_string(), json!(1)));
+            serde_json::Value::Object(fields.collect()).to_string()
+        };
+        assert!(accepted(keys(64)));
+        assert!(!accepted(keys(65)));
+        for size in [1, 256] {
+            assert!(accepted(
+                json!({"a".repeat(size): "b".repeat(size)}).to_string()
+            ));
+        }
+        assert!(!accepted(json!({"a".repeat(257): "b"}).to_string()));
+        assert!(!accepted(json!({"a": "b".repeat(257)}).to_string()));
+        assert!(!accepted(json!({"": "b"}).to_string()));
+    }
+
+    #[test]
+    fn sealed_material_is_refused_when_any_part_is_missing() {
+        let whole = SealedCertificateMaterial {
+            key_id: "key".into(),
+            ciphertext: vec![1],
+            nonce: vec![2],
+            aad_digest: "digest".into(),
+        };
+        assert!(validate_sealed_material(&whole).is_ok());
+        for drop_part in [
+            (|part| part.key_id.clear()) as fn(&mut SealedCertificateMaterial),
+            |part| part.ciphertext.clear(),
+            |part| part.nonce.clear(),
+            |part| part.aad_digest.clear(),
+        ] {
+            let mut partial = whole.clone();
+            drop_part(&mut partial);
+            assert!(validate_sealed_material(&partial).is_err());
+        }
+    }
+
+    #[test]
+    fn a_delivery_expires_at_its_time_and_ends_in_four_states() {
+        let expired = |at| certificate_time_is_expired(at, "2026-01-01T00:00:00Z").unwrap();
+        assert!(expired("2025-12-31T23:59:59Z"));
+        assert!(expired("2026-01-01T01:00:00+01:00"));
+        assert!(!expired("2026-01-01T00:00:01Z"));
+        for state in ["completed", "failed", "expired", "revoked"] {
+            assert!(certificate_issuance_state_is_terminal(state));
+        }
+        assert!(!certificate_issuance_state_is_terminal("pending"));
+    }
+
+    #[test]
+    fn a_migration_splits_into_statements_and_keeps_a_trigger_whole() {
+        assert_eq!(
+            split_statements("A; -- note; here\n;B;\nCREATE TRIGGER t BEGIN C; D; END; E"),
+            ["A", "B", "CREATE TRIGGER t BEGIN C; D; END", "E"]
+        );
+        assert_eq!(db_u64(7, "count").unwrap(), 7);
+        assert!(db_u64(-1, "count").is_err());
+    }
+}

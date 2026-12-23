@@ -209,7 +209,7 @@ fn a_digest_or_id_of_the_wrong_length_or_alphabet_is_refused() {
 #[test]
 fn only_chunk_files_count_as_objects() {
     let (dir, root, _key) = store();
-    assert!(root.object_files().unwrap().is_empty());
+    assert_eq!(root.object_files().unwrap(), Vec::new());
     let digest = "ab".repeat(32);
     let shard = dir.path().join(OBJECTS_DIR).join("ab");
     std::fs::create_dir_all(shard.join(format!("{}.{CHUNK_EXT}", "cd".repeat(32)))).unwrap();
