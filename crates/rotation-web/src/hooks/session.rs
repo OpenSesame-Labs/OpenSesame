@@ -29,7 +29,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use agent_hooks::{
     AgentContext, AgentContextBuilder, ApprovalResolver, CompositionConfig, EnforcementMode,
-    HostError, IdentityProvider, InterceptionPoint, InterceptionRecord, Interceptor,
+    HostError, IdentityProvider, InterceptionPoint, InterceptionRecord, Interceptor, SpecVersion,
 };
 use tokio::sync::RwLock;
 
@@ -42,6 +42,9 @@ use super::refusal::{Refusal, ShutdownReason};
 
 /// `agent.framework` on every context this crate emits.
 pub const FRAMEWORK: &str = "opensesame-rotation-web";
+/// The Agent Hooks version every session builds its contexts and emitters
+/// under. An emitter denies a context that names another version.
+pub const SPEC: SpecVersion = SpecVersion::V0_1;
 
 /// How a run's hook session is configured. Host configuration (§7.1), never
 /// something a driving agent can reach.
@@ -139,7 +142,12 @@ impl HookSession {
             recipe,
             gate: RwLock::new(()),
             state: Mutex::new(State {
-                builder: AgentContextBuilder::new(&config.agent_id, FRAMEWORK, &config.session_id),
+                builder: AgentContextBuilder::new(
+                    SPEC,
+                    &config.agent_id,
+                    FRAMEWORK,
+                    &config.session_id,
+                ),
                 phase: Phase::Fresh,
                 open_model_calls: 0,
                 labels: LabelLedger::default(),
@@ -213,7 +221,10 @@ impl HookSession {
     #[must_use]
     pub fn with_timestamps(mut self, now: impl Fn() -> String + Send + Sync + 'static) -> Self {
         let state = self.state_mut();
-        let builder = std::mem::replace(&mut state.builder, AgentContextBuilder::new("", "", ""));
+        let builder = std::mem::replace(
+            &mut state.builder,
+            AgentContextBuilder::new(SPEC, "", "", ""),
+        );
         state.builder = builder.with_timestamp_provider(now);
         self
     }

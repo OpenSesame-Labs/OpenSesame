@@ -21,7 +21,9 @@ use agent_hooks::{
 };
 use async_trait::async_trait;
 use hooks_support::{run_input, FakeBrowser};
-use opensesame_rotation_web::hooks::{HookSession, HookedTransport, SessionConfig, BROWSER_VERBS};
+use opensesame_rotation_web::hooks::{
+    HookSession, HookedTransport, SessionConfig, BROWSER_VERBS, SPEC,
+};
 use opensesame_rotation_web::{BrowserTransport, StepError};
 use serde_json::Value;
 
@@ -38,7 +40,7 @@ impl Interceptor for VectorScript {
             wire.get("__ctk_fault__").and_then(Value::as_str) != Some("raise"),
             "scripted raise"
         );
-        verdict_from_wire(&wire).unwrap_or(Verdict {
+        verdict_from_wire(&wire, SPEC).unwrap_or(Verdict {
             decision: Decision::Transform,
             ..Verdict::allow()
         })

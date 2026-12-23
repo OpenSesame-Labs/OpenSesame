@@ -157,7 +157,7 @@ sections below state each, what it shows, and what it does not.
 
 ```text
 (opensesame-rotation-web, 0.1.0, agent-hooks/0.1, [tool_calls, int64_json],
- all four profiles / all knobs, jcs-sha256, rust@0.1.0-alpha.5)
+ all four profiles / all knobs, jcs-sha256, rust@0.8.0-beta.1)
 posture: tool_seam_host_error = terminate; buffered_output = true
 ```
 
@@ -173,8 +173,17 @@ final response content is the report the run returns at `output`.
 `responsibleai/agent-hooks` tag `v0.1.0-alpha.5` (commit
 `61952932e52d5dab091a64677f19272daae619f8`) into
 [`spec/agent-hooks/conformance/`](../../spec/agent-hooks/conformance/README.md),
-matching the exact SDK pin. Nothing is edited, filtered or skipped by id in
-either claim's run: the only skips are the CTK's own capability gate.
+where both claims' tests read it. Nothing is edited, filtered or skipped by id
+in either claim's run: the only skips are the CTK's own capability gate.
+
+The SDK pin (`=0.8.0-beta.1`, upstream commit
+`79aa6d9b474e07bd828f5f99933e250b4f3ec3f2`) is newer than this corpus.
+Upstream's 0.1 set at that commit has 77 vectors: these 47, of which 14 changed
+what they expect, and 30 new ones. It is not vendored, because the repository is at
+its file limit. On 2026-12-23 both harnesses ran against a local copy of all
+77. No vector failed. Claim A passed the same 4 and claim B the same 46. The 30
+new vectors were skipped because they need `host_declaration` or
+`incremental_output`, which neither harness declares.
 
 ## What a host must provide to run each kind of vector
 
@@ -203,7 +212,8 @@ tool call, so what a host must add for them is the wiring: hand
 unchanged, register the redactor when `redact_for_approval` is set, and report
 the emitter's own records and identity pairs. None of the alpha.5 vectors
 carries `run_outcome_by_posture`, and the alpha.5 runner does not read a
-posture, so `tool_seam_host_error` is declaration-only for both claims.
+posture, so `tool_seam_host_error` is declaration-only for both claims. The pinned
+runner does read one, from a host declaration, which neither harness has.
 
 The dependency is on the **mock model**. In this corpus a tool call exists
 only because a scripted model proposed it, and the runner gives a host no way
@@ -246,7 +256,7 @@ under the CTK's own contract, which is claim B.
 ```text
 (opensesame-rotation-web (emission engine, mock loop), 0.1.0, agent-hooks/0.1,
  [model_calls, tool_calls, int64_json], all four profiles / all knobs,
- jcs-sha256 (+ null, vector-scoped), rust@0.1.0-alpha.5)
+ jcs-sha256 (+ null, vector-scoped), rust@0.8.0-beta.1)
 posture: tool_seam_host_error = continue; buffered_output = true
 ```
 

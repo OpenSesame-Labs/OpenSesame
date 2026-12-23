@@ -106,7 +106,7 @@ pub fn authorization_detail(prompt: &ApprovalPrompt<'_>) -> Value {
     if let Some(tool) = tool {
         detail.insert("locations".into(), json!([tool]));
     }
-    detail.insert("spec".into(), json!(agent_hooks::SPEC_VERSION));
+    detail.insert("spec".into(), json!(crate::SPEC_VERSION));
     detail.insert("context_identity".into(), json!(prompt.context_identity));
     detail.insert("interception_point".into(), json!(point));
     let reason = prompt.reason.map(|r| Value::String(r.to_owned()));
