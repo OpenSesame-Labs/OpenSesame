@@ -34,7 +34,7 @@ export function doorSetup(page) {
  */
 export async function openDeviceKeyForm(page) {
   const leave = page.getByRole("button", { name: DEVICE_KEY, exact: true });
-  const seal = page.getByRole("heading", { name: "Seal this device" });
+  const seal = page.getByRole("heading", { name: "Use a passkey or PIN" });
   // A newly opened page can reach network idle before React paints the door.
   await leave.or(seal).first().waitFor({ state: "visible", timeout: 30000 });
   if ((await seal.count()) > 0) return;
@@ -85,7 +85,10 @@ export async function sealByKeyboard(page, tabTo, pin = "48291037") {
   await page.keyboard.insertText(pin);
   await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
   await page.keyboard.insertText(pin);
-  const seal = page.getByRole("button", { name: "Seal with PIN", exact: true });
+  const seal = page.getByRole("button", {
+    name: "Create vault with PIN",
+    exact: true,
+  });
   await expect(seal).toBeEnabled();
   await tabTo(page, seal);
   await page.keyboard.press("Enter");

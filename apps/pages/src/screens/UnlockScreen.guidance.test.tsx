@@ -153,8 +153,8 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     };
     v.methods = [];
     render(<UnlockScreen />);
-    const note = screen.getByText("No key opens it.");
-    expect(note.className).toBe("hint");
+    const note = screen.getByText(/nothing here can open it/);
+    expect(note.className).toBe("door__note");
     expect(statusNotices()).toEqual([]);
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Unlock/ })).toBeNull();

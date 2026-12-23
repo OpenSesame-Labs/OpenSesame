@@ -39,6 +39,7 @@ if (out) fs.mkdirSync(out, { recursive: true });
 // Four walks share the machine, so a slow one is not a broken one.
 const PATIENCE = { timeout: 90_000 };
 const PASSWORD = "copper lantern meadow";
+const NEXT = "velvet harbour thistle";
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
 const WALKS = [
   { name: "desktop", workerDelay: 0 },
@@ -168,24 +169,47 @@ const vaultOpen = (page) =>
     .waitFor(PATIENCE);
 
 /** The vault is really kept: the password opens it on the next visit. */
-async function comeBack(page, walk) {
+async function comeBack(page, walk, password = PASSWORD) {
   await page.reload({ waitUntil: "domcontentloaded" });
   const field = page.getByLabel(/password/i).first();
   await field.waitFor(PATIENCE);
   await shot(page, walk, "5-coming-back");
-  await field.fill(PASSWORD);
+  await field.fill(password);
   await field.press("Enter");
   await vaultOpen(page);
 }
 
-/** The key somebody wrote down opens the vault too. */
-async function useTheRecoveryKey(page, key) {
+/**
+ * They forget the password. The question that says so leads to the key they
+ * wrote down, not to deleting; then Settings takes a new password, and that
+ * one opens the vault.
+ */
+async function forgetThePassword(page, walk, key) {
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("tab", { name: "Recovery key" }).click();
+  await page.getByRole("button", { name: "Forgotten how to unlock?" }).click();
+  await shot(page, walk, "6-forgotten");
+  await page.getByRole("button", { name: "Use my recovery key" }).click();
   const field = page.getByRole("textbox", { name: "Recovery key" });
   await field.fill(key.replace(/\s/g, ""));
   await field.press("Enter");
   await vaultOpen(page);
+
+  await page.goto(new URL("settings/security", url).href, {
+    waitUntil: "domcontentloaded",
+  });
+  await page.getByRole("tab", { name: "Recovery key" }).click();
+  await field.fill(key.replace(/\s/g, ""));
+  await field.press("Enter");
+  await vaultOpen(page);
+  const row = page.locator(".sw", { hasText: /^Password/ }).first();
+  await row.getByRole("button", { name: "Change" }).click();
+  const sheet = page.getByRole("dialog", { name: "Password" });
+  await sheet.getByLabel("New password").fill(NEXT);
+  await sheet.getByLabel("Type it again").fill(NEXT);
+  await shot(page, walk, "7-change");
+  await sheet.getByRole("button", { name: "Change password" }).click();
+  await sheet.waitFor({ state: "detached", timeout: 30_000 });
+  await comeBack(page, walk, NEXT);
 }
 
 async function walkOnce(walk) {
@@ -230,7 +254,7 @@ async function walkOnce(walk) {
       "the first visit never reloads itself",
     );
     await comeBack(page, walk);
-    await useTheRecoveryKey(page, key);
+    await forgetThePassword(page, walk, key);
     assert.deepEqual(errors, [], "no page errors");
     console.log(`PASS ${walk.name}: a first-time visitor has a vault`);
   } catch (error) {

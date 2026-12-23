@@ -14,6 +14,8 @@ import {
 } from "@opensesame/app-core/lib/notices.js";
 import { RemoteCodeError } from "@opensesame/app-core/lib/vault/remote-code.js";
 import {
+  MAX_PIN_LENGTH,
+  MIN_PIN_LENGTH,
   type UnlockMethodId,
   type WebauthnHostCheck,
   checkWebauthnHost,
@@ -42,6 +44,8 @@ import {
   type SheetRequest,
 } from "./security/MethodSheet.js";
 import type { Run } from "./security/run.js";
+
+const PIN_WORDS = `${MIN_PIN_LENGTH} to ${MAX_PIN_LENGTH} letters or numbers`;
 
 const ENROLL_PASSKEY_PARAM = "enroll-passkey";
 const NOTICE_ID = "unlock-methods";
@@ -78,6 +82,7 @@ export function UnlockMethodsPanel() {
   const secondStepRef = useGuideTarget<HTMLButtonElement>(
     "settings.second-step",
   );
+  const passwordRef = useGuideTarget<HTMLButtonElement>("settings.password");
   const recoveryRef = useGuideTarget<HTMLButtonElement>("settings.recovery");
 
   useEffect(() => {
@@ -136,6 +141,7 @@ export function UnlockMethodsPanel() {
 
   const keyRow = (kind: KeyKind, sub: string, enrolledSub: string) => {
     const on = enrolled.includes(kind);
+    const target = kind === "password" ? passwordRef : undefined;
     return (
       <MethodRow
         kind={kind}
@@ -146,22 +152,21 @@ export function UnlockMethodsPanel() {
         action={
           on ? (
             <IconKey
-              label={kind === "pin" ? "Change" : "Remove"}
+              keyRef={target}
+              label={kind === "passkey" ? "Remove" : "Change"}
               small
               disabled={busy}
-              onClick={open(
-                kind,
-                kind === "passkey" || kind === "password" ? "remove" : "change",
-              )}
+              onClick={open(kind, kind === "passkey" ? "remove" : "change")}
             >
-              {kind === "pin" ? (
-                <IconEdit size={16} />
-              ) : (
+              {kind === "passkey" ? (
                 <IconTrash size={16} />
+              ) : (
+                <IconEdit size={16} />
               )}
             </IconKey>
           ) : (
             <IconKey
+              keyRef={target}
               label="Add"
               small
               disabled={busy}
@@ -207,27 +212,22 @@ export function UnlockMethodsPanel() {
             </p>
           ) : null}
           {keyRow(
+            "password",
+            "Words you choose. Works on any device that has this vault.",
+            header?.hint
+              ? "The reminder you saved shows at unlock."
+              : "The words you type to unlock.",
+          )}
+          {keyRow(
             "passkey",
             "Face, fingerprint or the device PIN, through this browser.",
             `This browser, ${webauthnHost.hostname}. Face, fingerprint or the device PIN.`,
           )}
           {keyRow(
             "pin",
-            "Four to twelve digits, held on this device.",
-            "Four to twelve digits, held on this device.",
+            `${PIN_WORDS}, held on this device.`,
+            `${PIN_WORDS}, held on this device.`,
           )}
-          {/* A master password is never added or changed (ADR 0180). A vault
-              that already holds one keeps its row, so it can be removed once
-              a passkey is in place — and only then. */}
-          {enrolled.includes("password")
-            ? keyRow(
-                "password",
-                "",
-                header?.hint
-                  ? "The reminder you saved shows at unlock."
-                  : "Master password.",
-              )
-            : null}
         </div>
       </section>
 

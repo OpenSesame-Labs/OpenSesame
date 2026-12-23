@@ -16,6 +16,23 @@ import type { GuideGoalDescriptor } from "./goal-types.js";
 
 export const SETTINGS_GOALS: readonly GuideGoalDescriptor[] = [
   {
+    id: "vault.password.change",
+    title: "Change your password",
+    routes: ["/settings/security"],
+    libraryOnly: true,
+    guide: [
+      "guide/1",
+      'goal "vault.password.change"',
+      'say "Your password opens this vault. You can change it while the vault is open, and nothing inside changes."',
+      'navigate "/settings/security"',
+      'wait route "/settings/security" timeout=15000',
+      'focus "settings.password" "Select this to choose a new password. It needs 12 characters or more. Never type a password into a tour." side=left',
+      'wait target "settings.password" event=activate timeout=60000',
+      'success "Type the new password twice here."',
+      "end",
+    ].join("\n"),
+  },
+  {
     id: "settings.general.review",
     title: "Tour Settings: General",
     routes: ["/settings"],

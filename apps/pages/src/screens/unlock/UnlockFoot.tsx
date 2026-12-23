@@ -21,6 +21,7 @@ export function UnlockFoot({
   setError,
   onUsePassword,
   onAskReset,
+  onUseRecovery,
   onKeepVault,
   onDeleteVault,
 }: {
@@ -34,6 +35,7 @@ export function UnlockFoot({
   setError: (message: string | null) => void;
   onUsePassword: () => void;
   onAskReset: () => void;
+  onUseRecovery: (() => void) | undefined;
   onKeepVault: () => void;
   onDeleteVault: () => void;
 }) {
@@ -63,6 +65,7 @@ export function UnlockFoot({
         <ResetVault
           open={showReset}
           onOpen={onAskReset}
+          onUseRecovery={onUseRecovery}
           onDelete={onDeleteVault}
           onKeep={onKeepVault}
         />

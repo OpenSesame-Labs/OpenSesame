@@ -104,7 +104,7 @@ describe("sealing a new vault from the first-run form", () => {
           confirm: "48291037",
           setPin,
         }),
-      ).rejects.toThrow("Seal this device with a passkey or a PIN.");
+      ).rejects.toThrow("Choose a passkey or a PIN for this vault.");
       expect(store.createWithPasskey).not.toHaveBeenCalled();
       expect(store.createWithPin).not.toHaveBeenCalled();
     },

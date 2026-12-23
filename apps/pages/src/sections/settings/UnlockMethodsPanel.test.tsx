@@ -74,14 +74,9 @@ describe("UnlockMethodsPanel", () => {
     expect(document.querySelectorAll("input")).toHaveLength(0);
     expect(row("Passkey").getByRole("button", { name: "Add" })).toBeTruthy();
     expect(row("PIN").getByRole("button", { name: "Add" })).toBeTruthy();
-    // A vault that already holds a master password can only drop it: no
-    // Add, no Change (ADR 0180).
     expect(
-      row("Password").getByRole("button", { name: "Remove" }),
+      row("Password").getByRole("button", { name: "Change" }),
     ).toBeTruthy();
-    expect(
-      row("Password").queryByRole("button", { name: "Change" }),
-    ).toBeNull();
     // State is a glyph whose sentence is its accessible name, never a pill.
     expect(row("Password").getByRole("img", { name: "Enrolled" })).toBeTruthy();
     const authenticator = row("Authenticator app").getByRole("button", {

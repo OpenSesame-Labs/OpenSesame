@@ -274,7 +274,7 @@ async function sealGate(page, walkHere) {
   await walkHere("seal PIN", ["gate.unlock"]);
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Seal with PIN" }).click();
+  await page.getByRole("button", { name: "Create vault with PIN" }).click();
   await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")

@@ -32,6 +32,7 @@ import {
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useFileWaitingForVault } from "../bindings/pending-import.js";
 import { IconEye, IconEyeOff } from "../components/Icons.js";
+import { landFocus } from "../lib/focus.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
 import { GuideTarget } from "../tutorial/registry/react.jsx";
@@ -412,6 +413,18 @@ function UnlockForm({
     });
   }
 
+  function pickMethod(id: UnlockTabId): void {
+    cancelPasskeyCeremony();
+    // The fallback notice steers toward one road; any other tab — PIN or
+    // not — replaces that steer, so it goes.
+    dismissNotice("unlock:authenticator");
+    setMethod(id);
+    setError(null);
+    setConfirm("");
+    setProtectorSecret("");
+    setReveal(false); // one toggle serves every field
+  }
+
   const pinProblems =
     firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
   const pinProblem =
@@ -567,17 +580,7 @@ function UnlockForm({
                     ? sealPinRef
                     : undefined
               }
-              onPick={(id) => {
-                cancelPasskeyCeremony();
-                // The fallback notice steers toward one road; any other
-                // tab — PIN or not — replaces that steer, so it goes.
-                dismissNotice("unlock:authenticator");
-                setMethod(id);
-                setError(null);
-                setConfirm("");
-                setProtectorSecret("");
-                setReveal(false); // one toggle serves every field
-              }}
+              onPick={pickMethod}
             />
           ) : null}
 
@@ -778,6 +781,16 @@ function UnlockForm({
         setError={setError}
         onUsePassword={onCreate}
         onAskReset={() => setShowReset(true)}
+        onUseRecovery={
+          methods.includes("recovery") && showMethodTabs
+            ? () => {
+                setShowReset(false);
+                pickMethod("recovery");
+                // Already on that tab, nothing changes to move the caret.
+                requestAnimationFrame(() => landFocus(protectorRef.current));
+              }
+            : undefined
+        }
         onKeepVault={() => setShowReset(false)}
         onDeleteVault={() => void store.destroy()}
       />

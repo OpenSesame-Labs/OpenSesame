@@ -137,7 +137,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     render(<UnlockScreen />);
     const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
     goLocalOnly();
-    expect(heading()).toBe("Seal this device");
+    expect(heading()).toBe("Use a passkey or PIN");
     fireEvent.click(
       screen.getByRole("button", { name: "Use a password instead" }),
     );

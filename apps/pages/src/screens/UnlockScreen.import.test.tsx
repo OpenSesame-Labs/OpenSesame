@@ -107,7 +107,7 @@ describe("a file held for a vault", () => {
     choose(env());
     goLocalOnly();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Seal this device",
+      "Use a passkey or PIN",
     );
     expect(screen.getByText("app.env")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove file" }));

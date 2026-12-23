@@ -92,8 +92,12 @@ opens, and opens again with the same password and with the recovery key.
 - A vault sealed with a password can be opened on a second device, which a PIN
   vault cannot. An exported header can be attacked offline, which is why the
   strength rule stands.
-- Settings › Security still offers only Remove for a password (ADR 0180 §2).
-  Changing one there is needed now and is the next change after this.
+- Settings › Security adds, changes and removes a password, replacing ADR
+  0180 §2. A change does not ask for the old one: the vault is already open, a
+  PIN never asked either, and somebody who came in by their recovery key does
+  not know it. Whoever holds an open vault can already read all of it.
+- "Forgotten how to unlock?" offers the recovery key first, where the vault
+  has one, and deleting only after it.
 - A deployment that relied on Google through the broker being on must add it
   once: "Choose features first", then the Identity tab. A device that had
   already saved any setting keeps the broker on, because the old record wrote
