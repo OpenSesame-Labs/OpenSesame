@@ -825,7 +825,7 @@
       },
       {
         "path": "crates/task-bus/src/lib_tests.rs",
-        "sha256": "9b9cf380a813edd9386a20dee2bf9e55bbeb06df4199c1177318e225961c9d57"
+        "sha256": "3a9325fe858560842062494bdfa6359049499dec29495698f73ac934167fea7e"
       },
       {
         "path": "crates/task-bus/src/nats_tests.rs",
@@ -845,7 +845,7 @@
       },
       {
         "path": "crates/task-bus/src/nats_live_roles.rs",
-        "sha256": "b86d4a41b65e9d59c48404f5f6d1c87a197e80f74c20e79afd52aa4c5b22d70f"
+        "sha256": "7ea36503ad509d13a176ee81e91eab8c472060ae80730b233d0f19fb7add2640"
       },
       {
         "path": "crates/task-bus/src/nats_live_routes.rs",
@@ -861,7 +861,7 @@
       },
       {
         "path": "crates/task-bus/src/nats_live_topology.rs",
-        "sha256": "1e18bdbba3244a425e9d26597906697ec04ab9b045e6e54c4d4ab57c73286f2c"
+        "sha256": "9444fbe4529342518486632c6cb3b9d05ca603986702f8fd4a5459c0c23a9996"
       },
       {
         "path": "crates/transport-security/src/lib.rs",

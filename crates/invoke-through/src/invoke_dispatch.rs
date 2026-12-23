@@ -1,6 +1,9 @@
 //! The fenced dispatch half of [`Invoker`]: response-side controls.
 
-use super::*;
+use super::{
+    scrub_all, scrub_needles, BodyExt, Bytes, Full, Instant, InvokeError, InvokeResponse, Invoker,
+    Limited, Needles, PreparedRequest, ReceiptMeta, RESPONSE_HEADER_ALLOWLIST,
+};
 
 impl Invoker {
     /// Send a credentialed request and read the answer through every fence on

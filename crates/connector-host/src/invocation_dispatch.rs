@@ -1,6 +1,9 @@
 //! Connector dispatch with optional invocation-local context.
 
-use super::*;
+use super::{
+    constrained_http, is_constrained_http, HostError, HostRuntime, InvocationBinding,
+    InvokeRequest, InvokeResult,
+};
 
 impl HostRuntime {
     /// # Errors

@@ -184,8 +184,7 @@ fn param_list_open(bytes: &[u8], code: &[bool], name_at: usize) -> Option<usize>
         }
         match bytes[index] {
             b')' | b']' | b'}' => depth += 1,
-            b'(' | b'[' if depth > 0 => depth -= 1,
-            b'{' if depth > 0 => depth -= 1,
+            b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
             b'{' | b';' if depth == 0 => return None,
             b'(' | b'|' if depth == 0 => return Some(index),
             _ => {}

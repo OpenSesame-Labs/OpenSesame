@@ -65,7 +65,7 @@ fn the_declared_identity_provider_meets_the_golden_vectors() {
     let text = std::fs::read_to_string(corpus().join("golden/identity.json")).expect("golden file");
     let doc: Value = serde_json::from_str(&text).expect("golden JSON");
     let fixtures = doc["fixtures"].as_array().expect("fixtures");
-    assert!(!fixtures.is_empty());
+    assert_ne!(fixtures.len(), 0);
     for fixture in fixtures {
         let id = &fixture["id"];
         let context: AgentContext =

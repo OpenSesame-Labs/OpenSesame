@@ -92,7 +92,7 @@ fn alias_forward_let(
     // Whitespace and comments before the value's terminator are not part of
     // it: `{ stmts; dispatch }` forwards the alias like `dispatch}` does.
     let mut after = skip_item_gap(&source[index + name.len()..]);
-    after = strip_turbofish(after).map(skip_item_gap).unwrap_or(after);
+    after = strip_turbofish(after).map_or(after, skip_item_gap);
     if after.starts_with('(') {
         return None;
     }
@@ -202,8 +202,8 @@ fn skip_item_gap(after: &str) -> &str {
 }
 
 fn function_item_head(source: &str, index: usize) -> Option<usize> {
-    let rest = &source[index..];
     const HEADS: &[&str] = &["::execute", "::send", ".execute", ".send"];
+    let rest = &source[index..];
     let head = HEADS.iter().copied().find(|head| rest.starts_with(head))?;
     if head.starts_with('.') && index > 0 && source.as_bytes()[index - 1] == b':' {
         return None;
@@ -287,10 +287,10 @@ fn alias_call_len(
     // Whitespace and comments before the argument list are not a boundary:
     // `dispatch (request)` and `dispatch /* c */ (request)` are calls.
     let mut after = skip_item_gap(&source[index + name.len()..]);
-    after = strip_turbofish(after).map(skip_item_gap).unwrap_or(after);
+    after = strip_turbofish(after).map_or(after, skip_item_gap);
     while after.starts_with(')') {
         after = skip_item_gap(&after[1..]);
-        after = strip_turbofish(after).map(skip_item_gap).unwrap_or(after);
+        after = strip_turbofish(after).map_or(after, skip_item_gap);
     }
     if !after.starts_with('(') {
         return None;

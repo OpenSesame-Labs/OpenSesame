@@ -255,7 +255,7 @@ async fn tls_first_handshake_is_supported_and_required_by_the_profile() {
     .await
     .err()
     .expect("a client that waits for INFO before TLS cannot connect to a handshake_first server");
-    assert!(!format!("{error:#}").is_empty());
+    assert_ne!(format!("{error:#}").len(), 0);
 }
 
 /// `verify_and_map: true`: a certificate whose SAN is listed becomes that

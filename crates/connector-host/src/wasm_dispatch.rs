@@ -1,6 +1,9 @@
 //! Per-invocation component dispatch.
 
-use super::*;
+use super::{
+    map_invoke_error, opaque_guest_summary, opensesame_param_digest, types, Connector, HostError,
+    InvocationBinding, InvokeRequest, InvokeResult, Resource, WasmConnector,
+};
 
 impl Connector for WasmConnector {
     fn id(&self) -> &str {

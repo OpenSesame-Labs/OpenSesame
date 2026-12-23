@@ -9,7 +9,7 @@ use opensesame_domain::{
     OPAQUE_RESULT_RECEIPT_SCHEMA_VERSION,
 };
 use opensesame_task_access::{TaskAccessEngine, TaskStore};
-use opensesame_time::Utc;
+use opensesame_time::{DateTime, Utc};
 use serde_json::json;
 
 use crate::{Broker, FinishReceiptParts};
@@ -128,6 +128,27 @@ pub(crate) fn frozen_authz_request(
     }
 }
 
+/// The live task run must still hold the capability, at the exact state and
+/// ceiling the intent was frozen against.
+fn assert_frozen_task_state<S: TaskStore>(
+    tasks: &TaskAccessEngine<S>,
+    intent: &FrozenIntentV2,
+    required: &Capability,
+    now: DateTime<Utc>,
+) -> anyhow::Result<()> {
+    let run =
+        tasks.assert_capability(intent.task_run_id, required, intent.task_state_version, now)?;
+    if run.state_digest != intent.task_state_digest {
+        return Err(DomainError::TaskStateVersionMismatch {
+            expected: intent.task_state_version,
+            actual: run.state_version,
+        }
+        .into());
+    }
+    tasks.assert_ceiling_unchanged(&run)?;
+    Ok(())
+}
+
 impl Broker {
     /// Persist digest → authorize that digest → execute canonical arguments from the same intent.
     ///
@@ -165,20 +186,7 @@ impl Broker {
             input.required_capability == required,
             "required capability does not match the frozen operation"
         );
-        let run = tasks.assert_capability(
-            intent.task_run_id,
-            &required,
-            intent.task_state_version,
-            now,
-        )?;
-        if run.state_digest != intent.task_state_digest {
-            return Err(DomainError::TaskStateVersionMismatch {
-                expected: intent.task_state_version,
-                actual: run.state_version,
-            }
-            .into());
-        }
-        tasks.assert_ceiling_unchanged(&run)?;
+        assert_frozen_task_state(tasks, &intent, &required, now)?;
 
         if !self.db.authority_quorum_ok().await? {
             return Err(
@@ -291,21 +299,12 @@ impl Broker {
             &authority,
         );
 
-        let outcome = match result {
-            Ok(r) => {
-                let (state, outcome) = if r.ok {
-                    (InvocationState::Succeeded, ReceiptOutcome::Succeeded)
-                } else {
-                    (InvocationState::Failed, ReceiptOutcome::Failed)
-                };
-                invocation.transition(state, Utc::now())?;
-                outcome
-            }
-            Err(_) => {
-                invocation.transition(InvocationState::Failed, Utc::now())?;
-                ReceiptOutcome::Failed
-            }
+        let (state, outcome) = if result.is_ok_and(|r| r.ok) {
+            (InvocationState::Succeeded, ReceiptOutcome::Succeeded)
+        } else {
+            (InvocationState::Failed, ReceiptOutcome::Failed)
         };
+        invocation.transition(state, Utc::now())?;
         let outcome = if self
             .host
             .permits_outcome_disclosure(&input.connection_policy_id)

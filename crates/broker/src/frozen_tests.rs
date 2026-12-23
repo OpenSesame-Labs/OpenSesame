@@ -130,6 +130,10 @@ fn a_grant_only_covers_what_it_was_narrowed_to() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each replay reuses the receipt the first call stored, so the steps are one case"
+)]
 async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
     let org = OrganizationId::new();
     let principal = PrincipalId::new();
@@ -267,7 +271,7 @@ async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
         error.downcast_ref::<DomainError>(),
         Some(DomainError::FrozenIntentDigestMismatch)
     ));
-    broker.policy.relationships = Default::default();
+    broker.policy.relationships = opensesame_authz::RelationshipStore::default();
     let error = broker.invoke_frozen(&tasks, invoke()).await.unwrap_err();
     assert!(error.to_string().contains("current authorization denied"));
     let error = broker

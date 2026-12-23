@@ -70,11 +70,13 @@ async fn hook_records_are_append_only_and_ordered() {
         .await
         .is_err());
     assert_eq!(db.agent_hook_records(ORG, "run:1").await.unwrap().len(), 2);
-    assert!(db
-        .agent_hook_records("org:two", "run:1")
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.agent_hook_records("org:two", "run:1")
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
 
     let mut prose = record(3);
     prose.decision = "maybe".into();

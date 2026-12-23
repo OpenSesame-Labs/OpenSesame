@@ -681,8 +681,8 @@ mod tests {
     fn constraint_default_is_unset_for_any_payload_type() {
         let constraint = Constraint::<KeyUsage>::default();
         assert_eq!(constraint.mode, ConstraintMode::Unset);
-        assert!(constraint.allowed.is_empty());
-        assert!(constraint.required.is_empty());
+        assert_eq!(constraint.allowed.len(), 0);
+        assert_eq!(constraint.required.len(), 0);
     }
 
     #[test]

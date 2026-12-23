@@ -54,6 +54,10 @@ fn every_network_catalog_connector_has_a_generic_execution_contract() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one connection goes from catalog entry to real egress against its own local provider"
+)]
 async fn catalog_connection_executes_real_credentialed_egress() {
     async fn token(Form(_form): Form<HashMap<String, String>>) -> Json<serde_json::Value> {
         Json(serde_json::json!({
@@ -240,6 +244,10 @@ async fn catalog_connection_executes_real_credentialed_egress() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the reflecting provider and the connection it answers are read together"
+)]
 async fn reflected_credential_in_response_headers_is_not_returned() {
     async fn token(Form(_form): Form<HashMap<String, String>>) -> Json<serde_json::Value> {
         Json(serde_json::json!({

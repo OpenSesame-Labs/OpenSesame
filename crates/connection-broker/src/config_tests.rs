@@ -72,7 +72,7 @@ fn a_configured_oauth_provider_reports_clean() {
     );
     let github = catalog::find("github").expect("catalog").expect("github");
     assert!(cfg.configured(github));
-    assert!(cfg.missing_config(github).is_empty());
+    assert_eq!(cfg.missing_config(github).len(), 0);
 }
 
 #[test]

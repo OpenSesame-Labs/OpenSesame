@@ -187,7 +187,7 @@ mod tests {
         );
         log.complete(2, Some(r2));
         log.complete(3, Some(r3));
-        assert!(sequences(&log).is_empty());
+        assert_eq!(sequences(&log).len(), 0);
         assert_eq!(log.waiting(), 2);
         log.complete(0, Some(r0));
         assert_eq!(sequences(&log), [0]);

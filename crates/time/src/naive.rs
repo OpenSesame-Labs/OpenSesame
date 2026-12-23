@@ -13,6 +13,9 @@ use crate::{DateTime, Duration, Formatted, ParseError, Utc};
 pub struct NaiveDateTime(pub(crate) PrimitiveDateTime);
 
 impl NaiveDateTime {
+    /// # Errors
+    ///
+    /// Returns an error when `input` does not match `format` or is out of range.
     pub fn parse_from_str(input: &str, format: &str) -> Result<Self, ParseError> {
         let compact;
         let with_seconds;
@@ -93,6 +96,7 @@ impl NaiveDateTime {
         DateTime::from_primitive(self.0, Utc)
     }
 
+    #[must_use]
     pub fn checked_add_signed(self, duration: Duration) -> Option<Self> {
         let total = self
             .0
@@ -174,6 +178,9 @@ impl<'de> serde::Deserialize<'de> for NaiveDateTime {
 pub struct NaiveDate(pub(crate) Date);
 
 impl NaiveDate {
+    /// # Errors
+    ///
+    /// Returns an error when `input` does not match `format` or is out of range.
     pub fn parse_from_str(input: &str, format: &str) -> Result<Self, ParseError> {
         if format != "%Y-%m-%d" || !valid_date(input) {
             return Err(ParseError::new("invalid date"));

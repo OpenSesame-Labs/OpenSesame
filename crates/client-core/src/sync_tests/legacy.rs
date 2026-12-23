@@ -58,9 +58,8 @@ fn legacy_migration_rejects_invalid_cursor_via_validate_cursor() {
         } else {
             SyncStore::migrate_trusted_legacy_snapshot(&key, device_id, &valid)
         };
-        let rejected = match migrated {
-            Err(error) => error,
-            Ok(_) => panic!("invalid cursor was migrated"),
+        let Err(rejected) = migrated else {
+            panic!("invalid cursor was migrated");
         };
         assert_eq!(rejected.to_string(), bound.to_string());
     }
@@ -189,7 +188,7 @@ fn trusted_legacy_snapshot_can_be_resealed_without_automatic_downgrade() {
     );
     let mut normal = SyncStore::new("new-device");
     assert!(normal.import_ciphertext_snapshot(&key, &snapshot).is_err());
-    assert!(normal.opaque_blobs().is_empty());
+    assert_eq!(normal.opaque_blobs().len(), 0);
     let migrated =
         SyncStore::migrate_trusted_legacy_snapshot(&key, "new-device", &snapshot).unwrap();
     assert_eq!(migrated.cursor().device_id, "new-device");

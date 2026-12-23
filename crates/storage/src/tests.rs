@@ -652,7 +652,7 @@ async fn credential_generation_migration_backfills_baseline_rows() {
         .await
         .unwrap()
         .get::<String, _>("version");
-    assert!(!version.is_empty());
+    assert_ne!(version.len(), 0);
 }
 
 #[tokio::test]
@@ -1575,37 +1575,31 @@ async fn certmgr_rows_are_isolated_between_organizations() {
         .await
         .unwrap()
         .is_none());
-    assert!(db
+    let found = db
         .list_certificates("org:two", &CertificateFilter::default())
         .await
-        .unwrap()
-        .is_empty());
+        .unwrap();
+    assert_eq!(found.len(), 0);
     assert!(db
         .get_signer("org:two", "signer:one")
         .await
         .unwrap()
         .is_none());
-    assert!(db.list_signers("org:two").await.unwrap().is_empty());
+    assert_eq!(db.list_signers("org:two").await.unwrap().len(), 0);
     assert!(db
         .get_approval_request("org:two", "request:approval")
         .await
         .unwrap()
         .is_none());
-    assert!(db
-        .list_approval_requests("org:two", None)
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(db
-        .list_installations("org:two", None)
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(db
+    let found = db.list_approval_requests("org:two", None).await.unwrap();
+    assert_eq!(found.len(), 0);
+    let found = db.list_installations("org:two", None).await.unwrap();
+    assert_eq!(found.len(), 0);
+    let found = db
         .match_installation_by_fingerprint("org:two", "fp:observed")
         .await
-        .unwrap()
-        .is_empty());
+        .unwrap();
+    assert_eq!(found.len(), 0);
 }
 
 #[tokio::test]
@@ -2388,11 +2382,8 @@ async fn certmgr_discovery_jobs_and_installations_round_trip() {
         1
     );
     assert!(db.delete_discovery_job("org:one", "job:one").await.unwrap());
-    assert!(db
-        .list_installations("org:one", None)
-        .await
-        .unwrap()
-        .is_empty());
+    let found = db.list_installations("org:one", None).await.unwrap();
+    assert_eq!(found.len(), 0);
 }
 
 #[tokio::test]
@@ -2719,7 +2710,7 @@ async fn certmgr_metadata_and_limit_filters_narrow_the_result() {
         )
         .await
         .unwrap();
-    assert!(literal.is_empty());
+    assert_eq!(literal.len(), 0);
 }
 
 #[tokio::test]
@@ -2780,11 +2771,11 @@ async fn certmgr_expiring_helper_matches_the_legacy_shape() {
             .len(),
         1
     );
-    assert!(db
+    let found = db
         .list_certificates_expiring_before("org:two", "2027-01-01T00:00:00+00:00")
         .await
-        .unwrap()
-        .is_empty());
+        .unwrap();
+    assert_eq!(found.len(), 0);
 }
 
 #[tokio::test]
@@ -2929,7 +2920,7 @@ async fn certmgr_escaped_wildcards_match_literally_not_everything() {
         )
         .await
         .unwrap();
-    assert!(matched.is_empty());
+    assert_eq!(matched.len(), 0);
 
     // A 100k-character subject is stored verbatim; only the pattern clamps.
     let long_cn = "x".repeat(100_000);

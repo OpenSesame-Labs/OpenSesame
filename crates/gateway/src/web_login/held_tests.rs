@@ -77,8 +77,8 @@ async fn a_second_rung_in_this_process_publishes_no_outcome_either() {
     // The same target is already queued here: the second rung is dispatched
     // as a skipped one, and the dispatcher publishes nothing for it.
     dispatch::publish(&world.state, &event(&world, SITE), Utc::now()).await;
-    assert!(world.published(EVENT_RENEWAL_SUCCEEDED).await.is_empty());
-    assert!(world.published(EVENT_RENEWAL_FAILED).await.is_empty());
+    assert_eq!(world.published(EVENT_RENEWAL_SUCCEEDED).await.len(), 0);
+    assert_eq!(world.published(EVENT_RENEWAL_FAILED).await.len(), 0);
 
     world.state.web_login_runs.abort_all();
     world.state.web_login_runs.idle().await;

@@ -17,7 +17,7 @@ mod tests {
             types::InvokeError::Unauthorized("1-ssecca-ecar".into()),
             types::InvokeError::ApprovalRequired("1-ssecca-ecar".into()),
             types::InvokeError::ProviderError((599, "1-ssecca-ecar".into())),
-            types::InvokeError::RateLimited(Some(123456)),
+            types::InvokeError::RateLimited(Some(123_456)),
             types::InvokeError::Transient("1-ssecca-ecar".into()),
             types::InvokeError::Permanent("1-ssecca-ecar".into()),
         ];

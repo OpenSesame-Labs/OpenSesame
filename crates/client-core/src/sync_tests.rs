@@ -307,7 +307,7 @@ fn equal_epoch_conflicts_fail_atomically_but_identical_retries_succeed() {
         empty.apply_remote(&key, &[other, first.clone(), second]),
         Err(ClientCoreError::InvalidBlob(_))
     ));
-    assert!(empty.opaque_blobs().is_empty());
+    assert_eq!(empty.opaque_blobs().len(), 0);
     assert_eq!(empty.cursor().epoch, 0);
     assert_eq!(
         empty

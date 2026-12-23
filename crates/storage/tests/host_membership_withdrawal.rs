@@ -79,7 +79,7 @@ fn assertion(revision: &str) -> String {
     .to_string()
 }
 
-fn launch<'a>(handle: &'a str) -> AgentLaunch<'a> {
+fn launch(handle: &str) -> AgentLaunch<'_> {
     AgentLaunch {
         handle_digest: handle,
         principal_id: PERSON,
@@ -93,6 +93,10 @@ fn launch<'a>(handle: &'a str) -> AgentLaunch<'a> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each retry depends on the rows the earlier withdrawal left"
+)]
 async fn withdrawal_blocks_old_evidence_and_preserves_a_new_revision_on_retry() {
     let db = database().await;
     let old = pair(&db, "old").await;

@@ -75,10 +75,12 @@ fn globally_routable_v6(ip: std::net::Ipv6Addr) -> bool {
     // IETF protocol assignments (Teredo, benchmarking, ORCHID, AMT, and
     // friends), documentation, deprecated 6to4, and the newer 3fff::/20
     // documentation block are not ordinary globally routable destinations.
-    !(segments[0] == 0x2001 && segments[1] <= 0x01ff)
-        && !(segments[0] == 0x2001 && segments[1] == 0x0db8)
-        && segments[0] != 0x2002
-        && !(segments[0] == 0x3fff && segments[1] & 0xf000 == 0)
+    match segments[0] {
+        0x2001 => segments[1] > 0x01ff && segments[1] != 0x0db8,
+        0x2002 => false,
+        0x3fff => segments[1] & 0xf000 != 0,
+        _ => true,
+    }
 }
 
 /// Whether a resolved address is globally routable unicast according to the

@@ -193,7 +193,7 @@
     },
     {
       "path": "crates/gateway/src/config.rs",
-      "sha256": "4753d3757f9733d36ad261a53788c7f1508528ae6545e467cd84787fdbff580d"
+      "sha256": "20935fc27e9b6f1b3a8a71320d90f98cc07b9289d99d8b083df1bc6623cc1b54"
     },
     {
       "path": "crates/gateway/src/transport/mod.rs",

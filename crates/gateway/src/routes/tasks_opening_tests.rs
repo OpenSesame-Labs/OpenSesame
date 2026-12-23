@@ -119,6 +119,10 @@ async fn oversized_frozen_intent_is_refused_before_it_can_be_issued() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the agent must hold a real opening before its recovery can be refused"
+)]
 async fn routed_agent_invocation_gets_its_opening_but_cannot_use_recovery() {
     let mut state = crate::app_state::test_demo_state().await;
     let boot = state.bootstrap.lock().unwrap().clone().unwrap();

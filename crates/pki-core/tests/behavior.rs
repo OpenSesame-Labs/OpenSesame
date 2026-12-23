@@ -381,7 +381,7 @@ fn given_a_self_signed_profile_when_a_certificate_is_issued_then_it_stands_alone
     let (issued, key) = leaf::issue_self_signed(&params, KeyAlgorithm::Ed25519).unwrap();
 
     // Then it carries no issuer chain but is otherwise a complete certificate.
-    assert!(issued.chain_pem.is_empty());
+    assert_eq!(issued.chain_pem.len(), 0);
     bundle::verify_key_match(&issued.certificate_pem, &key).unwrap();
     bundle::verify_sans(
         &issued.certificate_pem,
