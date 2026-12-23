@@ -233,6 +233,33 @@ function hardenedArtifactViolations(graph, distributed, core, add) {
 }
 
 /**
+ * Imports from core source into optional source. A static one into a
+ * capability's own module directory is an error in the source itself: the
+ * bundler may drop an import it finds no use for, and the chunk rules above
+ * then see nothing, until the module gains a side effect and ships at boot.
+ */
+function moduleEdgeViolations(graph, add) {
+  for (const edge of graph.moduleEdges ?? []) {
+    if (edge.viaTable) continue;
+    const fields = {
+      module: edge.from,
+      capability: edge.toCapability ?? null,
+      chunk: edge.to,
+    };
+    if (edge.kind === "dynamic")
+      add("warning", "CORE_DYNAMIC_OPTIONAL", {
+        ...fields,
+        message: `${edge.from} imports optional ${edge.to} dynamically outside MODULE_TABLE`,
+      });
+    else if (moduleDirectoryOwner(edge.to) !== null)
+      add("error", "CORE_STATIC_MODULE", {
+        ...fields,
+        message: `${edge.from} statically imports ${edge.to}, which only MODULE_TABLE may load`,
+      });
+  }
+}
+
+/**
  * The forbidden-reachability rules. Returns `{ severity, code, module,
  * capability, chunk, entry, path, message }` records; `severity: "error"`
  * fails a build, `"warning"` is diagnostic (a dynamic edge from core code to
@@ -289,15 +316,7 @@ export function violations(graph, distributed, mode, options = {}) {
     hardenedArtifactViolations(graph, distributed, core, add);
   }
 
-  for (const edge of graph.moduleEdges ?? []) {
-    if (edge.kind !== "dynamic" || edge.viaTable) continue;
-    add("warning", "CORE_DYNAMIC_OPTIONAL", {
-      module: edge.from,
-      capability: edge.toCapability ?? null,
-      chunk: edge.to,
-      message: `${edge.from} imports optional ${edge.to} dynamically outside MODULE_TABLE`,
-    });
-  }
+  moduleEdgeViolations(graph, add);
 
   return out.sort((a, b) => {
     const key = (v) =>

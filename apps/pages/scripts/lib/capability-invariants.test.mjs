@@ -102,6 +102,41 @@ describe("violations", () => {
       [["warning", "CORE_DYNAMIC_OPTIONAL", "apps/pages/src/App.tsx"]],
     );
   });
+
+  test("a static import of a capability module is an error even when the bundler dropped it", () => {
+    const boot = "apps/pages/src/bootstrap/boot.ts";
+    const edge = (to, toCapability) => ({
+      from: boot,
+      to,
+      toCapability,
+      kind: "static",
+      viaTable: false,
+    });
+    const graph = baseGraph(
+      [chunk("assets/main.js", [mod(boot, "core")], { isEntry: true })],
+      {
+        moduleEdges: [
+          edge(
+            "apps/pages/src/modules/sharing.drops/runtime.ts",
+            "sharing.drops",
+          ),
+          // Optional source outside a module directory stays the chunk
+          // rules' business: a type or a pure helper may be shared.
+          edge("packages/app-core/src/lib/drops.ts", "sharing.drops"),
+        ],
+      },
+    );
+    for (const mode of ["selective", "hardened"]) {
+      const found = violations(graph, DISTRIBUTED, mode, {
+        coreCapabilities: CORE,
+      });
+      assert.deepEqual(
+        found.map((v) => [v.severity, v.code, v.module, v.capability]),
+        [["error", "CORE_STATIC_MODULE", boot, "sharing.drops"]],
+        mode,
+      );
+    }
+  });
 });
 
 describe("violations: hardened exclusions", () => {
