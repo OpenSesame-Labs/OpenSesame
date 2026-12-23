@@ -62,8 +62,9 @@ function page() {
     const [flash, setFlash] = useScopedState<Flash>("stripe-vault");
     return {
       flash,
-      list: useOwnFlash(setFlash, "list"),
-      verify: useOwnFlash(setFlash, "verify"),
+      list: useOwnFlash(setFlash, "one", "list"),
+      verify: useOwnFlash(setFlash, "one", "verify"),
+      other: useOwnFlash(setFlash, "two", "list"),
     };
   });
 }
@@ -92,4 +93,11 @@ it("leaves the page's notice alone when the action never failed", () => {
   act(() => result.current.verify.raise(failed("verify")));
   act(() => result.current.list.withdraw());
   expect(result.current.flash?.text).toBe("verify");
+});
+
+it("leaves the notice of another connection to the same provider", () => {
+  const { result } = page();
+  act(() => result.current.list.raise(failed("list")));
+  act(() => result.current.other.withdraw());
+  expect(result.current.flash?.text).toBe("list");
 });

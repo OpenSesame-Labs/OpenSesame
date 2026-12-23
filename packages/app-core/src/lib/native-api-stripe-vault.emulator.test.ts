@@ -1,6 +1,9 @@
 /** Stripe Vault against an emulated Stripe, checked by Stripe's own contract. */
 import * as Stripe from "@distilled.cloud/stripe";
-import { GetPaymentMethods } from "@distilled.cloud/stripe/stripe";
+import {
+  GetPaymentMethods,
+  type GetPaymentMethodsResponse,
+} from "@distilled.cloud/stripe/stripe";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -328,7 +331,8 @@ describe("Stripe's documented failures", () => {
     [
       "escaped",
       "\u6f22",
-      (body: object) => JSON.stringify(body).replaceAll("\u6f22", "\\u6f22"),
+      (body: GetPaymentMethodsResponse) =>
+        JSON.stringify(body).replaceAll("\u6f22", "\\u6f22"),
     ],
   ])(
     "connects and lists cards full of %s metadata",

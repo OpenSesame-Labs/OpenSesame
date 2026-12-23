@@ -70,6 +70,7 @@ function NativeActionResults({
 type ActionProps = NativeConnectorCallbacks & {
   action: NativeActionDescriptor;
   controller: NativeConnectorController;
+  connectionId: string;
   connected: boolean;
   disabled: boolean;
 };
@@ -91,13 +92,14 @@ function clearedActionSecrets(
 function useNativeActionModel({
   action,
   controller,
+  connectionId,
   connected,
   disabled,
   onChanged,
   onFlash,
 }: ActionProps) {
   const [values, setValues] = useState(() => nativeDefaults(action.fields));
-  const notice = useOwnFlash(onFlash, action.id);
+  const notice = useOwnFlash(onFlash, connectionId, action.id);
   const pending = useSecretBackendAction(notice.raise);
   const { busy, failure } = pending;
   const [result, setResult] = useState<SafeActionResult | null>(null);
@@ -244,6 +246,7 @@ export function NativeConnectorActions({
           key={`${view.providerId}/${view.connectionId}/${view.revision}/${view.fingerprint}/${action.id}`}
           action={action}
           controller={controller}
+          connectionId={view.connectionId}
           connected={nativeVerified(view)}
           disabled={disabled}
           onChanged={onChanged}

@@ -73,7 +73,12 @@ const raisedBy = new WeakMap<OnFlash, Map<string, Flash>>();
  * the page, not the component: a saved revision remounts the actions while the
  * notice stays up.
  */
-export function useOwnFlash(onFlash: OnFlash, action: string) {
+export function useOwnFlash(
+  onFlash: OnFlash,
+  connectionId: string,
+  name: string,
+) {
+  const action = `${connectionId}/${name}`;
   const raise = useCallback(
     (flash: Flash) => {
       const raised = raisedBy.get(onFlash) ?? new Map<string, Flash>();

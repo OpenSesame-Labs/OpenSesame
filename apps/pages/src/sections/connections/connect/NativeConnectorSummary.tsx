@@ -151,7 +151,7 @@ function useNativeSummary(props: Props) {
     authorization,
   } = props;
   const lifetime = useNativeSignInUiLifetime(props);
-  const notice = useOwnFlash(onFlash, "connection");
+  const notice = useOwnFlash(onFlash, props.view.connectionId, "connection");
   const initial = {
     owner: lifetime.owner,
     busy: false,

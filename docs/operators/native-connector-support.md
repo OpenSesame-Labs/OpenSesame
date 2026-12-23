@@ -1,6 +1,6 @@
 # Browser connector support matrix
 
-Snapshot of the compiled browser catalog (refreshed 2026-10-12): **226 provider identities**. Add a connection draws a curated browse list; this matrix covers every identity.
+Snapshot of the browser catalog: **271 provider identities**, counted from this table on 2026-12-23. Rows were last reviewed as a whole on 2026-10-12. Add a connection draws a curated browse list; this matrix covers every identity.
 Feature-bound categories route to settings rather than adding duplicate browse tiles.
 A listed method is a protocol implementation, subject to provider CORS, current metadata,
 operator policy, account permissions and successful live verification. It is not a claim

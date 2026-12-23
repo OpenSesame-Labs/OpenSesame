@@ -55,7 +55,7 @@ export function NativeMcpTools({
   disabled?: boolean;
 }) {
   const [discovery, setDiscovery] = useState<SafeActionResult | null>(null);
-  const notice = useOwnFlash(onFlash, "mcp.tools.list");
+  const notice = useOwnFlash(onFlash, view.connectionId, "mcp.tools.list");
   const pending = useSecretBackendAction(notice.raise);
   const { busy, failure } = pending;
   const enabled = !disabled && view.status === "connected";
