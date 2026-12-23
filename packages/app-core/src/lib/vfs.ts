@@ -96,6 +96,9 @@ export function tombUnlocked(tomb: string): boolean {
   return tombKeys.has(tomb);
 }
 
+/** Every open tomb, also the temporary guest's, which no registry lists. */
+export const unlockedTombs = (): string[] => [...tombKeys.keys()];
+
 /**
  * Capture the tomb's current unlock lifetime without its key. The check fails
  * once that lifetime ends, even when a later unlock uses the same key.

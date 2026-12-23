@@ -15,7 +15,7 @@
 //   B. The connectivity status reads "This device", before and after Connect.
 //   C. Connect from the Identity sheet ("Use this device") opens a device
 //      session whose principal is `prn_` + a 43-character thumbprint, and
-//      Refresh keeps the same principal: it is the vault's key, not a dice
+//      a second session has the same one: it is the vault's key, not a dice
 //      roll.
 //   D. Settings › General now draws the row.
 //   E. Every Settings section reads clean (the forbidden-copy gate).

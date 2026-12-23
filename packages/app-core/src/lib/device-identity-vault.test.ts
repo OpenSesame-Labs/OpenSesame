@@ -7,6 +7,7 @@
 import { mintVaultKey } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { deviceVaultView } from "./device-identity-vault.js";
+import { newGuestVaultId } from "./guest-vault-id.js";
 import { kvDeleteDurable, kvSetDurable } from "./kv.js";
 import { LAST_VAULT_KEY } from "./last-vault.js";
 import { GUEST_TOMB, lockAllTombs, unlockTomb } from "./vfs.js";
@@ -38,6 +39,15 @@ describe("deviceVaultView", () => {
       tomb: GUEST_TOMB,
       guest: true,
     });
+  });
+
+  it("finds a guest's own tomb, which no registry lists", async () => {
+    await kvSetDurable(LAST_VAULT_KEY, "personal");
+    const tomb = newGuestVaultId();
+    unlockTomb(tomb, (await mintVaultKey()).vaultKey);
+    expect(deviceVaultView()).toEqual({ kind: "unlocked", tomb, guest: true });
+    lockAllTombs();
+    expect(deviceVaultView()).toEqual({ kind: "locked" });
   });
 
   it("calls the personal tomb a member's", async () => {
