@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { TRUSTED_UPSTREAMS } from "./federation.js";
 import { kvSeams } from "./kv.js";
-import { settingsSeams } from "./settings.js";
+import {
+  type PagesSettings,
+  defaultSignInMethods,
+  settingsSeams,
+} from "./settings.js";
 
 const store = new Map<string, string>();
 Object.assign(kvSeams, {
@@ -15,6 +19,7 @@ Object.assign(kvSeams, {
 import {
   SETUP_KEY,
   brokeredSignInReady,
+  chosenUpstream,
   completeSetup,
   loadSetup,
   setupSeams,
@@ -182,5 +187,48 @@ describe("brokeredSignInReady", () => {
   it("is false only if a build shipped without one", () => {
     setupSeams.defaultUpstreamIssuer = () => "";
     expect(brokeredSignInReady()).toBe(false);
+  });
+});
+
+const base = originalSettingsSeams.loadSettings();
+
+function signIn(patch: Partial<PagesSettings["signIn"]>): void {
+  settingsSeams.loadSettings = () => ({
+    ...base,
+    signIn: { ...defaultSignInMethods(), ...patch },
+  });
+}
+
+const own = {
+  providerId: "work",
+  label: "Work",
+  issuer: "https://id.example.com",
+  clientId: "client",
+};
+
+describe("the provider a one-press sign-in goes to", () => {
+  it("is nobody on a device where none was added (ADR 0231)", () => {
+    signIn({});
+    expect(chosenUpstream()).toBeNull();
+  });
+
+  it("is the built-in broker once a person turns it on", () => {
+    signIn({ builtin: true });
+    expect(chosenUpstream()?.id).toBe("shoo");
+  });
+
+  it("is the person's own provider", () => {
+    signIn({ providers: [own] });
+    expect(chosenUpstream()?.issuer).toBe("https://id.example.com");
+  });
+
+  it("is not a provider that is started from its own record", () => {
+    signIn({
+      providers: [
+        { ...own, protocol: "saml" },
+        { ...own, connectionId: "conn_1" },
+      ],
+    });
+    expect(chosenUpstream()).toBeNull();
   });
 });

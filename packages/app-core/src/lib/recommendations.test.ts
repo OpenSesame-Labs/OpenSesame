@@ -19,6 +19,7 @@ function facts(over: Partial<RecommendationFacts> = {}): RecommendationFacts {
     featureAvailable: () => true,
     integrationDrawn: () => true,
     backupSaved: false,
+    recoveryKeySaved: true,
     passwordResetBlocker: null,
     ...over,
   };
@@ -40,6 +41,8 @@ describe("the recommendation registry", () => {
   it("points only at features and sections that exist", () => {
     const features = new Set<string>(FEATURES.map((feature) => feature.id));
     const anchors = new Set([
+      // Settings › Security's own panel (`VaultKeyProtectionPanel`).
+      "/settings/security#vault-key-protection",
       ...FEATURES.map((feature) => `/settings/features#feature-${feature.id}`),
       ...INTEGRATIONS.map(
         (entry) => `/settings/integrations#integration-${entry.id}`,
@@ -124,6 +127,16 @@ describe("what an act recommends", () => {
   it("offers backups on opening the vault only the first time", () => {
     const made = new Set(["backups"]);
     expect(pickRecommendation("vault.opened", facts(), made)).toBeNull();
+  });
+
+  it("asks for a recovery key before anything else, until there is one", () => {
+    const bare = facts({ recoveryKeySaved: false });
+    expect(pickRecommendation("vault.opened", bare, new Set())?.id).toBe(
+      "recovery-key",
+    );
+    expect(pickRecommendation("vault.opened", facts(), new Set())?.id).toBe(
+      "backups",
+    );
   });
 
   it("makes each recommendation once", () => {

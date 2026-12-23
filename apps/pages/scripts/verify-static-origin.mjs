@@ -31,7 +31,7 @@ import { checkEditorPaths } from "./lib/editor-path-contract.mjs";
 import { checkEditorRoutes } from "./lib/editor-routes-contract.mjs";
 import { checkEditorTabOrder } from "./lib/editor-tab-order-contract.mjs";
 import { walkFirstRunImport } from "./lib/first-run-import-contract.mjs";
-import { doorGuest, passTheDoor } from "./lib/front-door.mjs";
+import { addGoogleInSetup, doorGuest } from "./lib/front-door.mjs";
 import {
   checkFrontDoor,
   walkSetupCeremony,
@@ -78,15 +78,13 @@ const browser = await launch();
   // Network idle does not include asynchronous local-store initialization.
   // Wait for the front door to render before capturing its first-screen contract.
   await page
-    .getByRole("button", { name: "Set up your own", exact: true })
+    .getByRole("button", { name: "Create my vault", exact: true })
     .waitFor({ state: "visible", timeout: 15_000 });
   const text = await snap(page, "A-first-screen");
   await checkFrontDoor(page, check, text, BASE);
   await checkWordmark(page, check);
   await walkSetupCeremony(page, check, snap);
 
-  // Skip all retires the door onto sign-in, whose one no-account road is
-  // the local seal. The full-size guest button is not on that screen.
   await sealLocalOnly(page);
   const inApp = await snap(page, "B-sealed-in-app");
   // The lock is an icon key. Its name is the accessible name, not innerText.
@@ -210,8 +208,14 @@ const browser = await launch();
   const { page, context, shooCalls } = await newPage(browser, { shoo: true });
   setStep("C-google");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  // Sign-in is behind the door's setup road (ADR 0150 §1).
-  await passTheDoor(page);
+  // No provider is set up until a person adds one (ADR 0231), so nothing on
+  // the create page leads to a third party.
+  check(
+    (await page.getByRole("button", { name: "Sign in instead" }).count()) === 0,
+    "no sign-in is offered before a provider is added",
+  );
+  await addGoogleInSetup(page);
+  await page.getByRole("button", { name: "Sign in instead" }).click();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await page.waitForTimeout(2000);
   const authorize = new URL(page.url());
@@ -277,11 +281,7 @@ const browser = await launch();
   const federation = "local:opensesame:federation:session";
   const leaks = ["pw_verify", "[Tt]est [Pp]erson"];
   await checkNothingInTheClear(page, check, leaks, [federation]);
-  // This is a fresh device: Identity is off until chosen (ADR 0153). Add the
-  // browser-local IAM section and the provider directory, then walk them.
-  setStep("C-add-identity");
-  await addCapability(page, check, snap, "Browser-local IAM", "identity/");
-  await addCapability(page, check, snap, "Operator identity providers");
+  // Full turned the Identity section and its provider directory on above.
   setStep("C-provider-registration");
   await openSection(page, "identity/");
   await openIdentityView(page, tabToAccessControl, "Providers");
@@ -317,7 +317,7 @@ const browser = await launch();
   await doorGuest(page).waitFor();
   check(
     (await page
-      .getByRole("heading", { level: 1, name: "open-sesame", exact: true })
+      .getByRole("heading", { level: 1, name: "Create your vault" })
       .count()) === 1,
     "deep link renders the front door",
   );

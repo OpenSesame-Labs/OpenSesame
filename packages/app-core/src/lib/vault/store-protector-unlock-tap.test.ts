@@ -77,7 +77,7 @@ async function fixture(): Promise<Fixture> {
   const candidate = await store.protection.enrollCandidate("recovery-key");
   await store.protection.commitEnrollment(candidate.operationId);
   const root = await store.protection.openRecoveryKey(
-    candidate.recoverySecretB64 ?? "",
+    candidate.recoverySecret ?? "",
   );
   store.lock();
   return {

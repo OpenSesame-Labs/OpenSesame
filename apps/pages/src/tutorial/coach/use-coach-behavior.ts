@@ -47,10 +47,9 @@ export function canReturn(
   if (guide.goal === "gate.front-door") {
     if (
       [
-        "unlock.seal-pin-entry",
-        "unlock.seal-pin-confirm",
-        "unlock.seal-ack",
-        "unlock.seal",
+        "unlock.create-password",
+        "unlock.create-confirm",
+        "unlock.create",
       ].includes(tour.target ?? "")
     )
       return true;

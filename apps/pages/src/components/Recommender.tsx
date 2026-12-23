@@ -46,6 +46,9 @@ import {
 } from "@opensesame/app-core/lib/recommendations.js";
 import { sessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-history.js";
+import { vaultJustCreated } from "@opensesame/app-core/lib/vault/pending-import.js";
+import { listProtectorUnlockTabs } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useContext, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
@@ -119,6 +122,11 @@ export const recommenderSeams = {
    * goes by — an enabled backup target, or a history remote that is bound.
    */
   backupSaved: persistenceProvided,
+  /** A recovery key opens this vault, read from the header that names it. */
+  recoveryKeySaved: (): boolean =>
+    listProtectorUnlockTabs(vaultStore.getSnapshot().header).includes(
+      "recovery",
+    ),
   /** What password reset lacks now: a runtime, a model, or nothing. */
   passwordResetBlocker: async (
     approved: readonly string[] | undefined,
@@ -278,6 +286,7 @@ export function Recommender(): null {
         featureAvailable: now.device.featureAvailable,
         integrationDrawn: now.device.integrationDrawn,
         backupSaved: recommenderSeams.backupSaved(),
+        recoveryKeySaved: recommenderSeams.recoveryKeySaved(),
         passwordResetBlocker,
       };
       const entry = pickRecommendation(
@@ -332,7 +341,9 @@ export function VaultOpenedSignal(): null {
   const { status, guest } = useVault();
   const kept = status === "unlocked" && guest !== true;
   useEffect(() => {
-    if (kept) signalRecommendation("vault.opened");
+    // A vault made a moment ago has its own first question on screen, the
+    // recovery key, and holds nothing yet to lose (ADR 0231).
+    if (kept && !vaultJustCreated()) signalRecommendation("vault.opened");
   }, [kept]);
   return null;
 }

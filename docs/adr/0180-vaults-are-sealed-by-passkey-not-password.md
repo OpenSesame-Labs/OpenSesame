@@ -3,6 +3,8 @@
 - **Status:** Accepted — implemented in Pages, including vault-key rotation; the CLI and Node host still use typed passwords (see Consequences)
 - **Date:** 2026-10-06
 - **Deciders:** OpenSesame maintainers
+- **Amended by:** [ADR 0231](0231-a-new-vault-is-one-page-and-a-password.md)
+  (§1: a strong password may seal a new vault, and is what the first page asks for)
 - **Supplements:** ADR 0091 ([account exits and the unlock ceremony](0091-account-exits-and-unlock-ceremony.md)),
   ADR 0158 ([Settings rows act or are absent](0158-settings-rows-act-or-are-absent.md))
 

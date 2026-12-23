@@ -1,6 +1,8 @@
 import type { VaultTypeScope } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import {
+  recoveryKeyOffered,
   subscribePendingImport,
+  subscribeRecoveryOffer,
   takePendingImport,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import {
@@ -10,7 +12,13 @@ import {
   scopedAccept,
   typeProse,
 } from "@opensesame/app-core/sections/vault/import/preview.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { IconDownload } from "../../../components/Icons.js";
 import { useGuideTarget } from "../../../tutorial/registry/react.jsx";
 import { useAddEntry } from "../add-menu.js";
@@ -45,6 +53,12 @@ function useImportFlow(scope: ImportScope | null = null) {
     take();
     return subscribePendingImport(take);
   }, []);
+  // One question at a time: a new vault asks about its recovery key first.
+  const offered = useSyncExternalStore(
+    subscribeRecoveryOffer,
+    recoveryKeyOffered,
+    () => false,
+  );
   const pick = useCallback(() => fileRef.current?.click(), []);
   const close = useCallback(() => {
     setFile(null);
@@ -69,7 +83,7 @@ function useImportFlow(scope: ImportScope | null = null) {
           if (picked) setFile(picked);
         }}
       />
-      {file ? (
+      {file && !offered ? (
         <ImportSheet
           file={file}
           scope={scope}

@@ -1,4 +1,4 @@
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm } from "./front-door.mjs";
 
 /**
  * Capture verbs for a vault with something in it, and for the shell's one
@@ -7,10 +7,9 @@ import { passTheDoor } from "./front-door.mjs";
  */
 export function vaultSteps({ press, visit }) {
   return {
-    /** The first-run seal form: past the door, sign-in's no-account road. */
+    /** The form that seals a first vault with a passkey or a PIN. */
     async localSeal(page) {
-      await passTheDoor(page);
-      await press(page.getByRole("button", { name: "Use without an account" }));
+      await openDeviceKeyForm(page);
       await page.waitForTimeout(800);
     },
     /**

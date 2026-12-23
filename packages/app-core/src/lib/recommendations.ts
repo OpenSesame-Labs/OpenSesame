@@ -45,6 +45,8 @@ export type RecommendationFacts = Readonly<{
   integrationDrawn: (id: IntegrationId) => boolean;
   /** A forge backup is saved on this device. */
   backupSaved: boolean;
+  /** The open vault has a recovery key enrolled. */
+  recoveryKeySaved: boolean;
   /**
    * What password reset still lacks while its switch is on: a computer-use
    * runtime, or a model to drive it. Null when it can run, or is not known.
@@ -130,6 +132,15 @@ export const RECOMMENDATIONS: readonly Recommendation[] = [
     wanted: offAndAvailable("security-checks"),
   },
   {
+    id: "recovery-key",
+    title: "Save a recovery key",
+    compactTitle: "Save recovery key",
+    body: "If you ever can't unlock this vault, a recovery key opens it. Nobody can reset it for you, so keep the key on paper.",
+    label: "Make a recovery key",
+    action: { kind: "open", to: "/settings/security#vault-key-protection" },
+    wanted: (facts) => !facts.recoveryKeySaved,
+  },
+  {
     id: "backups",
     title: "Back this vault up automatically",
     compactTitle: "Back up vault",
@@ -155,7 +166,7 @@ export const RECOMMENDATIONS: readonly Recommendation[] = [
 
 /** Which recommendations an act may bring up, most useful first. */
 export const RECOMMENDATIONS_FOR = {
-  "vault.opened": ["backups"],
+  "vault.opened": ["recovery-key", "backups"],
   "password.generated": [
     "password-reset",
     "password-reset-runtime",

@@ -1,6 +1,6 @@
 /**
- * The seal step's scroll check, shared by the PIN journeys and kept apart from
- * the gate pass so neither walk has to import the other (ADR 0166).
+ * The create step's scroll check, kept apart from the gate pass so neither walk
+ * has to import the other (ADR 0166).
  */
 
 /** A late layout reset should be repaired, but a person's scroll should stay. */
@@ -10,7 +10,7 @@ export async function checkLateSealScroll(page, step, check) {
     await page.waitForTimeout(3000);
   const reset = await page.evaluate(() => {
     const target = document.querySelector(
-      '[data-guide-targets~="unlock.seal"]',
+      '[data-guide-targets~="unlock.create"]',
     );
     let parent = target?.parentElement;
     while (parent && parent.scrollTop === 0) parent = parent.parentElement;
@@ -18,12 +18,12 @@ export async function checkLateSealScroll(page, step, check) {
     parent.scrollTop = 0;
     return true;
   });
-  check(reset, "first vault: the seal step has a scroll container to test");
+  check(reset, "first vault: the create step has a scroll container to test");
   if (!reset) return;
-  const info = await step("unlock.seal", 8, 16);
+  const info = await step("unlock.create", 3);
   if (!info?.visibleControl) return;
   const box = await page
-    .getByRole("button", { name: "Seal with PIN" })
+    .getByRole("button", { name: "Create my vault" })
     .boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, -1200);
@@ -31,7 +31,7 @@ export async function checkLateSealScroll(page, step, check) {
     .waitForFunction(
       () => {
         const target = document.querySelector(
-          '[data-guide-targets~="unlock.seal"]',
+          '[data-guide-targets~="unlock.create"]',
         );
         if (!target || target.getBoundingClientRect().top < innerHeight) {
           window.__sealScrollSince = null;

@@ -1,35 +1,57 @@
-// The front door's roads, for the browser walks (ADR 0150 §1): a device with
-// no vault offers "Set up your own" and "Join a session", with the guest road
-// in the corner. Sign-in — and its "Use without an account" —
-// comes once setup has been answered or skipped.
+// The first screen of a device with no vault, for the browser walks (ADR
+// 0231): one form that makes a vault from a password, and links under it for
+// every other start — guest, import, join, a passkey or PIN, choosing features.
 
-/** The door's one guest road: Continue as guest. */
+import { expect } from "@playwright/test";
+
+/** The link that leaves for the passkey-or-PIN form. */
+const DEVICE_KEY = "Use a passkey or PIN instead";
+
+/** The create page's heading, which is up exactly while the page is. */
+export function createPage(page) {
+  return page.getByRole("heading", { level: 1, name: "Create your vault" });
+}
+
+/** The door's one guest road. */
 export function doorGuest(page) {
   return page.getByRole("button", {
-    name: "Skip sign-in and continue as guest",
+    name: "Try it without saving",
+    exact: true,
+  });
+}
+
+/** The link that opens setup before there is a vault. */
+export function doorSetup(page) {
+  return page.getByRole("button", {
+    name: "Choose features first",
+    exact: true,
   });
 }
 
 /**
- * Retire the door the way a person who wants sign-in does: Set up your own,
- * then Skip all, which lands on the sign-in screen. A no-op where the door
- * is not showing.
+ * Leave the create page for the form that seals with a passkey or a PIN. A
+ * no-op where that form is already up.
  */
-export async function passTheDoor(page) {
-  const setUp = page.getByRole("button", { name: "Set up your own" });
-  const signIn = page.getByRole("heading", { level: 1, name: "Sign in" });
+export async function openDeviceKeyForm(page) {
+  const leave = page.getByRole("button", { name: DEVICE_KEY, exact: true });
+  const seal = page.getByRole("heading", { name: "Seal this device" });
   // A newly opened page can reach network idle before React paints the door.
-  await setUp.or(signIn).first().waitFor({ state: "visible", timeout: 15000 });
-  if ((await setUp.count()) === 0) return;
-  await setUp.click();
-  await page.getByRole("button", { name: "Skip all" }).click();
-  await page
-    .getByRole("heading", { level: 1, name: "Sign in" })
-    .waitFor({ timeout: 15000 });
+  await leave.or(seal).first().waitFor({ state: "visible", timeout: 30000 });
+  if ((await seal.count()) > 0) return;
+  await leave.click();
+  await seal.waitFor({ timeout: 15000 });
+}
+
+/** A new vault asks about its recovery key first; put that off. */
+export async function remindMeLater(page) {
+  const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
+  await sheet.waitFor({ timeout: 20000 });
+  await sheet.getByRole("button", { name: "Remind me later" }).click();
+  await sheet.waitFor({ state: "detached", timeout: 10000 });
 }
 
 /**
- * Continue as guest with a tap, and wait until the lock's reveal has let the
+ * Take the guest road with a tap, and wait until the lock's reveal has let the
  * gate go. Until then its off-screen controls are still in the page, and a
  * measurement would file them under the vault.
  */
@@ -41,4 +63,49 @@ export async function tapIntoGuestVault(page) {
     .first()
     .waitFor({ state: "detached", timeout: 15_000 });
   await page.waitForTimeout(1100);
+}
+
+/**
+ * From the create page, whose first field holds the keyboard on arrival, to
+ * the open vault with its recovery key put off. Focus is then the vault's own.
+ */
+export async function sealByKeyboard(page, tabTo, pin = "48291037") {
+  await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+  await tabTo(
+    page,
+    page.getByRole("button", {
+      name: "Use a passkey or PIN instead",
+      exact: true,
+    }),
+  );
+  await page.keyboard.press("Enter");
+  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
+  await page.keyboard.insertText(pin);
+  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
+  await page.keyboard.insertText(pin);
+  const seal = page.getByRole("button", { name: "Seal with PIN", exact: true });
+  await expect(seal).toBeEnabled();
+  await tabTo(page, seal);
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
+  await expect(sheet).toBeVisible({ timeout: 30_000 });
+  await expect(sheet.locator(":focus")).toHaveCount(1);
+  await tabTo(page, sheet.getByRole("button", { name: "Remind me later" }));
+  await page.keyboard.press("Enter");
+  await expect(sheet).toHaveCount(0);
+}
+
+/** Turn the sign-in features on, then add Google on setup's Identity tab. */
+export async function addGoogleInSetup(page) {
+  await doorSetup(page).click();
+  await page.getByRole("button", { name: "Full", exact: true }).click();
+  await createPage(page).waitFor({ timeout: 20000 });
+  await doorSetup(page).click();
+  await page.getByRole("button", { name: "Custom", exact: true }).click();
+  await page.getByRole("tab", { name: "identity", exact: true }).click();
+  await page.getByRole("button", { name: /through Shoo/ }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await createPage(page).waitFor({ timeout: 20000 });
 }

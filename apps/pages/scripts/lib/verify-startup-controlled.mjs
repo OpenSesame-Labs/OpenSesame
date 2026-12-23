@@ -16,21 +16,33 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       );
     });
     const page = await context.newPage();
-    const setup = page.getByRole("button", {
-      name: "Set up your own",
+    const create = page.getByRole("button", {
+      name: "Create my vault",
       exact: true,
     });
     await page.goto(href, { waitUntil: "commit" });
-    await setup.waitFor({ timeout: 30_000 });
-    // The first controller can navigate to establish isolation. Wait for the
-    // controlled, isolated document before measuring the returning visit.
+    await create.waitFor({ timeout: 30_000 });
+    // The first controller claims this page without reloading it (ADR 0231).
     await page.waitForFunction(
-      () => crossOriginIsolated && Boolean(navigator.serviceWorker?.controller),
+      () => Boolean(navigator.serviceWorker?.controller),
       null,
       { timeout: 30_000 },
     );
-    await setup.waitFor({ timeout: 30_000 });
-    // Force the worker to fetch this module even if the current plan cached it.
+    await create.waitFor({ timeout: 30_000 });
+    // The worker is still filling its cache after the claim. Let it finish with
+    // this module, then force a fetch by dropping the cached copy.
+    await page.waitForFunction(
+      async (path) => {
+        for (const name of await caches.keys()) {
+          const requests = await (await caches.open(name)).keys();
+          if (requests.some((r) => new URL(r.url).pathname === path))
+            return true;
+        }
+        return false;
+      },
+      dependencyPath,
+      { timeout: 60_000, polling: 250 },
+    );
     await page.evaluate(async (path) => {
       for (const name of await caches.keys()) {
         const cache = await caches.open(name);
@@ -56,7 +68,7 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       initial,
       { timeout: 30_000 },
     );
-    await setup.waitFor({ timeout: 30_000 });
+    await create.waitFor({ timeout: 30_000 });
     assert.equal(
       requests,
       2,

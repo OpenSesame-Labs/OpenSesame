@@ -3,8 +3,7 @@
 //   VITE_BASE=/OpenSesame/ npm exec -- turbo run build --filter=@opensesame/pages
 //   PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium npm run verify:sw-dirty-edit -w @opensesame/pages
 //
-// The first load is born controlled before the door is touched: that claim
-// reloads once, by design, because the page does not yet know its release.
+// The walk starts from a load born under the worker, as a returning visit is.
 // Then a guest opens a new item, the built sw.js shell revision changes, and
 // the page says the update is waiting instead of reloading. Leaving the edit
 // lets the reload land. Offline is a status mark, not a statusline glyph.

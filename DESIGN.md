@@ -94,9 +94,10 @@ black-and-white foundation, greys for everything that is not ink, and nothing
 decorative but the brand's own plates.
 
 **Key characteristics:**
-- A new vault is sealed by a passkey, or a PIN where WebAuthn cannot run
-  ([ADR 0180](docs/adr/0180-vaults-are-sealed-by-passkey-not-password.md)):
-  no master password to create, no PIN theater, no recovery promised
+- A new vault is one page: a password typed twice and one worded key
+  ([ADR 0231](docs/adr/0231-a-new-vault-is-one-page-and-a-password.md)). A
+  passkey or a PIN is a link away, and a recovery key is offered once the
+  vault is open
 - One paper surface: the whole workspace is a light, hairline-divided
   terminal — mono filesystem rail, content buffer, statusline. Dark mode
   inverts the same system onto near-black paper.
@@ -136,7 +137,7 @@ disagree. The wordmark is the particle field (`particles-model.ts`):
 
 | Em | Drawn | Where |
 | --- | --- | --- |
-| 16px and up — 16px is the floor | ink particles with the letter cut out; the field drifts while the name decrypts and keeps shimmering after it settles | every gate's hero (the front door fitted to its card, em = width / 7.78, at most 90; the unlock and sign-in hero above the card), a phone's included; the rail, the phone drawer and the setup bar at 16px |
+| 16px and up — 16px is the floor | ink particles with the letter cut out; the field drifts while the name decrypts and keeps shimmering after it settles | every gate's hero (the create page fitted to its card, em = width / 7.78, at most 90; the unlock and sign-in hero above the card), a phone's included; the rail, the phone drawer and the setup bar at 16px |
 
 Every rendering carries the mark, the door ajar, beside the name: it is one
 logo, the one the unlock card shows, and `Wordmark` includes it unless a
@@ -219,8 +220,9 @@ stack at a readable measure, because explanations are for reading, not
 scanning.
 
 ### Hierarchy
-- The front door's title is the wordmark at display scale — fitted to its
-  card, em = width / 7.78 capped at 90px, the one display step, used nowhere else
+- The create page's hero is the wordmark at display scale — fitted to its
+  card, em = width / 7.78 capped at 90px, the one display step, used nowhere
+  else — and its heading under it is the task in words, "Create your vault"
 - Page and detail titles ~1.4rem, weight 600, tight tracking
 - Panel headings ~1.0625rem
 - Body 15px / 1.5
@@ -492,7 +494,7 @@ A finger is not a mouse pointer, and the phone is not a narrow desktop.
   screen, rotated included.
 - **Nothing floating rests on a control.** A screen with no statusline seats
   the support mark as a fixed corner overlay; the card beneath it therefore
-  keeps that corner clear, and the front door tightens its own rhythm below
+  keeps that corner clear, and the create page tightens its own rhythm below
   720px of height so its guest road lands above the mark rather than under it.
   Clipping a control to avoid an overlay is not a fix.
 - **Scrollers contain their own overscroll** and never hand a flick to the

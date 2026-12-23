@@ -138,22 +138,17 @@ describe("first-visit tours", () => {
     expect(tour?.steps).toBeGreaterThan(0);
   });
 
-  it("includes the password portion in the first-vault offer, per seal road", () => {
+  it("counts the create page and the password after it as one tour", () => {
     const known = vi
       .spyOn(state, "isKnownGuidePredicate")
       .mockReturnValue(true);
     const read = vi.spyOn(state, "readGuidePredicate");
     try {
-      // The passkey road: the door's four steps plus the eight-step walk.
+      // The create page's three steps plus the eight-step walk.
       read.mockReturnValue(true);
-      const passkey = firstVisitTour("/unlock/door", new Set());
-      expect(passkey?.goal.id).toBe("gate.front-door");
-      expect(passkey?.steps).toBe(12);
-      // The PIN road: the seal walks its four fields as steps too.
-      read.mockReturnValue(false);
-      const pin = firstVisitTour("/unlock/door", new Set());
-      expect(pin?.goal.id).toBe("gate.front-door");
-      expect(pin?.steps).toBe(16);
+      const tour = firstVisitTour("/unlock/door", new Set());
+      expect(tour?.goal.id).toBe("gate.front-door");
+      expect(tour?.steps).toBe(11);
     } finally {
       known.mockRestore();
       read.mockRestore();

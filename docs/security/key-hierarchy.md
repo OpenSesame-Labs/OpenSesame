@@ -29,10 +29,11 @@ Root wrappers (client-side only). Each is a protector in the ADR 0129 manifest
 - WebAuthn PRF → HKDF-SHA-256 → KEK
 - Password: PBKDF2-HMAC-SHA-256 (at least 600,000 iterations) → master key in
   the Pages vault; Argon2id → HKDF-SHA-256 → KEK in the native envelopes. A new
-  vault is sealed by passkey, not password (ADR 0180); an existing password
-  wrap stays.
+  vault starts with a password of at least 12 characters that passes the
+  strength estimate, or a passkey or PIN (ADR 0231).
 - PIN → PBKDF2-HMAC-SHA-256 → KEK (Pages vault)
-- Recovery key (32 random bytes) → HKDF-SHA-256 → KEK
+- Recovery key (20 random bytes, written as eight groups of four; 32 bytes
+  of base64 before ADR 0231) → HKDF-SHA-256 → KEK
 - Device-local, age recipient, age passkey, YubiKey PIV age, and cloud KMS
   (AWS, Azure Key Vault, GCP) protectors
 

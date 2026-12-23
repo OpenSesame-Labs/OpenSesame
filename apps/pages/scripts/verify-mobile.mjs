@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { contextMenuTouchContract } from "./lib/context-menu-touch-contract.mjs";
-import { tapIntoGuestVault } from "./lib/front-door.mjs";
+import { doorSetup, tapIntoGuestVault } from "./lib/front-door.mjs";
 import { auditSettings } from "./lib/layout-contract.mjs";
 import { chooseCapabilitiesHere } from "./lib/mobile-capabilities.mjs";
 import { AUDIT, phoneContext, recordStop } from "./lib/mobile-contract.mjs";
@@ -130,14 +130,14 @@ async function openOverflowRow(page, pattern, label) {
   await page.waitForTimeout(350);
 }
 
-/** The front door: its three roads, and the guest road in the corner (ADR 0150 §1, ADR 0188). */
+/** The create page: its form, and the links to every other start (ADR 0231). */
 async function frontDoor(page, stop) {
   await helpKey(page, stop("front-door"), harness);
   await audit(page, stop("front-door"));
   await doorRoads(page, stop, harness);
   // The other road off the front door, and the one a person takes on a phone
   // when they are standing up a deployment.
-  const setup = page.getByRole("button", { name: "Set up your own" }).first();
+  const setup = doorSetup(page);
   if (await setup.count()) {
     await setup.tap();
     await page.waitForTimeout(900);

@@ -13,21 +13,10 @@
  */
 
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  FIRST_VAULT_DOOR_STEPS,
-  FIRST_VAULT_GATE_WALK_STEPS,
-  FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
-  FIRST_VAULT_SIGN_IN_PIN_STEPS,
-} from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import { type ReactElement, useEffect, useState } from "react";
 import { type SupportHost, loadBrowserEngine } from "../engine.js";
-import {
-  clearFirstVaultSignInHandoff,
-  continueFirstVaultGuide,
-  preserveFirstVaultGate,
-  useFirstVaultGateHandoff,
-} from "../first-vault-handoff.js";
+import { continueFirstVaultGuide } from "../first-vault-handoff.js";
 import { useGateRoute } from "../gate-seat.js";
 import { createSupportController, supportSessionSeams } from "../session.js";
 import { SupportContext } from "../support-context.js";
@@ -40,17 +29,13 @@ export const supportGateSeams = {
 
 /** The route a gate reports until its screen has said which one it is. */
 const GATE_ROUTE = "/unlock";
-const FIRST_VAULT_SEAL_TARGETS = new Set([
-  "unlock.methods",
-  "unlock.submit",
-  "unlock.seal-actions",
-  "unlock.seal-pin-entry",
-  "unlock.seal-pin-confirm",
-  "unlock.seal-ack",
-  "unlock.seal",
+const FIRST_VAULT_CREATE_TARGETS = new Set([
+  "unlock.create-password",
+  "unlock.create-confirm",
+  "unlock.create",
 ]);
 
-/** Keep the handoff armed only inside the live sealing sequence. */
+/** Keep the handoff armed only inside the live create-page walk. */
 export function firstVaultSealingState(
   armed: boolean,
   guide: GuideRuntimeSnapshot | null,
@@ -60,25 +45,8 @@ export function firstVaultSealingState(
   if (unlocked) return armed;
   if (guide.status === "done") return false;
   const target = guide.tour?.target;
-  if (target != null) return FIRST_VAULT_SEAL_TARGETS.has(target);
+  if (target != null) return FIRST_VAULT_CREATE_TARGETS.has(target);
   return armed && guide.status === "waiting";
-}
-
-/** Gate setup owns two steps before the replacement sign-in controller. */
-export function firstVaultDisplayedGateStep(
-  guide: GuideRuntimeSnapshot | null,
-): number {
-  const tour = guide?.tour;
-  if (!tour) return 0;
-  // The sign-in continuation is six steps on the PIN road and two where the
-  // passkey seals in one ceremony; both resume after the door's two.
-  return (
-    tour.step +
-    (tour.count === FIRST_VAULT_SIGN_IN_PIN_STEPS ||
-    tour.count === FIRST_VAULT_SIGN_IN_PASSKEY_STEPS
-      ? FIRST_VAULT_DOOR_STEPS
-      : 0)
-  );
 }
 
 export function SupportGate(): ReactElement {
@@ -95,35 +63,20 @@ export function SupportGate(): ReactElement {
     }),
   );
 
-  useEffect(
-    () => () =>
-      preserveFirstVaultGate(
-        controller,
-        vaultStore.getSnapshot().status === "unlocked",
-      ),
-    [controller],
-  );
-  useFirstVaultGateHandoff(controller, route);
+  useEffect(() => () => controller.destroy(), [controller]);
 
   useEffect(() => {
     let sealing = false;
-    let sealingStep = 0;
     const check = () => {
       const guide = controller.view().guide;
       const unlocked = vaultStore.getSnapshot().status === "unlocked";
       sealing = firstVaultSealingState(sealing, guide, unlocked);
-      if (sealing) sealingStep = firstVaultDisplayedGateStep(guide);
-      if (unlocked) {
-        // The vault opened: no sign-in continuation is owed any more, and
-        // the shell continuation below is the only handoff still armed.
-        clearFirstVaultSignInHandoff();
-        if (sealing && guide?.goal === "gate.front-door") {
-          sealing = false;
-          continueFirstVaultGuide(sealingStep || FIRST_VAULT_GATE_WALK_STEPS);
-          // The walk goes on in the shell. Left running, the gate's guide
-          // would reach its end and say "Tutorial complete" halfway through.
-          controller.stopGuide("superseded");
-        }
+      if (unlocked && sealing) {
+        sealing = false;
+        continueFirstVaultGuide();
+        // The walk goes on in the shell. Left running, the gate's guide
+        // would reach its end and say "Tutorial complete" halfway through.
+        controller.stopGuide("superseded");
       }
     };
     const stopGuide = controller.subscribe(check);

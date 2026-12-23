@@ -30,7 +30,7 @@ import { ProtectionError } from "./errors.js";
 import { openWithRecoveryKey } from "./recovery-key.js";
 
 export type ProofMaterial = {
-  recoverySecretB64?: string;
+  recoverySecret?: string;
   /** An age identity typed or pasted for this test; held only for the call. */
   ageIdentity?: string;
   vaultSealedIdentities?: readonly string[];
@@ -82,8 +82,8 @@ async function openRoot(
       return openWithRecoveryKey({
         context,
         record,
-        secretB64: need(
-          material.recoverySecretB64,
+        secret: need(
+          material.recoverySecret,
           "Recovery-key test requires the shown-once secret.",
         ),
       });

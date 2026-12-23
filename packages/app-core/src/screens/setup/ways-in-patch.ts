@@ -6,6 +6,8 @@
 import {
   type OperatorIdp,
   type PagesSettings,
+  loadSettings,
+  saveSettings,
   signInMethods,
 } from "../../lib/settings.js";
 
@@ -29,4 +31,16 @@ export function applyWaysInPatch(
       providers: patch.providers ?? live.providers,
     },
   };
+}
+
+/**
+ * Choosing the compiled-in broker is what turns it on (ADR 0231). Returns the
+ * way back, for a sign-in that never started.
+ */
+export function turnOnBroker(): () => void {
+  const { builtin } = signInMethods();
+  const set = (on: boolean) =>
+    saveSettings(applyWaysInPatch(loadSettings(), { builtin: on }));
+  set(true);
+  return () => set(builtin);
 }

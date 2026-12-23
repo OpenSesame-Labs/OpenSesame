@@ -8,12 +8,12 @@ import {
   capabilityOffSwitch,
   capabilityOnSwitch,
 } from "./always-on.mjs";
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { openSessionMenu, openSessionSection } from "./session-section.mjs";
 /**
- * The key every walk seals its vault with. A passkey cannot be made headless
- * and a master password is no longer offered to seal a vault (ADR 0180), so
- * the device PIN is the typed key a journey can use.
+ * The key every walk seals its vault with. A password makes a vault on the
+ * create page (`verify-first-vault.mjs` walks that); a PIN is the quicker key
+ * to type again at every unlock.
  */
 export const PIN = "48291037";
 
@@ -34,24 +34,19 @@ export async function waitOpen(page) {
   });
 }
 
-/** Sign-in is already up: the no-account road seals a vault on this device. */
+/** Seal a first vault with a PIN, from the create page or the form itself. */
 export async function sealLocalOnly(page) {
-  await page.getByRole("button", { name: "Use without an account" }).click();
+  await openDeviceKeyForm(page);
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
   await page.getByRole("button", { name: "Seal with PIN" }).click();
   await waitOpen(page);
+  await remindMeLater(page);
 }
 
-/** First-run PIN seal, behind the door (ADR 0150 §1). */
-export async function sealWithPin(page) {
-  await passTheDoor(page);
-  await sealLocalOnly(page);
-}
+/** First-run PIN seal, under the name most walks know it by. */
+export const sealWithPin = sealLocalOnly;
 
 export async function unlockWithPin(page) {
   await page.getByLabel("PIN", { exact: true }).fill(PIN);

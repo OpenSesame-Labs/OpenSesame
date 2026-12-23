@@ -1,6 +1,6 @@
 /** A real encrypted vault round trip through Connect into an independently sealed browser vault. */
 import { expect } from "@playwright/test";
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { PIN, waitOpen } from "./pages-journey.mjs";
 import {
   openBrowserBackup,
@@ -19,20 +19,15 @@ import {
 
 const TARGET_PIN = "13579246";
 async function sealTarget(page) {
-  await passTheDoor(page);
-  await page
-    .getByRole("button", { name: "Use without an account", exact: true })
-    .click();
+  await openDeviceKeyForm(page);
   await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(TARGET_PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(TARGET_PIN);
   await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
-  await page
     .getByRole("button", { name: "Seal with PIN", exact: true })
     .click();
   await waitOpen(page);
+  await remindMeLater(page);
 }
 async function connectFixture(page, { base, preset, fixture, width }) {
   await openBackend(page, base, preset);

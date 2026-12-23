@@ -4,12 +4,7 @@
  * no state of its own.
  */
 
-import {
-  FIRST_VAULT_DOOR_STEPS,
-  FIRST_VAULT_PIN_STEPS,
-  FIRST_VAULT_SIGN_IN_PASSKEY_STEPS,
-  FIRST_VAULT_SIGN_IN_PIN_STEPS,
-} from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
+import { FIRST_VAULT_GATE_WALK_STEPS } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
 import type { CSSProperties, ReactElement } from "react";
 import { IconKey } from "../../components/IconKey.js";
@@ -44,61 +39,31 @@ export function coachMessage(
   if (recovery === "pepper")
     return "Set the pepper position to end or turn off Include pepper.";
   if (recovery === "save") return "Select Save item to save the password.";
-  if (requiredAction && ready && !tour.action) {
-    if (tour.target === "editor.password-options")
-      return "Password options are open. Select Next.";
-    if (tour.target === "unlock.seal-actions")
-      return "PIN is selected. Select Next.";
-  }
+  if (
+    requiredAction &&
+    ready &&
+    !tour.action &&
+    tour.target === "editor.password-options"
+  )
+    return "Password options are open. Select Next.";
   return tour.message;
 }
 
 type TourProgress = { offset: number; count: number };
 
 /**
- * First-vault meter lengths, pinned to the authored walks in
- * `@opensesame/app-core/tutorial/registry/first-vault-guide.ts`: the door
- * walks two setup steps plus a two-step road to the seal decision, the PIN
- * road then walks `FIRST_VAULT_PIN_STEPS`' seal fields where the passkey road
- * seals in one ceremony, and the shell continuation is the eight-step password
- * walk. CoachHud.test.tsx re-derives these from the authored guides, so an
- * edit that changes a walk's length fails the meter test instead of drifting
- * the counter silently.
+ * The shell continuation's length, pinned to the authored walk in
+ * `@opensesame/app-core/tutorial/registry/first-vault-guide.ts`.
+ * CoachHud.test.tsx re-derives it from the guide, so an edit that changes the
+ * walk's length fails the meter test instead of drifting the counter silently.
  */
-const FIRST_VAULT_PASSKEY_GATE_STEPS = 4;
-const FIRST_VAULT_PIN_SEAL_STEPS = FIRST_VAULT_PIN_STEPS.length;
-const FIRST_VAULT_PIN_GATE_STEPS =
-  FIRST_VAULT_PASSKEY_GATE_STEPS + FIRST_VAULT_PIN_SEAL_STEPS;
 export const FIRST_VAULT_SHELL_STEPS = 8;
 
-/** Join the adaptive gate phase to its first-vault shell continuation. */
-export function firstVaultTourProgress(
-  target: string | null,
-  count: number,
-  gateSteps: number,
-): TourProgress {
-  const gateTarget =
-    target?.startsWith("unlock.") || target?.startsWith("setup.");
-  // The shell continuation waits for the saved item and a successful copy.
-  if (count === FIRST_VAULT_SHELL_STEPS && !gateTarget)
-    return { offset: gateSteps, count: gateSteps + count };
-  // The gate phase and the sign-in continuation show the whole projected
-  // walk. The seal road is fixed where the guide is composed, so its authored
-  // length names the road: the total holds from the first card, whether or
-  // not a passkey person opens the PIN fields. The sign-in continuation
-  // resumes after the door's two setup steps.
-  const pinRoad =
-    count === FIRST_VAULT_PIN_GATE_STEPS ||
-    count === FIRST_VAULT_SIGN_IN_PIN_STEPS;
-  const signIn =
-    count === FIRST_VAULT_SIGN_IN_PIN_STEPS ||
-    count === FIRST_VAULT_SIGN_IN_PASSKEY_STEPS;
-  const roadSteps = pinRoad
-    ? FIRST_VAULT_PIN_GATE_STEPS
-    : FIRST_VAULT_PASSKEY_GATE_STEPS;
+/** Join the create page's steps to their continuation in the shell. */
+export function firstVaultTourProgress(target: string | null): TourProgress {
   return {
-    offset: signIn ? FIRST_VAULT_DOOR_STEPS : 0,
-    count: roadSteps + FIRST_VAULT_SHELL_STEPS,
+    offset: target?.startsWith("unlock.") ? 0 : FIRST_VAULT_GATE_WALK_STEPS,
+    count: FIRST_VAULT_GATE_WALK_STEPS + FIRST_VAULT_SHELL_STEPS,
   };
 }
 

@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { checkNothingInTheClear } from "./at-rest-contract.mjs";
+import { createPage, openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { PIN, sealWithPin, waitOpen } from "./pages-journey.mjs";
 
 /** A second PIN, so a restore that "worked" could not be the same key twice. */
@@ -57,7 +58,7 @@ async function exportBackup(h, browser, ORIGIN, BASE, out) {
   return { name: download.suggestedFilename(), text: fs.readFileSync(file) };
 }
 
-/** On the door, or on sign-in: choose `file` and land on the seal screen. */
+/** On the door: choose `file`, which then waits on the create page. */
 async function chooseFile(page, check, file, what) {
   await page.getByLabel("Choose a file to import").setInputFiles({
     name: file.name,
@@ -65,11 +66,13 @@ async function chooseFile(page, check, file, what) {
     buffer: file.buffer ?? file.text,
   });
   await page
-    .getByRole("heading", { level: 1, name: "Seal this device" })
+    .getByText(file.name, { exact: true })
+    .first()
     .waitFor({ timeout: 15000 });
+  await createPage(page).waitFor({ timeout: 15000 });
   check(
     (await page.getByText(file.name, { exact: true }).count()) === 1,
-    `${what}: the seal screen names the file it is holding`,
+    `${what}: the create page names the file it is holding`,
   );
   check(
     (await page.getByRole("button", { name: "Sign in instead" }).count()) === 0,
@@ -78,14 +81,13 @@ async function chooseFile(page, check, file, what) {
 }
 
 async function sealAt(page, pin) {
+  await openDeviceKeyForm(page);
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(pin);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
-  await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
   await page.getByRole("button", { name: "Seal with PIN" }).click();
   await waitOpen(page);
+  await remindMeLater(page);
 }
 
 const importSheet = (page) =>
@@ -213,11 +215,11 @@ async function walkRemove(ctx) {
   );
   await page.getByRole("button", { name: "Remove file" }).click();
   await page
-    .getByRole("heading", { level: 1, name: "open-sesame", exact: true })
-    .waitFor({ timeout: 15000 });
+    .getByText("app.env", { exact: true })
+    .waitFor({ state: "detached", timeout: 15000 });
   const roads = await page
     .getByRole("button", {
-      name: /^(Set up your own|Import passwords from a file)$/,
+      name: /^(Create my vault|Import passwords from a file)$/,
     })
     .count();
   check(roads === 2, "remove: the door is back, with every road on it");

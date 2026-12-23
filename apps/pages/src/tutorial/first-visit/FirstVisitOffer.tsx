@@ -22,6 +22,7 @@ import {
   subscribeSessionTutorialsPaused,
   tutorialsMaySpeak,
 } from "@opensesame/app-core/lib/tutorial-queue.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { firstVisitTour } from "@opensesame/app-core/tutorial/registry/first-visit.js";
 import { guideRouteWithin } from "@opensesame/app-core/tutorial/registry/routes.js";
 import {
@@ -36,7 +37,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useGuidance } from "../../lib/use-guidance.js";
-import { firstVaultSignInPending } from "../first-vault-handoff.js";
 import { gateIsPresent, subscribeGatePresence } from "../gate-presence.js";
 import { guideSnapshotActive } from "../guide-snapshot-active.js";
 import { useSupport } from "../session.js";
@@ -70,6 +70,12 @@ export const firstVisitSeams = {
    * blocks nothing. A mode somebody chose is honoured either way (ADR 0221).
    */
   driven: (): boolean => navigator.webdriver === true,
+  /**
+   * This device has no vault yet. Whoever is here came to make one, and a tour
+   * over that form is one more thing between them and it (ADR 0231). The help
+   * key still has every walkthrough.
+   */
+  vaultless: (): boolean => vaultStore.getSnapshot().status === "empty",
   /** The library's own gate: what is drawn, what holds, what is installed. */
   useGate: useTutorialGate,
 };
@@ -222,14 +228,11 @@ function useFirstVisitPlacement({
       if (occupied()) return;
       // A sheet owns the screen, or an edit is under way: wait and ask again,
       // since neither ending changes anything this effect depends on.
-      if (
-        firstVaultSignInPending(route) ||
-        firstVisitSeams.modalOpen() ||
-        firstVisitSeams.editing()
-      ) {
+      if (firstVisitSeams.modalOpen() || firstVisitSeams.editing()) {
         timer = setTimeout(speak, firstVisitSeams.retryMs);
         return;
       }
+      if (gateScreen && firstVisitSeams.vaultless()) return;
       if (screenAnsweredThisSession(route)) return;
       const tour = firstVisitTour(route, answered, gate);
       if (tour === null) return;

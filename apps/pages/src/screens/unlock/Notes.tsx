@@ -81,24 +81,16 @@ export function PinConfirmation({
   );
 }
 
-/** The key form's acknowledgement or reminder, followed by its storage notice. */
+/** What a new key means, or an old one's reminder, then the storage notice. */
 export function FormNotes({
   firstRun,
   activeMethod,
-  acceptRef,
-  ackGuideRef,
-  accepted,
-  setAccepted,
   header,
   awaitingSecondStep,
   durable,
 }: {
   firstRun: boolean;
   activeMethod: UnlockTabId;
-  acceptRef: Ref<HTMLInputElement>;
-  ackGuideRef?: Ref<HTMLLabelElement>;
-  accepted: boolean;
-  setAccepted: (value: boolean) => void;
   header: VaultHeader | null;
   awaitingSecondStep: boolean;
   durable: boolean;
@@ -106,22 +98,11 @@ export function FormNotes({
   return (
     <>
       {firstRun ? (
-        <div className="unlock__terms">
-          <p id="master-help">
-            {activeMethod === "passkey"
-              ? "If you lose access to this passkey, you cannot recover items encrypted on this device. If the passkey cannot secure this vault, choose PIN instead."
-              : "There is no recovery. Forget this PIN and the encrypted items on this device are unreadable — by you and by us."}
-          </p>
-          <label className="check" ref={ackGuideRef}>
-            <input
-              type="checkbox"
-              ref={acceptRef}
-              checked={accepted}
-              onChange={(e) => setAccepted(e.target.checked)}
-            />
-            <span>I understand this vault cannot be recovered.</span>
-          </label>
-        </div>
+        <p className="door__note">
+          We can’t reset this for you. Only this{" "}
+          {activeMethod === "passkey" ? "passkey" : "PIN"} opens your vault.
+          Next, you can save a recovery key.
+        </p>
       ) : header?.hint && activeMethod === "password" && !awaitingSecondStep ? (
         <p className="unlock__hint">
           <strong>Reminder:</strong> {header.hint}
@@ -137,6 +118,7 @@ export function SealActions({
   guideRef,
   buttonRef,
   error,
+  aside,
   lockedFor,
   failedAttempts,
   disabled,
@@ -149,6 +131,8 @@ export function SealActions({
   guideRef: Ref<HTMLDivElement> | undefined;
   buttonRef: Ref<HTMLButtonElement>;
   error: string | null;
+  /** Why the form changed by itself; an error outranks it. */
+  aside: string | null;
   lockedFor: number;
   failedAttempts: number;
   disabled: boolean;
@@ -161,6 +145,11 @@ export function SealActions({
     <div className="unlock__seal-actions" ref={guideRef}>
       <FormNotes {...notes} />
       <FailureNotice id="unlock:error" title="Unlock" message={error} />
+      {/* Beside the key it is about: the tray's bell is not where a person
+          who just pressed Unlock is looking (ADR 0231). */}
+      {(error ?? aside) ? (
+        <p className="unlock__said">{error ?? aside}</p>
+      ) : null}
       <LockoutNote lockedFor={lockedFor} failedAttempts={failedAttempts} />
       {showAction ? (
         <div className="go-row">

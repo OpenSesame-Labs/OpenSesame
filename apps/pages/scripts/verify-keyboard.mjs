@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { approveByKeyboard } from "./lib/capability-keyboard-contract.mjs";
 import { contextMenuKeyboardContract } from "./lib/context-menu-keyboard-contract.mjs";
+import { sealByKeyboard } from "./lib/front-door.mjs";
 import { liveKeyboardContract } from "./lib/live-keyboard-contract.mjs";
 import { localDirectoryContract } from "./lib/local-directory-contract.mjs";
 import { navigationTreeContract } from "./lib/navigation-tree-contract.mjs";
@@ -39,24 +40,6 @@ async function tabTo(page, target, key = "Tab") {
 }
 
 /**
- * The local-only seal is a sign-in road, and sign-in comes after the door's
- * setup road (ADR 0150 §1): Enter on Set up, Skip all, then the seal.
- */
-async function toLocalSeal(page) {
-  await expect(
-    page.getByRole("button", { name: "Set up your own" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("button", { name: "Skip all" }));
-  await page.keyboard.press("Enter");
-  await tabTo(
-    page,
-    page.getByRole("button", { name: "Use without an account" }),
-  );
-  await page.keyboard.press("Enter");
-}
-
-/**
  * A phone opens the vault on its section tree, with the keyboard on it (the
  * rail's own tree, drawn in the buffer). Enter on its cursor — "all" — is the
  * way in to the list, where the desktop already is.
@@ -75,26 +58,8 @@ async function savedVaultUnlock(width) {
   const { page, context } = await harness.newPage(browser);
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await toLocalSeal(page);
-  // A new vault is sealed with a passkey or a PIN, never a password (ADR 0180).
-  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
   const pin = "48291037";
-  await page.keyboard.insertText(pin);
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText(pin);
-  const acknowledge = page.getByRole("checkbox");
-  await tabTo(page, acknowledge);
-  await page.keyboard.press("Space");
-  await expect(acknowledge).toBeChecked();
-  const seal = page.getByRole("button", {
-    name: "Seal with PIN",
-    exact: true,
-  });
-  await expect(seal).toBeEnabled();
-  await tabTo(page, seal);
-  await page.keyboard.press("Enter");
+  await sealByKeyboard(page, tabTo, pin);
   const create = page.getByRole("link", { name: "New item", exact: true });
   await intoTheList(page, width);
   await expect(create).toBeFocused();
@@ -129,33 +94,32 @@ try {
     const { page, context } = await harness.newPage(browser);
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    // The front door lands on Set up; Tab reaches Join a session and then
-    // Import passwords from a file (ADR 0188), and the corner Skip — the door's guest road —
-    // sits before all three (ADR 0150 §1).
-    await expect(
-      page.getByRole("button", { name: "Set up your own" }),
-    ).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("button", { name: "Join a session" }),
-    ).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(
+    // The create page lands on its first field. Tab walks the form, then the
+    // links to every other start, in the order they are read (ADR 0231).
+    await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+    const guest = page.getByRole("button", {
+      name: "Try it without saving",
+      exact: true,
+    });
+    for (const stop of [
+      page.getByLabel("Type it again", { exact: true }),
+      page.getByRole("button", { name: "Create my vault", exact: true }),
       page.getByRole("button", {
         name: "Import passwords from a file",
         exact: true,
       }),
-    ).toBeFocused();
-    // The help key sits in the card's corner row, after the roads in Tab order
-    // (ADR 0166): Tab reaches it, Enter opens the Support sheet, and Escape
+      page.getByRole("button", { name: "Join a session" }),
+      guest,
+    ])
+      await tabTo(page, stop);
+    // The help key sits in the card's corner row (ADR 0166): Tab reaches it, Enter opens the Support sheet, and Escape
     // closes it with the focus back on the key. It never held the focus on
-    // arrival — the door landed on Set up above.
+    // arrival — the door landed on its first field above.
     const help = page.getByRole("button", { name: "Support", exact: true });
     // Guided help is an asynchronously loaded module; wait for its key before
     // testing Tab order, without moving focus or changing the keymap.
     await expect(help).toBeVisible();
-    await page.keyboard.press("Tab");
-    await expect(help).toBeFocused();
+    await tabTo(page, help);
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("dialog", { name: "Support", exact: true }),
@@ -165,13 +129,7 @@ try {
       page.getByRole("dialog", { name: "Support", exact: true }),
     ).toHaveCount(0);
     await expect(help).toBeFocused();
-    // Back through the roads — Import, Join, Set up — to the corner Skip.
-    for (let road = 0; road < 4; road += 1) {
-      await page.keyboard.press("Shift+Tab");
-    }
-    await expect(
-      page.getByRole("button", { name: "Skip sign-in and continue as guest" }),
-    ).toBeFocused();
+    await tabTo(page, guest, "Shift+Tab");
     await page.keyboard.press("Enter");
     const create = page.getByRole("link", { name: "New item", exact: true });
     await intoTheList(page, width);

@@ -5,7 +5,6 @@ import {
   setGuidanceMode,
 } from "@opensesame/app-core/lib/guidance.js";
 import { subscribeToasts } from "@opensesame/app-core/lib/notice-toast.js";
-import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import {
   act,
   cleanup,
@@ -14,16 +13,15 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  preserveFirstVaultGate,
-  resetFirstVaultHandoff,
-} from "../first-vault-handoff.js";
+import { resetFirstVaultHandoff } from "../first-vault-handoff.js";
 import { enterGate } from "../gate-presence.js";
 import { GateHost } from "../gate-seat.js";
 import { SupportContext } from "../support-context.js";
 import { stubSupportController } from "../support-controller.test-support.js";
 import { FirstVisitOffer, firstVisitSeams } from "./FirstVisitOffer.js";
 
+// The gate cases below belong to a device that already holds a vault.
+firstVisitSeams.vaultless = () => false;
 const originalGuidance = { ...guidanceSeams };
 const originalSeams = { ...firstVisitSeams };
 const gate = { holds: () => true };
@@ -45,29 +43,6 @@ function mount(route: string, gateScreen = false) {
   );
   act(() => vi.advanceTimersByTime(firstVisitSeams.delayMs + 5));
   return { ...controller, view };
-}
-
-function firstVaultStep(target: string): GuideRuntimeSnapshot {
-  return {
-    status: "waiting",
-    goal: "gate.front-door",
-    index: 0,
-    total: 1,
-    runId: 1,
-    message: null,
-    error: null,
-    tour: {
-      step: target === "unlock.setup" ? 1 : 2,
-      count: 8,
-      kind: "point",
-      message: "Continue setup.",
-      target,
-      side: null,
-      action: true,
-      degraded: false,
-      canBack: false,
-    },
-  };
 }
 
 beforeEach(() => {
@@ -95,14 +70,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("waits for the first-vault continuation while setup finishes", () => {
+it("starts nothing on a gate while this device has no vault", () => {
   setGuidanceMode("auto");
-  const old = stubSupportController("/setup/choose", {
-    guide: firstVaultStep("setup.default"),
-  });
-  preserveFirstVaultGate(old.support);
-  const replacement = mount("/setup/choose", true);
-  expect(replacement.started).toHaveLength(0);
+  firstVisitSeams.vaultless = () => true;
+  for (const route of ["/unlock/door", "/unlock/signin", "/setup/choose"]) {
+    const { started, view } = mount(route, true);
+    expect(started, route).toHaveLength(0);
+    view.unmount();
+  }
 });
 
 it("uses the shell seat, keeps focus, and returns it after a declined offer", () => {

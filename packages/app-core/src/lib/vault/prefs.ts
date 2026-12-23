@@ -75,16 +75,21 @@ export function normalizeVaultPrefs(
   return merged;
 }
 
-/** Create and re-key share one policy so a change cannot weaken the KDF input. */
-export function assertMasterPasswordPolicy(password: string): void {
-  if (password.length < 12) {
-    throw new Error(
-      "Use at least 12 characters. This key protects everything.",
-    );
+export const MIN_MASTER_PASSWORD_LENGTH = 12;
+
+/** What is wrong with a new vault password and what to do about it, or null. */
+export function masterPasswordProblem(password: string): string | null {
+  if (password.length < MIN_MASTER_PASSWORD_LENGTH) {
+    return `Use at least ${MIN_MASTER_PASSWORD_LENGTH} characters. Three or four words together work well.`;
   }
   if (estimateStrength(password).score < 2) {
-    throw new Error(
-      "That master password is too easy to guess. Aim for Fair or better.",
-    );
+    return "That password is too easy to guess. Try three or four words that do not go together.";
   }
+  return null;
+}
+
+/** Create and re-key share one policy so a change cannot weaken the KDF input. */
+export function assertMasterPasswordPolicy(password: string): void {
+  const problem = masterPasswordProblem(password);
+  if (problem) throw new Error(problem);
 }

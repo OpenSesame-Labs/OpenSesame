@@ -55,7 +55,7 @@ describe("Reset this browser on the lock screens", () => {
     fresh();
     render(<UnlockScreen />);
     expect(
-      screen.getByRole("button", { name: /^Set up your own/ }),
+      screen.getByRole("button", { name: "Create my vault" }),
     ).toBeTruthy();
     // Nothing on an empty device to erase: the reset lives on the
     // unlock form and the vault list, where a vault exists to clear.

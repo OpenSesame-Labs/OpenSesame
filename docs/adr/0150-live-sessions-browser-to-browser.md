@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-09-28
+- Front door amended by: [ADR 0231](0231-a-new-vault-is-one-page-and-a-password.md)
+  (§1: the first page makes a vault; Join a session is a link on it)
 - Amended by: [ADR 0167](0167-nats-live-session-route.md) (§3 what a link
   carries, §5 what crosses the peer channel, §6 carriers pass codes only),
   [ADR 0186](0186-live-session-transport-port-and-catalog-greeting.md) (§3

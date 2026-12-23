@@ -1,9 +1,14 @@
 /** @vitest-environment jsdom */
 
-import { renderHook } from "@testing-library/react";
+import {
+  offerRecoveryKey,
+  settleRecoveryOffer,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useVaultFocus } from "./use-vault-focus.js";
 
 function pane(html: string): HTMLElement {
@@ -36,6 +41,7 @@ function mount(prepare?: (pane: HTMLElement) => void) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -64,5 +70,21 @@ describe("the vault's arrival focus", () => {
     next?.focus();
     mount();
     expect(document.activeElement).toBe(next);
+  });
+
+  it("takes the caret once a new vault's recovery-key sheet is answered", () => {
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...vaultStore.getSnapshot(),
+      status: "unlocked",
+    });
+    offerRecoveryKey();
+    const dialog = pane(
+      '<section role="dialog"><button type="button">Remind me later</button></section>',
+    );
+    dialog.querySelector("button")?.focus();
+    const tree = mount();
+    dialog.remove();
+    act(() => settleRecoveryOffer());
+    expect(document.activeElement).toBe(tree.querySelector('[role="tree"]'));
   });
 });

@@ -94,6 +94,10 @@ describe("two optional ceremonies, never a fork (ADR 0090)", () => {
   });
 });
 
+const press = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+const addBroker = () => press(/^Quick Google/);
+
 describe("the setup ceremony", () => {
   it("is capabilities, then a tab per registered panel, each skippable, with a skip-all (ADR 0114)", () => {
     openSetup();
@@ -110,18 +114,19 @@ describe("the setup ceremony", () => {
   });
 
   it("never asks for a Host API or a mobile MFA app", () => {
-    // Both were setup questions in earlier shapes of this screen; neither is
-    // a Pages backend (ADR 0090). Sessions are browser WebRTC.
+    // Neither is a Pages backend (ADR 0090). Sessions are browser WebRTC.
     openSetup();
     expect(screen.queryByLabelText("Host API")).toBeNull();
     expect(screen.queryByLabelText("Mobile MFA app")).toBeNull();
   });
 
-  it("arrives with the compiled-in broker already a way in", () => {
-    // The whole point: a deployment nobody has configured is already usable,
-    // so setup can be one tap.
+  it("arrives with no way in, and adds the compiled-in broker on a press", () => {
+    // A vault needs nobody's account (ADR 0231); one press still adds Google.
     openWaysIn();
+    expect(ways()).toEqual([]);
+    addBroker();
     expect(ways()).toEqual(["Google"]);
+    expect(written.signIn.builtin).toBe(true);
   });
 
   it("finishes with nothing typed at all", async () => {
@@ -130,7 +135,7 @@ describe("the setup ceremony", () => {
 
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: [],
     });
@@ -148,9 +153,9 @@ describe("the setup ceremony", () => {
 
 describe("building the list of ways in", () => {
   it("takes as many providers as the operator wants", async () => {
-    // The complaint this answers: one provider is not a deployment. Most want
-    // Google for everybody and an org's own IdP for staff.
+    // Most want Google for everybody and an org's own IdP for staff.
     openWaysIn();
+    addBroker();
     await addProvider(/^Google/, { clientId: "google-client.apps" });
     await addProvider(/^Okta/, {
       issuer: ["Okta domain", "acme.okta.com"],
@@ -167,8 +172,7 @@ describe("building the list of ways in", () => {
       "https://acme.okta.com",
       "https://idp.acme.com",
     ]);
-    // Nothing went to an OpenSesame identity service, because there is none
-    // and none is needed: the browser runs each of these itself.
+    // No identity service is needed: the browser runs each of these itself.
     expect(written.identityApi).toBe("");
   });
 
@@ -183,9 +187,9 @@ describe("building the list of ways in", () => {
     await addProvider(/^Google/, { clientId: "google-client.apps" });
     discover.mockClear();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Google/ }));
+    press(/^Google/);
     fireEvent.change(fieldNamed("Client ID"), { target: { value: "other" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add Google" }));
+    press("Add Google");
 
     await expectInTray("already a way in");
     expect(discover).not.toHaveBeenCalled();
@@ -194,21 +198,23 @@ describe("building the list of ways in", () => {
 
   it("takes a way back out again", async () => {
     openWaysIn();
+    addBroker();
     await addProvider(/^Google/, { clientId: "google-client.apps" });
 
-    const removeGoogle = () =>
-      screen.getAllByRole("button", { name: "Remove Google" });
     // Builtin Google first, then the operator-added Google.
-    fireEvent.click(removeGoogle()[1]);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Remove Google" })[1],
+    );
     expect(written.signIn.providers).toEqual([]);
 
-    fireEvent.click(removeGoogle()[0]);
+    press("Remove Google");
     expect(written.signIn.builtin).toBe(false);
   });
 
   it("lets a deployment finish with no ways in", async () => {
     const onDone = openWaysIn(vi.fn());
-    fireEvent.click(screen.getByRole("button", { name: "Remove Google" }));
+    addBroker();
+    press("Remove Google");
 
     expect(ways()).toEqual([]);
 
@@ -224,7 +230,7 @@ describe("building the list of ways in", () => {
 
   it("shows the redirect URI the operator has to register", () => {
     openWaysIn();
-    fireEvent.click(screen.getByRole("button", { name: /^Okta/ }));
+    press(/^Okta/);
     expect(fieldNamed("Redirect URI to register").value).toBe(
       "https://opensesame-labs.github.io/OpenSesame/",
     );
@@ -233,36 +239,30 @@ describe("building the list of ways in", () => {
   it("asks each preset for the field its issuer is built from", () => {
     openWaysIn();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Okta/ }));
+    press(/^Okta/);
     expect(fieldNamed("Okta domain").placeholder).toBe("dev-123456.okta.com");
 
-    fireEvent.click(screen.getByRole("button", { name: /Other OIDC/ }));
+    press(/Other OIDC/);
     expect(fieldNamed("Issuer URL").placeholder).toBe("https://idp.acme.com");
 
     // Google and WorkOS each publish one issuer for everybody.
-    fireEvent.click(screen.getByRole("button", { name: /^Google/ }));
+    press(/^Google/);
     expect(screen.queryByLabelText("Issuer URL")).toBeNull();
-    expect(
-      screen
-        .getByRole("button", { name: "Add Google" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+    const add = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: "Add Google" });
+    expect(add().disabled).toBe(true);
     fireEvent.change(fieldNamed("Client ID"), { target: { value: "abc" } });
-    expect(
-      screen
-        .getByRole("button", { name: "Add Google" })
-        .hasAttribute("disabled"),
-    ).toBe(false);
+    expect(add().disabled).toBe(false);
   });
 
   it("refuses a malformed domain before it reaches the network", () => {
     openWaysIn();
-    fireEvent.click(screen.getByRole("button", { name: /^Okta/ }));
+    press(/^Okta/);
     fireEvent.change(fieldNamed("Okta domain"), {
       target: { value: "not-an-okta-domain" },
     });
     fireEvent.change(fieldNamed("Client ID"), { target: { value: "abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add Okta" }));
+    press("Add Okta");
 
     expect(discover).not.toHaveBeenCalled();
     expect(inTray("Use your Okta domain, like dev-123456.okta.com.")).toBe(
@@ -272,12 +272,12 @@ describe("building the list of ways in", () => {
 
   it("holds a bare issuer to https off loopback", () => {
     openWaysIn();
-    fireEvent.click(screen.getByRole("button", { name: /Other OIDC/ }));
+    press(/Other OIDC/);
     fireEvent.change(fieldNamed("Issuer URL"), {
       target: { value: "http://idp.acme.com" },
     });
     fireEvent.change(fieldNamed("Client ID"), { target: { value: "abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add Other OIDC" }));
+    press("Add Other OIDC");
 
     expect(discover).not.toHaveBeenCalled();
     expect(
@@ -286,19 +286,17 @@ describe("building the list of ways in", () => {
   });
 
   it("keeps nothing when the issuer does not answer", async () => {
-    // Saving an unreachable provider would re-create the bug this whole screen
-    // exists to remove: a deployment that reads as configured and dead-ends at
-    // the first sign-in.
+    // A provider saved unreachable dead-ends at the first sign-in.
     discover.mockRejectedValue(
       new Error("Could not reach https://acme.okta.com."),
     );
     openWaysIn();
-    fireEvent.click(screen.getByRole("button", { name: /^Okta/ }));
+    press(/^Okta/);
     fireEvent.change(fieldNamed("Okta domain"), {
       target: { value: "acme.okta.com" },
     });
     fireEvent.change(fieldNamed("Client ID"), { target: { value: "abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add Okta" }));
+    press("Add Okta");
 
     await expectInTray("Could not reach https://acme.okta.com.");
     expect(written.signIn.providers).toEqual([]);
@@ -316,7 +314,7 @@ describe("an OpenSesame identity service", () => {
     fireEvent.click(commit());
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: true,
       skipped: [],
     });

@@ -740,7 +740,7 @@ jobs:
         run: npm run verify:siop -w @opensesame/pages
       - name: Static front end complete without a backend
         if: matrix.shard == 'static'
-        # ADR 0090: first screen is sign-in + guest, deep links resolve, no
+        # ADR 0090: first screen makes a vault, guest is there, deep links resolve, no
         # loopback request or backend copy. verify:experience in the
         # TypeScript job skips browser gates (it builds no dist), so this is
         # the one place CI runs it.
@@ -748,6 +748,15 @@ jobs:
           PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
           VITE_BASE: /OpenSesame/
         run: npm run verify:static -w @opensesame/pages
+      - name: A first-time visitor makes a vault
+        if: matrix.shard == 'static'
+        # ADR 0231: tutorials on, a service worker that arrives late, desktop
+        # and phone. It presses only what a first-time visitor would press and
+        # fails unless a vault opens, and opens again with the same password.
+        env:
+          PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
+          VITE_BASE: /OpenSesame/
+        run: npm run verify:first-vault -w @opensesame/pages
       - name: Encrypted search in the built app
         if: matrix.shard == 'static'
         # ADR 0175: with the capability on, retiring a password writes only an
@@ -2147,6 +2156,7 @@ jobs:
         # Service-worker drivers use their actual local HTTP worker harnesses.
         run: |
           npm run verify:static -w @opensesame/pages
+          npm run verify:first-vault -w @opensesame/pages
           npm run verify:local-iam -w @opensesame/pages
           npm run verify:auth -w @opensesame/pages
           npm run verify:trusted-unlock -w @opensesame/pages

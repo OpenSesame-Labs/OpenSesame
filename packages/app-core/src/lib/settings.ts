@@ -21,6 +21,7 @@ import { kvGet, kvSet, kvSetDurable } from "./kv.js";
 import { type OperatorIdp, readOperatorIdp } from "./operator-idp-config.js";
 import { assertGuestMayNotChangeTrustAnchors } from "./settings-guest-trust.js";
 import { isLoopbackUrl } from "./urls.js";
+
 export type { OperatorIdp } from "./operator-idp-config.js";
 export { normalizeOperatorIdp } from "./operator-idp-config.js";
 
@@ -154,8 +155,7 @@ function pageIsLoopbackDefault(hostname?: string): boolean {
 }
 
 /**
- * An OpenSesame Identity API is optional. First-run sign-in is the compiled
- * Shoo/Google broker. Loopback URLs baked by `pages-dev.sh` (`VITE_IDENTITY_API`
+ * An OpenSesame Identity API is optional, and so is every other sign-in. Loopback URLs baked by `pages-dev.sh` (`VITE_IDENTITY_API`
  * / `shippedIdentityApi`) must not become a requirement just because this tab
  * is on localhost.
  */
@@ -195,9 +195,14 @@ function optionalString(value: JsonValue | undefined): string | undefined {
   return value;
 }
 
-/** What a deployment nobody has set up offers: the compiled-in broker. */
+/**
+ * What a deployment nobody has set up offers: nothing. A vault needs no
+ * account, and a sign-in button beside "create your vault" was read as the way
+ * to create one (ADR 0231). The compiled-in broker is one provider a person
+ * can add; a device that already recorded it as on keeps it.
+ */
 export function defaultSignInMethods(): SignInMethods {
-  return { builtin: true, providers: [] };
+  return { builtin: false, providers: [] };
 }
 
 /**
@@ -224,7 +229,7 @@ function readSignInMethods(value: JsonValue | undefined): SignInMethods {
       providers.push(idp);
     }
   }
-  return { builtin: value.builtin !== false, providers };
+  return { builtin: value.builtin === true, providers };
 }
 
 /** Every way into this deployment, defaults filled in. */
@@ -315,7 +320,7 @@ function persistRecord(next: PagesSettings): PersistedSettings {
     ),
     activeProjectId: next.activeProjectId?.trim() ?? "",
     signIn: readSignInMethods({
-      builtin: next.signIn?.builtin !== false,
+      builtin: next.signIn?.builtin === true,
       providers: (next.signIn?.providers ?? []).map((idp) => ({ ...idp })),
     }),
   };

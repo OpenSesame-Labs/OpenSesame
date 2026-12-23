@@ -23,9 +23,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
-import { resetUnlockHarness, v } from "./unlock-screen-harness.js";
 import { ResetGate } from "./unlock/ResetGate.js";
 import { resetBrowserSeams } from "./unlock/reset-browser-run.js";
+import { resetUnlockHarness, v } from "./unlock-screen-harness.js";
 
 const original = { ...resetBrowserSeams };
 
@@ -129,14 +129,14 @@ describe("the fresh document a reset left for", () => {
       "Offline worker: kept while offline",
     ]);
     expect(window.location.search).toBe("");
-    // First on the card: ahead of every road in.
-    const setUp = screen.getByRole("button", { name: /^Set up your own/ });
+    // First on the card: ahead of the form.
+    const password = screen.getByLabelText("Password");
     expect(
-      left.compareDocumentPosition(setUp) & Node.DOCUMENT_POSITION_FOLLOWING,
+      left.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     );
   });

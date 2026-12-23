@@ -238,9 +238,10 @@ describe("UnlockScreen — recovery key", () => {
         ),
       ).toBe(true),
     );
+    // Said beside the field as well, not only behind the bell (ADR 0231).
     expect(
-      screen.queryByText("That recovery key did not unlock the vault."),
-    ).toBeNull();
+      screen.getByText("That recovery key did not unlock the vault."),
+    ).toBeTruthy();
     expect(key.value).toBe("");
     await waitFor(() => expect(document.activeElement).toBe(key));
   });

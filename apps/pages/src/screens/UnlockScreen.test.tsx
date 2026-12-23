@@ -21,6 +21,7 @@ import {
   chooseSealMethod,
   continueAsGuest,
   endSession,
+  goFirstRunSignIn,
   goLocalOnly,
   identifierInput,
   listFederatedProviders,
@@ -41,11 +42,15 @@ import {
 } from "./unlock-screen-harness.js";
 
 beforeEach(resetUnlockHarness);
+
+/** First run, on the sign-in panel a configured provider adds. */
+function renderSignIn(): void {
+  render(<UnlockScreen />);
+  goFirstRunSignIn();
+}
+
 describe("UnlockScreen — first run", () => {
   beforeEach(() => {
-    // Sign-in is the first screen once setup is answered or skipped; before
-    // that the door offers only its two roads (ADR 0150 §1,
-    // UnlockScreen.door.test.tsx).
     setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
@@ -77,11 +82,7 @@ describe("UnlockScreen — first run", () => {
     expect(submitButton().getAttribute("aria-label")).toContain(
       "Seal with passkey",
     );
-    expect(submitButton().disabled).toBe(true);
     expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     expect(submitButton().disabled).toBe(false);
     fireEvent.click(submitButton());
     await waitFor(() =>
@@ -105,10 +106,6 @@ describe("UnlockScreen — first run", () => {
     fireEvent.change(screen.getByLabelText("Confirm PIN"), {
       target: { value: "48291037" },
     });
-    expect(submitButton().disabled).toBe(true);
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     expect(submitButton().disabled).toBe(false);
     fireEvent.click(submitButton());
     await waitFor(() =>
@@ -146,9 +143,6 @@ describe("UnlockScreen — first run", () => {
     );
     render(<UnlockScreen />);
     goLocalOnly();
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     fireEvent.click(submitButton());
     await waitFor(() =>
       expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
@@ -175,10 +169,9 @@ describe("UnlockScreen — first run", () => {
     expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
-    expect(submitButton().disabled).toBe(true);
   });
 
-  it("keeps the PIN seal disabled until the PIN, its twin and the acknowledgement line up", () => {
+  it("keeps the PIN seal disabled until the PIN and its twin line up", () => {
     render(<UnlockScreen />);
     goLocalOnly();
     chooseSealMethod("PIN");
@@ -188,11 +181,12 @@ describe("UnlockScreen — first run", () => {
     fireEvent.change(screen.getByLabelText("Confirm PIN"), {
       target: { value: "48291038" },
     });
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     expect(submitButton().disabled).toBe(true);
     expect(v.store.createWithPin).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
+      target: { value: "48291037" },
+    });
+    expect(submitButton().disabled).toBe(false);
   });
 
   it("shows create failures inline", async () => {
@@ -208,16 +202,12 @@ describe("UnlockScreen — first run", () => {
     fireEvent.change(screen.getByLabelText("Confirm PIN"), {
       target: { value: "48291037" },
     });
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     fireEvent.click(submitButton());
-    await expectInTray("storage quota exceeded");
+    await expectSaidOnForm("storage quota exceeded");
   });
 
   it("offers the no-key road on first run as the local seal", () => {
     render(<UnlockScreen />);
-    // The one no-account road here is the local seal.
     goLocalOnly();
     chooseSealMethod("PIN");
     expect(screen.getByLabelText("Device PIN")).toBeTruthy();
@@ -226,7 +216,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("offers one no-account road, the local seal, on first run", () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     expect(
       screen.getByRole("button", { name: "Use without an account" }),
     ).toBeTruthy();
@@ -234,14 +224,12 @@ describe("UnlockScreen — first run", () => {
     noButton("Skip to the guest vault");
   });
 
-  it("drops the skip link on the local-only road and beside an existing vault", () => {
+  it("drops the guest link on the local-only road and beside an existing vault", () => {
     render(<UnlockScreen />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Use without an account" }),
-    );
+    goLocalOnly();
     expect(
       screen.queryByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     ).toBeNull();
     cleanup();
@@ -250,24 +238,21 @@ describe("UnlockScreen — first run", () => {
     openSignIn();
     expect(
       screen.queryByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     ).toBeNull();
   });
 
   it("offers federated sign-in before it asks for a password (ADR 0033 §4)", () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     // Identity first: sign-in is the whole first screen — no master-password
     // field, no seal form, until "Use without an account" is chosen.
     expect(screen.getByRole("button", { name: FEDERATED_BUTTON })).toBeTruthy();
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(
-      screen.queryByLabelText("I understand this vault cannot be recovered."),
-    ).toBeNull();
   });
 
   it("starts sign-in at the default upstream and returns to the app root", () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     fireEvent.click(screen.getByRole("button", { name: FEDERATED_BUTTON }));
     expect(beginSignIn).toHaveBeenCalledWith(UPSTREAM, {});
     expect(continueAsGuest).not.toHaveBeenCalled();
@@ -276,7 +261,7 @@ describe("UnlockScreen — first run", () => {
 
   it("surfaces a failed sign-in and re-enables the card", async () => {
     beginSignIn.mockRejectedValue(new Error("broker unreachable"));
-    render(<UnlockScreen />);
+    renderSignIn();
     const federated = screen.getByRole("button", { name: FEDERATED_BUTTON });
     fireEvent.click(federated);
     await expectInTray("broker unreachable");
@@ -284,7 +269,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("falls back to the single default sign-in when no catalog is published", async () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     await catalogSettled();
     expect(listFederatedProviders).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: FEDERATED_BUTTON })).toBeTruthy();
@@ -296,7 +281,7 @@ describe("UnlockScreen — first run", () => {
       { id: "github", label: "GitHub", kind: "oauth2", browserCapable: false },
       { id: "acme", label: "Acme SSO", kind: "oidc", browserCapable: false },
     ]);
-    render(<UnlockScreen />);
+    renderSignIn();
     expect(
       await screen.findByRole("button", { name: "Continue with GitHub" }),
     ).toBeTruthy();
@@ -311,7 +296,7 @@ describe("UnlockScreen — first run", () => {
     listFederatedProviders.mockResolvedValue([
       { id: "google", label: "Google", kind: "oidc", browserCapable: false },
     ]);
-    render(<UnlockScreen />);
+    renderSignIn();
     await screen.findByRole("button", { name: "Continue with Google" });
     await catalogSettled();
     fireEvent.click(
@@ -337,7 +322,7 @@ describe("UnlockScreen — first run", () => {
         browserCapable: true,
       },
     ]);
-    render(<UnlockScreen />);
+    renderSignIn();
     await catalogSettled();
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with Google" }),
@@ -364,7 +349,7 @@ describe("UnlockScreen — first run", () => {
       },
       { id: "google", label: "Google", kind: "oidc", browserCapable: false },
     ]);
-    render(<UnlockScreen />);
+    renderSignIn();
     expect(
       await screen.findByRole("button", { name: "Continue with Google" }),
     ).toBeTruthy();
@@ -378,7 +363,7 @@ describe("UnlockScreen — first run", () => {
       issuer: "http://127.0.0.1:9090",
       accountKind: "a test account",
     };
-    render(<UnlockScreen />);
+    renderSignIn();
     expect(screen.queryByRole("button", { name: /test account/i })).toBeNull();
     // The bar still offers the real roads: BYO IdP and the overflow menu.
     expect(
@@ -398,7 +383,7 @@ describe("UnlockScreen — first run", () => {
         { kind: "sso", label: "SSO", issuer: "https://idp.acme.example" },
       ],
     });
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("acme");
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with SSO" }),
@@ -421,7 +406,7 @@ describe("UnlockScreen — first run", () => {
       // redirect to. This must produce a working button, not a broken one.
       authMethods: [{ kind: "saml", label: "SAML", native: true }],
     });
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("acme");
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with SAML" }),
@@ -443,7 +428,7 @@ describe("UnlockScreen — first run", () => {
       state: "active",
       authMethods: [{ kind: "ldap", label: "Directory" }],
     });
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("acme");
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with Directory" }),
@@ -464,14 +449,14 @@ describe("UnlockScreen — first run", () => {
       state: "active",
       authMethods: [],
     });
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("acme");
     expect(await screen.findByText(/No sign-in methods/)).toBeTruthy();
   });
 
   it("surfaces an unknown organization without starting anything", async () => {
     lookupOrgTenant.mockRejectedValue(new Error("No such organization."));
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("nope");
     await expectInTray("No such organization.");
     expect(beginSignIn).not.toHaveBeenCalled();
@@ -486,7 +471,7 @@ describe("UnlockScreen — first run", () => {
         { kind: "sso", label: "SSO", issuer: "https://idp.acme.example" },
       ],
     });
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("ada.lovelace@acme.example");
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with SSO" }),
@@ -502,7 +487,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("routes an unrecognized work-email domain to the hosted page by domain only", async () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("ada.lovelace@acme.example");
     fireEvent.click(
       await screen.findByRole("button", {
@@ -519,7 +504,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("offers the magic link when no organization uses the typed domain", async () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("ada@example.com");
     // The identifier's fallback state takes over the step — the hub's
     // same-named link disappears once the lookup resolves.
@@ -539,7 +524,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("asks again when the field is neither an address nor a slug", () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     submitIdentifier("acme.example");
     expect(inTray("Enter a work email")).toBe(true);
     expect(beginSignIn).not.toHaveBeenCalled();
@@ -548,7 +533,7 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("sends a magic link from the hub to an address the human owns", async () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     // The magic link lives behind the bar's ⋯ menu — opening it reveals ONLY
     // the extra roads; picking one opens only that step.
     fireEvent.click(
@@ -571,7 +556,7 @@ describe("UnlockScreen — first run", () => {
     requestEmailMagicLink.mockRejectedValue(
       new Error("Email sign-in is not available on this sign-in service."),
     );
-    render(<UnlockScreen />);
+    renderSignIn();
     fireEvent.click(
       screen.getByRole("button", { name: "More sign-in options" }),
     );
@@ -630,7 +615,7 @@ describe("UnlockScreen — first run", () => {
         browserCapable: false,
       })),
     );
-    render(<UnlockScreen />);
+    renderSignIn();
     for (const id of ["P1", "P2", "P3", "P4"]) {
       expect(
         await screen.findByRole("button", { name: `Continue with ${id}` }),
@@ -649,12 +634,12 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("focuses the identifier field so typing can start immediately", () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     expect(document.activeElement).toBe(identifierInput());
   });
 
   it("does not offer the reset affordance on first run", () => {
-    render(<UnlockScreen />);
+    renderSignIn();
     expect(
       screen.queryByRole("button", { name: "Forgotten how to unlock?" }),
     ).toBeNull();
@@ -851,7 +836,7 @@ describe("UnlockScreen — password unlock", () => {
     const master = masterInput();
     fireEvent.change(master, { target: { value: "nope" } });
     fireEvent.click(submitButton());
-    await expectInTray("wrong password");
+    await expectSaidOnForm("wrong password");
     expect(master.value).toBe("");
   });
 
@@ -863,7 +848,7 @@ describe("UnlockScreen — password unlock", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Password" }));
     fireEvent.change(masterInput(), { target: { value: "nope" } });
     fireEvent.click(submitButton());
-    await expectInTray("webauthn: SecurityError: invalid domain");
+    await expectSaidOnForm("webauthn: SecurityError: invalid domain");
   });
 
   it("points at localhost when passkeys cannot work on this host", () => {
@@ -973,7 +958,7 @@ describe("UnlockScreen — PIN unlock", () => {
       target: { value: "12345678" },
     });
     fireEvent.click(submitButton());
-    await expectInTray("bad PIN");
+    await expectSaidOnForm("bad PIN");
   });
 });
 
@@ -1019,7 +1004,7 @@ describe("UnlockScreen — passkey unlock", () => {
     );
     render(<UnlockScreen />);
     fireEvent.click(submitButton());
-    await expectInTray("webauthn: The operation was cancelled.");
+    await expectSaidOnForm("webauthn: The operation was cancelled.");
   });
 
   it("warns instead of prompting on a host where WebAuthn cannot work", async () => {
@@ -1157,7 +1142,7 @@ describe("UnlockScreen — TOTP step-up", () => {
     fireEvent.change(screen.getByLabelText("Authenticator code"), {
       target: { value: "123456" },
     });
-    await expectInTray("code expired");
+    await expectSaidOnForm("code expired");
   });
 
   it("can bail back to the primary unlock methods", () => {
@@ -1176,7 +1161,11 @@ describe("UnlockScreen — TOTP step-up", () => {
 /* ── Several vaults on one device (ADR 0089) ─────────────────────────── */
 
 import { vaultsSeams } from "@opensesame/app-core/lib/vaults.js";
-import { expectInTray, inTray } from "../components/tray.test-support.js";
+import {
+  expectInTray,
+  expectSaidOnForm,
+  inTray,
+} from "../components/tray.test-support.js";
 
 describe("UnlockScreen — several vaults on this device", () => {
   const originalDeps = { ...unlockScreenDependencies };

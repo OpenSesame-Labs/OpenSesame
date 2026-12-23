@@ -21,43 +21,16 @@
 
 import { expect } from "@playwright/test";
 import { approveByKeyboard } from "./capability-keyboard-contract.mjs";
+import { sealByKeyboard } from "./front-door.mjs";
 import { focusIn } from "./live-keyboard-entry.mjs";
 
 const PIN = "48291037";
 
 const KEYS = ["Start a circle"];
 
-/** Set up, Skip all, then the local seal: the door's road to a vault of one's own. */
-async function toLocalSeal(page, tabTo) {
-  await expect(
-    page.getByRole("button", { name: "Set up your own" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("button", { name: "Skip all" }));
-  await page.keyboard.press("Enter");
-  await tabTo(
-    page,
-    page.getByRole("button", { name: "Use without an account" }),
-  );
-  await page.keyboard.press("Enter");
-}
-
 /** A vault sealed with a PIN, typed; a phone then opens its list on Enter. */
-async function sealByKeyboard(page, tabTo, width) {
-  await toLocalSeal(page, tabTo);
-  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText(PIN);
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText(PIN);
-  const acknowledge = page.getByRole("checkbox");
-  await tabTo(page, acknowledge);
-  await page.keyboard.press("Space");
-  await expect(acknowledge).toBeChecked();
-  const seal = page.getByRole("button", { name: "Seal with PIN", exact: true });
-  await tabTo(page, seal);
-  await page.keyboard.press("Enter");
+async function sealAndList(page, tabTo, width) {
+  await sealByKeyboard(page, tabTo, PIN);
   await expect(page.locator(".vault")).toBeVisible({ timeout: 30_000 });
   if (width !== 1280) {
     await expect(page.locator(".railtree")).toBeFocused();
@@ -203,7 +176,7 @@ export async function trustedContactsKeyboardContract({
   const { page, context } = await harness.newPage(browser);
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealByKeyboard(page, tabTo, width);
+  await sealAndList(page, tabTo, width);
   await approveByKeyboard(page, tabTo, ["Trusted contacts"]);
   await openTab(page, tabTo);
   await expect(page.locator(":focus")).not.toHaveJSProperty("tagName", "BODY");

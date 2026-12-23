@@ -20,8 +20,8 @@ The six baselines it enforces:
 
 | Baseline | What it captures |
 | --- | --- |
-| `pages-desktop.png` / `pages-mobile.png` | The front door of a fresh device: Set up your own, Join a session, and the guest road as the corner Skip (ADR 0150) |
-| `vault-unlock-desktop.png` / `vault-unlock-mobile.png` | The local-only device-PIN seal form behind "Use without an account" — Set up your own, Skip all, then sign-in (Device PIN, Confirm PIN, the no-recovery checkbox) |
+| `pages-desktop.png` / `pages-mobile.png` | The create page of a fresh device: a password typed twice, Create my vault, and the other ways to start as links (ADR 0231) |
+| `vault-unlock-desktop.png` / `vault-unlock-mobile.png` | The device-PIN seal form behind "Use a passkey or PIN instead" (Device PIN, Confirm PIN) |
 | `vault-list-desktop.png` / `vault-list-mobile.png` | The empty vault, right after sealing |
 
 ## Running it locally
@@ -58,11 +58,11 @@ This drives `playwright test` (config: `playwright.config.ts`), which:
    `desktop` (1440×900, matching the checked-in baselines) and `mobile`
    (390×844, `devices["iPhone 13"]` with
    `isMobile`/`hasTouch`) — walking the first run a visitor walks today:
-   the front door (`apps/pages/src/screens/FrontDoor.tsx`, `.door`), the
-   "Use without an account" road to the seal form
+   the create page (`apps/pages/src/screens/FrontDoor.tsx`, `.door`), the
+   "Use a passkey or PIN instead" link to the seal form
    (`apps/pages/src/screens/UnlockScreen.tsx`: select the PIN tab, fill
-   Device PIN and Confirm PIN, acknowledge no recovery, then use the
-   "Seal with PIN" button; ADR 0180), and the vault
+   Device PIN and Confirm PIN, use the "Seal with PIN" button, then put off
+   the recovery key; ADR 0231), and the vault
    (`apps/pages/src/sections/VaultSection.tsx`, `.vault`). Desktop shows
    the empty `"Nothing here"` list; phone opens its Sections tree with Vault
    expanded and all selected, retaining the empty list behind it. Both verify

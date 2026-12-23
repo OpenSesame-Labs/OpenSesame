@@ -19,7 +19,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { firstVaultGateSteps } from "../first-vault-handoff.js";
 import { type SupportController, useSupport } from "../session.js";
 import "./coach.css";
 import {
@@ -72,10 +71,9 @@ function displayedTour(
   requiredAction: boolean,
   ready: boolean,
   recovery: "edit" | "options" | "pepper" | "save" | "",
-  gateSteps: number,
 ): GuideTourView {
   const progress = firstVault
-    ? firstVaultTourProgress(tour.target, tour.count, gateSteps)
+    ? firstVaultTourProgress(tour.target)
     : { offset: 0, count: tour.count };
   return {
     ...tour,
@@ -342,7 +340,6 @@ function Coach({
       requiredAction,
       ready,
       layout.recovery,
-      firstVaultGateSteps(support),
     ),
     constrained,
     narrow,

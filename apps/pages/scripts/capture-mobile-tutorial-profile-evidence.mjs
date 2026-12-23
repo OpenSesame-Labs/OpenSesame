@@ -6,9 +6,7 @@
  * `full` — the same `resolveWalks` set as the checklist), then walks the
  * mobile first-vault tutorial on each build at a phone viewport
  * (390×844, touch) with `runFirstVaultPass`, saving a PNG per coach beat.
- * The gate guide names the setup road that matches each profile build
- * (minimal-local → Minimal, full → Full, custom stock build → Custom via
- * `VITE_GATE_SETUP_ROAD`, default stock → Default). minimal-local has no
+ * The create page is the same on every build (ADR 0231). minimal-local has no
  * account item type, so its walk turns on the Account pack where the stock
  * builds go straight to the shell guide.
  *
@@ -33,8 +31,7 @@
  * `MOBILE_TUTORIAL_OUT` overrides the output root.
  *
  * The dist is served at `localhost`, not `127.0.0.1`: browsers refuse WebAuthn
- * ceremonies on a raw IP origin, and two of the walk's roads seal the first
- * vault with a passkey, so the walk must stand on a DNS hostname.
+ * ceremonies on a raw IP origin, so a walk stands on a DNS hostname.
  *
  * The four profiles must not produce byte-identical shot sets: a profile
  * build that did not take (four identical digests) fails the run.
@@ -180,7 +177,6 @@ for (const walk of walks) {
       scriptsDir,
       outDir: dist,
       capabilityProfile: walk.capabilityProfile,
-      viteEnv: walk.viteEnv,
       spawnEnv: beforeSpawnEnv,
     });
   } finally {
@@ -238,7 +234,6 @@ for (const walk of walks) {
         phone: true,
         out: profileOut,
         keepShots: true,
-        setupChoice: walk.setupChoice,
       });
     }
   } finally {

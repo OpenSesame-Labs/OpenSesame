@@ -31,8 +31,13 @@ import {
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
-import { defaultUpstream } from "./federation.js";
+import {
+  type TrustedUpstream,
+  defaultUpstream,
+  operatorUpstream,
+} from "./federation.js";
 import { kvGet, kvSetDurable } from "./kv.js";
+import { signInMethods } from "./settings.js";
 
 export const SETUP_KEY = "setup.v1";
 
@@ -154,3 +159,23 @@ export function unlockViable(vaultStatus: VaultStatus): boolean {
 export function brokeredSignInReady(): boolean {
   return setupSeams.defaultUpstreamIssuer().trim().length > 0;
 }
+
+/**
+ * The provider a one-press "Sign in" goes to on this device, or null where
+ * nobody has added one (ADR 0231). A saved identity connection is not a
+ * candidate: it is started from its own record, which pins how it signs in.
+ */
+export function chosenUpstream(): TrustedUpstream | null {
+  const { builtin, providers } = signInMethods();
+  if (builtin) return defaultUpstream();
+  const own = providers.find(
+    (idp) =>
+      idp.connectionId === undefined &&
+      idp.protocol !== "saml" &&
+      idp.nativeIdentity !== true,
+  );
+  return own ? operatorUpstream(own) : null;
+}
+
+/** Where a provider is added once a vault is open. */
+export const ADD_PROVIDER_ROUTE = "/settings/integrations#integration-identity";

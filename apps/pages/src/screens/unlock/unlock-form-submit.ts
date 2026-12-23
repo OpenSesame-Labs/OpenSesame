@@ -11,6 +11,7 @@ import type { ProtectorUnlockInput } from "@opensesame/app-core/lib/vault/protec
 import type { SecondStepId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import type { FormEvent, MutableRefObject } from "react";
 import { withUnlockCeremony } from "../../lib/unlock-ceremony-arm.js";
+import { makeVault } from "../setup/apply-configuration.js";
 import {
   stepPastUnsupported,
   submitFirstRunUnlock,
@@ -91,7 +92,10 @@ export async function submitUnlockForm(input: {
   input.setBusy(true);
   try {
     if (input.firstRun) {
-      await withUnlockCeremony(() => submitFirstRunUnlock(input));
+      await makeVault(
+        () => submitFirstRunUnlock(input),
+        input.activeMethod === "passkey",
+      );
     } else if (input.awaitingPasskeyDuressCode) {
       const outcome = await submitPasskeyDuressCode(input);
       if (outcome === "duress_stop") return;

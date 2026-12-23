@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it } from "vitest";
+/** @vitest-environment jsdom */
+import "fake-indexeddb/auto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   discardDoorPendingImport,
   holdPendingImport,
+  offerRecoveryKey,
   peekPendingImport,
   pendingImportSource,
+  recoveryKeyOffered,
+  settleRecoveryOffer,
+  subscribeRecoveryOffer,
   takePendingImport,
+  vaultJustCreated,
 } from "./pending-import.js";
+import { vaultStore } from "./store.js";
 
 afterEach(() => {
   takePendingImport();
@@ -31,5 +39,35 @@ describe("pending import", () => {
       expect(pendingImportSource()).toBe(source);
       expect(takePendingImport()).toBe(held);
     }
+  });
+});
+
+const snapshot = vaultStore.getSnapshot();
+const statusIs = (status: typeof snapshot.status) =>
+  vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({ ...snapshot, status });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  settleRecoveryOffer();
+});
+
+describe("the recovery key offer", () => {
+  it("is not made for a vault that did not open", () => {
+    statusIs("locked");
+    offerRecoveryKey();
+    expect(recoveryKeyOffered()).toBe(false);
+  });
+
+  it("stands until it is answered, and the vault stays new after that", () => {
+    statusIs("unlocked");
+    const heard = vi.fn();
+    const stop = subscribeRecoveryOffer(heard);
+    offerRecoveryKey();
+    expect(recoveryKeyOffered()).toBe(true);
+    settleRecoveryOffer();
+    expect(recoveryKeyOffered()).toBe(false);
+    expect(vaultJustCreated()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
   });
 });

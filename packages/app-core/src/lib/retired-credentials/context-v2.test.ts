@@ -254,7 +254,7 @@ describe("inactive Pages retired context public workflow data", () => {
           purpose: m.purpose,
         },
         record: enrolled.record,
-        secretB64: enrolled.secretB64,
+        secret: enrolled.secret,
       }),
     ).toEqual(rawRoot);
     const { authB64: _tag, ...unsigned } = m;
@@ -270,7 +270,7 @@ describe("inactive Pages retired context public workflow data", () => {
     expect((await context(next)).generationSha256).not.toBe(
       (await context()).generationSha256,
     );
-    expect(encode(await context(next))).not.toContain(enrolled.secretB64);
+    expect(encode(await context(next))).not.toContain(enrolled.secret);
   });
   it.each([
     "vaultId",

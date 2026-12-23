@@ -34,6 +34,19 @@ const NOTICE_DISMISS_HOMES = new Set([
   "apps/pages/src/components/StatusNoticeCard.tsx",
 ]);
 
+/**
+ * The worded keys of a first visit (ADR 0231): one press each, by a person who
+ * has not seen the product and cannot be asked to learn a glyph first.
+ */
+const PLAIN_KEY_HOMES = new Set([
+  "apps/pages/src/screens/door/CreateVaultForm.tsx",
+  "apps/pages/src/components/RecoveryKeyOffer.tsx",
+]);
+
+function plainKey(tag, path) {
+  return PLAIN_KEY_HOMES.has(path) && /className="plain-key"/.test(tag);
+}
+
 /** The open tag says its words are the thing chosen, by role or by class. */
 export function wordsAreChoice(tag) {
   return CHOICE_ROLE.test(tag) || CHOICE_CLASS.test(tag);
@@ -98,7 +111,7 @@ export function wordVerbHits(source, { path = "" } = {}) {
     if (KEY.test(tag.match(/className=("[^"]*"|\{[\s\S]*?\})/)?.[1] ?? "")) {
       continue;
     }
-    if (wordsAreChoice(tag)) continue;
+    if (wordsAreChoice(tag) || plainKey(tag, path)) continue;
     const close = source.indexOf("</button>", end);
     if (close === -1) continue;
     const face = source.slice(end, close);

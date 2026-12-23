@@ -107,17 +107,19 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   ([ADR 0090](../adr/0090-static-frontend-complete-without-backend.md)).
   `apps/pages` is a broker, and nothing — no operator ceremony, no Identity
   API, no Host, no daemon, no localhost — may be placed in front of its first
-  screen. On a device with no vault and no setup record that screen is the
-  **front door** (`screens/FrontDoor.tsx`,
-  [ADR 0115](../adr/0115-front-door-and-connector-directory.md),
-  [ADR 0150](../adr/0150-live-sessions-browser-to-browser.md) §1): the
-  wordmark at hero scale and three roads made large — **Set up your
-  own**, **Join a session** and **Import a file**
-  ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md): a backup or a
-  `.env` file is held, unread, in `lib/vault/pending-import.ts` while the vault
-  is sealed, and the Import key opens its sheet on it) — with the guest road
-  as the card's corner **Skip**. The door asks no sign-in question: a device
-  with no vault has nothing to sign in to. Join is on every deployment, the shared GitHub
+  screen. On a device with no vault that screen is the **create page**
+  (`screens/FrontDoor.tsx`, `screens/door/CreateVaultForm.tsx`,
+  [ADR 0231](../adr/0231-a-new-vault-is-one-page-and-a-password.md)): a
+  password typed twice and one key, **Create my vault**. Every other way to
+  start is a link under it: **Try it without saving** (the guest vault),
+  **Import passwords** ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md):
+  a backup or a `.env` file is held, unread, in `lib/vault/pending-import.ts`
+  while the vault is made, and the Import key opens its sheet on it), **Join a
+  session**, **Use a passkey or PIN instead**, **Sign in instead** (only where
+  a provider is set up) and **Choose features first**. The page asks no
+  sign-in question: a device with no vault has nothing to sign in to. A
+  change to it, to first-visit tours or to the worker's first claim runs
+  `verify:first-vault`. Join is on every deployment, the shared GitHub
   Pages origin included: it opens a live session browser to browser over
   WebRTC, paired automatically through a sealed-code ntfy.sh carrier by
   default, with the manual request/reply codes as the fallback when no carrier
@@ -128,10 +130,10 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   once; invite sessions still wait for the owner's compare —
   and a Host invite link still opens the Host ceremony
   ([ADR 0136](../adr/0136-join-a-session-restored.md));
-  a shared link opens join by itself. Once setup is answered or skipped the
-  sign-in screen — the compiled-in Google-via-Shoo road and the local-only
-  seal ("Use without an account") — is the first screen, and setup lives behind unlock
-  (Settings), not as quiet foot links. The one thing a gate may draw beside
+  a shared link opens join by itself. An answered setup record does not change
+  the page. The compiled-in Google-via-Shoo broker is off until a person adds
+  it in setup, and no screen starts it before that
+  (`lib/setup.ts`). The one thing a gate may draw beside
   its own chrome is a **help key** (`tutorial/gate-seat.tsx`,
   [ADR 0166](../adr/0166-gate-help-launcher.md)): a single icon key in the
   screen's chrome row, never in front of its content, its roads or the guest
@@ -229,16 +231,16 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   `apps/pages/src/screens/unlock/GuestRoad.tsx`, `openGuestVault` refuses a
   guest session while it is off, and the last-vault pointer and vault list
   stop offering the guest tomb. It lives in two places and both are
-  required: the front door's corner "Skip" (`screens/FrontDoor.tsx`, the
-  door's one guest road, where a `/guest` link lands) and "Skip to the guest
+  required: the create page's "Try it without saving" (`screens/FrontDoor.tsx`,
+  its one guest road, where a `/guest` link lands) and "Skip to the guest
   vault" in the unlock form's footer in
   `apps/pages/src/screens/unlock/UnlockFoot.tsx`, beside a sealed vault, including
   a guest tomb that enrolled a key. It is not drawn on the sign-in panel, and
   not beside a keyless guest tomb, where Unlock resumes that tomb and a second
   guest control would duplicate it. The sign-in panel
   (`screens/unlock/SignInPanel.tsx`) carries no guest road of its own: its
-  single no-account road is "Use without an account", the local-only seal
-  offered on first run (a full-size "Continue as guest" button, a corner guest
+  single no-account road is "Use without an account", which leads back to the
+  create page on first run (a full-size "Continue as guest" button, a corner guest
   Skip on that panel, and the unlock footer's old "Continue as guest" label
   were removed as duplication, 2026-10). The Identity sheet does not repeat
   that label: signed out, its no-account door is "Use this device"
@@ -256,20 +258,21 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   clobber the vault", suppression is not. Do not gate guest on
   `hasIdentityService`, `noWayIn`, the provider catalog, first-run setup
   allowlists, or vault status. The only road that is legitimately withheld
-  beside an existing vault is "Use without an account" (a local-only seal in
+  beside an existing vault is "Use without an account" (a new vault in
   place). Any change that drops a guest entry is a regression, not a cleanup —
   the tests in `FrontDoor.test.tsx`,
   `UnlockScreen.test.tsx`, and `store.test.ts` asserting guest exists and
   stays isolated are load-bearing
   and must not be deleted or inverted.
-- **A new vault is sealed with a passkey, never a master password**
-  ([ADR 0180](../adr/0180-vaults-are-sealed-by-passkey-not-password.md)).
-  First-run sealing offers a passkey, or a PIN where WebAuthn cannot run;
-  Settings › Security has no way to add or change a master password. A vault
-  that already holds a password wrap keeps its Password tab (a header with no
-  recovery is never stranded) and its Password row offers Remove only. Do not
-  add a password field, strength meter or reminder to the seal form, and do
-  not offer "Use a password instead" in a key sheet.
+- **A new vault is sealed with a strong password, or with a passkey or a PIN**
+  ([ADR 0231](../adr/0231-a-new-vault-is-one-page-and-a-password.md), amending
+  [ADR 0180](../adr/0180-vaults-are-sealed-by-passkey-not-password.md)).
+  The create page takes a password of at least 12 characters that passes the
+  strength estimate (`masterPasswordProblem` in `lib/vault/prefs.ts`) and says
+  what to do instead when it refuses one. A recovery key is offered once the
+  vault is open; nothing asks a person to accept that a vault cannot be
+  recovered. Settings › Security still offers Remove only for a password
+  (ADR 0180 §2).
 - A device knows two things and the unlock screen states both: **who** is
   signed in (the Identity session plus the upstream assertion federation saved)
   and **which key** opens the vault (the passkey/PIN/password wraps in the

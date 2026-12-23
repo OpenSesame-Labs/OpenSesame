@@ -1,8 +1,7 @@
 import {
+  FIRST_VAULT_PASSKEY_STEPS,
   FIRST_VAULT_PIN_STEPS,
-  FIRST_VAULT_SEAL_INSTRUCTION,
   firstVaultGateGuide,
-  firstVaultSealRoadSteps,
 } from "./first-vault-guide.js";
 import type { GuideGoalDescriptor } from "./goal-types.js";
 import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
@@ -21,13 +20,9 @@ import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
 export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
   {
     id: "gate.front-door",
-    title: "New password",
+    title: "Create your vault",
     routes: ["/unlock/door"],
-    // Composed when the tour starts, so the seal road is read live: a
-    // passkey browser never waits for the PIN fields (ADR 0180).
-    get guide() {
-      return firstVaultGateGuide();
-    },
+    guide: firstVaultGateGuide(),
   },
   {
     id: "gate.guest",
@@ -36,8 +31,19 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.guest"',
-      'focus "unlock.guest" "Select Skip to start a temporary guest vault. Its items are deleted when it locks, unless you add a vault key first." side=bottom',
+      'focus "unlock.guest" "Select Try it without saving to start a temporary vault. Its items are deleted when it locks, unless you add a vault key first." side=top',
       'success "To keep items between sessions, add a vault key in Settings."',
+      "end",
+    ].join("\n"),
+  },
+  {
+    id: "gate.features",
+    title: "Choose features before you start",
+    routes: ["/unlock/door"],
+    guide: [
+      "guide/1",
+      'goal "gate.features"',
+      'focus "unlock.setup" "Select Choose features first to pick what this app turns on. You can skip this and change it later in Settings." side=top',
       "end",
     ].join("\n"),
   },
@@ -49,22 +55,22 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "gate.join"',
       'say "Get the session link from its owner. You may also need a separate code."',
-      'focus "setup.join" "Select Join a session, then follow the prompts. Exchange codes with the owner if asked." side=bottom',
+      'focus "setup.join" "Select Join a session, then follow the prompts. Exchange codes with the owner if asked." side=top',
       'say "Enable Live sessions if prompted. Keep this tab open during the session."',
       "end",
     ].join("\n"),
   },
   {
     id: "gate.sign-in",
-    title: "Sign in or create a local vault",
+    title: "Sign in with a provider",
     routes: ["/unlock/signin"],
     guide: [
       "guide/1",
       'goal "gate.sign-in"',
-      'say "Sign in or create a local vault. You will choose a separate key to protect it."',
-      'focus "unlock.signin" "Choose a sign-in provider, or enter your organization\'s address if that option is available." side=top',
-      'focus "unlock.local-only" "Select Use without an account for a local vault. Account recovery is unavailable." side=top',
-      'success "Protect the vault with a passkey or PIN before adding items."',
+      'focus "unlock.signin" "Select a provider to sign in. Your vault still needs its own password, chosen next." side=top',
+      'focus "unlock.local-only" "No account? Select this to create a vault without one." side=top',
+      'wait target "unlock.create-password" event=appear timeout=60000',
+      'success "Choose a password and select Create my vault."',
       "end",
     ].join("\n"),
   },
@@ -80,7 +86,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         "guide/1",
         'goal "gate.unlock"',
         creating
-          ? 'say "Protect your new vault with a passkey or a PIN. Your vault is encrypted on this device."'
+          ? 'say "A PIN protects the vault on this device only. To use a password instead, select Use a password instead."'
           : 'say "Use an enrolled key to unlock your vault."',
         creating
           ? 'focus "unlock.methods" "Select PIN, then select Next." side=bottom'
@@ -100,8 +106,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     id: "gate.unlock.passkey",
     title: "Open this device's vault with a passkey",
     routes: ["/unlock/passkey"],
-    // Composed when the tour starts, so the seal road is read live: a
-    // passkey browser never waits for the PIN fields (ADR 0180).
+    // Composed when the tour starts: a new vault is sealed, an old one opened.
     get guide() {
       const creating =
         isKnownGuidePredicate("vault.key-enrolled") &&
@@ -112,9 +117,8 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         'say "A passkey uses your device authenticator, such as a fingerprint, face, security key or screen lock."',
         'focus "unlock.passkey" "Select the Passkey tab." side=bottom',
         creating
-          ? `focus "unlock.seal-actions" "${FIRST_VAULT_SEAL_INSTRUCTION}" side=right`
+          ? FIRST_VAULT_PASSKEY_STEPS.join("\n")
           : 'focus "unlock.submit" "Select Unlock with passkey, then approve the prompt." side=top',
-        ...(creating ? firstVaultSealRoadSteps() : []),
         'success "If you enrolled a second step, enter its code when asked."',
         "end",
       ].join("\n");
@@ -142,7 +146,10 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "gate.setup.choose"',
       'say "Choose a setup or select Skip all. You can change features later."',
-      'focus "setup.default" "Select Default to use the recommended features." side=bottom',
+      'focus "setup.default" "Default turns on what most people use." side=bottom',
+      'focus "setup.minimal" "Minimal turns on only what a vault needs." side=bottom',
+      'focus "setup.full" "Full turns on everything." side=bottom',
+      'focus "setup.custom" "Custom lets you choose each feature." side=bottom',
       'success "Change these choices later in Settings → Features."',
       "end",
     ].join("\n"),

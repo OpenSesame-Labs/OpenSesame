@@ -302,12 +302,12 @@ describe("the ways into this deployment", () => {
     ]);
   });
 
-  it("offers the compiled-in broker where nobody has answered setup", async () => {
+  it("offers no provider until a person adds one (ADR 0231)", async () => {
     const { loadSettings, signInMethods } = await import("./settings.js");
-    // A deployment nobody has configured already signs people in, and this is
-    // where that is true: no stored list reads as the shipped default.
+    // The compiled-in broker is a third party nobody here chose, so no stored
+    // list reads as no provider at all.
     expect(signInMethods(loadSettings())).toEqual({
-      builtin: true,
+      builtin: false,
       providers: [],
     });
   });

@@ -178,13 +178,17 @@ describe("initial executing-entry private port proof", () => {
     expect(closed).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["isSecureContext", "crossOriginIsolated"])(
-    "requires initial %s",
-    (name) => {
-      vi.stubGlobal(name, false);
-      expect(createInitialWorkerReleaseProof(ENTRY, SCOPE)).toBeNull();
-    },
-  );
+  it("requires a secure context", () => {
+    vi.stubGlobal("isSecureContext", false);
+    expect(createInitialWorkerReleaseProof(ENTRY, SCOPE)).toBeNull();
+  });
+
+  // The host sends no COOP/COEP, so the very first document is never isolated,
+  // and that is the visit a reload took a press from (ADR 0231).
+  it("does not require a cross-origin isolated first document", () => {
+    vi.stubGlobal("crossOriginIsolated", false);
+    expect(createInitialWorkerReleaseProof(ENTRY, SCOPE)).not.toBeNull();
+  });
 
   it("does not use this proof for an already controlled page", () => {
     vi.stubGlobal("navigator", {

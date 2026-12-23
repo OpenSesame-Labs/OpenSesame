@@ -8,6 +8,7 @@
  * exactly this use (sign-in buttons).
  */
 
+import type { TrustedUpstream } from "@opensesame/app-core/lib/federation.js";
 import type { ReactElement } from "react";
 
 type BrandIcon = (props: { size?: number }) => ReactElement;
@@ -121,4 +122,40 @@ const BRANDS: ReadonlyMap<string, ProviderBrand> = new Map([
 /** The official treatment for a catalog provider id, if one exists. */
 export function brandFor(providerId: string): ProviderBrand | null {
   return BRANDS.get(providerId.trim().toLowerCase()) ?? null;
+}
+
+/** What the compiled-in broker signs people in with, by its own name. */
+export function upstreamName(upstream: TrustedUpstream): string {
+  const kind = upstream.accountKind;
+  return (
+    brandFor(upstream.id)?.label ?? kind.charAt(0).toUpperCase() + kind.slice(1)
+  );
+}
+
+/** One provider to add, in setup's list. `on` where picking it opens a form. */
+export function ProviderChoice({
+  name,
+  kind,
+  on,
+  disabled,
+  onPick,
+}: {
+  name: string;
+  kind: string;
+  on?: boolean;
+  disabled: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={on ? "preset__opt is-on" : "preset__opt"}
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onPick}
+    >
+      <span className="preset__name">{name}</span>
+      <span className="preset__kind">{kind}</span>
+    </button>
+  );
 }

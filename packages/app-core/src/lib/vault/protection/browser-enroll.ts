@@ -3,11 +3,15 @@ import type {
   RootProtectionManifest,
 } from "@opensesame/vault-core";
 import { contextForRecord } from "./protector-context.js";
+
 export { contextForRecord } from "./protector-context.js";
+
 import { mintRootKeyHandle } from "./adapter.js";
 import { enrollAgeWebauthn } from "./adapters/age-webauthn.js";
-import { protectorFromPrfMaterial } from "./adapters/webauthn-prf-ops.js";
-import { createWebauthnPrfProtector } from "./adapters/webauthn-prf-ops.js";
+import {
+  createWebauthnPrfProtector,
+  protectorFromPrfMaterial,
+} from "./adapters/webauthn-prf-ops.js";
 import {
   type ExternalEnrollment,
   provenExternalRecord,
@@ -18,10 +22,14 @@ import { newProtectorId } from "./ids.js";
 import { enrollRecoveryKey, openWithRecoveryKey } from "./recovery-key.js";
 
 export type EnrollableKind =
-  | "recovery-key"
-  | "age-webauthn"
-  | "webauthn-prf"
-  | ExternalEnrollment["kind"];
+  "recovery-key" | "age-webauthn" | "webauthn-prf" | ExternalEnrollment["kind"];
+
+/** A record that has opened the vault once, and any secret only shown now. */
+type ProvenEnrollment = Readonly<{
+  record: ProtectionRecord;
+  recoverySecret?: string;
+  ageIdentitySecret?: string;
+}>;
 
 export type HeldWebauthnPrf = {
   prfOutput: ArrayBuffer;
@@ -40,11 +48,7 @@ export async function provenEnrollmentRecord(input: {
   signal: AbortSignal;
   held?: HeldWebauthnPrf | undefined;
   external?: ExternalEnrollment | undefined;
-}): Promise<{
-  record: ProtectionRecord;
-  recoverySecretB64?: string;
-  ageIdentitySecret?: string;
-}> {
+}): Promise<ProvenEnrollment> {
   if (input.external) {
     return provenExternalRecord({
       enrollment: input.external,
@@ -76,7 +80,7 @@ export async function provenEnrollmentRecord(input: {
     const opened = await openWithRecoveryKey({
       context: contextForRecord(input.base, proven.record.protectorId),
       record: proven.record,
-      secretB64: proven.secretB64,
+      secret: proven.secret,
     });
     try {
       if (!rootsEqual(opened, input.rootKey)) {
@@ -88,7 +92,7 @@ export async function provenEnrollmentRecord(input: {
     } finally {
       opened.fill(0);
     }
-    return { record: proven.record, recoverySecretB64: proven.secretB64 };
+    return { record: proven.record, recoverySecret: proven.secret };
   }
   if (input.kind === "age-webauthn") {
     const enrolled = await enrollAgeWebauthn({

@@ -86,14 +86,7 @@ import {
   WORKER_GRAPH_UNAVAILABLE,
 } from "./worker/types.js";
 
-export { CORE_ONLY_VARIANT, WORKER_GRAPH_UNAVAILABLE };
 export { workerControllerSeams } from "./worker/seams.js";
-export {
-  forceSessionReload,
-  noteShellLoaded,
-  reloadForStaleAsset,
-  updateIsOwed,
-};
 export {
   resetWorkerController,
   subscribeWorkerStatus,
@@ -108,6 +101,14 @@ export type {
   WorkerStatus,
   WorkerTransition,
 } from "./worker/types.js";
+export {
+  CORE_ONLY_VARIANT,
+  WORKER_GRAPH_UNAVAILABLE,
+  forceSessionReload,
+  noteShellLoaded,
+  reloadForStaleAsset,
+  updateIsOwed,
+};
 
 function attachContainerListeners(container: ServiceWorkerContainer): void {
   if (state.listenersAttached) return;
@@ -291,10 +292,9 @@ export function registerWorkerForPlan(
   // A page that starts under a worker learns which release that is; it is what
   // a later change of controller is compared with (`onControllerChange`).
   state.bootControlled = container.controller != null;
-  state.initialReleaseProof =
-    !state.bootControlled && workerControllerSeams.crossOriginIsolated()
-      ? (options.initialReleaseProof ?? null)
-      : null;
+  state.initialReleaseProof = state.bootControlled
+    ? null
+    : (options.initialReleaseProof ?? null);
   if (state.bootControlled) askWorker();
   const apply = () => {
     state.latest = store.getSnapshot();

@@ -15,10 +15,15 @@ export function SignInConfigurationNote({
   return (
     <div className="note unlock__unset">
       <span>
-        No way in is configured for this deployment yet, so sign-in has nowhere
-        to go.
+        No sign-in provider is set up on this device yet. Your vault does not
+        need one.
       </span>
-      <IconKey label="Set it up" small keyRef={keyRef} onClick={onConfigure}>
+      <IconKey
+        label="Set up a sign-in provider"
+        small
+        keyRef={keyRef}
+        onClick={onConfigure}
+      >
         <IconSettings size={16} />
       </IconKey>
     </div>

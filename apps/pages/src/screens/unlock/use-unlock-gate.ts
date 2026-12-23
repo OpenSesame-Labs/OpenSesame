@@ -58,7 +58,6 @@ export function useUnlockTargets() {
     sealPinConfirmRef: useGuideTarget<HTMLInputElement>(
       "unlock.seal-pin-confirm",
     ),
-    sealAckRef: useGuideTarget<HTMLLabelElement>("unlock.seal-ack"),
     sealActionsRef: useGuideTarget<HTMLDivElement>("unlock.seal-actions"),
   };
 }

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
+  goLocalOnly,
   resetUnlockHarness,
   setupHolder,
   v,
@@ -43,18 +44,15 @@ function choose(file: File): void {
 }
 
 describe("starting a vault from a file at the front door", () => {
-  it("offers it as a road beside setting up and joining, with the guest Skip still in the corner", () => {
+  it("offers it as a link beside the other ways to start", () => {
     render(<UnlockScreen />);
     expect(
       screen.getByRole("button", { name: "Import passwords from a file" }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /^Set up your own/ }),
-    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "Skip sign-in and continue as guest",
+        name: "Try it without saving",
       }),
     ).toBeTruthy();
   });
@@ -69,14 +67,14 @@ describe("starting a vault from a file at the front door", () => {
     expect(peekPendingImport()).toBeNull();
   });
 
-  it("holds the chosen file and goes straight to sealing the vault it is for", () => {
+  it("holds the chosen file while the vault it is for is made", () => {
     render(<UnlockScreen />);
     const file = env();
     choose(file);
 
     expect(peekPendingImport()).toBe(file);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Seal this device",
+      "Create your vault",
     );
     expect(screen.getByText("app.env")).toBeTruthy();
     // Sealing is a local act: nothing here asks who the person is.
@@ -86,7 +84,6 @@ describe("starting a vault from a file at the front door", () => {
     expect(
       screen.queryByRole("button", { name: "Sign in instead" }),
     ).toBeNull();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
   });
 
   it("gives the door back when the file is removed", () => {
@@ -96,7 +93,7 @@ describe("starting a vault from a file at the front door", () => {
 
     expect(peekPendingImport()).toBeNull();
     expect(
-      screen.getByRole("heading", { level: 1, name: "open-sesame" }),
+      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Import passwords from a file" }),
@@ -104,34 +101,17 @@ describe("starting a vault from a file at the front door", () => {
   });
 });
 
-describe("starting a vault from a file once the door has retired", () => {
-  it("is a link beside Use without an account, and seals locally just the same", () => {
-    setupHolder.current = ANSWERED;
+describe("a file held for a vault", () => {
+  it("is still held on the passkey-or-PIN form, and can be removed there", () => {
     render(<UnlockScreen />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sign in",
-    );
-    expect(
-      screen.getByRole("button", { name: "Use without an account" }),
-    ).toBeTruthy();
-
     choose(env());
-
+    goLocalOnly();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Seal this device",
     );
     expect(screen.getByText("app.env")).toBeTruthy();
-  });
-
-  it("returns to sign-in when the file is removed", () => {
-    setupHolder.current = ANSWERED;
-    render(<UnlockScreen />);
-    choose(env());
     fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
-
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sign in",
-    );
+    expect(peekPendingImport()).toBeNull();
   });
 
   it("is not offered beside a sealed vault, where there is already one to import into", () => {
@@ -200,7 +180,7 @@ describe("starting a vault from a file once the door has retired", () => {
     v.state = { ...sealed, status: "empty", header: null };
     rerender(<UnlockScreen />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sign in",
+      "Create your vault",
     );
 
     v.state = sealed;
