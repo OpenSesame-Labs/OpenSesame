@@ -17,7 +17,7 @@ use opensesame_agent_hooks::approval::{
 };
 use opensesame_agent_hooks::sdk::{
     AgentContext, AgentContextBuilder, Decision, EnforcementMode, InterceptionEmitter,
-    InterceptionPoint, InterceptionRecord,
+    InterceptionPoint, InterceptionRecord, SpecVersion,
 };
 use opensesame_agent_hooks::{
     redact_for_approver, ApprovalPrompt, BoundApprovalResolver, HookPolicy, HumanApprover,
@@ -33,6 +33,7 @@ fn emitter(approver: InteractionApprover) -> InterceptionEmitter {
     )
     .expect("policy parses");
     let mut emitter = InterceptionEmitter::new(
+        SpecVersion::V0_1,
         EnforcementMode::Enforce,
         Some(Box::new(BoundApprovalResolver::new(approver))),
     );
@@ -42,11 +43,13 @@ fn emitter(approver: InteractionApprover) -> InterceptionEmitter {
 }
 
 fn deploy_context() -> AgentContext {
-    AgentContextBuilder::new("release-agent", "opensesame-test", "session-1").pre_tool_call(
-        "c1",
-        "deploy",
-        json!({"env": "prod"}),
+    AgentContextBuilder::new(
+        SpecVersion::V0_1,
+        "release-agent",
+        "opensesame-test",
+        "session-1",
     )
+    .pre_tool_call("c1", "deploy", json!({"env": "prod"}))
 }
 
 /// A denial is boxed: the record is too large for an `Err` variant.

@@ -227,7 +227,7 @@ async function failure(promise) {
 }
 
 it("the compiled gateway retains exactly official errors and no network provider", () => {
-  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 55789);
+  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 55854);
   expect(() => assertOutput(compiled)).not.toThrow();
   const chunk = Object.values(compiled)[0];
   const wrongExports = {

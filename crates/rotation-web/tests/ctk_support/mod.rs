@@ -23,8 +23,10 @@
 use std::{collections::BTreeMap, sync::Mutex};
 
 use agent_hooks::ctk::{async_trait, Harness, IdentityPair, RunRecord, VectorSetup};
+use agent_hooks::SpecVersion;
 use opensesame_rotation_web::hooks::{
-    host_run, HookSession, HookedTransport, HostInput, HostedRunError, SessionConfig, BROWSER_VERBS,
+    host_run, HookSession, HookedTransport, HostInput, HostedRunError, SessionConfig,
+    BROWSER_VERBS, SPEC,
 };
 use opensesame_rotation_web::{
     AdmittedFrame, BrowserTransport, CredentialRef, Filled, Presence, RedactedDom, StepError,
@@ -119,6 +121,10 @@ impl Harness for RotationWebHarness {
         "opensesame-rotation-web"
     }
 
+    fn spec(&self) -> SpecVersion {
+        SPEC
+    }
+
     fn capabilities(&self) -> Vec<String> {
         CAPABILITIES.iter().map(|&c| c.to_owned()).collect()
     }
@@ -184,6 +190,9 @@ impl Harness for RotationWebHarness {
             // the vector's host_declaration; a harness starts them empty.
             postures: BTreeMap::default(),
             load: None,
+            // Only `on_error: continue` tells the principal anything, and 0.1 has
+            // no such posture: a failed interceptor denies.
+            host_messages: Vec::new(),
         }
     }
 

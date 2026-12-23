@@ -7,7 +7,7 @@ use opensesame_agent_hooks::interceptor::{
 };
 use opensesame_agent_hooks::sdk::{
     AgentContext, AgentContextBuilder, Decision, EnforcementMode, InterceptionEmitter,
-    InterceptionRecord,
+    InterceptionRecord, SpecVersion,
 };
 use opensesame_agent_hooks::{
     HookPolicy, OpenSesameInterceptor, SecretGuard, LABEL_CREDENTIAL_MATERIAL,
@@ -38,13 +38,18 @@ fn policy() -> HookPolicy {
 }
 
 fn emitter(policy: HookPolicy) -> InterceptionEmitter {
-    let mut emitter = InterceptionEmitter::new(EnforcementMode::Enforce, None);
+    let mut emitter = InterceptionEmitter::new(SpecVersion::V0_1, EnforcementMode::Enforce, None);
     emitter.register(Box::new(OpenSesameInterceptor::new(policy)));
     emitter
 }
 
 fn builder() -> AgentContextBuilder {
-    AgentContextBuilder::new("support-agent", "opensesame-test", "session-1")
+    AgentContextBuilder::new(
+        SpecVersion::V0_1,
+        "support-agent",
+        "opensesame-test",
+        "session-1",
+    )
 }
 
 fn with_sources(mut ctx: AgentContext, ours: Value) -> AgentContext {

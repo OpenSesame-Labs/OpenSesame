@@ -13,7 +13,7 @@ use interaction_mock::{
 use opensesame_agent_hooks::approval::REASON_APPROVAL_NOT_BOUND;
 use opensesame_agent_hooks::sdk::{
     AgentContext, AgentContextBuilder, Decision, EnforcementMode, InterceptionEmitter,
-    InterceptionRecord,
+    InterceptionRecord, SpecVersion,
 };
 use opensesame_agent_hooks::{
     redact_for_approver, BoundApprovalResolver, HookPolicy, InteractionApprover,
@@ -29,18 +29,24 @@ fn emitter(approver: InteractionApprover) -> InterceptionEmitter {
     )
     .expect("policy parses");
     let resolver = BoundApprovalResolver::new(approver);
-    let mut emitter = InterceptionEmitter::new(EnforcementMode::Enforce, Some(Box::new(resolver)));
+    let mut emitter = InterceptionEmitter::new(
+        SpecVersion::V0_1,
+        EnforcementMode::Enforce,
+        Some(Box::new(resolver)),
+    );
     emitter.register(Box::new(OpenSesameInterceptor::new(policy)));
     emitter.set_approval_redactor(redact_for_approver);
     emitter
 }
 
 fn deploy_context() -> AgentContext {
-    AgentContextBuilder::new("release-agent", "opensesame-test", "session-1").pre_tool_call(
-        "c1",
-        "deploy",
-        json!({"env": "prod"}),
+    AgentContextBuilder::new(
+        SpecVersion::V0_1,
+        "release-agent",
+        "opensesame-test",
+        "session-1",
     )
+    .pre_tool_call("c1", "deploy", json!({"env": "prod"}))
 }
 
 /// Emit once through an approver against a mock scripted with `script`.
@@ -238,8 +244,13 @@ async fn the_link_is_handed_to_the_host_and_no_secret_leaves() {
         sink.lock().unwrap().push(url.to_owned());
     }));
     let token = format!("ghp_{}", "S".repeat(36));
-    let mut ctx = AgentContextBuilder::new("release-agent", "opensesame-test", "session-1")
-        .pre_tool_call("c1", "deploy", json!({"env": "prod", "note": "plain"}));
+    let mut ctx = AgentContextBuilder::new(
+        SpecVersion::V0_1,
+        "release-agent",
+        "opensesame-test",
+        "session-1",
+    )
+    .pre_tool_call("c1", "deploy", json!({"env": "prod", "note": "plain"}));
     ctx.insert(
         "messages".into(),
         json!([{"role": "user", "content": token}]),

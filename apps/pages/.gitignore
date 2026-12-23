@@ -39,3 +39,6 @@ dist-tailscale-browser-verify/
 
 *storybook.log
 storybook-static
+# Storybook's record of its first run here and of answered CLI prompts. It asks to
+# be committed; it is left out because the repository is at its file limit.
+.storybook/storybook.lock

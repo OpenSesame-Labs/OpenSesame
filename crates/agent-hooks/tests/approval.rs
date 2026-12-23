@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use opensesame_agent_hooks::approval::{REASON_APPROVAL_DECLINED, REASON_APPROVAL_NOT_BOUND};
 use opensesame_agent_hooks::sdk::{
     AgentContextBuilder, Decision, EnforcementMode, IdentityProvider, InterceptionEmitter,
+    SpecVersion,
 };
 use opensesame_agent_hooks::{
     redact_for_approver, ApprovalBinding, ApprovalPrompt, ApproverError, BoundApprovalResolver,
@@ -84,18 +85,24 @@ fn escalating_policy() -> HookPolicy {
 
 fn emitter(person: &ScriptedPerson) -> InterceptionEmitter {
     let resolver = BoundApprovalResolver::new(person.clone());
-    let mut emitter = InterceptionEmitter::new(EnforcementMode::Enforce, Some(Box::new(resolver)));
+    let mut emitter = InterceptionEmitter::new(
+        SpecVersion::V0_1,
+        EnforcementMode::Enforce,
+        Some(Box::new(resolver)),
+    );
     emitter.register(Box::new(OpenSesameInterceptor::new(escalating_policy())));
     emitter.set_approval_redactor(redact_for_approver);
     emitter
 }
 
 fn deploy_context() -> opensesame_agent_hooks::sdk::AgentContext {
-    AgentContextBuilder::new("release-agent", "opensesame-test", "session-1").pre_tool_call(
-        "c1",
-        "deploy",
-        json!({"env": "prod"}),
+    AgentContextBuilder::new(
+        SpecVersion::V0_1,
+        "release-agent",
+        "opensesame-test",
+        "session-1",
     )
+    .pre_tool_call("c1", "deploy", json!({"env": "prod"}))
 }
 
 #[tokio::test]

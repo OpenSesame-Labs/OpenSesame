@@ -21,6 +21,7 @@ use agent_hooks::{
 use async_trait::async_trait;
 
 use super::labels::{instrument, Noted, Registered};
+use super::session::SPEC;
 
 type Redactor = Arc<dyn Fn(&AgentContext) -> AgentContext + Send + Sync>;
 type IdentityFn = Arc<dyn Fn(&AgentContext) -> String + Send + Sync>;
@@ -123,7 +124,7 @@ impl Recipe {
         let resolver = self.resolver.as_ref().map(|resolver| {
             Box::new(SharedResolver(Arc::clone(resolver))) as Box<dyn ApprovalResolver>
         });
-        let mut emitter = InterceptionEmitter::new(self.mode, resolver);
+        let mut emitter = InterceptionEmitter::new(SPEC, self.mode, resolver);
         emitter.set_composition(self.composition);
         emitter
             .set_identity_provider(self.identity.provider()?)

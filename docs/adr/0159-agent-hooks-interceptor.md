@@ -75,13 +75,22 @@ survive its own crash without changing a third party's password twice.
 ### 1. OpenSesame takes the interceptor's side, on the canonical core
 
 `crates/agent-hooks` (`opensesame-agent-hooks`) depends on the canonical
-Rust core, `agent-hooks-sdk`, pinned exactly (`=0.1.0-alpha.5`). The core
+Rust core, `agent-hooks-sdk`, pinned exactly (`=0.8.0-beta.1`). The core
 owns envelope validation, canonical JSON and context identity, verdict
 validation, transform application and composition; every other language SDK
 binds to it over FFI. We do not re-implement any of it (ADR 0008). The pin
 is exact because the contract is pre-1.0: a bump is a deliberate re-read of
 the spec, with this ADR updated when the contract moves. Links to the spec
 name the tag, never a branch.
+
+The pin moved to `=0.8.0-beta.1` on 2026-12-23 after a re-read of the 0.1 text.
+Since alpha.5 it gained two optional parts, a transport response envelope
+(§5.5) and a host declaration document (§7.7), and OpenSesame uses neither. Its
+rules for an interceptor and for a host configured in code did not change, and
+0.1 is now marked released. That SDK also carries a draft in which a host may
+continue after a failed interceptor. It has no default version, so every
+emitter, context and conformance harness here names 0.1, under which a failed
+interceptor always denies.
 
 As an interceptor OpenSesame runs no agent loop: the framework that does
 registers `OpenSesameInterceptor` in process (Rust), runs

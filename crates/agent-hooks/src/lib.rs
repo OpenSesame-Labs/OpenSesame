@@ -55,4 +55,4 @@ pub use labels::{is_label, LABEL_CREDENTIAL_MATERIAL, REASON_LABEL_FLOW_DENIED};
 pub use policy::{HookPolicy, PolicyError, SecretGuard, ToolDecision, ToolRule};
 
 /// The contract version this crate speaks (`agent-hooks/0.1`).
-pub const SPEC_VERSION: &str = agent_hooks::SPEC_VERSION;
+pub const SPEC_VERSION: &str = agent_hooks::SPEC_VERSION_0_1;

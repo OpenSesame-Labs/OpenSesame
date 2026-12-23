@@ -8,6 +8,7 @@ use opensesame_agent_hooks::interceptor::{
 };
 use opensesame_agent_hooks::sdk::{
     AgentContextBuilder, Decision, EnforcementMode, InterceptionEmitter, InterceptionRecord,
+    SpecVersion,
 };
 use opensesame_agent_hooks::{HookPolicy, OpenSesameInterceptor};
 use serde_json::{json, Value};
@@ -31,13 +32,18 @@ fn policy() -> HookPolicy {
 }
 
 fn emitter(policy: HookPolicy) -> InterceptionEmitter {
-    let mut emitter = InterceptionEmitter::new(EnforcementMode::Enforce, None);
+    let mut emitter = InterceptionEmitter::new(SpecVersion::V0_1, EnforcementMode::Enforce, None);
     emitter.register(Box::new(OpenSesameInterceptor::new(policy)));
     emitter
 }
 
 fn builder() -> AgentContextBuilder {
-    AgentContextBuilder::new("support-agent", "opensesame-test", "session-1")
+    AgentContextBuilder::new(
+        SpecVersion::V0_1,
+        "support-agent",
+        "opensesame-test",
+        "session-1",
+    )
 }
 
 fn record_json(record: &InterceptionRecord) -> String {
@@ -205,7 +211,8 @@ async fn session_boundaries_and_clean_content_are_allowed() {
 
 #[tokio::test]
 async fn evaluate_only_records_the_verdict_and_changes_nothing() {
-    let mut emitter = InterceptionEmitter::new(EnforcementMode::EvaluateOnly, None);
+    let mut emitter =
+        InterceptionEmitter::new(SpecVersion::V0_1, EnforcementMode::EvaluateOnly, None);
     emitter.register(Box::new(OpenSesameInterceptor::new(policy())));
     let token = github_token();
     let mut ctx = builder().output(json!(format!("token {token}")));
