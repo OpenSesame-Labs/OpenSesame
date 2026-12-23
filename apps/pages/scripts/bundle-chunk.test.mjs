@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { bundleChunk } from "./bundle-chunk.mjs";
+import {
+  chunkFileName,
+  chunkName,
+  firstLoadGroup,
+  mergeable,
+} from "./lib/code-splitting.mjs";
 
 test("schema initialization remains an evaluated dependency without workers", () => {
   const file = "/x/packages/app-core/src/lib/zod-jitless.ts";
@@ -90,4 +96,61 @@ test("windows separators and unmatched modules fall through", () => {
     "react-dom",
   );
   assert.equal(bundleChunk("/x/src/main.tsx"), undefined);
+});
+
+const graph = {
+  "/x/auth/linear.html": ["/x/src/callback.ts"],
+  "/x/src/callback.ts": ["/x/src/links.ts"],
+  "/x/src/links.ts": ["/x/src/callback.ts"],
+};
+const api = {
+  getModuleInfo: (id) => (graph[id] ? { importedIds: graph[id] } : null),
+};
+
+test("the first-load merge leaves a callback page's code where it is", () => {
+  const group = firstLoadGroup(
+    ["/x/auth/linear.html"],
+    (id) => id !== "/x/src/optional.ts",
+  );
+  assert.equal(group.name("/x/src/app.ts", api), "first-load");
+  assert.equal(group.name("/x/src/callback.ts", api), undefined);
+  assert.equal(group.name("/x/src/links.ts", api), undefined);
+  assert.equal(group.name("/x/src/optional.ts", api), undefined);
+  assert.deepEqual(group.tags, ["$initial"]);
+});
+
+test("a merge group gives no name when chunk rules are read back", () => {
+  const name = chunkName({
+    codeSplitting: {
+      groups: [
+        { name: (id) => (id === "/x/a.ts" ? "a" : undefined) },
+        firstLoadGroup([], () => true),
+      ],
+    },
+  });
+  assert.equal(name("/x/a.ts", api), "a");
+  assert.equal(name("/x/b.ts", api), undefined);
+});
+
+test("only a merged chunk loses its list of importers", () => {
+  assert.equal(
+    chunkFileName({ name: "first-load~main~runtime" }),
+    "assets/first-load-[hash].js",
+  );
+  assert.equal(chunkFileName({ name: "main" }), "assets/[name]-[hash].js");
+});
+
+test("packages, capability modules and checked file names stay put", () => {
+  assert.equal(mergeable("/x/packages/app-core/src/lib/routes.ts"), true);
+  assert.equal(mergeable("C:\\x\\apps\\pages\\src\\app.ts"), true);
+  for (const id of [
+    "\0virtual:table",
+    "/x/node_modules/preact/dist/preact.mjs",
+    "/x/apps/pages/src/modules/sharing.drops/runtime.ts",
+    "/x/apps/pages/src/app.css",
+    "/x/packages/catalog/src/areas.json",
+    "/x/apps/pages/src/app.ts?worker",
+    "/x/packages/app-core/src/ports.ts",
+  ])
+    assert.equal(mergeable(id), false, id);
 });
