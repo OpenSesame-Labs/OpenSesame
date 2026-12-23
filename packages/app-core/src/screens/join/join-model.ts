@@ -95,6 +95,8 @@ const ERROR_TEXT = {
     "This address cannot finish a join. Open the invite on your organization's own OpenSesame address.",
   bad_endpoint: "Use an https address, or http on this computer.",
   bad_invite: "That is not an invite link. Copy the whole link you were sent.",
+  cut_invite:
+    "Part of this link is missing. Copy all of it from the message you were sent, or ask for it again.",
   leaked_invite:
     "That link may have been seen by others on its way. Ask the sender for a fresh invite.",
   unreachable: "The server did not answer. Check the address, then try again.",
@@ -134,6 +136,7 @@ export function joinErrorField(
     case "bad_endpoint":
       return "endpoint";
     case "bad_invite":
+    case "cut_invite":
     case "leaked_invite":
       return "invite";
     case "code_format":

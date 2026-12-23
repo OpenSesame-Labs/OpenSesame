@@ -89,6 +89,7 @@ export function firstError(
   captured: CapturedInvite | null,
 ): JoinErrorCode | null {
   if (captured?.kind === "leaked") return "leaked_invite";
+  if (captured?.kind === "cut") return "cut_invite";
   if (!deps.joinAvailable()) return "unavailable_here";
   return null;
 }

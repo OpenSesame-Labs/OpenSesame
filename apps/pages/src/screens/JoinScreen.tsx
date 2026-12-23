@@ -32,10 +32,11 @@ import {
 import { StatusMark } from "../components/StatusMark.js";
 import { Wordmark } from "../components/Wordmark.js";
 import { useSupportRoute } from "../tutorial/session.js";
-import { JoinStepBody } from "./join/JoinSteps.js";
+import { JoinSaid, JoinStepBody } from "./join/JoinSteps.js";
 import { type JoinCeremony, useJoinCeremony } from "./join/useJoinCeremony.js";
 import { useJoinLanding } from "./join/useJoinLanding.js";
 import "./setup.css";
+import "./unlock.css";
 import "./join/join.css";
 
 export const joinScreenDependencies = { currentSession };
@@ -227,6 +228,7 @@ export function JoinScreen({
             configured={configured}
             account={joinScreenDependencies.currentSession()?.principalId ?? ""}
           />
+          <JoinSaid join={join} configured={configured} />
         </main>
         <JoinFoot join={join} goRef={goRef} onDone={onDone} />
       </div>

@@ -67,7 +67,9 @@ export type CapturedInvite =
   /** A live-session link: the owner's open tab is the endpoint (ADR 0150). */
   | Readonly<{ kind: "live"; link: LiveLink }>
   /** A bearer in the query string: logged, cached and sent as Referer. */
-  | Readonly<{ kind: "leaked" }>;
+  | Readonly<{ kind: "leaked" }>
+  /** Part of a link: a mail app wrapped it, or it was copied short. */
+  | Readonly<{ kind: "cut"; of: "live" | "invite" }>;
 
 export function isInviteToken(raw: string): boolean {
   return INVITE_TOKEN.test(raw);
@@ -149,13 +151,18 @@ function others(invite: CapturedInvite): CapturedInvite[] {
   return waiting.filter((each) => !sameInvite(each, invite));
 }
 
-/** A Host invite or a live-session link in the fragment, or neither. */
+/** A Host invite or a live-session link in the fragment, whole or cut, or neither. */
 function fromHash(hash: string): CapturedInvite | null {
-  const live = new URLSearchParams(hash.replace(/^#/, "")).get("live");
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const live = params.get("live");
   const link = live ? readLiveValue(live) : null;
   if (link) return { kind: "live", link };
   const invite = fromFragment(hash);
-  return invite ? { kind: "invite", invite } : null;
+  if (invite) return { kind: "invite", invite };
+  if (live !== null) return { kind: "cut", of: "live" };
+  return params.get("token")?.trim().startsWith("osc_dlg_")
+    ? { kind: "cut", of: "invite" }
+    : null;
 }
 
 /** `?…` or `#…` with the invite's own parameters taken out, nothing else. */
@@ -231,8 +238,9 @@ export async function returnCapturedInvite(
   invite: CapturedInvite,
   settled: Promise<boolean>,
 ): Promise<void> {
-  // A leaked link is refused the moment its screen opens.
-  if (invite.kind === "leaked" || endOf(invite)) return;
+  // A leaked or cut link is refused the moment its screen opens.
+  if (invite.kind === "leaked" || invite.kind === "cut" || endOf(invite))
+    return;
   const entry = { invite };
   settling.add(entry);
   const opens = await settled;

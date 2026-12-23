@@ -24,7 +24,8 @@ import {
   type LiveLink,
   holdLiveLink,
 } from "@opensesame/app-core/lib/live/link.js";
-import { useEffect, useState } from "react";
+import { joinErrorText } from "@opensesame/app-core/screens/join/join-model.js";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -39,6 +40,7 @@ import {
 import { useSupportRoute } from "../../tutorial/session.js";
 import { CapabilityReview } from "../capabilities/CapabilityReview.js";
 import "../setup.css";
+import "../unlock.css";
 
 export const LIVE = "sharing.live";
 export const LIVE_PATH = "/live";
@@ -85,7 +87,7 @@ function CommitFailure({
 }) {
   return (
     <>
-      {notice ? <StatusMark tone="err" label={notice} /> : null}
+      {notice ? <p className="unlock__said">{notice}</p> : null}
       <FailureNotice
         id="join:live-not-allowed"
         title="Live sessions"
@@ -97,6 +99,53 @@ function CommitFailure({
         message={notice}
       />
     </>
+  );
+}
+
+/** The page both of these stand on: a name, a way out, and what is said. */
+function JoinFrame({
+  busy,
+  onClose,
+  children,
+}: {
+  busy: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="setup join">
+      <div className="setup__frame">
+        <div className="setup__bar">
+          <Wordmark className="setup__wordmark" />
+          <button
+            type="button"
+            className="icon-btn setup__back"
+            aria-label="Close"
+            title="Close"
+            disabled={busy}
+            onClick={onClose}
+          >
+            <IconX size={18} />
+          </button>
+        </div>
+        <main className="setup__body" id="main">
+          <div className="setup__head">
+            <h1>Join a session</h1>
+          </div>
+          <div className="setup__stack">{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** A live link with its end missing: say so, and ask for nothing. */
+export function CutLiveLink({ onClose }: { onClose: () => void }) {
+  liveJoinGateSeams.useSupportRoute("/unlock");
+  return (
+    <JoinFrame busy={false} onClose={onClose}>
+      <p className="unlock__said">{joinErrorText("cut_invite")}</p>
+    </JoinFrame>
   );
 }
 
@@ -152,52 +201,29 @@ export function LiveJoinGate({
   }
 
   return (
-    <div className="setup join">
-      <div className="setup__frame">
-        <div className="setup__bar">
-          <Wordmark className="setup__wordmark" />
-          <button
-            type="button"
-            className="icon-btn setup__back"
-            aria-label="Close"
-            title="Close"
-            disabled={busy}
-            onClick={onClose}
-          >
-            <IconX size={18} />
-          </button>
-        </div>
-        <main className="setup__body" id="main">
-          <div className="setup__head">
-            <h1>Join a session</h1>
-          </div>
-          <div className="setup__stack">
-            {review ? (
-              <>
-                <p>
-                  Joining lets you see what somebody shares with you, while
-                  their page stays open. This feature is off until you turn it
-                  on.
-                </p>
-                <liveJoinGateSeams.Review
-                  review={review}
-                  catalog={capabilityPorts.CAPABILITY_CATALOG}
-                  alternativesFor={() => []}
-                  busy={busy}
-                  onApply={() => void accept()}
-                  onCancel={onClose}
-                  onReplace={() => {}}
-                />
-              </>
-            ) : notAllowed ? (
-              <StatusMark tone="err" label={NOT_ALLOWED} />
-            ) : (
-              <StatusMark tone="idle" label="Opening…" />
-            )}
-            <CommitFailure notice={notice} notAllowed={notAllowed} />
-          </div>
-        </main>
-      </div>
-    </div>
+    <JoinFrame busy={busy} onClose={onClose}>
+      {review ? (
+        <>
+          <p>
+            Joining lets you see what somebody shares with you, while their page
+            stays open. This feature is off until you turn it on.
+          </p>
+          <liveJoinGateSeams.Review
+            review={review}
+            catalog={capabilityPorts.CAPABILITY_CATALOG}
+            alternativesFor={() => []}
+            busy={busy}
+            onApply={() => void accept()}
+            onCancel={onClose}
+            onReplace={() => {}}
+          />
+        </>
+      ) : notAllowed ? (
+        <p className="unlock__said">{NOT_ALLOWED}</p>
+      ) : (
+        <StatusMark tone="idle" label="Opening…" />
+      )}
+      <CommitFailure notice={notice} notAllowed={notAllowed} />
+    </JoinFrame>
   );
 }

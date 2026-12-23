@@ -83,6 +83,8 @@ itself as automated, and such a browser is never given the automatic tour.
    the vault is locked, or in a tab hidden for 30 seconds, and never there over
    a guest's vault.
 8. **A failure is said beside the form it is about**, as well as in the tray.
+   The pages that join a session do the same, and a join link with its end
+   missing opens a page that says so, not the page that makes a vault.
 9. **Two worded keys.** "Create my vault" and "I've saved it" carry their
    words. DESIGN.md's rule that an executing action is an icon key assumes a
    person who knows the product; these two are pressed once, by a person who

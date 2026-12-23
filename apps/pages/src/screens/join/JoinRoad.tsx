@@ -36,7 +36,7 @@ import { IconLogin } from "../../components/Icons.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { JoinScreen } from "../JoinScreen.js";
 import { joinInviteUsed, joinSettled } from "./join-actions.js";
-import { LiveJoinGate } from "./LiveJoinGate.js";
+import { CutLiveLink, LiveJoinGate } from "./LiveJoinGate.js";
 
 export const joinRoadDependencies = {
   configuredEndpoint,
@@ -165,13 +165,15 @@ export function JoinRoadRoute() {
 }
 
 /**
- * A Host invite (or a leaked one) opens the Host ceremony (ADR 0136); a live
+ * A Host invite (or a leaked or cut one) opens the Host ceremony (ADR 0136); a live
  * link, or the road pressed with nothing in hand, opens the live join
  * (ADR 0150).
  */
 function joinScreenFor(joining: NonNullable<Joining>, onDone: () => void) {
   const { captured } = joining;
-  if (captured?.kind === "invite" || captured?.kind === "leaked")
+  if (captured?.kind === "cut" && captured.of === "live")
+    return <CutLiveLink key={joining.arrival} onClose={onDone} />;
+  if (captured && captured.kind !== "live")
     return (
       <JoinScreen
         key={joining.arrival}

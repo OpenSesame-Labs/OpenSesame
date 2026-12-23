@@ -38,15 +38,32 @@ function fieldMark(join: JoinCeremony, field: Field) {
   return <StatusMark tone="err" label={joinErrorText(join.error)} />;
 }
 
+const FOREIGN_SERVER =
+  "Not the server this page belongs to. Go on only if you trust it.";
+
+/**
+ * What is wrong, or worth a second look, in words. The mark in a field is a
+ * symbol: its own words are only heard, or found by pointing at it.
+ */
+export function JoinSaid({
+  join,
+  configured,
+}: Pick<Props, "join" | "configured">) {
+  const text = join.error
+    ? joinErrorText(join.error)
+    : join.step === "where" &&
+        endpointMark(join.endpoint.trim(), configured) === "other"
+      ? FOREIGN_SERVER
+      : null;
+  return text ? <p className="unlock__said">{text}</p> : null;
+}
+
 function EndpointField({ join, configured }: Props) {
   const mark = endpointMark(join.endpoint.trim(), configured);
   const status =
     fieldMark(join, "endpoint") ??
     (mark === "other" ? (
-      <StatusMark
-        tone="warn"
-        label="Not the server this page belongs to. Go on only if you trust it."
-      />
+      <StatusMark tone="warn" label={FOREIGN_SERVER} />
     ) : null);
   return (
     <FieldShell
