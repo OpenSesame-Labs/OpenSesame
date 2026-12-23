@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "profile": "shared_origin_demo",
-  "canonicalOrigin": "https://opensesame-labs.github.io",
+  "profile": "loopback_development",
+  "canonicalOrigin": "http://localhost:41877",
   "headerSecurity": false
 }
