@@ -6,7 +6,11 @@
  * in the same save: never a copy of it.
  */
 import { expect } from "@playwright/test";
-import { openSettingsCategory, sealWithPin } from "./pages-journey.mjs";
+import {
+  chooseMinimal,
+  openSettingsCategory,
+  sealWithPin,
+} from "./pages-journey.mjs";
 
 async function switchOn(page, name) {
   const control = page.getByRole("switch", { name, exact: true });
@@ -82,6 +86,7 @@ async function confirmBound(page, base, check) {
 
 export async function walkJCredentials({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
+  await chooseMinimal(page);
   await sealWithPin(page);
   await openSettingsCategory(page, "Item types");
   await switchOn(page, "Account");
