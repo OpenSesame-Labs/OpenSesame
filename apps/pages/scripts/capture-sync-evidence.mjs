@@ -27,6 +27,7 @@ import {
   SHOP_PWNED_RANGE_PREFIX,
 } from "./capture-sync-evidence-shop-fixture.mjs";
 import { doorGuest } from "./lib/front-door.mjs";
+import { answerLocalNetwork } from "./lib/local-network-permission.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
 import { sealWithPin } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -223,8 +224,7 @@ async function capture(rawDir) {
         const session = await context.newCDPSession(page);
         const { targetInfo } = await session.send("Target.getTargetInfo");
         const answer = (setting) =>
-          cdp.send("Browser.setPermission", {
-            permission: { name: "local-network-access" },
+          answerLocalNetwork(cdp, {
             setting,
             origin,
             browserContextId: targetInfo.browserContextId,
