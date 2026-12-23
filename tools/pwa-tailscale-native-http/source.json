@@ -569,7 +569,7 @@
       },
       {
         "path": "preparation-diagnostics.mjs",
-        "sha256": "099e8ab0041acf8a4be45e52af80a997f72f7099638fa1763f16297978b91998"
+        "sha256": "6e147b9894af44a53fc0067c31004bd8c0c850c19967e23e14b0f495dfc665ee"
       },
       {
         "path": "build-failure-context.test.mjs",
@@ -621,11 +621,11 @@
       },
       {
         "path": "native-audit.mjs",
-        "sha256": "8e61b2ff9b4991daeb11a0c8ad24b6e4908b1927363a659f79cc3f9c1547424f"
+        "sha256": "754db0d15af5d69be7b703abbb2c87a0c8e04ffc830983a4070f7e002b41602d"
       },
       {
         "path": "native-audit.test.mjs",
-        "sha256": "9415abfd9bf9eaf96c07556b0b47ee745280bf4461e21bb72a3362ac7c05f8de"
+        "sha256": "dbe9c62cd42d86924ad8edc514086bbdc2e7000deb711bcbdccbdfbcb69f59a5"
       },
       {
         "path": "archive-cache.mjs",

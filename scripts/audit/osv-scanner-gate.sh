@@ -74,7 +74,11 @@ ensure_osv_scanner() {
   # before even --version is executed. Never overwrite a caller's binary.
   verify_osv_scanner
   if [[ "$downloaded" == true ]]; then chmod +x "$BIN"; fi
-  "$BIN" --version 2>/dev/null | grep -Eq "(^|[[:space:]])${VERSION//./\\.}([[:space:]]|$)" || {
+  # Read the whole answer first: grep -q closes the pipe on a match, and under
+  # pipefail the scanner's broken pipe then looks like the wrong version.
+  local reported
+  reported="$("$BIN" --version 2>/dev/null)" || reported=""
+  grep -Eq "(^|[[:space:]])${VERSION//./\\.}([[:space:]]|$)" <<< "$reported" || {
     echo "osv-scanner gate: FAIL (scanner version mismatch)" >&2; exit 1;
   }
 }
