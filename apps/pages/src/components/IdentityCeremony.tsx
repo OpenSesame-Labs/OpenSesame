@@ -46,6 +46,9 @@ export const identityCeremonyDependencies = {
   isDeviceIdentityMode,
 };
 
+/** `prn_` and the thumbprint of the vault's identity key; a random one is shorter. */
+const VAULT_KEY_PRINCIPAL = /^prn_[\w-]{43}$/;
+
 type Flash = { tone: "ok" | "warn" | "err"; text: string } | null;
 
 /**
@@ -95,11 +98,14 @@ export function IdentityCeremony({
   const requiresSignOut = flash?.text === FRESH_GUEST_SIGN_OUT_MESSAGE;
   // A bearer-only or adopted session has no cookie to renew from: clearing it
   // to "refresh" would mint another principal and strand its data. This
-  // device's own session is the exception: its principal is the vault's key.
+  // device's own plane has no cookies either: its session keeps its principal
+  // only while that is the vault's key, not one given out at random.
   const renewable =
-    !session?.adopted &&
-    (!session?.bearerOnly ||
-      identityCeremonyDependencies.isDeviceIdentityMode());
+    session !== null &&
+    !session.adopted &&
+    (identityCeremonyDependencies.isDeviceIdentityMode()
+      ? VAULT_KEY_PRINCIPAL.test(session.principalId)
+      : !session.bearerOnly);
 
   const issuer = briefOrigin(
     session?.issuerOrigin ?? identityCeremonyDependencies.identityBase(),
