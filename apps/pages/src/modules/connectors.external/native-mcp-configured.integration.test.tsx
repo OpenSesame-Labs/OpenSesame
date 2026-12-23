@@ -82,7 +82,7 @@ it.each(["bearer", "header", "anonymous"] as const)(
         descriptor={f.descriptor}
         controller={f.controller}
         onFlash={(flash) => {
-          if (flash.tone === "err") failures.push(flash.text);
+          if (flash?.tone === "err") failures.push(flash.text);
         }}
         onChanged={(view) => {
           if (view) views.push(view);

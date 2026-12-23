@@ -38,7 +38,7 @@ type Props = {
   provider: Provider;
   connection: Connection | null;
   online: boolean;
-  onFlash: (flash: Flash) => void;
+  onFlash: (flash: Flash | null) => void;
   onChanged: () => void;
 };
 

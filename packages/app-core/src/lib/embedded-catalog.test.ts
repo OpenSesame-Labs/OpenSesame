@@ -10,7 +10,7 @@ describe("embedded connector catalog", () => {
   it("contains every Fnox, LLM, identity and browser secret backend provider once", () => {
     const ids = bundledProviders.map((provider) => provider.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(150);
+    expect(ids).toHaveLength(151);
     for (const id of [
       "webcrypto",
       "aws-kms",
@@ -35,6 +35,7 @@ describe("embedded connector catalog", () => {
       "lithic",
       "marqeta",
       "stripe-issuing",
+      "stripe-vault",
       "byo-ai",
       "anthropic",
       "openai",

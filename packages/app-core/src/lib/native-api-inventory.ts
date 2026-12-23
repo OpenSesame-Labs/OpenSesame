@@ -6,8 +6,9 @@ import { parseNativeMarqetaUsers } from "./native-api-marqeta.js";
 import { projectLinqMessagingLines } from "./native-api-messaging-inventories.js";
 import { parseNativePrivacyCards } from "./native-api-privacy.js";
 import { parseNativeRazorpayPayments } from "./native-api-razorpay.js";
-import { parseNativeStripeIssuingCards } from "./native-api-stripe-issuing.js";
 import { parseNativeStripeBalance } from "./native-api-stripe.js";
+import { parseNativeStripeIssuingCards } from "./native-api-stripe-issuing.js";
+import { parseNativeStripeVaultCards } from "./native-api-stripe-vault.js";
 
 export function validateNativeApiInventory(
   providerId: string,
@@ -21,4 +22,5 @@ export function validateNativeApiInventory(
   if (providerId === "razorpay") parseNativeRazorpayPayments(body);
   if (providerId === "stripe") parseNativeStripeBalance(body);
   if (providerId === "stripe-issuing") parseNativeStripeIssuingCards(body);
+  if (providerId === "stripe-vault") parseNativeStripeVaultCards(body);
 }
