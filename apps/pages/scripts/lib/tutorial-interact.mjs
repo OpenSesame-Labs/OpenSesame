@@ -11,6 +11,7 @@ import {
   advancedFrom,
   readStep,
   resetToVault,
+  settled,
   startTutorial,
   unlockIfLocked,
 } from "./tutorial-walk.mjs";
@@ -336,6 +337,8 @@ export async function checkShortKeyboardCard(page, session, check) {
 /** Finish the tour by touch at 2× zoom in a short phone viewport. */
 export async function closeWithZoomCheck(page, check) {
   const original = page.viewportSize();
+  // The closing card glides in from the last control; measure where it lands.
+  await settled(page);
   const controls = await page.evaluate(measureZoomedCompletion);
   check(
     controls.allFit,
