@@ -261,6 +261,22 @@ describe("BrokerAuthorize", () => {
     expect(screen.queryByText("Allow this site?")).toBeNull();
   });
 
+  it("names all the assertion carries, not only what the site asked for", async () => {
+    const claims = btoa(JSON.stringify({ sub: "1", email: "a@b.example" }));
+    const rich = {
+      ...IDENTITY,
+      idToken: `e30.${claims.replace(/=/g, "")}.c2ln`,
+    };
+    // Agreed to when the sign-in carried nothing but who it was.
+    approveConsent(ORIGIN, "openid");
+    fed.loadSession.mockReturnValue(rich);
+    renderBroker(validSearch("openid"));
+    expect(await screen.findByText("your email address")).toBeTruthy();
+    expect(mockedDeliver).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(consentFor(ORIGIN)?.scopes).toEqual(["openid", "email"]);
+  });
+
   it("says so when the site window is unreachable", async () => {
     fed.loadSession.mockReturnValue(IDENTITY);
     mockedDeliver.mockReturnValue("none");

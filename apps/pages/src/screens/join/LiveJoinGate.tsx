@@ -25,7 +25,7 @@ import {
   holdLiveLink,
 } from "@opensesame/app-core/lib/live/link.js";
 import { joinErrorText } from "@opensesame/app-core/screens/join/join-model.js";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -142,9 +142,13 @@ function JoinFrame({
 /** A live link with its end missing: say so, and ask for nothing. */
 export function CutLiveLink({ onClose }: { onClose: () => void }) {
   liveJoinGateSeams.useSupportRoute("/unlock");
+  const said = useRef<HTMLParagraphElement>(null);
+  useEffect(() => said.current?.focus(), []);
   return (
     <JoinFrame busy={false} onClose={onClose}>
-      <p className="unlock__said">{joinErrorText("cut_invite")}</p>
+      <p ref={said} tabIndex={-1} className="unlock__said">
+        {joinErrorText("cut_invite")}
+      </p>
     </JoinFrame>
   );
 }

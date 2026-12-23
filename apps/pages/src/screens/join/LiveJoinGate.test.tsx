@@ -125,7 +125,8 @@ describe("LiveJoinGate failures", () => {
 describe("a live link with its end missing", () => {
   it("says so and asks for nothing", () => {
     render(<CutLiveLink onClose={() => {}} />);
-    expect(screen.getByText(/Part of this link is missing/)).toBeTruthy();
+    const said = screen.getByText(/Part of this link is missing/);
+    expect(document.activeElement).toBe(said);
     expect(
       screen.getAllByRole("button").map((n) => n.getAttribute("aria-label")),
     ).toEqual(["Close"]);

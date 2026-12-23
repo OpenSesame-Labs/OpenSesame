@@ -27,6 +27,7 @@ import {
   parseBrokerRequest,
   touchConsent,
 } from "@opensesame/app-core/lib/site-broker.js";
+import { releasedScope } from "@opensesame/app-core/lib/site-broker-records.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { GateHelpSeat } from "../tutorial/gate-seat.js";
@@ -52,11 +53,13 @@ type Phase =
  */
 const upstreamForSite = () => chosenUpstream() ?? defaultUpstream();
 
-/** What the site learns, for each thing it asked for. */
+/** What the site learns, for each thing it asked for or is sent. */
 const LEARNS = new Map([
   ["openid", "that it is you when you come back"],
   ["profile", "your name and picture"],
   ["email", "your email address"],
+  ["phone", "your phone number"],
+  ["address", "your postal address"],
 ]);
 
 function learns(scope: string): string[] {
@@ -126,7 +129,7 @@ export function BrokerAuthorize() {
       if (released.current) return;
       released.current = true;
       if (remember) {
-        approveConsent(request.origin, request.scope);
+        approveConsent(request.origin, releasedScope(request.scope, session));
       } else {
         touchConsent(request.origin);
       }
@@ -196,7 +199,7 @@ export function BrokerAuthorize() {
     }
 
     const prior = consentFor(request.origin);
-    if (consentCovers(prior, request.scope)) {
+    if (consentCovers(prior, releasedScope(request.scope, session))) {
       touchConsent(request.origin);
       release(request, session, false);
       return;
@@ -299,9 +302,11 @@ export function BrokerAuthorize() {
               will learn:
             </p>
             <ul>
-              {learns(phase.request.scope).map((text) => (
-                <li key={text}>{text}</li>
-              ))}
+              {learns(releasedScope(phase.request.scope, phase.identity)).map(
+                (text) => (
+                  <li key={text}>{text}</li>
+                ),
+              )}
             </ul>
             <p>
               Next time, OpenSesame will sign you in to this site without
