@@ -127,6 +127,20 @@ export function bell(page, width) {
 }
 
 /**
+ * The first sign-in brings one tip, made once per device, and it lights the
+ * bell like any notice. The person reads and dismisses it before the walk, so
+ * that from then on a lit bell means a request.
+ */
+export async function dismissFirstTip(context) {
+  const page = await openTab(context, 1280, "requests");
+  await bell(page, 1280).click();
+  const tray = page.getByRole("dialog", { name: "Notifications" });
+  await tray.getByRole("button", { name: /^Dismiss/ }).click();
+  await expect(bell(page, 1280)).toHaveCount(0);
+  await page.close();
+}
+
+/**
  * Focus has landed somewhere a person can act from: on a visible control or
  * region of the page, not on the document itself and not in nothing. The
  * keyboard contract asks this of every arrival, including one made by a key
@@ -251,16 +265,33 @@ export async function openInboxRecord(page, row) {
   );
 }
 
-/** Select the real rail cursor; a row anchor itself is not the tree's tab stop. */
+/** The cursor is on the row, or reaching it has already opened its pane. */
+async function cursorArrived(row) {
+  if (!(await row.isVisible())) return true;
+  return row.evaluate((node) => node.matches(".is-active, .is-cursor"));
+}
+
+/**
+ * Select the real rail cursor; a row anchor itself is not the tree's tab stop.
+ * An arrival lands its own focus a moment after the pane is drawn, which can
+ * take the keys typed before it, so they are typed again until the row has it.
+ */
 async function railCursor(page, row) {
-  const index = await row.evaluate((node) =>
-    [
-      ...node.closest('[role="tree"]').querySelectorAll('[role="treeitem"]'),
-    ].indexOf(node),
-  );
-  if (index < 0) throw new Error("Rail row has no native tree cursor position");
-  await row.locator("xpath=ancestor::*[@role='tree'][1]").focus();
-  await page.keyboard.type(`${index + 1}gg`);
+  await expect(row).toBeVisible();
+  let typed = false;
+  await expect(async () => {
+    if (typed && (await cursorArrived(row))) return;
+    const index = await row.evaluate((node) =>
+      [
+        ...node.closest('[role="tree"]').querySelectorAll('[role="treeitem"]'),
+      ].indexOf(node),
+    );
+    if (index < 0) throw new Error("Rail row has no tree cursor position");
+    await row.locator("xpath=ancestor::*[@role='tree'][1]").focus();
+    await page.keyboard.type(`${index + 1}gg`);
+    typed = true;
+    await expect.poll(() => cursorArrived(row), { timeout: 1500 }).toBe(true);
+  }).toPass({ timeout: PATIENCE });
 }
 
 async function revealAccessTree(page) {

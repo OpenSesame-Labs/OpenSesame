@@ -120,16 +120,12 @@ export async function connect(page, label) {
   const first = PRINCIPAL.exec(await sheet.innerText())?.[0] ?? null;
   env.check(first !== null, `${label}: the principal is prn_ + a thumbprint`);
   await env.snap(page, `${label}-session`, { fullPage: false });
-  // A guest's session is its bearer alone, so there is no cookie to renew it.
+  await sheet.getByRole("button", { name: "Refresh session" }).click();
+  await sheet.getByText("Session refreshed.").waitFor({ timeout: 15000 });
+  const again = PRINCIPAL.exec(await sheet.innerText())?.[0] ?? null;
   env.check(
-    (await sheet.getByRole("button", { name: "Refresh session" }).count()) ===
-      0,
-    `${label}: a guest session offers no refresh`,
-  );
-  const again = await hostCall(page, "/v1/principals/provisional", mintInit);
-  env.check(
-    first !== null && first === again.body.principalId,
-    `${label}: another session has the same principal (it is the vault's key)`,
+    first !== null && first === again,
+    `${label}: Refresh keeps the same principal (it is the vault's key)`,
   );
   await sheet.getByRole("button", { name: "Close" }).first().click();
   await sheet.waitFor({ state: "detached", timeout: 10000 });

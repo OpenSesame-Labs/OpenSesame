@@ -53,6 +53,9 @@ export function headerGeometry() {
     footer: rect(document.querySelector(".statusline")),
     brand: rect(header?.querySelector(".wordmark")),
     tools: rect(header?.querySelector(".app-header__tools")),
+    vaultKeys: [
+      ...(header?.querySelectorAll("[data-vault-transfer], .live-share") ?? []),
+    ].some(visible),
     glyphs: [...(header?.querySelectorAll(".prompt__glyph") ?? [])]
       .map(rect)
       .filter(Boolean),
@@ -173,6 +176,16 @@ function checkIdentity(geometry, check) {
 }
 
 function checkGlyphs(geometry, check) {
+  if (geometry.width <= 760 && geometry.vaultKeys) {
+    // One phone row holds both names and the vault's keys, so the decoration
+    // yields (app-header.css); the names it stands beside may not.
+    check(geometry.glyphs.length === 0, "glyphs yield to the vault's keys");
+    check(
+      geometry.vault?.width > 0 && geometry.account?.width > 0,
+      "both names stay where the glyphs yield",
+    );
+    return;
+  }
   check(geometry.glyphs.length === 2, "both identity glyphs are visible");
   if (geometry.glyphs.length === 2 && geometry.vault) {
     const [first, second] = geometry.glyphs.toSorted((a, b) => a.x - b.x);

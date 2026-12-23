@@ -27,6 +27,7 @@ import {
   asked,
   bell,
   clickNotification,
+  dismissFirstTip,
   expectFocusLanded,
   notified,
   openInboxRecord,
@@ -261,6 +262,7 @@ export async function deviceInboxJourney({ width, rig }) {
   await startWithNotificationPrompt(context, rp);
   expect(hostChunk(), "the device host is its own chunk").toBeDefined();
   await lockedDevice(context, width);
+  await dismissFirstTip(context);
   // The second tab: in the background, and it hears what the first does.
   const background = await openTab(context, width, "sessions", {
     background: true,

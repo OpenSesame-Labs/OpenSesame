@@ -169,12 +169,11 @@ async function withPage(handler) {
   });
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "domcontentloaded" });
   await doorGuest(page).waitFor({ timeout: 20_000 });
-  const text = await page.locator("body").innerText();
   check(
     (await doorGuest(page).count()) === 1,
     "POL-DEFAULT: guest road is present",
   );
-  check(/Skip/.test(text), "the door's guest road is drawn");
+  check(await doorGuest(page).isVisible(), "the door's guest road is drawn");
   check(
     forbidden.length === 0,
     `POL-DEFAULT: zero automatic IdP requests (saw ${forbidden.length})`,

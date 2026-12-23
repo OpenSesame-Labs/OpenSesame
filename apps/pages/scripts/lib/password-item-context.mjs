@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+/** Every guest has a vault of its own, and a reference names that vault. */
+const GUEST_VAULT = "os://guest_[0-9a-f-]{36}";
+
 async function visit(page, base, route) {
   await page.evaluate((target) => {
     history.pushState(null, "", target);
@@ -45,7 +48,6 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
   const id = new URL(page.url()).pathname.split("/").pop();
   const tools = page.locator(".detail__tools");
   await tools.waitFor();
-  const reference = `os://guest/${id}/value`;
   assert.ok(!(await page.locator("body").textContent()).includes(sentinel));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: new URL(page.url()).origin,
@@ -71,7 +73,10 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
       .click(),
   );
   assert.equal(template.name, "references.env.tpl");
-  assert.equal(template.text, `GAUNTLET_API_VALUE=${reference}\n`);
+  assert.match(
+    template.text,
+    new RegExp(`^GAUNTLET_API_VALUE=${GUEST_VAULT}/${id}/value\\n$`),
+  );
 
   // A plaintext file asks twice: the first press writes nothing.
   const plaintext = tools.getByRole("button", {
@@ -88,7 +93,7 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
   assert.equal(env.text, `GAUNTLET_API_VALUE="${sentinel}"\n`);
   assert.ok(!(await page.locator("body").textContent()).includes(sentinel));
 
-  const measurements = await measure(page, tools);
+  const measurements = await measure(tools);
   assert.ok(measurements.scrollWidth <= measurements.clientWidth);
   if (width < 600)
     assert.ok(
@@ -107,7 +112,7 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
   return id;
 }
 
-function measure(page, region) {
+function measure(region) {
   return region.evaluate((node) => ({
     clientWidth: node.clientWidth,
     scrollWidth: node.scrollWidth,
@@ -177,7 +182,9 @@ export async function verifyAccountPassword(
       .getByRole("button", { name: "Download reference template", exact: true })
       .click(),
   );
-  const refs = envValues(template.text).map(([, value]) => value);
+  const refs = envValues(template.text).map(([, value]) =>
+    value.replace(new RegExp(`^${GUEST_VAULT}/`), "<this vault>/"),
+  );
   for (const [label, suffix] of [
     ["Password", "secret"],
     ["API key", "key"],
@@ -185,7 +192,7 @@ export async function verifyAccountPassword(
   ])
     assert.ok(
       refs.includes(
-        `os://guest/${accountId}/${encodeURIComponent(`method:${methodIds[label]}:${suffix}`)}`,
+        `<this vault>/${accountId}/${encodeURIComponent(`method:${methodIds[label]}:${suffix}`)}`,
       ),
       `the template names the ${label}`,
     );

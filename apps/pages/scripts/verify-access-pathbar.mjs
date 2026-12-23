@@ -12,6 +12,7 @@ import {
   capabilityOffSwitch,
   capabilityOnSwitch,
 } from "./lib/always-on.mjs";
+import { emulateFilePickers } from "./lib/file-pickers.mjs";
 import { doorGuest } from "./lib/front-door.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -41,7 +42,8 @@ const harness = createHarness({
 const browser = await harness.launch({
   args: ["--no-sandbox", "--disable-gpu"],
 });
-const { page } = await harness.newPage(browser);
+const { context, page } = await harness.newPage(browser);
+await emulateFilePickers(context);
 await page.setViewportSize({ width: 1280, height: 800 });
 page.on("pageerror", (error) =>
   failures.push(`PAGE-ERROR ${String(error?.stack ?? error).slice(0, 400)}`),
