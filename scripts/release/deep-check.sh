@@ -30,6 +30,7 @@ case "$check" in
   mutation-rust)
     npm run test:mutation:rust
     node scripts/release/deep-mutation-report.mjs artifacts/mutation/rust
+    node scripts/release/deep-mutation-report.mjs artifacts/mutation/rust-gateway
     ;;
   dependencies)
     npm run audit:osv

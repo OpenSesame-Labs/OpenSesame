@@ -20,10 +20,10 @@ test("parallel Rust mutation workers never share a build directory", () => {
   const { scripts } = JSON.parse(
     readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
   );
-  assert.match(
-    scripts["test:mutation:rust"],
-    /^env -u CARGO_TARGET_DIR cargo mutants .* -j 2 /,
-  );
+  const runs = scripts["test:mutation:rust"].split(" && ");
+  assert.equal(runs.length, 2);
+  for (const run of runs)
+    assert.match(run, /^env -u CARGO_TARGET_DIR cargo mutants .* -j 2 /);
 });
 
 test("Rust mutation requires nonempty, complete, survivor-free results", () => {
