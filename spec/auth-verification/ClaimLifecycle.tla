@@ -91,6 +91,24 @@ NoLateProgress == action \in {"present", "authenticate", "review", "complete", "
 CompletionRequiresReview == action = "complete" /\ result = "changed" => previous.state = "reviewed" /\ actor # "" /\ claim.completedBy = actor
 DenialRequiresReview == action = "deny" /\ result = "changed" => previous.state = "reviewed"
 AutomaticExpiryNotEarly == action = "maybe" /\ result = "changed" => now # "before"
+EndingTakesEffect ==
+  previous.state \notin Terminal =>
+    /\ action = "revoke" => claim.state = "revoked"
+    /\ action = "expire" => claim.state = "expired"
+LateClaimExpires ==
+  action = "maybe" /\ now # "before" /\ previous.state \notin Terminal => claim.state = "expired"
+OnlyCompletionNamesACompleter == claim.completedBy # "none" => claim.state = "completed"
+TimelyProgressSucceeds ==
+  now = "before" =>
+    /\ action = "present" /\ previous.state = "pending" => claim.state = "presented"
+    /\ action = "authenticate" /\ previous.state = "presented" => claim.state = "authenticated"
+    /\ action = "review" /\ previous.state = "authenticated" => claim.state = "reviewed"
+    /\ action = "complete" /\ previous.state = "reviewed" /\ actor # "" => claim.state = "completed"
+    /\ action = "deny" /\ previous.state = "reviewed" => claim.state = "denied"
+\* The clock visits every instant, so no deadline case goes unexplored.
+ClockVisitsEveryInstant ==
+  [][action' = "advance" => (now = "before" /\ now' = "deadline") \/
+                             (now = "deadline" /\ now' = "after")]_vars
 
 CompletionUnreachable == claim.state # "completed"
 DeadlineDenialUnreachable == ~(action = "present" /\ now = "deadline" /\ result = "expired-error")

@@ -238,7 +238,12 @@
             "UnmatchedDoesNotConsume",
             "ConflictingStoresAreRejected",
             "StaleOrCorruptCannotBeAccepted",
-            "LogoutClearsSlots"
+            "LogoutClearsSlots",
+            "WrittenStateIsUsable",
+            "ExpiryEndsFreshness",
+            "OnlyAStoredStateIsFresh",
+            "MatchingTakeAccepted",
+            "EmptySlotsReportAbsent"
           ],
           "scope": "TLC checks two abstract state values, two storage lanes and nondeterministic expiration under atomic slot operations."
         },
@@ -298,6 +303,7 @@
             "InvalidAtStartCannotAuthenticate",
             "BadPrefixNeverReads"
           ],
+          "properties": ["DenialHasReason", "EvidenceCanVanish"],
           "scope": "TLC checks one resolver attempt with atomic snapshot reads and monotonic invalidation; a separate negative check demonstrates a revocation after the session read."
         },
         {
@@ -356,7 +362,11 @@
             "SpentNeverReappears",
             "AcceptanceRequiresLiveEvidence",
             "ForgedDoesNotConsumeGenuine",
-            "GenuineAttemptConsumes"
+            "GenuineAttemptConsumes",
+            "IssueStoresEvidence",
+            "LiveEvidenceAccepted",
+            "SuccessIsCounted",
+            "OwnerEndsEvidence"
           ],
           "properties": ["EventuallyConsumed"],
           "scope": "TLC checks a finite one-object custody model and eventual consumption under weak fairness of genuine consume attempts; negative controls exercise reachability, a missing deletion, and the absence of fairness."
@@ -394,8 +404,10 @@
             "AcceptedWasLiveAtRead",
             "AcceptedPurposeMatches",
             "AcceptedPrincipalMatches",
-            "AcceptedSignatureValid"
+            "AcceptedSignatureValid",
+            "IssueStoresChallenge"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks one issuance and two competing callers with a controlled deadline and abstract signature result; negative controls detect missing consumption and registration-purpose acceptance."
         },
         {
@@ -434,8 +446,12 @@
             "ApprovedHasActor",
             "RejectedDoesNotChange",
             "PollingPreservesState",
-            "AutomaticExpiryNotEarly"
+            "AutomaticExpiryNotEarly",
+            "ExpiryTakesEffect",
+            "OnlyApprovalNamesTheApprover",
+            "TimelyDecisionSucceeds"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks a fresh domain session with a monotonic clock and bounded polls, including expiry, actor attribution and immutable digests; negative controls detect late approval and consumption without approval."
         },
         {
@@ -469,8 +485,13 @@
             "NoLateProgress",
             "CompletionRequiresReview",
             "DenialRequiresReview",
-            "AutomaticExpiryNotEarly"
+            "AutomaticExpiryNotEarly",
+            "EndingTakesEffect",
+            "LateClaimExpires",
+            "OnlyCompletionNamesACompleter",
+            "TimelyProgressSucceeds"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks one claim with a monotonic clock and at most four version advances, including immutable digests, review before settlement, expiry and revocation."
         },
         {
@@ -506,8 +527,15 @@
             "ClaimRequiresPendingAndPerson",
             "NoLateClaim",
             "ClaimedKeepsOwner",
-            "NoEarlyExpiry"
+            "NoEarlyExpiry",
+            "RevocationTakesEffect",
+            "ExpiryTakesEffect",
+            "NoLatePending",
+            "ClaimedEndsOnlyByRevocation",
+            "TerminalRecordNeverChanges",
+            "TimelyRequestsSucceed"
           ],
+          "properties": ["ClockVisitsEveryInstant"],
           "scope": "TLC checks one registration with a monotonic clock and at most three version advances, including claim, expiry and revocation; negative controls detect late and empty claims."
         },
         {
@@ -556,8 +584,11 @@
             "ExpiredAssertionDenied",
             "FullCustodyDenies",
             "OtherIssuerPreserved",
-            "AcceptedWasFresh"
+            "AcceptedWasFresh",
+            "AcceptedAssertionIsRetained",
+            "UsableAssertionAccepted"
           ],
+          "properties": ["SeenFollowsAcceptance"],
           "scope": "TLC checks two issuers, two assertion IDs, a capacity of two, expiry and restart; a negative control demonstrates replay after restart."
         },
         {
@@ -583,7 +614,8 @@
             "TypeOK",
             "ModernAcceptBindsPayload",
             "LegacyCannotGrantUnboundContext",
-            "AcceptedCoreMatches"
+            "AcceptedCoreMatches",
+            "AuthenticPayloadAccepted"
           ],
           "scope": "TLC checks modern and legacy formats over bounded core and provenance values, with attacker-controlled payload changes."
         },
@@ -624,7 +656,9 @@
             "AcceptedHasSingleProvenance",
             "AcceptedSourceBound",
             "AcceptedIdBound",
-            "LegacyCannotGainDynamicTrust"
+            "LegacyCannotGainDynamicTrust",
+            "UnchangedTrustAccepted",
+            "RejectionNamesNoAuthority"
           ],
           "scope": "TLC checks bounded source, record, kind and provenance changes between start and callback; fault controls require matching acceptance and rebound rejection to be reachable."
         },
@@ -664,8 +698,11 @@
             "OrgPrecedesByo",
             "OrgWasAdmitted",
             "ByoWasActive",
-            "NoUnwitnessedTrust"
+            "NoUnwitnessedTrust",
+            "StaticWasTrusted",
+            "DoneMeansAnswered"
           ],
+          "properties": ["AnswerIsFinal", "StaticIsReadFirst"],
           "scope": "TLC checks static selection and asynchronously changing organization, approval and visitor records; separate reachability checks expose fallthrough and stale results."
         },
         {
@@ -698,6 +735,13 @@
             "AcceptedLiveAtConfirmation",
             "RemovalWasAuthorized",
             "PositiveCounterSpentOncePerGeneration"
+          ],
+          "properties": [
+            "AcceptanceIsEarned",
+            "InvalidNeverAccepted",
+            "ValidAttemptAccepted",
+            "AttemptRunsOnce",
+            "StoreChangesTakeEffect"
           ],
           "scope": "TLC explores two verifiers, one credential ID, two owners and one replacement, including verification without a counter and zero-counter authenticators."
         },
@@ -745,7 +789,10 @@
             "DecisionMatchesInput",
             "WithdrawalNamesNoDecider",
             "ExpiryHasNoDecision",
-            "ApprovalComesFromDecision"
+            "ApprovalComesFromDecision",
+            "TimelyDecisionSettles",
+            "TimelyWithdrawalCancels",
+            "LateReadExpires"
           ],
           "scope": "TLC checks a finite lifecycle model over three deadline positions, several bindings and supplied decision actors."
         },

@@ -86,6 +86,22 @@ ApprovedHasActor == session.state \in {"approved", "consumed"} => session.approv
 RejectedDoesNotChange == result \in {"invalid", "expired-error"} => session = previous
 PollingPreservesState == action = "poll" => session.state = previous.state /\ session.polls = previous.polls + 1
 AutomaticExpiryNotEarly == action = "maybe" /\ result = "changed" => now # "before"
+ExpiryTakesEffect ==
+  previous.state \notin Terminal /\ (action = "expire" \/ (action = "maybe" /\ now # "before")) =>
+    session.state = "expired"
+\* Consuming or denying must not replace the person who approved.
+OnlyApprovalNamesTheApprover ==
+  session.approvedBy # previous.approvedBy =>
+    action = "approve" /\ result = "changed" /\ session.approvedBy = actor
+TimelyDecisionSucceeds ==
+  now = "before" =>
+    /\ action = "approve" /\ previous.state = "pending" => session.state = "approved"
+    /\ action = "deny" /\ previous.state = "pending" => session.state = "denied"
+    /\ action = "consume" /\ previous.state = "approved" => session.state = "consumed"
+\* The clock visits every instant, so no deadline case goes unexplored.
+ClockVisitsEveryInstant ==
+  [][action' = "advance" => (now = "before" /\ now' = "deadline") \/
+                             (now = "deadline" /\ now' = "after")]_vars
 
 \* Negative controls assert reachability by deliberately denying it.
 ConsumptionUnreachable == session.state # "consumed"

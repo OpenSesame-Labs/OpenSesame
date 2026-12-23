@@ -29,55 +29,55 @@
   },
   "AgentRegistration": {
     "mutants": 23,
-    "survivors": 17
+    "survivors": 0
   },
   "AuthorizationRequest": {
     "mutants": 10,
-    "survivors": 5
+    "survivors": 0
   },
   "ClaimLifecycle": {
     "mutants": 18,
-    "survivors": 12
+    "survivors": 0
   },
   "DeviceAuthorization": {
     "mutants": 11,
-    "survivors": 7
+    "survivors": 0
   },
   "FederatedPendingIntegrity": {
     "mutants": 6,
-    "survivors": 2
+    "survivors": 1
   },
   "FederatedTrustBinding": {
     "mutants": 10,
-    "survivors": 4
+    "survivors": 1
   },
   "IssuerTrustResolution": {
     "mutants": 13,
-    "survivors": 4
+    "survivors": 0
   },
   "LegacyPkcePending": {
     "mutants": 21,
-    "survivors": 16
+    "survivors": 0
   },
   "NativeOidcEvidence": {
     "mutants": 13,
-    "survivors": 7
+    "survivors": 1
   },
   "PasskeyCredentialRace": {
     "mutants": 15,
-    "survivors": 10
+    "survivors": 3
   },
   "ProvisionalSessionReads": {
     "mutants": 16,
-    "survivors": 9
+    "survivors": 0
   },
   "SamlReplayCustody": {
     "mutants": 9,
-    "survivors": 4
+    "survivors": 0
   },
   "WebAuthnChallenge": {
     "mutants": 7,
-    "survivors": 4
+    "survivors": 0
   },
   "AutofillGesture": {
     "mutants": 17,

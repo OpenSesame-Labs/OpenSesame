@@ -96,6 +96,13 @@ ExpiredAssertionDenied == action = "claim" /\ lastExpiry <= now => result = "den
 FullCustodyDenies == action = "claim" /\ wasFull => result = "denied"
 OtherIssuerPreserved == action = "claim" /\ hadOther => entries[Other(lastKey)] # None /\ entries[Other(lastKey)] > now
 AcceptedWasFresh == action = "claim" /\ result = "accepted" => lastExpiry > now /\ ~hadActive /\ ~wasFull
+\* Without retention hadActive is never true and RetainedReplayDenied is empty.
+AcceptedAssertionIsRetained ==
+  action = "claim" /\ result = "accepted" => entries[lastKey] = lastExpiry
+UsableAssertionAccepted ==
+  action = "claim" /\ lastExpiry > now /\ ~hadActive /\ ~wasFull => result = "accepted"
+SeenFollowsAcceptance ==
+  [][action' = "claim" => seen' = IF result' = "accepted" THEN seen \cup {lastKey'} ELSE seen]_vars
 
 \* Deliberately false reachability and durability claims for negative controls.
 AcceptanceUnreachable == seen = {}
@@ -131,4 +138,6 @@ IndInv ==
   /\ FullCustodyDenies
   /\ OtherIssuerPreserved
   /\ AcceptedWasFresh
+  /\ AcceptedAssertionIsRetained
+  /\ UsableAssertionAccepted
 =============================================================================

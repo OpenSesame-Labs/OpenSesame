@@ -169,11 +169,15 @@ async function main(args) {
     ({ model }) => !only.length || only.includes(model),
   );
   if (!models.length) throw new Error(`No such model: ${only.join(", ")}`);
-  const jobs = models.flatMap(({ directory, model }) =>
-    mutants(readFileSync(join(root, directory, `${model}.tla`), "utf8")).map(
-      (mutant) => ({ directory, model, mutant }),
-    ),
-  );
+  const jobs = models.flatMap(({ directory, model }) => {
+    const source = readFileSync(join(root, directory, `${model}.tla`), "utf8");
+    // The unchanged model goes first: were it broken, every mutant would be too.
+    return [{ at: "original", source }, ...mutants(source)].map((mutant) => ({
+      directory,
+      model,
+      mutant,
+    }));
+  });
   const scratch = mkdtempSync(join(tmpdir(), "opensesame-laws-"));
   let outcomes;
   try {
@@ -187,6 +191,10 @@ async function main(args) {
     models.map(({ model }) => [model, { mutants: 0, survivors: 0 }]),
   );
   jobs.forEach(({ model, mutant }, index) => {
+    if (mutant.at === "original") {
+      if (outcomes[index] === "passed") return;
+      throw new Error(`${model}: the unchanged model is ${outcomes[index]}`);
+    }
     // A mutant that is not a model any more was not caught by a law.
     if (outcomes[index] === "malformed") return;
     measured[model].mutants += 1;
@@ -208,8 +216,11 @@ async function main(args) {
   for (const error of errors) console.error(error);
   if (errors.length) process.exitCode = 1;
   else {
-    const faults = outcomes.filter((outcome) => outcome !== "malformed");
-    console.log(`${faults.length} faults tried; no model lost ground`);
+    const faults = Object.values(measured).reduce(
+      (sum, { mutants: count }) => sum + count,
+      0,
+    );
+    console.log(`${faults} faults tried; no model lost ground`);
   }
 }
 

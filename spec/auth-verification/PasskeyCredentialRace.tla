@@ -123,6 +123,23 @@ PositiveCounterSpentOncePerGeneration ==
   \A a, b \in Callers: (a # b /\ phase[a] = "accepted" /\ phase[b] = "accepted" /\
     acceptedCounter[a] > 0 /\ acceptedCounter[a] = acceptedCounter[b]) =>
     readGeneration[a] # readGeneration[b]
+\* Stated over the step, not over acceptedLive, which the model itself writes.
+AcceptanceIsEarned ==
+  [][\A c \in Callers: phase[c] # "accepted" /\ phase'[c] = "accepted" =>
+       /\ present /\ generation = readGeneration[c] /\ owner = readOwner[c]
+       /\ acceptedCounter'[c] = 0 => counter = 0
+       /\ acceptedCounter'[c] > 0 => counter < acceptedCounter'[c] /\ counter' = acceptedCounter'[c]]_vars
+InvalidNeverAccepted ==
+  [][\A c \in Callers, n \in NoCounter..MaxCounter:
+       Finish(c, n, FALSE) => phase'[c] = "rejected" /\ UNCHANGED <<counter, acceptedCounter>>]_vars
+ValidAttemptAccepted ==
+  [][\A c \in Callers, n \in NoCounter..MaxCounter:
+       Finish(c, n, TRUE) /\ present /\ generation = readGeneration[c] /\
+         (n = NoCounter \/ n > counter \/ (n = 0 /\ counter = 0)) =>
+           phase'[c] = "accepted" /\ acceptedCounter'[c] = n]_vars
+AttemptRunsOnce == [][\A c \in Callers: phase'[c] = "checking" => phase[c] \in {"idle", "checking"}]_vars
+StoreChangesTakeEffect ==
+  [][(action' = "remove" => ~present') /\ (action' = "register" => present')]_vars
 
 \* Reachability controls for the fault tests.
 AcceptanceUnreachable == \A c \in Callers: phase[c] # "accepted"

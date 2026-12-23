@@ -120,6 +120,11 @@ AcceptedPrincipalMatches ==
   \A c \in Callers: phase[c] = "accepted" => principal = "unbound" \/ principal = actor[c]
 AcceptedSignatureValid ==
   \A c \in Callers: phase[c] = "accepted" => signature[c]
+IssueStoresChallenge == action = "issue" => issued /\ present
+\* The clock visits every instant, so no deadline case goes unexplored.
+ClockVisitsEveryInstant ==
+  [][action' = "advance" => (now = "before" /\ now' = "deadline") \/
+                             (now = "deadline" /\ now' = "after")]_vars
 
 \* Deliberately false reachability claims for negative-control tests.
 AcceptanceUnreachable == \A c \in Callers: phase[c] # "accepted"
@@ -143,4 +148,5 @@ IndInv ==
   /\ AcceptedPurposeMatches
   /\ AcceptedPrincipalMatches
   /\ AcceptedSignatureValid
+  /\ IssueStoresChallenge
 =============================================================================

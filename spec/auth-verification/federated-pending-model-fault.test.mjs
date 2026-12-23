@@ -28,6 +28,7 @@ function counterexample(invariant, model = original) {
       [
         "-XX:+UseParallelGC",
         "-Xmx2g",
+        `-Djava.io.tmpdir=${scratch}`,
         "-cp",
         resolve(jar),
         "tlc2.TLC",

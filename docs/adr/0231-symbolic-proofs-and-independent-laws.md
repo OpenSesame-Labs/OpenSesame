@@ -53,8 +53,10 @@ transition system.
   [formal verification README](../../spec/formal-verification/README.md#inductive-proofs).
 - The prerelease job downloads a second pinned tool (192 MB) and takes about
   three minutes longer. Nothing is added to trunk CI or the hooks.
-- The recorded counts are uneven. The authentication and UI models still have
-  survivors that nobody has classified; some are equivalent to the model and some
-  are missing laws. The ratchet stops them growing and does not explain them.
+- The recorded counts are uneven. The authentication models are classified: laws
+  were added for 95 of their 101 missed faults, and the other six need none
+  ([table](../../spec/auth-verification/README.md#faults-the-models-laws-missed)).
+  The UI models still have survivors that nobody has classified. The ratchet
+  stops them growing and does not explain them.
 - None of this shows that the code matches a model. That remains the work of the
   replay and property tests and of the source-derived Lean proofs.
