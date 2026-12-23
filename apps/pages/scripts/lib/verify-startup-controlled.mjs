@@ -33,6 +33,16 @@ async function cacheFilled(page, dependencyPath) {
   }
 }
 
+async function dropCached(page, dependencyPath) {
+  await page.evaluate(async (path) => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys())
+        if (new URL(request.url).pathname === path) await cache.delete(request);
+    }
+  }, dependencyPath);
+}
+
 /** A returning device may already be controlled by the installed worker. */
 export async function verifyControlledStartup(browser, href, dependencyPath) {
   const context = await browser.newContext({
@@ -67,46 +77,35 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       page.evaluate(() =>
         Number(sessionStorage.getItem("__startup_worker_navigation_check")),
       );
-    let requests = 0;
-    await context.route(`**${dependencyPath}`, (route) => {
-      requests += 1;
-      return requests === 1 ? route.fulfill({ status: 503 }) : route.continue();
+    // The page asks for a module twice, as a preload and as an import, and
+    // the worker may ask as well. So it fails for the whole of the first load,
+    // not once: failing only the preload starts the app with no recovery.
+    let loads = 0;
+    let failed = 0;
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) loads += 1;
     });
-    // On a busy machine the fill may only be starting here, and puts the module
-    // back after it is dropped: nothing is fetched, nothing fails. Drop it again.
-    for (let attempt = 0; attempt < 5 && requests === 0; attempt += 1) {
-      await page.evaluate(async (path) => {
-        for (const name of await caches.keys()) {
-          const cache = await caches.open(name);
-          for (const request of await cache.keys()) {
-            if (new URL(request.url).pathname === path)
-              await cache.delete(request);
-          }
-        }
-      }, dependencyPath);
-      const initial = await navigations();
+    await context.route(`**${dependencyPath}`, (route) => {
+      if (loads >= 2) return route.continue();
+      failed += 1;
+      return route.fulfill({ status: 503 });
+    });
+    let initial = 0;
+    // A late fill puts the module back after it is dropped: nothing is fetched,
+    // so nothing fails. Drop it again.
+    for (let attempt = 0; attempt < 5 && failed === 0; attempt += 1) {
+      await dropCached(page, dependencyPath);
+      initial = await navigations();
+      loads = 0;
       await page.reload({ waitUntil: "commit" });
       await create.waitFor({ timeout: 30_000 });
-      // The page may be drawn already while its one recovery load is on its way.
-      if (requests > 0)
-        await page
-          .waitForFunction(
-            (least) =>
-              Number(
-                sessionStorage.getItem("__startup_worker_navigation_check"),
-              ) >= least,
-            initial + 2,
-            { timeout: 30_000, polling: 100 },
-          )
-          .catch(() =>
-            assert.fail("the failed module reloads the page once more"),
-          );
     }
+    assert.ok(failed > 0, "the module failed on the first load");
     await create.waitFor({ timeout: 30_000 });
     assert.equal(
-      requests,
-      2,
-      "a controlled page retries the failed dependency",
+      await navigations(),
+      initial + 2,
+      "a controlled page retries the failed module with one more load",
     );
     console.log(
       "PASS: a worker-controlled phone recovers from a failed eager module",
