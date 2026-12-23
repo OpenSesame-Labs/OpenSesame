@@ -32,7 +32,6 @@ import {
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useFileWaitingForVault } from "../bindings/pending-import.js";
 import { IconEye, IconEyeOff } from "../components/Icons.js";
-import { landFocus } from "../lib/focus.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
 import { GuideTarget } from "../tutorial/registry/react.jsx";
@@ -240,13 +239,10 @@ function UnlockForm({
     () => unlockMethodTabs({ firstRun, header, passkeyOk }),
     [firstRun, header, passkeyOk],
   );
-  // A guest tomb that enrolled no key at all: guest entry itself is the road
-  // in, and the commit says so rather than pretending to unlock something.
+  // A guest tomb with no key at all: guest entry itself is the road in.
   const guestKeyless = guestUnlock && methods.length === 0;
-  // A vault with an authenticator code but no passkey, PIN or password: a
-  // code can only ever follow a key, so nothing here can open it. Said out
-  // loud rather than drawn as three tabs that all fail. A guest tomb with no
-  // key is not that case — it has the guest road, and `guestKeyless` is it.
+  // An authenticator code but no key it could follow: nothing here can open
+  // this vault, so say so rather than draw tabs that all fail.
   const noPrimary = !firstRun && !guestUnlock && methods.length === 0;
   // Enrolled second steps use the same tab vocabulary as keys.
   const secondSteps = firstRun ? [] : listSecondSteps(header);
@@ -415,8 +411,7 @@ function UnlockForm({
 
   function pickMethod(id: UnlockTabId): void {
     cancelPasskeyCeremony();
-    // The fallback notice steers toward one road; any other tab — PIN or
-    // not — replaces that steer, so it goes.
+    // The fallback notice steers toward one tab; picking any other ends that.
     dismissNotice("unlock:authenticator");
     setMethod(id);
     setError(null);
@@ -780,18 +775,10 @@ function UnlockForm({
         busy={busy}
         setError={setError}
         onUsePassword={onCreate}
-        onAskReset={() => setShowReset(true)}
-        onUseRecovery={
-          methods.includes("recovery") && showMethodTabs
-            ? () => {
-                setShowReset(false);
-                pickMethod("recovery");
-                // Already on that tab, nothing changes to move the caret.
-                requestAnimationFrame(() => landFocus(protectorRef.current));
-              }
-            : undefined
-        }
-        onKeepVault={() => setShowReset(false)}
+        onShowReset={setShowReset}
+        canRecover={methods.includes("recovery") && showMethodTabs}
+        onUseRecovery={() => pickMethod("recovery")}
+        secretRef={protectorRef}
         onDeleteVault={() => void store.destroy()}
       />
     </UnlockStage>

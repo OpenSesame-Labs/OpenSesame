@@ -6,6 +6,8 @@
  * the sign-in panel and a keyless guest tomb draw neither (AGENTS.md §5).
  */
 
+import type { RefObject } from "react";
+import { landFocus } from "../../lib/focus.js";
 import { DeadmanSwitchRoad } from "./DeadmanSwitchRoad.js";
 import { GuestUnlockSwitch } from "./GuestRoad.js";
 import { LockFoot } from "./LockFoot.js";
@@ -20,9 +22,10 @@ export function UnlockFoot({
   busy,
   setError,
   onUsePassword,
-  onAskReset,
+  onShowReset,
+  canRecover,
   onUseRecovery,
-  onKeepVault,
+  secretRef,
   onDeleteVault,
 }: {
   firstRun: boolean;
@@ -34,11 +37,20 @@ export function UnlockFoot({
   busy: boolean;
   setError: (message: string | null) => void;
   onUsePassword: () => void;
-  onAskReset: () => void;
-  onUseRecovery: (() => void) | undefined;
-  onKeepVault: () => void;
+  onShowReset: (open: boolean) => void;
+  /** This vault has a recovery key, and the form can take it. */
+  canRecover: boolean;
+  onUseRecovery: () => void;
+  /** The field the recovery key is typed into. */
+  secretRef: RefObject<HTMLInputElement | null>;
   onDeleteVault: () => void;
 }) {
+  function takeRecoveryKey(): void {
+    onShowReset(false);
+    onUseRecovery();
+    // Already on that tab, nothing changes to move the caret.
+    requestAnimationFrame(() => landFocus(secretRef.current));
+  }
   return (
     <div className="unlock__foot">
       {offerPassword ? (
@@ -64,10 +76,10 @@ export function UnlockFoot({
       {!firstRun && !showSignIn ? (
         <ResetVault
           open={showReset}
-          onOpen={onAskReset}
-          onUseRecovery={onUseRecovery}
+          onOpen={() => onShowReset(true)}
+          onUseRecovery={canRecover ? takeRecoveryKey : undefined}
           onDelete={onDeleteVault}
-          onKeep={onKeepVault}
+          onKeep={() => onShowReset(false)}
         />
       ) : null}
       <LockFoot variant="foot" hideReset={showReset} />
