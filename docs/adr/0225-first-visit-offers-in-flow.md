@@ -22,6 +22,12 @@ screen mounted while the row appears or leaves. In the shell, shared guide and
 recommendation rows precede the task, keeping its bottom controls and the
 status-line prompt in their usual positions on a small screen.
 
+Below the 900px breakpoint the two rows do not stack: a recommendation waits,
+still in the tray, until the walkthrough offer above it is answered. Together
+with the first-run actions they pushed a phone's section list below the fold
+after joining a live session. A recommendation row that already holds the
+keyboard stays, so an arriving offer never drops focus.
+
 The offer still names the tour and its length, offers Show me and a way to
 decline, waits for an answer, and follows the route, consent and focus rules
 in ADR 0221. An offer does not start a tour or navigate unless the person

@@ -22,3 +22,12 @@
     min-height: 44px;
   }
 }
+
+/* A small screen has room for one shell offer above the task (ADR 0225). The
+   recommendation waits, still in the tray, until the walkthrough is answered.
+   One that already holds the keyboard keeps its row. */
+@media (max-width: 900px) {
+  .first-visit-seat:not(:empty) + .recommendation-seat:not(:focus-within) {
+    display: none;
+  }
+}
