@@ -164,4 +164,45 @@ describe("native mobile required checks", () => {
     expect(ci).toContain("bash .ci-control/scripts/test/mobile-android.sh");
     expect(ci).toContain("bash .ci-control/scripts/test/mobile-apple.sh ios");
   });
+
+  it("links the trusted helpers to the candidate over a cone checkout", () => {
+    const workflow = readFileSync(
+      join(root, ".github/workflows/ci-prerelease-checks.yml"),
+      "utf8",
+    );
+    const restores = [
+      ...workflow.matchAll(
+        /- name: Restore trusted helpers beside the candidate tree\n {8}run: \|\n((?: {10}.*\n)+)/g,
+      ),
+    ].flatMap(([, body]) =>
+      body?.includes(".ci-control/Cargo.toml") ? [body] : [],
+    );
+    expect(restores).toHaveLength(2);
+    for (const body of restores) {
+      const fixture = mkdtempSync(join(tmpdir(), "opensesame-native-links-"));
+      try {
+        const files = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"];
+        mkdirSync(join(fixture, "candidate/.git/info"), { recursive: true });
+        mkdirSync(join(fixture, "ci-control/scripts/test"), {
+          recursive: true,
+        });
+        for (const file of files) {
+          writeFileSync(join(fixture, "candidate", file), "candidate");
+          // A cone sparse checkout always brings the files at the root.
+          writeFileSync(join(fixture, "ci-control", file), "trusted");
+        }
+        execFileSync("bash", ["-euc", body], {
+          cwd: join(fixture, "candidate"),
+          env: { ...process.env, RUNNER_TEMP: fixture },
+          stdio: "pipe",
+        });
+        for (const file of files)
+          expect(
+            readFileSync(join(fixture, "candidate/.ci-control", file), "utf8"),
+          ).toBe("candidate");
+      } finally {
+        rmSync(fixture, { recursive: true, force: true });
+      }
+    }
+  });
 });

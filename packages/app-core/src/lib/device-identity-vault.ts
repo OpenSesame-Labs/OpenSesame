@@ -3,7 +3,7 @@
  *
  * The host sits on the store's import cycle (`store → remote-code → identity →
  * device-identity → …`), so it cannot ask the store. It reads the two things
- * the store already publishes outside itself: which tombs hold a key
+ * the store already publishes outside itself: which tombs are open
  * (`vfs`), and the plaintext pointers that say a vault exists on this device.
  *
  * Three states, and only one of them issues anything:
@@ -18,7 +18,7 @@
 
 import { readLastVaultId } from "./last-vault.js";
 import { activeProject, listProjects } from "./projects.js";
-import { GUEST_TOMB, listTombs, tombUnlocked } from "./vfs.js";
+import { GUEST_TOMB, listTombs, openTombs, tombUnlocked } from "./vfs.js";
 
 export type DeviceVaultView =
   | { kind: "none" }
@@ -27,8 +27,9 @@ export type DeviceVaultView =
 
 function defaultView(): DeviceVaultView {
   const projects = listProjects().map((project) => project.id);
+  // A temporary guest's tomb is in no registry, so ask the vfs what is open.
   const candidates = [
-    ...new Set([activeProject().id, ...projects, GUEST_TOMB, ...listTombs()]),
+    ...new Set([activeProject().id, ...projects, GUEST_TOMB, ...openTombs()]),
   ];
   const open = candidates.find((tomb) => tombUnlocked(tomb));
   if (open !== undefined) {

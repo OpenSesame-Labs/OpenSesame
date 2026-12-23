@@ -60,7 +60,7 @@ verify_osv_scanner() {
 }
 
 ensure_osv_scanner() {
-  local downloaded=false url
+  local downloaded=false reported url
   if [[ ! -x "$BIN" ]]; then
     [[ -z "${OPENSESAME_OSV_SCANNER_BIN:-}" ]] || {
       echo "osv-scanner gate: FAIL (configured scanner is missing or not executable)" >&2; exit 1;
@@ -74,7 +74,10 @@ ensure_osv_scanner() {
   # before even --version is executed. Never overwrite a caller's binary.
   verify_osv_scanner
   if [[ "$downloaded" == true ]]; then chmod +x "$BIN"; fi
-  "$BIN" --version 2>/dev/null | grep -Eq "(^|[[:space:]])${VERSION//./\\.}([[:space:]]|$)" || {
+  # Read the whole report first. Piped straight into `grep -q`, the scanner is
+  # killed while still printing and pipefail reads that as a wrong version.
+  reported="$("$BIN" --version 2>/dev/null)" || reported=""
+  grep -Eq "(^|[[:space:]])${VERSION//./\\.}([[:space:]]|$)" <<<"$reported" || {
     echo "osv-scanner gate: FAIL (scanner version mismatch)" >&2; exit 1;
   }
 }

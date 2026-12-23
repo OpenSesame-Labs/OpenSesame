@@ -98,7 +98,12 @@ function discoverOsDomainWallet(root) {
     packageDir,
     present: true,
     matchedPaths: unique([...sourceHits, ...testHits]),
-    testCommand: ["npm", "exec", "-w", "@opensesame/os-domain", "--",
+    testCommand: [
+      "npm",
+      "exec",
+      "-w",
+      "@opensesame/os-domain",
+      "--",
       ...filterArgs,
     ],
     missingReason: null,
@@ -130,7 +135,7 @@ function discoverPackage(root, spec) {
     packageDir: spec.packageDir,
     present: true,
     matchedPaths: hits.slice(0, 40),
-    testCommand: ["npm", "--filter", spec.packageName, "test"],
+    testCommand: ["npm", "test", "-w", spec.packageName],
     missingReason: null,
   };
 }

@@ -60,12 +60,8 @@ for (const directory of packages) {
   const name = relative(root, directory).replaceAll("/", "-");
   console.log(`\n==> TypeScript coverage: ${relative(root, directory)}`);
   const result = spawnSync(
-    "npm",
+    join(root, "node_modules", ".bin", "vitest"),
     [
-      "--dir",
-      directory,
-      "exec",
-      "vitest",
       "run",
       "--coverage",
       "--coverage.provider=v8",
@@ -73,7 +69,7 @@ for (const directory of packages) {
       "--coverage.reporter=json",
       `--coverage.reportsDirectory=${join(outputRoot, name)}`,
     ],
-    { cwd: root, env: process.env, stdio: "inherit" },
+    { cwd: directory, env: process.env, stdio: "inherit" },
   );
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

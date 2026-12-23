@@ -276,7 +276,9 @@ describe("generated browser evidence", () => {
 
   it("requires accepted, rejected and disabled attempts in a normal trace", () => {
     const trace = (coverage) =>
-      JSON.stringify({ snapshots: [{ name: "state", value: { coverage } }] });
+      JSON.stringify({
+        metadata: { snapshots: [{ name: "state", value: { coverage } }] },
+      });
     expect(() => switchCoverage("{}")).toThrow(/accepted/);
     expect(() =>
       switchCoverage(trace({ accepted: 1, rejected: 0, disabled: 1 })),
@@ -287,7 +289,9 @@ describe("generated browser evidence", () => {
 
   it("requires all four tab-navigation keys in a normal trace", () => {
     const trace = (coverage) =>
-      JSON.stringify({ snapshots: [{ name: "state", value: { coverage } }] });
+      JSON.stringify({
+        metadata: { snapshots: [{ name: "state", value: { coverage } }] },
+      });
     expect(() => tabsCoverage("{}")).toThrow(/left/);
     expect(() =>
       tabsCoverage(trace({ left: 1, right: 1, home: 0, end: 1 })),

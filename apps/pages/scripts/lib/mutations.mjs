@@ -20,7 +20,7 @@ const suite = (filter, ...paths) => ({
   kind: "exit",
   label: `${filter} ${paths.join(" ")}`,
   command: "npm",
-  args: ["--filter", filter, "exec", "vitest", "run", ...paths],
+  args: ["exec", "-w", filter, "--", "vitest", "run", ...paths],
 });
 
 /**
@@ -36,7 +36,8 @@ const buildNames = (needle) => ({
   label: `pages build reachability report names ${needle}`,
   command: "npm",
   args: [
-    "exec", "--",
+    "exec",
+    "--",
     "turbo",
     "run",
     "build",
