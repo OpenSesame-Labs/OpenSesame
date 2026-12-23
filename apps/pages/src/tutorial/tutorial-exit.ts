@@ -35,6 +35,12 @@ function tourTargets(goalId: string, now: string | null): readonly string[] {
   return [...named.flatMap((match) => match[1] ?? []), ...(now ? [now] : [])];
 }
 
+/**
+ * Screens in front of the vault. Leaving one is getting through it, which is
+ * what its tour is for: the new vault's tour goes on from there into the shell.
+ */
+const GATES = new Set(["unlock", "setup", "broker", "federation"]);
+
 /** The part of the app a route is in: `/vault/item` and `/vault` are one. */
 const sectionOf = (route: string): string => route.split("/")[1] ?? "";
 
@@ -98,8 +104,9 @@ export function useStepAside(
   }, [support]);
 
   useEffect(() => {
-    if (sectionOf(route) === section.current) return;
+    const from = section.current;
     section.current = sectionOf(route);
+    if (section.current === from || GATES.has(from)) return;
     if (performance.now() - wandered.current < LEADS_MS) support.stopGuide();
   }, [support, route]);
 }

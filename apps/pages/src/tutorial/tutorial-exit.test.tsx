@@ -232,12 +232,12 @@ describe("a tour gives way to the person", () => {
       </>
     );
   }
-  function page(tour: GuideTourView = opening) {
+  function page(tour: GuideTourView = opening, start = "/vault") {
     const { support, stops } = stubSupportController("/vault");
     const at = (route: string) => (
       <Page support={support} route={route} tour={tour} />
     );
-    const { rerender } = render(at("/vault"));
+    const { rerender } = render(at(start));
     return { stops, go: (route: string) => rerender(at(route)) };
   }
   const press = (name: string) => {
@@ -282,6 +282,13 @@ describe("a tour gives way to the person", () => {
     fireEvent.keyDown(screen.getByText("Next"), { key: "i" });
     go("/identity");
     expect(stops.count).toBe(1);
+  });
+
+  it("goes on from the create page into the vault it made", () => {
+    const { stops, go } = page({ ...opening, step: 3 }, "/unlock/door");
+    press("New item");
+    go("/vault");
+    expect(stops.count).toBe(0);
   });
 
   it("stays when it changed the section itself", () => {

@@ -122,7 +122,8 @@ tour on each new screen, as the choice says.
 also leaves, saved in the tray, when the person shows they have their own
 business: they press a control the tour does not point at while its opening
 words are up, or they open another section. A press on its card, on any
-control it points at, and a screen it opens itself never end it. Leaving puts
+control it points at, and a screen it opens itself never end it. Nor does
+getting through a gate, which its tour leads to. Leaving puts
 focus back only when nothing else holds it, and scrolls to it only when it is
 out of sight. However it is left, that counts as the answer.
 
