@@ -520,8 +520,10 @@ mod tests {
     fn a_row_with_an_unknown_delivery_kind_is_never_queued() {
         let mut alien = hook(Delivery::Webhook, Severity::Info);
         alien.delivery = "carrier-pigeon".into();
-        let loud = notice("breach.password.compromised", Severity::Critical);
-        assert!(!wants_delivery(&alien, &loud));
+        assert!(!wants_delivery(
+            &alien,
+            &notice("breach.password.compromised", Severity::Critical),
+        ));
     }
 
     #[test]
@@ -543,7 +545,6 @@ mod tests {
     #[test]
     fn an_organization_with_no_sinks_reports_none() {
         let loud = notice("breach.password.compromised", Severity::Critical);
-        let rows = [hook(Delivery::Webhook, Severity::Info)];
-        assert_eq!(alert_sinks(&rows, &loud).len(), 0);
+        assert!(alert_sinks(&[hook(Delivery::Webhook, Severity::Info)], &loud).is_empty());
     }
 }

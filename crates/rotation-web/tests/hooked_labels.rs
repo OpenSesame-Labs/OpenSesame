@@ -98,7 +98,7 @@ async fn a_permitted_label_rides_every_later_emission_under_its_namespace() {
         assert_eq!(source_labels(context, "acme"), json!(["acme:pii"]));
     }
     // §10.3 keeps the labels on the record that produced them, too.
-    let records = hooked.session().records();
+    let records = hooked.session().records().await;
     assert!(records
         .iter()
         .any(|r| r.verdict.result_labels == ["acme:pii"]));

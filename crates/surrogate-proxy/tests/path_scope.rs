@@ -37,10 +37,7 @@ async fn a_request_inside_the_prefix_is_brokered() {
         .expect("answered");
         assert_eq!(seen.status, 200, "{path}");
     }
-    assert_eq!(
-        h.refusals.codes(),
-        [] as [opensesame_invoke_through::RefusalCode; 0]
-    );
+    assert!(h.refusals.codes().is_empty());
     assert_eq!(h.upstream.hits().len(), 3);
 }
 

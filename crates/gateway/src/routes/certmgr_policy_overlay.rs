@@ -101,7 +101,7 @@ mod tests {
             r#"{"subject":null}"#,
             r#"{"key_algorithms":{"allowed":["rot13"]}}"#,
             r#"{"san":{"upn":{},"extra":1}}"#,
-            r"5",
+            r#"5"#,
         ] {
             assert!(overlay(json).is_err(), "{json}");
         }

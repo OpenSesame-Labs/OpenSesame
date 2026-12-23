@@ -43,7 +43,7 @@ fn assert_bounded(headers: &HeaderMap) {
         assert!(parsed.leaf_der().len() <= limits.max_certificate_bytes);
         assert!(parsed.intermediates_der().len() <= limits.max_chain_certificates);
         for der in parsed.intermediates_der() {
-            assert_ne!(der.len(), 0);
+            assert!(!der.is_empty());
             assert!(der.len() <= limits.max_certificate_bytes);
         }
         assert_eq!(parsed.leaf_thumbprint_sha256().len(), 64);

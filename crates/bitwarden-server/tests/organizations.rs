@@ -72,11 +72,11 @@ async fn a_member_holds_nothing_until_confirmed() {
 
     // Accepted, not confirmed: no organization, no cipher, no keys.
     let sync = member.ok("GET", "/sync", None).await;
-    assert_eq!(
-        sync["profile"]["organizations"].as_array().unwrap().len(),
-        0
-    );
-    assert_eq!(sync["ciphers"].as_array().unwrap().len(), 0);
+    assert!(sync["profile"]["organizations"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(sync["ciphers"].as_array().unwrap().is_empty());
     assert_eq!(member.get(&format!("/ciphers/{cipher_id}")).await.0, 404);
     assert_eq!(
         member

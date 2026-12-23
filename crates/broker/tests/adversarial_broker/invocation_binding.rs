@@ -173,13 +173,13 @@ type Seen = Vec<(InvocationId, String, Option<ConnectionId>)>;
 
 struct RecordingConnector(Arc<Mutex<Seen>>);
 impl opensesame_connector_host::Connector for RecordingConnector {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "recording"
     }
-    fn version(&self) -> &'static str {
+    fn version(&self) -> &str {
         "1"
     }
-    fn component_digest(&self) -> &'static str {
+    fn component_digest(&self) -> &str {
         "sha256:recording"
     }
     fn operations(&self) -> &[&str] {
@@ -354,7 +354,7 @@ async fn lean_retry_vectors_match_the_broker() {
             _ => panic!("invalid stored vector: {line}"),
         }
         if allows == "0" {
-            broker.policy.relationships = opensesame_authz::RelationshipStore::default();
+            broker.policy.relationships = Default::default();
         }
         let before = broker
             .db

@@ -48,7 +48,7 @@ fn dpop_validation_success() {
     assert!(result.is_ok(), "{result:?}");
     let validated = result.unwrap();
     assert_eq!(validated.jti, "test-jti-1");
-    assert_ne!(validated.jkt, "");
+    assert!(!validated.jkt.is_empty());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Council P5 regressions: block shadows, branch URLs, closure guards, `SQLx` lets.
+//! Council P5 regressions: block shadows, branch URLs, closure guards, SQLx lets.
 use super::sync_target_pact_chain::dispatch_alias_calls;
 use super::sync_target_pact_p5::{assert_clear, assert_gaps, assert_read};
 
@@ -21,7 +21,7 @@ fn p5_council_block_shadow_keeps_outer_dispatch_alias() {
     for sample in dead {
         assert!(dispatch_alias_calls(sample).is_empty(), "{sample}");
     }
-    let outer = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; { let dispatch = other; } dispatch(request).await?; }";
+    let outer = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; { let dispatch = other; } dispatch(request).await?; }"#;
     assert_gaps(outer, (1, 1));
 }
 
@@ -121,7 +121,7 @@ fn p5_council_sqlx_let_is_scoped_to_a_real_callee() {
             (0, 0),
         ),
         (
-            r"async fn f() { let query = sqlx::Query::new(); query.execute(&pool).await?; }",
+            r#"async fn f() { let query = sqlx::Query::new(); query.execute(&pool).await?; }"#,
             (0, 0),
         ),
     ];

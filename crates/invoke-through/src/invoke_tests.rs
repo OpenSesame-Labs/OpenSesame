@@ -265,13 +265,7 @@ async fn request_body_cap_bites_before_connecting() {
     req.body = Some(Bytes::from(vec![b'x'; 32]));
     let err = invoker.preflight(req).expect_err("oversized body");
     assert!(matches!(err, InvokeError::RequestBodyTooLarge { .. }));
-    assert_eq!(
-        recorded.lock().unwrap().hits,
-        [] as [(
-            std::string::String,
-            std::option::Option<std::string::String>
-        ); 0]
-    );
+    assert!(recorded.lock().unwrap().hits.is_empty());
 }
 
 #[tokio::test]

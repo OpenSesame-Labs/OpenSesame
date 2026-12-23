@@ -263,15 +263,13 @@ async fn a_hosted_run_seals_nothing_because_the_host_holds_no_viewer_key() {
         run.viewer_key_id
     );
     assert_eq!(run.next_seq, 0, "not one frame was sealed");
-    assert_eq!(
-        f.state
-            .db
-            .read_observation_events(&f.org, &run_id, -1, 256)
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    assert!(f
+        .state
+        .db
+        .read_observation_events(&f.org, &run_id, -1, 256)
+        .await
+        .unwrap()
+        .is_empty());
     // And the store would refuse one if something tried.
     let refused = f
         .state

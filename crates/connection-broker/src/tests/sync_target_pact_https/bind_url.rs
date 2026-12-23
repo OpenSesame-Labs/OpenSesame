@@ -297,7 +297,7 @@ pub(crate) fn call_inside(at_paren: &str) -> Option<&str> {
             b')' => {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(&at_paren[1..=index]);
+                    return Some(&at_paren[1..index + 1]);
                 }
             }
             _ => {}

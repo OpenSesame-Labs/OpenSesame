@@ -1,6 +1,6 @@
 //! Bootstrap invocations may exercise only a root grant.
 
-use super::{json, AppState, IntoResponse, Json, ResolvedInvocation, Response, StatusCode};
+use super::*;
 
 pub(super) fn bootstrap_invocation(
     st: &AppState,

@@ -1,7 +1,7 @@
 //! Real owner egress uses a provider name and a different durable UUID.
 
 use super::enabled::bridge_for_test;
-use crate::app_state::{test_demo_state, AppState, Bootstrap};
+use crate::app_state::test_demo_state;
 use axum::{
     extract::State,
     http::{header, HeaderMap},
@@ -19,7 +19,7 @@ use opensesame_connector_host::{
     InvocationBinding,
 };
 use opensesame_domain::{
-    ConnectionId, DetachedProof, EgressBinding, Grant, Intent, IntentId, InvocationId,
+    ConnectionId, DetachedProof, EgressBinding, Intent, IntentId, InvocationId,
 };
 use opensesame_time::{Duration, Utc};
 use serde_json::{json, Value};
@@ -51,47 +51,55 @@ fn request(url: &str) -> EgressRequest {
     }
 }
 
-fn refusal(bridge: &impl HostEgress, binding: &InvocationBinding, url: &str) -> String {
-    bridge
-        .authorized_request(binding, "mock", request(url))
-        .unwrap_err()
-}
-
-async fn set_connection_column(state: &AppState, column: &str, value: &str, id: &str) {
-    let statement = match column {
-        "provider_id" => "UPDATE connections SET provider_id = ? WHERE id = ?",
-        _ => "UPDATE connections SET owner_subject = ? WHERE id = ?",
-    };
-    sqlx::query(statement)
-        .bind(value)
-        .bind(id)
-        .execute(state.db.pool())
-        .await
-        .unwrap();
-}
-
-/// A stored owner connection with its sealed token and a bound invocation.
-pub(super) struct OwnerEgress {
-    pub(super) state: AppState,
-    pub(super) broker: Arc<ConnectionBroker>,
-    pub(super) grant: Grant,
-    pub(super) row: ConnectionRow,
-    pub(super) owner: String,
-    pub(super) intent: Intent,
-    pub(super) binding: InvocationBinding,
-}
-
-pub(super) async fn owner_egress(
-    address: std::net::SocketAddr,
-    path: &str,
-    name: &str,
-    operation: &str,
-) -> OwnerEgress {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn owner_provider_mapping_uses_the_bound_connection_and_rejects_substitution() {
     let state = test_demo_state().await;
     let boot = state.bootstrap.lock().unwrap().as_ref().unwrap().clone();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server_seen = Arc::clone(&seen);
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(
+            listener,
+            Router::new()
+                .route("/resource", get(record_request))
+                .with_state(server_seen),
+        )
+        .await;
+    });
+    let url = format!("http://{address}/resource");
+    let now = Utc::now();
     let owner = boot.principal.to_string();
     let connection = ConnectionId::new();
-    let row = owner_row(&boot, connection, address, path, name);
+    let row = ConnectionRow {
+        id: connection.to_string(),
+        organization_id: boot.org.to_string(),
+        project_id: Some(boot.project.to_string()),
+        // Plain-http loopback credentialed egress is mock-only (#2740).
+        provider_id: "mock".into(),
+        integration_id: "deployment:mock".into(),
+        logical_name: "owner-wasm".into(),
+        display_name: "owner-wasm".into(),
+        status: ConnectionStatus::Active,
+        status_detail: None,
+        requested_scopes: vec![],
+        granted_scopes: vec![],
+        account_label: None,
+        owner_kind: "user".into(),
+        owner_subject: Some(owner.clone()),
+        shareability: "private".into(),
+        max_invoke_level: 1,
+        materialization: "deny".into(),
+        egress: EgressBinding {
+            scheme: "http".into(),
+            authorities: vec![address.to_string()],
+            path_prefixes: vec!["/resource".into()],
+            allow_redirects_cross_authority: false,
+        },
+        created_at: now,
+        updated_at: now,
+    };
     store::insert_connection(state.db.pool(), &row)
         .await
         .unwrap();
@@ -106,68 +114,13 @@ pub(super) async fn owner_egress(
         .owner_invocation_grant(&boot.org, &row.id, &owner)
         .await
         .unwrap();
-    store_token(&state, &row).await;
-    let intent = owner_intent(&boot, &grant, connection, address, operation);
-    let binding =
-        InvocationBinding::from_intent(InvocationId::new(), &intent, &grant, &owner, "mock", None)
-            .unwrap();
-    OwnerEgress {
-        state,
-        broker,
-        grant,
-        row,
-        owner,
-        intent,
-        binding,
-    }
-}
-
-fn owner_row(
-    boot: &Bootstrap,
-    connection: ConnectionId,
-    address: std::net::SocketAddr,
-    path: &str,
-    name: &str,
-) -> ConnectionRow {
-    let now = Utc::now();
-    ConnectionRow {
-        id: connection.to_string(),
-        organization_id: boot.org.to_string(),
-        project_id: Some(boot.project.to_string()),
-        // Plain-http loopback credentialed egress is mock-only (#2740).
-        provider_id: "mock".into(),
-        integration_id: "deployment:mock".into(),
-        logical_name: name.into(),
-        display_name: name.into(),
-        status: ConnectionStatus::Active,
-        status_detail: None,
-        requested_scopes: vec![],
-        granted_scopes: vec![],
-        account_label: None,
-        owner_kind: "user".into(),
-        owner_subject: Some(boot.principal.to_string()),
-        shareability: "private".into(),
-        max_invoke_level: 1,
-        materialization: "deny".into(),
-        egress: EgressBinding {
-            scheme: "http".into(),
-            authorities: vec![address.to_string()],
-            path_prefixes: vec![path.into()],
-            allow_redirects_cross_authority: false,
-        },
-        created_at: now,
-        updated_at: now,
-    }
-}
-
-async fn store_token(state: &AppState, row: &ConnectionRow) {
     let tokens = TokenSet {
         access_token: TEST_TOKEN.into(),
         refresh_token: None,
         token_type: "Bearer".into(),
         expires_at: None,
         scopes: vec![],
-        configuration: std::collections::BTreeMap::default(),
+        configuration: Default::default(),
     };
     let sealed = crypto::seal(
         &TEST_KEY,
@@ -176,7 +129,6 @@ async fn store_token(state: &AppState, row: &ConnectionRow) {
         &serde_json::to_vec(&tokens).unwrap(),
     )
     .unwrap();
-    let now = Utc::now().to_rfc3339();
     sqlx::query(
         "INSERT INTO connection_credentials \
          (connection_id, version, ciphertext, nonce, aad_digest, token_type, \
@@ -189,22 +141,13 @@ async fn store_token(state: &AppState, row: &ConnectionRow) {
     .bind(&sealed.nonce)
     .bind(&sealed.aad_digest)
     .bind("Bearer")
-    .bind(&now)
-    .bind(&now)
+    .bind(now.to_rfc3339())
+    .bind(now.to_rfc3339())
     .execute(state.db.pool())
     .await
     .unwrap();
-}
 
-fn owner_intent(
-    boot: &Bootstrap,
-    grant: &Grant,
-    connection: ConnectionId,
-    address: std::net::SocketAddr,
-    operation: &str,
-) -> Intent {
-    let now = Utc::now();
-    Intent {
+    let intent = Intent {
         id: IntentId::new(),
         organization_id: boot.org,
         project_id: Some(boot.project),
@@ -214,7 +157,7 @@ fn owner_intent(
         client_id: None,
         operator_id: None,
         connection_id: Some(connection),
-        operation: operation.into(),
+        operation: "repository.read".into(),
         resource: "repo:acme/catalog".into(),
         audience: format!("http://{address}"),
         normalized_parameters_hash: Intent::parameters_hash(&json!({})).unwrap(),
@@ -230,34 +173,10 @@ fn owner_intent(
             key_thumbprint: "test".into(),
             signature: "test".into(),
         },
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn owner_provider_mapping_uses_the_bound_connection_and_rejects_substitution() {
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server_seen = Arc::clone(&seen);
-    let server = tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            Router::new()
-                .route("/resource", get(record_request))
-                .with_state(server_seen),
-        )
-        .await;
-    });
-    let url = format!("http://{address}/resource");
-    let OwnerEgress {
-        state,
-        grant,
-        row,
-        owner,
-        intent,
-        binding,
-        broker,
-    } = owner_egress(address, "/resource", "owner-wasm", "repository.read").await;
+    };
+    let binding =
+        InvocationBinding::from_intent(InvocationId::new(), &intent, &grant, &owner, "mock", None)
+            .unwrap();
     let bridge = bridge_for_test(Arc::clone(&broker), "mock");
     let response = bridge
         .authorized_request(&binding, "mock", request(&url))
@@ -277,14 +196,37 @@ async fn owner_provider_mapping_uses_the_bound_connection_and_rejects_substituti
         ("provider_id", "other-provider"),
         ("owner_subject", "other-owner"),
     ] {
-        set_connection_column(&state, column, value, &row.id).await;
-        assert_eq!(refusal(&bridge, &binding, &url), "owner egress unavailable");
+        let statement = match column {
+            "provider_id" => "UPDATE connections SET provider_id = ? WHERE id = ?",
+            _ => "UPDATE connections SET owner_subject = ? WHERE id = ?",
+        };
+        sqlx::query(statement)
+            .bind(value)
+            .bind(&row.id)
+            .execute(state.db.pool())
+            .await
+            .unwrap();
+        assert_eq!(
+            bridge
+                .authorized_request(&binding, "mock", request(&url))
+                .unwrap_err(),
+            "owner egress unavailable"
+        );
+        let restore = match column {
+            "provider_id" => "UPDATE connections SET provider_id = ? WHERE id = ?",
+            _ => "UPDATE connections SET owner_subject = ? WHERE id = ?",
+        };
         let original = if column == "provider_id" {
             "mock"
         } else {
             &owner
         };
-        set_connection_column(&state, column, original, &row.id).await;
+        sqlx::query(restore)
+            .bind(original)
+            .bind(&row.id)
+            .execute(state.db.pool())
+            .await
+            .unwrap();
     }
 
     // Even another connection owned by the same subject cannot be substituted
@@ -310,7 +252,9 @@ async fn owner_provider_mapping_uses_the_bound_connection_and_rejects_substituti
     )
     .unwrap();
     assert_eq!(
-        refusal(&bridge, &substituted, &url),
+        bridge
+            .authorized_request(&substituted, "mock", request(&url))
+            .unwrap_err(),
         "owner egress unavailable"
     );
 
@@ -320,7 +264,12 @@ async fn owner_provider_mapping_uses_the_bound_connection_and_rejects_substituti
         .execute(state.db.pool())
         .await
         .unwrap();
-    assert_eq!(refusal(&bridge, &binding, &url), "owner egress unavailable");
+    assert_eq!(
+        bridge
+            .authorized_request(&binding, "mock", request(&url))
+            .unwrap_err(),
+        "owner egress unavailable"
+    );
     assert_eq!(
         seen.lock().unwrap().len(),
         1,

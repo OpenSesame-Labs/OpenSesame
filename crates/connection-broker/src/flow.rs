@@ -81,7 +81,7 @@ pub fn build_authorize_url(
     if matches!(&provider.auth, AuthMethod::OpenRouterPkce { .. }) {
         let raw = config
             .authorize_url(provider)
-            .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.clone()))?;
+            .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.to_string()))?;
         let mut url = assert_transport_allowed(&raw)?;
         let mut callback = Url::parse(redirect_uri).map_err(|_| BrokerError::RedirectNotAllowed)?;
         callback.query_pairs_mut().append_pair("state", state);
@@ -96,11 +96,11 @@ pub fn build_authorize_url(
         ..
     } = &provider.auth
     else {
-        return Err(BrokerError::UnsupportedCredential(provider.id.clone()));
+        return Err(BrokerError::UnsupportedCredential(provider.id.to_string()));
     };
     let raw = config
         .authorize_url(provider)
-        .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.clone()))?;
+        .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.to_string()))?;
     let mut url = assert_transport_allowed(&raw)?;
     {
         let mut q = url.query_pairs_mut();
@@ -157,7 +157,7 @@ async fn exchange_openrouter_key(
 ) -> Result<TokenResponse> {
     let raw = config
         .token_url(provider)
-        .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.clone()))?;
+        .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.to_string()))?;
     let mut response = http
         .post(assert_transport_allowed(&raw)?)
         .header("Accept", "application/json")
@@ -223,18 +223,18 @@ pub async fn post_token_endpoint(
     mut form: Vec<(String, String)>,
 ) -> Result<TokenResponse> {
     let AuthMethod::OAuth2AuthCode { token_auth, .. } = &provider.auth else {
-        return Err(BrokerError::UnsupportedCredential(provider.id.clone()));
+        return Err(BrokerError::UnsupportedCredential(provider.id.to_string()));
     };
     let raw = config
         .token_url(provider)
-        .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.clone()))?;
+        .ok_or_else(|| BrokerError::UnsupportedCredential(provider.id.to_string()))?;
     let url = assert_transport_allowed(&raw)?;
 
     let provider_config = config.provider(&provider.id);
     let missing = config.missing_config(provider);
     if !missing.is_empty() {
         return Err(BrokerError::ProviderUnconfigured {
-            provider: provider.id.clone(),
+            provider: provider.id.to_string(),
             missing,
         });
     }
@@ -242,7 +242,7 @@ pub async fn post_token_endpoint(
         (provider_config.client_id, provider_config.client_secret)
     else {
         return Err(BrokerError::ProviderUnconfigured {
-            provider: provider.id.clone(),
+            provider: provider.id.to_string(),
             missing: config.missing_config(provider),
         });
     };
@@ -301,12 +301,13 @@ pub async fn post_token_endpoint(
     }
     let body = String::from_utf8(body.to_vec())
         .map_err(|_| BrokerError::ExchangeFailed("token response was not valid UTF-8".into()))?;
-    if let Ok(response) = serde_json::from_str::<TokenResponse>(&body) {
-        Ok(response)
-    } else {
-        let detail = safe_oauth_error_detail(bytes::Bytes::from(body), &submitted)?
-            .unwrap_or_else(|| "token response was not understood".to_string());
-        Err(BrokerError::ExchangeFailed(detail))
+    match serde_json::from_str::<TokenResponse>(&body) {
+        Ok(response) => Ok(response),
+        Err(_) => {
+            let detail = safe_oauth_error_detail(bytes::Bytes::from(body), &submitted)?
+                .unwrap_or_else(|| "token response was not understood".to_string());
+            Err(BrokerError::ExchangeFailed(detail))
+        }
     }
 }
 
@@ -328,7 +329,7 @@ pub async fn revoke_upstream(
         ..
     } = &provider.auth
     else {
-        return Err(BrokerError::UnsupportedCredential(provider.id.clone()));
+        return Err(BrokerError::UnsupportedCredential(provider.id.to_string()));
     };
     let url = assert_transport_allowed(revoke_url)?;
     let provider_config = config.provider(&provider.id);
@@ -363,7 +364,7 @@ pub async fn revoke_upstream(
         }
         _ => {
             return Err(BrokerError::ProviderUnconfigured {
-                provider: provider.id.clone(),
+                provider: provider.id.to_string(),
                 missing: config.missing_config(provider),
             })
         }

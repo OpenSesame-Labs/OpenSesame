@@ -211,7 +211,7 @@ pub async fn revoke(
     };
     // The database transaction also clears pending grants and native sessions;
     // approval and token exchange take the same write lock across replicas.
-    let Ok((include_legacy, revoked)) = st
+    let (include_legacy, revoked) = match st
         .db
         .withdraw_host_membership_with_count(
             &opensesame_storage::host_membership::MembershipWithdrawal {
@@ -224,8 +224,9 @@ pub async fn revoke(
             Utc::now().timestamp(),
         )
         .await
-    else {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    {
+        Ok(inserted) => inserted,
+        Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
     let mut sessions = st.sessions.lock().unwrap();
     revoke_specific_sessions(

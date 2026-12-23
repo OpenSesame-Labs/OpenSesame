@@ -296,7 +296,7 @@ mod tests {
         assert_eq!(requirements.dimensions(), vec![Dimension::Expiry]);
         assert!(!requirements.is_empty());
         assert!(Requirements::none().is_empty());
-        assert_eq!(Requirements::none().dimensions().len(), 0);
+        assert!(Requirements::none().dimensions().is_empty());
     }
 
     #[test]

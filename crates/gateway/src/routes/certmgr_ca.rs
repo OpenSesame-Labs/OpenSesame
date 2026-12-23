@@ -2582,9 +2582,12 @@ mod tests {
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
         assert_eq!(body["error"], "forbidden");
         // The gate ran before any state was touched.
-        let organization = state.connection_organization.to_string();
-        let kept = state.db.list_certificate_authorities(&organization).await;
-        assert_eq!(kept.unwrap().len(), 0);
+        assert!(state
+            .db
+            .list_certificate_authorities(&state.connection_organization.to_string())
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]

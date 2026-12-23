@@ -285,7 +285,7 @@ fn the_bearer_has_no_flag_so_it_can_never_be_on_argv() {
         &tool_call("deploy", &json!({})),
     );
     assert!(!out.status.success());
-    assert_eq!(out.stdout, [] as [u8; 0]);
+    assert!(out.stdout.is_empty());
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(said.contains("unexpected argument"), "{said}");
 }
@@ -307,7 +307,7 @@ fn an_insecure_or_malformed_approver_is_refused_before_a_verdict() {
             &tool_call("deploy", &json!({})),
         );
         assert!(!out.status.success(), "{url} {handle}");
-        assert_eq!(out.stdout, [] as [u8; 0]);
+        assert!(out.stdout.is_empty());
         assert!(!String::from_utf8_lossy(&out.stderr).contains(BEARER));
     }
 }

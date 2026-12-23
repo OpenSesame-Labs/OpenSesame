@@ -234,14 +234,11 @@ async fn workloads_are_listed_found_and_deleted_within_their_tenant() {
         broker.list_workloads(ORG, "capabilities").await.unwrap(),
         vec![wl.clone()]
     );
-    assert_eq!(
-        broker
-            .list_workloads(OTHER_ORG, "capabilities")
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    assert!(broker
+        .list_workloads(OTHER_ORG, "capabilities")
+        .await
+        .unwrap()
+        .is_empty());
     assert_eq!(
         broker.find_workload(&wl.id).await.unwrap(),
         Some(wl.clone())

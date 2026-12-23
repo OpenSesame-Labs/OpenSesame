@@ -168,7 +168,7 @@ fn openrouter_pkce_needs_no_app_secret() {
         "http://127.0.0.1:8787/api/v1/oauth/callback/openrouter?state=state-1"
     );
     assert!(!query.contains_key("client_id"));
-    assert_eq!(cfg.missing_config(provider).len(), 0);
+    assert!(cfg.missing_config(provider).is_empty());
 
     let response = parse_openrouter_key(br#"{"key":"sk-or-v1-secret"}"#).unwrap();
     assert_eq!(response.access_token, "sk-or-v1-secret");

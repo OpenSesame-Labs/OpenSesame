@@ -12,7 +12,6 @@ use opensesame_claims::{hash_eq, hash_low_entropy, hash_secret};
 
 use crate::app_state::{AppState, ApprovedDevice};
 use crate::middleware::auth::{require_demo_bootstrap, require_operator};
-use crate::native_device::{Create, Exchange};
 
 /// Failed `user_code` guesses tolerated across the whole instance per window.
 ///
@@ -20,7 +19,7 @@ use crate::native_device::{Create, Exchange};
 /// fence has to be global. It is a cooldown rather than an invalidation: a wrong
 /// guess must never destroy in-flight device authorizations (that would let any
 /// caller cancel every pending login).
-const MAX_APPROVE_FAILURES: u8 = 10;
+const MAX_APPROVE_FAILURES: usize = 10;
 const APPROVE_FAILURE_WINDOW_SECS: i64 = 60;
 #[cfg(test)]
 const MAX_PENDING_DEVICE_CODES: usize = 512;
@@ -91,6 +90,7 @@ pub async fn authorize(
             expires_at: Utc::now() + Duration::minutes(15),
             approved: None,
         };
+        use crate::native_device::Create;
         match crate::native_device::create(&st, &device_digest, &pending, &user_code).await {
             Ok(Create::Inserted) => {
                 let mut complete = verification_uri.clone();
@@ -105,7 +105,7 @@ pub async fn authorize(
                 }))
                 .into_response();
             }
-            Ok(Create::Collision) => {}
+            Ok(Create::Collision) => continue,
             Ok(Create::Capacity) => {
                 return (
                     StatusCode::TOO_MANY_REQUESTS,
@@ -139,6 +139,7 @@ pub async fn token(State(st): State<AppState>, Json(req): Json<DeviceTokenReques
     }
     let result =
         crate::native_device::exchange(&st, &hash_secret(&req.device_code), &req.client_id).await;
+    use crate::native_device::Exchange;
     match result {
         Ok(Exchange::Granted { session_id, claims }) => {
             let meta = claims.public_view();
@@ -227,12 +228,15 @@ pub async fn approve(
     if let Err(resp) = require_operator(&st, &headers) {
         return resp;
     }
-    let Ok(revision) = approval::membership_revision(&req) else {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"error":"membership_revision_required"})),
-        )
-            .into_response();
+    let revision = match approval::membership_revision(&req) {
+        Ok(revision) => revision,
+        Err(()) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error":"membership_revision_required"})),
+            )
+                .into_response()
+        }
     };
     approval::approve_native(&st, &headers, &req, revision).await
 }

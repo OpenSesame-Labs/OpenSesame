@@ -101,7 +101,7 @@ fn aws_unmintable_fails_closed_with_a_clear_message() {
         ],
     );
     assert!(!out.status.success());
-    assert_eq!(out.stdout, [] as [u8; 0]);
+    assert!(out.stdout.is_empty());
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(
         stderr.contains("unmintable") && stderr.contains("aws-sts-binding"),
@@ -150,7 +150,7 @@ fn a_duration_that_is_not_a_number_is_refused_before_the_daemon() {
         ],
     );
     assert!(!out.status.success());
-    assert_eq!(out.stdout, [] as [u8; 0]);
+    assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("OPENSESAME_AWS_DURATION_SECONDS"));
     assert!(
         stub.requests.lock().unwrap().is_empty(),

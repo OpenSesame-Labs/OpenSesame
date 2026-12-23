@@ -237,7 +237,7 @@ fn git_failure_without_reissued_keys_and_success_with_reveal_are_reported() {
         &mut stderr,
     )
     .unwrap_err();
-    assert_eq!(stdout, [] as [u8; 0]);
+    assert!(stdout.is_empty());
     assert!(error.to_string().contains("rotation committed"));
 
     let success = outcome(None);

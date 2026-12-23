@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn pairing_file_round_trips() {
         with_bridges_dir(|| {
-            assert_eq!(load_pairings("keepassxc").unwrap().associations.len(), 0);
+            assert!(load_pairings("keepassxc").unwrap().associations.is_empty());
             let mut file = load_pairings("keepassxc").unwrap();
             file.upsert(sample());
             save_pairings("keepassxc", &file).unwrap();

@@ -109,14 +109,11 @@ async fn a_missing_prerequisite_parks_the_job_through_its_claim() {
         claims(&world).await.is_empty(),
         "parked: no claim left behind"
     );
-    assert_eq!(
-        world
-            .state
-            .db
-            .list_observation_runs(&world.org_text(), 10)
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    assert!(world
+        .state
+        .db
+        .list_observation_runs(&world.org_text(), 10)
+        .await
+        .unwrap()
+        .is_empty());
 }

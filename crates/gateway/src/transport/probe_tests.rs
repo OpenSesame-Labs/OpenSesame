@@ -176,7 +176,7 @@ fn the_probe_advertises_no_authority_it_does_not_enforce() {
         BindingPurpose::UpstreamConnector,
         BindingPurpose::VaultRelay,
     ] {
-        assert_ne!(admission_receiver(purpose).len(), 0);
+        assert!(!admission_receiver(purpose).is_empty());
     }
 
     assert!(

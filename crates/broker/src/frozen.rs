@@ -5,7 +5,8 @@ use opensesame_connector_host::{InvocationBinding, InvokeRequest};
 use opensesame_domain::{
     receipt_delegation_chain, AvailabilityClass, Capability, DetachedProof, DomainError,
     FrozenIntentV2, Grant, Intent, Invocation, InvocationReceipt, InvocationState, ReceiptId,
-    ReceiptOutcome, ValidatedGrantChain, OPAQUE_RESULT_RECEIPT_SCHEMA_VERSION,
+    ReceiptOutcome, ResourceSelector, ValidatedGrantChain, FROZEN_INTENT_SCHEMA_VERSION,
+    OPAQUE_RESULT_RECEIPT_SCHEMA_VERSION,
 };
 use opensesame_task_access::{TaskAccessEngine, TaskStore};
 use opensesame_time::Utc;
@@ -140,8 +141,50 @@ impl Broker {
         input: FrozenInvokeInput,
     ) -> anyhow::Result<InvocationReceipt> {
         let now = Utc::now();
-        self.admit_frozen(tasks, &input, now).await?;
+        input.intent.assert_fresh(now)?;
+        input.grant.assert_active(now)?;
+
+        // The authority already froze this intent. Verify that snapshot before
+        // using it; recomputing in place would accept post-freeze mutation.
+        input.intent.assert_digest()?;
         let intent = input.intent.clone();
+        // Same gate as `recover_frozen_receipt`: a well-digest intent of an
+        // unknown schema version is not one this broker froze.
+        anyhow::ensure!(
+            intent.schema_version == FROZEN_INTENT_SCHEMA_VERSION,
+            "unsupported frozen intent"
+        );
+
+        assert_grant_covers_frozen_intent(&input.grant, &intent)?;
+
+        let required = Capability::new(
+            intent.operation.clone(),
+            ResourceSelector::exact(intent.resource.clone()),
+        );
+        anyhow::ensure!(
+            input.required_capability == required,
+            "required capability does not match the frozen operation"
+        );
+        let run = tasks.assert_capability(
+            intent.task_run_id,
+            &required,
+            intent.task_state_version,
+            now,
+        )?;
+        if run.state_digest != intent.task_state_digest {
+            return Err(DomainError::TaskStateVersionMismatch {
+                expected: intent.task_state_version,
+                actual: run.state_version,
+            }
+            .into());
+        }
+        tasks.assert_ceiling_unchanged(&run)?;
+
+        if !self.db.authority_quorum_ok().await? {
+            return Err(
+                DomainError::AuthorityUnavailable(AvailabilityClass::A3ExternalSideEffect).into(),
+            );
+        }
 
         // Compatibility: store a V1 projection for idempotency tables that expect Intent.
         let legacy = legacy_intent(&intent)?;
@@ -248,17 +291,20 @@ impl Broker {
             &authority,
         );
 
-        let outcome = if let Ok(r) = result {
-            let (state, outcome) = if r.ok {
-                (InvocationState::Succeeded, ReceiptOutcome::Succeeded)
-            } else {
-                (InvocationState::Failed, ReceiptOutcome::Failed)
-            };
-            invocation.transition(state, Utc::now())?;
-            outcome
-        } else {
-            invocation.transition(InvocationState::Failed, Utc::now())?;
-            ReceiptOutcome::Failed
+        let outcome = match result {
+            Ok(r) => {
+                let (state, outcome) = if r.ok {
+                    (InvocationState::Succeeded, ReceiptOutcome::Succeeded)
+                } else {
+                    (InvocationState::Failed, ReceiptOutcome::Failed)
+                };
+                invocation.transition(state, Utc::now())?;
+                outcome
+            }
+            Err(_) => {
+                invocation.transition(InvocationState::Failed, Utc::now())?;
+                ReceiptOutcome::Failed
+            }
         };
         let outcome = if self
             .host

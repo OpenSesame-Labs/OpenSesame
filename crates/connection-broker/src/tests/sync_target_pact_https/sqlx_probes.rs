@@ -4,9 +4,9 @@ use crate::tests::sync_target_pact_https::credentialed_send_https_gaps;
 fn council_p1_comparison_does_not_swallow_later_sqlx() {
     let http = [
         r#"async fn f() { let client = if port < 443 { pool } else { other }; let query = sqlx::query("select 1"); client.execute(request).await?; }"#,
-        r"async fn f() { let client = if port < 443 { pool } else { other }; client.execute(request).await?; }",
+        r#"async fn f() { let client = if port < 443 { pool } else { other }; client.execute(request).await?; }"#,
         r#"async fn f() { let client = if port <= 443 { pool } else { other }; let query = sqlx::query("select 1"); client.execute(request).await?; }"#,
-        r"async fn f() { let client = if port > 0 && port < 443 { pool } else { other }; client.execute(request).await?; }",
+        r#"async fn f() { let client = if port > 0 && port < 443 { pool } else { other }; client.execute(request).await?; }"#,
         r#"async fn f() { let query = sqlx::query("select 1"); let client = if port < 443 { query } else { query }; client.execute(&pool).await?; }"#,
     ];
     for sample in http {
@@ -57,13 +57,13 @@ fn chunk02_wrapper_around_sqlx_is_still_a_send() {
 }
 
 /// `let pool = request.build()?; query.execute(pool)` is HTTP: the names
-/// `query` / `pool` alone do not make a `SQLx` call — the exemption needs an
-/// actual `sqlx::query` value (Codex `PRRT_kwDOTwzAKs65i9UG`).
+/// `query` / `pool` alone do not make a SQLx call — the exemption needs an
+/// actual `sqlx::query` value (Codex PRRT_kwDOTwzAKs65i9UG).
 #[test]
 fn codex_thread_query_pool_names_are_not_sqlx() {
     let http = [
-        r"async fn f() { let pool = request.build()?; query.execute(pool).await?; }",
-        r"async fn f() { let query = client; let pool = request.build()?; query.execute(pool).await?; }",
+        r#"async fn f() { let pool = request.build()?; query.execute(pool).await?; }"#,
+        r#"async fn f() { let query = client; let pool = request.build()?; query.execute(pool).await?; }"#,
     ];
     for sample in http {
         assert_eq!(credentialed_send_https_gaps(sample), (1, 1), "{sample}");

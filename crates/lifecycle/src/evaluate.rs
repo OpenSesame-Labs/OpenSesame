@@ -185,10 +185,7 @@ mod tests {
     #[test]
     fn a_distant_deadline_produces_nothing() {
         let s = subject("2027-08-30T00:00:00Z", None, true);
-        assert_eq!(
-            evaluate(&s, Watermarks::default(), at("2026-08-30T00:00:00Z")).len(),
-            0
-        );
+        assert!(evaluate(&s, Watermarks::default(), at("2026-08-30T00:00:00Z")).is_empty());
     }
 
     #[test]
@@ -208,8 +205,8 @@ mod tests {
             alert: Some(Watermark::after(&s, event.stage)),
             renewal: None,
         };
-        assert_eq!(evaluate(&s, marks, now).len(), 0);
-        assert_eq!(evaluate(&s, marks, at("2026-08-30T01:00:00Z")).len(), 0);
+        assert!(evaluate(&s, marks, now).is_empty());
+        assert!(evaluate(&s, marks, at("2026-08-30T01:00:00Z")).is_empty());
     }
 
     #[test]
@@ -251,7 +248,7 @@ mod tests {
         // The responder reissued: the deadline moved a year out, and the
         // stale watermarks must not suppress next year's ladder.
         let renewed = subject("2027-09-20T00:00:00Z", None, true);
-        assert_eq!(evaluate(&renewed, stale, now).len(), 0);
+        assert!(evaluate(&renewed, stale, now).is_empty());
         let events = evaluate(&renewed, stale, at("2027-09-01T00:00:00Z"));
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].stage, ExpiryStage::Notice);
@@ -277,14 +274,14 @@ mod tests {
         assert_eq!(types, [EVENT_EXPIRY_EXPIRED, EVENT_RENEWAL_DUE]);
 
         let marks = Watermarks::from_rows(events.iter().map(|e| Watermark::after(&s, e.stage)));
-        assert_eq!(evaluate(&s, marks, now).len(), 0);
+        assert!(evaluate(&s, marks, now).is_empty());
     }
 
     #[test]
     fn alert_only_subjects_still_emit_but_are_never_acted_on() {
         let s = subject("2026-08-01T00:00:00Z", None, false);
         let events = evaluate(&s, Watermarks::default(), at("2026-08-30T00:00:00Z"));
-        assert_ne!(events.len(), 0);
+        assert!(!events.is_empty());
         for event in &events {
             assert!(
                 !should_respond(event),
@@ -340,10 +337,7 @@ mod tests {
         let mut s = subject("2026-08-30T01:00:00Z", Some(1), true);
         s.alerting = false;
         // Well inside every alert threshold, but not yet due.
-        assert_eq!(
-            evaluate(&s, Watermarks::default(), at("2026-08-30T00:00:00Z")).len(),
-            0
-        );
+        assert!(evaluate(&s, Watermarks::default(), at("2026-08-30T00:00:00Z")).is_empty());
     }
 
     #[test]
@@ -360,7 +354,7 @@ mod tests {
         // watermark must not suppress the next run.
         let mut next = first.clone();
         next.expires_at = at("2026-08-30T02:00:00Z");
-        assert_eq!(evaluate(&next, marks, due).len(), 0);
+        assert!(evaluate(&next, marks, due).is_empty());
         assert_eq!(
             evaluate(&next, marks, at("2026-08-30T02:00:00Z")).len(),
             1,

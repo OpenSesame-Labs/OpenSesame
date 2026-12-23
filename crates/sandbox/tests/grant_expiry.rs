@@ -62,5 +62,5 @@ fn broker_imports_refuse_after_the_grant_window_closes() {
         sandbox.spawn(&support::wat(EMIT_ONCE)),
         Err(SandboxError::GrantExpired)
     );
-    assert_eq!(broker.fetched(), [] as [String; 0]);
+    assert!(broker.fetched().is_empty());
 }

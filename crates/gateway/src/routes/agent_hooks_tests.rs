@@ -173,7 +173,7 @@ async fn every_route_requires_authentication() {
         .await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{method} {uri}");
     }
-    assert_eq!(decision_rows(&st).await.len(), 0);
+    assert!(decision_rows(&st).await.is_empty());
 }
 
 #[tokio::test]
@@ -227,7 +227,7 @@ async fn an_agent_credential_never_reaches_a_verdict_or_the_policy() {
     )
     .await;
     assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{}", reply.body);
-    assert_eq!(decision_rows(&st).await.len(), 0);
+    assert!(decision_rows(&st).await.is_empty());
 }
 
 #[tokio::test]

@@ -73,11 +73,13 @@ const STEP_COLUMNS: &str = "run_id, organization_id, seq, request_json, state, c
 /// stored outcome is, and the shape both decoders (`StepOutcome`, the custody
 /// outcomes) start from.
 fn is_tagged_outcome(text: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(text).is_ok_and(|value| {
-        value
-            .get("outcome")
-            .is_some_and(serde_json::Value::is_string)
-    })
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .is_some_and(|value| {
+            value
+                .get("outcome")
+                .is_some_and(serde_json::Value::is_string)
+        })
 }
 
 impl Db {

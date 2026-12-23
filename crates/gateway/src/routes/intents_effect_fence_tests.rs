@@ -10,15 +10,15 @@ use std::sync::{
 struct EffectConnector(Arc<AtomicUsize>);
 
 impl Connector for EffectConnector {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "effect-test"
     }
 
-    fn version(&self) -> &'static str {
+    fn version(&self) -> &str {
         "1"
     }
 
-    fn component_digest(&self) -> &'static str {
+    fn component_digest(&self) -> &str {
         "sha256:effect-test"
     }
 

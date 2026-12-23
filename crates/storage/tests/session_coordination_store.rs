@@ -190,8 +190,11 @@ async fn a_seat_that_ended_is_off_the_roster_and_still_on_the_record() {
         .await
         .expect("the seat ends");
 
-    let roster = db.active_session_memberships(opened.id).await;
-    assert_eq!(roster.expect("a roster").len(), 0);
+    assert!(db
+        .active_session_memberships(opened.id)
+        .await
+        .expect("a roster")
+        .is_empty());
     let recorded = db
         .session_membership(opened.id, member)
         .await

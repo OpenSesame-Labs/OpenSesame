@@ -225,19 +225,16 @@ async fn the_audit_filters_by_exact_match_and_by_time() {
     assert_eq!(ids(&get("interception_point=output").await).len(), 2);
     assert_eq!(ids(&get("reason=opensesame:raw_secret").await).len(), 1);
     assert_eq!(ids(&get(&format!("caller={P26}")).await).len(), 4);
-    assert_eq!(ids(&get("caller=nobody").await).len(), 0);
+    assert!(ids(&get("caller=nobody").await).is_empty());
     assert_eq!(
         ids(&get("policy_version=0&decision=deny&escalated=false").await).len(),
         1
     );
-    assert_eq!(ids(&get("policy_version=7").await).len(), 0);
+    assert!(ids(&get("policy_version=7").await).is_empty());
     let all = get("since=2000-01-01T00:00:00Z").await;
     assert_eq!(ids(&all).len(), 4);
-    assert_eq!(ids(&get("until=2000-01-01T00:00:00Z").await).len(), 0);
-    assert_eq!(
-        ids(&get("since=2999-01-01T00:00:00%2B00:00").await).len(),
-        0
-    );
+    assert!(ids(&get("until=2000-01-01T00:00:00Z").await).is_empty());
+    assert!(ids(&get("since=2999-01-01T00:00:00%2B00:00").await).is_empty());
 
     // Another organization's decisions are not this one's to read.
     st.db

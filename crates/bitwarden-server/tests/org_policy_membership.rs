@@ -192,12 +192,11 @@ async fn removing_the_last_two_step_provider_leaves_the_organizations_that_requi
         standing(&owner, &org, "member@example.com").await.0,
         member_status::REVOKED
     );
-    assert_eq!(
+    assert!(
         member.ok("GET", "/sync", None).await["profile"]["organizations"]
             .as_array()
             .unwrap()
-            .len(),
-        0
+            .is_empty()
     );
 }
 

@@ -767,7 +767,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
         assert_eq!(refused["error"], json!("policy_violation"));
-        assert_ne!(refused["violations"].as_array().unwrap().len(), 0);
+        assert!(!refused["violations"].as_array().unwrap().is_empty());
 
         // The stored row is unchanged: the refusal happened before the write.
         let (_, unchanged) = call(

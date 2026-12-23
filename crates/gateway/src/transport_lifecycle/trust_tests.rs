@@ -196,7 +196,7 @@ async fn a_profile_an_enabled_binding_names_cannot_be_removed_without_force() {
     trust::put_cas(&state, empty, "operator", true)
         .await
         .expect("forced removal is allowed and audited");
-    assert_eq!(trust::load(&state).await.expect("load").profiles.len(), 0);
+    assert!(trust::load(&state).await.expect("load").profiles.is_empty());
 }
 
 #[test]

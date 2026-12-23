@@ -257,12 +257,11 @@ async fn pinning_a_signer_takes_a_step_up_and_revoking_takes_none() {
     let refused = send(&app, &plain, "POST", SIGNERS, body.clone()).await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
     assert_eq!(refused.body["error"], "step_up_required");
-    assert_eq!(
+    assert!(
         send(&app, &plain, "GET", SIGNERS, Vec::new()).await.body["signers"]
             .as_array()
             .unwrap()
-            .len(),
-        0
+            .is_empty()
     );
 
     let fresh = stepped_up(&st, P26, OrganizationRole::Owner);
@@ -370,11 +369,10 @@ async fn a_pin_request_is_strict() {
         send(&app, &operator, "POST", SIGNERS, big).await.status,
         StatusCode::PAYLOAD_TOO_LARGE
     );
-    assert_eq!(
+    assert!(
         send(&app, &operator, "GET", SIGNERS, Vec::new()).await.body["signers"]
             .as_array()
             .unwrap()
-            .len(),
-        0
+            .is_empty()
     );
 }

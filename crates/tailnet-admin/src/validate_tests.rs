@@ -28,7 +28,7 @@ fn tags_are_tag_labels_sorted_and_unique() {
         tags(&strings(&["tag:web", "tag:ci-2"])).unwrap(),
         strings(&["tag:ci-2", "tag:web"])
     );
-    assert_eq!(tags(&[]).unwrap().len(), 0);
+    assert!(tags(&[]).unwrap().is_empty());
     for bad in [
         vec!["web"],
         vec!["tag:"],

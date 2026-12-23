@@ -63,8 +63,6 @@ fn template_literals_are_values_but_never_masked_secrets() {
 
 #[test]
 fn a_sealed_entry_resolves_through_the_store_the_vault_opens() {
-    use opensesame_sealed_store::{init_store, init_store_key, unlock_store_key, Entry};
-
     const ISOLATED_XDG: &str = "OPENSESAME_TEST_ISOLATED_XDG";
     if std::env::var_os(ISOLATED_XDG).is_none() {
         let data = tempfile::tempdir().unwrap();
@@ -86,6 +84,7 @@ fn a_sealed_entry_resolves_through_the_store_the_vault_opens() {
         return;
     }
 
+    use opensesame_sealed_store::{init_store, init_store_key, unlock_store_key, Entry};
     let dir = tempfile::tempdir().unwrap();
     let root = init_store(dir.path(), &[]).unwrap();
     let key = init_store_key(dir.path(), b"smoke-passphrase").unwrap();

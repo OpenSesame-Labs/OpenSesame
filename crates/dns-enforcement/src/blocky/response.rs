@@ -212,7 +212,7 @@ mod tests {
         // Enabled: the other fields are absent, not null.
         let enabled = parse_status(r#"{"enabled":true}"#).expect("parse");
         assert!(enabled.enabled);
-        assert_eq!(enabled.disabled_groups, [] as [String; 0]);
+        assert!(enabled.disabled_groups.is_empty());
         assert!(!enabled.is_indefinitely_disabled());
 
         // The measured signature of a bare disable.

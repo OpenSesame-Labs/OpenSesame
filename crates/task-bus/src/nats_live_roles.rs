@@ -290,7 +290,7 @@ async fn publisher_cannot_reach_system_or_provision(
         .publish(event("p2", "system.backup.wake"))
         .await
         .expect_err("system subject denied");
-    assert_ne!(error.to_string(), "");
+    assert!(!error.to_string().is_empty());
     assert!(
         publisher.drain(1).await.is_err(),
         "publisher has no consumer"

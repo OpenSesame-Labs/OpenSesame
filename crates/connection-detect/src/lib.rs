@@ -446,9 +446,9 @@ mod tests {
                 entry.field
             );
         }
-        assert_eq!(env_aliases("stripe", "api_key").len(), 0);
-        assert_eq!(env_aliases("square", "api_key").len(), 0);
-        assert_eq!(env_aliases("not-a-provider", "api_key").len(), 0);
+        assert!(env_aliases("stripe", "api_key").is_empty());
+        assert!(env_aliases("square", "api_key").is_empty());
+        assert!(env_aliases("not-a-provider", "api_key").is_empty());
     }
 
     #[test]
@@ -471,8 +471,8 @@ mod tests {
         );
         // The private key and its passphrase have no alias by design: a
         // detector that named one would be telling people to export it.
-        assert_eq!(env_aliases("passbolt", "private_key").len(), 0);
-        assert_eq!(env_aliases("passbolt", "passphrase").len(), 0);
+        assert!(env_aliases("passbolt", "private_key").is_empty());
+        assert!(env_aliases("passbolt", "passphrase").is_empty());
     }
 
     #[test]
@@ -500,7 +500,7 @@ mod tests {
     #[test]
     fn contract_absent_credentials_are_not_reported() {
         let found = scan(&env_from(&[("PATH", "/usr/bin")]), &no_files());
-        assert_eq!(found.len(), 0);
+        assert!(found.is_empty());
     }
 
     #[test]
@@ -516,8 +516,8 @@ mod tests {
         assert!(!names
             .iter()
             .any(|n| n.contains("PLANTED-MCP-ENV-VALUE-MUST-NOT-ESCAPE")));
-        assert_eq!(mcp_server_names("not json").len(), 0);
-        assert_eq!(mcp_server_names(r#"{"other": 1}"#).len(), 0);
+        assert!(mcp_server_names("not json").is_empty());
+        assert!(mcp_server_names(r#"{"other": 1}"#).is_empty());
     }
 
     fn files(pairs: &[(&str, &str)]) -> impl Fn(&PathBuf) -> Option<String> + use<> {
@@ -1115,9 +1115,9 @@ mod tests {
 
     #[test]
     fn adversarial_mcp_probe_treats_malformed_json_as_empty_not_error() {
-        assert_eq!(mcp_server_env_keys("not json").len(), 0);
-        assert_eq!(mcp_server_env_keys(r#"{"other": 1}"#).len(), 0);
-        assert_eq!(mcp_server_env_keys(r#"{"mcpServers": [1, 2]}"#).len(), 0);
+        assert!(mcp_server_env_keys("not json").is_empty());
+        assert!(mcp_server_env_keys(r#"{"other": 1}"#).is_empty());
+        assert!(mcp_server_env_keys(r#"{"mcpServers": [1, 2]}"#).is_empty());
 
         let home = TempHome::new("mcp-malformed");
         home.write(".mcp.json", "not json {");
@@ -1125,7 +1125,7 @@ mod tests {
         let items = McpConfigProbe
             .probe(&ctx)
             .expect("malformed is not an error");
-        assert_eq!(items.len(), 0);
+        assert!(items.is_empty());
     }
 
     #[test]
@@ -1295,6 +1295,6 @@ mod tests {
         let items = EnvDotfileProbe
             .probe(&ctx)
             .expect("probe runs on mocks alone");
-        assert_eq!(items.len(), 0);
+        assert!(items.is_empty());
     }
 }

@@ -250,7 +250,7 @@ fn every_indeterminate_cause_denies() {
             cause: cause.clone(),
         };
         assert!(!verdict.authorizes(), "{cause:?} authorized");
-        assert_ne!(verdict.reason().len(), 0);
+        assert!(!verdict.reason().is_empty());
     }
 }
 

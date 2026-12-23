@@ -188,8 +188,11 @@ impl Gateway {
     /// Is a port accepting connections right now?
     #[must_use]
     pub fn port_open(port: u16) -> bool {
-        format!("127.0.0.1:{port}").parse().is_ok_and(|addr| {
-            std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
-        })
+        format!("127.0.0.1:{port}")
+            .parse()
+            .ok()
+            .is_some_and(|addr| {
+                std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+            })
     }
 }

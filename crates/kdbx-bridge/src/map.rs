@@ -739,7 +739,7 @@ mod tests {
         let m = map_entry(&view(&[], &[(F_TITLE, "T"), (F_PASSWORD, "hunter2")]));
         assert_eq!(m.entry.secret, "hunter2");
         assert_eq!(m.desired_path, "T");
-        assert_eq!(m.warnings.len(), 0);
+        assert!(m.warnings.is_empty());
     }
 
     #[test]
@@ -1101,20 +1101,20 @@ mod tests {
                 ("url".to_string(), "b".to_string())
             ]
         );
-        assert_eq!(parsed.freeform.len(), 0);
+        assert!(parsed.freeform.is_empty());
     }
 
     #[test]
     fn parse_trailer_treats_orphan_continuation_as_freeform() {
         let parsed = parse_trailer("  orphan\n");
-        assert_eq!(parsed.pairs.len(), 0);
+        assert!(parsed.pairs.is_empty());
         assert_eq!(parsed.freeform, vec!["  orphan".to_string()]);
     }
 
     #[test]
     fn parse_trailer_rejects_pairs_with_leading_space_in_key() {
         let parsed = parse_trailer(" k: v\n");
-        assert_eq!(parsed.pairs.len(), 0);
+        assert!(parsed.pairs.is_empty());
         assert_eq!(parsed.freeform, vec![" k: v".to_string()]);
     }
 

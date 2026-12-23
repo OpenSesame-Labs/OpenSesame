@@ -1,10 +1,5 @@
 use std::ops::{Add, Mul, Neg, Sub};
 
-/// A count that the bounds of [`Duration`] keep within `i64`.
-fn whole(count: i128) -> i64 {
-    i64::try_from(count).expect("Duration is bounded to i64 milliseconds")
-}
-
 /// A signed, nanosecond-precision span.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Duration(i128);
@@ -23,18 +18,10 @@ impl Duration {
         }
     }
 
-    #[must_use]
     pub const fn zero() -> Self {
         Self(0)
     }
 
-    /// A span of whole seconds.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the span does not fit; use [`Self::try_seconds`] for
-    /// a value that is not a known constant.
-    #[must_use]
     pub const fn seconds(value: i64) -> Self {
         match Self::try_seconds(value) {
             Some(duration) => duration,
@@ -42,13 +29,6 @@ impl Duration {
         }
     }
 
-    /// A span of whole minutes.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the span does not fit; use [`Self::try_seconds`] for
-    /// a value that is not a known constant.
-    #[must_use]
     pub const fn minutes(value: i64) -> Self {
         match value.checked_mul(60) {
             Some(seconds) => Self::seconds(seconds),
@@ -56,13 +36,6 @@ impl Duration {
         }
     }
 
-    /// A span of whole hours.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the span does not fit; use [`Self::try_seconds`] for
-    /// a value that is not a known constant.
-    #[must_use]
     pub const fn hours(value: i64) -> Self {
         match value.checked_mul(60) {
             Some(minutes) => Self::minutes(minutes),
@@ -70,13 +43,6 @@ impl Duration {
         }
     }
 
-    /// A span of whole days.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the span does not fit; use [`Self::try_seconds`] for
-    /// a value that is not a known constant.
-    #[must_use]
     pub const fn days(value: i64) -> Self {
         match value.checked_mul(24) {
             Some(hours) => Self::hours(hours),
@@ -84,13 +50,6 @@ impl Duration {
         }
     }
 
-    /// A span of whole milliseconds.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the span does not fit; use [`Self::try_seconds`] for
-    /// a value that is not a known constant.
-    #[must_use]
     pub const fn milliseconds(value: i64) -> Self {
         match Self::checked_nanos(value as i128 * Self::NANOS_PER_MILLI) {
             Some(duration) => duration,
@@ -98,26 +57,15 @@ impl Duration {
         }
     }
 
-    #[must_use]
     pub const fn try_seconds(value: i64) -> Option<Self> {
         Self::checked_nanos(value as i128 * Self::NANOS_PER_SECOND)
     }
 
-    /// Convert a standard library duration.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the value is longer than this type can hold.
     pub fn from_std(value: std::time::Duration) -> Result<Self, time::error::ConversionRange> {
         let nanos = i128::try_from(value.as_nanos()).map_err(|_| time::error::ConversionRange)?;
         Self::checked_nanos(nanos).ok_or(time::error::ConversionRange)
     }
 
-    /// Convert to a standard library duration.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the span is negative.
     pub fn to_std(self) -> Result<std::time::Duration, time::error::ConversionRange> {
         let seconds = u64::try_from(self.0 / Self::NANOS_PER_SECOND)
             .map_err(|_| time::error::ConversionRange)?;
@@ -126,25 +74,22 @@ impl Duration {
         Ok(std::time::Duration::new(seconds, nanos))
     }
 
-    #[must_use]
-    pub fn num_seconds(self) -> i64 {
-        whole(self.0 / Self::NANOS_PER_SECOND)
+    pub const fn num_seconds(self) -> i64 {
+        (self.0 / 1_000_000_000) as i64
     }
 
-    #[must_use]
-    pub fn num_milliseconds(self) -> i64 {
-        whole(self.0 / Self::NANOS_PER_MILLI)
+    pub const fn num_milliseconds(self) -> i64 {
+        (self.0 / 1_000_000) as i64
     }
 
-    #[must_use]
-    pub fn num_days(self) -> i64 {
+    pub const fn num_days(self) -> i64 {
         self.num_seconds() / 86_400
     }
 
-    #[must_use]
     pub const fn checked_mul(self, rhs: i32) -> Option<Self> {
-        let Some(value) = self.0.checked_mul(rhs as i128) else {
-            return None;
+        let value = match self.0.checked_mul(rhs as i128) {
+            Some(value) => value,
+            None => return None,
         };
         Self::checked_nanos(value)
     }
@@ -206,7 +151,6 @@ impl Mul<i32> for Duration {
 pub struct Months(u32);
 
 impl Months {
-    #[must_use]
     pub const fn new(value: u32) -> Self {
         Self(value)
     }

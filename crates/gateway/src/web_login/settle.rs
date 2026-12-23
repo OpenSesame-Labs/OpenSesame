@@ -43,7 +43,7 @@ pub(crate) async fn settlement_of<T>(
     hooked: &HookedTransport<T>,
     promoted: bool,
 ) -> WebLoginSettlement {
-    let refusal = hooked.session().last_refusal();
+    let refusal = hooked.session().last_refusal().await;
     match report {
         Ok(report) => from_report(report, refusal.as_ref(), promoted),
         Err(HostedRunError::Refused(refusal)) => WebLoginSettlement::NotSubmitted(format!(

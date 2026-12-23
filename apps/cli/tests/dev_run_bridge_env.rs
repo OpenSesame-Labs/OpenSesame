@@ -129,8 +129,8 @@ process.stdout.write({document});
         assert_eq!(opened.len(), source_meta.len());
         source.rewind().unwrap();
         file.rewind().unwrap();
-        let mut source_chunk = vec![0_u8; 64 * 1024];
-        let mut copy_chunk = vec![0_u8; 64 * 1024];
+        let mut source_chunk = [0_u8; 64 * 1024];
+        let mut copy_chunk = [0_u8; 64 * 1024];
         loop {
             let source_read = source.read(&mut source_chunk).unwrap();
             let copy_read = file.read(&mut copy_chunk).unwrap();

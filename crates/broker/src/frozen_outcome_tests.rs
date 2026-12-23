@@ -25,13 +25,13 @@ struct FixedConnector {
 }
 
 impl Connector for FixedConnector {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "outcome-fixture"
     }
-    fn version(&self) -> &'static str {
+    fn version(&self) -> &str {
         "1"
     }
-    fn component_digest(&self) -> &'static str {
+    fn component_digest(&self) -> &str {
         "sha256:outcome-fixture"
     }
     fn operations(&self) -> &[&str] {

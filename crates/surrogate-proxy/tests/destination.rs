@@ -136,10 +136,7 @@ async fn a_pinning_client_fails_closed() {
     assert!(tls(stream, pinned, HOST).await.is_err());
     assert!(h.upstream.hits().is_empty());
     assert_eq!(h.source_calls(), 0, "no fallback credential, ever");
-    assert_eq!(
-        h.refusals.codes(),
-        [] as [opensesame_invoke_through::RefusalCode; 0]
-    );
+    assert!(h.refusals.codes().is_empty());
 }
 
 #[tokio::test]
@@ -182,10 +179,7 @@ async fn plain_http_without_a_surrogate_is_refused_too() {
     );
     let (status, _) = raw_request(run.proxy_addr(), &head).await;
     assert_eq!(status, 403, "there is no plaintext egress");
-    assert_eq!(
-        h.refusals.codes(),
-        [] as [opensesame_invoke_through::RefusalCode; 0]
-    );
+    assert!(h.refusals.codes().is_empty());
     let origin_form = format!(
         "GET /user HTTP/1.1\r\nHost: {HOST}\r\nProxy-Authorization: {}\r\n\r\n",
         proxy_authorization(&run),

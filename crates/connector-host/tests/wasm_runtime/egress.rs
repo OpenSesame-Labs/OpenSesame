@@ -104,7 +104,7 @@ pub(super) fn owner_binding(
             authentication_max_age_seconds: None,
             allowed_networks: vec![],
             parameter_rules_digest: None,
-            budgets: std::collections::BTreeMap::default(),
+            budgets: Default::default(),
             maximum_delegation_depth: 0,
             offline_use: OfflineUse::Forbidden,
             raw_credential_export: false,

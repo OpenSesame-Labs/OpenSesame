@@ -76,7 +76,7 @@ async fn a_created_connection_is_pending_and_named() {
     assert_eq!(view.egress.authorities, vec!["api.github.com".to_string()]);
     assert_eq!(view.max_invoke_level, 2);
     assert!(!view.refreshable);
-    assert_eq!(view.bindings.len(), 0);
+    assert!(view.bindings.is_empty());
 }
 
 #[tokio::test]
@@ -215,7 +215,7 @@ async fn authorize_returns_a_pkce_bound_url() {
         q["redirect_uri"],
         "http://127.0.0.1:8787/api/v1/oauth/callback/mock"
     );
-    assert_ne!(q["code_challenge"].len(), 0);
+    assert!(!q["code_challenge"].is_empty());
     // The verifier itself must never appear in what the browser is handed.
     assert!(!start.authorization_url.contains("code_verifier"));
     let stored = sqlx::query(
@@ -401,7 +401,7 @@ async fn an_api_key_connection_activates_without_a_consent_screen() {
         .await
         .unwrap();
     assert_eq!(cleared.status, ConnectionStatus::Pending);
-    assert_eq!(cleared.configured_fields.len(), 0);
+    assert!(cleared.configured_fields.is_empty());
 }
 
 #[tokio::test]
@@ -580,7 +580,7 @@ async fn bindings_are_unique_per_target_and_removable() {
         .unbind(&org, &view.connection_id, &bound.bindings[0].id)
         .await
         .unwrap();
-    assert_eq!(unbound.bindings.len(), 0);
+    assert!(unbound.bindings.is_empty());
 
     let missing = broker
         .unbind(&org, &view.connection_id, "not-a-binding")

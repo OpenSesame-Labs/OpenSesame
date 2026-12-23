@@ -290,10 +290,11 @@ async fn overlap_once(db: &Db, operator: PrincipalId, mode: SessionMode) {
     if let Err(error) = result {
         assert!(error.is::<opensesame_storage::ClosedOrDecided>(), "{error}");
     }
-    assert_eq!(
-        db.active_session_memberships(opened.id).await.unwrap(),
-        [] as [opensesame_domain::SessionMembership; 0]
-    );
+    assert!(db
+        .active_session_memberships(opened.id)
+        .await
+        .unwrap()
+        .is_empty());
     assert_eq!(
         db.live_grant_count(opened.id, asker, Utc::now())
             .await
@@ -362,10 +363,11 @@ async fn overlapping_direct_grant_and_close_never_leave_live_authority() {
         if let Err(error) = result {
             assert!(error.is::<opensesame_storage::SessionClosed>(), "{error}");
         }
-        assert_eq!(
-            db.active_session_memberships(opened.id).await.unwrap(),
-            [] as [opensesame_domain::SessionMembership; 0]
-        );
+        assert!(db
+            .active_session_memberships(opened.id)
+            .await
+            .unwrap()
+            .is_empty());
         assert_eq!(
             db.live_grant_count(opened.id, asker, Utc::now())
                 .await

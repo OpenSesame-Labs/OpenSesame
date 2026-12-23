@@ -1,13 +1,10 @@
 //! Signed evidence for KV facade reads.
 
-use super::{
-    json, vault_error, AppState, Caller, ConnectionView, OrganizationId, ReceiptId, Response,
-    StatusCode, Utc, KV_MOUNT,
-};
+use super::*;
 use crate::middleware::auth::parse_principal;
 use opensesame_domain::{
     ActorId, ConnectionId, DetachedProof, Intent, IntentId, Invocation, InvocationId,
-    InvocationReceipt, InvocationState, PrincipalId, ReceiptOutcome,
+    InvocationState, PrincipalId, ReceiptOutcome,
 };
 use opensesame_time::Duration;
 
@@ -82,12 +79,43 @@ pub(super) async fn emit_receipt(
         updated_at: Utc::now(),
     };
     let digest = intent.digest().map_err(|_| receipt_unavailable())?;
-    let commitment = st
-        .broker
-        .signer
-        .intent_commitment(&invocation.id, &digest)
-        .map_err(|_| receipt_unavailable())?;
-    let receipt = unsigned_receipt(&intent, &invocation, commitment);
+    let receipt = opensesame_domain::InvocationReceipt {
+        id: ReceiptId::new(),
+        invocation_id: invocation.id,
+        intent_digest: st
+            .broker
+            .signer
+            .intent_commitment(&invocation.id, &digest)
+            .map_err(|_| receipt_unavailable())?,
+        idempotency_binding: None,
+        principal_id,
+        organization_id: Some(*organization_id),
+        actor_id,
+        actor_instance_id: None,
+        client_id: None,
+        operator_id: None,
+        delegation_chain: intent.delegation_chain.clone(),
+        connection_id: intent.connection_id,
+        operation: intent.operation.clone(),
+        resource: intent.resource.clone(),
+        policy_decision_id: "kv-facade-read-only".into(),
+        policy_version_digest: "kv-facade/1".into(),
+        approval_id: None,
+        credential_handle_id: None,
+        connector_component_digest: None,
+        external_request_digest: None,
+        external_response_digest: None,
+        started_at: now,
+        completed_at: Utc::now(),
+        outcome: ReceiptOutcome::Succeeded,
+        safe_result_summary: None,
+        authority_key_id: String::new(),
+        signature: String::new(),
+        receipt_schema_version: opensesame_domain::OPAQUE_RESULT_RECEIPT_SCHEMA_VERSION,
+        task_run_id: None,
+        task_state_version: None,
+        task_state_digest: None,
+    };
     let receipt = st
         .broker
         .signer
@@ -106,7 +134,7 @@ async fn persist_read_receipt(
     st: &AppState,
     intent: Intent,
     invocation: Invocation,
-    receipt: InvocationReceipt,
+    receipt: opensesame_domain::InvocationReceipt,
 ) -> Result<(), Response> {
     st.db
         .insert_intent(&intent)
@@ -142,44 +170,3 @@ fn receipt_unavailable() -> Response {
 #[cfg(test)]
 #[path = "kv_facade/opening_tests.rs"]
 mod opening_tests;
-
-/// The receipt body for one settled read, before the authority signs it.
-fn unsigned_receipt(
-    intent: &Intent,
-    invocation: &Invocation,
-    intent_digest: String,
-) -> InvocationReceipt {
-    InvocationReceipt {
-        id: ReceiptId::new(),
-        invocation_id: invocation.id,
-        intent_digest,
-        idempotency_binding: None,
-        principal_id: intent.principal_id,
-        organization_id: Some(intent.organization_id),
-        actor_id: intent.actor_id,
-        actor_instance_id: None,
-        client_id: None,
-        operator_id: None,
-        delegation_chain: intent.delegation_chain.clone(),
-        connection_id: intent.connection_id,
-        operation: intent.operation.clone(),
-        resource: intent.resource.clone(),
-        policy_decision_id: "kv-facade-read-only".into(),
-        policy_version_digest: "kv-facade/1".into(),
-        approval_id: None,
-        credential_handle_id: None,
-        connector_component_digest: None,
-        external_request_digest: None,
-        external_response_digest: None,
-        started_at: intent.issued_at,
-        completed_at: Utc::now(),
-        outcome: ReceiptOutcome::Succeeded,
-        safe_result_summary: None,
-        authority_key_id: String::new(),
-        signature: String::new(),
-        receipt_schema_version: opensesame_domain::OPAQUE_RESULT_RECEIPT_SCHEMA_VERSION,
-        task_run_id: None,
-        task_state_version: None,
-        task_state_digest: None,
-    }
-}

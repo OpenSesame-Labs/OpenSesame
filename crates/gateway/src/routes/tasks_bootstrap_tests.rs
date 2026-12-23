@@ -6,9 +6,9 @@ use super::*;
 mod opening_tests;
 
 use axum::http::HeaderMap;
-use opening_tests::{body, freeze_read, recover, start_read_task};
+use opening_tests::{body, recover};
 use opensesame_domain::{InvocationReceipt, OrganizationRole};
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 #[tokio::test]
 async fn non_bootstrap_organization_cannot_freeze_an_unusable_intent() {
@@ -112,52 +112,6 @@ async fn operator_cannot_freeze_for_a_principal_the_grant_does_not_cover() {
     assert!(state.frozen_intents.lock().unwrap().is_empty());
 }
 
-/// The exact recovery request and its altered variants, by vector name.
-fn recovery_requests(exact: Value) -> HashMap<&'static str, Value> {
-    let mut other_intent = exact.clone();
-    other_intent["intent"]["nonce"] = json!("lean-other-nonce");
-    let other: FrozenIntentV2 = serde_json::from_value(other_intent["intent"].clone()).unwrap();
-    other_intent["intent_digest"] = json!(other.compute_digest().unwrap());
-    let mut other_digest = exact.clone();
-    other_digest["intent_digest"] = other_intent["intent_digest"].clone();
-    let mut extra_field = exact.clone();
-    extra_field["intent"]["unexpected"] = json!("ignored-field");
-    HashMap::from([
-        ("exact", exact),
-        ("other-digest", other_digest),
-        ("extra-field", extra_field),
-        ("other-intent", other_intent),
-    ])
-}
-
-fn bootstrap_grant(state: &AppState) -> opensesame_domain::Grant {
-    let bootstrap = state.bootstrap.lock().unwrap();
-    bootstrap.as_ref().unwrap().grant.clone()
-}
-
-fn set_bootstrap_grant(state: &AppState, grant: opensesame_domain::Grant) {
-    let mut bootstrap = state.bootstrap.lock().unwrap();
-    bootstrap.as_mut().unwrap().grant = grant;
-}
-
-async fn replace_receipt(state: &AppState, stored: &InvocationReceipt) {
-    sqlx::query("DELETE FROM receipts WHERE id = ?")
-        .bind(stored.id.to_string())
-        .execute(state.db.pool())
-        .await
-        .unwrap();
-    state.db.insert_receipt(stored).await.unwrap();
-}
-
-fn recovery_outcome(status: StatusCode, returned: &Value, opening: &str) -> &'static str {
-    match status {
-        StatusCode::UNAUTHORIZED => "unauthorized",
-        StatusCode::NOT_FOUND if *returned == json!({"error": "not_found"}) => "not-found",
-        StatusCode::OK if *returned == json!({"opening": opening}) => "opening",
-        _ => "other",
-    }
-}
-
 /// INV-O2 gateway: every Lean case of `tasks_opening::recover`, for five
 /// callers, four recovery bodies and five authority states.
 #[tokio::test]
@@ -175,8 +129,33 @@ async fn lean_recovery_vectors_match_the_gateway() {
         crate::app_state::test_session_headers(&state, principal, org, OrganizationRole::Member)
     };
     let owner = session(&subject, boot.org);
-    let task = start_read_task(&state, &owner, &subject, boot.org).await;
-    let frozen = freeze_read(&state, &owner, &task, "lean-recovery").await;
+    let capability = CapabilityDto {
+        action: "repository.read".into(),
+        resource: "repo:acme/catalog".into(),
+    };
+    let task = StartTaskBody {
+        principal_id: subject.clone(),
+        organization_id: boot.org.to_string(),
+        capabilities: vec![capability],
+        ttl_seconds: 60,
+    };
+    let task = body(
+        start_task(State(state.clone()), owner.clone(), Json(task))
+            .await
+            .unwrap(),
+    )
+    .await;
+    let freeze = FreezeIntentBody {
+        task_run_id: task["task_run_id"].as_str().unwrap().into(),
+        expected_state_version: task["state_version"].as_u64().unwrap(),
+        operation: "repository.read".into(),
+        resource: "repo:acme/catalog".into(),
+        audience: "https://api.github.com".into(),
+        arguments: json!({}),
+        idempotency_key: "lean-recovery".into(),
+    };
+    let frozen = freeze_intent(State(state.clone()), owner.clone(), Json(freeze));
+    let frozen = body(frozen.await.unwrap()).await;
     let digest = frozen["intent_digest"].as_str().unwrap().to_owned();
     let invoke = InvokeTaskBody {
         intent_digest: digest.clone(),
@@ -188,7 +167,15 @@ async fn lean_recovery_vectors_match_the_gateway() {
         .unwrap()
         .to_owned();
     let receipt: InvocationReceipt = serde_json::from_value(invoked).unwrap();
-    let requests = recovery_requests(json!({"intent": frozen["intent"], "intent_digest": digest}));
+    let exact = json!({"intent": frozen["intent"], "intent_digest": digest});
+    let mut other_intent = exact.clone();
+    other_intent["intent"]["nonce"] = json!("lean-other-nonce");
+    let other: FrozenIntentV2 = serde_json::from_value(other_intent["intent"].clone()).unwrap();
+    other_intent["intent_digest"] = json!(other.compute_digest().unwrap());
+    let mut other_digest = exact.clone();
+    other_digest["intent_digest"] = other_intent["intent_digest"].clone();
+    let mut extra_field = exact.clone();
+    extra_field["intent"]["unexpected"] = json!("ignored-field");
     let mut operator = HeaderMap::new();
     operator.insert(
         "x-opensesame-operator",
@@ -196,13 +183,14 @@ async fn lean_recovery_vectors_match_the_gateway() {
     );
     let stranger = session(&PrincipalId::new().to_string(), boot.org);
     let elsewhere = session(&subject, opensesame_domain::OrganizationId::new());
-    let callers = HashMap::from([
-        ("anonymous", HeaderMap::new()),
-        ("owner", owner),
-        ("operator", operator),
-        ("other-principal", stranger),
-        ("other-organization", elsewhere),
-    ]);
+    let replace_receipt = |state: AppState, stored: InvocationReceipt| async move {
+        sqlx::query("DELETE FROM receipts WHERE id = ?")
+            .bind(stored.id.to_string())
+            .execute(state.db.pool())
+            .await
+            .unwrap();
+        state.db.insert_receipt(&stored).await.unwrap();
+    };
     let path = std::env::var("OPENSESAME_INVOCATION_EFFECT_VECTORS").expect("Lean vector file");
     let mut cases = 0;
     for line in std::fs::read_to_string(path).unwrap().lines() {
@@ -210,51 +198,80 @@ async fn lean_recovery_vectors_match_the_gateway() {
         let ["o2-recover", caller, request, authority, expected] = fields[..] else {
             continue;
         };
-        let headers = callers
-            .get(caller)
-            .unwrap_or_else(|| panic!("invalid caller vector: {line}"));
-        let candidate = requests
-            .get(request)
-            .unwrap_or_else(|| panic!("invalid request vector: {line}"));
-        let original = bootstrap_grant(&state);
+        let headers = match caller {
+            "anonymous" => HeaderMap::new(),
+            "owner" => owner.clone(),
+            "operator" => operator.clone(),
+            "other-principal" => stranger.clone(),
+            "other-organization" => elsewhere.clone(),
+            _ => panic!("invalid caller vector: {line}"),
+        };
+        let candidate = match request {
+            "exact" => &exact,
+            "other-digest" => &other_digest,
+            "extra-field" => &extra_field,
+            "other-intent" => &other_intent,
+            _ => panic!("invalid request vector: {line}"),
+        };
+        let bootstrap_grant = || {
+            state
+                .bootstrap
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .grant
+                .clone()
+        };
+        let original = bootstrap_grant();
         let mut signer = None;
         match authority {
             "intact" => {}
-            "grant-revoked" if original.revoked_at.is_some() => {}
             "grant-changed" => {
-                let mut changed = original.clone();
-                changed.version += 1;
-                set_bootstrap_grant(&state, changed);
+                state
+                    .bootstrap
+                    .lock()
+                    .unwrap()
+                    .as_mut()
+                    .unwrap()
+                    .grant
+                    .version += 1
             }
             "receipt-tampered" => {
                 let mut tampered = receipt.clone();
                 tampered.operation = "tampered".into();
-                replace_receipt(&state, &tampered).await;
+                replace_receipt(state.clone(), tampered).await;
             }
             "signer-retired" => {
                 let retired = opensesame_audit::ReceiptSigner::from_seed(&[42; 32]);
                 let broker = Arc::get_mut(&mut state.broker).unwrap();
                 signer = Some(std::mem::replace(&mut broker.signer, retired));
             }
-            "grant-revoked" => {
+            "grant-revoked" if original.revoked_at.is_none() => {
                 let now = opensesame_time::Utc::now();
                 state.db.revoke_grant(&boot.grant.id, now).await.unwrap();
             }
+            "grant-revoked" => {}
             _ => panic!("invalid authority vector: {line}"),
         }
-        let response = recover(&state, headers, candidate).await;
+        let response = recover(&state, &headers, candidate).await;
         let status = response.status();
         let returned = body(response).await;
-        let actual = recovery_outcome(status, &returned, &opening);
+        let actual = match status {
+            StatusCode::UNAUTHORIZED => "unauthorized",
+            StatusCode::NOT_FOUND if returned == json!({"error": "not_found"}) => "not-found",
+            StatusCode::OK if returned == json!({"opening": opening}) => "opening",
+            _ => "other",
+        };
         assert_eq!(actual, expected, "vector: {line}");
         assert!(
             actual == "opening" || !returned.to_string().contains(&opening),
             "vector: {line}"
         );
         // Restore every reversible change; revocation is replayed last.
-        set_bootstrap_grant(&state, original);
+        state.bootstrap.lock().unwrap().as_mut().unwrap().grant = original;
         if authority == "receipt-tampered" {
-            replace_receipt(&state, &receipt).await;
+            replace_receipt(state.clone(), receipt.clone()).await;
         }
         if let Some(signer) = signer {
             Arc::get_mut(&mut state.broker).unwrap().signer = signer;

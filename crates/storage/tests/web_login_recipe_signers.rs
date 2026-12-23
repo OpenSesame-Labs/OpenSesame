@@ -62,10 +62,11 @@ async fn signers_are_pinned_once_revoked_finally_and_audited() {
     );
 
     // Organizations do not share signers.
-    assert_eq!(
-        db.list_web_login_recipe_signers("org:two").await.unwrap(),
-        [] as [opensesame_storage::web_login_runs::signers::StoredRecipeSigner; 0]
-    );
+    assert!(db
+        .list_web_login_recipe_signers("org:two")
+        .await
+        .unwrap()
+        .is_empty());
     assert_eq!(
         db.list_web_login_recipe_signers(ORG).await.unwrap().len(),
         1

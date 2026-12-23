@@ -246,7 +246,7 @@ mod probes {
     fn council_p1_string_semicolon_keeps_tuple_send_alias() {
         let hits = [
             r#"fn f() { let (a, dispatch) = (";".into(), Path::send); dispatch(request); }"#,
-            r"fn f() { let (a, dispatch) = (';', Path::send); dispatch(request); }",
+            r#"fn f() { let (a, dispatch) = (';', Path::send); dispatch(request); }"#,
             r#"fn f() { let (a, dispatch) = ("{".into(), Path::send); dispatch(request); }"#,
             r#"fn f() { let (a, dispatch) = ("=".into(), reqwest::RequestBuilder::send); dispatch(request); }"#,
         ];

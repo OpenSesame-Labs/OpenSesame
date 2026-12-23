@@ -122,7 +122,7 @@ fn ancestor_symlink_and_writable_final_directory_are_refused_without_repair() {
     fs::set_permissions(&root, fs::Permissions::from_mode(0o777)).unwrap();
     assert!(write_private(&root.join("token"), b"secret").is_err());
     assert_eq!(fs::metadata(&root).unwrap().mode() & 0o777, 0o777);
-    assert_eq!(leaves(&root), [] as [std::ffi::OsString; 0]);
+    assert!(leaves(&root).is_empty());
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn changing_private_file_mode_during_fill_refuses_publication() {
         Ok(())
     });
     assert!(result.is_err());
-    assert_eq!(leaves(&root), [] as [std::ffi::OsString; 0]);
+    assert!(leaves(&root).is_empty());
 }
 
 #[cfg(target_os = "macos")]

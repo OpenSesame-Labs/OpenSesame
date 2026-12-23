@@ -158,10 +158,7 @@ async fn each_connection_is_redeemed_for_its_own_credential() {
         refs,
         vec!["conn://acme/team-a/vercel", "conn://acme/team-b/vercel"]
     );
-    assert_eq!(
-        w.refusals.codes(),
-        [] as [opensesame_invoke_through::RefusalCode; 0]
-    );
+    assert!(w.refusals.codes().is_empty());
 }
 
 #[tokio::test]

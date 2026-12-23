@@ -884,7 +884,7 @@ mod tests {
         let stranger = test_session_headers(&st, P03, other_org, OrganizationRole::Admin);
         let (status, listed) = send(&app, &stranger, "GET", "/api/v1/lifecycle/hooks", None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(listed["hooks"].as_array().unwrap().len(), 0);
+        assert!(listed["hooks"].as_array().unwrap().is_empty());
 
         let (status, _) = send(
             &app,
@@ -923,7 +923,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         let (_, listed) = send(&app, &admin, "GET", "/api/v1/lifecycle/hooks", None).await;
-        assert_eq!(listed["hooks"].as_array().unwrap().len(), 0);
+        assert!(listed["hooks"].as_array().unwrap().is_empty());
         // A second delete is a 404, not a silent success.
         let (status, _) = send(
             &app,

@@ -172,21 +172,21 @@ mod probes {
             assert_eq!(credentialed_send_https_gaps(sample), (1, 0), "{sample}");
         }
         let unguarded =
-            r"async fn f() { let request = client.get(url); helpers::transmit(request).await?; }";
+            r#"async fn f() { let request = client.get(url); helpers::transmit(request).await?; }"#;
         assert_eq!(
             credentialed_send_https_gaps(unguarded),
             (1, 1),
             "{unguarded}"
         );
         // A commented-out `.get(evil)` lends no builder evidence.
-        let commented = r"async fn f() { let request = /* client.get(evil) */ make(); helpers::transmit(request).await?; }";
+        let commented = r#"async fn f() { let request = /* client.get(evil) */ make(); helpers::transmit(request).await?; }"#;
         assert_eq!(
             credentialed_send_https_gaps(commented),
             (0, 0),
             "{commented}"
         );
         // UFCS on a type name is not a free call and stays uncounted.
-        let ufcs = r"async fn f() { let request = client.get(url); Wrapper::new(request); }";
+        let ufcs = r#"async fn f() { let request = client.get(url); Wrapper::new(request); }"#;
         assert_eq!(credentialed_send_https_gaps(ufcs), (0, 0), "{ufcs}");
     }
 }

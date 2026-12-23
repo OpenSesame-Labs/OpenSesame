@@ -75,8 +75,8 @@ async fn a_pre_tool_deny_never_reaches_the_inner_transport() {
     });
     let hooked = opened(FakeBrowser::default(), &interceptor).await;
     assert_eq!(hooked.submit("#save").await, Err(StepError::Refused));
-    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
-    let refusal = hooked.session().last_refusal().unwrap();
+    assert!(hooked.inner().calls().is_empty());
+    let refusal = hooked.session().last_refusal().await.unwrap();
     assert_eq!(refusal.point, InterceptionPoint::PreToolCall);
     assert_eq!(refusal.reason.as_deref(), Some("acme:no_submit"));
     // §6.2: no post_tool_call for a blocked action.
@@ -132,7 +132,7 @@ async fn a_transform_the_verb_cannot_take_is_refused_as_transform_invalid() {
         hooked.inner().calls().is_empty(),
         "never ignored, never applied"
     );
-    let records = hooked.session().records();
+    let records = hooked.session().records().await;
     let last = records.last().unwrap();
     assert_eq!(
         last.verdict.reason.as_deref(),
@@ -223,7 +223,7 @@ async fn a_redacting_transform_is_what_the_caller_reads_and_no_record_keeps_it()
     let hooked = opened(browser, &interceptor).await;
     let dom = hooked.read_dom_redacted().await.unwrap();
     assert_eq!(dom.text(), "[redacted:github_token]");
-    let records = serde_json::to_string(&wire(&hooked.session().records())).unwrap();
+    let records = serde_json::to_string(&wire(&hooked.session().records().await)).unwrap();
     assert!(!records.contains(&secret));
     assert!(
         !records.contains("[redacted:github_token]"),
@@ -282,7 +282,7 @@ async fn a_refused_capture_is_a_step_error_and_a_refused_ledger_read_is_never_co
         Err(CaptureError::Step(StepError::Refused))
     );
     assert_eq!(hooked.outstanding().await, Slot::ALL.to_vec());
-    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
+    assert!(hooked.inner().calls().is_empty());
 }
 
 #[tokio::test]
@@ -298,8 +298,8 @@ async fn a_verb_outside_a_turn_is_refused_without_an_emission() {
         interceptor.seen().is_empty(),
         "§3.1: nothing precedes agent_startup"
     );
-    assert_eq!(hooked.inner().calls(), [] as [String; 0]);
-    let refusal = hooked.session().last_refusal().unwrap();
+    assert!(hooked.inner().calls().is_empty());
+    let refusal = hooked.session().last_refusal().await.unwrap();
     assert_eq!(refusal.reason.as_deref(), Some(OUT_OF_ORDER));
 }
 
@@ -315,7 +315,7 @@ async fn concurrent_verbs_keep_sequence_strictly_increasing_and_pairs_intact() {
         hooked.submit("#c"),
     );
     assert!(a.is_ok() && b.is_ok() && c.is_ok() && d.is_ok());
-    let records = hooked.session().records();
+    let records = hooked.session().records().await;
     let sequences: Vec<i64> = records.iter().map(|r| r.sequence).collect();
     assert!(sequences.windows(2).all(|w| w[0] < w[1]), "{sequences:?}");
     let seen = interceptor.seen();

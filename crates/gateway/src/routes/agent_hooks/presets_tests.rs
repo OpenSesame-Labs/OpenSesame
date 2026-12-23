@@ -96,7 +96,7 @@ fn a_malformed_preset_file_is_refused_by_name() {
 fn strict_denies_everything_and_observe_allows_everything() {
     let strict = policy_of("strict");
     assert_eq!(strict.unlisted_tools, ToolDecision::Deny);
-    assert_eq!(strict.tools.len(), 0);
+    assert!(strict.tools.is_empty());
     assert_eq!(
         strict.secret_guard,
         opensesame_agent_hooks::SecretGuard::Deny

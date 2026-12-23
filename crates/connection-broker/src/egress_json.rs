@@ -308,8 +308,7 @@ mod tests {
     #[test]
     fn reflected_credential_headers_are_dropped_and_safe_headers_remain() {
         let token = "network-token-do-not-return";
-        let encoded = token.bytes().map(|byte| format!("%{byte:02X}"));
-        let encoded = encoded.collect::<Vec<_>>().concat();
+        let encoded: String = token.bytes().map(|byte| format!("%{byte:02X}")).collect();
         let mut headers = HeaderMap::new();
         headers.insert("x-request-id", HeaderValue::from_static("req-1"));
         headers.insert("x-note", HeaderValue::from_static("plain"));
@@ -317,8 +316,10 @@ mod tests {
             "location",
             HeaderValue::from_str(&format!("https://app.example/cb?access_token={token}")).unwrap(),
         );
-        let session = HeaderValue::from_str(&format!("session={token}"));
-        headers.insert("cookie", session.unwrap());
+        headers.insert(
+            "cookie",
+            HeaderValue::from_str(&format!("session={token}")).unwrap(),
+        );
         headers.insert(
             "x-next",
             HeaderValue::from_str(&format!("next={encoded}")).unwrap(),

@@ -217,6 +217,9 @@ fn scheme_at(expr: &str) -> Option<usize> {
         }
         if let Some(end) = scheme_neq_end(expr, index) {
             let prefix = &expr[..index];
+            // `!=` binds tighter than `^` / ordered compares, so `flag ^
+            // Scheme::scheme(&url)` does not dominate (Kimi council chunk03 P2).
+            const COMBINED: &[u8] = b"!&|^<>";
             if end == expr.len() && !prefix.bytes().any(|b| COMBINED.contains(&b)) {
                 return Some(index);
             }

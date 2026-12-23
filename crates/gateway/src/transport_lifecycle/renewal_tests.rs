@@ -100,7 +100,7 @@ fn only_due_unparked_entries_are_retried() {
     assert!(scheduler.due(now).is_empty(), "not due yet");
     assert_eq!(scheduler.due(now + Duration::hours(1)).len(), 1);
     scheduler.forget(ORG, "certificate:1");
-    assert_eq!(scheduler.due(now + Duration::hours(1)).len(), 0);
+    assert!(scheduler.due(now + Duration::hours(1)).is_empty());
 }
 
 #[tokio::test]

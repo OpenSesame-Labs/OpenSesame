@@ -296,7 +296,7 @@ async fn concurrent_successful_refreshes_activate_one_generation_and_clean_the_l
         .complete_authorization("mock", "initial-code", &start.state)
         .await
         .unwrap();
-    assert_eq!(broker.take_cleanup_attempts().len(), 0);
+    assert!(broker.take_cleanup_attempts().is_empty());
     let pause = TestActivationPause::for_responses(2);
     broker.pause_next_refreshes(pause.clone());
     let refresh = || {

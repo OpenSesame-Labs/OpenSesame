@@ -391,7 +391,7 @@ async fn integration_change_after_refresh_cleans_rotated_tokens_and_old_credenti
         .complete_authorization("mock", "initial-code", &start.state)
         .await
         .unwrap();
-    assert_eq!(broker.take_cleanup_attempts().len(), 0);
+    assert!(broker.take_cleanup_attempts().is_empty());
 
     let pause = TestActivationPause::new();
     broker.pause_next_activation(pause.clone());

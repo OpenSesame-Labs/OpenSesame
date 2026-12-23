@@ -13,7 +13,7 @@ impl Connector for OtherConnector {
         self.id
     }
 
-    fn version(&self) -> &'static str {
+    fn version(&self) -> &str {
         "1.0.0"
     }
 

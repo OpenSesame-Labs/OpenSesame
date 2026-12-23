@@ -223,7 +223,7 @@ async fn a_closed_run_is_left_alone() {
 
     let closed = stored(&state, &org, "run:1").await;
     assert_eq!(closed.control_state, "agent_driving");
-    assert_eq!(recorder.revoked().len(), 0);
+    assert!(recorder.revoked().is_empty());
 }
 
 #[tokio::test]

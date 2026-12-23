@@ -34,12 +34,12 @@ fn p5_string_and_keyword_block_aliases_are_sends() {
     for sample in [
         r#"async fn f() { let dispatch = { let _ = ";"; Path::send }; dispatch(request).await?; }"#,
         r#"async fn f() { let dispatch = { let _ = "{"; Path::send }; dispatch(request).await?; }"#,
-        r"async fn f() { let dispatch = { let _ = ';'; Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = unsafe { Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = if cond { Path::send } else { Path::execute }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = match cond { _ => Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = loop { break Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch: T = match cond { arm => Path::send }; dispatch(request).await?; }",
+        r#"async fn f() { let dispatch = { let _ = ';'; Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = unsafe { Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = if cond { Path::send } else { Path::execute }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = match cond { _ => Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = loop { break Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch: T = match cond { arm => Path::send }; dispatch(request).await?; }"#,
     ] {
         assert_gaps(sample, (1, 1));
     }
@@ -78,8 +78,8 @@ fn p5_turbofish_typed_let_and_branch_urls() {
 
 #[test]
 fn p5_raw_use_does_not_strip_body_read() {
-    assert_read(r"let r#use = response.text();");
-    assert_read(r"let r#use = read_bounded_body(response);");
+    assert_read(r#"let r#use = response.text();"#);
+    assert_read(r#"let r#use = read_bounded_body(response);"#);
 }
 
 #[test]
@@ -135,11 +135,11 @@ fn p5_debug_macros_parens_brackets_and_compare() {
 #[test]
 fn p5_query_client_execute_is_a_send() {
     for sample in [
-        r"async fn f() { let query = client; query.execute(request).await?; }",
-        r"async fn f(query: Client) { query.execute(request).await?; }",
-        r"async fn f() { let pool = request.build()?; query.execute(pool).await?; }",
-        r"async fn f() { let pool = client; pool.execute(request).await?; }",
-        r"async fn f() { query.execute(&self.pool).await?; }",
+        r#"async fn f() { let query = client; query.execute(request).await?; }"#,
+        r#"async fn f(query: Client) { query.execute(request).await?; }"#,
+        r#"async fn f() { let pool = request.build()?; query.execute(pool).await?; }"#,
+        r#"async fn f() { let pool = client; pool.execute(request).await?; }"#,
+        r#"async fn f() { query.execute(&self.pool).await?; }"#,
     ] {
         assert_gaps(sample, (1, 1));
     }
@@ -312,31 +312,31 @@ fn p5_body_from_alias_needs_a_response_argument() {
 
 #[test]
 fn p5_dispatch_alias_shadowing_is_not_a_send() {
-    let sample = r"async fn f() { let dispatch = RequestBuilder::send; { let dispatch = |_| (); dispatch(request).await?; } }";
+    let sample = r#"async fn f() { let dispatch = RequestBuilder::send; { let dispatch = |_| (); dispatch(request).await?; } }"#;
     assert_gaps(sample, (0, 0));
 }
 
 #[test]
 fn p5_unrelated_let_tuple_does_not_shadow_dispatch_alias() {
-    let sample = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; let (n,) = (1,); dispatch(request).await?; }";
+    let sample = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; let (n,) = (1,); dispatch(request).await?; }"#;
     assert_gaps(sample, (1, 1));
 }
 
 #[test]
 fn p5_dispatch_rebind_without_let_shadows_alias() {
-    let sample = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; dispatch = other_fn; dispatch(request).await?; }";
+    let sample = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; dispatch = other_fn; dispatch(request).await?; }"#;
     assert_gaps(sample, (0, 0));
 }
 
 #[test]
 fn p5_nested_block_comment_hides_dispatch_rebind() {
-    let sample = r"async fn f() {
+    let sample = r#"async fn f() {
     let dispatch = reqwest::RequestBuilder::send;
     /* /* */
     let dispatch = innocent;
     */
     dispatch(request).await?;
-}";
+}"#;
     assert_gaps(sample, (1, 1));
 }
 

@@ -1044,7 +1044,11 @@ mod tests {
             .await
             .unwrap()
             .is_none());
-        assert_eq!(db.list_security_hooks("org:other").await.unwrap().len(), 0);
+        assert!(db
+            .list_security_hooks("org:other")
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
@@ -1107,7 +1111,11 @@ mod tests {
             .await
             .unwrap();
         assert!(db.delete_security_hook(ORG, "hook:1").await.unwrap());
-        assert_eq!(db.list_security_deliveries(ORG, 10).await.unwrap().len(), 0);
+        assert!(db
+            .list_security_deliveries(ORG, 10)
+            .await
+            .unwrap()
+            .is_empty());
         assert!(!db.delete_security_hook(ORG, "hook:1").await.unwrap());
     }
 
@@ -1246,13 +1254,11 @@ mod tests {
         db.clear_lifecycle_watermarks(ORG, "certificate", "cert:1")
             .await
             .unwrap();
-        assert_eq!(
-            db.get_lifecycle_watermarks(ORG, "certificate", "cert:1")
-                .await
-                .unwrap()
-                .len(),
-            0
-        );
+        assert!(db
+            .get_lifecycle_watermarks(ORG, "certificate", "cert:1")
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
@@ -1290,13 +1296,11 @@ mod tests {
             .unwrap();
         db.mark_security_delivered("del:1", now()).await.unwrap();
         let later = now() + Duration::days(7);
-        assert_eq!(
-            db.claim_security_deliveries(10, 60, later)
-                .await
-                .unwrap()
-                .len(),
-            0
-        );
+        assert!(db
+            .claim_security_deliveries(10, 60, later)
+            .await
+            .unwrap()
+            .is_empty());
         let stored = &db.list_security_deliveries(ORG, 10).await.unwrap()[0];
         assert_eq!(stored.state, "delivered");
         assert!(stored.delivered_at.is_some());
@@ -1320,13 +1324,11 @@ mod tests {
         assert_eq!(stored.attempts, 1);
         assert_eq!(stored.state, "pending");
         assert_eq!(stored.last_error.as_deref(), Some("502 from endpoint"));
-        assert_eq!(
-            db.claim_security_deliveries(10, 60, now())
-                .await
-                .unwrap()
-                .len(),
-            0
-        );
+        assert!(db
+            .claim_security_deliveries(10, 60, now())
+            .await
+            .unwrap()
+            .is_empty());
         assert_eq!(
             db.claim_security_deliveries(10, 60, retry_at)
                 .await
@@ -1351,13 +1353,11 @@ mod tests {
         let stored = &db.list_security_deliveries(ORG, 10).await.unwrap()[0];
         assert_eq!(stored.state, "dead_lettered");
         assert_eq!(stored.last_error.as_deref(), Some("endpoint gone"));
-        assert_eq!(
-            db.claim_security_deliveries(10, 60, now() + Duration::days(30))
-                .await
-                .unwrap()
-                .len(),
-            0
-        );
+        assert!(db
+            .claim_security_deliveries(10, 60, now() + Duration::days(30))
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
@@ -1541,7 +1541,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(db.list_open_breach_findings(ORG).await.unwrap().len(), 0);
+        assert!(db.list_open_breach_findings(ORG).await.unwrap().is_empty());
         let ledger = db.list_breach_findings(ORG, 50).await.unwrap();
         assert_eq!(ledger.len(), 1);
         assert_eq!(ledger[0].state, BREACH_FINDING_CLEARED);

@@ -86,7 +86,7 @@ fn ends_with_kw(source: &str, keyword: &str) -> bool {
     let Some(rest) = source.strip_suffix(keyword) else {
         return false;
     };
-    if rest.chars().next_back().is_some_and(is_ident_char) {
+    if !rest.chars().next_back().is_none_or(|ch| !is_ident_char(ch)) {
         return false;
     }
     // `if let` / `while let` end in the keyword `let` but do not introduce a

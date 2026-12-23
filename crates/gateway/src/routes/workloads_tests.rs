@@ -79,156 +79,6 @@ async fn send(
     (status, value, cache)
 }
 
-async fn seed_config(app: &Router, admin: &axum::http::HeaderMap) {
-    let (status, config, _) = send(
-        app,
-        Some(admin),
-        "POST",
-        "/api/v1/projects/capabilities/configs",
-        Some(json!({"slug": "tenant-a", "environment": "production"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED);
-    let config_id = config["id"].as_str().unwrap();
-    let (status, _, _) = send(
-        app,
-        Some(admin),
-        "PUT",
-        &format!("/api/v1/configs/{config_id}/secrets"),
-        Some(json!({"secrets": {"PROVIDER_KEY": SECRET}})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-}
-
-/// Only an administrator can grant a workload; returns the new workload's id.
-async fn grant_workload(
-    app: &Router,
-    admin: &axum::http::HeaderMap,
-    member: &axum::http::HeaderMap,
-    issuer: &str,
-) -> String {
-    let grant = json!({"name": "api", "issuer": issuer, "audience": "https://vercel.com/acme",
-        "subject": "owner:acme:project:api:environment:production",
-        "environment": "production", "config_slugs": ["*"], "transit_keys": ["STATE"]});
-    let (status, _, _) = send(
-        app,
-        Some(member),
-        "POST",
-        "/api/v1/projects/capabilities/workloads",
-        Some(grant.clone()),
-    )
-    .await;
-    assert!(
-        status == StatusCode::NOT_FOUND || status == StatusCode::FORBIDDEN,
-        "a member cannot grant: {status}"
-    );
-    let (status, _, _) = send(
-        app,
-        None,
-        "POST",
-        "/api/v1/projects/capabilities/workloads",
-        Some(grant.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let (status, workload, _) = send(
-        app,
-        Some(admin),
-        "POST",
-        "/api/v1/projects/capabilities/workloads",
-        Some(grant),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{workload}");
-    workload["id"].as_str().unwrap().to_string()
-}
-
-async fn assert_transit_is_bound_to_its_context(app: &Router, id: &str, token: &str) {
-    let (status, sealed, _) = send(
-        app,
-        None,
-        "POST",
-        &format!("/api/v1/workloads/{id}/transit/STATE/seal"),
-        Some(json!({"token": token, "plaintext": "ZGF0YS1rZXk=", "context": "stack=a stage=prod"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let ciphertext = sealed["ciphertext"].as_str().unwrap();
-    let (status, opened, _) = send(
-        app,
-        None,
-        "POST",
-        &format!("/api/v1/workloads/{id}/transit/STATE/open"),
-        Some(json!({"token": token, "ciphertext": ciphertext, "context": "stack=a stage=prod"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(opened["plaintext"], "ZGF0YS1rZXk=");
-    let (status, _, _) = send(
-        app,
-        None,
-        "POST",
-        &format!("/api/v1/workloads/{id}/transit/STATE/open"),
-        Some(json!({"token": token, "ciphertext": ciphertext, "context": "stack=b stage=prod"})),
-    )
-    .await;
-    assert!(status.is_client_error());
-}
-
-async fn assert_only_the_project_lists_and_deletes(
-    app: &Router,
-    admin: &axum::http::HeaderMap,
-    member: &axum::http::HeaderMap,
-    id: &str,
-) {
-    let (status, _, _) = send(
-        app,
-        Some(member),
-        "GET",
-        "/api/v1/projects/capabilities/workloads",
-        None,
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::NOT_FOUND,
-        "no project access, no listing"
-    );
-    let (status, listed, _) = send(
-        app,
-        Some(admin),
-        "GET",
-        "/api/v1/projects/capabilities/workloads",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(listed["workloads"][0]["id"], id);
-    assert!(!listed.to_string().contains(SECRET));
-    let (status, _, _) = send(
-        app,
-        Some(admin),
-        "DELETE",
-        &format!("/api/v1/projects/other/workloads/{id}"),
-        None,
-    )
-    .await;
-    assert!(
-        status.is_client_error(),
-        "a workload is deleted through its own project"
-    );
-    let (status, _, _) = send(
-        app,
-        Some(admin),
-        "DELETE",
-        &format!("/api/v1/projects/capabilities/workloads/{id}"),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-}
-
 #[tokio::test]
 async fn a_vercel_style_workload_reads_its_config_and_seals_with_its_token_alone() {
     let st = state().await;
@@ -239,8 +89,60 @@ async fn a_vercel_style_workload_reads_its_config_and_seals_with_its_token_alone
     let idp = fake_issuer().await;
     let now = opensesame_time::Utc::now().timestamp();
 
-    seed_config(&app, &admin).await;
-    let id = grant_workload(&app, &admin, &member, &idp.issuer).await;
+    let (status, config, _) = send(
+        &app,
+        Some(&admin),
+        "POST",
+        "/api/v1/projects/capabilities/configs",
+        Some(json!({"slug": "tenant-a", "environment": "production"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let config_id = config["id"].as_str().unwrap();
+    let (status, _, _) = send(
+        &app,
+        Some(&admin),
+        "PUT",
+        &format!("/api/v1/configs/{config_id}/secrets"),
+        Some(json!({"secrets": {"PROVIDER_KEY": SECRET}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let grant = json!({"name": "api", "issuer": idp.issuer, "audience": "https://vercel.com/acme",
+        "subject": "owner:acme:project:api:environment:production",
+        "environment": "production", "config_slugs": ["*"], "transit_keys": ["STATE"]});
+    let (status, _, _) = send(
+        &app,
+        Some(&member),
+        "POST",
+        "/api/v1/projects/capabilities/workloads",
+        Some(grant.clone()),
+    )
+    .await;
+    assert!(
+        status == StatusCode::NOT_FOUND || status == StatusCode::FORBIDDEN,
+        "a member cannot grant: {status}"
+    );
+    let (status, _, _) = send(
+        &app,
+        None,
+        "POST",
+        "/api/v1/projects/capabilities/workloads",
+        Some(grant.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, workload, _) = send(
+        &app,
+        Some(&admin),
+        "POST",
+        "/api/v1/projects/capabilities/workloads",
+        Some(grant),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{workload}");
+    let id = workload["id"].as_str().unwrap().to_string();
 
     let token = idp.sign(&idp.claims(now));
     let read = format!("/api/v1/workloads/{id}/configs/tenant-a/values");
@@ -274,8 +176,81 @@ async fn a_vercel_style_workload_reads_its_config_and_seals_with_its_token_alone
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    assert_transit_is_bound_to_its_context(&app, &id, &token).await;
-    assert_only_the_project_lists_and_deletes(&app, &admin, &member, &id).await;
+    let (status, sealed, _) = send(
+        &app,
+        None,
+        "POST",
+        &format!("/api/v1/workloads/{id}/transit/STATE/seal"),
+        Some(json!({"token": token, "plaintext": "ZGF0YS1rZXk=", "context": "stack=a stage=prod"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let ciphertext = sealed["ciphertext"].as_str().unwrap();
+    let (status, opened, _) = send(
+        &app,
+        None,
+        "POST",
+        &format!("/api/v1/workloads/{id}/transit/STATE/open"),
+        Some(json!({"token": token, "ciphertext": ciphertext, "context": "stack=a stage=prod"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(opened["plaintext"], "ZGF0YS1rZXk=");
+    let (status, _, _) = send(
+        &app,
+        None,
+        "POST",
+        &format!("/api/v1/workloads/{id}/transit/STATE/open"),
+        Some(json!({"token": token, "ciphertext": ciphertext, "context": "stack=b stage=prod"})),
+    )
+    .await;
+    assert!(status.is_client_error());
+
+    let (status, _, _) = send(
+        &app,
+        Some(&member),
+        "GET",
+        "/api/v1/projects/capabilities/workloads",
+        None,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "no project access, no listing"
+    );
+    let (status, listed, _) = send(
+        &app,
+        Some(&admin),
+        "GET",
+        "/api/v1/projects/capabilities/workloads",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(listed["workloads"][0]["id"], id.as_str());
+    assert!(!listed.to_string().contains(SECRET));
+    let (status, _, _) = send(
+        &app,
+        Some(&admin),
+        "DELETE",
+        &format!("/api/v1/projects/other/workloads/{id}"),
+        None,
+    )
+    .await;
+    assert!(
+        status.is_client_error(),
+        "a workload is deleted through its own project"
+    );
+    let (status, _, _) = send(
+        &app,
+        Some(&admin),
+        "DELETE",
+        &format!("/api/v1/projects/capabilities/workloads/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _, _) = send(&app, None, "POST", &read, Some(json!({"token": token}))).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

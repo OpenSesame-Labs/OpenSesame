@@ -322,7 +322,7 @@ mod probes {
 
     /// Iterator operations on unrelated receivers are not response-body
     /// reads: `entries.iter().for_each(...)` anywhere in the scanned file
-    /// leaves the discard contract untouched (Codex `PRRT_kwDOTwzAKs65tGUe`).
+    /// leaves the discard contract untouched (Codex PRRT_kwDOTwzAKs65tGUe).
     #[test]
     fn codex_thread_iterator_operations_are_not_body_reads() {
         let misses = [

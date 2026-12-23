@@ -14,8 +14,6 @@ fn input(intent: &Intent, grant: &Grant, parameters: &serde_json::Value) -> Invo
     }
 }
 
-type Change = (&'static str, fn(&mut InvokeInput));
-
 #[tokio::test]
 async fn changed_request_or_authority_cannot_reuse_the_receipt() {
     let (broker, org, principal, actor) = setup().await;
@@ -59,15 +57,16 @@ async fn changed_request_or_authority_cannot_reuse_the_receipt() {
         .open_receipt_intent(&tampered_receipt)
         .is_err());
 
+    type Change = (&'static str, fn(&mut InvokeInput));
     let changes: &[Change] = &[
         ("principal", |v| v.intent.principal_id = PrincipalId::new()),
         ("actor", |v| v.intent.actor_id = ActorId::new()),
         ("project", |v| v.intent.project_id = Some(ProjectId::new())),
         ("connection", |v| {
-            v.intent.connection_id = Some(ConnectionId::new());
+            v.intent.connection_id = Some(ConnectionId::new())
         }),
         ("connection policy", |v| {
-            v.connection_policy_id = "other".into();
+            v.connection_policy_id = "other".into()
         }),
         ("subject", |v| v.subject = "user:other".into()),
         ("grant", |v| v.grant.id = GrantId::new()),
@@ -75,21 +74,21 @@ async fn changed_request_or_authority_cannot_reuse_the_receipt() {
             v.grant.constraints.budgets.insert("uses".into(), 1);
         }),
         ("operation", |v| {
-            v.intent.operation = "repository.read".into();
+            v.intent.operation = "repository.read".into()
         }),
         ("resource", |v| v.intent.resource = "repo:acme/other".into()),
         ("audience", |v| {
-            v.intent.audience = "https://other.example".into();
+            v.intent.audience = "https://other.example".into()
         }),
         ("body", |v| v.intent.body_hash = Some("sha256:other".into())),
         ("proof key", |v| {
-            v.intent.proof.key_thumbprint = "other".into();
+            v.intent.proof.key_thumbprint = "other".into()
         }),
         ("parent invocation", |v| {
-            v.intent.parent_invocation_id = Some(InvocationId::new());
+            v.intent.parent_invocation_id = Some(InvocationId::new())
         }),
         ("delegation chain", |v| {
-            v.intent.delegation_chain.push(GrantId::new());
+            v.intent.delegation_chain.push(GrantId::new())
         }),
         ("parameters", |v| {
             v.parameters = json!({"title": "different"});
@@ -138,7 +137,7 @@ async fn current_policy_is_rechecked_before_returning_a_prior_receipt() {
             .outcome,
         ReceiptOutcome::Succeeded
     );
-    broker.policy.relationships = opensesame_authz::RelationshipStore::default();
+    broker.policy.relationships = Default::default();
     let error = broker
         .invoke(input(&intent, &grant, &parameters))
         .await

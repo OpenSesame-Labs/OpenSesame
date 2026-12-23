@@ -178,7 +178,7 @@ async fn the_rotation_preset_allows_a_full_hooked_change_password_walk() {
     );
     // Every emission was decided, none refused: startup, input, 7 verbs
     // before and after, output, shutdown.
-    let records = hooked.session().records();
+    let records = hooked.session().records().await;
     assert_eq!(records.len(), 2 + 7 * 2 + 2);
     assert!(records
         .iter()
@@ -234,7 +234,7 @@ async fn every_one_of_the_eleven_verbs_is_allowed_in_an_open_turn() {
     let mask = MaskManifest::solved(LayoutEpoch(1), 0, 0);
     assert!(hooked.screenshot_redacted(mask).await.is_ok());
     assert!(hooked.verify_login(&reference).await.is_ok());
-    assert_eq!(hooked.outstanding().await.len(), 0);
+    assert!(hooked.outstanding().await.is_empty());
     assert!(!hooked.ledger_refused());
     assert!(hooked
         .capture_credential(Slot::ClientId, "#id")
@@ -247,7 +247,7 @@ async fn every_one_of_the_eleven_verbs_is_allowed_in_an_open_turn() {
     assert_eq!(hooked.inner().verbs().len(), 11, "none was refused");
     // The page reads are labelled, so a later emission carries where the
     // content came from.
-    let records = serde_json::to_string(&hooked.session().records()).unwrap();
+    let records = serde_json::to_string(&hooked.session().records().await).unwrap();
     assert!(records.contains("opensesame:untrusted_page"), "{records}");
 }
 

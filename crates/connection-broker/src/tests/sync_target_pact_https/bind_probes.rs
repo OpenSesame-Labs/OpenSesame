@@ -219,7 +219,7 @@ fn chunk02_match_arm_comment_brace_stays_branch() {
 
 /// `let request = if flag { client.get(evil) } else { client.get(safe) };`
 /// must not let the last textual builder win: disagreeing branch URLs
-/// fail closed (Codex `PRRT_kwDOTwzAKs65fDyj`).
+/// fail closed (Codex PRRT_kwDOTwzAKs65fDyj).
 #[test]
 fn codex_thread_conditional_builder_branches_fail_closed() {
     let hits = [
@@ -241,7 +241,7 @@ fn codex_thread_conditional_builder_branches_fail_closed() {
 
 /// A multi-argument helper does not assign the last argument as the URL:
 /// `build_request(evil, safe)` is unresolved and fails closed rather than
-/// blessing the real destination (Codex `PRRT_kwDOTwzAKs65i9Uu`).
+/// blessing the real destination (Codex PRRT_kwDOTwzAKs65i9Uu).
 #[test]
 fn codex_thread_multi_arg_helper_destination_unresolved() {
     let unresolved = [
@@ -275,12 +275,12 @@ fn codex_thread_multi_arg_helper_destination_unresolved() {
 
 /// A wrapper that receives the credential-bearing builder owns it:
 /// `transmit(request)` is a dispatch bound to the builder's URL, even when
-/// a guarded `.send()` remains elsewhere (Codex `PRRT_kwDOTwzAKs65txaL`).
+/// a guarded `.send()` remains elsewhere (Codex PRRT_kwDOTwzAKs65txaL).
 #[test]
 fn codex_thread_wrapper_owning_builder_is_a_dispatch() {
     let unguarded = [
         (
-            r"async fn f() { let request = client.get(evil); transmit(request).await?; }",
+            r#"async fn f() { let request = client.get(evil); transmit(request).await?; }"#,
             (1, 1),
         ),
         (

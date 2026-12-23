@@ -234,9 +234,9 @@ async fn a_lost_interaction_reply_is_found_again_under_the_same_key() {
     assert_eq!(seen.interactions.len(), 1, "created once");
     assert_eq!(seen.interaction_keys.len(), 2, "asked twice");
     assert_eq!(seen.interaction_keys[0], seen.interaction_keys[1]);
-    assert_ne!(seen.interaction_keys[0], "");
+    assert!(!seen.interaction_keys[0].is_empty());
     assert_eq!(seen.revokes, 0);
-    assert_eq!(seen.cancels, [] as [String; 0]);
+    assert!(seen.cancels.is_empty());
 }
 
 #[tokio::test]

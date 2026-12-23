@@ -285,7 +285,7 @@ mod probes {
 
     #[test]
     fn p5_block_comment_noise_uses_nested_skip() {
-        let bytes = br"/* outer /* inner */ still */.text()";
+        let bytes = br#"/* outer /* inner */ still */.text()"#;
         let nested = skip_block_comment_nested(bytes, 0);
         assert_eq!(skip_comment(bytes, 0), nested);
         assert_eq!(&bytes[nested..], b".text()");
@@ -328,7 +328,7 @@ mod probes {
 
     /// Rust block comments nest. `/* outer /* inner */ } response.text(); */`
     /// must not close `mod unit_tests` at the commented brace (Codex
-    /// `PRRT_kwDOTwzAKs65tGUh`).
+    /// PRRT_kwDOTwzAKs65tGUh).
     #[test]
     fn codex_thread_nested_block_comment_brace_does_not_close_module() {
         let src = "fn prod() {}\n#[cfg(test)]\nmod unit_tests {\n    /* outer /* inner */ } response.text(); */\n}\n";
@@ -346,7 +346,7 @@ mod probes {
     }
 
     /// Quotes have no string meaning inside a block comment: `/* " */`
-    /// must not swallow the rest of the file (Codex `PRRT_kwDOTwzAKs65tGUl`).
+    /// must not swallow the rest of the file (Codex PRRT_kwDOTwzAKs65tGUl).
     #[test]
     fn codex_thread_quote_inside_block_comment_keeps_body_reads() {
         let sample = "/* \" */ response.text().await;";

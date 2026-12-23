@@ -66,13 +66,13 @@ fn post_check_url_mutation_is_not_guarded() {
 
 #[test]
 fn forwarded_dispatch_alias_is_a_credentialed_send() {
-    let bare = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; let call = dispatch; call(request).await?; }";
+    let bare = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; let call = dispatch; call(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(bare), (1, 1));
     let guarded = r#"async fn f() { if parsed.scheme() != "https" { return Err("x".into()); } let dispatch = reqwest::RequestBuilder::send; let call = dispatch; call(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(guarded), (1, 0));
-    let again = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; let call = dispatch; let again = call; again(request).await?; }";
+    let again = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; let call = dispatch; let again = call; again(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(again), (1, 1));
-    let tuple = r"async fn f() { let (dispatch,) = (reqwest::RequestBuilder::send,); dispatch(request).await?; }";
+    let tuple = r#"async fn f() { let (dispatch,) = (reqwest::RequestBuilder::send,); dispatch(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(tuple), (1, 1));
     let tuple_guarded = r#"async fn f() { if parsed.scheme() != "https" { return Err("x".into()); } let (dispatch,) = (reqwest::RequestBuilder::send,); dispatch(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(tuple_guarded), (1, 0));
@@ -177,11 +177,11 @@ fn post_check_ufcs_replace_ref_and_tuple_assignment_is_not_guarded() {
 
 #[test]
 fn reassigned_and_block_dispatch_aliases_are_credentialed_sends() {
-    let bare = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; let mut call = other_fn; call = dispatch; call(request).await?; }";
+    let bare = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; let mut call = other_fn; call = dispatch; call(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(bare), (1, 1));
     let guarded = r#"async fn f() { if parsed.scheme() != "https" { return Err("x".into()); } let dispatch = reqwest::RequestBuilder::send; let mut call = other_fn; call = dispatch; call(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(guarded), (1, 0));
-    let block = r"async fn f() { let dispatch = reqwest::RequestBuilder::send; let call = { dispatch }; call(request).await?; }";
+    let block = r#"async fn f() { let dispatch = reqwest::RequestBuilder::send; let call = { dispatch }; call(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(block), (1, 1));
     let block_guarded = r#"async fn f() { if parsed.scheme() != "https" { return Err("x".into()); } let dispatch = reqwest::RequestBuilder::send; let call = { dispatch }; call(request).await?; }"#;
     assert_eq!(credentialed_send_https_gaps(block_guarded), (1, 0));
@@ -252,9 +252,9 @@ fn logging_macros_and_ufcs_header_reads_are_metadata() {
         r#"tracing::info!("{:?}", response)"#,
         r#"log::debug!("{:?}", response)"#,
         r#"anyhow!("{:?}", response)"#,
-        r"tracing::info!(?response)",
+        r#"tracing::info!(?response)"#,
         r#"format!("{r:?}", r = response)"#,
-        r"tracing::info!(field = ?response)",
+        r#"tracing::info!(field = ?response)"#,
         "Response::headers::<http::HeaderMap>(&response)",
         "reqwest::Response::headers_mut::<()>(&mut response)",
         "<reqwest::Response>::headers(&response)",
@@ -323,9 +323,9 @@ fn chunk03_compact_source_keeps_token_boundaries() {
         "let x = a / *ptr; let y = & &z; let s = \"a / *ptr\";",
     );
     assert_eq!(compact, "let x=a/ *ptr;let y=& &z;let s=\"a / *ptr\";");
-    let read = r"async fn f() { let x = a / *ptr; response.text().await; }";
+    let read = r#"async fn f() { let x = a / *ptr; response.text().await; }"#;
     assert!(!response_body_reads(read).is_empty(), "{read}");
-    let send = r"async fn f() { let x = a / *ptr; client.get(evil).send().await?; }";
+    let send = r#"async fn f() { let x = a / *ptr; client.get(evil).send().await?; }"#;
     assert_eq!(credentialed_send_https_gaps(send), (1, 1), "{send}");
 }
 

@@ -166,7 +166,7 @@ mod tests {
             .lines()
             .filter(|line| !line.starts_with("-----"))
             .collect();
-        assert_ne!(body.len(), 0);
+        assert!(!body.is_empty());
         assert!(!rendered.contains(&body));
     }
 

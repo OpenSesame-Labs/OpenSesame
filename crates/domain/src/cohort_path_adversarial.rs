@@ -68,7 +68,7 @@ mod tests {
         assert_eq!(path.depth(), 1);
         assert_eq!(path.root(), root);
         assert_eq!(path.admitting_cohort(), root);
-        assert_eq!(path.hops(), []);
+        assert!(path.hops().is_empty());
         assert!(!path.is_via_team());
     }
 

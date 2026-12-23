@@ -6,11 +6,6 @@ use time::OffsetDateTime;
 use super::{DateTime, Utc};
 
 impl Utc {
-    /// The current time.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the system clock is outside the supported years.
     #[must_use]
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     pub fn now() -> DateTime<Self> {
@@ -18,11 +13,6 @@ impl Utc {
         DateTime::from_raw(now.unix_timestamp(), now.nanosecond(), 0).expect("system time in range")
     }
 
-    /// The current time.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the browser clock is outside the supported years.
     #[must_use]
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     pub fn now() -> DateTime<Self> {
@@ -53,12 +43,10 @@ impl DateTime<Utc> {
         zone: PhantomData,
     };
 
-    #[must_use]
     pub fn from_timestamp(seconds: i64, nanos: u32) -> Option<Self> {
         Self::from_raw(seconds, nanos, 0)
     }
 
-    #[must_use]
     pub fn from_timestamp_millis(millis: i64) -> Option<Self> {
         Self::from_timestamp(
             millis.div_euclid(1_000),
@@ -66,7 +54,6 @@ impl DateTime<Utc> {
         )
     }
 
-    #[must_use]
     pub fn now_utc() -> Self {
         Utc::now()
     }

@@ -79,7 +79,7 @@ fn assertion(revision: &str) -> String {
     .to_string()
 }
 
-fn launch(handle: &str) -> AgentLaunch<'_> {
+fn launch<'a>(handle: &'a str) -> AgentLaunch<'a> {
     AgentLaunch {
         handle_digest: handle,
         principal_id: PERSON,
@@ -92,8 +92,20 @@ fn launch(handle: &str) -> AgentLaunch<'_> {
     }
 }
 
-/// Nothing that rests on the withdrawn revision, or on none, still works.
-async fn assert_old_authority_is_gone(db: &Db) {
+#[tokio::test]
+async fn withdrawal_blocks_old_evidence_and_preserves_a_new_revision_on_retry() {
+    let db = database().await;
+    let old = pair(&db, "old").await;
+    assert!(db
+        .authorize_host_challenge(&old, "jti-old", Some(&assertion(OLD)), None, 1003)
+        .await
+        .unwrap());
+    let _legacy = pair(&db, "legacy").await;
+    assert!(db.create_agent_launch(&launch("old-agent")).await.unwrap());
+    assert!(db
+        .withdraw_host_membership(&withdrawal("withdrawal-1", OLD), 1004)
+        .await
+        .unwrap());
     assert!(!db
         .host_membership_live(ORG, PERSON, Some((INCARNATION, OLD)))
         .await
@@ -129,23 +141,6 @@ async fn assert_old_authority_is_gone(db: &Db) {
         .create_agent_launch(&launch("untagged-agent"))
         .await
         .unwrap());
-}
-
-#[tokio::test]
-async fn withdrawal_blocks_old_evidence_and_preserves_a_new_revision_on_retry() {
-    let db = database().await;
-    let old = pair(&db, "old").await;
-    assert!(db
-        .authorize_host_challenge(&old, "jti-old", Some(&assertion(OLD)), None, 1003)
-        .await
-        .unwrap());
-    let _legacy = pair(&db, "legacy").await;
-    assert!(db.create_agent_launch(&launch("old-agent")).await.unwrap());
-    assert!(db
-        .withdraw_host_membership(&withdrawal("withdrawal-1", OLD), 1004)
-        .await
-        .unwrap());
-    assert_old_authority_is_gone(&db).await;
 
     let fresh = pair(&db, "fresh").await;
     assert!(

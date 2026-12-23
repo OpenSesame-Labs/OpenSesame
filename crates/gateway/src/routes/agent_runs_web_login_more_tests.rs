@@ -145,7 +145,7 @@ async fn with_no_approver_the_default_policy_refuses_the_first_verb() {
     assert!(log.claimed.is_empty(), "no step ever reached the driver");
 
     let (run_id, records) = the_run(&f).await;
-    assert_eq!(queue(&f, &run_id).await.len(), 0);
+    assert!(queue(&f, &run_id).await.is_empty());
     assert_eq!(
         points(&records),
         [
@@ -209,15 +209,13 @@ async fn a_rotation_with_no_recipe_parks_through_the_lifecycle_responder() {
         .unwrap()[0];
     assert_eq!(job.state, "reconciliation_required");
     assert_eq!(job.detail.as_deref(), Some(DEFER_NO_RECIPE));
-    assert_eq!(
-        f.state
-            .db
-            .list_observation_runs(&f.org, 10)
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    assert!(f
+        .state
+        .db
+        .list_observation_runs(&f.org, 10)
+        .await
+        .unwrap()
+        .is_empty());
 
     // The policy backs off rather than reporting a rotation that did not
     // happen; the next claim must wait.

@@ -65,11 +65,6 @@ async fn request(
 /// The live-generation fence fails closed without TLS listener provenance, so
 /// fence-gated tests that exercise branch-level validation carry the current
 /// generation explicitly, as a real TLS listener would.
-fn trust_generation(state: &AppState) -> u64 {
-    let transport = state.transport.as_ref().unwrap();
-    transport.generations.current().number
-}
-
 async fn request_provenanced(
     state: &AppState,
     profile: &str,
@@ -229,7 +224,13 @@ async fn a_bootstrap_pin_rejects_additional_listener_anchors_and_wrong_generatio
                     Some(&direct),
                     None,
                     None,
-                    trust_generation(&state)
+                    state
+                        .transport
+                        .as_ref()
+                        .unwrap()
+                        .generations
+                        .current()
+                        .number
                 )
                 .await,
                 StatusCode::UNAUTHORIZED
@@ -245,7 +246,13 @@ async fn a_bootstrap_pin_rejects_additional_listener_anchors_and_wrong_generatio
             Some(&direct),
             None,
             None,
-            trust_generation(&state)
+            state
+                .transport
+                .as_ref()
+                .unwrap()
+                .generations
+                .current()
+                .number
         )
         .await,
         StatusCode::BAD_REQUEST
@@ -261,7 +268,13 @@ async fn a_bootstrap_pin_rejects_additional_listener_anchors_and_wrong_generatio
             Some(&mismatched),
             None,
             None,
-            trust_generation(&state)
+            state
+                .transport
+                .as_ref()
+                .unwrap()
+                .generations
+                .current()
+                .number
         )
         .await,
         StatusCode::UNAUTHORIZED
@@ -277,7 +290,13 @@ async fn a_bootstrap_pin_rejects_additional_listener_anchors_and_wrong_generatio
             Some(&proxy),
             None,
             None,
-            trust_generation(&state)
+            state
+                .transport
+                .as_ref()
+                .unwrap()
+                .generations
+                .current()
+                .number
         )
         .await,
         StatusCode::UNAUTHORIZED

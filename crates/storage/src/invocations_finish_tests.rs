@@ -319,7 +319,7 @@ async fn mismatched_receipt_or_changed_invocation_cannot_settle() {
 
 /// Independent completions against one file-backed database must all settle:
 /// each reserves the writer before reading its executing row, so a contended
-/// read-to-write upgrade can never fail with `SQLITE_BUSY` and strand an
+/// read-to-write upgrade can never fail with SQLITE_BUSY and strand an
 /// executed invocation without its receipt.
 #[tokio::test]
 async fn concurrent_completions_on_a_shared_file_all_settle() {

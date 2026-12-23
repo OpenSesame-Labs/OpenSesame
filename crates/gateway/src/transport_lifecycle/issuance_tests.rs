@@ -84,7 +84,7 @@ fn validity_beyond_the_ceiling_is_a_policy_violation_not_a_clamp() {
     let violations = shape
         .check_policy(MAX_VALIDITY_SECONDS + 1)
         .expect_err("over the ceiling");
-    assert_ne!(violations.len(), 0);
+    assert!(!violations.is_empty());
 }
 
 #[tokio::test]
@@ -169,7 +169,7 @@ async fn issuing_grants_no_trust_and_no_binding_of_its_own() {
         bindings_before.set.revision, bindings_after.set.revision,
         "issuance must not add a binding",
     );
-    assert_eq!(bindings_after.set.bindings.len(), 0);
+    assert!(bindings_after.set.bindings.is_empty());
 }
 
 #[tokio::test]

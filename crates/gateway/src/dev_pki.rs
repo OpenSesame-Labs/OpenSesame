@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(issued.ca_certificate, ca.cert_pem);
         assert_eq!(issued.common_name, "localhost");
         assert!(issued.dns_names.contains(&"localhost".to_string()));
-        assert_ne!(issued.serial.len(), 0);
+        assert!(!issued.serial.is_empty());
     }
 
     #[test]

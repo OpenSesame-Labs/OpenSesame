@@ -167,7 +167,7 @@ mod tests {
     fn entries_read_back_newest_first() {
         let tmp = tempfile::tempdir().unwrap();
         let log = AuditLog::at(tmp.path());
-        assert_eq!(log.recent(10).unwrap().len(), 0);
+        assert!(log.recent(10).unwrap().is_empty());
         log.append(&AuditEntry::new(1, &by(), "device.authorize", "n1", 200))
             .unwrap();
         log.append(&AuditEntry::new(2, &by(), "device.delete", "n2", 404))

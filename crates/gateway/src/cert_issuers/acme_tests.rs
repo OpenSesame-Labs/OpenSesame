@@ -32,7 +32,7 @@ impl Dns01Provisioner for MockDns {
 
     async fn present(&self, record: &Dns01Record) -> Result<Dns01Lease<Self::Lease>, Dns01Failure> {
         assert_eq!(record.name(), "_acme-challenge.example.test");
-        assert_ne!(record.value().len(), 0);
+        assert!(!record.value().is_empty());
         self.presented
             .lock()
             .unwrap()

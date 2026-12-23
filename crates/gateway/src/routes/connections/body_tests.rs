@@ -29,7 +29,7 @@ async fn connection_json_bodies_refuse_unknown_fields_and_malformed_json() {
         r#"{"key":"k","provider_id":"p","display_name":"d","is_admin":true}"#,
         r#"{"key":"k","provider_id":"p""#,
         r#"{"key":1,"provider_id":"p","display_name":"d"}"#,
-        r"[]",
+        r#"[]"#,
     ] {
         let Err(error) = super::super::parse_body(read_body(body).await) else {
             panic!("accepted {body}");
@@ -49,5 +49,5 @@ async fn connection_json_bodies_accept_valid_and_absent_bodies() {
     let Ok(empty) = super::super::parse_body(read_body("  ").await) else {
         panic!("absent body refused");
     };
-    assert_eq!(empty.key.len(), 0);
+    assert!(empty.key.is_empty());
 }

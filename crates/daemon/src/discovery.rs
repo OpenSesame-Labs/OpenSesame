@@ -247,10 +247,7 @@ mod tests {
         let fixture = Fixture::new();
         let ctx = fixture.ctx(&[], MockKeychain::new(), MockCommandRunner::new());
         let report = report_with(&ctx, "test-host", 1_700_000_000);
-        assert_eq!(
-            report.report.items,
-            [] as [opensesame_connection_detect::OfferItem; 0]
-        );
+        assert!(report.report.items.is_empty());
         assert_eq!(report.report.schema_version, 1);
         assert_eq!(report.report.host_label, "test-host");
     }

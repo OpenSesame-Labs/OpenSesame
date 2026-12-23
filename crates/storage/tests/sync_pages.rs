@@ -39,13 +39,12 @@ async fn ingestion_sequence_survives_restart_and_exact_retry_is_idempotent() {
         .unwrap();
     let cursor = (first[0].sequence, first[0].blob.id.clone());
     write(&db, "org:a", "z", 100, 4).await;
-    assert_eq!(
-        db.list_sync_blobs_page("principal:alice", "org:a", (cursor.0, &cursor.1), 32, false)
-            .await
-            .unwrap()
-            .0,
-        [] as [opensesame_storage::SyncPageEntry; 0]
-    );
+    assert!(db
+        .list_sync_blobs_page("principal:alice", "org:a", (cursor.0, &cursor.1), 32, false)
+        .await
+        .unwrap()
+        .0
+        .is_empty());
     db.pool().close().await;
     let db = Db::connect_sqlite(&url).await.unwrap();
     write(&db, "org:a", "a", 1, 4).await;
@@ -136,7 +135,7 @@ async fn organization_and_owner_are_query_predicates() {
         .list_sync_blobs_page("principal:bob", "org:a", (0, ""), 32, false)
         .await
         .unwrap();
-    assert_eq!(foreign, [] as [opensesame_storage::SyncPageEntry; 0]);
+    assert!(foreign.is_empty());
     let (backup, more) = db
         .list_sync_backup_page_scoped("org:a", None)
         .await
@@ -204,7 +203,7 @@ async fn legacy_ciphertext_stays_quarantined_and_intact() {
         .list_sync_blobs_page("principal:alice", "org:a", (0, ""), 32, false)
         .await
         .unwrap();
-    assert_eq!(network, [] as [opensesame_storage::SyncPageEntry; 0]);
+    assert!(network.is_empty());
     let (legacy, _) = db
         .list_sync_blobs_page("principal:alice", "", (0, ""), 32, false)
         .await

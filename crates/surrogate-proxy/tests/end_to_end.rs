@@ -71,10 +71,7 @@ async fn the_child_holds_only_the_surrogate_and_the_upstream_sees_the_bearer_onc
     }
     assert!(hits[0].all_values.iter().any(|v| v == "2022-11-28"));
     assert_eq!(h.source_calls(), 1);
-    assert_eq!(
-        h.refusals.codes(),
-        [] as [opensesame_invoke_through::RefusalCode; 0]
-    );
+    assert!(h.refusals.codes().is_empty());
 
     let receipts = h.receipts.0.lock().unwrap();
     assert_eq!(receipts.len(), 1);

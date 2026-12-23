@@ -42,10 +42,11 @@ async fn encrypted_sync_survives_new_db_handles_and_is_owner_scoped() {
         db.list_sync_blobs("principal:alice", 0).await.unwrap(),
         vec![blob]
     );
-    assert_eq!(
-        db.list_sync_blobs("principal:bob", 0).await.unwrap().len(),
-        0
-    );
+    assert!(db
+        .list_sync_blobs("principal:bob", 0)
+        .await
+        .unwrap()
+        .is_empty());
     assert_eq!(
         db.advance_sync_cursor("principal:alice", "device", 7, 1)
             .await

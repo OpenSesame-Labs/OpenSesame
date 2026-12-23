@@ -223,7 +223,7 @@ fn import_is_idempotent() {
     )
     .expect("first import");
     assert_eq!(first.created.len(), 4);
-    assert_eq!(first.unchanged, [] as [String; 0]);
+    assert!(first.unchanged.is_empty());
     let after_first = store_state(&target.root, &target.key);
 
     let second = import_kdbx(
@@ -313,7 +313,7 @@ fn import_prefix_nests_every_entry() {
     .expect("import");
 
     let names = target.root.ls("").expect("ls");
-    assert_ne!(names, [] as [String; 0]);
+    assert!(!names.is_empty());
     assert!(
         names.iter().all(|n| n.starts_with("Imported/KeePass/")),
         "{names:?}"

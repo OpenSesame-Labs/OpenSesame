@@ -6,12 +6,12 @@ fn p5_string_and_keyword_block_aliases_are_sends() {
     for sample in [
         r#"async fn f() { let dispatch = { let _ = ";"; Path::send }; dispatch(request).await?; }"#,
         r#"async fn f() { let dispatch = { let _ = "{"; Path::send }; dispatch(request).await?; }"#,
-        r"async fn f() { let dispatch = { let _ = ';'; Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = unsafe { Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = if cond { Path::send } else { Path::execute }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = match cond { _ => Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch = loop { break Path::send }; dispatch(request).await?; }",
-        r"async fn f() { let dispatch: T = match cond { arm => Path::send }; dispatch(request).await?; }",
+        r#"async fn f() { let dispatch = { let _ = ';'; Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = unsafe { Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = if cond { Path::send } else { Path::execute }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = match cond { _ => Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch = loop { break Path::send }; dispatch(request).await?; }"#,
+        r#"async fn f() { let dispatch: T = match cond { arm => Path::send }; dispatch(request).await?; }"#,
     ] {
         assert_eq!(credentialed_send_https_gaps(sample), (1, 1), "{sample}");
     }
@@ -32,7 +32,7 @@ fn council_p1_comment_semicolon_does_not_break_block_tail() {
         );
     }
     let gaps = [
-        r"async fn f() { let dispatch = { Path::send /* ; */ }; dispatch(request).await?; }",
+        r#"async fn f() { let dispatch = { Path::send /* ; */ }; dispatch(request).await?; }"#,
         "async fn f() { let dispatch = { Path::send // ;\n }; dispatch(request).await?; }",
     ];
     for sample in gaps {
@@ -63,7 +63,7 @@ fn kimi_council_r2_turbofish_comma_paren_is_grouping() {
             "a turbofish comma is not a tuple comma: {sample}"
         );
     }
-    let unguarded = r"async fn f() { let request = client.get(evil); let dispatch = (Path::send::<A, B>); dispatch(request).await?; }";
+    let unguarded = r#"async fn f() { let request = client.get(evil); let dispatch = (Path::send::<A, B>); dispatch(request).await?; }"#;
     assert_eq!(
         credentialed_send_https_gaps(unguarded),
         (1, 1),

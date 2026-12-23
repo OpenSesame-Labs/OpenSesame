@@ -95,11 +95,13 @@ const MAX_DELEGATION_DEPTH_REMAINING: i64 = 2;
 
 fn entries_include_reserved(entries: &[PermissionEntry]) -> bool {
     entries.iter().any(|entry| {
-        serde_json::from_str::<Vec<String>>(&entry.action_set_json).is_ok_and(|actions| {
-            actions
-                .iter()
-                .any(|action| RESERVED_ISSUE_ACTIONS.contains(&action.as_str()))
-        })
+        serde_json::from_str::<Vec<String>>(&entry.action_set_json)
+            .ok()
+            .is_some_and(|actions| {
+                actions
+                    .iter()
+                    .any(|action| RESERVED_ISSUE_ACTIONS.contains(&action.as_str()))
+            })
     })
 }
 

@@ -598,8 +598,8 @@ mod tests {
     fn key_pairs_reads_the_keys_array_defensively() {
         let value = json!({"keys": [{"id": "a", "key": "k"}, {"id": "b"}, 3]});
         assert_eq!(key_pairs(&value), vec![("a".to_string(), "k".to_string())]);
-        assert_eq!(key_pairs(&json!({})).len(), 0);
-        assert_eq!(key_pairs(&json!({"keys": "not an array"})).len(), 0);
+        assert!(key_pairs(&json!({})).is_empty());
+        assert!(key_pairs(&json!({"keys": "not an array"})).is_empty());
     }
 
     #[test]

@@ -76,7 +76,7 @@ async fn a_cut_startup_is_followed_by_exactly_one_error_shutdown() {
     // And only one: the session is closed now.
     assert!(session.shutdown(ShutdownReason::Error).await.is_none());
 
-    let records = session.records();
+    let records = session.records().await;
     assert_eq!(points_of(&records), ["agent_startup", "agent_shutdown"]);
     assert_eq!(records[0].verdict.decision, Decision::Deny);
     assert_eq!(
@@ -107,7 +107,7 @@ async fn a_cut_shutdown_is_not_followed_by_a_second_one() {
         "a second agent_shutdown was emitted: {second:?}"
     );
 
-    let records = session.records();
+    let records = session.records().await;
     assert_eq!(
         points_of(&records),
         ["agent_startup", "input", "agent_shutdown"]

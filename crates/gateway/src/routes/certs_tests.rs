@@ -303,15 +303,12 @@ async fn adversarial_external_issuer_failure_never_downgrades_to_private_ca() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"], "dns01_unavailable");
-    assert_eq!(
-        state
-            .db
-            .list_certificate_authorities(&state.connection_organization.to_string())
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    assert!(state
+        .db
+        .list_certificate_authorities(&state.connection_organization.to_string())
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 /// Registry rows and the IssuerKind-level vocabulary must agree: the

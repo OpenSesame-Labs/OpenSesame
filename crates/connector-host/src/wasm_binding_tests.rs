@@ -256,7 +256,7 @@ fn guest_cannot_substitute_method_url_headers_purpose_or_token_handle() {
     .is_err());
     assert!(recorder.0.lock().unwrap().is_empty());
 
-    assert_eq!(exercise_all(&mut guest), [true; 4]);
+    assert!(exercise_all(&mut guest) == [true; 4]);
     assert_eq!(recorder.0.lock().unwrap().len(), 4);
 }
 

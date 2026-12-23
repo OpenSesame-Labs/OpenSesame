@@ -241,10 +241,11 @@ async fn recipes_list_by_origin_and_delete_by_version() {
         listed.iter().map(|r| r.origin.as_str()).collect::<Vec<_>>(),
         ["https://another.example", ORIGIN]
     );
-    assert_eq!(
-        db.list_web_login_recipes("org:two").await.unwrap(),
-        [] as [opensesame_storage::web_login_runs::recipes::StoredRecipeRecord; 0]
-    );
+    assert!(db
+        .list_web_login_recipes("org:two")
+        .await
+        .unwrap()
+        .is_empty());
 
     assert_eq!(
         db.delete_web_login_recipe(ORG, ORIGIN, 9, &AUDIT)

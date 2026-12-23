@@ -5,8 +5,8 @@ use opensesame_connector_host::HostRuntime;
 use opensesame_domain::{
     ActorId, ActorInstanceId, AuthorityContext, AuthorityContextId, AuthorityContextMode,
     CapabilitySet, CeilingInput, ClientId, ConnectionId, DomainError, GrantConstraints, GrantId,
-    IntentId, OfflineUse, OrganizationId, PrincipalId, ProjectId, ResourceSelector, TaskRun,
-    TaskRunId, TaskTemplateId, FROZEN_INTENT_SCHEMA_VERSION,
+    IntentId, OfflineUse, OrganizationId, PrincipalId, ProjectId, ResourceSelector, TaskRunId,
+    TaskTemplateId, FROZEN_INTENT_SCHEMA_VERSION,
 };
 use opensesame_storage::Db;
 use opensesame_task_access::{InMemoryTaskStore, StartTaskParams};
@@ -129,11 +129,10 @@ fn a_grant_only_covers_what_it_was_narrowed_to() {
     assert!(assert_grant_covers_frozen_intent(&actor_scoped, &intent).is_ok());
 }
 
-/// A running task whose ceiling is exactly `read` on `doc:1`.
-fn started_task(
-    org: OrganizationId,
-    principal: PrincipalId,
-) -> (TaskAccessEngine<InMemoryTaskStore>, TaskRun) {
+#[tokio::test]
+async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
+    let org = OrganizationId::new();
+    let principal = PrincipalId::new();
     let capabilities = CapabilitySet::new(vec![Capability::new(
         "read",
         ResourceSelector::exact("doc:1"),
@@ -165,40 +164,6 @@ fn started_task(
             now: Utc::now(),
         })
         .unwrap();
-    (tasks, run)
-}
-
-fn is_digest_mismatch(error: &anyhow::Error) -> bool {
-    matches!(
-        error.downcast_ref::<DomainError>(),
-        Some(DomainError::FrozenIntentDigestMismatch)
-    )
-}
-
-async fn frozen_error(
-    broker: &Broker,
-    tasks: &TaskAccessEngine<InMemoryTaskStore>,
-    input: FrozenInvokeInput,
-) -> anyhow::Error {
-    broker.invoke_frozen(tasks, input).await.unwrap_err()
-}
-
-async fn recovery_error(
-    broker: &Broker,
-    tasks: &TaskAccessEngine<InMemoryTaskStore>,
-    input: FrozenInvokeInput,
-) -> anyhow::Error {
-    broker
-        .recover_frozen_receipt(tasks, input)
-        .await
-        .unwrap_err()
-}
-
-#[tokio::test]
-async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
-    let org = OrganizationId::new();
-    let principal = PrincipalId::new();
-    let (tasks, run) = started_task(org, principal);
     let mut intent = sample_intent(org, principal);
     intent.task_run_id = run.id;
     intent.task_state_version = run.state_version;
@@ -229,12 +194,21 @@ async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
 
     let mut mutated_arguments = invoke();
     mutated_arguments.intent.canonical_arguments = json!({"changed": true});
-    let error = frozen_error(&broker, &tasks, mutated_arguments).await;
-    assert!(is_digest_mismatch(&error));
+    let error = broker
+        .invoke_frozen(&tasks, mutated_arguments)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error.downcast_ref::<DomainError>(),
+        Some(DomainError::FrozenIntentDigestMismatch)
+    ));
     let mut wrong_capability = invoke();
     wrong_capability.required_capability =
         Capability::new("read", ResourceSelector::exact("other"));
-    let error = frozen_error(&broker, &tasks, wrong_capability).await;
+    let error = broker
+        .invoke_frozen(&tasks, wrong_capability)
+        .await
+        .unwrap_err();
     assert!(error
         .to_string()
         .contains("does not match the frozen operation"));
@@ -256,11 +230,17 @@ async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
     let mut changed_actor = invoke();
     changed_actor.intent.actor_id = ActorId::new();
     changed_actor.intent = changed_actor.intent.with_computed_digest().unwrap();
-    let error = frozen_error(&broker, &tasks, changed_actor).await;
+    let error = broker
+        .invoke_frozen(&tasks, changed_actor)
+        .await
+        .unwrap_err();
     assert!(error.to_string().contains("different or missing binding"));
     let mut changed_grant = invoke();
     changed_grant.grant.id = GrantId::new();
-    let error = frozen_error(&broker, &tasks, changed_grant).await;
+    let error = broker
+        .invoke_frozen(&tasks, changed_grant)
+        .await
+        .unwrap_err();
     assert!(error.to_string().contains("different or missing binding"));
     let recovered = broker
         .recover_frozen_receipt(&tasks, invoke())
@@ -269,19 +249,31 @@ async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
     assert_eq!(recovered.id, first.id);
     let mut revoked = invoke();
     revoked.grant.revoked_at = Some(Utc::now());
-    let error = recovery_error(&broker, &tasks, revoked).await;
+    let error = broker
+        .recover_frozen_receipt(&tasks, revoked)
+        .await
+        .unwrap_err();
     assert!(matches!(
         error.downcast_ref::<DomainError>(),
         Some(DomainError::GrantRevoked)
     ));
     let mut mutated = invoke();
     mutated.intent.canonical_arguments = json!({"changed": true});
-    let error = recovery_error(&broker, &tasks, mutated).await;
-    assert!(is_digest_mismatch(&error));
-    broker.policy.relationships = opensesame_authz::RelationshipStore::default();
-    let error = frozen_error(&broker, &tasks, invoke()).await;
+    let error = broker
+        .recover_frozen_receipt(&tasks, mutated)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error.downcast_ref::<DomainError>(),
+        Some(DomainError::FrozenIntentDigestMismatch)
+    ));
+    broker.policy.relationships = Default::default();
+    let error = broker.invoke_frozen(&tasks, invoke()).await.unwrap_err();
     assert!(error.to_string().contains("current authorization denied"));
-    let error = recovery_error(&broker, &tasks, invoke()).await;
+    let error = broker
+        .recover_frozen_receipt(&tasks, invoke())
+        .await
+        .unwrap_err();
     assert!(error.to_string().contains("current authorization denied"));
     broker
         .policy
@@ -290,7 +282,10 @@ async fn frozen_receipts_bind_the_organization_across_idempotent_replay() {
     tasks
         .terminate_task(intent.task_run_id, intent.task_state_version, Utc::now())
         .unwrap();
-    let error = recovery_error(&broker, &tasks, invoke()).await;
+    let error = broker
+        .recover_frozen_receipt(&tasks, invoke())
+        .await
+        .unwrap_err();
     assert!(error.to_string().contains("task run is not active"));
     assert_eq!(broker.db.count_receipts().await.unwrap(), 1);
 }

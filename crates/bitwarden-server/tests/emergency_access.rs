@@ -349,5 +349,5 @@ async fn an_invitation_waits_and_either_party_can_end_it() {
         )
         .await;
     let trusted = grantor.ok("GET", "/emergency-access/trusted", None).await;
-    assert_eq!(trusted["data"].as_array().unwrap().len(), 0);
+    assert!(trusted["data"].as_array().unwrap().is_empty());
 }

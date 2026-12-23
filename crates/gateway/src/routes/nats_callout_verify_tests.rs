@@ -190,7 +190,7 @@ fn a_malformed_peer_list_never_widens_into_any_certificate() {
     ] {
         assert!(parse_cert_peers(bad).is_err(), "{bad}");
     }
-    assert_eq!(parse_cert_peers("").unwrap().len(), 0);
+    assert!(parse_cert_peers("").unwrap().is_empty());
     let entry = format!("{}=iss|sub", "A".repeat(64));
     assert_eq!(
         parse_cert_peers(&entry).unwrap()[0].leaf_sha256,

@@ -216,11 +216,8 @@ async fn an_oauth_key_without_tags_is_refused_before_it_is_asked() {
         (status, answered["error"].clone()),
         (StatusCode::BAD_REQUEST, json!("tags_required"))
     );
-    assert_eq!(stub.lock().unwrap().seen, [] as [(String, String); 0]);
-    assert_eq!(
-        store.audit().recent(10).unwrap(),
-        [] as [opensesame_tailnet_admin::AuditEntry; 0]
-    );
+    assert!(stub.lock().unwrap().seen.is_empty());
+    assert!(store.audit().recent(10).unwrap().is_empty());
 }
 
 #[tokio::test]

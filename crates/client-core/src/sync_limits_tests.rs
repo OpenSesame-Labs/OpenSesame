@@ -6,7 +6,7 @@ use crate::{
 use serde::de::Visitor;
 use serde_json::{json, Value};
 
-fn snapshot(blobs: &[Value]) -> Value {
+fn snapshot(blobs: Vec<Value>) -> Value {
     json!({
         "format": SNAPSHOT_FORMAT,
         "version": SNAPSHOT_VERSION,
@@ -20,7 +20,7 @@ fn snapshot(blobs: &[Value]) -> Value {
 fn unknown_fields_are_rejected_during_deserialization() {
     let mut item = json!({"id": "entry", "epoch": 1, "ciphertext": [1]});
     item["extra"] = json!(1);
-    assert!(CiphertextSyncSnapshot::from_json(&snapshot(&[item]).to_string()).is_err());
+    assert!(CiphertextSyncSnapshot::from_json(&snapshot(vec![item]).to_string()).is_err());
     let persisted = json!({
         "version": 2,
         "cursor": {"device_id": "device", "epoch": 0},
@@ -32,7 +32,7 @@ fn unknown_fields_are_rejected_during_deserialization() {
         Ok(_) => panic!("persisted blob with extra field was accepted"),
     };
     assert!(err.contains("unknown field"), "{err}");
-    let mut bad_cursor = snapshot(&[]);
+    let mut bad_cursor = snapshot(vec![]);
     bad_cursor["cursor"]["extra"] = json!(1);
     assert!(CiphertextSyncSnapshot::from_json(&bad_cursor.to_string()).is_err());
 }
@@ -40,7 +40,7 @@ fn unknown_fields_are_rejected_during_deserialization() {
 #[test]
 fn json_parsers_reject_excess_counts_and_bounded_strings() {
     let item = json!({"id": "entry", "epoch": 1, "ciphertext": [1]});
-    let too_many = snapshot(&vec![item.clone(); MAX_SYNC_BLOBS + 1]).to_string();
+    let too_many = snapshot(vec![item.clone(); MAX_SYNC_BLOBS + 1]).to_string();
     assert!(CiphertextSyncSnapshot::from_json(&too_many).is_err());
     let persisted = json!({
         "version": 2, "cursor": {"device_id": "device", "epoch": 0},
@@ -50,11 +50,11 @@ fn json_parsers_reject_excess_counts_and_bounded_strings() {
     assert!(SyncStore::from_persisted_json(&DeviceKey::generate(), &persisted).is_err());
     let mut long_id = item;
     long_id["id"] = json!("x".repeat(MAX_SYNC_ID_BYTES + 1));
-    assert!(CiphertextSyncSnapshot::from_json(&snapshot(&[long_id]).to_string()).is_err());
-    let mut long_device = snapshot(&[]);
+    assert!(CiphertextSyncSnapshot::from_json(&snapshot(vec![long_id]).to_string()).is_err());
+    let mut long_device = snapshot(vec![]);
     long_device["cursor"]["device_id"] = json!("x".repeat(MAX_SYNC_DEVICE_ID_BYTES + 1));
     assert!(CiphertextSyncSnapshot::from_json(&long_device.to_string()).is_err());
-    let mut long_project = snapshot(&[]);
+    let mut long_project = snapshot(vec![]);
     long_project["project_id"] = json!("x".repeat(MAX_SYNC_PROJECT_ID_BYTES + 1));
     assert!(CiphertextSyncSnapshot::from_json(&long_project.to_string()).is_err());
 }
@@ -63,7 +63,7 @@ fn json_parsers_reject_excess_counts_and_bounded_strings() {
 fn ciphertext_is_bounded_during_deserialization() {
     let item =
         json!({"id": "entry", "epoch": 1, "ciphertext": vec![1_u8; MAX_SYNC_CIPHERTEXT_BYTES + 1]});
-    let error = CiphertextSyncSnapshot::from_json(&snapshot(&[item]).to_string()).unwrap_err();
+    let error = CiphertextSyncSnapshot::from_json(&snapshot(vec![item]).to_string()).unwrap_err();
     assert!(error.to_string().contains("ciphertext exceeds"));
 }
 
@@ -86,7 +86,7 @@ fn local_store_count_limit_fails_without_advancing_the_cursor() {
 fn aggregate_bytes_and_direct_batches_are_bounded_before_decryption() {
     let key = DeviceKey::generate();
     let mut store = SyncStore::new("device");
-    let blobs: Vec<_> = (0..=(MAX_SYNC_TOTAL_BYTES / MAX_SYNC_CIPHERTEXT_BYTES))
+    let blobs: Vec<_> = (0..(MAX_SYNC_TOTAL_BYTES / MAX_SYNC_CIPHERTEXT_BYTES + 1))
         .map(|i| SyncBlob {
             id: format!("item-{i}"),
             epoch: 1,
@@ -94,7 +94,7 @@ fn aggregate_bytes_and_direct_batches_are_bounded_before_decryption() {
         })
         .collect();
     assert!(store.apply_remote(&key, &blobs).is_err());
-    assert_eq!(store.opaque_blobs(), [] as [SyncBlob; 0]);
+    assert!(store.opaque_blobs().is_empty());
     assert_eq!(store.cursor().epoch, 0);
     assert!(check_json_size(MAX_SYNC_JSON_BYTES).is_ok());
     assert!(check_json_size(MAX_SYNC_JSON_BYTES + 1).is_err());
@@ -107,8 +107,9 @@ fn native_load_rejects_an_oversized_file_before_reading_it() {
     file.as_file()
         .set_len(MAX_SYNC_JSON_BYTES as u64 + 1)
         .unwrap();
-    let Err(error) = SyncStore::load_path(&DeviceKey::generate(), file.path()) else {
-        panic!("oversized file was accepted")
+    let error = match SyncStore::load_path(&DeviceKey::generate(), file.path()) {
+        Err(error) => error,
+        Ok(_) => panic!("oversized file was accepted"),
     };
     assert!(error.to_string().contains("oversized sync file"));
 }
@@ -174,7 +175,7 @@ fn bounded_blob_rejects_invalid_epoch() {
         let direct = bounded_blob_error(item.clone());
         assert!(direct.contains("invalid sync epoch"), "{direct}");
         let via_snapshot =
-            CiphertextSyncSnapshot::from_json(&snapshot(&[item]).to_string()).unwrap_err();
+            CiphertextSyncSnapshot::from_json(&snapshot(vec![item]).to_string()).unwrap_err();
         assert!(
             via_snapshot.to_string().contains("invalid sync epoch"),
             "{via_snapshot}"
@@ -231,7 +232,7 @@ fn ciphertext_bytes_form_respects_limit() {
     assert_visit_byte_buf_respects_limit();
 }
 
-/// Direct `visit_byte_buf` coverage. `serde_json` does not call this visitor method.
+/// Direct `visit_byte_buf` coverage. serde_json does not call this visitor method.
 fn assert_visit_byte_buf_respects_limit() {
     let accepted = super::BytesVisitor
         .visit_byte_buf::<serde::de::value::Error>(vec![1, 2, 3])

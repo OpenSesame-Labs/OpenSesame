@@ -312,7 +312,7 @@ mod tests {
             serde_json::json!({}),
         )
         .unwrap();
-        assert_ne!(frozen.intent_digest, "");
+        assert!(!frozen.intent_digest.is_empty());
         assert!(frozen.assert_digest().is_ok());
     }
 }

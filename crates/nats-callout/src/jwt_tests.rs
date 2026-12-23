@@ -22,7 +22,7 @@ fn valid_request_round_trips() {
     assert_eq!(verified.claims.aud, REQUEST_AUDIENCE);
     assert_eq!(verified.claims.nats.connect_opts.auth_token, "tok");
     assert_eq!(verified.raw(), token);
-    assert_ne!(verified.claims.jti, "");
+    assert!(!verified.claims.jti.is_empty());
 }
 
 #[test]

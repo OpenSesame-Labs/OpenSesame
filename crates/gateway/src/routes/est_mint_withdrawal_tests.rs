@@ -44,73 +44,6 @@ fn install_transport(state: &mut AppState) {
     ));
 }
 
-/// A real root whose sealed key can sign; returns its authority id.
-async fn seed_issuing_root(state: &AppState, organization: &str, now: &str) -> String {
-    let generated = ca::generate_root(&CaParams {
-        subject: SubjectDn::common_name("EST Mint Root"),
-        key_algorithm: KeyAlgorithm::EcdsaP256,
-        not_before: OffsetDateTime::now_utc() - Duration::minutes(1),
-        not_after: OffsetDateTime::now_utc() + Duration::days(365),
-        path_len: None,
-        crl_distribution_points: Vec::new(),
-    })
-    .expect("root ca");
-    let authority_id = "certificate-authority:est-mint".to_owned();
-    let sealing = super::super::sealing_key(state).expect("sealing key");
-    let pem = generated.key.private_key_pkcs8_pem();
-    let blob = seal_scoped(
-        &sealing,
-        "certificate_authority",
-        &authority_id,
-        organization,
-        pem.as_bytes(),
-    )
-    .expect("seal ca key");
-    state
-        .db
-        .insert_certificate_authority(&StoredCertificateAuthority {
-            id: authority_id.clone(),
-            organization_id: organization.to_owned(),
-            issuer_kind: "opensesame_private_ca".into(),
-            issuer_connection_id: None,
-            display_name: "EST Mint Root".into(),
-            public_metadata_json: json!({"certificate": generated.certificate_pem}).to_string(),
-            sealed_material: SealedCertificateMaterial {
-                key_id: "opensesame-connection-key:v1".into(),
-                ciphertext: blob.ciphertext,
-                nonce: blob.nonce,
-                aad_digest: blob.aad_digest,
-            },
-            is_default: false,
-            status: "active".into(),
-            version: 1,
-            created_at: now.to_owned(),
-            updated_at: now.to_owned(),
-        })
-        .await
-        .expect("authority");
-    assert!(state
-        .db
-        .update_signing_config(&StoredCaSigningConfig {
-            certificate_authority_id: authority_id.clone(),
-            organization_id: organization.to_owned(),
-            kind: "root".into(),
-            key_algorithm: KeyAlgorithm::EcdsaP256.as_str().to_owned(),
-            key_source: "sealed".into(),
-            hsm_connector_id: None,
-            hsm_key_label: None,
-            path_len: None,
-            crl_enabled: false,
-            crl_mirrors_json: None,
-            parent_id: None,
-            pending_csr_pem: None,
-            version: 1,
-        })
-        .await
-        .expect("signing config"));
-    authority_id
-}
-
 /// A policy, a real issuing root, a CA-backed profile, and a sealed
 /// passphrase: everything a successful `simpleenroll` needs.
 async fn seed_issuing_profile(state: &AppState, passphrase: &str) -> String {
@@ -133,8 +66,68 @@ async fn seed_issuing_profile(state: &AppState, passphrase: &str) -> String {
         })
         .await
         .expect("policy");
+    let generated = ca::generate_root(&CaParams {
+        subject: SubjectDn::common_name("EST Mint Root"),
+        key_algorithm: KeyAlgorithm::EcdsaP256,
+        not_before: OffsetDateTime::now_utc() - Duration::minutes(1),
+        not_after: OffsetDateTime::now_utc() + Duration::days(365),
+        path_len: None,
+        crl_distribution_points: Vec::new(),
+    })
+    .expect("root ca");
+    let authority_id = "certificate-authority:est-mint".to_owned();
     let sealing = super::super::sealing_key(state).expect("sealing key");
-    let authority_id = seed_issuing_root(state, &organization, &now).await;
+    let pem = generated.key.private_key_pkcs8_pem();
+    let blob = seal_scoped(
+        &sealing,
+        "certificate_authority",
+        &authority_id,
+        &organization,
+        pem.as_bytes(),
+    )
+    .expect("seal ca key");
+    state
+        .db
+        .insert_certificate_authority(&StoredCertificateAuthority {
+            id: authority_id.clone(),
+            organization_id: organization.clone(),
+            issuer_kind: "opensesame_private_ca".into(),
+            issuer_connection_id: None,
+            display_name: "EST Mint Root".into(),
+            public_metadata_json: json!({"certificate": generated.certificate_pem}).to_string(),
+            sealed_material: SealedCertificateMaterial {
+                key_id: "opensesame-connection-key:v1".into(),
+                ciphertext: blob.ciphertext,
+                nonce: blob.nonce,
+                aad_digest: blob.aad_digest,
+            },
+            is_default: false,
+            status: "active".into(),
+            version: 1,
+            created_at: now.clone(),
+            updated_at: now.clone(),
+        })
+        .await
+        .expect("authority");
+    assert!(state
+        .db
+        .update_signing_config(&StoredCaSigningConfig {
+            certificate_authority_id: authority_id.clone(),
+            organization_id: organization.clone(),
+            kind: "root".into(),
+            key_algorithm: KeyAlgorithm::EcdsaP256.as_str().to_owned(),
+            key_source: "sealed".into(),
+            hsm_connector_id: None,
+            hsm_key_label: None,
+            path_len: None,
+            crl_enabled: false,
+            crl_mirrors_json: None,
+            parent_id: None,
+            pending_csr_pem: None,
+            version: 1,
+        })
+        .await
+        .expect("signing config"));
     let profile_id = "profile-est-mint".to_owned();
     state
         .db
