@@ -1,10 +1,11 @@
 /**
  * A release that waited on an edit still lands.
  *
- * Lock saves a draft when one is registered; it never reloads the page.
- * A hidden tab may apply a waiting release after its own delay. A visible
- * tab is left alone: reading is not idle. The vault's own idle lock asks for
- * the same draft before it drops the key.
+ * A reload locks an open vault, and erases one being tried without saving.
+ * So a release waits until the vault is locked. A hidden tab may apply it
+ * after its own delay, but never over a guest's vault. A visible tab is left
+ * alone: reading is not idle. Locking saves a draft first when a release is
+ * waiting, and so does the vault's own idle lock.
  */
 
 import {
@@ -13,9 +14,13 @@ import {
   updateIsOwed,
   workerStatus,
 } from "@opensesame/app-core/lib/capabilities/worker-controller.js";
-import { saveDirtyDrafts } from "@opensesame/app-core/lib/dirty-edit.js";
+import {
+  holdReload,
+  saveDirtyDrafts,
+} from "@opensesame/app-core/lib/dirty-edit.js";
 import { subscribeNotices } from "@opensesame/app-core/lib/notices.js";
 import { idleLockSeams } from "@opensesame/app-core/lib/vault/idle-lock.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useEffect, useSyncExternalStore } from "react";
 import { useDirtyFormWatch } from "./dirty-forms.js";
 import { syncShellUpdateNotice } from "./shell-update.js";
@@ -35,7 +40,36 @@ export function lockAfterDraft(store: { lock: () => void }): void {
   void saveDirtyDrafts().finally(() => store.lock());
 }
 
-function installSessionReload(): () => void {
+/** Hold a release for as long as a vault is open on this page. */
+export function holdUpdateWhileOpen(): () => void {
+  let release: (() => void) | null = null;
+  const settle = () => {
+    if (vaultStore.getSnapshot().status === "unlocked") {
+      release ??= holdReload();
+      return;
+    }
+    release?.();
+    release = null;
+  };
+  const stop = vaultStore.subscribe(settle);
+  settle();
+  return () => {
+    stop();
+    release?.();
+    release = null;
+  };
+}
+
+/** A release is waiting, and landing it out of sight would erase nothing. */
+function mayUpdateUnseen(): boolean {
+  return (
+    document.visibilityState === "hidden" &&
+    updateIsOwed() &&
+    vaultStore.getSnapshot().guest !== true
+  );
+}
+
+export function installSessionReload(): () => void {
   const previous = idleLockSeams.beforeLock;
   idleLockSeams.beforeLock = () => (updateIsOwed() ? saveDirtyDrafts() : null);
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -46,10 +80,10 @@ function installSessionReload(): () => void {
   };
   const onVisibility = () => {
     clearTimer();
-    if (document.visibilityState !== "hidden" || !updateIsOwed()) return;
+    if (!mayUpdateUnseen()) return;
     timer = setTimeout(() => {
       timer = null;
-      if (document.visibilityState !== "hidden" || !updateIsOwed()) return;
+      if (!mayUpdateUnseen()) return;
       void saveDirtyDrafts().finally(() => forceSessionReload("idle"));
     }, HIDDEN_UPDATE_MS);
   };
@@ -87,5 +121,6 @@ function useShellUpdateNotice(): void {
 export function useSwUpdateHost(): void {
   useDirtyFormWatch();
   useShellUpdateNotice();
+  useEffect(() => holdUpdateWhileOpen(), []);
   useEffect(() => installSessionReload(), []);
 }

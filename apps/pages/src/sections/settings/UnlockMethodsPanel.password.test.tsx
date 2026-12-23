@@ -29,7 +29,7 @@ afterAll(restoreSeams);
 const GOOD = "copper lantern meadow";
 
 /**
- * A new vault is locked with a password (ADR 0231), so Settings can change it,
+ * A new vault is locked with a password (ADR 0232), so Settings can change it,
  * add one to a vault that has none, and drop it once another key is in place.
  */
 describe("UnlockMethodsPanel — the master password", () => {

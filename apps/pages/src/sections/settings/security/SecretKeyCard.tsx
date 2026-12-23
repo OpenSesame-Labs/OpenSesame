@@ -85,7 +85,7 @@ function facts(authenticator: boolean) {
 
 /**
  * The one card a typed key is set or changed in: a PIN, or the vault's password
- * (ADR 0231). Changing one asks for no old value: the vault is already open,
+ * (ADR 0232). Changing one asks for no old value: the vault is already open,
  * and a person who came in by their recovery key does not know it.
  */
 export function SecretKeyCard({

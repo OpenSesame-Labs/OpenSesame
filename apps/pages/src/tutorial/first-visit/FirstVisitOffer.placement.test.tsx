@@ -21,7 +21,7 @@ import { stubSupportController } from "../support-controller.test-support.js";
 import { FirstVisitOffer, firstVisitSeams } from "./FirstVisitOffer.js";
 
 // The gate cases below belong to a device that already holds a vault.
-firstVisitSeams.vaultless = () => false;
+firstVisitSeams.outside = () => false;
 const originalGuidance = { ...guidanceSeams };
 const originalSeams = { ...firstVisitSeams };
 const gate = { holds: () => true };
@@ -70,10 +70,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("starts nothing on a gate while this device has no vault", () => {
+it("starts nothing on a gate while no vault is open", () => {
   setGuidanceMode("auto");
-  firstVisitSeams.vaultless = () => true;
-  for (const route of ["/unlock/door", "/unlock/signin", "/setup/choose"]) {
+  firstVisitSeams.outside = () => true;
+  for (const route of ["/unlock/door", "/unlock/form", "/setup/choose"]) {
     const { started, view } = mount(route, true);
     expect(started, route).toHaveLength(0);
     view.unmount();

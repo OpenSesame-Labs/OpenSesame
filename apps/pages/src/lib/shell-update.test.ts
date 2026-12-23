@@ -22,7 +22,9 @@ describe("shell presence", () => {
     expect(shellPresenceLabel({ offline: true, updateReady: true })).toBe(
       `Offline. ${UPDATE_READY_LABEL}`,
     );
-    expect(UPDATE_READY_LABEL).toBe("Update ready — Save, then reload");
+    expect(UPDATE_READY_LABEL).toBe(
+      "Update ready — installs when you lock the vault",
+    );
   });
 
   it("puts a waiting release in the tray and takes it down when the release is gone", () => {
@@ -30,9 +32,9 @@ describe("shell presence", () => {
     expect(listNotices()).toMatchObject([
       {
         id: "shell:update-ready",
-        tone: "warn",
+        tone: "info",
         title: "Update ready",
-        body: "Save, then reload.",
+        body: expect.stringContaining("next time you lock the vault"),
       },
     ]);
     syncShellUpdateNotice(true);

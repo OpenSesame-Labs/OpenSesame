@@ -174,6 +174,8 @@ async function comeBack(page, walk, password = PASSWORD) {
   const field = page.getByLabel(/password/i).first();
   await field.waitFor(PATIENCE);
   await shot(page, walk, "5-coming-back");
+  await page.waitForTimeout(1500);
+  await noTour(page, "over the unlock page");
   await field.fill(password);
   await field.press("Enter");
   await vaultOpen(page);
@@ -201,7 +203,14 @@ async function forgetThePassword(page, walk, key) {
   await field.fill(key.replace(/\s/g, ""));
   await field.press("Enter");
   await vaultOpen(page);
-  const row = page.locator(".sw", { hasText: /^Password/ }).first();
+  const tour = page.getByRole("button", { name: "Exit tutorial" });
+  await tour.waitFor({ timeout: 8_000 }).then(
+    () => tour.click(),
+    () => {},
+  );
+  const row = page
+    .locator("#unlock-methods .sw", { hasText: /^Password/ })
+    .first();
   await row.getByRole("button", { name: "Change" }).click();
   const sheet = page.getByRole("dialog", { name: "Password" });
   await sheet.getByLabel("New password").fill(NEXT);

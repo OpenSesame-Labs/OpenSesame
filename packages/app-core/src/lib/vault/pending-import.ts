@@ -93,12 +93,6 @@ export function subscribePendingImport(listener: Listener): () => void {
 let making = false;
 let offered = false;
 let created = false;
-/**
- * An app update reloads the page, and a reload locks the vault. Nobody should
- * be shown a lock over the vault they made a moment ago, so an update waits
- * until this one is locked.
- */
-let releaseUpdate: (() => void) | null = null;
 const offerListeners = new Set<() => void>();
 
 function setOffered(next: boolean): void {
@@ -135,7 +129,6 @@ export function recoveryQuestionOpen(): boolean {
 export function offerRecoveryKey(): void {
   if (vaultStore.getSnapshot().status !== "unlocked") return;
   created = true;
-  releaseUpdate ??= holdReload();
   setOffered(true);
 }
 
@@ -162,6 +155,4 @@ export function subscribeRecoveryOffer(listener: () => void): () => void {
 vaultStore.onLock(() => {
   created = false;
   setOffered(false);
-  releaseUpdate?.();
-  releaseUpdate = null;
 });
