@@ -208,7 +208,7 @@ it("refuses a HEAD result when its original signal aborts during empty-stream se
 });
 
 it("sends each kind of payload on a page with no SharedArrayBuffer", async () => {
-  const sent: unknown[] = [];
+  const sent: (string | Uint8Array)[] = [];
   class Native extends EventTarget {
     readyState = 1;
     binaryType = "arraybuffer";
@@ -216,7 +216,7 @@ it("sends each kind of payload on a page with no SharedArrayBuffer", async () =>
       super();
       setTimeout(() => this.dispatchEvent(new Event("open")), 0);
     }
-    send(value: unknown) {
+    send(value: string | Uint8Array) {
       sent.push(value);
     }
   }
