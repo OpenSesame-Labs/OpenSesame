@@ -35,7 +35,6 @@ import { useSupportRoute } from "../tutorial/session.js";
 import "./door.css";
 import "./broker.css";
 import { FailureNotice } from "../components/FailureNotice.js";
-import { StatusMark } from "../components/StatusMark.js";
 
 type Phase =
   | { kind: "invalid"; error: string; detail: string; state?: string }
@@ -78,24 +77,33 @@ function resumePath(request: BrokerRequest): string {
   return `/broker/authorize?${params.toString()}`;
 }
 
-/** The sentence a failed phase would have painted; it goes to the tray. */
+/**
+ * A failed phase, told twice: `said` on the card, for the person who came to
+ * sign in, and `message` in the tray, with what the site's maker needs.
+ */
 function brokerFailure(
   phase: Phase,
-): { title: string; message: string } | null {
+): { title: string; message: string; said: string } | null {
   if (phase.kind === "invalid") {
     return {
       title: "Invalid request",
       message: `${phase.error} — ${phase.detail}`,
+      said: "The site that sent you here did not ask in a way that is safe to answer. Nothing was shared. Go back to the site and try again, or tell the people who run it.",
     };
   }
   if (phase.kind === "blocked") {
     return {
       title: "Domain not allowed",
       message: `${phase.request.origin} — ${phase.detail}`,
+      said: `Your rules do not allow signing in to ${phase.request.origin}. Nothing was shared.`,
     };
   }
   if (phase.kind === "error") {
-    return { title: "Sign-in failed", message: phase.message };
+    return {
+      title: "Sign-in failed",
+      message: phase.message,
+      said: phase.message,
+    };
   }
   return null;
 }
@@ -241,13 +249,12 @@ export function BrokerAuthorize() {
           <p className="broker__status">Checking request…</p>
         ) : null}
 
-        {/* The failure is a mark on the card that stands for the request; its
-            sentence is the mark's label and a notice in the tray. */}
+        {/* What went wrong, in words, on the card that stands for the request;
+            the site's own fault is spelled out by the notice in the tray. */}
         {failure ? (
           <div className="broker__card">
-            <h2>
-              {failure.title} <StatusMark tone="err" label={failure.message} />
-            </h2>
+            <h2>{failure.title}</h2>
+            <p>{failure.said}</p>
           </div>
         ) : null}
 
