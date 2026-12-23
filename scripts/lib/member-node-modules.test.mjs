@@ -61,17 +61,6 @@ const ALLOWED = [
     reason:
       "binds that temporary Vite mountpoint inside the isolated visual sandbox",
   },
-  {
-    path: "packages/agent-sandboxes/src/boat-agent.ts",
-    text: "packages/cua-password-reset/node_modules/.bin/agent-browser",
-    reason:
-      "runs inside a remote sandbox after the same script's `npm ci`, which makes that layout; never against this checkout",
-  },
-  {
-    path: "packages/agent-sandboxes/src/boat-agent.test.ts",
-    text: '"./node_modules/.bin/tsx"',
-    reason: "asserts the sandbox bootstrap command above",
-  },
 ];
 
 const allowed = (finding) =>
