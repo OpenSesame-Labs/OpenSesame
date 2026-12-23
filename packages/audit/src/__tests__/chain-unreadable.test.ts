@@ -51,11 +51,14 @@ describe("a chain whose newest row will not open", () => {
     expect(store.rows[0]?.previousDigest).not.toBe(AUDIT_CHAIN_GENESIS);
   });
 
-  it("still tolerates an ordinary read failure", async () => {
+  it.each([
+    new Error("store unavailable"),
+    Object.assign(new Error("connect refused"), { code: "ECONNREFUSED" }),
+  ])("still tolerates an ordinary read failure: %s", async (failure) => {
     const store = memorySink();
     const sink = createChainedAuditSink(store, {
       tip: async () => {
-        throw new Error("store unavailable");
+        throw failure;
       },
     });
     await appendAuditEvent(sink, { eventType: "a.one", outcome: "succeeded" });

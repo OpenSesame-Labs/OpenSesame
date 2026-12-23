@@ -260,18 +260,10 @@ function installNoticePersistenceDefault(listener: PersistListener): void {
 }
 
 function restorePersistedTrayNoticesDefault(restored: Notice[]): void {
-  const ephemeral = notices.filter(
-    (notice) =>
-      notice.kind !== "status" || notice.claimToken || notice.userCode,
+  // A notice raised since the page loaded is newer than its stored copy.
+  const byId = new Map(
+    [...restored, ...notices].map((notice) => [notice.id, notice]),
   );
-  const byId = new Map<string, Notice>();
-  for (const notice of restored) byId.set(notice.id, notice);
-  for (const notice of notices) {
-    if (notice.kind === "status" && !notice.claimToken && !notice.userCode) {
-      byId.set(notice.id, notice);
-    }
-  }
-  for (const notice of ephemeral) byId.set(notice.id, notice);
   notices = [...byId.values()].sort(
     (left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt),
   );

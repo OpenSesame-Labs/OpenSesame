@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertDiscoveredUrl,
   assertDiscoveryBelongsToIssuer,
+  assertResolvedPublicHost,
   assertSecureUrl,
   trimSlash,
 } from "./secure-url.js";
@@ -10,6 +11,12 @@ describe("secure URL boundary", () => {
   it.each([
     "https://idp.example/path",
     "http://localhost:8788",
+    "http://localhost..:8788",
+    "http://localhost4:8788",
+    "http://localhost6:8788",
+    "http://localhost.localdomain:8788",
+    "http://ip6-localhost:8788",
+    "http://ip6-loopback:8788",
     "http://sub.localhost:8788",
     "http://127.0.0.1:8788",
     "http://127.255.255.255:8788",
@@ -56,6 +63,7 @@ describe("secure URL boundary", () => {
     "https://[fe80::1]/token",
     "https://service.internal/token",
     "https://service.local/token",
+    "https://service.internal../token",
   ])("remote issuers cannot redirect to private endpoint %s", (endpoint) => {
     expect(() =>
       assertDiscoveredUrl(endpoint, "token_endpoint", "https://idp.example"),
@@ -126,5 +134,61 @@ describe("secure URL boundary", () => {
         "https://idp.example",
       ),
     ).not.toThrow();
+  });
+});
+
+describe("a public name that resolves inside the network", () => {
+  const REMOTE = "https://idp.example";
+  const REFUSAL =
+    "endpoint resolves to a private or loopback address, but the issuer is remote";
+  const answering = (...addresses: string[]) =>
+    vi.fn(async () => addresses.map((address) => ({ address })));
+
+  it.each([
+    ["one private address", ["10.0.0.7"]],
+    ["loopback", ["::1"]],
+    ["one private address among public ones", ["8.8.8.8", "192.168.1.2"]],
+  ])("is refused for %s", async (_what, addresses) => {
+    await expect(
+      assertResolvedPublicHost(
+        "https://api.example/token",
+        REMOTE,
+        answering(...addresses),
+      ),
+    ).rejects.toThrow(REFUSAL);
+  });
+
+  it("is admitted when every address is public", async () => {
+    const resolve = answering("8.8.8.8", "2001:4860:4860::8888");
+    await assertResolvedPublicHost(
+      "https://api.example../token",
+      REMOTE,
+      resolve,
+    );
+    // Every address, in the resolver's order, for the name without its root dot.
+    expect(resolve).toHaveBeenCalledExactlyOnceWith("api.example", {
+      all: true,
+      verbatim: true,
+    });
+  });
+
+  it.each([
+    [
+      "the issuer is private itself",
+      "https://api.example/token",
+      "http://localhost:8788",
+    ],
+    ["the endpoint is an IPv4 literal", "https://8.8.8.8/token", REMOTE],
+    ["the endpoint is an IPv6 literal", "https://[2001:db8::1]/token", REMOTE],
+  ])("asks no resolver when %s", async (_what, endpoint, issuer) => {
+    const resolve = answering("10.0.0.7");
+    await assertResolvedPublicHost(endpoint, issuer, resolve);
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("asks the system resolver by default", async () => {
+    await expect(
+      assertResolvedPublicHost("https://localhost/token", REMOTE),
+    ).rejects.toThrow(REFUSAL);
   });
 });

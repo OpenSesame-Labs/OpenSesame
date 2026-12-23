@@ -198,6 +198,7 @@ export function renderAgentAuthLoginPage(opts: {
 /** Remove a slash suffix in linear time, including on malformed input. */
 function stripTrailingSlashes(value: string): string {
   let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  // Before the first character this reads NaN, which ends the loop.
+  while (value.charCodeAt(end - 1) === 47) end -= 1;
   return value.slice(0, end);
 }

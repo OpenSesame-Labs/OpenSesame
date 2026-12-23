@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   AgentPayloadRefused,
   REDACTED,
-  SECRET_PATTERNS,
+  SECRET_PATTERN,
   forAgent,
   looksLikeCredential,
   scrubLocalSecrets,
@@ -99,9 +99,7 @@ describe("agent payload boundary", () => {
       ),
     );
     const rule = spec.rules.find((candidate) => candidate.id === "model-key");
-    expect(SECRET_PATTERNS.map((pattern) => pattern.source)).toEqual([
-      rule?.pattern,
-    ]);
+    expect(SECRET_PATTERN.source).toBe(rule?.pattern);
   });
 
   it("returns scrubbed safe text and keeps the stable refusal contract", () => {

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import {
   AGENT_AUTH_CLAIM_CSP,
+  agentAuthClaimRedirectUri,
+  agentAuthOAuthClient,
+  claimErrorCopy,
   renderAgentAuthClaimPage,
   renderAgentAuthLoginPage,
   safeAgentAuthReturnTo,
@@ -76,6 +79,85 @@ describe("AgentAuth characterization", () => {
     const html = renderAgentAuthClaimPage({});
     expect(html).toContain('name="claim_attempt_token" value=""');
     expect(html).not.toContain('role="alert"');
+  });
+
+  it("names the session, the registration and the scopes being claimed", () => {
+    const html = renderAgentAuthClaimPage({
+      claimAttemptToken: "clat_fixed.secret",
+      principalId: "prn_<1>",
+      registrationId: "reg_<2>",
+      scopes: ["vault:read", "<vault:write>"],
+    });
+    expect(html).toContain(
+      '<dl class="record"><div><dt>Signed in</dt><dd>prn_&lt;1&gt;</dd></div>' +
+        "<div><dt>Registration</dt><dd>reg_&lt;2&gt;</dd></div>" +
+        "<div><dt>Scopes</dt><dd>vault:read · &lt;vault:write&gt;</dd></div></dl>",
+    );
+  });
+
+  it.each([{}, { scopes: [] }])("draws no empty record for %j", (opts) => {
+    const html = renderAgentAuthClaimPage(opts);
+    expect(html).not.toContain("<dl");
+    expect(html).not.toContain("<dt>");
+    expect(html).toContain("to the agent.</p></div>\n\n\n<form");
+  });
+
+  it("ties a known error's own copy to the code field", () => {
+    const html = renderAgentAuthClaimPage({ error: "expired_token" });
+    expect(html).toContain(
+      '<p class="alert" id="claim-error" role="alert">This claim link has expired. Start the ceremony again from the agent.</p>',
+    );
+    expect(html).toContain(
+      'aria-describedby="claim-hint claim-error" aria-invalid="true">',
+    );
+    expect(renderAgentAuthClaimPage({})).toContain(
+      'aria-describedby="claim-hint"></div>',
+    );
+  });
+
+  it.each([
+    [
+      "invalid_user_code",
+      "That code does not match. Ask the agent for the current 6 digits and try again.",
+    ],
+    [
+      "expired_token",
+      "This claim link has expired. Start the ceremony again from the agent.",
+    ],
+    [
+      "claimed_or_in_flight",
+      "This registration is already claimed. You can close this window.",
+    ],
+    [
+      "invalid_request",
+      "This claim link is not valid. Start the ceremony again from the agent.",
+    ],
+    ["unauthorized", "Sign in first, then return to enter the code."],
+    ["something_else", "something_else"],
+    ["toString", "toString"],
+  ])("explains %s", (error, copy) => {
+    expect(claimErrorCopy(error)).toBe(copy);
+  });
+
+  it.each([
+    ["https://id.example", "https://id.example/claim/resume"],
+    ["https://id.example/", "https://id.example/claim/resume"],
+    ["https://id.example/tenant///", "https://id.example/tenant/claim/resume"],
+    ["///", "/claim/resume"],
+    ["", "/claim/resume"],
+  ])("resumes a claim for issuer %j at %s", (issuer, uri) => {
+    expect(agentAuthClaimRedirectUri(issuer)).toBe(uri);
+  });
+
+  it("registers the claim client as a public code-flow client", () => {
+    expect(agentAuthOAuthClient("https://id.example/")).toEqual({
+      client_id: "opensesame-agent-auth",
+      client_name: "OpenSesame agent claim",
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      redirect_uris: ["https://id.example/claim/resume"],
+    });
   });
 
   it("drops protocol-relative and off-site return_to values", () => {

@@ -44,6 +44,8 @@ describe("briefOrigin", () => {
     ]) {
       expect(briefOrigin(raw).length).toBeLessThanOrEqual(raw.trim().length);
     }
+    // Encoding the four spaces costs exactly what dropping the scheme saves.
+    expect(briefOrigin("https://a/b    c")).toBe("a/b%20%20%20%20c");
   });
 });
 
@@ -108,5 +110,6 @@ describe("repoHint", () => {
       expect(hint.startsWith("/")).toBe(false);
       expect(hint.endsWith(".git")).toBe(false);
     }
+    expect(repoHint("https://a/b     c")).toBe("b%20%20%20%20%20c");
   });
 });
