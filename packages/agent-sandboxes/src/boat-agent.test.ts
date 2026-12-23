@@ -16,7 +16,7 @@ describe("Boat bootstrap command", () => {
     expect(command.indexOf("git rev-parse HEAD")).toBeLessThan(
       command.indexOf("npm ci"),
     );
-    // npm knows neither pnpm's flags nor its per-package tool folders.
+    // npm takes other flags than the tool it replaced, and keeps one tool folder.
     expect(command).toContain(
       "npm ci --ignore-scripts --no-audit --no-fund -w @opensesame/agent-sandboxes\n",
     );

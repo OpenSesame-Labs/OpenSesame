@@ -68,6 +68,10 @@ the slice at **100.00%** (31 killed, 0 timeout, 0 survived) under a scoped
 still have equivalent mutants in typed status tables and constant-to-constant
 assertions, and a mutate-list entry whose gate is not 100% is a false green.
 
+**Measured 2026-12-23:** all 24 files, 2181 killed, 15 timed out, 0 survived:
+**100.00%**, in three runs that together cover the list. The weekly release had
+reported 497 survivors, mostly because the check loaded too few suites.
+
 Worth recording is what happened in between rather than the two numbers. Files
 joined `tools/mutation/stryker.config.json` without the gate being re-run, and when it next
 was, on 2026-08-22, it stood at **90.77%** — 31 surviving and 11 uncovered
@@ -186,3 +190,8 @@ link-profile, token, token.adversarial, response, matrix, property, and
 adversarial suites. `tools/mutation/vitest.mutation.config.ts` runs each
 package's suites under that package's own Vitest config, so they boot under
 Stryker as they do under `npm test`.
+
+The suites are chosen in that config and not with Stryker's `testFiles` option.
+With `testFiles` set, Stryker 10 switches every mutant on after its module has
+loaded, so a mutant in module-level code (an allowlist, a policy table, a Content
+Security Policy string) reads as survived whatever the tests assert.

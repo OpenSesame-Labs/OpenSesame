@@ -14,14 +14,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { installLocalCertificateIssuance } from "./certs-issue.js";
 import {
   type IssuedCertificate,
   acknowledgeCertificateDelivery,
   certsSeams,
   issueCertificate,
 } from "./certs.js";
+import { installLocalCertificateIssuance } from "./certs-issue.js";
+import { registerCategorySend } from "./feature-request-send.js";
 
+const beforeInstall = { ...certsSeams };
 installLocalCertificateIssuance();
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -179,6 +181,26 @@ describe("issueCertificate", () => {
     expect(new X509Certificate(issued.certificate).subject).toBe(
       "CN=café.local",
     );
+  });
+
+  it("says so when nothing on this device can issue", async () => {
+    await expect(
+      beforeInstall.issueCertificate({ commonName: "x" }),
+    ).rejects.toThrow("Certificate issuance is not installed.");
+  });
+
+  it("runs the connectors saved for certificates", async () => {
+    let runs = 0;
+    const stop = registerCategorySend("certificates", () => {
+      runs += 1;
+      return [];
+    });
+    try {
+      await issueSample();
+    } finally {
+      stop();
+    }
+    expect(runs).toBe(1);
   });
 
   it("routes the exported functions through the seam", async () => {

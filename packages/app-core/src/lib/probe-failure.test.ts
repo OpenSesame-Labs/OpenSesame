@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const env = vi.hoisted(() => ({ online: true }));
+
+import { isOnline as deviceOnline } from "./connectivity.js";
 import {
   type FailureClass,
   classifyResponse,
@@ -11,6 +13,7 @@ import {
   probeFailureSeams,
 } from "./probe-failure.js";
 
+const { isOnline: installed } = probeFailureSeams;
 const isOnline = vi.fn(() => env.online);
 probeFailureSeams.isOnline = isOnline;
 
@@ -25,6 +28,10 @@ const ALL: FailureClass[] = [
 
 afterEach(() => {
   env.online = true;
+});
+
+it("asks the device whether it has a network unless told otherwise", () => {
+  expect(installed).toBe(deviceOnline);
 });
 
 describe("classifyThrown", () => {
