@@ -17,7 +17,7 @@
   },
   "totals": {
     "files": 434,
-    "violations": 688,
+    "violations": 687,
     "oversizedLines": 205177
   },
   "files": {
@@ -98,8 +98,7 @@
       "max-lines-per-function": 1
     },
     "apps/pages/src/modules/sharing.live/live-join-route-parts.tsx": {
-      "complexity": 1,
-      "max-lines-per-function": 1
+      "complexity": 1
     },
     "apps/pages/src/screens/BrokerAuthorize.tsx": {
       "max-lines-per-function": 1
