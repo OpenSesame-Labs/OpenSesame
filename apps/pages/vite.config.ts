@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defaultClientConditions, defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { configDefaults } from "vitest/config";
 import { crossOriginOpenerPolicy } from "../../packages/app-core/src/lib/opener-policy.ts";
@@ -56,14 +56,16 @@ const osDomainWallet = fileURLToPath(
  * curves 2.0.1, which emits a second secp256k1 (Point, getPublicKey, sign
  * and verify with `prehash: false`, schnorr). One resolution keeps a single
  * copy. Those callers use the surface 2.4.0 still exports. The copy is the one
- * app-core resolves, wherever the install placed it.
+ * app-core resolves, wherever the install placed it. @noble/hashes is the same
+ * case: the 2.0.1 those two pin is a second sha256.
  */
-const nobleCurves = dependencyRoot(
-  fileURLToPath(
-    new URL("../../packages/app-core/package.json", import.meta.url),
-  ),
-  "@noble/curves",
-);
+const appCoreCopy = (name: string) =>
+  dependencyRoot(
+    fileURLToPath(
+      new URL("../../packages/app-core/package.json", import.meta.url),
+    ),
+    name,
+  );
 
 function redirectBareBase(
   req: import("node:http").IncomingMessage,
@@ -160,6 +162,8 @@ export default defineConfig({
     ),
   },
   resolve: {
+    // rxjs keeps its modern build behind this name; its default is ES5.
+    conditions: ["es2015", ...defaultClientConditions],
     dedupe: configuredMsalDedupe(),
     alias: {
       // Subpaths must precede the bare package alias; otherwise Vite resolves
@@ -167,7 +171,8 @@ export default defineConfig({
       "@opensesame/os-domain/authority-templates": osDomainAuthorityTemplates,
       "@opensesame/os-domain/wallet": osDomainWallet,
       "@opensesame/os-domain": osDomainBrowser,
-      "@noble/curves": nobleCurves,
+      "@noble/curves": appCoreCopy("@noble/curves"),
+      "@noble/hashes": appCoreCopy("@noble/hashes"),
     },
   },
   optimizeDeps: {
