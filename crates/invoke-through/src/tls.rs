@@ -149,6 +149,15 @@ pub(crate) fn build_pinned_client(host: &str, addrs: &[SocketAddr]) -> HttpsClie
     build_with_resolver(None, Resolver::pinned(host, addrs))
 }
 
+/// The one crypto provider this crate's TLS uses, named at every config.
+#[expect(
+    deprecated,
+    reason = "the workspace links one rustls provider, ring; rustls discourages it for lacking post-quantum key exchange"
+)]
+fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 fn build_with_resolver(tls: Option<&TlsClientSpec>, resolver: Resolver) -> HttpsClient {
     let mut http = HttpConnector::new_with_resolver(resolver);
     http.enforce_http(false);
@@ -164,7 +173,8 @@ fn build_with_resolver(tls: Option<&TlsClientSpec>, resolver: Resolver) -> Https
             builder.enable_http1().enable_http2().wrap_connector(http)
         }
         None => HttpsConnectorBuilder::new()
-            .with_webpki_roots()
+            .with_provider_and_webpki_roots(tls_provider())
+            .expect("the provider supports the default protocol versions")
             .https_or_http()
             .enable_http1()
             .enable_http2()

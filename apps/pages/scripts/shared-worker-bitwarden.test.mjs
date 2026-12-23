@@ -98,7 +98,10 @@ function measure(bundle) {
   return { raw, gzip };
 }
 
-test("real BWS worker shares pure Zod while preserving private SDK state and every emitted dependency", async () => {
+// Two production builds: their time depends on the machine.
+test("real BWS worker shares pure Zod while preserving private SDK state and every emitted dependency", {
+  timeout: 60_000,
+}, async () => {
   const { bundle: baseline } = await fixture(false);
   const { bundle: candidate, workerPlugin } = await fixture(true);
   const before = measure(baseline);

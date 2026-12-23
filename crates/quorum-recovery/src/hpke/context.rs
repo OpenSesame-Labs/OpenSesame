@@ -2,13 +2,10 @@
 //! opening with the sequence-numbered nonce, and the secret exporter.
 
 use aes_gcm::{
-    aead::{Aead as AesAead, KeyInit as AesKeyInit, Payload as AesPayload},
+    aead::{Aead, KeyInit, Nonce, Payload},
     Aes128Gcm,
 };
-use chacha20poly1305::{
-    aead::{Aead as ChaAead, KeyInit as ChaKeyInit, Payload as ChaPayload},
-    ChaCha20Poly1305, Nonce as ChaNonce,
-};
+use chacha20poly1305::ChaCha20Poly1305;
 
 use super::kdf::{hpke_suite, labeled_expand, labeled_extract};
 use super::{HpkeAead, HpkeError};
@@ -115,34 +112,28 @@ impl Context {
     }
 
     fn crypt(&self, aad: &[u8], input: &[u8], encrypt: bool) -> Result<Vec<u8>, HpkeError> {
-        let nonce = self.nonce_at(self.sequence);
         match self.aead {
-            HpkeAead::Aes128Gcm => {
-                let payload = AesPayload { msg: input, aad };
-                let nonce = aes_gcm::Nonce::from_slice(&nonce);
-                let cipher =
-                    Aes128Gcm::new_from_slice(self.key.expose()).map_err(|_| HpkeError::Length)?;
-                let out = if encrypt {
-                    AesAead::encrypt(&cipher, nonce, payload)
-                } else {
-                    AesAead::decrypt(&cipher, nonce, payload)
-                };
-                out.map_err(|_| HpkeError::Authentication)
-            }
-            HpkeAead::ChaCha20Poly1305 => {
-                let payload = ChaPayload { msg: input, aad };
-                let nonce =
-                    <&ChaNonce>::try_from(nonce.as_slice()).map_err(|_| HpkeError::Length)?;
-                let cipher = ChaCha20Poly1305::new_from_slice(self.key.expose())
-                    .map_err(|_| HpkeError::Length)?;
-                let out = if encrypt {
-                    ChaAead::encrypt(&cipher, nonce, payload)
-                } else {
-                    ChaAead::decrypt(&cipher, nonce, payload)
-                };
-                out.map_err(|_| HpkeError::Authentication)
-            }
+            HpkeAead::Aes128Gcm => self.crypt_with::<Aes128Gcm>(aad, input, encrypt),
+            HpkeAead::ChaCha20Poly1305 => self.crypt_with::<ChaCha20Poly1305>(aad, input, encrypt),
         }
+    }
+
+    fn crypt_with<C: Aead + KeyInit>(
+        &self,
+        aad: &[u8],
+        input: &[u8],
+        encrypt: bool,
+    ) -> Result<Vec<u8>, HpkeError> {
+        let nonce = self.nonce_at(self.sequence);
+        let nonce = <&Nonce<C>>::try_from(nonce.as_slice()).map_err(|_| HpkeError::Length)?;
+        let cipher = C::new_from_slice(self.key.expose()).map_err(|_| HpkeError::Length)?;
+        let payload = Payload { msg: input, aad };
+        let out = if encrypt {
+            cipher.encrypt(nonce, payload)
+        } else {
+            cipher.decrypt(nonce, payload)
+        };
+        out.map_err(|_| HpkeError::Authentication)
     }
 
     fn advance(&mut self) -> Result<(), HpkeError> {

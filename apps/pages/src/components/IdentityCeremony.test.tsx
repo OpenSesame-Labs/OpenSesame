@@ -171,6 +171,7 @@ describe("IdentityCeremony", () => {
         accessToken: "t",
         issuerOrigin: "http://127.0.0.1:18788",
       }),
+      isDeviceIdentityMode: () => false,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));
@@ -204,7 +205,7 @@ describe("IdentityCeremony", () => {
     Object.assign(identityCeremonyDependencies, {
       clearSession,
       useIdentitySession: () => ({
-        principalId: "prn_device",
+        principalId: `prn_${"k".repeat(43)}`,
         accessToken: "t",
         issuerOrigin: "http://127.0.0.1:18788",
         bearerOnly: true,
@@ -215,6 +216,28 @@ describe("IdentityCeremony", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));
     expect(clearSession).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["with only its bearer", { bearerOnly: true }],
+    ["not marked bearer-only", {}],
+  ])(
+    "offers no refresh to a device session %s whose principal is not the vault's key",
+    (_, flags) => {
+      Object.assign(identityCeremonyDependencies, {
+        useIdentitySession: () => ({
+          principalId: `prn_${"r".repeat(16)}`,
+          accessToken: "t",
+          issuerOrigin: "http://127.0.0.1:18788",
+          ...flags,
+        }),
+        isDeviceIdentityMode: () => true,
+      });
+      render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
+      expect(
+        screen.queryByRole("button", { name: "Refresh session" }),
+      ).toBeNull();
+    },
+  );
 
   it("offers no refresh to an adopted (pasted) token, which has no cookie", () => {
     Object.assign(identityCeremonyDependencies, {
@@ -241,6 +264,7 @@ describe("IdentityCeremony", () => {
         accessToken: "t",
         issuerOrigin: "http://127.0.0.1:18788",
       }),
+      isDeviceIdentityMode: () => false,
     });
     render(<IdentityCeremony connector={connector()} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));

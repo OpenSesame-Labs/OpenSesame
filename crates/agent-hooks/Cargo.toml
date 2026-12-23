@@ -14,6 +14,7 @@ async-trait = { workspace = true }
 regex = "1.11.1"
 # The Interaction-backed approver's transport to the Identity API (ADR 0086):
 # rustls only, no redirects, no proxy, bounded bodies.
+opensesame-http-client = { workspace = true }
 reqwest = { workspace = true }
 secrecy = { workspace = true }
 serde = { workspace = true }

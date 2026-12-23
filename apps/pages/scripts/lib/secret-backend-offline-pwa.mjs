@@ -31,10 +31,13 @@ async function cachedUrls(page) {
     return [...new Set(urls.flat())];
   });
 }
+/** Notes on: already, where a capability brings the type, or by its switch. */
 async function approveNotes(page, base) {
-  await visitBackendRoute(page, base, "settings/vaults#item-types");
+  await visitBackendRoute(page, base, "settings/item-types");
   const note = page.getByRole("switch", { name: "Secure note", exact: true });
-  await note.waitFor();
+  const on = page.getByRole("img", { name: /^Secure note (is|stays) on/ });
+  await note.or(on).first().waitFor();
+  if ((await on.count()) > 0) return;
   if ((await note.getAttribute("aria-checked")) !== "true") await note.click();
   await expect(note).toHaveAttribute("aria-checked", "true");
   await expect(note).toHaveAttribute("aria-busy", "false");

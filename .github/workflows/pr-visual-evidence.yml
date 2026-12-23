@@ -27,7 +27,7 @@ jobs:
       PR_VISUAL_BASE_SHA: ${{ github.sha }}
     steps:
       - name: Check out the trusted controller
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: base
@@ -80,7 +80,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: |
           npm ci --ignore-scripts
-          test "$(node -p "require('./node_modules/@playwright/test/package.json').version")" = 1.65.1
+          test "$(node -p "require('./node_modules/@playwright/test/package.json').version")" = 1.66.0
       - name: Test the trusted evidence controller
         working-directory: base
         run: node --test scripts/ci/pr-visual-*.test.mjs

@@ -36,7 +36,7 @@ async fn close_cancels_an_inflight_handler_after_the_drain_deadline() {
     let server = start_router(router).await.unwrap();
     let url = format!("{}/pending", server.base_url());
     let request = tokio::spawn(async move {
-        reqwest::Client::builder()
+        opensesame_http_client::builder()
             .no_proxy()
             .build()
             .unwrap()

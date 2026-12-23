@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { basename, dirname, extname, resolve } from "node:path";
 import ts from "typescript";
-import { searchForWorkspaceRoot, transformWithEsbuild } from "vite";
+import { searchForWorkspaceRoot, transformWithOxc } from "vite";
 import { bitwardenWorkerAssets } from "./bitwarden-worker-assets.mjs";
 import {
   combineWorkerAssets,
@@ -146,7 +146,7 @@ async function loadPrivate(ctx, id, minted, sdk) {
     const code =
       sdk?.load(ctx, source.file) ?? (await readFile(source.file, "utf8"));
     return /\.tsx?$/.test(source.file)
-      ? transformWithEsbuild(code, source.file, { target: "es2022" })
+      ? transformWithOxc(code, source.file, { target: "es2022" })
       : code;
   }
 }

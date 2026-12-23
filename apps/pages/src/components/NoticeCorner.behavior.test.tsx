@@ -63,6 +63,30 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("keeps the open sheet when the notice in it expires", async () => {
+  const user = userEvent.setup();
+  mount();
+  screen.getByRole("textbox", { name: "Current task" }).focus();
+  arrive("types", "Ready to use.", "info");
+  await user.click(
+    screen.getByRole("button", { name: "Notifications — 1 pending" }),
+  );
+  const sheet = screen.getByRole("dialog", { name: "Notifications" });
+  act(() => dismissNotice("types"));
+  expect(sheet.isConnected).toBe(true);
+  expect(sheet.contains(document.activeElement)).toBe(true);
+  arrive("refused", "That PIN did not unlock the vault.");
+  expect(sheet.textContent).toContain("That PIN did not unlock the vault.");
+
+  act(() => dismissNotice("refused"));
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Notifications/ })).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole("textbox", { name: "Current task" }),
+  );
+});
+
 it("has named empty live regions before arrivals and presents an error once in flow", () => {
   const { container } = mount();
   expect(

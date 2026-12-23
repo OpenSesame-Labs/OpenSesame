@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "vitest";
 import { recordElidedDynamicImports } from "./capability-elided-imports.mjs";
+import { baseGraph, chunk, mod } from "./capability-fixtures.mjs";
+import { violations } from "./capability-invariants.mjs";
 import {
   chunkImports,
   compareGraphToDisk,
@@ -77,5 +79,40 @@ test("retains declared edges when an import expression cannot be resolved", asyn
     assert.equal(graph.droppedReferences, undefined);
   } finally {
     rmSync(dist, { recursive: true, force: true });
+  }
+});
+
+test("a static import of a capability module is named even when the bundler dropped it", () => {
+  const boot = "apps/pages/src/bootstrap/boot.ts";
+  const edge = (to, toCapability) => ({
+    from: boot,
+    to,
+    toCapability,
+    kind: "static",
+    viaTable: false,
+  });
+  const graph = baseGraph(
+    [chunk("assets/main.js", [mod(boot, "core")], { isEntry: true })],
+    {
+      moduleEdges: [
+        edge(
+          "apps/pages/src/modules/sharing.drops/runtime.ts",
+          "sharing.drops",
+        ),
+        // Optional source outside a module directory stays the chunk
+        // rules' business: a type or a pure helper may be shared.
+        edge("packages/app-core/src/lib/drops.ts", "sharing.drops"),
+      ],
+    },
+  );
+  for (const mode of ["selective", "hardened"]) {
+    const found = violations(graph, new Set(["sharing.drops"]), mode, {
+      coreCapabilities: new Set(),
+    });
+    assert.deepEqual(
+      found.map((v) => [v.severity, v.code, v.module, v.capability]),
+      [["warning", "CORE_STATIC_MODULE", boot, "sharing.drops"]],
+      mode,
+    );
   }
 });

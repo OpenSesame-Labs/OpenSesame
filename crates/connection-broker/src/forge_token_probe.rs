@@ -178,7 +178,7 @@ mod tests {
     ) -> Result<Option<String>> {
         let (url, server) = response_server(status, body).await;
         let result = account_field(
-            reqwest::Client::new().get(url).bearer_auth(token),
+            opensesame_http_client::client().get(url).bearer_auth(token),
             "TestForge",
             "login",
             show_body,

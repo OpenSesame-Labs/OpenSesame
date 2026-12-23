@@ -46,9 +46,9 @@ fn bytes(value: &Value) -> Vec<u8> {
 }
 
 fn decrypt(key: &[u8], seal: &Value, aad: &[u8]) -> Vec<u8> {
-    Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key))
+    Aes256Gcm::new(&Key::<Aes256Gcm>::try_from(key).unwrap())
         .decrypt(
-            Nonce::from_slice(&bytes(&seal["ivB64"])),
+            <&Nonce<_>>::try_from(bytes(&seal["ivB64"]).as_slice()).unwrap(),
             Payload {
                 msg: &bytes(&seal["ctB64"]),
                 aad,

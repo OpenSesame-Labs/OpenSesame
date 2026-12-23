@@ -8,7 +8,7 @@ use std::fmt;
 
 use aes_gcm::{
     aead::{Aead, KeyInit, Payload},
-    Aes256Gcm, Key, Nonce,
+    Aes256Gcm,
 };
 use sha2::Sha256;
 use unicode_normalization::UnicodeNormalization;
@@ -46,9 +46,8 @@ pub(super) fn open_seal(
     blob: &SealedBlob,
     aad: &[u8],
 ) -> Option<Zeroizing<Vec<u8>>> {
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
-    cipher
-        .decrypt(Nonce::from_slice(&blob.iv), Payload { msg: &blob.ct, aad })
+    Aes256Gcm::new(key.into())
+        .decrypt((&blob.iv).into(), Payload { msg: &blob.ct, aad })
         .ok()
         .map(Zeroizing::new)
 }

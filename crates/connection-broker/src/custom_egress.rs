@@ -163,7 +163,7 @@ impl CustomEgressPolicy {
     ) -> Result<reqwest::Client> {
         self.validate_url(url)?;
         self.vet(url, addrs)?;
-        let mut builder = reqwest::Client::builder()
+        let mut builder = opensesame_http_client::builder()
             .timeout(timeout)
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none());

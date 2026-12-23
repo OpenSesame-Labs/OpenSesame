@@ -57,7 +57,7 @@ and update the main module's required version. Review upstream changes and depen
 the companion audit and TURN/browser transport tests. A changed package boundary
 requires review of the verifier and its dependency coverage too.
 
-Pion's upstream randomness-failure test overrides `crypto/rand.Reader`. Go 1.26
+Pion's upstream randomness-failure test overrides `crypto/rand.Reader`. Since Go 1.26, Go
 ignores that override by default. Its isolated legacy test harness can use
 `GODEBUG=cryptocustomrand=1` to exercise the mocked failure path. Do not set that
 switch for fixture builds, relay tests or normal execution: those retain the

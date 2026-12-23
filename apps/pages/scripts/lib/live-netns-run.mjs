@@ -18,6 +18,7 @@ import {
 } from "./live-netns-scenarios.mjs";
 import { certificateFor } from "./live-netns-tls.mjs";
 import { ADDRESS, buildTopology } from "./live-netns-topology.mjs";
+import { answerLocalNetwork } from "./local-network-permission.mjs";
 import { createHarness } from "./static-origin-harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -65,8 +66,7 @@ async function device(
     origin,
   });
   const cdp = await made.context.newCDPSession(made.page);
-  await cdp.send("Browser.setPermission", {
-    permission: { name: "local-network-access" },
+  await answerLocalNetwork(cdp, {
     setting: "granted",
     origin,
   });

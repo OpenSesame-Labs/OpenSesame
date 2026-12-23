@@ -19,7 +19,7 @@ impl ConnectionBroker {
     /// Returns an error when the provider catalog or HTTP client cannot initialize.
     pub fn new_without_system_proxy(pool: SqlitePool, config: BrokerConfig) -> Result<Self> {
         catalog::load()?;
-        let http = reqwest::Client::builder()
+        let http = opensesame_http_client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(20))
             .redirect(reqwest::redirect::Policy::none())

@@ -55,6 +55,7 @@ const auditLogs = [
   "native-peer-get-patch",
   "codeql-wasm-security-patch",
   "native-audit-tags",
+  "native-audit-compiler-tags",
   "native-audit-tool",
   "native-audit-graph",
   "native-audit-packages",

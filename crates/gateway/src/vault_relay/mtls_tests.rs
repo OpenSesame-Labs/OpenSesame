@@ -138,7 +138,7 @@ fn client(pki: &Pki, addr: SocketAddr, leaf: Option<&IssuedLeaf>) -> reqwest::Cl
         identity: leaf.map(|l| Arc::new(l.identity())),
         min_version: opensesame_domain::transport::TlsVersion::Tls13,
     };
-    let base = reqwest::Client::builder()
+    let base = opensesame_http_client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(5))
@@ -254,7 +254,7 @@ fn raw_client(pki: &Pki, addr: SocketAddr, leaf: &IssuedLeaf) -> reqwest::Client
             .with_root_certificates(trust.roots())
             .with_client_auth_cert(chain, key)
             .expect("client auth");
-    reqwest::Client::builder()
+    opensesame_http_client::builder()
         .use_preconfigured_tls(config)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())

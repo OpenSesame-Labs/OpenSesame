@@ -21,10 +21,10 @@ it("compresses the actual pinned dependency without executing its Node entry or 
   expect(require.cache[entry]).toBeUndefined();
   const assets = loadOnePasswordAssets();
   expect(require.cache[entry]).toBeUndefined();
-  expect(ONEPASSWORD_SDK.version).toBe("0.5.0");
-  expect(ONEPASSWORD_SDK.build).toBe("0050002");
+  expect(ONEPASSWORD_SDK.version).toBe("0.6.0");
+  expect(ONEPASSWORD_SDK.build).toBe("0060001");
   expect(ONEPASSWORD_SDK.integrity).toBe(
-    "sha512-9g7LWOKRKdePZ85evVgE9xEom3DAg3hRIyQdOwLPvpL/F7KpDXmUHMi72rsqJxKaDbWApXmrYjDExMSPqUg7xw==",
+    "sha512-2I+0iM+J3vbYeFMWnErO6nNImDt5lf+4vzpSIzmvYNb6zMgW+PcKUoUgqy5aDkM905aHgDKEp0DWG3kSBnGJ6g==",
   );
   const compressed = assets.get(ONEPASSWORD_ASSETS.wasm);
   expect(compressed.length).toBe(ONEPASSWORD_SDK.wasmGzipBytes);
@@ -34,9 +34,9 @@ it("compresses the actual pinned dependency without executing its Node entry or 
     join(onePasswordPackageRoot(), "nodejs/core_bg.wasm"),
   );
   expect(wasm.equals(original)).toBe(true);
-  expect(wasm.length).toBe(13_954_367);
+  expect(wasm.length).toBe(15_240_546);
   expect(hash(wasm)).toBe(
-    "97aa9140c5c923b39b41c059d5ab98e214b5fc78a80203d0026708cfbce8d6ab",
+    "1ac47b081774f0629462270b6a5564bc1a4d6744ab43264bf6427ec367ae425a",
   );
   expect([...assets.keys()].sort()).toEqual(
     Object.values(ONEPASSWORD_ASSETS).sort(),
@@ -58,13 +58,13 @@ it("pins the changed adjacent transport filename and runtime while emitting no r
   const runtime = first.get(ONEPASSWORD_ASSETS.runtime);
   expect(hash(runtime)).toBe(ONEPASSWORD_SDK.runtimeHash);
   expect(ONEPASSWORD_ASSETS.wasm).toBe(
-    "onepassword/core-0.5.0-7cc0e700.wasm.gz",
+    "onepassword/core-0.6.0-0661b7ad.wasm.gz",
   );
   expect(ONEPASSWORD_ASSETS.runtime).toBe(
-    "onepassword/core-0.5.0-764c359d.mjs",
+    "onepassword/core-0.6.0-6efdf395.mjs",
   );
-  expect(runtime).toContain('"./core-0.5.0-7cc0e700.wasm.gz"');
-  expect(runtime).not.toContain('"./core-0.5.0-97aa9140.wasm"');
+  expect(runtime).toContain('"./core-0.6.0-0661b7ad.wasm.gz"');
+  expect(runtime).not.toContain('"./core-0.6.0-1ac47b08.wasm"');
   expect([...first.keys()].some((file) => file.endsWith(".wasm"))).toBe(false);
 });
 it("reproduces committed gzip pins in independent processes without returning large bytes", () => {

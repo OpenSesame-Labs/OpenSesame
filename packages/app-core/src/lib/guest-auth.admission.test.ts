@@ -91,6 +91,14 @@ it("still opens a fresh guest with no account on the device", async () => {
   expect(createGuest).toHaveBeenCalledWith({ resume: false });
 });
 
+it("names the vault's person with the number taken, and shares no id", async () => {
+  mintGuestPerson.mockResolvedValue({ id: "local_minted", name: "guest-1" });
+  await continueAsGuest();
+  const [options] = createGuest.mock.calls[0] ?? [];
+  expect(options.guestPerson.name).toBe("guest-1");
+  expect(options.guestPerson.id).toMatch(/^local_[0-9a-f-]{36}$/);
+});
+
 it("refuses when a Host grant lands while the guest identity is made", async () => {
   Object.assign(guestAuthDependencies, {
     isRemoteIdentityConfigured: () => true,

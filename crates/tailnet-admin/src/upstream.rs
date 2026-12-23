@@ -70,7 +70,7 @@ impl std::fmt::Debug for Upstream {
 }
 
 fn mint_client(https_only: bool) -> reqwest::Client {
-    reqwest::Client::builder()
+    opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .https_only(https_only)
         .timeout(MINT_TIMEOUT)

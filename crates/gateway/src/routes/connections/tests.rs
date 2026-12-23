@@ -515,7 +515,7 @@ async fn authorize_a_mock_connection(state: &AppState) -> (String, String) {
     let verifier = stored_verifier(state, &oauth_state).await;
 
     // Follow the consent redirect the way a browser would.
-    let http = reqwest::Client::builder()
+    let http = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .expect("client");
@@ -888,7 +888,7 @@ async fn a_replayed_state_is_refused_at_the_callback() {
     .await;
     let oauth_state = start["state"].as_str().expect("state").to_string();
 
-    let http = reqwest::Client::builder()
+    let http = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .expect("client");
@@ -991,7 +991,7 @@ async fn the_authorization_server_rejects_a_wrong_verifier() {
     )
     .await;
 
-    let http = reqwest::Client::builder()
+    let http = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .expect("client");

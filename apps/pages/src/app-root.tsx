@@ -4,7 +4,6 @@ import type {
   ShellWrapperContribution,
   UnlockEffectContribution,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
-import { planIsSettling } from "@opensesame/app-core/lib/capabilities/settling.js";
 import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
 import { hasAuthResponse as defaultHasAuthResponse } from "@opensesame/app-core/lib/federation-response.js";
 import { recoverPendingFederatedLink as defaultRecoverPendingFederatedLink } from "@opensesame/app-core/lib/guest-auth.js";
@@ -27,7 +26,7 @@ import {
   useVaultLanding,
 } from "./app-root-hooks.js";
 import { AppVaultShell } from "./app-vault-shell.js";
-import { useComposition } from "./bindings/capabilities.js";
+import { usePlanSettling } from "./bindings/capabilities.js";
 import { ContextMenuLayer } from "./components/context-menu/ContextMenuLayer.js";
 import { ExplainCard } from "./components/explain/ExplainCard.js";
 import { Notices } from "./components/Notices.js";
@@ -192,11 +191,11 @@ export function UnavailableRoute() {
 
 function Fallback() {
   const location = useLocation();
-  const snapshot = useComposition();
+  const settling = usePlanSettling();
   // Nothing is decided while the plan is still coming up: an approved
   // capability registers its routes when its module activates, and a cold
   // deep link can match before that (`lib/capabilities/settling.ts`).
-  if (planIsSettling(snapshot)) return null;
+  if (settling) return null;
   if (matchesOptionalSection(location.pathname)) return <UnavailableRoute />;
   return <Navigate to="/vault" replace />;
 }

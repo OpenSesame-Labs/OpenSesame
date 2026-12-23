@@ -22,9 +22,9 @@ def copy_snapshot(target: Path) -> dict:
     names = [entry["path"] for entry in coverage["sources"] + coverage["optional_sources"]]
     names += ["Cargo.toml", "Cargo.lock", str(SUITE / "check-drift.py"), str(SUITE / "verify.sh")]
     # The checker re-runs the vendored SQLx verifier: its tree, archive and both workspaces' bindings.
-    vendored = ROOT / "patches/vendor/sqlx-sqlite-0.9.0"
+    vendored = ROOT / "patches/vendor/sqlx-sqlite-0.9.1"
     names += [str(path.relative_to(ROOT)) for path in sorted(vendored.rglob("*")) if not path.is_dir()]
-    names += ["patches/vendor/sqlx-sqlite-0.9.0.crate", "tests/fuzz/cargo/Cargo.toml", "tests/fuzz/cargo/Cargo.lock"]
+    names += ["patches/vendor/sqlx-sqlite-0.9.1.crate", "tests/fuzz/cargo/Cargo.toml", "tests/fuzz/cargo/Cargo.lock"]
     for name in dict.fromkeys(names):
         source, destination = ROOT / name, target / name
         if source.is_symlink():
@@ -55,7 +55,7 @@ def main() -> None:
         coverage = copy_snapshot(target)
         check = ["python3", "-I", str(SUITE / "check-drift.py")]
         require(invoke(target, check, env), True, "reviewed sources", "reviewed baseline")
-        vendored = target / "patches/vendor/sqlx-sqlite-0.9.0/src/row.rs"
+        vendored = target / "patches/vendor/sqlx-sqlite-0.9.1/src/row.rs"
         original_vendored = vendored.read_bytes()
         vendored.write_bytes(original_vendored + b"\n// unreviewed vendored edit\n")
         require(invoke(target, check, env), False, "SQLx source differs beyond the manifest fix", "unreviewed vendored SQLx edit")

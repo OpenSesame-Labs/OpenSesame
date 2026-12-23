@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[3]
 # The --reviewed-patch declarations of verify.sh's freshness init.
-REVIEWED_PATCHES = ("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0",)
+REVIEWED_PATCHES = ("sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.1",)
 FORMAL = "transport::spiffe_domain_formal_tests::lean_vectors_match_real_spiffe_service_admission"
 
 

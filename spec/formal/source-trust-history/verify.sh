@@ -30,7 +30,7 @@ python3 -I scripts/security/formal-cargo-freshness.py init \
   --package opensesame-transport-security --package opensesame-spiffe-source \
   --package opensesame-gateway --package opensesame-cli \
   --reviewed-patch keepass=patches/vendor/keepass-0.17.0 \
-  --reviewed-patch sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.0
+  --reviewed-patch sqlx-sqlite=patches/vendor/sqlx-sqlite-0.9.1
 formal_cargo() {
   python3 -I "$root/scripts/security/formal-cargo-freshness.py" run \
     --state "$scratch/cargo-state.json" \

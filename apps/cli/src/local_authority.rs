@@ -61,7 +61,7 @@ pub async fn run(server: &str, command: LocalAuthorityCommand) -> Result<()> {
     if operator.len() < 32 || operator.len() > 4096 || operator.trim() != operator {
         bail!("operator credential is not a configured high-entropy secret");
     }
-    let client = reqwest::Client::builder()
+    let client = opensesame_http_client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(2))

@@ -321,9 +321,9 @@ test("installed tiny-cbor encodes a text string by its byte length", async () =>
 // Advisories such as GHSA-7c32-79xj-j3jp are fixed only in tar >= 8.0.2.
 // cmake-js still declares tar ^7.5.6; without the override npm nests that
 // line, and dependency review rejects the new vulnerable copy.
-const PATCHED_TAR = "8.1.8";
+const PATCHED_TAR = "8.1.9";
 
-test("tar is pinned to the patched 8.1.8 release everywhere", () => {
+test("tar is pinned to the patched 8.1.9 release everywhere", () => {
   assert.equal(packageJson.devDependencies.tar, PATCHED_TAR);
   assert.equal(packageJson.overrides.tar, PATCHED_TAR);
   const copies = Object.entries(lock.packages).filter(

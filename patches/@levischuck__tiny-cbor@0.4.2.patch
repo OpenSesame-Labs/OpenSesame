@@ -1,0 +1,66 @@
+diff --git a/esm/cbor/cbor.js b/esm/cbor/cbor.js
+--- a/esm/cbor/cbor.js
++++ b/esm/cbor/cbor.js
+@@ -424,7 +424,7 @@
+     // SharedArrayBuffer only exists when the page is viewed from a secure context.
+     const isSharedArrayBuffer = typeof SharedArrayBuffer !== "undefined" &&
+         prototype === SharedArrayBuffer.prototype;
+-    if (prototype.constructor === Uint8Array.prototype.constructor) {
++    if (prototype.constructor === Uint8Array.prototype.constructor || data instanceof Uint8Array) {
+         const u8 = data;
+         return decodeNext(new DataView(u8.buffer, u8.byteOffset, u8.byteLength), index, options);
+     }
+diff --git a/esm/cbor/cbor_internal.js b/esm/cbor/cbor_internal.js
+--- a/esm/cbor/cbor_internal.js
++++ b/esm/cbor/cbor_internal.js
+@@ -32,7 +32,7 @@
+             if (remainingDataLength > 7) {
+                 const bigOutput = view.getBigUint64(0, false);
+                 // Represent safely sized arguments as JavaScript numbers.
+-                if (bigOutput <= BigInt(Number.MAX_SAFE_INTEGER)) {
++                if (bigOutput >= 24n && bigOutput <= BigInt(Number.MAX_SAFE_INTEGER)) {
+                     return [Number(bigOutput), 9];
+                 }
+                 else {
+@@ -42,7 +42,7 @@
+             break;
+         }
+     }
+-    if (output !== undefined) {
++    if (output !== undefined && output >= 24) {
+         return [output, bytes];
+     }
+     throw new Error("Length not supported or not well formed");
+diff --git a/script/cbor/cbor.js b/script/cbor/cbor.js
+--- a/script/cbor/cbor.js
++++ b/script/cbor/cbor.js
+@@ -431,7 +431,7 @@
+     // SharedArrayBuffer only exists when the page is viewed from a secure context.
+     const isSharedArrayBuffer = typeof SharedArrayBuffer !== "undefined" &&
+         prototype === SharedArrayBuffer.prototype;
+-    if (prototype.constructor === Uint8Array.prototype.constructor) {
++    if (prototype.constructor === Uint8Array.prototype.constructor || data instanceof Uint8Array) {
+         const u8 = data;
+         return decodeNext(new DataView(u8.buffer, u8.byteOffset, u8.byteLength), index, options);
+     }
+diff --git a/script/cbor/cbor_internal.js b/script/cbor/cbor_internal.js
+--- a/script/cbor/cbor_internal.js
++++ b/script/cbor/cbor_internal.js
+@@ -37,7 +37,7 @@
+             if (remainingDataLength > 7) {
+                 const bigOutput = view.getBigUint64(0, false);
+                 // Represent safely sized arguments as JavaScript numbers.
+-                if (bigOutput <= BigInt(Number.MAX_SAFE_INTEGER)) {
++                if (bigOutput >= 24n && bigOutput <= BigInt(Number.MAX_SAFE_INTEGER)) {
+                     return [Number(bigOutput), 9];
+                 }
+                 else {
+@@ -47,7 +47,7 @@
+             break;
+         }
+     }
+-    if (output !== undefined) {
++    if (output !== undefined && output >= 24) {
+         return [output, bytes];
+     }
+     throw new Error("Length not supported or not well formed");

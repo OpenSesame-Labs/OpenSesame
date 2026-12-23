@@ -29,7 +29,7 @@ const IGNORED_PREFIXES = [
   ".cursor/",
   ".grok/",
   "patches/vendor/keepass-0.17.0/",
-  "patches/vendor/sqlx-sqlite-0.9.0/",
+  "patches/vendor/sqlx-sqlite-0.9.1/",
   "skills/install-anti-slop/",
 ];
 

@@ -144,7 +144,7 @@ async function lit(page) {
  * the same boxes for several frames running. Replaces a fixed sleep with the
  * condition the sleep stood for.
  */
-async function settled(page) {
+export async function settled(page) {
   await page.waitForFunction(
     () => {
       const root = document.querySelector(".coach");

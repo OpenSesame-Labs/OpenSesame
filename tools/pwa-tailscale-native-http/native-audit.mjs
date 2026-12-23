@@ -159,8 +159,12 @@ export function assertNativePackageAudit(packages, messages, version) {
   };
 }
 
-/** Decode the Go helper's external JSON value before selecting production tags. */
-export async function decodeNativeProductionTags(value) {
+/**
+ * Decode the Go helper's external JSON value before selecting production tags.
+ * Tailscale's compiler sets `tailscale_go` itself, so that tag is checked in
+ * the compiler's own list rather than in the build's.
+ */
+export async function decodeNativeProductionTags(value, compilerTags) {
   // Audit-only loading keeps ordinary compiler/diagnostic fixture imports independent.
   const z = await import("zod/v4/mini");
   const tags = z
@@ -174,7 +178,7 @@ export async function decodeNativeProductionTags(value) {
   const selected = new Set(tokens);
   if (
     selected.size !== tokens.length ||
-    !selected.has("tailscale_go") ||
+    !compilerTags.includes("tailscale_go") ||
     selected.has("ts_omit_useexitnode")
   )
     throw new Error(
@@ -193,8 +197,20 @@ export async function auditNativePackages({ output, compiler, pins, execute }) {
     ["run", join(output, "upstream-command.go"), "tags", tagsPath],
     "native-audit-tags",
   );
+  const compilerTagsPath = join(output, "audit-compiler-tags.txt");
+  await execute(
+    go,
+    ["list", "-f", '{{join context.ToolTags "\\n"}}', "runtime"],
+    "native-audit-compiler-tags",
+    undefined,
+    {
+      env: { ...env, GOOS: "js", GOARCH: "wasm" },
+      stdoutPath: compilerTagsPath,
+    },
+  );
   const tags = await decodeNativeProductionTags(
     JSON.parse(await readFile(tagsPath, "utf8")),
+    (await readFile(compilerTagsPath, "utf8")).trim().split("\n"),
   );
   const bin = join(output, "audit-tools");
   await mkdir(bin);

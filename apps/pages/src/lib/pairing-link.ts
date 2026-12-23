@@ -89,5 +89,8 @@ export const takeLinkedPairing = drive.take;
 /** Hear about a tailnet code captured while the device panel is open. */
 export const subscribeLinkedTailnetPairing = tailnet.subscribe;
 
+/** Whether a tailnet code is waiting for its panel, without taking it. */
+export const hasLinkedTailnetPairing = tailnet.pending;
+
 /** The tailnet code boot took from the address bar, handed over once. */
 export const takeLinkedTailnetPairing = tailnet.take;

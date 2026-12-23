@@ -4,7 +4,7 @@ use axum::{http::StatusCode, routing::any, Router};
 const CODE: &str = "one-time-manifest-code-123";
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder()
+    opensesame_http_client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .build()

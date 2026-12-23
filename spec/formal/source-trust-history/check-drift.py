@@ -40,6 +40,7 @@ MANIFESTS = [
     'crates/event-seal/Cargo.toml',
     'crates/gateway/Cargo.toml',
     'crates/host-core/Cargo.toml',
+    'crates/http-client/Cargo.toml',
     'crates/human-vault/Cargo.toml',
     'crates/ingress-evidence/Cargo.toml',
     'crates/invoke-through/Cargo.toml',
@@ -77,7 +78,7 @@ MANIFESTS = [
     'crates/worker/Cargo.toml',
     'crates/xkeys/Cargo.toml',
     'crates/time/Cargo.toml',
-    'patches/vendor/sqlx-sqlite-0.9.0/Cargo.toml',
+    'patches/vendor/sqlx-sqlite-0.9.1/Cargo.toml',
     'patches/vendor/keepass-0.17.0/Cargo.toml',
 ]
 MIGRATIONS = [

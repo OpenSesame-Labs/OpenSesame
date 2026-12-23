@@ -16,7 +16,7 @@ test.skipIf(process.arch !== "x64")(
   { timeout: 1_500_000 },
   async () => {
     const assets = await loadTailscaleAssets();
-    assert.equal(assets.get(TAILSCALE_ASSETS.wasm).length, 6789193);
+    assert.equal(assets.get(TAILSCALE_ASSETS.wasm).length, 6843190);
     assert.equal(assets.get(TAILSCALE_ASSETS.runtime).length, 8078);
     assert.match(
       assets.get(TAILSCALE_ASSETS.runtime).toString(),
@@ -32,7 +32,7 @@ test.skipIf(process.arch !== "x64")(
       assets.get(TAILSCALE_ASSETS.license).toString(),
       /Zod4 runtime/,
     );
-    assert.equal(assets.get(TAILSCALE_ASSETS.nativeHTTP).length, 28350);
+    assert.equal(assets.get(TAILSCALE_ASSETS.nativeHTTP).length, 28347);
     assertTailscaleHash(
       assets.get(TAILSCALE_ASSETS.nativeHTTP),
       TAILSCALE_SDK.nativeHTTPHash,
@@ -41,7 +41,7 @@ test.skipIf(process.arch !== "x64")(
       assets.get(TAILSCALE_ASSETS.nativeHTTP).toString(),
       /jitless:!0/,
     );
-    assert.equal(assets.get(TAILSCALE_ASSETS.notices).length, 16084);
+    assert.equal(assets.get(TAILSCALE_ASSETS.notices).length, 15899);
     assertTailscaleHash(
       assets.get(TAILSCALE_ASSETS.runtime),
       TAILSCALE_SDK.runtimeHash,

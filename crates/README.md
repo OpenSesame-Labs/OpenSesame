@@ -59,6 +59,7 @@ re-export the libraries below them behind a stable surface
 | [`connection-broker`](connection-broker) | Acquires third-party authorizations and holds them; the connector catalogue. |
 | [`connector-host`](connector-host) | Hosts WIT connectors: authorized HTTP, signing and opaque token handles — never a raw secret. |
 | [`connection-detect`](connection-detect) | Value-blind discovery of provider credentials already on a machine ([ADR 0047](../docs/adr/0047-daemon-connector-discovery.md)). |
+| [`http-client`](http-client) | The one constructor for `reqwest` clients: trusts the Mozilla roots in the binary, never an authority installed on the machine. |
 | [`invoke-through`](invoke-through) | Daemon-mediated upstream calls over a credential that never leaves the machine. |
 | [`surrogate-proxy`](surrogate-proxy) | Per-run proxy where an unmodified client holds a surrogate and invoke-through places the credential ([ADR 0150](../docs/adr/0150-surrogate-credentials-at-the-last-hop.md)); ships only as the optional plugin binary `opensesame-surrogate-proxy`. |
 | [`plugin-settings`](plugin-settings) | The optional-plugin catalog, the settings file that switches plugins, and install pins verified at every launch ([plugins guide](../docs/operators/plugins.md)). |

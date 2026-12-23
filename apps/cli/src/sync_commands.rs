@@ -55,7 +55,7 @@ pub(crate) async fn sync_cmd(server: &str, cmd: SyncCmd) -> anyhow::Result<()> {
         .await;
     }
     let token = load_access_token()?;
-    let client = reqwest::Client::builder()
+    let client = opensesame_http_client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(10))
         .build()?;

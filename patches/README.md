@@ -65,15 +65,15 @@ When upstream ships the fix: bump the dependency, delete the `.patch` file, the 
 | `js-yaml@3.15.2` | Runs its command line on argparse 2, which removes `sprintf-js` (GHSA-hp3w-g68c-fv3c) from the tree | [audit](../docs/security/audits/2026-10-06-password-parity-cli-dependencies.md) |
 | `@simple-git/argv-parser@2.0.1` | Rejects abbreviated Git pack-executable options that the published guards miss | [note](simple-git-parser-residual.md) |
 | `@levischuck/tiny-cbor@0.2.11` | Encodes text by its UTF-8 byte length, respects input view offsets and rejects truncated byte and text strings | [audit](../docs/security/audits/2026-11-11-dependency-patches-not-installed.md) |
-| `@levischuck/tiny-cbor@0.3.6` | Rejects truncated byte and text strings and accepts `Uint8Array` subclasses including Node `Buffer` | `scripts/security/tiny-cbor-views.test.mjs` |
+| `@levischuck/tiny-cbor@0.4.2` | Rejects lengths that were not written in their shortest form, as 0.3 did, and accepts `Uint8Array` subclasses including Node `Buffer` | `scripts/security/tiny-cbor-views.test.mjs` |
 | `picomatch@2.3.2` and `4.0.7` | Bounds repeated-star extglob matching for GHSA-fc5q-39xc-vjpf, including malformed and composed forms | `scripts/security/picomatch-backport.test.mjs` |
 | `typed-rest-client@2.3.1` | Allows the existing security-fixed `qs` release | `scripts/lib/dependency-compatibility.test.mjs` |
 | `@esbuild-kit/core-utils@3.3.2` | Allows the security-fixed esbuild used by its loader | `scripts/security/npm-workspaces.test.mjs` |
 | `nunjucks@3.2.4` | Supports chokidar 5 and starts its resolver watcher with an empty path list | `scripts/security/npm-workspaces.test.mjs` |
-| `@aws-sdk/xml-builder@3.972.42` | Preserves XML Unicode and entities and bounds custom entity expansion | `scripts/security/aws-xml-compat.test.mjs` and `.deepsec/aws-xml-compat.test.mjs` |
+| `@aws-sdk/xml-builder@3.972.45` | Preserves XML Unicode and entities and bounds custom entity expansion | `scripts/security/aws-xml-compat.test.mjs` and `.deepsec/aws-xml-compat.test.mjs` |
 | `kdbxweb@2.1.1` | Preserves tabs and carriage returns in XML text and CDATA and uses the reviewed fixed XML parser | `scripts/security/kdbxweb-compat.test.mjs` |
 | `node-turn@0.0.6` | Declares the reviewed security-fixed `js-yaml` and `log4js` releases used by the live TURN verifier | `scripts/security/dependency-override-upgrade.test.mjs` |
-| `@noble/post-quantum@0.5.4` | Declares the compatible, reviewed Noble 2.4 primitives already used by the workspace | `scripts/security/dependency-override-upgrade.test.mjs` |
+| `@noble/post-quantum@0.5.4` | Declares the compatible, reviewed Noble 2.5 primitives already used by the workspace | `scripts/security/dependency-override-upgrade.test.mjs` |
 | `@devicefarmer/adbkit@3.3.8` | Loads its TCP bridge and key parser lazily. Not installed: nothing in the lockfile depends on it | `vendor/manifest.json` |
 
 The picomatch backport preserves the generated expressions and ordinary match
@@ -129,18 +129,22 @@ of the matcher that Workbox loads.
 
 ## SQLx SQLite compatibility backport
 
-`patches/vendor/sqlx-sqlite-0.9.0/` is the published `sqlx-sqlite` 0.9.0
-crate (SHA-256 `488e99c397a62007e4229aec669a179816339afc6d2620ca6fa420dbee2e982c`).
-Its only code-distribution change is the dependency constraint for
-`libsqlite3-sys`: require 0.39.1 and accept versions below 0.40. This follows
-upstream's [0.39 compatibility change](https://github.com/launchbadge/sqlx/commit/10462fa4414c6c7f1ed1d39bb31678e3b726878c)
-and keeps the bundled SQLite at a version fixed for RUSTSEC-2026-0459. The
-crate's own ignored `Cargo.lock` is omitted so it cannot be mistaken for the
+`patches/vendor/sqlx-sqlite-0.9.1/` is the published `sqlx-sqlite` 0.9.1
+crate (SHA-256 `88b6b78a34ddcb1db4046d462db8f79cee811019d7297b99fca8fac5de26672e`).
+Two manifest changes are carried, and no source changes:
+
+- `libsqlite3-sys` must be at least 0.40.0. Upstream accepts 0.30.1 and later
+  below 0.41, which would still admit a bundled SQLite without the fix for
+  RUSTSEC-2026-0459.
+- The optional `chrono` integration and its dependency are removed; the feature
+  name stays as an empty entry because sqlx-core's type-checking macro names it.
+
+The crate's own ignored `Cargo.lock` is omitted so it cannot be mistaken for the
 workspace lockfile. The MIT and Apache licenses and all source bytes are kept.
 
 `python3 scripts/security/verify-vendored-sqlx.py` checks the upstream archive's
 digest, the complete source inventory, and every file against the archive with
-only the reviewed manifest substitution. The structural quality gate runs this
+only the reviewed manifest substitutions. The structural quality gate runs this
 verification before excluding the immutable third-party source from the
 repository's source-size ratchet; CI runs it alongside the other patch checks.
 
@@ -176,7 +180,7 @@ compares them with the published SDK plus this patch.
 ## AWS XML compatibility and security backport
 
 The root and DeepSec workspaces share the patched `@aws-sdk/xml-builder`
-3.972.42 tarball. It preserves supplementary Unicode and known and unknown
+3.972.45 tarball. It preserves supplementary Unicode and known and unknown
 named entity references, validates document structure, and bounds nesting
 and custom entity expansion. XML documents with custom declarations use the
 SDK's former parser with bounded expansion; external entities are rejected.

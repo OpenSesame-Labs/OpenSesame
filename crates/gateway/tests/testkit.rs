@@ -6,7 +6,10 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn http() -> Client {
-    Client::builder().no_proxy().build().unwrap()
+    opensesame_http_client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
 }
 
 #[tokio::test]

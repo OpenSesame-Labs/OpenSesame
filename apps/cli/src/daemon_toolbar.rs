@@ -87,7 +87,7 @@ impl std::fmt::Debug for ToolbarCmd {
 /// Run one toolbar verb against the daemon at `base`. The operator token is
 /// sent only to a loopback daemon.
 pub async fn run(base: &str, operator: Option<&str>, cmd: ToolbarCmd) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    let client = opensesame_http_client::client();
     let base = base.trim_end_matches('/');
     assert_daemon_url_allowed(base).map_err(anyhow::Error::msg)?;
     let had_token = operator.is_some_and(|t| !t.is_empty());

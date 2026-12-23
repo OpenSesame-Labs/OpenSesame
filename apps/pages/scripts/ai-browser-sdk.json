@@ -1,34 +1,37 @@
 {
   "sdk": {
     "name": "ai",
-    "version": "7.0.177",
-    "sha256": "c489baab16428cb1cbd0adbdb3f3daf537e338af49caf2a0964ea5296d216ff7"
+    "version": "7.1.6",
+    "sha256": "4a5b88021d2724fe4a5535c1cfbe1eec6dd3ec1ad2e1c46d782f0886980e1b55"
   },
   "gateway": {
     "name": "@ai-sdk/gateway",
-    "version": "4.0.150",
-    "sha256": "da30c1153339a2896095a4f482d14a71b0fa9473ee4f09e2f8735ec1564e5387"
+    "version": "4.0.168",
+    "sha256": "450a0bced4869f4cb651779433e5bdbca7d88496390cf9ce3cb3b9dba0e73336"
   },
   "facade": "packages/app-core/src/lib/command-bar/interpret-generate-object.ts",
   "caller": "packages/app-core/src/lib/command-bar/interpret.ts",
   "sources": {
-    "sdkSource": "1820917752726102130df9fb8d5e520a565612d7f4b7c8be684df0c9bd12b5cb",
-    "gatewaySource": "090876fc79a1a3854a3340b1d1baf4e122fe23e945209d62f3486314b816a484",
+    "sdkSource": "e6e6c120b5784007886d45e371fcc296122802edda9f718e36029b0f210a6cb7",
+    "sdkSharedSource": "4112626258d65ff41cf4cd725884f6c49e3cd253a3c00d1308cbd17313c19570",
+    "gatewaySource": "df36090356365cb1d1806f741f395ee8cde795eabc13aeb23f469f3f1d282585",
     "facadeSource": "de06516dad69aea60d261d3a763bd9b231b52cdb3e9c9afd8eb56da2c418f3f4",
     "callerSource": "09ab63db71f532639a1990d9829ffee47339e055d2c61da4db224002114b9194"
   },
   "fragments": {
-    "sdkDefault": "function getGlobalProvider() {\n\treturn asProviderV4(globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway$1);\n}",
+    "sdkSharedImport": "} from \"./default-stop-condition-CijV9gF0.js\";",
+    "sdkDefault": "(globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway).languageModel(model)",
     "gatewayDefault": "const gateway = createGateway();",
     "facadeGuard": "!z.safeParse(explicitModel, options.model).success",
     "facadeDelegate": "return sdkGenerateObject(options);",
     "callerModel": "model: createPromptLanguageModel({ api }),"
   },
-  "gatewayErrorRenderedBytes": 48933,
+  "gatewayErrorRenderedBytes": 60457,
   "forbiddenRuntimeFragments": [
     "https://ai-gateway.vercel.sh/v4/ai",
     "ai-gateway-protocol-version",
     "function getGatewayAuthToken(",
     "function createGateway("
-  ]
+  ],
+  "sdkShared": "default-stop-condition-CijV9gF0.js"
 }

@@ -39,7 +39,7 @@ export async function attachmentCrosses({ a, b, drive, code, steps }) {
   const save = a.page.getByRole("button", { name: "Save item", exact: true });
   await save.first().click();
   await a.page.waitForTimeout(900);
-  await visit(a.page, "settings/vaults");
+  await visit(a.page, "settings/features/networking/networking.tailnet");
   await a.page.getByRole("button", { name: "Sync now" }).click();
   await inStep(a.page);
   const { parts } = await readSlot(drive, code, "/parts");
@@ -49,7 +49,7 @@ export async function attachmentCrosses({ a, b, drive, code, steps }) {
   if (JSON.stringify(stored).includes("84,210.00"))
     throw new Error("TS-FILE: the drive can read the file");
 
-  await visit(b.page, "settings/vaults");
+  await visit(b.page, "settings/features/networking/networking.tailnet");
   await b.page.getByRole("button", { name: "Sync now" }).tap();
   await inStep(b.page);
   await visit(b.page, "vault");

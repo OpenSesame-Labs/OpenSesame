@@ -32,7 +32,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_transport_error_does_not_carry_the_endpoint() {
-        let error = reqwest::Client::new()
+        let error = opensesame_http_client::client()
             .get("http://127.0.0.1:9/hook?token=abc123")
             .send()
             .await
@@ -48,7 +48,7 @@ mod tests {
     async fn a_path_token_in_the_endpoint_never_reaches_the_failure_text() {
         // Slack-style hook URLs carry the token in the path, which the
         // query-shaped scrub rules cannot see: the text must not name the URL.
-        let error = reqwest::Client::new()
+        let error = opensesame_http_client::client()
             .post("http://127.0.0.1:9/services/T0001/B0002/xoxb-pathtoken9876/v1/intent")
             .send()
             .await

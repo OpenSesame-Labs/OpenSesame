@@ -31,7 +31,11 @@ function graph(records, extra = []) {
 function admitted() {
   return new Map([
     [input.sdkPath, { importers: [input.facadePath], dynamicImporters: [] }],
-    [input.gatewayPath, { importers: [input.sdkPath], dynamicImporters: [] }],
+    [input.sdkSharedPath, { importers: [input.sdkPath], dynamicImporters: [] }],
+    [
+      input.gatewayPath,
+      { importers: [input.sdkPath, input.sdkSharedPath], dynamicImporters: [] },
+    ],
     [input.facadePath, { importers: [], dynamicImporters: [input.callerPath] }],
     [input.callerPath, { importers: [], dynamicImporters: [] }],
   ]);
@@ -47,6 +51,7 @@ it.each([
   "sdkPackageSource",
   "gatewayPackageSource",
   "sdkSource",
+  "sdkSharedSource",
   "gatewaySource",
   "facadeSource",
   "callerSource",
@@ -57,7 +62,7 @@ it.each([
 });
 
 it("refuses changed dependency source before either transform", () => {
-  expect(() => transformAiBrowserSdk(`${input.sdkSource}\n`)).toThrow(
+  expect(() => transformAiBrowserSdk(`${input.sdkSharedSource}\n`)).toThrow(
     "pin mismatch",
   );
   expect(() => transformAiBrowserGateway(`${input.gatewaySource}\n`)).toThrow(
@@ -67,6 +72,7 @@ it("refuses changed dependency source before either transform", () => {
 
 it.each([
   [input.sdkPath, "/unreviewed/direct-sdk.ts"],
+  [input.sdkSharedPath, input.facadePath],
   [input.gatewayPath, input.facadePath],
   [input.facadePath, "/unreviewed/other-consumer.ts"],
 ])("rejects a new importer of %s", (path, importer) => {
@@ -84,6 +90,14 @@ it("rejects entry-point bypass, another SDK copy and an orphan gateway", () => {
   expect(() =>
     assertAiBrowserGraph(
       graph(admitted(), ["/other/node_modules/ai/dist/index.js"]),
+      input,
+    ),
+  ).toThrow("dependency copy");
+  expect(() =>
+    assertAiBrowserGraph(
+      graph(admitted(), [
+        "/other/node_modules/ai/dist/default-stop-condition.js",
+      ]),
       input,
     ),
   ).toThrow("dependency copy");
@@ -142,7 +156,7 @@ async function bundleOfficialSdk(changed) {
         enforce: "pre",
         transform(source, id) {
           if (!changed) return null;
-          if (id === input.sdkPath) return transformAiBrowserSdk(source);
+          if (id === input.sdkSharedPath) return transformAiBrowserSdk(source);
           if (id === input.gatewayPath)
             return transformAiBrowserGateway(source);
           return null;
@@ -156,7 +170,7 @@ async function bundleOfficialSdk(changed) {
       minify: false,
       target: "es2022",
       lib: { entry, formats: ["es"] },
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { output: { codeSplitting: false } },
     },
   });
   const output = Array.isArray(result) ? result[0].output : result.output;
@@ -213,7 +227,7 @@ async function failure(promise) {
 }
 
 it("the compiled gateway retains exactly official errors and no network provider", () => {
-  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 51066);
+  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 55789);
   expect(() => assertOutput(compiled)).not.toThrow();
   const chunk = Object.values(compiled)[0];
   const wrongExports = {
@@ -235,11 +249,17 @@ it("the compiled gateway retains exactly official errors and no network provider
       ...chunk.modules,
       [input.gatewayPath]: {
         ...chunk.modules[input.gatewayPath],
-        renderedLength: 128907,
+        renderedLength: 165774,
       },
     },
   };
   expect(() => assertOutput({ wrongLength })).toThrow("class-only bytes");
+  const catalogue = resolve(input.gatewayPath, "../gateway-model-catalog-x.js");
+  const withCatalogue = {
+    ...chunk,
+    modules: { ...chunk.modules, [catalogue]: { renderedLength: 1 } },
+  };
+  expect(() => assertOutput({ withCatalogue })).toThrow("model catalogue");
   expect(() =>
     assertOutput({
       changed: {

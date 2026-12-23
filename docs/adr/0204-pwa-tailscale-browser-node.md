@@ -8,7 +8,7 @@ and browser node enrollment are separate protocols. Hosted management CORS
 restrictions must not prevent use of Tailscale's supported browser control plane.
 
 Use the official `@tailscale/connect` client, pinned to
-`1.102.3-3-tb31d8a75a-g5e651e16f`. Its WebAssembly contains the actual Go
+`1.104.4-t938213198-g700acb35f`. Its WebAssembly contains the actual Go
 control client, userspace network stack, WireGuard and DERP client. A dedicated
 Worker joins through the control server's Noise WebSocket protocol. Interactive
 login is the primary hosted path; a person may instead supply an auth key.
@@ -24,7 +24,7 @@ ship beside the runtime. The package's build-info raw hash is distinct from its
 postprocessed published WASM; the actual published bytes are the build contract.
 
 The optional Networking capability owns the Worker, 8 KB Go runtime and
-6.6 MB gzip WASM. The artifact manifest is the single source for hashes and
+6.8 MB gzip WASM. The artifact manifest is the single source for hashes and
 filenames. The existing capability graph and service worker admission govern
 caching. Hardened distributions that exclude Networking contain none of these
 assets. Loading the optional client needs no CDN.

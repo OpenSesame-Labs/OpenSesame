@@ -1,0 +1,23 @@
+[package]
+description = "The one place OpenSesame builds an HTTP client, so every client trusts the same roots"
+name = "opensesame-http-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+blocking = ["reqwest/blocking"]
+
+[dependencies]
+reqwest = { workspace = true }
+rustls = { version = "0.23.43", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1.0.12"
+
+[dev-dependencies]
+# Disposable PKI only. A normal edge would put it in the daemon's dependency budget.
+opensesame-transport-security = { path = "../transport-security", features = ["testkit"] }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+tokio-rustls = { version = "0.26.4", default-features = false, features = ["ring", "tls12"] }

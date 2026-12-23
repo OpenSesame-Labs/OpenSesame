@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@opensesame/os-domain": "*",
-    "@simplewebauthn/server": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "asn1js": "4.1.0",
     "better-auth": "1.7.30"
   },
@@ -36,7 +36,7 @@
     "@opensesame/testing": "*",
     "@types/node": "26.6.12",
     "typescript": "7.0.2",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=22"

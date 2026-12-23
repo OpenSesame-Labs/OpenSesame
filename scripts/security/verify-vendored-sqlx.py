@@ -8,12 +8,12 @@ import tarfile
 import tomllib
 from pathlib import Path, PurePosixPath
 
-ARCHIVE = Path("patches/vendor/sqlx-sqlite-0.9.0.crate")
-DIRECTORY = Path("patches/vendor/sqlx-sqlite-0.9.0")
-UPSTREAM_SHA256 = "488e99c397a62007e4229aec669a179816339afc6d2620ca6fa420dbee2e982c"
-PREFIX = "sqlx-sqlite-0.9.0/"
-ORIGINAL = b'version = ">=0.30.1, <0.38.0"'
-PATCHED = b'version = ">=0.39.1, <0.40.0"'
+ARCHIVE = Path("patches/vendor/sqlx-sqlite-0.9.1.crate")
+DIRECTORY = Path("patches/vendor/sqlx-sqlite-0.9.1")
+UPSTREAM_SHA256 = "88b6b78a34ddcb1db4046d462db8f79cee811019d7297b99fca8fac5de26672e"
+PREFIX = "sqlx-sqlite-0.9.1/"
+ORIGINAL = b'version = ">=0.30.1, <0.41.0"'
+PATCHED = b'version = ">=0.40.0, <0.41.0"'
 CHRONO_ALL_TYPES = b'    "json",\n    "chrono",\n    "time",'
 NO_CHRONO_ALL_TYPES = b'    "json",\n    "time",'
 CHRONO_FEATURE = b'''chrono = [
@@ -33,7 +33,7 @@ optional = true
 default-features = false
 
 '''
-SQLITE_SHA256 = "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3"
+SQLITE_SHA256 = "b06e69070b7e12262b0cd90832f0a7396f142a2b330181255562decf9f0c6215"
 WORKSPACES = (Path("Cargo.toml"), Path("tests/fuzz/cargo/Cargo.toml"))
 FORMATTED_METADATA = ".cargo_vcs_info.json"
 
@@ -52,11 +52,11 @@ def verify_bindings(root: Path, directory: Path) -> None:
         packages = lock.get("package", [])
         sqlx = [p for p in packages if p.get("name") == "sqlx-sqlite"]
         sqlite = [p for p in packages if p.get("name") == "libsqlite3-sys"]
-        if len(sqlx) != 1 or sqlx[0].get("version") != "0.9.0" or "source" in sqlx[0] or "checksum" in sqlx[0]:
+        if len(sqlx) != 1 or sqlx[0].get("version") != "0.9.1" or "source" in sqlx[0] or "checksum" in sqlx[0]:
             raise ValueError(f"{lockfile}: SQLx identity is not the reviewed path package")
         if "libsqlite3-sys" not in sqlx[0].get("dependencies", []):
             raise ValueError(f"{lockfile}: SQLx is missing its SQLite dependency")
-        if len(sqlite) != 1 or sqlite[0].get("version") != "0.39.1" or sqlite[0].get("checksum") != SQLITE_SHA256:
+        if len(sqlite) != 1 or sqlite[0].get("version") != "0.40.0" or sqlite[0].get("checksum") != SQLITE_SHA256:
             raise ValueError(f"{lockfile}: SQLite is not the reviewed fixed version")
         if sqlite[0].get("source") != "registry+https://github.com/rust-lang/crates.io-index":
             raise ValueError(f"{lockfile}: SQLite must come from crates.io")
@@ -128,4 +128,4 @@ if __name__ == "__main__":
     except (OSError, ValueError, tarfile.TarError) as error:
         print(f"vendored SQLx verification: FAIL: {error}", file=sys.stderr)
         raise SystemExit(1) from error
-    print("vendored SQLx verification: published 0.9.0 plus reviewed dependency constraints")
+    print("vendored SQLx verification: published 0.9.1 plus reviewed dependency constraints")

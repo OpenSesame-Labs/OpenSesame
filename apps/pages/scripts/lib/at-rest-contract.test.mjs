@@ -70,6 +70,33 @@ it("restarts the entire snapshot if an enumerated file disappears", async () => 
   expect(scans).toBe(3);
 });
 
+it("restarts the entire snapshot if a file is rewritten under the read", async () => {
+  let scans = 0;
+  useRoot({
+    async *entries() {
+      scans += 1;
+      const rewritten = scans === 1;
+      yield [
+        "opensesame-pages-log.json",
+        {
+          kind: "file",
+          getFile: async () => ({
+            text: async () => {
+              if (rewritten)
+                throw new DOMException("rewritten", "NotReadableError");
+              return "stable";
+            },
+          }),
+        },
+      ];
+    },
+  });
+  expect(await originFileValues(page)).toEqual([
+    { where: "file:opensesame-pages-log.json", text: "stable" },
+  ]);
+  expect(scans).toBe(3);
+});
+
 it("fails after bounded churn and propagates other filesystem failures", async () => {
   let scans = 0;
   let reason = new DOMException("removed", "NotFoundError");

@@ -62,12 +62,6 @@ updates:
       - dependencies
       - security
     ignore:
-      # @ai-sdk/openai-compatible 3.x emits provider-spec v4 models, which
-      # the pinned ai@6 core (spec v2/v3) cannot accept. Stay on the 2.x
-      # line until a coordinated AI SDK 7 migration lands.
-      - dependency-name: "@ai-sdk/openai-compatible"
-        versions:
-          - ">= 3.0.0"
       - dependency-name: vitest
         update-types: ["version-update:semver-major"]
       # @vitest/coverage-v8 major must track the vitest major (vitest majors are already ignored).
@@ -82,64 +76,34 @@ updates:
       # updates, so list exact published versions only, never a range: a later
       # fix is still proposed. None of these fixed an advisory on that date.
       #
-      # viem 2.58.12+ takes an `ox` that needs an `@noble/post-quantum` export
-      # the patched 0.5.4 override does not have. Remove when that patch is
-      # rebased onto a release `ox` accepts.
-      - dependency-name: "viem"
-        versions:
-          - "2.58.12"
-          - "2.58.13"
-          - "2.58.14"
-          - "2.58.15"
-      # The Tailscale native-http build accepts only vite 8.3.8
+      # The Tailscale native-http build accepts only vite 8.4.4
       # (tools/pwa-tailscale-native-http/native-assets.mjs). Remove when its
-      # pinned assets are rebuilt with vite 8.4.
+      # pinned assets are rebuilt with a later vite.
       - dependency-name: "vite"
         versions:
-          - "8.4.0"
-          - "8.4.1"
-          - "8.4.2"
-          - "8.4.3"
-          - "8.4.4"
           - "8.4.5"
       # The three Playwright packages must equal the digest-pinned
-      # mcr.microsoft.com/playwright:v1.65.1-noble image in the workflows.
+      # mcr.microsoft.com/playwright:v1.66.0-noble image in the workflows.
       # Remove when the image digest and visual baselines move with them.
       - dependency-name: "playwright"
         versions:
-          - "1.65.2"
-          - "1.66.0"
           - "1.66.1"
       - dependency-name: "playwright-core"
         versions:
-          - "1.65.2"
-          - "1.66.0"
           - "1.66.1"
       - dependency-name: "@playwright/test"
         versions:
-          - "1.65.2"
-          - "1.66.0"
           - "1.66.1"
       # patches/@noble__post-quantum@0.5.4.patch pins curves and hashes at
-      # 2.4.0, and @scure/bip32 2.5.0 requires 2.5.0 of both. Remove when the
-      # vendored tarball is rebuilt and the crypto vectors pass on 2.5.
+      # 2.5.0. Remove when the vendored tarball is rebuilt and the crypto
+      # vectors pass on a later release.
       - dependency-name: "@noble/curves"
         versions:
-          - "2.5.0"
           - "2.5.1"
           - "2.5.2"
       - dependency-name: "@noble/hashes"
         versions:
-          - "2.5.0"
           - "2.5.1"
-      - dependency-name: "@scure/bip32"
-        versions:
-          - "2.5.0"
-      # 0.4 decodes non-shortest CBOR lengths unless asked not to, and has no
-      # local Uint8Array fix. Remove when the patch is ported to 0.4.
-      - dependency-name: "@levischuck/tiny-cbor"
-        versions:
-          - "0.4.2"
     groups:
       npm-minor-and-patch:
         patterns:

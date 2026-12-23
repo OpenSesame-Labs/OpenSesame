@@ -52,12 +52,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, expect } from "@playwright/test";
+import { emulateFilePickers } from "./lib/file-pickers.mjs";
 import { doorGuest } from "./lib/front-door.mjs";
+import { answerLocalNetwork } from "./lib/local-network-permission.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
 import { openVaultList, toTheList } from "./lib/phone-vault.mjs";
 import { seedPasswordVault, unlockSeeded } from "./lib/seeded-vault.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
-import { startSyncDrive } from "./lib/tailnet-sync-drive.mjs";
+import { driveReady, startSyncDrive } from "./lib/tailnet-sync-drive.mjs";
 import {
   attachmentCrosses,
   readSlot as readSlotWith,
@@ -91,15 +93,6 @@ const harness = createHarness({
   out: path.join(out, ".log"),
 });
 
-async function until(check, what, ms = 20_000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (await check().catch(() => false)) return;
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error(`timed out waiting for ${what}`);
-}
-
 async function openSlot() {
   const response = await fetch(`${drive}/v1/vault-drive/slots`, {
     method: "POST",
@@ -122,8 +115,7 @@ async function answerPrompt(page, setting) {
   const session = await page.context().newCDPSession(page);
   const { targetInfo } = await session.send("Target.getTargetInfo");
   await session.detach();
-  await browserSession.send("Browser.setPermission", {
-    permission: { name: "local-network-access" },
+  await answerLocalNetwork(browserSession, {
     setting,
     origin,
     browserContextId: targetInfo.browserContextId,
@@ -156,6 +148,7 @@ async function device(
     device: { ...options.device, ignoreHTTPSErrors: true },
   });
   await context.route(`${serve.url}/**`, (route) => route.continue());
+  await emulateFilePickers(context);
   await answerPrompt(page, answer);
   pages.push(page);
   const errors = [];
@@ -197,7 +190,7 @@ const browserSession = await browser.newBrowserCDPSession();
 const pages = [];
 let failed = false;
 try {
-  await until(async () => (await fetch(`${drive}/health`)).ok, "the drive");
+  await driveReady(daemon, drive);
   const code = await openSlot();
 
   // TS-PAIR

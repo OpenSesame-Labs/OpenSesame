@@ -272,6 +272,18 @@ export async function openNewSecret(page) {
 }
 
 /**
+ * Choose the Minimal set before the vault is made. The create page turns the
+ * Default set on (ADR 0232), which holds every item type; a walk that switches
+ * types on itself starts from none.
+ */
+export async function chooseMinimal(page) {
+  await page.getByRole("button", { name: "Choose features first" }).click();
+  await page.getByRole("button", { name: "Minimal", exact: true }).click();
+  await page.getByRole("button", { name: "Use Minimal anyway" }).click();
+  await page.getByRole("button", { name: "Create my vault" }).waitFor();
+}
+
+/**
  * The Account item type, on. A vault made on the create page has the usual
  * types and draws no switch for them; a bare setup has one to press.
  */

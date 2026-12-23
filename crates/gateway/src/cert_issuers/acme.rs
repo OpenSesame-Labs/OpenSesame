@@ -26,7 +26,7 @@ struct ReqwestAcmeHttp(reqwest::Client, &'static str);
 
 impl ReqwestAcmeHttp {
     fn new(provider: AcmeProvider) -> Result<Self, IssuerError> {
-        reqwest::Client::builder()
+        opensesame_http_client::builder()
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .build()

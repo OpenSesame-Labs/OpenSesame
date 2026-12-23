@@ -210,7 +210,7 @@ async function drainHeldOperations(): Promise<void> {
 
 afterEach(drainHeldOperations);
 
-describe.sequential("deferred protector management with real owner sessions", () => {
+describe("deferred protector management with real owner sessions", () => {
   it("does not admit a cold enrollment into a fresh owner session after lock", async () => {
     const store = await owner();
     const before = realm.header();

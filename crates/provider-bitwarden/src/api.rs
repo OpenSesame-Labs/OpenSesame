@@ -99,7 +99,7 @@ impl Client {
     /// Returns [`Error::Transport`] when the underlying HTTP client cannot be
     /// constructed.
     pub fn new(endpoints: Endpoints, device: DeviceIdentity) -> Result<Self> {
-        let http = reqwest::Client::builder()
+        let http = opensesame_http_client::builder()
             // A 3xx is a response, never a chase.
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(30))

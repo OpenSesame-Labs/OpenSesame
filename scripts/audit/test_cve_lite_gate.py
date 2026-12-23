@@ -30,7 +30,7 @@ def write_json(path, value):
 
 def clean_scan():
     return {
-        "cliVersion": "1.42.0", "mode": "resolved-lockfile", "source": "package-lock",
+        "cliVersion": "1.48.0", "mode": "resolved-lockfile", "source": "package-lock",
         "packageCount": 4, "findingCount": 0, "findings": [], "status": "ok",
         "complete": True, "diagnostics": [], "skippedDependencies": [],
     }
@@ -58,6 +58,19 @@ class ReportTests(unittest.TestCase):
         if executable:
             args.append(str(executable))
         return run(*args)
+
+    def semver_tool(self):
+        semver = ROOT / "node_modules/semver"
+        if not (semver / "package.json").is_file():
+            self.skipTest("install the lockfile dependencies to run the semver proof")
+        tool = self.root / "tool"
+        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.48.0"})
+        executable = tool / "dist/index.js"
+        executable.parent.mkdir(parents=True)
+        executable.write_text("")
+        (tool / "node_modules").mkdir()
+        (tool / "node_modules/semver").symlink_to(semver, target_is_directory=True)
+        return executable
 
     def empty_overrides(self):
         return {"findings": [], "imports": {}, "scannedFiles": 1, "skippedOverrideRules": SKIPPED}
@@ -190,6 +203,7 @@ class ReportTests(unittest.TestCase):
         self.assertNotEqual(self.override(report).returncode, 0)
 
     def test_scoped_override_requires_every_edge_to_satisfy_the_parent(self):
+        executable = self.semver_tool()
         parent = self.root / "node_modules/parent/package.json"
         child = self.root / "node_modules/child/package.json"
         write_json(parent, {"name": "parent", "version": "1.0.0", "dependencies": {"child": "^0.8.5"}})
@@ -203,36 +217,27 @@ class ReportTests(unittest.TestCase):
         report["findings"] = [{"ruleId": "OA005", "subRuleId": "OA005.d",
             "package": {"name": "parent"}, "location": {"jsonPath": "/overrides/parent"},
             "details": "Override forces child to 0.8.15 only when installed via parent. Another tree path installed 0.9.0."}]
-        self.assertEqual(self.override(report).returncode, 0)
+        self.assertEqual(self.override(report, executable).returncode, 0)
         finding = report["findings"][0]
         finding["subRuleId"] = "OA005.e"
         finding["details"] = "Nested override parent.child is valid and effective. A flat top-level override could be used."
-        self.assertEqual(self.override(report).returncode, 0)
+        self.assertEqual(self.override(report, executable).returncode, 0)
         child.unlink()
-        self.assertNotEqual(self.override(report).returncode, 0)
+        self.assertNotEqual(self.override(report, executable).returncode, 0)
         write_json(child, {"name": "child", "version": "0.8.15"})
         finding["subRuleId"] = "OA005.d"
         finding["details"] = "Override forces child to 0.8.15 only when installed via parent. Another tree path installed 0.9.0."
         write_json(parent, {"name": "parent", "version": "1.0.0", "dependencies": {"child": "^0.7.4"}})
-        self.assertNotEqual(self.override(report).returncode, 0)
+        self.assertNotEqual(self.override(report, executable).returncode, 0)
         write_json(parent, {"name": "parent", "version": "1.0.0", "dependencies": {"child": ">=0.8.0 <1.0.0"}})
-        self.assertNotEqual(self.override(report).returncode, 0)
+        self.assertNotEqual(self.override(report, executable).returncode, 0)
         write_json(parent, {"name": "parent", "version": "1.0.0", "dependencies": {"child": "^0.8.5"}})
         lock["packages"]["node_modules/another/node_modules/parent"] = {"version": "1.0.0"}
         write_json(self.root / "package-lock.json", lock)
-        self.assertNotEqual(self.override(report).returncode, 0)
+        self.assertNotEqual(self.override(report, executable).returncode, 0)
 
     def test_version_qualified_override_checks_matching_parent_edges(self):
-        semver = ROOT / "node_modules/semver"
-        if not (semver / "package.json").is_file():
-            self.skipTest("install the lockfile dependencies to run the semver proof")
-        tool = self.root / "tool"
-        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.42.0"})
-        executable = tool / "dist/index.js"
-        executable.parent.mkdir(parents=True)
-        executable.write_text("")
-        (tool / "node_modules").mkdir()
-        (tool / "node_modules/semver").symlink_to(semver, target_is_directory=True)
+        executable = self.semver_tool()
         write_json(self.root / "package.json", {"overrides": {"child@^7": "7.3.0"}})
         lock = {"packages": {}}
         for parent, spec, version in [("one", "^7.1.0", "7.3.0"), ("two", "^6.1.0", "6.2.0")]:
@@ -307,16 +312,7 @@ class ReportTests(unittest.TestCase):
         self.assertNotEqual(self.override(report).returncode, 0)
 
     def test_version_qualified_file_alias_requires_each_matching_consumer(self):
-        semver = ROOT / "node_modules/semver"
-        if not (semver / "package.json").is_file():
-            self.skipTest("install the lockfile dependencies to run the semver proof")
-        tool = self.root / "tool"
-        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.42.0"})
-        executable = tool / "dist/index.js"
-        executable.parent.mkdir(parents=True)
-        executable.write_text("")
-        (tool / "node_modules").mkdir()
-        (tool / "node_modules/semver").symlink_to(semver, target_is_directory=True)
+        executable = self.semver_tool()
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode="w:gz") as archive:
             content = b'{"name":"child","version":"2.3.2"}'
@@ -367,7 +363,7 @@ class CoverageTests(unittest.TestCase):
             (project / ".hidden").mkdir()
             (project / ".hidden/real.js").write_text('require("from-hidden")')
             tool = base / "tool"
-            write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.42.0", "type": "module"})
+            write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.48.0", "type": "module"})
             modules = {
                 "dist/index.js": "",
                 "dist/constants.js": "export const EXCLUDED_DIRS = new Set(['node_modules']);",

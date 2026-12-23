@@ -38,7 +38,7 @@ export async function bundle(entry, name) {
       write: false,
       target: "es2022",
       lib: { entry, name, formats: ["iife"] },
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { output: { codeSplitting: false } },
     },
   });
   const output = Array.isArray(result) ? result[0].output : result.output;

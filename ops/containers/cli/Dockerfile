@@ -3,7 +3,7 @@
 #   docker build -f ops/containers/cli/Dockerfile -t cli:local .
 # CI publishes linux/amd64. arm64: docker buildx build --platform linux/amd64,linux/arm64
 # The native host binary is ghcr.io/opensesame-labs/opensesame, not this image.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates git python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
@@ -16,7 +16,7 @@ ENV CLI_RELEASE_PACK=1 \
 RUN npm run build -w @opensesame/cli \
   && node scripts/release/prepare-cli-release.mjs
 # Alpine runtime: no Debian dpkg/status for OSV container scans.
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 # The pinned base can predate Alpine security fixes; take them from the
 # release's own repository (docs/security/alert-triage.md, source images).
 RUN apk upgrade --no-cache \

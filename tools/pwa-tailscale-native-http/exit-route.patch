@@ -1,4 +1,10 @@
 --- a/cmd/tsconnect/wasmbuild/wasmbuild.go
 +++ b/cmd/tsconnect/wasmbuild/wasmbuild.go
-@@ -69,0 +70 @@
+@@ -50,6 +50,7 @@
+ //     "useexitnode": server-side or otherwise out of scope for the
+ //     SSH-in-browser / fetch-in-browser use case.
+ var Keep = []featuretags.FeatureTag{
 +	"useexitnode", // private compilation probe: existing exit-node routing
+ 	"c2n",      // control-to-node mechanism the control client invokes
+ 	"dns",      // MagicDNS resolution in-process
+ 	"health",   // ipnstate/ipnlocal reference health warnables pervasively

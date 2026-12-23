@@ -21,6 +21,8 @@ export type DeviceWorkspaceRow = {
 
 export const DEVICES_LIST_PATH = "/identity?view=devices";
 
+export const TAILNET_DEVICES_PATH = `${DEVICES_LIST_PATH}#tailnet-devices`;
+
 export const PAIR_CLI_PATH = "/identity/authorize?cli=1";
 
 /** The Devices workspace list and the Identity rail subtree share this shape. */
@@ -37,7 +39,7 @@ export function deviceWorkspaceRows(
     rows.push({
       id: "tailnet-devices",
       label: "Tailnet devices",
-      href: `${DEVICES_LIST_PATH}#tailnet-devices`,
+      href: TAILNET_DEVICES_PATH,
     });
   }
   if (extras.approval) {

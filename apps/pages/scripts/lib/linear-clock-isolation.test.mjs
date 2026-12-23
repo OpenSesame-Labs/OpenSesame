@@ -8,7 +8,7 @@ import { describe, it } from "vitest";
 const require = createRequire(import.meta.url);
 const playwright = createRequire(require.resolve("@playwright/test"));
 const core = createRequire(playwright.resolve("playwright/package.json"));
-// Playwright 1.65 bundles its generated clock primitive in coreBundle.
+// Playwright bundles its generated clock primitive in coreBundle.
 // Decode that exact shipped source; a packaging change must fail explicitly.
 const bundle = fs.readFileSync(
   core.resolve("playwright-core/lib/coreBundle"),
@@ -41,7 +41,8 @@ function clockFixture() {
   }
   const { clock, api } = createClock({
     Date,
-    performance: { now: () => ticks },
+    // Playwright 1.66 binds the page's own performance event methods.
+    performance: Object.assign(new EventTarget(), { now: () => ticks }),
     setTimeout: enqueue,
     clearTimeout: (timer) => tasks.delete(timer),
     setInterval: () => assert.fail("Unexpected native interval"),
@@ -164,7 +165,7 @@ async function expiryBlock(fixture, failOperation = false) {
 }
 
 describe("Linear expiry clock isolation", () => {
-  it("keeps the Playwright 1.65 system-clock restore from rewinding time", async () => {
+  it("keeps the pinned Playwright system-clock restore from rewinding time", async () => {
     const fixture = clockFixture();
     fixture.clock.setSystemTime(BASE + 2 * 60 * 60 * 1000);
     fixture.clock.setSystemTime(BASE);

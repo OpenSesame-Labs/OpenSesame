@@ -5,6 +5,7 @@ import {
   PushSubscriptionResponseSchema,
 } from "@opensesame/contracts";
 import { ConflictError, type PushSubscription } from "@opensesame/database";
+import type { JsonValue } from "@opensesame/os-domain";
 import { Hono } from "hono";
 import { requirePrincipal } from "../middleware/auth.js";
 import type { Variables } from "../middleware/context.js";
@@ -44,7 +45,9 @@ pushSubscriptionRoutes.post("/subscriptions", requirePrincipal(), async (c) => {
   const ctx = c.get("ctx");
   const repo = ctx.repos.pushSubscriptions;
   const principalId = authenticatedPrincipalId(c.get("principalId"));
-  const registration = readRegistration(await c.req.json().catch(() => ({})));
+  const registration = readRegistration(
+    await c.req.json<JsonValue>().catch(() => ({})),
+  );
   if ("invalid" in registration) return c.json(registration.invalid, 400);
   const admission = await admit(repo, principalId, registration);
   if ("refused" in admission) return c.json({ error: admission.refused }, 409);

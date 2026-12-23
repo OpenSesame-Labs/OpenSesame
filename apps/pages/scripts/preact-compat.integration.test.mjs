@@ -149,7 +149,7 @@ async function bundle(dir, name, alias) {
       lib: { entry, formats: ["es"], fileName: () => `${name}.bundle.mjs` },
       minify: "terser",
       outDir: dir,
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { output: { codeSplitting: false } },
     },
   });
   return join(dir, `${name}.bundle.mjs`);

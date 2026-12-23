@@ -6,6 +6,7 @@
  * rewriting the item values it shaped (ADR 0087 §7).
  */
 import {
+  chooseMinimal,
   openConfigForm,
   openSettingsCategory,
   sealWithPin,
@@ -55,6 +56,7 @@ const TICKET = JSON.stringify({
 
 export async function walkJTypes({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
+  await chooseMinimal(page);
   await sealWithPin(page);
   await openSettingsCategory(page, "Item types");
   await page.getByRole("heading", { name: "Item types" }).waitFor({

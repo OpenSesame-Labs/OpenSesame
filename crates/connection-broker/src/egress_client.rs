@@ -42,7 +42,7 @@ fn pinned_http_client(
     addrs: &[std::net::SocketAddr],
     timeout: Duration,
 ) -> Result<reqwest::Client> {
-    reqwest::Client::builder()
+    opensesame_http_client::builder()
         // A proxy would perform its own lookup and receive the credential,
         // bypassing the address pin entirely.
         .no_proxy()

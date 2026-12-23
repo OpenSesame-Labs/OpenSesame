@@ -4,7 +4,7 @@ import (
 	"net"
 	"sync"
 
-	"github.com/pion/turn/v4"
+	"github.com/pion/turn/v5"
 )
 
 // counts is what one transport saw. Nothing here identifies a person: no name,
