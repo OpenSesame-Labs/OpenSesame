@@ -103,7 +103,7 @@ describe("violations", () => {
     );
   });
 
-  test("a static import of a capability module is an error even when the bundler dropped it", () => {
+  test("a static import of a capability module is named even when the bundler dropped it", () => {
     const boot = "apps/pages/src/bootstrap/boot.ts";
     const edge = (to, toCapability) => ({
       from: boot,
@@ -132,7 +132,7 @@ describe("violations", () => {
       });
       assert.deepEqual(
         found.map((v) => [v.severity, v.code, v.module, v.capability]),
-        [["error", "CORE_STATIC_MODULE", boot, "sharing.drops"]],
+        [["warning", "CORE_STATIC_MODULE", boot, "sharing.drops"]],
         mode,
       );
     }

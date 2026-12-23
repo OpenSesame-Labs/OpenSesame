@@ -233,10 +233,11 @@ function hardenedArtifactViolations(graph, distributed, core, add) {
 }
 
 /**
- * Imports from core source into optional source. A static one into a
- * capability's own module directory is an error in the source itself: the
- * bundler may drop an import it finds no use for, and the chunk rules above
- * then see nothing, until the module gains a side effect and ships at boot.
+ * Imports from core source into optional source, as written. They are
+ * diagnostics: what a build fails on is what it emitted, and the chunk rules
+ * above judge that. A static one into a capability's own module directory is
+ * named because the bundler may drop an import it finds no use for, and the
+ * module then ships at boot the day it gains a side effect.
  */
 function moduleEdgeViolations(graph, add) {
   for (const edge of graph.moduleEdges ?? []) {
@@ -252,7 +253,7 @@ function moduleEdgeViolations(graph, add) {
         message: `${edge.from} imports optional ${edge.to} dynamically outside MODULE_TABLE`,
       });
     else if (moduleDirectoryOwner(edge.to) !== null)
-      add("error", "CORE_STATIC_MODULE", {
+      add("warning", "CORE_STATIC_MODULE", {
         ...fields,
         message: `${edge.from} statically imports ${edge.to}, which only MODULE_TABLE may load`,
       });
@@ -262,8 +263,8 @@ function moduleEdgeViolations(graph, add) {
 /**
  * The forbidden-reachability rules. Returns `{ severity, code, module,
  * capability, chunk, entry, path, message }` records; `severity: "error"`
- * fails a build, `"warning"` is diagnostic (a dynamic edge from core code to
- * an optional module that bypasses the MODULE_TABLE).
+ * fails a build, `"warning"` is diagnostic (an edge from core code to an
+ * optional module that bypasses the MODULE_TABLE).
  *
  * @param graph the graph shape documented in `capability-graph.mjs`
  * @param distributed Set<CapabilityId> present in this build
