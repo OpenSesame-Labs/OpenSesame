@@ -41,7 +41,9 @@ describe("legacy drive parts", () => {
     driveClientSeams.fetch = async () => new Response(body);
     expect(await readDrivePart(PAIRING, PART)).toEqual(legacy);
     body = new Uint8Array(MAX_LEGACY_ENCRYPTED_FILE_PART_BYTES + 1);
-    await expect(readDrivePart(PAIRING, PART)).rejects.toThrow("oversized body");
+    await expect(readDrivePart(PAIRING, PART)).rejects.toThrow(
+      "oversized body",
+    );
   });
 
   it("never writes a legacy-sized part", async () => {

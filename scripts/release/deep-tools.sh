@@ -39,8 +39,8 @@ case "$check" in
     cargo mutants --version
     ;;
   dependencies)
-    cargo install cargo-audit --version 0.21.2 --locked --root "$tools_root"
-    cargo install cargo-deny --version 0.18.4 --locked --root "$tools_root"
+    cargo install cargo-audit --version 0.23.0 --locked --root "$tools_root"
+    cargo install cargo-deny --version 0.22.3 --locked --root "$tools_root"
     fetch_verified \
       https://github.com/google/osv-scanner/releases/download/v2.5.0/osv-scanner_linux_amd64 \
       edcfc41d257db36148f065055655fe3fcfc434b0b423ea67468a84c207524e0c \
@@ -56,7 +56,8 @@ case "$check" in
   sast)
     cargo install ast-grep --version 0.40.5 --locked --root "$tools_root"
     python3 -m venv "$tools_root/semgrep"
-    "$tools_root/semgrep/bin/pip" install 'semgrep==1.143.0'
+    "$tools_root/semgrep/bin/pip" install --require-hashes --only-binary :all: \
+      -r scripts/release/semgrep-requirements.txt
     printf '%s\n' "$tools_root/semgrep/bin" >> "$GITHUB_PATH"
     ast-grep --version
     "$tools_root/semgrep/bin/semgrep" --version
@@ -83,7 +84,7 @@ case "$check" in
     cargo +nightly-2026-08-01 fuzz --version
     ;;
   fuzz-typescript)
-    npm run rebuild -w @opensesame/fuzz
+    # The engine ships prebuilt for this platform; importing it proves it loads.
     (cd tests/fuzz/jazzer && node -e 'import("@jazzer.js/core")')
     ;;
 esac

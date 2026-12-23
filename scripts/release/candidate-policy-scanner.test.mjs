@@ -317,3 +317,35 @@ test("the formal push test fixture is excluded from executable policy", () => {
     [],
   );
 });
+
+test("the release checks only call npm scripts that exist", () => {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  const read = (path) => readFileSync(join(root, path), "utf8");
+  const manifests = new Map(
+    [".", "tests/fuzz/jazzer"].map((path) => {
+      const { name, scripts } = JSON.parse(read(join(path, "package.json")));
+      return [path === "." ? "" : name, scripts];
+    }),
+  );
+  const commands = ["deep-tools.sh", "deep-check.sh"].flatMap((file) => [
+    ...read(`scripts/release/${file}`).matchAll(
+      /npm run ([\w:-]+)(?: -w (\S+))?/g,
+    ),
+  ]);
+  assert.ok(commands.length > 5);
+  for (const [command, script, workspace = ""] of commands)
+    assert.ok(manifests.get(workspace)?.[script], command);
+});
+
+test("the static analyser installs only reviewed, hashed packages", () => {
+  const lock = "scripts/release/semgrep-requirements.txt";
+  const tools = readFileSync(new URL("deep-tools.sh", import.meta.url), "utf8");
+  assert.match(
+    tools,
+    /pip" install --require-hashes --only-binary :all: \\\n\s+-r scripts\/release\/semgrep-requirements\.txt/,
+  );
+  assert.equal(
+    policyEntriesForTree(new Map([[lock, "100644:blob"]])).length,
+    1,
+  );
+});
