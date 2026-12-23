@@ -139,6 +139,35 @@ fi
 # ---- 3. ignored Rust suites --------------------------------------------------
 PRESENT="$(cargo metadata --no-deps --format-version 1 2>/dev/null \
   | python3 -c 'import json,sys; print("\n".join(sorted(p["name"] for p in json.load(sys.stdin)["packages"])))')"
+# `--ignored` also selects tests whose inputs a Lean proof writes. Those run in
+# the suite named here, with its vectors, and can only fail without them. A test
+# leaves this job only while that suite's verify.sh still names it.
+PROOF_OWNED=(
+  "spiffe source::formal_tests::lean_vectors_match_the_sdk_classifier_and_outage_deadlines"
+  "source-trust-history lean_vectors_match_observed_stream_supersession"
+  "source-trust-selection nats::live_mixed::lean_vectors_match_nats_injection"
+  "source-trust-selection nats::live_routes::injected_sessions_fence_reconnect_and_rotation"
+  "source-trust-selection nats::live_tests::injected_spiffe_client_matches_locator_and_profile"
+  "source-trust-selection validate::tests::lean_vectors_match_nats_reconnect_limit"
+  "source-trust-selection transport::boot::source_trust_selection::formal::lean_vectors_match_source_trust_selection"
+  "source-trust-history transport::source_history::coordinator::tests::lean_vectors_match_real_owner_and_pending_write_guards"
+  "source-trust-history transport::source_history::file_lock::tests::lean_vectors_match_file_lease_claims"
+  "source-trust-history transport::source_history::tests::lean_vectors_match_durable_history_store"
+  "source-trust-history transport_lifecycle::trust_generation_tests::history_tests::lean_vectors_match_stored_trust_adoption_and_rotation"
+  "host-cli routes::intents::delegated_invoke_tests::relay_mode_tests::lean_mode_vectors_match_delegated_invocation"
+  "host-cli routes::relay::tests::tenant::lean_relay_vectors_match_the_relay_routes"
+  "invocation routes::intents::delegated_invoke_tests::effect_fence_tests::lean_effect_admission_vectors_match_the_gateway"
+  "invocation routes::tasks::bootstrap_tests::lean_recovery_vectors_match_the_gateway"
+)
+LIVE=(--ignored --exact)
+for owned in "${PROOF_OWNED[@]}"; do
+  read -r suite name <<<"${owned}"
+  if ! grep -qE "(^|[^A-Za-z0-9_])${name##*::}([^A-Za-z0-9_]|$)" "spec/formal/${suite}/verify.sh"; then
+    echo "mtls-integration: spec/formal/${suite}/verify.sh no longer runs ${name}; nothing would run it" >&2
+    exit 1
+  fi
+  LIVE+=(--skip "${name}")
+done
 rust_step() { # id crate required-default profile features... -- filter-args...
   local id="$1" crate="$2" req="$3" profile="$4"; shift 4
   is_required "${crate}" && req=true
@@ -151,22 +180,20 @@ rust_step() { # id crate required-default profile features... -- filter-args...
     --expected "real-protocol tests of ${crate} run against the pinned fixtures and pass (0 selected = failure)" -- \
     "${BOUNDED[@]}" cargo test -p "${crate}" "$@"
 }
-rust_step it-spiffe-source opensesame-spiffe-source true "spiffe workload api (spire ${BIN[spire-agent]:+$(bash "${FIXTURES}" version spire-agent)})" --all-features -- --ignored
+rust_step it-spiffe-source opensesame-spiffe-source true "spiffe workload api (spire ${BIN[spire-agent]:+$(bash "${FIXTURES}" version spire-agent)})" --all-features -- "${LIVE[@]}"
 rust_step it-ingress-evidence opensesame-ingress-evidence true "trusted_ingress (caddy)" --all-features -- --ignored
 # The live NATS suites are gated on `live-tests`, not on `jetstream`: with only
 # `jetstream` the modules are not compiled at all, so `--ignored` selected
 # nothing and the step reported an empty selection.
-rust_step it-task-bus-live opensesame-task-bus true "nats client transport, roles, topology and callout (live-tests)" --features live-tests -- --ignored
+rust_step it-task-bus-live opensesame-task-bus true "nats client transport, roles, topology and callout (live-tests)" --features live-tests -- "${LIVE[@]}"
 rust_step it-nats-callout opensesame-nats-callout true "nats auth callout bridge" --all-features -- --ignored
 rust_step it-provider-openbao opensesame-provider-openbao true "upstream connector (openbao cert auth)" -- --ignored
-# The gateway binary's only `#[ignore]`d test is the live task-bus operator
-# route, and it is not named "transport" — filtering on that word selected
-# nothing. The Host secure listener's real-handshake behaviour is not covered
-# by a gateway-bin test at all; it is covered by opensesame-transport-security's
-# own listener tests and by the interop crate below, and the evidence document
-# says so rather than implying a gateway test that does not exist.
+# Two live gateway tests: the task-bus operator route, and the public SDK script
+# against a real Host. The secure listener's real-handshake behaviour is covered
+# by opensesame-transport-security's own listener tests and by the interop crate
+# below, not here.
 if [[ -d crates/gateway/src/transport ]]; then
-  rust_step it-gateway-live opensesame-gateway true "live task-bus operator route against the pinned nats-server" --lib -- --ignored
+  rust_step it-gateway-live opensesame-gateway true "live task-bus operator route (pinned nats-server) and the public SDK script" --lib -- "${LIVE[@]}"
 else
   step --id it-gateway-live --claim opensesame-gateway --runner cargo --required false --skip "crates/gateway/src/transport not present"
 fi
