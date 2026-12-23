@@ -32,14 +32,6 @@ const SETUP_CHOICE = Object.freeze({
   full: "Full",
 });
 
-/** The setup road each build's gate guide names, baked in at build time. */
-const GATE_ROAD = Object.freeze({
-  "minimal-local": "minimal",
-  default: "default",
-  custom: "custom",
-  full: "full",
-});
-
 function stockNote(name, setupChoice) {
   return name === "default"
     ? `no capability-profiles/default.json; stock build, setup choice ${setupChoice}`
@@ -47,52 +39,30 @@ function stockNote(name, setupChoice) {
 }
 
 /** A build with no fixture file: the stock build, keyed apart per walk. */
-function stockWalk(name, setupChoice, viteEnv, baked) {
-  const named =
-    baked === ""
-      ? ""
-      : `; gate guide names ${setupChoice} via VITE_GATE_SETUP_ROAD`;
+function stockWalk(name, setupChoice) {
   return {
     name,
     setupChoice,
     capabilityProfile: null,
-    buildKey:
-      name === "default"
-        ? "stock-default"
-        : name === "custom"
-          ? "stock-custom"
-          : "stock",
-    viteEnv,
-    note: `${stockNote(name, setupChoice)}${named}`,
+    buildKey: name === "default" ? "stock-default" : "stock",
+    note: stockNote(name, setupChoice),
   };
 }
 
 export function resolveWalks(profilesDir, names = WALK_NAMES) {
-  const walks = [];
-  for (const name of names) {
+  return names.map((name) => {
     const fixture = path.join(profilesDir, `${name}.json`);
     const setupChoice = SETUP_CHOICE[name] ?? "Minimal";
-    const road = GATE_ROAD[name];
-    const viteEnv =
-      road === undefined ? undefined : { VITE_GATE_SETUP_ROAD: road };
-    const baked =
-      road === undefined
-        ? ""
-        : `gate guide names ${road} via VITE_GATE_SETUP_ROAD`;
-    walks.push(
-      existsSync(fixture)
-        ? {
-            name,
-            setupChoice,
-            capabilityProfile: fixture,
-            buildKey: name,
-            viteEnv,
-            note: baked,
-          }
-        : stockWalk(name, setupChoice, viteEnv, baked),
-    );
-  }
-  return walks;
+    return existsSync(fixture)
+      ? {
+          name,
+          setupChoice,
+          capabilityProfile: fixture,
+          buildKey: name,
+          note: "",
+        }
+      : stockWalk(name, setupChoice);
+  });
 }
 
 function run(appRoot, file, args, env, spawnEnv = {}) {

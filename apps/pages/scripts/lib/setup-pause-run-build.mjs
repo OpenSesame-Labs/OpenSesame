@@ -193,7 +193,8 @@ export async function captureTutorialPauseEvidence(
       const file = path.join(tutDir, step);
       check(existsSync(file), `${label}/${id}/${step} exists`);
       const hash = digest(file);
-      shotHashes.push(hash);
+      // A queue that survives a reload looks as it did before it.
+      if (step !== "tutorial-queue-after-reload.png") shotHashes.push(hash);
       evidence.push({
         build: label,
         profile: id,

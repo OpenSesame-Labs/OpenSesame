@@ -62,24 +62,15 @@ export async function visibleClick(page, role, name, timeout = 12_000) {
   return true;
 }
 
-/** Sign-in, the front door, or an open vault — whichever the choice landed on. */
+/** The create page, or an open vault — whichever the choice landed on. */
 export async function waitPastSetup(page) {
-  const signIn = page.getByRole("heading", { level: 1, name: "Sign in" });
   const door = page.getByRole("button", {
-    name: "Set up your own",
+    name: "Create my vault",
     exact: true,
   });
   const lock = page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true");
-  await signIn.or(door).or(lock).first().waitFor({ timeout: 30_000 });
-  if (
-    await lock
-      .first()
-      .isVisible()
-      .catch(() => false)
-  )
-    return "app";
-  if (await signIn.isVisible().catch(() => false)) return "sign-in";
-  return "door";
+  await door.or(lock).first().waitFor({ timeout: 30_000 });
+  return (await door.isVisible().catch(() => false)) ? "door" : "app";
 }

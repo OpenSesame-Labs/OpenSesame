@@ -1,5 +1,50 @@
 import assert from "node:assert/strict";
 
+/**
+ * The worker is still filling its staging cache after it claims the page, and
+ * would take the failure meant for the page or put the module back. One cached
+ * module is not a finished fill, so wait until nothing more arrives.
+ */
+async function cacheFilled(page, dependencyPath) {
+  await page.waitForFunction(
+    async (path) => {
+      const names = await caches.keys();
+      if (names.some((name) => name.endsWith(":staging"))) return false;
+      for (const name of names) {
+        const requests = await (await caches.open(name)).keys();
+        if (requests.some((r) => new URL(r.url).pathname === path)) return true;
+      }
+      return false;
+    },
+    dependencyPath,
+    { timeout: 60_000, polling: 250 },
+  );
+  let kept = -1;
+  const until = Date.now() + 60_000;
+  for (let still = 0; still < 4; ) {
+    assert.ok(Date.now() < until, "the worker finishes filling its cache");
+    const now = await page.evaluate(async () => {
+      let count = 0;
+      for (const name of await caches.keys())
+        count += (await (await caches.open(name)).keys()).length;
+      return count;
+    });
+    still = now === kept ? still + 1 : 0;
+    kept = now;
+    await page.waitForTimeout(500);
+  }
+}
+
+async function dropCached(page, dependencyPath) {
+  await page.evaluate(async (path) => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys())
+        if (new URL(request.url).pathname === path) await cache.delete(request);
+    }
+  }, dependencyPath);
+}
+
 /** A returning device may already be controlled by the installed worker. */
 export async function verifyControlledStartup(browser, href, dependencyPath) {
   const context = await browser.newContext({
@@ -16,60 +61,53 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       );
     });
     const page = await context.newPage();
-    const setup = page.getByRole("button", {
-      name: "Set up your own",
+    const create = page.getByRole("button", {
+      name: "Create my vault",
       exact: true,
     });
     await page.goto(href, { waitUntil: "commit" });
-    await setup.waitFor({ timeout: 30_000 });
-    // The first controller can navigate to establish isolation. Wait for the
-    // controlled, isolated document before measuring the returning visit.
+    await create.waitFor({ timeout: 30_000 });
+    // The first controller claims this page without reloading it (ADR 0232).
     await page.waitForFunction(
-      () => crossOriginIsolated && Boolean(navigator.serviceWorker?.controller),
+      () => Boolean(navigator.serviceWorker?.controller),
       null,
       { timeout: 30_000 },
     );
-    await setup.waitFor({ timeout: 30_000 });
-    // Force the worker to fetch this module even if the current plan cached it.
-    await page.evaluate(async (path) => {
-      for (const name of await caches.keys()) {
-        const cache = await caches.open(name);
-        for (const request of await cache.keys()) {
-          if (new URL(request.url).pathname === path)
-            await cache.delete(request);
-        }
-      }
-    }, dependencyPath);
-    const initial = await page.evaluate(() =>
-      Number(sessionStorage.getItem("__startup_worker_navigation_check")),
-    );
-    // The page both preloads and imports this module, and an import that starts
-    // after a failed preload fetches it again. Fail it for the whole first
-    // document, so only a second document can recover.
-    let documents = 0;
-    let refused = 0;
-    page.on("request", (request) => {
-      if (request.isNavigationRequest()) documents += 1;
+    await create.waitFor({ timeout: 30_000 });
+    await cacheFilled(page, dependencyPath);
+    const navigations = () =>
+      page.evaluate(() =>
+        Number(sessionStorage.getItem("__startup_worker_navigation_check")),
+      );
+    // The page asks for a module twice, as a preload and as an import, and
+    // the worker may ask as well. So it fails for the whole of the first load,
+    // not once: failing only the preload starts the app with no recovery.
+    let loads = 0;
+    let failed = 0;
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) loads += 1;
     });
     await context.route(`**${dependencyPath}`, (route) => {
-      if (documents > 1) return route.continue();
-      refused += 1;
+      if (loads >= 2) return route.continue();
+      failed += 1;
       return route.fulfill({ status: 503 });
     });
-    await page.reload({ waitUntil: "commit" });
-    await page.waitForFunction(
-      (count) =>
-        Number(sessionStorage.getItem("__startup_worker_navigation_check")) >=
-        count + 2,
-      initial,
-      { timeout: 30_000 },
-    );
-    await setup.waitFor({ timeout: 30_000 });
-    assert.ok(refused > 0, "the controlled page asked for the dependency");
+    let initial = 0;
+    // A late fill puts the module back after it is dropped: nothing is fetched,
+    // so nothing fails. Drop it again.
+    for (let attempt = 0; attempt < 5 && failed === 0; attempt += 1) {
+      await dropCached(page, dependencyPath);
+      initial = await navigations();
+      loads = 0;
+      await page.reload({ waitUntil: "commit" });
+      await create.waitFor({ timeout: 30_000 });
+    }
+    assert.ok(failed > 0, "the module failed on the first load");
+    await create.waitFor({ timeout: 30_000 });
     assert.equal(
-      documents,
-      2,
-      "a controlled page reloads once for the failed dependency",
+      await navigations(),
+      initial + 2,
+      "a controlled page retries the failed module with one more load",
     );
     console.log(
       "PASS: a worker-controlled phone recovers from a failed eager module",

@@ -1,4 +1,7 @@
-import type { SignInMethods } from "@opensesame/app-core/lib/settings.js";
+import {
+  type SignInMethods,
+  settingsSeams,
+} from "@opensesame/app-core/lib/settings.js";
 import type { UnlockMethodId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 /**
  * The seams every UnlockScreen suite shares: the vault store's state and
@@ -198,6 +201,11 @@ export type WaysInHolder = { current: SignInMethods };
 export const waysInHolder: WaysInHolder = {
   current: { builtin: true, providers: [] },
 };
+// The provider bar reads the same list the ceremony writes.
+const { loadSettings } = settingsSeams;
+Object.assign(settingsSeams, {
+  loadSettings: () => ({ ...loadSettings(), signIn: waysInHolder.current }),
+});
 export const completeSetup = vi.fn<() => Promise<void>>();
 /** The setup record: null is a device nobody has set up — the front door. */
 export type SetupHolder = {
@@ -264,11 +272,16 @@ export function chooseSealMethod(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** First run lands on sign-in; the seal form is the explicit local-only road. */
+/** First run lands on the create page; a passkey or a PIN is a link on it. */
 export function goLocalOnly(): void {
   fireEvent.click(
-    screen.getByRole("button", { name: "Use without an account" }),
+    screen.getByRole("button", { name: "Use a passkey or PIN instead" }),
   );
+}
+
+/** First run, signing in: a link on the create page where a provider exists. */
+export function goFirstRunSignIn(): void {
+  fireEvent.click(screen.getByRole("button", { name: "Sign in instead" }));
 }
 
 export function userMenuTrigger(): HTMLElement {

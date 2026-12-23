@@ -72,7 +72,7 @@ describe("/guest lands on the guest road", () => {
     noteGuestArrival();
     render(<UnlockScreen />);
     const road = screen.queryByRole("button", {
-      name: "Skip sign-in and continue as guest",
+      name: "Try it without saving",
     });
     expect(road).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(road));

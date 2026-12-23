@@ -9,6 +9,7 @@ import type { LifecycleHost } from "./browser-lifecycle-ops.js";
 import { reconcileLegacyRecords } from "./legacy-sync.js";
 import type { MutationJournal } from "./lifecycle.js";
 import type { manifestWithoutAuth } from "./manifest-auth.js";
+
 type ManifestBody = ReturnType<typeof manifestWithoutAuth>;
 export type EnrollCandidateResult = {
   operationId: string;
@@ -16,7 +17,7 @@ export type EnrollCandidateResult = {
   sessionGeneration: number;
   record: ProtectionRecord;
   /** Shown-once recovery secret; never persisted by the service. */
-  recoverySecretB64?: string;
+  recoverySecret?: string;
   /** Shown-once age identity; never persisted by the service. */
   ageIdentitySecret?: string;
 };
@@ -26,7 +27,7 @@ export type PendingEnrollment = {
   expectedRevision: number;
   journal: MutationJournal;
   record: ProtectionRecord;
-  recoverySecretB64?: string;
+  recoverySecret?: string;
   baseManifest: RootProtectionManifest;
 };
 export function stageEnrollmentData(
@@ -61,16 +62,16 @@ export function stageEnrollmentData(
     record: built.record,
     baseManifest: base,
   };
-  if (built.recoverySecretB64 !== undefined)
-    pending.recoverySecretB64 = built.recoverySecretB64;
+  if (built.recoverySecret !== undefined)
+    pending.recoverySecret = built.recoverySecret;
   const result: EnrollCandidateResult = {
     operationId,
     expectedRevision,
     sessionGeneration,
     record: built.record,
   };
-  if (built.recoverySecretB64 !== undefined)
-    result.recoverySecretB64 = built.recoverySecretB64;
+  if (built.recoverySecret !== undefined)
+    result.recoverySecret = built.recoverySecret;
   if (built.ageIdentitySecret !== undefined)
     result.ageIdentitySecret = built.ageIdentitySecret;
   return { pending, result };

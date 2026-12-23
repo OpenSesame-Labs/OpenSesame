@@ -309,7 +309,7 @@ try {
     // fixed delay on a loaded runner. Wait for the actual fresh-device road;
     // a blank document must still fail with a recorded scenario result.
     const ready = await plainPage
-      .getByRole("button", { name: "Set up your own", exact: true })
+      .getByRole("button", { name: "Create my vault", exact: true })
       .waitFor({ state: "visible", timeout: 30_000 })
       .then(
         () => true,

@@ -3,7 +3,7 @@
  *
  * Default and Full commit and return. Minimal warns first and commits only
  * on "Use Minimal anyway". Custom opens the capabilities ceremony; Skip all
- * still retires the door onto sign-in.
+ * leaves it for the create page.
  */
 
 import { sealLocalOnly } from "./pages-journey.mjs";
@@ -33,11 +33,11 @@ export async function dismissGateOffers(page) {
 export async function openDoor(page, shot, record, href = `${ORIGIN}${BASE}`) {
   await page.goto(href, { waitUntil: "load" });
   await page
-    .getByRole("button", { name: "Set up your own", exact: true })
+    .getByRole("button", { name: "Create my vault", exact: true })
     .waitFor({ state: "visible", timeout: 60_000 });
   await shot("front-door");
   const skip = await page
-    .getByRole("button", { name: "Skip sign-in and continue as guest" })
+    .getByRole("button", { name: "Try it without saving" })
     .count();
   const guestButton = await page
     .getByRole("button", { name: "Continue as guest", exact: true })
@@ -52,7 +52,7 @@ export async function openDoor(page, shot, record, href = `${ORIGIN}${BASE}`) {
 }
 
 export async function captureChoices(page, shot, record) {
-  await visibleClick(page, "button", "Set up your own");
+  await visibleClick(page, "button", "Choose features first");
   await page
     .getByRole("button", { name: "Minimal", exact: true })
     .waitFor({ timeout: 15_000 });
@@ -156,33 +156,27 @@ export async function applySetupChoice(page, shot, record, choice) {
   if (choice === "Custom") await finishCustom(page, shot, record);
   const where = await waitPastSetup(page);
   record.landed = where;
-  if (where === "sign-in") {
-    const text = await shot("sign-in");
+  if (where === "door") {
+    await shot("after-setup");
     const guest = await page
       .getByRole("button", { name: "Continue as guest", exact: true })
       .count();
+    const create = await page
+      .getByRole("button", { name: "Create my vault", exact: true })
+      .count();
     mark(
       record,
-      "U3-sign-in",
-      guest === 0 && /Use without an account/.test(text),
-      "no Continue as guest; local seal remains",
+      "U3-after-setup",
+      guest === 0 && create === 1,
+      "setup leads to the create page",
     );
   }
   return where;
 }
 
-/** Local seal after setup, or the door's Skip when setup returned there. */
+/** A PIN seal from wherever setup left the person. */
 export async function enterVault(page, where) {
   if (where === "app") return "local";
-  if (where === "door") {
-    await visibleClick(page, "button", "Skip sign-in and continue as guest");
-    await page
-      .getByRole("button", { name: "Lock vault" })
-      .locator("visible=true")
-      .first()
-      .waitFor({ timeout: 25_000 });
-    return "guest";
-  }
   await sealLocalOnly(page);
   return "local";
 }

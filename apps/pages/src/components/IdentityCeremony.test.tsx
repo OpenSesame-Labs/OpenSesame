@@ -33,7 +33,7 @@ beforeEach(() => {
     ...original,
     useIdentitySession: () => null,
     beginSignIn: vi.fn(),
-    defaultUpstream: () => ({
+    chosenUpstream: () => ({
       id: "mock",
       displayName: "Local mock IdP",
       issuer: "http://127.0.0.1:9090",
@@ -110,6 +110,22 @@ describe("IdentityCeremony", () => {
         name: "Sign in with a seeded test account",
       }),
     ).toBeTruthy();
+  });
+
+  it("asks for a provider first where none is set up (ADR 0232)", () => {
+    const openProviders = vi.fn();
+    const onClose = vi.fn();
+    Object.assign(identityCeremonyDependencies, {
+      chosenUpstream: () => null,
+      openProviders,
+    });
+    render(<IdentityCeremony connector={connector()} onClose={onClose} />);
+    expect(screen.queryByRole("button", { name: /^Sign in with/ })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add a sign-in provider" }),
+    );
+    expect(openProviders).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("does not reuse a surviving remote session as this device", async () => {

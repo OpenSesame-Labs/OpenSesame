@@ -25,7 +25,7 @@ Object.assign(identityCeremonyDependencies, {
   connectFreshProvisional: connectSpy,
   useIdentitySession: () => null,
   beginSignIn,
-  defaultUpstream: () => ({
+  chosenUpstream: () => ({
     id: "mock",
     displayName: "Local mock IdP",
     issuer: "http://127.0.0.1:9090",
@@ -50,12 +50,6 @@ Object.assign(connectionCeremonyDependencies, {
     nextCheckAt: Date.now() + 30_000,
   }),
   beginSignIn,
-  defaultUpstream: () => ({
-    id: "mock",
-    displayName: "Local mock IdP",
-    issuer: "http://127.0.0.1:9090",
-    accountKind: "a seeded test account",
-  }),
   claimGuestAuth,
   useConnect: () => ({ connect: connectSpy, connecting: false, error: null }),
 });

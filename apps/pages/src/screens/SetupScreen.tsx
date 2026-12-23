@@ -100,15 +100,12 @@ export function SetupScreen({
   useEffect(() => () => dismissMinimalConfirm(), []);
   const contributed = setupScreenDependencies.useSetupPanels();
   const STEPS = baseSetupPanels(contributed);
-  const [rawIndex, setIndex] = useState(() =>
-    Math.max(
-      0,
-      STEPS.findIndex((entry) => entry.id === step),
-    ),
-  );
-  // A contribution can leave between renders (a capability retired); the
-  // tab strip never points past its end.
-  const index = Math.min(rawIndex, STEPS.length - 1);
+  // The tab is remembered by name: a panel that arrives late can slot in
+  // before it, and one can leave when its capability is retired.
+  const [at, setAt] = useState(() => ({ id: step ?? STEPS[0]?.id, place: 0 }));
+  const named = STEPS.findIndex((entry) => entry.id === at.id);
+  const index = named >= 0 ? named : Math.min(at.place, STEPS.length - 1);
+  const setIndex = (place: number) => setAt({ id: STEPS[place]?.id, place });
   const [skipped, setSkipped] = useState<SetupStep[]>([]);
   const [phase, setPhase] = useState<"choose" | "ceremony">(() =>
     step || join ? "ceremony" : "choose",
@@ -136,11 +133,9 @@ export function SetupScreen({
 
   function finish(skippedSteps: readonly SetupStep[]) {
     dismissMinimalConfirm();
-    // The answers already live in `settings.v1` — every step writes there as
-    // it is touched, because the screens that read them do too. The record
-    // only says which roads were taken and which were stepped past, so a
-    // later screen can tell "nobody set this up" from "the operator
-    // deliberately runs it this way".
+    // Every step already wrote its answer to `settings.v1`. The record only
+    // says which roads were taken and which were stepped past, so a later
+    // screen can tell "nobody set this up" from a deliberate choice.
     const settings = setupScreenDependencies.loadSettings();
     const methods = signInMethods(settings);
     setFinishing(true);
@@ -154,9 +149,7 @@ export function SetupScreen({
         skipped: [...skippedSteps],
       })
       .catch(() => {
-        // The record is a convenience, not a gate: a browser that cannot
-        // persist it will ask again next time, which the unlock screen already
-        // warns about. Never trap the operator on the last step for it.
+        // A convenience, not a gate: a browser that cannot keep it asks again.
       })
       .finally(onDone);
   }

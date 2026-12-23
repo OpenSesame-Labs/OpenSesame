@@ -10,9 +10,8 @@
  *
  * Three kinds of way in, and each is complete on its own:
  *
- *  - **What this build brokers.** Present on arrival and removable.
- *    `TRUSTED_UPSTREAMS` compiles a browser-capable upstream into every build,
- *    so a deployment nobody has configured already signs people in.
+ *  - **What this build brokers.** `TRUSTED_UPSTREAMS` compiles a
+ *    browser-capable upstream into every build. Off until added (ADR 0232).
  *  - **Providers the operator brings.** Google, Microsoft Entra ID, Okta,
  *    Auth0, WorkOS, Better Auth, any OIDC issuer — run *by this browser*, code
  *    flow with PKCE, against the provider's own discovery document (ADR 0078).
@@ -63,7 +62,11 @@ import {
 } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { StatusNote } from "../../components/StatusNote.js";
-import { brandFor } from "../unlock/ProviderBrand.js";
+import {
+  ProviderChoice,
+  brandFor,
+  upstreamName,
+} from "../unlock/ProviderBrand.js";
 
 export const waysInDependencies = {
   loadSettings,
@@ -105,17 +108,26 @@ export function WaysIn() {
   const [identityApi, setIdentityApi] = useState(settings.identityApi);
 
   const upstream = waysInDependencies.defaultUpstream();
+  const builtinName = upstreamName(upstream);
   const preset = chosenProvider ? setupProviderFor(chosenProvider) : null;
   const shippedLocal = waysInDependencies.pageIsLoopback()
     ? shippedIdentityApi
     : "";
   const callback = waysInDependencies.redirectUri();
   const service = identityApi.trim();
-
   function write(next: WaysInPatch) {
     const current = waysInDependencies.loadSettings();
     waysInDependencies.saveSettings(applyWaysInPatch(current, next));
     bump();
+  }
+
+  /** Open one provider's empty form, or close it, saying what was added. */
+  function pick(id: string | null, added?: string) {
+    setChosenProvider(id);
+    setIssuerInput("");
+    setClientIdInput("");
+    const text = `${added} added. It will be on the sign-in screen.`;
+    setFlash(added ? { tone: "ok", text } : null);
   }
 
   function commitIdentityApi(raw: string) {
@@ -166,16 +178,8 @@ export function WaysIn() {
     void (async () => {
       try {
         await waysInDependencies.discover(idp.issuer);
-        write({
-          providers: [...signInMethods().providers, idp],
-        });
-        setChosenProvider(null);
-        setIssuerInput("");
-        setClientIdInput("");
-        setFlash({
-          tone: "ok",
-          text: `${idp.label} added. It will be on the sign-in screen.`,
-        });
+        write({ providers: [...signInMethods().providers, idp] });
+        pick(null, idp.label);
       } catch (caught) {
         setFlash({
           tone: "err",
@@ -217,10 +221,7 @@ export function WaysIn() {
       ? [
           {
             key: "builtin",
-            name:
-              brandFor(upstream.id)?.label ??
-              upstream.accountKind.charAt(0).toUpperCase() +
-                upstream.accountKind.slice(1),
+            name: builtinName,
             kind: "built in",
             brandId: upstream.id,
             remove: () => write({ builtin: false }),
@@ -281,30 +282,29 @@ export function WaysIn() {
       </div>
 
       <div className="setup__stack">
-        <div className="preset" aria-label="Add a provider">
-          {SETUP_PROVIDERS.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              className={
-                chosenProvider === entry.id
-                  ? "preset__opt is-on"
-                  : "preset__opt"
-              }
-              aria-pressed={chosenProvider === entry.id}
+        <fieldset className="preset" aria-label="Add a provider">
+          {methods.builtin ? null : (
+            <ProviderChoice
+              name={`Quick ${builtinName} sign-in`}
+              kind={`through ${upstream.displayName}, nothing to register`}
               disabled={busy}
-              onClick={() => {
-                setChosenProvider(entry.id);
-                setIssuerInput("");
-                setClientIdInput("");
-                setFlash(null);
+              onPick={() => {
+                write({ builtin: true });
+                pick(null, builtinName);
               }}
-            >
-              <span className="preset__name">{entry.label}</span>
-              <span className="preset__kind">{entry.kind}</span>
-            </button>
+            />
+          )}
+          {SETUP_PROVIDERS.map((entry) => (
+            <ProviderChoice
+              key={entry.id}
+              name={entry.label}
+              kind={entry.kind}
+              on={chosenProvider === entry.id}
+              disabled={busy}
+              onPick={() => pick(entry.id)}
+            />
           ))}
-        </div>
+        </fieldset>
 
         {preset ? (
           <>

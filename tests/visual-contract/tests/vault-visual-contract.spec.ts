@@ -3,19 +3,16 @@
  * against a live apps/pages build/preview (see ../playwright.config.ts).
  *
  * The flow is the one a first visitor walks today (ADR 0090, ADR 0115,
- * ADR 0150):
+ * ADR 0232):
  *  - apps/pages/src/app-root.tsx            (the gate before the shell)
- *  - apps/pages/src/screens/FrontDoor.tsx   (.door: Set up your own, Join a
- *                                            session, and the corner Skip;
- *                                            sign-in and "Use without an
- *                                            account" once setup is skipped)
+ *  - apps/pages/src/screens/FrontDoor.tsx   (.door: the page that makes a vault,
+ *                                            with the other ways as links)
  *  - apps/pages/src/screens/UnlockScreen.tsx (.unlock__card, #unlock-pin / #confirm)
  *  - apps/pages/src/sections/VaultSection.tsx (.vault after sealing)
  *
  * Every test gets a fresh Playwright browser context, so apps/pages always
- * sees a true first run: no vault and no setup record, so the front door.
- * The local-only seal selects the Device PIN method (ADR 0180) and
- * acknowledges that there is no recovery.
+ * sees a true first run: no vault and no setup record, so the create page.
+ * The device-key form selects the Device PIN method.
  *
  * Pages calls no backend by default (ADR 0090: every settings default is
  * empty), so nothing here is mocked. Instead any request that leaves the
@@ -92,16 +89,12 @@ async function openFrontDoor(page: Page): Promise<void> {
   await expect(page.locator(".door .cipher-wordmark--settled")).toBeVisible();
 }
 
-/**
- * The local-only road: "Use without an account" seals a vault on this device
- * with no identity at all. It is a sign-in road, so it sits behind the front
- * door's setup road (ADR 0150 §1): Set up your own, Skip all, then sign-in.
- */
+/** The device-key road: seal a first vault with a PIN (ADR 0232). */
 async function openLocalOnlySeal(page: Page): Promise<void> {
   await openFrontDoor(page);
-  await page.getByRole("button", { name: "Set up your own" }).click();
-  await page.getByRole("button", { name: "Skip all" }).click();
-  await page.getByRole("button", { name: "Use without an account" }).click();
+  await page
+    .getByRole("button", { name: "Use a passkey or PIN instead" })
+    .click();
   await expect(
     page.getByRole("tab", { name: "Password", exact: true }),
   ).toHaveCount(0);
@@ -123,12 +116,9 @@ async function completeFirstRunSeal(
   await page.getByLabel("Device PIN", { exact: true }).fill(DEVICE_PIN);
   await expect(seal).toBeDisabled();
   await page.getByLabel("Confirm PIN", { exact: true }).fill(DEVICE_PIN);
-  await expect(seal).toBeDisabled();
-  await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
   await expect(seal).toBeEnabled();
   await seal.click();
+  await page.getByRole("button", { name: "Remind me later" }).click();
 
   await page.locator(".vault").waitFor({ state: "visible" });
   await expect(
@@ -175,16 +165,16 @@ async function completeFirstRunSeal(
 test.describe("Pages visual contract", () => {
   test("pages: front door on a fresh device", async ({ page }, testInfo) => {
     await openFrontDoor(page);
-    // Two roads and nothing in front of them (ADR 0090, ADR 0150 §1); the
-    // guest road is load-bearing (AGENTS.md §5) and is the corner Skip.
+    // One form and nothing in front of it (ADR 0090, ADR 0232); the guest
+    // road is load-bearing (AGENTS.md §5) and is a link under it.
     await expect(
-      page.getByRole("button", { name: /Set up your own/ }),
+      page.getByRole("button", { name: "Create my vault", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Join a session", exact: true }),
+      page.getByRole("button", { name: "Join a session" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Skip sign-in and continue as guest" }),
+      page.getByRole("button", { name: "Try it without saving", exact: true }),
     ).toBeVisible();
     await capture(
       page,

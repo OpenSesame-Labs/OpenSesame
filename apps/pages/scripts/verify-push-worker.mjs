@@ -166,8 +166,7 @@ try {
   // A device that has only met the front door holds the core worker.
   await page.goto(scope);
   const core = `${scope}sw.js`;
-  // The first install reloads the page once, by design; the door is not
-  // touched until that reload has happened (`untilBornControlled`).
+  // The door is not touched until this is a load born under the worker.
   await untilBornControlled(page);
   await until(
     () => scriptsFrom(page, base),

@@ -8,9 +8,7 @@ async function section(page, name) {
 }
 
 async function createGuestAccount(page) {
-  await page
-    .getByRole("button", { name: "Skip sign-in and continue as guest" })
-    .click();
+  await page.getByRole("button", { name: "Try it without saving" }).click();
   await page.getByRole("button", { name: "Lock vault" }).first().waitFor();
   await section(page, "Settings");
   await page

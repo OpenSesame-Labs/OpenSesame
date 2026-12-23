@@ -1,5 +1,7 @@
 /** The current owner seal and joiner-local-vault ceremonies, using only keys. */
+
 import { expect } from "@playwright/test";
+import { sealByKeyboard } from "./front-door.mjs";
 import { inLiveSession } from "./live-joined.mjs";
 import { peerStates } from "./live-rtc.mjs";
 
@@ -168,34 +170,7 @@ export async function showKeyboardPeers(owner, joiner) {
 }
 
 export async function sealLiveKeyboardOwner(page, tabTo, width) {
-  await expect(
-    page.getByRole("button", { name: "Set up your own" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("button", { name: "Skip all" }));
-  await page.keyboard.press("Enter");
-  await tabTo(
-    page,
-    page.getByRole("button", { name: "Use without an account" }),
-  );
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText(PIN);
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText(PIN);
-  const consent = page.getByRole("checkbox", {
-    name: "I understand this vault cannot be recovered.",
-    exact: true,
-  });
-  await tabTo(page, consent);
-  await page.keyboard.press("Space");
-  await expect(consent).toBeChecked();
-  const seal = page.getByRole("button", { name: "Seal with PIN", exact: true });
-  await expect(seal).toBeEnabled();
-  await tabTo(page, seal);
-  await page.keyboard.press("Enter");
+  await sealByKeyboard(page, tabTo, PIN);
   await expect(page.locator(".vault")).toBeVisible({ timeout: 30_000 });
   if (width !== 1280) {
     await expect(page.locator(".railtree")).toBeFocused();

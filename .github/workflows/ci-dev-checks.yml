@@ -194,6 +194,7 @@ jobs:
         # Service-worker drivers use their actual local HTTP worker harnesses.
         run: |
           npm run verify:static -w @opensesame/pages
+          npm run verify:first-vault -w @opensesame/pages
           npm run verify:local-iam -w @opensesame/pages
           npm run verify:auth -w @opensesame/pages
           npm run verify:trusted-unlock -w @opensesame/pages

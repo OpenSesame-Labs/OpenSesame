@@ -52,8 +52,9 @@ function requireCeremony(texts) {
 }
 
 export async function captureChoice(page, walk, stepsDir) {
-  const opened = await visibleClick(page, "button", "Set up your own");
-  if (!opened) throw new Error(`${walk.name}: Set up your own did not appear`);
+  const opened = await visibleClick(page, "button", "Choose features first");
+  if (!opened)
+    throw new Error(`${walk.name}: Choose features first did not appear`);
   const choice = page.getByRole("button", {
     name: walk.setupChoice,
     exact: true,

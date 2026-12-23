@@ -198,7 +198,7 @@ export async function addCapability(page, check, snap, title, rail = null) {
  * what it asked for is what the ceremony carried into the review.
  */
 export async function chooseInSetup(page, titles) {
-  await page.getByRole("button", { name: "Set up your own" }).click();
+  await page.getByRole("button", { name: "Choose features first" }).click();
   await page.waitForTimeout(900);
   // ADR 0154: the configuration choice sits in front of the ceremony.
   await page.getByRole("button", { name: "Custom", exact: true }).click();

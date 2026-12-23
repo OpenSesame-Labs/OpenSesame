@@ -6,6 +6,8 @@ import {
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import { setSessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { overlapCast } from "@opensesame/os-domain";
 import { act, cleanup, render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,6 +63,7 @@ beforeEach(() => {
     approved: [],
   });
   recommenderSeams.backupSaved = () => false;
+  recommenderSeams.recoveryKeySaved = () => true;
 });
 afterEach(() => {
   cleanup();
@@ -117,5 +120,30 @@ describe("a vault opened under a walkthrough", () => {
     act(() => support.set(false));
     await settle();
     expect(listNotices()).toEqual([]);
+  });
+});
+
+describe("whether a recovery key is saved", () => {
+  it("does not count one that was shown and never answered for", () => {
+    const snapshot = vaultStore.getSnapshot();
+    const record = {
+      protectorId: "recovery-1",
+      kind: "recovery-key",
+      proofStatus: "verified",
+    };
+    const spy = vi.spyOn(vaultStore, "getSnapshot");
+    const read = (unansweredRecoveryKey?: string) => {
+      spy.mockReturnValue({
+        ...snapshot,
+        header: overlapCast({
+          protection: { records: [record] },
+        }),
+        prefs: { ...snapshot.prefs, unansweredRecoveryKey },
+      });
+      return originalSeams.recoveryKeySaved();
+    };
+    expect(read("recovery-1")).toBe(false);
+    expect(read()).toBe(true);
+    spy.mockRestore();
   });
 });

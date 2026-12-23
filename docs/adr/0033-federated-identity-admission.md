@@ -5,6 +5,7 @@ Accepted
 
 Amended by: [ADR 0138](0138-self-issued-identity-one-native-host.md) (Proposed, partly implemented; a durable principal no
 longer needs an upstream broker).
+Amended by: [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md) (§4: no provider is on by default).
 
 ## Context
 ADR 0012 settled how *clients* are admitted. Nothing settled how *humans* are admitted.

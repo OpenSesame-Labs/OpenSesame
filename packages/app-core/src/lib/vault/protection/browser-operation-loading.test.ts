@@ -271,14 +271,14 @@ describe("deferred protector management with real owner sessions", () => {
     item.notes = "genuine encrypted payload";
     await store.saveItem(item);
     const enrollment = await store.protection.enrollCandidate("recovery-key");
-    const secret = enrollment.recoverySecretB64;
+    const secret = enrollment.recoverySecret;
     if (!secret)
       throw new Error("The genuine recovery enrollment returned no secret.");
     await store.protection.commitEnrollment(enrollment.operationId);
     const tested = await store.protection.testProtector(
       enrollment.record.protectorId,
       {
-        recoverySecretB64: secret,
+        recoverySecret: secret,
       },
     );
     expect(tested).toMatchObject({ proofStatus: "verified" });
@@ -305,7 +305,7 @@ describe("deferred protector management with real owner sessions", () => {
   it("refuses cached operations from the original generation even after fresh real unlock", async () => {
     const store = await owner();
     const recovery = await store.protection.enrollCandidate("recovery-key");
-    const secret = recovery.recoverySecretB64;
+    const secret = recovery.recoverySecret;
     if (!secret)
       throw new Error("The genuine recovery enrollment returned no secret.");
     await store.protection.commitEnrollment(recovery.operationId);
@@ -323,7 +323,7 @@ describe("deferred protector management with real owner sessions", () => {
       ),
       trackHeld(
         store.protection.testProtector(recovery.record.protectorId, {
-          recoverySecretB64: secret,
+          recoverySecret: secret,
         }),
         delivery.lifecycle,
       ),

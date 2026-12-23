@@ -4,9 +4,8 @@
  *
  * A goal is authored once (`goals.ts`) and offered in two places — beside the
  * written answer it belongs to, and here, as a replayable lesson. The groups
- * are authored too: a person looking for "how do I back this up" does not
- * know which capability owns it, so the library is organised by what they
- * want to do, and `areas.test.ts` proves every live goal has exactly one home.
+ * are authored too, by what a person wants to do and not by the capability that
+ * owns it, and `areas.test.ts` proves every live goal has exactly one home.
  */
 
 import type { GuideGoalId } from "@opensesame/guide-lang";
@@ -32,6 +31,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     goals: [
       "gate.front-door",
       "gate.guest",
+      "gate.features",
       "gate.join",
       "gate.sign-in",
       "gate.unlock",

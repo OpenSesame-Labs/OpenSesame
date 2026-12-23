@@ -49,7 +49,7 @@ export async function runBeforeMobileBaseline({
     await dismissFirstVisitOffer(page);
     await clearCoachOverlay(page);
     const setupOwn = page.getByRole("button", {
-      name: "Set up your own",
+      name: "Choose features first",
       exact: true,
     });
     await setupOwn.waitFor({ state: "visible", timeout: 15_000 });

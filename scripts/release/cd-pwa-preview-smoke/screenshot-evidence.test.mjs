@@ -66,7 +66,7 @@ function fakeBrowser(counts) {
     getByText(text) {
       return {
         async count() {
-          return text === "Use without an account" ? counts.withoutAccount : 0;
+          return text === "Create my vault" ? counts.create : 0;
         },
       };
     },
@@ -144,7 +144,7 @@ const evidence = (out, file) =>
   JSON.parse(readFileSync(join(out, file), "utf8"));
 
 evidenceTest("capture walks setup to sign-in", async (out) => {
-  const harness = fakeBrowser({ guest: 0, full: 1, withoutAccount: 1 });
+  const harness = fakeBrowser({ guest: 0, full: 1, create: 1 });
   const manifest = await capture(out, harness.launchHeadlessPlaywright, {
     PAGES_URL: "https://opensesame-labs.github.io/OpenSesame/",
     GITHUB_WORKSPACE: process.cwd(),
@@ -161,7 +161,7 @@ evidenceTest("capture walks setup to sign-in", async (out) => {
   const waits = harness.events.filter((event) => event.op === "wait");
   assert.deepEqual(
     waits.map((event) => event.name),
-    ["Set up your own", "Minimal", "Full", "Sign in"],
+    ["Create my vault", "Minimal", "Full", "Create your vault"],
   );
   assert.equal(waits[0].opts.timeout, 20_000);
   assert.equal(waits[1].opts.timeout, 15_000);
@@ -174,7 +174,7 @@ evidenceTest("capture walks setup to sign-in", async (out) => {
   const clicks = harness.events.filter((event) => event.op === "click");
   assert.deepEqual(
     clicks.map((event) => event.name),
-    ["Set up your own", "Full"],
+    ["Choose features first", "Full"],
   );
   assert.equal(manifest.revision, sha);
   assert.equal(
@@ -244,9 +244,9 @@ evidenceTest("capture records a front-door timeout", async (out) => {
 });
 
 evidenceTest(
-  "capture rejects the guest option on the front door",
+  "capture rejects the full-size guest option on the create page",
   async (out) => {
-    const harness = fakeBrowser({ guest: 1, full: 1, withoutAccount: 1 });
+    const harness = fakeBrowser({ guest: 1, full: 1, create: 1 });
     await assert.rejects(
       () => capture(out, harness.launchHeadlessPlaywright),
       /live front door must not offer Continue as guest/,
@@ -385,15 +385,15 @@ evidenceTest("capture records pageerror diagnostics", async (out) => {
   );
 });
 
-evidenceTest("capture requires Full setup and sign-in", async (out) => {
-  const missingFull = fakeBrowser({ guest: 0, full: 0, withoutAccount: 1 });
+evidenceTest("capture requires Full setup and the create page", async (out) => {
+  const missingFull = fakeBrowser({ guest: 0, full: 0, create: 1 });
   await assert.rejects(
     () => capture(out, missingFull.launchHeadlessPlaywright),
     /Full install profile choice missing on live Pages/,
   );
-  const missingRoad = fakeBrowser({ guest: 0, full: 1, withoutAccount: 0 });
+  const missingRoad = fakeBrowser({ guest: 0, full: 1, create: 0 });
   await assert.rejects(
     () => capture(out, missingRoad.launchHeadlessPlaywright),
-    /Full profile sign-in road missing on live Pages/,
+    /Create page missing after the Full choice/,
   );
 });

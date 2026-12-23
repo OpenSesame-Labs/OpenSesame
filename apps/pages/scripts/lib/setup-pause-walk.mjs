@@ -21,7 +21,7 @@ import {
 export async function openSetupChoices(page, href) {
   await page.goto(href, { waitUntil: "domcontentloaded" });
   await page
-    .getByRole("button", { name: "Set up your own", exact: true })
+    .getByRole("button", { name: "Choose features first", exact: true })
     .click();
   const frame = page.locator(".setup__frame");
   await frame.waitFor({ timeout: 20_000 });
@@ -48,11 +48,11 @@ export async function assertOnSetup(page, check) {
   const frame = page.locator(".setup__frame");
   const setup = await frame.isVisible().catch(() => false);
   check(setup, "setup frame is visible");
-  const signIn = await page
-    .getByRole("heading", { level: 1, name: "Sign in" })
+  const door = await page
+    .getByRole("heading", { level: 1, name: "Create your vault" })
     .isVisible()
     .catch(() => false);
-  check(!signIn, "not on sign-in during setup capture");
+  check(!door, "not on the create page during setup capture");
 }
 
 export async function assertRoads(page, check) {

@@ -16,7 +16,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { expectInTray } from "../components/tray.test-support.js";
+import {
+  expectInTray,
+  expectSaidOnForm,
+} from "../components/tray.test-support.js";
 import { UnlockScreen } from "./UnlockScreen.js";
 import { GuestUnlockSwitch } from "./unlock/GuestRoad.js";
 import {
@@ -46,7 +49,7 @@ describe("UnlockScreen — guest unlock", () => {
       screen.getByRole("button", { name: "Skip to the guest vault" }),
     );
 
-    await expectInTray(FRESH_GUEST_SIGN_OUT_MESSAGE);
+    await expectSaidOnForm(FRESH_GUEST_SIGN_OUT_MESSAGE);
     const action = screen.getByRole("button", { name: "Sign out" });
     expect(action.closest(".gate-notice-seat")).not.toBeNull();
   });
@@ -120,7 +123,7 @@ describe("UnlockScreen — guest unlock", () => {
       screen.getByRole("button", { name: "Skip to the guest vault" }),
     );
 
-    await expectInTray(FRESH_GUEST_STATUS_UNKNOWN_MESSAGE);
+    await expectSaidOnForm(FRESH_GUEST_STATUS_UNKNOWN_MESSAGE);
     const retry = screen.getByRole("button", { name: "Try again" });
     expect(retry.closest(".gate-notice-seat")).not.toBeNull();
     fireEvent.click(retry);

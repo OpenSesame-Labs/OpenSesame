@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
+  goLocalOnly,
   resetUnlockHarness,
   setupHolder,
   submitButton,
@@ -63,31 +64,22 @@ describe("UnlockScreen — where the keyboard lands", () => {
     );
   });
 
-  it("lands on the PIN once 'Use without an account' is chosen with no passkey", () => {
-    // The seal form mounts after the sign-in stage on the same screen; the
-    // caret has to move into it even though the method never changed.
+  it("lands on the PIN once a device key is chosen on a host with no passkey", () => {
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
     render(<UnlockScreen />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Use without an account" }),
-    );
+    goLocalOnly();
     expect(document.activeElement).toBe(screen.getByLabelText("Device PIN"));
   });
 
-  it("lands on the acknowledgement when the seal form opens on passkey", () => {
-    // Passkey has nothing to type, and the go control refuses until the
-    // no-recovery line is accepted — so that checkbox is the first answer.
+  it("lands on the seal button when the seal form opens on passkey", () => {
+    // Passkey has nothing to type, so the button is the first answer.
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Use without an account" }),
-    );
-    expect(document.activeElement).toBe(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
+    goLocalOnly();
+    expect(document.activeElement).toBe(submitButton());
   });
 
   it("lands on the method tabs when this host cannot do passkeys", () => {

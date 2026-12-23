@@ -1,9 +1,6 @@
 import type { ConnectorStatus } from "@opensesame/app-core/lib/connectors.js";
 import { isDeviceIdentityMode } from "@opensesame/app-core/lib/device-identity.js";
-import {
-  beginSignIn,
-  defaultUpstream,
-} from "@opensesame/app-core/lib/federation.js";
+import { beginSignIn } from "@opensesame/app-core/lib/federation.js";
 import {
   FRESH_GUEST_SIGN_OUT_MESSAGE,
   claimGuestAuth,
@@ -15,7 +12,13 @@ import {
   ensureIdentitySession,
   identityBase,
 } from "@opensesame/app-core/lib/identity.js";
+import { routerSeam } from "@opensesame/app-core/lib/router-seam.js";
 import { signOut } from "@opensesame/app-core/lib/session-exit.js";
+import { noWayIn } from "@opensesame/app-core/lib/settings.js";
+import {
+  ADD_PROVIDER_ROUTE,
+  chosenUpstream,
+} from "@opensesame/app-core/lib/setup.js";
 import { briefOrigin } from "@opensesame/os-domain";
 import { useState } from "react";
 import { useGuestsAllowed } from "../bindings/guest-access.js";
@@ -35,7 +38,8 @@ import { StatusNote } from "./StatusNote.js";
 export const identityCeremonyDependencies = {
   useIdentitySession,
   beginSignIn,
-  defaultUpstream,
+  chosenUpstream,
+  openProviders: (): void => routerSeam.navigate(ADD_PROVIDER_ROUTE),
   claimGuestAuth,
   connectFreshProvisional,
   adoptToken,
@@ -91,7 +95,7 @@ export function IdentityCeremony({
   onClose: () => void;
 }) {
   const session = identityCeremonyDependencies.useIdentitySession();
-  const upstream = identityCeremonyDependencies.defaultUpstream();
+  const upstream = identityCeremonyDependencies.chosenUpstream();
   const [flash, setFlash] = useState<Flash>(null);
   const [busy, setBusy] = useState<"guest" | "refresh" | null>(null);
   const guestsAllowed = useGuestsAllowed();
@@ -155,7 +159,7 @@ export function IdentityCeremony({
   const alts: CeremonyAlt[] = [
     // Only meaningful with a session to replace. Signed out, the two front
     // doors are both promoted into the card instead of hidden a click deep.
-    ...(session
+    ...(session && upstream
       ? [
           {
             id: "someone-else",
@@ -230,14 +234,26 @@ export function IdentityCeremony({
                   onClick: refresh,
                   busy: busy === "refresh",
                 }
-              : {
-                  label: `Sign in with ${upstream.accountKind}`,
-                  choice: true,
-                  onClick: () => {
-                    void identityCeremonyDependencies.beginSignIn(upstream);
-                  },
-                  disabled: busy !== null,
-                }
+              : upstream
+                ? {
+                    label: `Sign in with ${upstream.accountKind}`,
+                    choice: true,
+                    onClick: () => {
+                      void identityCeremonyDependencies.beginSignIn(upstream);
+                    },
+                    disabled: busy !== null,
+                  }
+                : {
+                    label: noWayIn()
+                      ? "Add a sign-in provider"
+                      : "Choose how to sign in",
+                    choice: true,
+                    onClick: () => {
+                      identityCeremonyDependencies.openProviders();
+                      onClose();
+                    },
+                    disabled: busy !== null,
+                  }
         }
         secondary={
           requiresSignOut || session || !guestsAllowed

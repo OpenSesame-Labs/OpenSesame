@@ -1,3 +1,4 @@
+import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import {
   cleanup,
   fireEvent,
@@ -7,8 +8,7 @@ import {
 } from "@testing-library/react";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
+import { SETUP_PANEL_FIXTURE } from "./capabilities/setup-panel-fixture.js";
 import { SetupScreen, setupScreenDependencies } from "./SetupScreen.js";
 import {
   openSetup,
@@ -38,7 +38,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     }
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: ["capabilities", "connectors", "identity", "mfa"],
     });
@@ -51,7 +51,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: ["mfa"],
     });
@@ -93,7 +93,7 @@ describe("the tabs and their skips (ADR 0114)", () => {
     // Browsing is not skipping: the record only hears from Skip and Skip all.
     fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
     expect(completeSetup).toHaveBeenCalledWith({
-      ways: ["builtin"],
+      ways: [],
       service: false,
       skipped: ["identity", "mfa"],
     });
@@ -109,6 +109,18 @@ describe("the tabs and their skips (ADR 0114)", () => {
     ]);
     expect(screen.queryByRole("button", { name: "Next step" })).toBeNull();
     expect(screen.getByTestId("capability-setup")).toBeTruthy();
+  });
+
+  it("stays on the chosen tab when a panel before it arrives late", () => {
+    const late = SETUP_PANEL_FIXTURE.filter(({ id }) => id !== "connectors");
+    setupScreenDependencies.useSetupPanels = () => late;
+    const view = render(<SetupScreen onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Custom$/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "identity" }));
+    setupScreenDependencies.useSetupPanels = () => SETUP_PANEL_FIXTURE;
+    view.rerender(<SetupScreen onDone={vi.fn()} />);
+    expect(screen.getByRole("tab", { name: "connectors" })).toBeTruthy();
+    expect(selectedTab()).toBe("identity");
   });
 
   it("orders contributed panels by `order`, then id, and lands on an unknown step at the top", () => {

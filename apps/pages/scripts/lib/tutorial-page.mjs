@@ -80,7 +80,7 @@ export async function captureZoomedInstruction(
   keyboardHeight,
 ) {
   const overflowCase =
-    target === "unlock.seal-pin-entry" && keyboardHeight === 240;
+    target === "unlock.create-password" && keyboardHeight === 240;
   const shots =
     process.env.TUTORIALS_SHOTS === "1" && process.env.TUTORIALS_OUT;
   if (overflowCase)
@@ -93,7 +93,7 @@ export async function captureZoomedInstruction(
     await page.screenshot({
       path: `${process.env.TUTORIALS_OUT}/${width}-${target}-${keyboardHeight}-zoomed-instruction.png`,
     });
-  if (target === "unlock.seal-pin-confirm" && keyboardHeight === 190) {
+  if (target === "unlock.create-confirm" && keyboardHeight === 190) {
     const cueStable = await page.evaluate(async () => {
       const text = document.querySelector(".coach__text");
       if (!text) return false;

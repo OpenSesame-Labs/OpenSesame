@@ -2,9 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-/** Every guest has a vault of its own, and a reference names that vault. */
-const GUEST_VAULT = "os://guest_[0-9a-f-]{36}";
-
 async function visit(page, base, route) {
   await page.evaluate((target) => {
     history.pushState(null, "", target);
@@ -33,6 +30,14 @@ function envValues(text) {
     });
 }
 
+const GUEST_VAULT = /os:\/\/guest_[0-9a-f-]{36}\//g;
+
+/** A guest vault carries its own id; compare references without it. */
+function withoutVaultId(text) {
+  assert.ok(new Set(text.match(GUEST_VAULT)).size <= 1, "one vault is named");
+  return text.replace(GUEST_VAULT, "os://guest/");
+}
+
 /**
  * A standalone secret: created in New item, read through the field's own copy,
  * written out by reference on the toolbar, and as a plaintext .env asked for twice.
@@ -48,6 +53,7 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
   const id = new URL(page.url()).pathname.split("/").pop();
   const tools = page.locator(".detail__tools");
   await tools.waitFor();
+  const reference = `os://guest/${id}/value`;
   assert.ok(!(await page.locator("body").textContent()).includes(sentinel));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: new URL(page.url()).origin,
@@ -73,9 +79,9 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
       .click(),
   );
   assert.equal(template.name, "references.env.tpl");
-  assert.match(
-    template.text,
-    new RegExp(`^GAUNTLET_API_VALUE=${GUEST_VAULT}/${id}/value\\n$`),
+  assert.equal(
+    withoutVaultId(template.text),
+    `GAUNTLET_API_VALUE=${reference}\n`,
   );
 
   // A plaintext file asks twice: the first press writes nothing.
@@ -93,7 +99,7 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
   assert.equal(env.text, `GAUNTLET_API_VALUE="${sentinel}"\n`);
   assert.ok(!(await page.locator("body").textContent()).includes(sentinel));
 
-  const measurements = await measure(tools);
+  const measurements = await measure(page, tools);
   assert.ok(measurements.scrollWidth <= measurements.clientWidth);
   if (width < 600)
     assert.ok(
@@ -112,7 +118,7 @@ export async function verifySecretItem(page, base, width, out, sentinel) {
   return id;
 }
 
-function measure(region) {
+function measure(page, region) {
   return region.evaluate((node) => ({
     clientWidth: node.clientWidth,
     scrollWidth: node.scrollWidth,
@@ -182,8 +188,8 @@ export async function verifyAccountPassword(
       .getByRole("button", { name: "Download reference template", exact: true })
       .click(),
   );
-  const refs = envValues(template.text).map(([, value]) =>
-    value.replace(new RegExp(`^${GUEST_VAULT}/`), "<this vault>/"),
+  const refs = envValues(withoutVaultId(template.text)).map(
+    ([, value]) => value,
   );
   for (const [label, suffix] of [
     ["Password", "secret"],
@@ -192,7 +198,7 @@ export async function verifyAccountPassword(
   ])
     assert.ok(
       refs.includes(
-        `<this vault>/${accountId}/${encodeURIComponent(`method:${methodIds[label]}:${suffix}`)}`,
+        `os://guest/${accountId}/${encodeURIComponent(`method:${methodIds[label]}:${suffix}`)}`,
       ),
       `the template names the ${label}`,
     );

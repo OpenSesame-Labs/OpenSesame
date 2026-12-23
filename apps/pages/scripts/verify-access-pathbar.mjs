@@ -42,7 +42,8 @@ const harness = createHarness({
 const browser = await harness.launch({
   args: ["--no-sandbox", "--disable-gpu"],
 });
-const { context, page } = await harness.newPage(browser);
+const { page, context } = await harness.newPage(browser);
+// Headless Chromium never answers the save picker the export prefers.
 await emulateFilePickers(context);
 await page.setViewportSize({ width: 1280, height: 800 });
 page.on("pageerror", (error) =>

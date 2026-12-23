@@ -113,7 +113,7 @@ describe("the Add sheet", () => {
   it("does not commit when the recovery key save is cancelled", async () => {
     protection.enrollCandidate.mockResolvedValue({
       operationId: "op1",
-      recoverySecretB64: "c2VjcmV0",
+      recoverySecret: "c2VjcmV0",
     });
     download.mockResolvedValue("cancelled");
     const onClose = openAdd();
@@ -127,7 +127,7 @@ describe("the Add sheet", () => {
     const order: string[] = [];
     protection.enrollCandidate.mockResolvedValue({
       operationId: "op1",
-      recoverySecretB64: "c2VjcmV0",
+      recoverySecret: "c2VjcmV0",
     });
     download.mockImplementation(async () => {
       order.push("download");

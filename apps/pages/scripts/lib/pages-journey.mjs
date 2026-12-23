@@ -8,12 +8,12 @@ import {
   capabilityOffSwitch,
   capabilityOnSwitch,
 } from "./always-on.mjs";
-import { passTheDoor } from "./front-door.mjs";
+import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { openSessionMenu, openSessionSection } from "./session-section.mjs";
 /**
- * The key every walk seals its vault with. A passkey cannot be made headless
- * and a master password is no longer offered to seal a vault (ADR 0180), so
- * the device PIN is the typed key a journey can use.
+ * The key every walk seals its vault with. A password makes a vault on the
+ * create page (`verify-first-vault.mjs` walks that); a PIN is the quicker key
+ * to type again at every unlock.
  */
 export const PIN = "48291037";
 
@@ -34,24 +34,19 @@ export async function waitOpen(page) {
   });
 }
 
-/** Sign-in is already up: the no-account road seals a vault on this device. */
+/** Seal a first vault with a PIN, from the create page or the form itself. */
 export async function sealLocalOnly(page) {
-  await page.getByRole("button", { name: "Use without an account" }).click();
+  await openDeviceKeyForm(page);
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page
-    .getByLabel("I understand this vault cannot be recovered.", { exact: true })
-    .check();
   await page.getByRole("button", { name: "Seal with PIN" }).click();
   await waitOpen(page);
+  await remindMeLater(page);
 }
 
-/** First-run PIN seal, behind the door (ADR 0150 §1). */
-export async function sealWithPin(page) {
-  await passTheDoor(page);
-  await sealLocalOnly(page);
-}
+/** First-run PIN seal, under the name most walks know it by. */
+export const sealWithPin = sealLocalOnly;
 
 export async function unlockWithPin(page) {
   await page.getByLabel("PIN", { exact: true }).fill(PIN);
@@ -250,4 +245,42 @@ export async function setShowHidden(page, on) {
   }
   await toggle.click();
   return true;
+}
+
+/**
+ * The editor for a new secret, from the New item key. A new vault has the usual
+ * item types (ADR 0232), so that key opens on a password; this picks the kind.
+ */
+export async function openNewSecret(page) {
+  const create = page.getByRole("link", { name: "New item", exact: true });
+  await create.first().waitFor({ timeout: 20000 });
+  await create.first().click();
+  await page.waitForURL(/\/vault\/new/);
+  await page.evaluate(() => {
+    const route = location.pathname.replace(
+      /\/vault\/new.*$/,
+      "/vault/new/secret",
+    );
+    history.pushState(null, "", route);
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await page
+    .getByLabel("Secret value", { exact: true })
+    .waitFor({ timeout: 20000 });
+}
+
+/**
+ * The Account item type, on. A vault made on the create page has the usual
+ * types and draws no switch for them; a bare setup has one to press.
+ */
+export async function accountTypeOn(page) {
+  await openSettingsCategory(page, "Item types");
+  await page.locator(".pack-list .pack").first().waitFor({ timeout: 15000 });
+  const off = page.locator(
+    '[role="switch"][aria-label="Account"][aria-checked="false"]',
+  );
+  if (await off.count()) await off.click();
+  await page
+    .locator('[data-guide-targets~="settings.account-ready"]')
+    .waitFor({ timeout: 15000 });
 }

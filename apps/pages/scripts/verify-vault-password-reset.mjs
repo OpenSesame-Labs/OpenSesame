@@ -21,8 +21,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  accountTypeOn,
   addCapabilities,
-  openSettingsCategory,
   sealWithPin,
 } from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
@@ -75,22 +75,7 @@ try {
   await sealWithPin(page);
 
   // An account with an https site and a generated password.
-  await openSettingsCategory(page, "Item types");
-  const accountSwitch = page.getByRole("switch", {
-    name: "Account",
-    exact: true,
-  });
-  if ((await accountSwitch.getAttribute("aria-checked")) === "false")
-    await accountSwitch.click();
-  await page.waitForFunction(() => {
-    const found = document.querySelector(
-      '[role="switch"][aria-label="Account"]',
-    );
-    return (
-      found?.getAttribute("aria-checked") === "true" &&
-      found?.getAttribute("aria-busy") !== "true"
-    );
-  });
+  await accountTypeOn(page);
   await page.evaluate(
     (route) => {
       history.pushState(null, "", route);

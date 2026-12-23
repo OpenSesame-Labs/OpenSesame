@@ -31,7 +31,6 @@ import {
   mintInit,
 } from "./lib/device-identity-scenarios.mjs";
 import { captureShotsDirectory } from "./lib/evidence-paths.mjs";
-import { passTheDoor } from "./lib/front-door.mjs";
 import { PIN, sealLocalOnly } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
@@ -89,7 +88,6 @@ async function device(browser, width) {
   });
   await page.setViewportSize(width.size);
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  await passTheDoor(page);
   await sealLocalOnly(page);
   return { page, context };
 }

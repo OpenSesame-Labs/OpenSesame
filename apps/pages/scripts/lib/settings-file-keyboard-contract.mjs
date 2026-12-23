@@ -58,15 +58,13 @@ async function reach(page, target, key = "Tab") {
   );
 }
 
-/** Guest entry from the front door, which lands on "Set up your own". */
+/** Guest entry from the create page, which lands on its Password field. */
 async function enterAsGuest(page) {
-  await expect(
-    page.getByRole("button", { name: "Set up your own" }),
-  ).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(
-    page.getByRole("button", { name: "Skip sign-in and continue as guest" }),
-  ).toBeFocused();
+  await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+  await reach(
+    page,
+    page.getByRole("button", { name: "Try it without saving", exact: true }),
+  );
   await page.keyboard.press("Enter");
 }
 

@@ -52,12 +52,6 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     expect(
       screen.getByLabelText("Confirm PIN").getAttribute("data-guide-targets"),
     ).toContain("unlock.seal-pin-confirm");
-    expect(
-      screen
-        .getByLabelText("I understand this vault cannot be recovered.")
-        .closest("label")
-        ?.getAttribute("data-guide-targets"),
-    ).toContain("unlock.seal-ack");
     expect(submitButton().getAttribute("data-guide-targets")).toContain(
       "unlock.seal",
     );
@@ -97,9 +91,6 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     expect(
       document.querySelector('[role="alert"]:not(.visually-hidden)'),
     ).toBeNull();
-    fireEvent.click(
-      screen.getByLabelText("I understand this vault cannot be recovered."),
-    );
     fireEvent.change(screen.getByLabelText("Confirm PIN"), {
       target: { value: "12345678" },
     });
