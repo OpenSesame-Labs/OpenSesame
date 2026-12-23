@@ -128,11 +128,17 @@ describe("the create form", () => {
     expect(applyDefaults).not.toHaveBeenCalled();
   });
 
-  it("still makes the vault when the usual features cannot be applied", async () => {
-    applyDefaults.mockRejectedValueOnce(new Error("offline"));
+  it.each([
+    ["cannot be applied", () => Promise.reject(new Error("offline"))],
+    ["never finish", () => new Promise<never>(() => {})],
+  ])("still makes the vault when the usual features %s", async (_, apply) => {
+    applyDefaults.mockImplementationOnce(apply);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     type(GOOD);
     press();
-    await waitFor(() => expect(create).toHaveBeenCalledWith(GOOD));
+    await act(() => vi.advanceTimersByTimeAsync(8000));
+    vi.useRealTimers();
+    expect(create).toHaveBeenCalledExactlyOnceWith(GOOD);
   });
 
   it.each([

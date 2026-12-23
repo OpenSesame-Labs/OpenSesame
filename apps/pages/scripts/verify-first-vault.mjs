@@ -209,9 +209,16 @@ async function walkOnce(walk) {
     assert.deepEqual(errors, [], "no page errors");
     console.log(`PASS ${walk.name}: a first-time visitor has a vault`);
   } catch (error) {
-    for (const page of context.pages())
-      await shot(page, walk, "failure").catch(() => {});
     console.error(`FAIL ${walk.name}: ${error.message}`);
+    for (const page of context.pages()) {
+      await shot(page, walk, "failure").catch(() => {});
+      const said = await page
+        .locator("body")
+        .innerText()
+        .catch(() => "");
+      console.error(`  ${page.url()} showed: ${said.replace(/\s+/g, " ")}`);
+    }
+    if (errors.length) console.error(`  page errors: ${errors.join(" | ")}`);
     process.exitCode = 1;
   } finally {
     await context.close();

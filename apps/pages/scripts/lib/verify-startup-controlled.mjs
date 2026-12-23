@@ -1,5 +1,38 @@
 import assert from "node:assert/strict";
 
+/**
+ * The worker is still filling its staging cache after it claims the page, and
+ * would take the failure meant for the page or put the module back. One cached
+ * module is not a finished fill, so wait until nothing more arrives.
+ */
+async function cacheFilled(page, dependencyPath) {
+  await page.waitForFunction(
+    async (path) => {
+      const names = await caches.keys();
+      if (names.some((name) => name.endsWith(":staging"))) return false;
+      for (const name of names) {
+        const requests = await (await caches.open(name)).keys();
+        if (requests.some((r) => new URL(r.url).pathname === path)) return true;
+      }
+      return false;
+    },
+    dependencyPath,
+    { timeout: 60_000, polling: 250 },
+  );
+  let kept = -1;
+  for (let still = 0; still < 4; ) {
+    const now = await page.evaluate(async () => {
+      let count = 0;
+      for (const name of await caches.keys())
+        count += (await (await caches.open(name)).keys()).length;
+      return count;
+    });
+    still = now === kept ? still + 1 : 0;
+    kept = now;
+    await page.waitForTimeout(500);
+  }
+}
+
 /** A returning device may already be controlled by the installed worker. */
 export async function verifyControlledStartup(browser, href, dependencyPath) {
   const context = await browser.newContext({
@@ -29,23 +62,7 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       { timeout: 30_000 },
     );
     await create.waitFor({ timeout: 30_000 });
-    // The worker is still filling its staging cache after the claim, and would
-    // put this module back. Let it finish, then force a fetch by dropping the
-    // cached copy.
-    await page.waitForFunction(
-      async (path) => {
-        const names = await caches.keys();
-        if (names.some((name) => name.endsWith(":staging"))) return false;
-        for (const name of names) {
-          const requests = await (await caches.open(name)).keys();
-          if (requests.some((r) => new URL(r.url).pathname === path))
-            return true;
-        }
-        return false;
-      },
-      dependencyPath,
-      { timeout: 60_000, polling: 250 },
-    );
+    await cacheFilled(page, dependencyPath);
     const navigations = () =>
       page.evaluate(() =>
         Number(sessionStorage.getItem("__startup_worker_navigation_check")),
@@ -70,11 +87,20 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       const initial = await navigations();
       await page.reload({ waitUntil: "commit" });
       await create.waitFor({ timeout: 30_000 });
+      // The page may be drawn already while its one recovery load is on its way.
       if (requests > 0)
-        assert.ok(
-          (await navigations()) >= initial + 2,
-          "the failed module reloads the page once more",
-        );
+        await page
+          .waitForFunction(
+            (least) =>
+              Number(
+                sessionStorage.getItem("__startup_worker_navigation_check"),
+              ) >= least,
+            initial + 2,
+            { timeout: 30_000, polling: 100 },
+          )
+          .catch(() =>
+            assert.fail("the failed module reloads the page once more"),
+          );
     }
     await create.waitFor({ timeout: 30_000 });
     assert.equal(

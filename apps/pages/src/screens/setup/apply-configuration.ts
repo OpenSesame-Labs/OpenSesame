@@ -88,6 +88,23 @@ async function applyRecommendedSetup(): Promise<void> {
   }
 }
 
+/** How long a new vault waits for its features before it is made without them. */
+export const FEATURES_WAIT_MS = 8000;
+
+/**
+ * Turning the features on fetches files and queues behind other tabs. On a
+ * stalled connection that can take for ever, and a person would be left on
+ * "Creating your vault…" with no vault: past the wait it finishes behind them.
+ */
+async function applyRecommendedSetupInTime(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, FEATURES_WAIT_MS);
+  });
+  await Promise.race([applyRecommendedSetup(), late]);
+  clearTimeout(timer);
+}
+
 /** What a form says when another tab made this device's vault first. */
 export const VAULT_ELSEWHERE =
   "You already made a vault on this device, perhaps in another tab. Open that one instead.";
@@ -119,9 +136,9 @@ export async function makeVault(
 ): Promise<void> {
   const done = beginMakingVault();
   try {
-    if (!prompts) await applyRecommendedSetup();
+    if (!prompts) await applyRecommendedSetupInTime();
     await withUnlockCeremony(create);
-    if (prompts) await applyRecommendedSetup();
+    if (prompts) await applyRecommendedSetupInTime();
     makeVaultDependencies.offerRecoveryKey();
   } catch (caught) {
     throw inOtherTab(caught) ? new VaultElsewhereError() : caught;
