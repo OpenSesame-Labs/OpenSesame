@@ -31,7 +31,7 @@ export const FIRST_VAULT_PIN_STEPS = [
 
 /** Seal with a passkey: one ceremony, so its step holds until it is done. */
 export const FIRST_VAULT_PASSKEY_STEPS = [
-  'focus "unlock.seal-actions" "Select Seal with passkey, then approve the prompt. If it does not work, select PIN, or Use a password instead." side=top',
+  'focus "unlock.seal-actions" "Select Seal with passkey, then approve the prompt. If it does not work, select PIN, or Use a password instead." side=right',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 

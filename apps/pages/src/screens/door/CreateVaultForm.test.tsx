@@ -60,6 +60,7 @@ describe("the create form", () => {
     applyDefaults.mockReset().mockResolvedValue("applied");
     completeSetup.mockReset().mockResolvedValue(undefined);
     offerKey.mockReset();
+    reload.mockReset();
     Object.assign(createVaultDependencies, { create });
     Object.assign(goToMyVaultDependencies, { reload });
     Object.assign(makeVaultDependencies, {
