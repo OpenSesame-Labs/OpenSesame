@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,6 @@ import { CdpBrowserDriver } from "../src/cdp-driver.js";
 import { connectCdp } from "../src/cdp-node-socket.js";
 
 const CHROME = process.env.PLAYWRIGHT_CHROMIUM ?? "/usr/bin/google-chrome";
-const versionSchema = z.object({ webSocketDebuggerUrl: z.string() });
 const addressSchema = z.object({ port: z.number() });
 
 function listen(server: Server): Promise<number> {
@@ -18,6 +17,19 @@ function listen(server: Server): Promise<number> {
       resolve(addressSchema.parse(server.address()).port);
     });
   });
+}
+
+/** Chromium picks a free port and writes it, with its path, to the profile. */
+async function devToolsAddress(profile: string): Promise<string> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const written = await readFile(join(profile, "DevToolsActivePort"), "utf8")
+      .then((text) => text.split("\n"))
+      .catch(() => []);
+    const [port, path] = written;
+    if (port && path) return `ws://127.0.0.1:${port}${path}`;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error("Chromium did not open its DevTools port");
 }
 
 test("CDP boundary blocks page, WebSocket, and worker exfiltration in a real browser", async () => {
@@ -54,26 +66,12 @@ test("CDP boundary blocks page, WebSocket, and worker exfiltration in a real bro
     "--headless=new",
     "--no-sandbox",
     "--disable-dev-shm-usage",
-    "--remote-debugging-port=19223",
+    "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "about:blank",
   ]);
   try {
-    let webSocketUrl = "";
-    for (let attempt = 0; attempt < 100 && !webSocketUrl; attempt++) {
-      try {
-        const response = await fetch("http://127.0.0.1:19223/json/version");
-        if (response.ok)
-          webSocketUrl = versionSchema.parse(
-            await response.json(),
-          ).webSocketDebuggerUrl;
-      } catch {
-        // Chromium is still starting.
-      }
-      if (!webSocketUrl)
-        await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    expect(webSocketUrl).not.toBe("");
+    const webSocketUrl = await devToolsAddress(profile);
     const connection = await connectCdp(webSocketUrl);
     const driver = await CdpBrowserDriver.connect(connection, {
       allowedDomains: ["127.0.0.1"],

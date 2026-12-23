@@ -26,7 +26,7 @@ import { landFocus } from "../../lib/focus.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { makeVault } from "../setup/apply-configuration.js";
 import { useRefocusAfterFailure } from "../unlock/use-refocus-after-failure.js";
-import "../../components/recovery-key-offer.css";
+import "../door.css";
 
 export const createVaultDependencies = {
   create: (password: string): Promise<void> => vaultStore.create(password),
@@ -301,9 +301,7 @@ export function CreateVaultForm({
         onChange={edit.confirm}
       />
       <p className="door__note">
-        We can’t reset this for you. Only this password opens your vault. Next,
-        you can save a recovery key. The usual features are turned on for you,
-        and Settings can change them.
+        We can’t reset this for you. Next, you can save a recovery key.
       </p>
       <button
         ref={(element) => {
@@ -318,6 +316,9 @@ export function CreateVaultForm({
       >
         {busy ? "Creating your vault…" : "Create my vault"}
       </button>
+      <p className="door__note">
+        The usual features are turned on for you. Settings can change them.
+      </p>
       <FormSays text={saysFor("form")} elsewhere={form.elsewhere} />
       <FailureNotice
         id="front-door:create"

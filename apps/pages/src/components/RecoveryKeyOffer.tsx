@@ -23,7 +23,7 @@ import {
 } from "../tutorial/gate-presence.js";
 import { FailureNotice } from "./FailureNotice.js";
 import { IconShield } from "./Icons.js";
-import "./recovery-key-offer.css";
+import "../screens/door.css";
 
 export const recoveryKeyOfferDependencies = {
   saveFile: (text: string) =>

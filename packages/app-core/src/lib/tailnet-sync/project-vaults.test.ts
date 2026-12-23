@@ -18,7 +18,7 @@ import {
   tombFileKey,
 } from "../vfs.js";
 import { adoptSnapshot, isProjectTomb } from "./adopt.js";
-import { type Device, as, device, itemNames } from "./devices.fixture.js";
+import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 import { buildDriveSnapshot } from "./snapshot.js";
@@ -47,7 +47,7 @@ function scopeTo(on: Device, tomb: string): void {
 }
 
 function sync(on: Device, drive: MemoryDrive) {
-  return as(on, () => syncOnce(on.store, PAIRING, drive));
+  return onDevice(on, () => syncOnce(on.store, PAIRING, drive));
 }
 
 beforeEach(() => {
@@ -74,7 +74,7 @@ describe("a project vault on a second device", () => {
     const phone = device("phone");
 
     // The laptop's project vault, with one item, on the drive.
-    await as(laptop, async () => {
+    await onDevice(laptop, async () => {
       scopeTo(laptop, PROJECT);
       await laptop.store.create(PASSWORD);
       await laptop.store.saveItem(createItem("note", "deploy keys"));
@@ -83,7 +83,7 @@ describe("a project vault on a second device", () => {
     expect(drive.snapshot?.tomb).toBe(PROJECT);
 
     // The phone already has its own personal vault, open.
-    await as(phone, async () => {
+    await onDevice(phone, async () => {
       scopeTo(phone, PERSONAL_PROJECT_ID);
       await phone.store.create(PERSONAL_PASSWORD);
       await phone.store.saveItem(createItem("note", "my own"));
@@ -92,7 +92,7 @@ describe("a project vault on a second device", () => {
 
     const snapshot = drive.snapshot;
     if (!snapshot) throw new Error("the drive is empty");
-    await as(phone, async () => {
+    await onDevice(phone, async () => {
       expect(await adoptSnapshot(snapshot)).toBe("adopted");
       expect(listTombs()).toContain(PROJECT);
       // Setting up again is a no-op, not a second copy.
@@ -105,14 +105,14 @@ describe("a project vault on a second device", () => {
     );
 
     // Switched to it, the project opens with its own password.
-    await as(phone, async () => {
+    await onDevice(phone, async () => {
       scopeTo(phone, PROJECT);
       await phone.store.unlock(PASSWORD);
     });
     expect(itemNames(phone)).toEqual(["deploy keys"]);
     expect(await sync(phone, drive)).toMatchObject({ pushed: false });
 
-    await as(phone, () =>
+    await onDevice(phone, () =>
       phone.store.saveItem(createItem("note", "rotated on the phone")),
     );
     await sync(phone, drive);
@@ -120,7 +120,7 @@ describe("a project vault on a second device", () => {
     expect(itemNames(laptop)).toEqual(["deploy keys", "rotated on the phone"]);
 
     // And the personal vault still opens, with what it had.
-    await as(phone, async () => {
+    await onDevice(phone, async () => {
       scopeTo(phone, PERSONAL_PROJECT_ID);
       await phone.store.unlock(PERSONAL_PASSWORD);
     });
@@ -132,7 +132,7 @@ describe("a project vault on a second device", () => {
     const laptop = device("laptop");
     const phone = device("phone");
     for (const on of [laptop, phone]) {
-      await as(on, async () => {
+      await onDevice(on, async () => {
         scopeTo(on, PROJECT);
         await on.store.create(PASSWORD);
       });
@@ -140,7 +140,7 @@ describe("a project vault on a second device", () => {
     await sync(laptop, drive);
     const theirs = drive.snapshot;
     if (!theirs) throw new Error("the drive is empty");
-    await as(phone, async () => {
+    await onDevice(phone, async () => {
       await expect(adoptSnapshot(theirs)).rejects.toThrow(
         "already holds a different vault",
       );
@@ -149,11 +149,11 @@ describe("a project vault on a second device", () => {
 
   it("refuses a snapshot naming a tomb no project could have", async () => {
     const laptop = device("laptop");
-    await as(laptop, async () => {
+    await onDevice(laptop, async () => {
       scopeTo(laptop, PROJECT);
       await laptop.store.create(PASSWORD);
     });
-    const sealed = await as(laptop, () => laptop.store.sealedSnapshot());
+    const sealed = await onDevice(laptop, () => laptop.store.sealedSnapshot());
     const forged = { ...buildDriveSnapshot(sealed), tomb: "prj_../personal" };
     await expect(adoptSnapshot(forged)).rejects.toThrow("cannot set up");
   });

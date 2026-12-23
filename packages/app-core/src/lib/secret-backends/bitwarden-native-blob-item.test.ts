@@ -8,12 +8,12 @@ import {
 import { type CBORType, decodeCBOR, encodeCBOR } from "@levischuck/tiny-cbor";
 import type { JsonObject } from "@opensesame/os-domain";
 import { expect, it } from "vitest";
+import { openBitwardenWrappedKey } from "./bitwarden-native-blob.js";
 import {
   createBitwardenBlobItem,
   readBitwardenBlobItem,
   updateBitwardenBlobItem,
 } from "./bitwarden-native-blob-item.js";
-import { openBitwardenWrappedKey } from "./bitwarden-native-blob.js";
 import {
   type BitwardenCborMap,
   type BitwardenNativeKey,
@@ -23,6 +23,8 @@ import {
 } from "./bitwarden-native-cose.js";
 import { nativeText } from "./bitwarden-native-item.js";
 import type { SecretBackendItemInput } from "./types.js";
+
+const GCM_TAG = { authTagLength: 16 };
 const USER = Uint8Array.from({ length: 64 }, (_, i) => i + 3);
 const ITEM = Uint8Array.from({ length: 64 }, (_, i) => 170 - i);
 const ID = "c34ddfb6-a7d3-43a7-a1bd-f6269e127d5d";
@@ -126,16 +128,14 @@ function open(text: string, item: Uint8Array = ITEM) {
   const cek = bitwardenCborMap(
     decodeCBOR(encoded.slice(0, -encoded[encoded.length - 1])),
   );
-  const envelope = decodeCBOR(
-    new Uint8Array(Buffer.from(container.envelope, "base64")),
-  );
+  const envelope = decodeCBOR(Buffer.from(container.envelope, "base64"));
   if (!Array.isArray(envelope))
     throw new Error("Expected independent Encrypt0.");
   const headers = bitwardenCborBytes(envelope[0]);
   const nonce = bitwardenCborBytes(bitwardenCborMap(envelope[1]).get(5));
   const ciphertext = bitwardenCborBytes(envelope[2]);
   const material = bitwardenCborBytes(cek.get(-1));
-  const cipher = createDecipheriv("aes-256-gcm", material, nonce);
+  const cipher = createDecipheriv("aes-256-gcm", material, nonce, GCM_TAG);
   cipher.setAAD(encodeCBOR(["Encrypt0", headers, new Uint8Array()]));
   cipher.setAuthTag(ciphertext.slice(-16));
   const plaintext = Buffer.concat([

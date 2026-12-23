@@ -24,6 +24,7 @@ paths = [
   '''(^|/)target(?:/|$)''',
   '''(^|/)node_modules(?:/|$)''',
   '''(^|/)\.npm-cache(?:/|$)''',
+  '''(^|/)\.cache/pwa-tailscale-native-http(?:/|$)''',
   '''(^|/)dist(?:/|$)''',
   '''(^|/)dist-identity-verify(?:/|$)''',
   '''(^|/)dist-secret-backends-verify(?:/|$)''',

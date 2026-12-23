@@ -137,7 +137,7 @@ export async function verifyReceipt(
   const run = await service.api.attempt(ref.run_id, ref.run_attempt);
   assertRun(run, service.ctx, {
     paths: [POLICY.stages[key].workflow],
-    events: ["schedule", "workflow_dispatch"],
+    events: POLICY.qualification_events,
     completed: !sameRun,
     attempt: ref.run_attempt,
   });
@@ -229,7 +229,7 @@ export async function writeReceipt(
   );
   assertRun(run, service.ctx, {
     paths: [rule.workflow],
-    events: ["schedule", "workflow_dispatch"],
+    events: POLICY.qualification_events,
     sourceSha: service.ctx.workflowSha,
     completed: false,
     attempt: service.ctx.runAttempt,

@@ -19,9 +19,11 @@ cd "$ROOT"
 
 fail=0
 
+# What ships: normal and build edges, for every target. A crate's own test
+# dependencies never reach the daemon, so they are not part of its budget.
 names() { # $1: cargo tree args
   # shellcheck disable=SC2086
-  cargo tree $1 --prefix none 2>/dev/null | awk '{print $1}' | sort -u
+  cargo tree $1 -e normal,build --target all --prefix none 2>/dev/null | awk '{print $1}' | sort -u
 }
 
 # ——— (a) connection-detect closure —————————————————————————————————

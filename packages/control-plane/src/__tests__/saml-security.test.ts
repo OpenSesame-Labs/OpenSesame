@@ -5,10 +5,8 @@ import {
 } from "@opensesame/mock-upstream-idp/testkit";
 import { overlapCast } from "@opensesame/os-domain";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import {
-  resetSamlCompletionCodes,
-  resetSamlMetadataCache,
-} from "../interactions/saml.js";
+import { resetSamlMetadataCache } from "../interactions/saml.js";
+import { resetSamlCompletionCodes } from "../interactions/saml-completion.js";
 import { startServer } from "../server.js";
 import { seedApprovedOrganization } from "./approved-organization-fixture.js";
 import { onFreePort } from "./free-port.js";

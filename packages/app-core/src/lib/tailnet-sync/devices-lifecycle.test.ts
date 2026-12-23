@@ -6,7 +6,7 @@ import { createTestHost } from "../../test-host.js";
 import { kvGet } from "../kv.js";
 import { resetVaultDestroyChannelForTest } from "../vault/lock-events.js";
 import { vfsSeams } from "../vfs.js";
-import { as, device } from "./devices.fixture.js";
+import { device, onDevice } from "./devices.fixture.js";
 
 it("keeps concurrent devices active until test exit, then closes each in its own realm", async () => {
   const previousHost = host();
@@ -50,7 +50,7 @@ it("keeps concurrent devices active until test exit, then closes each in its own
       [phone, phoneHost],
     ] as const) {
       configureHost(context);
-      await as(on, async () => {
+      await onDevice(on, async () => {
         await on.store.create("correct horse battery staple");
         await on.store.saveItem(createItem("note", on.name));
       });
@@ -81,7 +81,7 @@ it("commits guarded device writes only to their own realm and refuses a retired 
   const phone = device("guarded phone");
   const key = `fixture-guarded-${crypto.randomUUID()}`;
   const globalBefore = kvGet(key);
-  await as(laptop, async () => {
+  await onDevice(laptop, async () => {
     const write = vfsSeams.writeRawGuarded;
     if (!write) throw new Error("Missing device guarded commit capability");
     await write(key, "laptop value", () => {});
@@ -95,7 +95,7 @@ it("commits guarded device writes only to their own realm and refuses a retired 
     expect(kvGet(key)).toBe(globalBefore);
   });
   expect(vfsSeams.writeRawGuarded).toBe(previous);
-  await as(phone, async () => {
+  await onDevice(phone, async () => {
     const write = vfsSeams.writeRawGuarded;
     if (!write) throw new Error("Missing device guarded commit capability");
     await write(key, "phone value", () => {});

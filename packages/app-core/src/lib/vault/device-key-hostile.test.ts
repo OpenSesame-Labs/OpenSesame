@@ -15,7 +15,11 @@ import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { deviceKeyCarrier } from "../device-identity-carrier.js";
 import { readDeviceIdentityKey } from "../device-identity-key.js";
 import { clearNotices, listNotices } from "../notices.js";
-import { type Device, as, device } from "../tailnet-sync/devices.fixture.js";
+import {
+  type Device,
+  device,
+  onDevice,
+} from "../tailnet-sync/devices.fixture.js";
 import { offlineBackupFile, sealedVaultText } from "./offline-backup-file.js";
 import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 
@@ -35,7 +39,7 @@ afterEach(() => {
 });
 
 const acting = <T>(on: Device, act: () => Promise<T>) =>
-  as(on, async () => {
+  onDevice(on, async () => {
     installDeviceKeyCarrier(() => bodyPortOf(on.store));
     return act();
   });

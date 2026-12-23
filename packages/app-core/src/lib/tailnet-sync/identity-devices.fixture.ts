@@ -11,7 +11,7 @@ import {
   bodyPortOf,
   installDeviceKeyCarrier,
 } from "../vault/store-device-key.js";
-import { type Device, as } from "./devices.fixture.js";
+import { type Device, onDevice } from "./devices.fixture.js";
 import type { MemoryDrive } from "./drive.fixture.js";
 import { PAIRING } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
@@ -21,7 +21,7 @@ export const TOMB = "personal";
 
 /** Act as `on`, with the device host reading that device's vault and body. */
 export function acting<T>(on: Device, act: () => Promise<T>): Promise<T> {
-  return as(on, async () => {
+  return onDevice(on, async () => {
     installDeviceKeyCarrier(() => bodyPortOf(on.store));
     deviceVaultSeams.view = () => ({
       kind: "unlocked",
@@ -61,5 +61,5 @@ export function whoAmI(on: Device, token: string): Promise<Response> {
 }
 
 export function sync(on: Device, drive: MemoryDrive) {
-  return as(on, () => syncOnce(on.store, PAIRING, drive));
+  return onDevice(on, () => syncOnce(on.store, PAIRING, drive));
 }

@@ -155,7 +155,9 @@ function nodeOpenBlob(text: string) {
   expect(parsedHeader.get(-80002)).toBe(2);
   const nonce = bitwardenCborBytes(bitwardenCborMap(encoded[1]).get(5));
   const material = bitwardenCborBytes(key.get(-1));
-  const cipher = createDecipheriv("aes-256-gcm", material, nonce);
+  const cipher = createDecipheriv("aes-256-gcm", material, nonce, {
+    authTagLength: 16,
+  });
   cipher.setAAD(encodeCBOR(["Encrypt0", protectedBytes, new Uint8Array()]));
   const ciphertext = bitwardenCborBytes(encoded[2]);
   cipher.setAuthTag(ciphertext.slice(-16));

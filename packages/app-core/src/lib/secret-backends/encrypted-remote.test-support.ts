@@ -78,6 +78,7 @@ export function independentOpen(
     "aes-256-gcm",
     Buffer.from(key, "base64"),
     Buffer.from(envelope.nonce, "base64"),
+    { authTagLength: 16 },
   );
   cipher.setAAD(
     Buffer.from(

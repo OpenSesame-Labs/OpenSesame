@@ -29,11 +29,14 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       { timeout: 30_000 },
     );
     await create.waitFor({ timeout: 30_000 });
-    // The worker is still filling its cache after the claim. Let it finish with
-    // this module, then force a fetch by dropping the cached copy.
+    // The worker is still filling its staging cache after the claim, and would
+    // put this module back. Let it finish, then force a fetch by dropping the
+    // cached copy.
     await page.waitForFunction(
       async (path) => {
-        for (const name of await caches.keys()) {
+        const names = await caches.keys();
+        if (names.some((name) => name.endsWith(":staging"))) return false;
+        for (const name of names) {
           const requests = await (await caches.open(name)).keys();
           if (requests.some((r) => new URL(r.url).pathname === path))
             return true;
