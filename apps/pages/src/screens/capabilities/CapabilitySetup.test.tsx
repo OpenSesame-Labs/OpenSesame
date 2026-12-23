@@ -1,9 +1,11 @@
+import { loaderSeams } from "@opensesame/app-core/lib/capabilities/loader.js";
 import {
   FIXTURE_CATALOG,
   FIXTURE_MANAGED_POLICY,
 } from "@opensesame/app-core/lib/configuration/doubles/composition-fixture.js";
 import {
   double,
+  installDoublePorts,
   resetDouble,
 } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 /** @vitest-environment jsdom */
@@ -24,9 +26,6 @@ import {
   it,
   vi,
 } from "vitest";
-
-import { loaderSeams } from "@opensesame/app-core/lib/capabilities/loader.js";
-import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import { expectInTray, inTray } from "../../components/tray.test-support.js";
 import {
   CapabilitySetup,
@@ -178,6 +177,13 @@ describe("CONSENT-03 — apply commits exactly the reviewed roots", () => {
     const review = screen.getByTestId("capability-review");
     expect(review.textContent).toContain("External connectors");
     expect(review.textContent).toContain("the git remote (on its own)");
+    // Said first in plain words; the declarations wait under a summary.
+    const plain = review.querySelector(".caprev__plain")?.textContent ?? "";
+    expect(plain).toContain("Turns on");
+    expect(plain).toContain("services on the internet");
+    expect(plain).not.toContain("egress");
+    expect(review.querySelector("details")?.open).toBe(false);
+    expect(screen.getByTestId("capability-apply").textContent).toBe("Turn on");
     fireEvent.click(screen.getByTestId("capability-apply"));
     await waitFor(() =>
       expect(screen.getByTestId("capability-outcome")).toBeTruthy(),

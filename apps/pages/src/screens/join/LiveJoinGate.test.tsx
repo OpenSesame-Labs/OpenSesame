@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 /**
  * The live-join gate's two failures, each in the notifications tray under its
- * own id and on the page as a mark: an installation that refuses Live
+ * own id and in words on the page: an installation that refuses Live
  * sessions, and a commit that did not land.
  */
 import type { CompositionSnapshot } from "@opensesame/app-core/lib/capabilities/store-types.js";
@@ -11,8 +11,15 @@ import { overlapCast } from "@opensesame/os-domain";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { expectInTray, inTray } from "../../components/tray.test-support.js";
-import { LiveJoinGate, liveJoinGateSeams } from "./LiveJoinGate.js";
+import {
+  expectSaidOnForm,
+  inTray,
+} from "../../components/tray.test-support.js";
+import {
+  CutLiveLink,
+  LiveJoinGate,
+  liveJoinGateSeams,
+} from "./LiveJoinGate.js";
 
 type LiveState = {
   approved: boolean;
@@ -85,15 +92,14 @@ afterEach(() => {
 });
 
 describe("LiveJoinGate failures", () => {
-  it("marks and trays an installation that does not allow Live sessions", async () => {
+  it("says and trays an installation that does not allow Live sessions", async () => {
     snapshot = ready({
       approved: false,
       distributed: false,
       permitted: false,
     });
     mount();
-    screen.getByRole("img", { name: NOT_ALLOWED });
-    await expectInTray(NOT_ALLOWED);
+    await expectSaidOnForm(NOT_ALLOWED);
   });
 
   it("raises nothing while the plan is still opening", () => {
@@ -102,7 +108,7 @@ describe("LiveJoinGate failures", () => {
     expect(inTray("Live sessions")).toBe(false);
   });
 
-  it("marks and trays a commit that did not land, apart from the refusal", async () => {
+  it("says and trays a commit that did not land, apart from the refusal", async () => {
     snapshot = ready({
       approved: false,
       distributed: true,
@@ -111,8 +117,18 @@ describe("LiveJoinGate failures", () => {
     commit = "refused · policy withdrew it";
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await screen.findByRole("img", { name: "refused · policy withdrew it" });
-    await expectInTray("refused · policy withdrew it");
+    await expectSaidOnForm("refused · policy withdrew it");
     expect(inTray(NOT_ALLOWED)).toBe(false);
+  });
+});
+
+describe("a live link with its end missing", () => {
+  it("says so and asks for nothing", () => {
+    render(<CutLiveLink onClose={() => {}} />);
+    const said = screen.getByText(/Part of this link is missing/);
+    expect(document.activeElement).toBe(said);
+    expect(
+      screen.getAllByRole("button").map((n) => n.getAttribute("aria-label")),
+    ).toEqual(["Close"]);
   });
 });

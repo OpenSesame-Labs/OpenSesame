@@ -4,6 +4,7 @@ import { expect } from "@playwright/test";
 import { sealByKeyboard } from "./front-door.mjs";
 import { inLiveSession } from "./live-joined.mjs";
 import { peerStates } from "./live-rtc.mjs";
+import { OWN_PASSWORD } from "./pages-journey.mjs";
 
 const PIN = "48291037";
 
@@ -179,17 +180,10 @@ export async function sealLiveKeyboardOwner(page, tabTo, width) {
 }
 
 export async function prepareLiveKeyboardJoiner(page, tabTo) {
-  await tabTo(page, page.getByLabel("Your vault PIN", { exact: true }));
-  await page.keyboard.insertText(PIN);
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText(PIN);
-  const consent = page.getByRole("checkbox", {
-    name: "I understand this vault cannot be recovered.",
-    exact: true,
-  });
-  await tabTo(page, consent);
-  await page.keyboard.press("Space");
-  await expect(consent).toBeChecked();
+  await tabTo(page, page.getByLabel("Your vault password", { exact: true }));
+  await page.keyboard.insertText(OWN_PASSWORD);
+  await tabTo(page, page.getByLabel("Type it again", { exact: true }));
+  await page.keyboard.insertText(OWN_PASSWORD);
 }
 
 /** The joiner opens the link, fills the form and asks; the request code. */
@@ -199,7 +193,7 @@ export async function joinerAsks(page, { link, code, tabTo }) {
     page.getByRole("heading", { level: 1, name: "Join a session" }),
   ).toBeVisible({ timeout: 20_000 });
   // A device that has not chosen Live sessions is asked first (ADR 0130).
-  const apply = page.getByRole("button", { name: "Apply configuration" });
+  const apply = page.getByTestId("capability-apply");
   if (await apply.isVisible().catch(() => false)) {
     await tabTo(page, apply);
     await page.keyboard.press("Enter");

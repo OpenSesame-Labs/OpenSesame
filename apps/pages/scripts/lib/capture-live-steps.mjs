@@ -12,19 +12,14 @@
  */
 
 import { expect } from "@playwright/test";
-import { PIN } from "./pages-journey.mjs";
+import { OWN_PASSWORD } from "./pages-journey.mjs";
 
 /** Complete the device seal fields when the joiner needs their own vault. */
 async function sealOwnJoinerVault(page) {
-  const pin = page.getByLabel("Your vault PIN", { exact: true });
-  if (await pin.isVisible()) {
-    await pin.fill(PIN);
-    await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-    await page
-      .getByLabel("I understand this vault cannot be recovered.", {
-        exact: true,
-      })
-      .check();
+  const own = page.getByLabel("Your vault password", { exact: true });
+  if (await own.isVisible()) {
+    await own.fill(OWN_PASSWORD);
+    await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
   }
 }
 
@@ -115,7 +110,7 @@ export async function ask(page, { link, code, name }) {
   await page
     .getByRole("heading", { level: 1, name: "Join a session" })
     .waitFor({ timeout: 20_000 });
-  const apply = page.getByRole("button", { name: "Apply configuration" });
+  const apply = page.getByTestId("capability-apply");
   if (await apply.isVisible().catch(() => false)) await apply.click();
   await page.getByLabel("Your name").waitFor({ timeout: 20_000 });
   await page.getByLabel("Code").fill(code.toLowerCase());

@@ -252,6 +252,19 @@ export async function principalsMe(init: RequestInit): Promise<Response> {
   });
 }
 
+/**
+ * Would a new session now be the same person? Only when this one's principal
+ * is the key of the vault that is open: a random principal, a shut vault or
+ * another vault each end in a different one, or none.
+ */
+export function deviceSessionIsKeyed(token: string): boolean {
+  const binding = liveSession(token)?.binding;
+  const view = deviceVaultView();
+  return (
+    Boolean(binding) && view.kind === "unlocked" && view.tomb === binding?.tomb
+  );
+}
+
 /** Test seam — wipe provisional sessions. */
 export function resetDeviceIdentitySessionsForTests(): void {
   sessionsByToken.clear();

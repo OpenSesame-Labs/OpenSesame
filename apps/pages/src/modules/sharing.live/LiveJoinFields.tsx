@@ -1,6 +1,7 @@
 /** Link, identity, and peer-trust fields for the live join form. */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { NAME_MAX, NOTE_MAX } from "@opensesame/app-core/lib/live/messages.js";
+import { MIN_MASTER_PASSWORD_LENGTH } from "@opensesame/app-core/lib/vault/prefs.js";
 import { FieldShell } from "../../components/FieldShell.js";
 import {
   IconInfo,
@@ -92,77 +93,56 @@ export function JoinPersonFields(props: PersonFields) {
 }
 
 export function JoinVaultSealFields({
-  pin,
+  password,
   confirm,
-  accepted,
-  problems,
   busy,
-  setPin,
+  setPassword,
   setConfirm,
-  setAccepted,
 }: {
-  pin: string;
+  password: string;
   confirm: string;
-  accepted: boolean;
-  problems: readonly string[];
   busy: boolean;
-  setPin: (next: string) => void;
+  setPassword: (next: string) => void;
   setConfirm: (next: string) => void;
-  setAccepted: (next: boolean) => void;
 }) {
   return (
     <fieldset className="fieldset">
       <legend>Create your own vault</legend>
       <p className="live-help">
         <IconInfo size={14} aria-hidden="true" /> This is your vault, separate
-        from the owner's. It keeps your own items and gives you a local user for
-        the owner to recognise.
+        from the owner’s. It keeps your own items.
       </p>
       <div className="field">
-        <label htmlFor="live-device-pin">Your vault PIN</label>
+        <label htmlFor="live-vault-password">Your vault password</label>
         <input
-          id="live-device-pin"
+          id="live-vault-password"
           type="password"
-          inputMode="numeric"
           autoComplete="new-password"
-          aria-describedby="live-pin-rules"
-          value={pin}
+          aria-describedby="live-password-rules"
+          value={password}
           disabled={busy}
-          onChange={(event) => setPin(event.target.value)}
+          onChange={(event) => setPassword(event.target.value)}
         />
       </div>
-      <p className="live-help" id="live-pin-rules">
-        8–12 digits, at least three different digits, and no run of three
-        sequential digits.
+      <p className="live-help" id="live-password-rules">
+        {MIN_MASTER_PASSWORD_LENGTH} characters or more. Three or four words
+        together work well.
       </p>
-      {pin.length > 0 && problems.length > 0 ? (
-        <ul className="live-rules">
-          {problems.map((text) => (
-            <li key={text}>{text}</li>
-          ))}
-        </ul>
-      ) : null}
       <div className="field">
-        <label htmlFor="live-device-pin-confirm">Confirm PIN</label>
+        <label htmlFor="live-vault-password-again">Type it again</label>
         <input
-          id="live-device-pin-confirm"
+          id="live-vault-password-again"
           type="password"
-          inputMode="numeric"
           autoComplete="new-password"
           value={confirm}
           disabled={busy}
           onChange={(event) => setConfirm(event.target.value)}
         />
       </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={accepted}
-          disabled={busy}
-          onChange={(event) => setAccepted(event.target.checked)}
-        />
-        <span>I understand this vault cannot be recovered.</span>
-      </label>
+      <p className="live-help">
+        We can’t reset this for you. Later, you can save a recovery key in
+        Settings, under Security.
+      </p>
     </fieldset>
   );
 }

@@ -83,6 +83,8 @@ itself as automated, and such a browser is never given the automatic tour.
    the vault is locked, or in a tab hidden for 30 seconds, and never there over
    a guest's vault.
 8. **A failure is said beside the form it is about**, as well as in the tray.
+   The pages that join a session do the same, and a join link with its end
+   missing opens a page that says so, not the page that makes a vault.
 9. **Two worded keys.** "Create my vault" and "I've saved it" carry their
    words. DESIGN.md's rule that an executing action is an icon key assumes a
    person who knows the product; these two are pressed once, by a person who
@@ -110,8 +112,12 @@ opens, and opens again with the same password and with the recovery key.
   it down; one that never did loses the button, and its vault still opens.
 - The first visit cannot use `SharedArrayBuffer`. Nothing on the create page
   needs it.
-- The live-session joiner still makes its vault with its own PIN form and tick
-  box ([ADR 0136](0136-join-a-session-restored.md)).
+- Somebody joining a live session makes their vault with a password too, not
+  the PIN and tick box of [ADR 0136](0136-join-a-session-restored.md).
+- Giving consent is worded for the same reason a first visit is. The review of
+  a feature says in sentences what it turns on, reaches and may ask for, with
+  every declared claim one press below it, and its key says **Turn on**. A
+  site sign-in lists what the site learns, and its key says **Allow**.
 
 ## Alternatives considered
 

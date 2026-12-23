@@ -98,7 +98,7 @@ async function finishCustom(page, check) {
   });
   await review.waitFor({ state: "visible", timeout: 12_000 });
   await review.click();
-  const apply = page.getByRole("button", { name: "Apply configuration" });
+  const apply = page.getByTestId("capability-apply");
   await apply.waitFor({ state: "visible", timeout: 15_000 });
   await apply.click();
   const outcome = page.getByTestId("capability-outcome");

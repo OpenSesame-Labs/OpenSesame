@@ -26,7 +26,7 @@ export async function expectInTray(text: string | RegExp): Promise<void> {
 }
 
 /**
- * On the screens that open or make a vault a failure is also said beside the
+ * On the screens that open or make a vault, or join a session, a failure is also said beside the
  * form (ADR 0232): a person who has not found the bell must still be told.
  */
 export async function expectSaidOnForm(text: string | RegExp): Promise<void> {

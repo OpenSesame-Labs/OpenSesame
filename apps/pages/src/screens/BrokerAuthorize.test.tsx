@@ -14,6 +14,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 
@@ -24,6 +25,7 @@ const fed = vi.hoisted(() => ({
 }));
 
 import { federationSeams } from "@opensesame/app-core/lib/federation.js";
+
 const originalFederationSeams = { ...federationSeams };
 Object.assign(federationSeams, {
   defaultUpstream: () => ({ displayName: "MockHub", accountKind: "GitHub" }),
@@ -33,7 +35,9 @@ Object.assign(federationSeams, {
   loadSession: fed.loadSession,
 });
 afterAll(() => Object.assign(federationSeams, originalFederationSeams));
+
 import { siteBrokerSeams } from "@opensesame/app-core/lib/site-broker.js";
+
 const originalSiteBrokerSeams = { ...siteBrokerSeams };
 Object.assign(siteBrokerSeams, {
   deliverToRp: vi.fn(originalSiteBrokerSeams.deliverToRp),
@@ -45,6 +49,11 @@ import { kvDelete } from "@opensesame/app-core/lib/kv.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { scopedKey } from "@opensesame/app-core/lib/projects.js";
 import {
+  loadSettings,
+  saveSettings,
+} from "@opensesame/app-core/lib/settings.js";
+import { chosenUpstream } from "@opensesame/app-core/lib/setup.js";
+import {
   CONSENTS_KEY,
   POLICY_KEY,
   addDomainRule,
@@ -52,7 +61,7 @@ import {
   consentFor,
 } from "@opensesame/app-core/lib/site-broker.js";
 import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
-import { expectInTray } from "../components/tray.test-support.js";
+import { expectInTray, inTray } from "../components/tray.test-support.js";
 import { BrokerAuthorize } from "./BrokerAuthorize.js";
 
 const mockedDeliver = vi.mocked(siteBrokerSeams.deliverToRp);
@@ -111,6 +120,7 @@ describe("BrokerAuthorize", () => {
       "invalid_request — client_id, origin, and state are required.",
     );
     expect(listNotices().map((n) => n.title)).toContain("Invalid request");
+    expect(screen.getByText(/did not ask in a way that is safe/)).toBeTruthy();
   });
 
   it("rejects a client_id that does not match the origin", async () => {
@@ -129,6 +139,7 @@ describe("BrokerAuthorize", () => {
     renderBroker(validSearch());
     await expectInTray("matches a blocked domain");
     expect(listNotices().map((n) => n.title)).toContain("Domain not allowed");
+    expect(screen.getByText(/Your rules do not allow signing in/)).toBeTruthy();
     expect(mockedDeliver).toHaveBeenCalledTimes(1);
     const [message, targetOrigin] = mockedDeliver.mock.calls[0] ?? [];
     expect(message).toMatchObject({
@@ -156,13 +167,40 @@ describe("BrokerAuthorize", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with GitHub" }),
     );
-    await screen.findByText("Redirecting to sign-in…");
+    await screen.findByText("Opening sign-in…");
     expect(fed.beginSignIn).toHaveBeenCalledTimes(1);
     const [upstream, options] = fed.beginSignIn.mock.calls[0] ?? [];
     expect(upstream).toEqual({ displayName: "MockHub", accountKind: "GitHub" });
     expect(options.scope).toBe("openid profile");
     expect(options.returnTo).toContain("/broker/authorize?");
     expect(options.returnTo).toContain(encodeURIComponent(ORIGIN));
+  });
+
+  it("keeps to the broker its sites accept, whatever provider the vault uses", async () => {
+    const before = loadSettings();
+    onTestFinished(() => saveSettings(before));
+    const issuer = "https://id.example.com";
+    const own = {
+      providerId: "own",
+      label: "Mine",
+      issuer,
+      clientId: "client",
+    };
+    saveSettings({
+      ...before,
+      signIn: { builtin: false, providers: [own] },
+    });
+    expect(chosenUpstream()?.issuer).toBe(issuer);
+    fed.loadSession.mockReturnValue(null);
+    fed.beginSignIn.mockResolvedValue(undefined);
+    renderBroker(validSearch());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Continue with GitHub" }),
+    );
+    expect(fed.beginSignIn.mock.calls[0]?.[0]).toEqual({
+      displayName: "MockHub",
+      accountKind: "GitHub",
+    });
   });
 
   it("reports a failed upstream redirect", async () => {
@@ -174,7 +212,8 @@ describe("BrokerAuthorize", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Continue with GitHub" }),
     );
-    await expectInTray("Could not reach the IdP.");
+    expect(await screen.findByText("Could not reach the IdP.")).toBeTruthy();
+    expect(inTray("Could not reach the IdP.")).toBe(true);
     expect(listNotices().map((n) => n.title)).toContain("Sign-in failed");
   });
 
@@ -187,9 +226,7 @@ describe("BrokerAuthorize", () => {
     expect(screen.getByText("Alice")).toBeTruthy();
     expect(screen.getByText(ORIGIN)).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Allow once and remember" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(
       await screen.findByText("Sent to the site. You can close this window."),
     ).toBeTruthy();
@@ -223,7 +260,7 @@ describe("BrokerAuthorize", () => {
   it("denies the origin and tells the user the window can close", async () => {
     fed.loadSession.mockReturnValue(IDENTITY);
     renderBroker(validSearch());
-    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Don’t allow" }));
     expect(
       await screen.findByText("Denied. You can close this window."),
     ).toBeTruthy();
@@ -257,13 +294,27 @@ describe("BrokerAuthorize", () => {
     expect(screen.queryByText("Allow this site?")).toBeNull();
   });
 
+  it("names all the assertion carries, not only what the site asked for", async () => {
+    const claims = btoa(JSON.stringify({ sub: "1", email: "a@b.example" }));
+    const rich = {
+      ...IDENTITY,
+      idToken: `e30.${claims.replace(/=/g, "")}.c2ln`,
+    };
+    // Agreed to when the sign-in carried nothing but who it was.
+    approveConsent(ORIGIN, "openid");
+    fed.loadSession.mockReturnValue(rich);
+    renderBroker(validSearch("openid"));
+    expect(await screen.findByText("your email address")).toBeTruthy();
+    expect(mockedDeliver).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(consentFor(ORIGIN)?.scopes).toEqual(["openid", "email"]);
+  });
+
   it("says so when the site window is unreachable", async () => {
     fed.loadSession.mockReturnValue(IDENTITY);
     mockedDeliver.mockReturnValue("none");
     renderBroker(validSearch());
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Allow once and remember" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
     expect(
       await screen.findByText(/Could not reach the site window/),
     ).toBeTruthy();

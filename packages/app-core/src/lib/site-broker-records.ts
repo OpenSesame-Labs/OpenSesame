@@ -12,6 +12,7 @@ import {
   isString,
   overlapCast,
 } from "@opensesame/os-domain";
+import { decodeJwtEnvelope } from "@opensesame/sdk-browser";
 
 /**
  * Base key names — read and written through the active project's scope, so
@@ -132,4 +133,52 @@ export function normalizeDomainEntry(raw: string): string | null {
   }
   if (trimmed.startsWith(".") || trimmed.endsWith(".")) return null;
   return trimmed;
+}
+
+/** What every sign-in carries, and says nothing about the person but who it is. */
+const PROTOCOL_CLAIMS = new Set(
+  "iss sub aud exp iat nbf jti sid azp nonce auth_time acr amr at_hash c_hash s_hash pairwise_sub".split(
+    " ",
+  ),
+);
+/** The scope each claim about a person is asked for under. */
+const CLAIM_SCOPES = new Map(
+  Object.entries({
+    profile:
+      "name given_name family_name middle_name nickname preferred_username profile picture website gender birthdate zoneinfo locale updated_at",
+    email: "email email_verified",
+    phone: "phone_number phone_number_verified",
+    address: "address",
+  }).flatMap(([scope, claims]) =>
+    claims.split(" ").map((claim) => [claim, scope] as const),
+  ),
+);
+
+type Released = { idToken: string } & Partial<
+  Record<"name" | "picture" | "email", string | undefined>
+>;
+
+function claimNames(identity: Released): string[] {
+  try {
+    return Object.keys(decodeJwtEnvelope(identity.idToken).claims);
+  } catch {
+    // Not one this page can read. The session knows what it was told.
+    const { name, picture, email } = identity;
+    return Object.entries({ name, picture, email })
+      .filter(([, value]) => Boolean(value))
+      .map(([claim]) => claim);
+  }
+}
+
+/**
+ * Everything a site learns when this sign-in is released to it: what it asked
+ * for, and what the assertion carries besides. The assertion goes out as it
+ * was issued, so a site that asked for less still receives all of it.
+ */
+export function releasedScope(scope: string, identity: Released): string {
+  const names = new Set(["openid", ...scope.split(/\s+/).filter(Boolean)]);
+  for (const claim of claimNames(identity))
+    if (!PROTOCOL_CLAIMS.has(claim))
+      names.add(CLAIM_SCOPES.get(claim) ?? claim);
+  return [...names].join(" ");
 }

@@ -111,18 +111,9 @@ function JoinAskFields({
   vaultStatus: "empty" | "locked" | "unlocked";
   state: ReturnType<typeof useAsk>;
 }) {
-  const { fields, set, link, routes, needsCode, busy, pinProblems } = state;
-  const {
-    pasted,
-    code,
-    name,
-    note,
-    peerTrust,
-    useRoutes,
-    pin,
-    confirm,
-    accepted,
-  } = fields;
+  const { fields, set, link, routes, needsCode, busy } = state;
+  const { pasted, code, name, note, peerTrust, useRoutes, password, confirm } =
+    fields;
   const {
     setPasted,
     setCode,
@@ -130,9 +121,8 @@ function JoinAskFields({
     setNote,
     setPeerTrust,
     setUseRoutes,
-    setPin,
+    setPassword,
     setConfirm,
-    setAccepted,
   } = set;
   return (
     <>
@@ -160,14 +150,11 @@ function JoinAskFields({
       />
       {vaultStatus === "empty" || vaultStatus === "locked" ? (
         <JoinVaultSealFields
-          pin={pin}
+          password={password}
           confirm={confirm}
-          accepted={accepted}
-          problems={pinProblems}
           busy={busy}
-          setPin={setPin}
+          setPassword={setPassword}
           setConfirm={setConfirm}
-          setAccepted={setAccepted}
         />
       ) : null}
       {vaultStatus === "locked" ? (
