@@ -1,4 +1,7 @@
-use std::{fmt, marker::PhantomData};
+use std::{
+    fmt::{self, Write as _},
+    marker::PhantomData,
+};
 
 mod traits;
 mod utc;
@@ -25,6 +28,9 @@ impl<T> LocalResult<T> {
     pub fn single(self) -> Option<T> {
         self.0
     }
+    /// # Panics
+    ///
+    /// Panics when the local time is invalid or ambiguous.
     pub fn unwrap(self) -> T {
         self.0.expect("invalid or ambiguous local time")
     }
@@ -118,12 +124,13 @@ impl<Tz: TimeZone> fmt::Debug for DateTime<Tz> {
             value.truncate(value.len() - 6);
             let sign = if self.offset < 0 { '-' } else { '+' };
             let offset = self.offset.unsigned_abs();
-            value.push_str(&format!(
+            write!(
+                value,
                 "{sign}{:02}:{:02}:{:02}",
                 offset / 3_600,
                 offset % 3_600 / 60,
                 offset % 60
-            ));
+            )?;
         }
 
         f.write_str(&value)
@@ -208,15 +215,19 @@ impl<Tz: TimeZone> DateTime<Tz> {
         }
     }
 
+    #[must_use]
     pub const fn timestamp(&self) -> i64 {
         self.seconds
     }
+    #[must_use]
     pub const fn timestamp_subsec_nanos(&self) -> u32 {
         self.nanos
     }
+    #[must_use]
     pub fn timestamp_millis(&self) -> i64 {
         self.seconds * 1_000 + i64::from(self.nanos / 1_000_000)
     }
+    #[must_use]
     pub fn timestamp_nanos_opt(&self) -> Option<i64> {
         i64::try_from(self.total_nanos()).ok()
     }
@@ -232,25 +243,30 @@ impl<Tz: TimeZone> DateTime<Tz> {
         crate::NaiveDate(self.local().date())
     }
 
+    #[must_use]
     pub fn signed_duration_since<Other: TimeZone>(self, rhs: DateTime<Other>) -> Duration {
         Duration::nanoseconds_i128(self.total_nanos() - rhs.total_nanos())
     }
 
+    #[must_use]
     pub fn checked_add_signed(self, rhs: Duration) -> Option<Self> {
         Self::normalized(
             self.total_nanos().checked_add(rhs.whole_nanoseconds())?,
             self.offset,
         )
     }
+    #[must_use]
     pub fn checked_sub_signed(self, rhs: Duration) -> Option<Self> {
         Self::normalized(
             self.total_nanos().checked_sub(rhs.whole_nanoseconds())?,
             self.offset,
         )
     }
+    #[must_use]
     pub fn checked_add(self, rhs: Duration) -> Option<Self> {
         self.checked_add_signed(rhs)
     }
+    #[must_use]
     pub fn checked_sub(self, rhs: Duration) -> Option<Self> {
         self.checked_sub_signed(rhs)
     }
@@ -275,10 +291,7 @@ impl<Tz: TimeZone> DateTime<Tz> {
             SecondsFormat::Millis => 3,
             SecondsFormat::Micros => 6,
             SecondsFormat::Nanos => 9,
-            SecondsFormat::AutoSi if fraction == 0 => 0,
-            SecondsFormat::AutoSi if fraction.is_multiple_of(1_000_000) => 3,
-            SecondsFormat::AutoSi if fraction.is_multiple_of(1_000) => 6,
-            SecondsFormat::AutoSi => 9,
+            SecondsFormat::AutoSi => crate::format::auto_digits(fraction),
         };
         let mut value = format!(
             "{year}-{:02}-{:02}T{:02}:{:02}:{second:02}",
@@ -289,22 +302,25 @@ impl<Tz: TimeZone> DateTime<Tz> {
         );
         if digits != 0 {
             let divisor = 10_u32.pow(9 - digits);
-            value.push_str(&format!(
+            // Writing to a `String` cannot fail.
+            let _ = write!(
+                value,
                 ".{:0width$}",
                 fraction / divisor,
                 width = digits as usize
-            ));
+            );
         }
         if self.offset == 0 && use_z {
             value.push('Z');
         } else {
             let sign = if self.offset < 0 { '-' } else { '+' };
             let offset = self.offset.unsigned_abs();
-            value.push_str(&format!(
+            let _ = write!(
+                value,
                 "{sign}{:02}:{:02}",
                 offset / 3_600,
                 offset % 3_600 / 60
-            ));
+            );
         }
         value
     }
@@ -327,6 +343,7 @@ impl<Tz: TimeZone> DateTime<Tz> {
         Formatted(value)
     }
 
+    #[must_use]
     pub fn checked_sub_months(self, months: Months) -> Option<Self> {
         let at = self.local();
         let index = i64::from(at.year()) * 12 + i64::from(u8::from(at.month()) - 1)
@@ -345,6 +362,9 @@ impl<Tz: TimeZone> DateTime<Tz> {
 }
 
 impl DateTime<FixedOffset> {
+    /// # Errors
+    ///
+    /// Returns an error when `input` is not a valid RFC 3339 timestamp.
     pub fn parse_from_rfc3339(input: &str) -> Result<Self, ParseError> {
         parse_rfc3339(input)
     }

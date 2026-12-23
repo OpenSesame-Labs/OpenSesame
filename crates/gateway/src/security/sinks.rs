@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn alertmanager_renders_without_a_secret_and_adds_a_bearer_with_one() {
         let plain = render(Delivery::Alertmanager, &notice(), None).unwrap();
-        assert!(plain.headers.is_empty());
+        assert_eq!(plain.headers.len(), 0);
         assert!(plain.body.starts_with('['), "the v2 API takes an array");
 
         let proxied = render(Delivery::Alertmanager, &notice(), Some("tok")).unwrap();
@@ -306,7 +306,7 @@ mod tests {
         let rendered =
             render_queued(Delivery::Webhook, &decode(LEGACY_BODY), Some("whsec_x")).unwrap();
         assert_eq!(rendered.body, LEGACY_BODY);
-        assert!(rendered.headers.is_empty());
+        assert_eq!(rendered.headers.len(), 0);
     }
 
     #[test]

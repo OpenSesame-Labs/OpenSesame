@@ -124,7 +124,7 @@ async fn create_lists_by_owner_and_refuses_a_second_principal() {
 fn empty_bindings_install_on_relay_startup_and_a_foreign_purpose_does_not() {
     let installed = install_relay_bindings(None).expect("default empty set");
     assert_eq!(installed.revision, 1);
-    assert!(installed.bindings.is_empty());
+    assert_eq!(installed.bindings.len(), 0);
     assert!(install_relay_bindings(Some(r#"{"revision":1,"bindings":[]}"#,)).is_ok());
     assert!(bindings_for_relay(None).is_ok());
     assert!(bindings_for_relay(Some(r#"{"revision":1,"bindings":[]}"#,)).is_ok());
@@ -208,7 +208,7 @@ async fn relay_profile_refuses_other_bindings_and_advertises_vault_relay() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     let set = install_relay_bindings(Some(&vault_relay_document())).expect("vault_relay only");
-    assert!(!set.bindings.is_empty());
+    assert_ne!(set.bindings.len(), 0);
     let (status, body) = call(
         router_with(Arc::new(Mutex::new(Store::default())), set, None, None),
         "GET",

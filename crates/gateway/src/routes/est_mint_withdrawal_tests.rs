@@ -46,6 +46,10 @@ fn install_transport(state: &mut AppState) {
 
 /// A policy, a real issuing root, a CA-backed profile, and a sealed
 /// passphrase: everything a successful `simpleenroll` needs.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear fixture: policy, issuing root, profile and passphrase in dependency order"
+)]
 async fn seed_issuing_profile(state: &AppState, passphrase: &str) -> String {
     let organization = state.connection_organization.to_string();
     let now = opensesame_time::Utc::now().to_rfc3339();

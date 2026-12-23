@@ -481,7 +481,7 @@ mod tests {
         let bin = FakeBin::with(&[]);
         let ctx = ctx_with(&bin, MockCommandRunner::new());
         let items = probe(&bin, &ctx);
-        assert!(items.is_empty());
+        assert_eq!(items.len(), 0);
     }
 
     /// Records every argv it is asked to run and reports success with output,

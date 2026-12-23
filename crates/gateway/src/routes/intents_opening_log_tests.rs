@@ -74,7 +74,7 @@ async fn http_trace_does_not_record_the_private_response() {
     let response: Value = serde_json::from_slice(&bytes).unwrap();
     let opening = response["intent_opening"]["opening"].as_str().unwrap();
     let logs = String::from_utf8(captured.lock().unwrap().clone()).unwrap();
-    assert!(!logs.is_empty());
+    assert_ne!(logs.len(), 0);
     assert!(!logs.contains(opening));
     assert!(!logs.contains("intent_opening"));
 }

@@ -257,7 +257,8 @@ fn kimi_council_r2_match_arm_tuple_binds_scrutinee_element() {
     for sample in kept {
         assert_eq!(credentialed_send_https_gaps(sample), (1, 0), "{sample}");
     }
-    let unguarded = r#"async fn f() { match (client.get(evil),) { (request,) => { request.send().await?; } } }"#;
+    let unguarded =
+        r"async fn f() { match (client.get(evil),) { (request,) => { request.send().await?; } } }";
     assert_eq!(
         credentialed_send_https_gaps(unguarded),
         (1, 1),

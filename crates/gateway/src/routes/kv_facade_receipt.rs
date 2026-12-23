@@ -1,6 +1,10 @@
 //! Signed evidence for KV facade reads.
 
-use super::*;
+use super::{
+    json, vault_error, AppState, Caller, ConnectionView, OrganizationId, ReceiptId, Response,
+    StatusCode, Utc, KV_MOUNT,
+};
+use crate::app_state::Bootstrap;
 use crate::middleware::auth::parse_principal;
 use opensesame_domain::{
     ActorId, ConnectionId, DetachedProof, Intent, IntentId, Invocation, InvocationId,
@@ -25,15 +29,7 @@ pub(super) async fn emit_receipt(
     view: &ConnectionView,
 ) -> Result<ReceiptId, Response> {
     let boot = st.bootstrap.lock().unwrap().clone();
-    let principal_id = match caller {
-        Caller::Session { subject, .. } => parse_principal(subject)
-            .or_else(|| boot.as_ref().map(|b| b.principal))
-            .unwrap_or_else(|| PrincipalId::from_uuid(uuid::Uuid::nil())),
-        Caller::Operator => boot.as_ref().map_or_else(
-            || PrincipalId::from_uuid(uuid::Uuid::nil()),
-            |b| b.principal,
-        ),
-    };
+    let principal_id = reading_principal(caller, boot.as_ref());
     let actor_id = boot
         .as_ref()
         .map_or_else(|| ActorId::from_uuid(uuid::Uuid::nil()), |b| b.actor);
@@ -128,6 +124,16 @@ pub(super) async fn emit_receipt(
     let id = receipt.id;
     persist_read_receipt(st, intent, invocation, receipt).await?;
     Ok(id)
+}
+
+fn reading_principal(caller: &Caller, boot: Option<&Bootstrap>) -> PrincipalId {
+    let named = match caller {
+        Caller::Session { subject, .. } => parse_principal(subject),
+        Caller::Operator => None,
+    };
+    named
+        .or_else(|| boot.map(|b| b.principal))
+        .unwrap_or_else(|| PrincipalId::from_uuid(uuid::Uuid::nil()))
 }
 
 async fn persist_read_receipt(

@@ -270,7 +270,7 @@ fn methods_alone_still_narrow_the_placement_and_carry_no_paths() {
     let entry = resolve_scoped(r#",{"key":"methods","value":"GET"}"#)
         .unwrap()
         .remove(0);
-    assert!(entry.path_prefixes.is_empty());
+    assert_eq!(entry.path_prefixes.len(), 0);
     assert_eq!(
         entry.projection.as_ref().unwrap().placement.methods,
         ["GET"]

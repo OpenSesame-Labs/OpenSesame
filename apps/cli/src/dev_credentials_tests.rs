@@ -193,7 +193,7 @@ fn every_provider_the_plugin_catalog_lists_is_read_from_the_store() {
         .into_iter()
         .find(|plugin| plugin.id == "surrogate-proxy")
         .expect("the catalog row");
-    assert!(!row.stored_credential_providers.is_empty());
+    assert_ne!(row.stored_credential_providers.len(), 0);
     for provider in &row.stored_credential_providers {
         let path = format!("connections/acme/{provider}");
         let store = Store::holding(&path, TOKEN);
@@ -213,7 +213,7 @@ fn the_hint_to_store_a_token_survives_the_scrubber() {
 #[test]
 fn a_held_entry_is_not_reported_missing() {
     let store = Store::holding(ENTRY, TOKEN);
-    assert!(missing(&[vercel()], &store).is_empty());
+    assert_eq!(missing(&[vercel()], &store).len(), 0);
 }
 
 #[test]

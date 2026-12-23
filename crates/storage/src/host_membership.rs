@@ -1,6 +1,6 @@
 //! Durable fences for Identity membership revisions and associated browser authority.
 use crate::Db;
-use sqlx::Row;
+use sqlx::{Row, Sqlite, Transaction};
 
 /// The exact membership authority that Identity has withdrawn.
 pub struct MembershipWithdrawal<'a> {
@@ -9,6 +9,39 @@ pub struct MembershipWithdrawal<'a> {
     pub principal_id: &'a str,
     pub membership_incarnation: &'a str,
     pub authority_revision: &'a str,
+}
+
+/// A repeated withdrawal must describe the withdrawal already fenced.
+async fn assert_same_withdrawal(
+    tx: &mut Transaction<'_, Sqlite>,
+    input: &MembershipWithdrawal<'_>,
+) -> anyhow::Result<()> {
+    let existing = sqlx::query(
+        "SELECT organization_id,principal_id,membership_incarnation,authority_revision
+        FROM host_membership_withdrawals WHERE withdrawal_id=?",
+    )
+    .bind(input.withdrawal_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some(row) = existing {
+        anyhow::ensure!(
+            row.try_get::<String, _>("organization_id")? == input.organization_id
+                && row.try_get::<String, _>("principal_id")? == input.principal_id
+                && row.try_get::<String, _>("membership_incarnation")?
+                    == input.membership_incarnation
+                && row.try_get::<String, _>("authority_revision")? == input.authority_revision,
+            "withdrawal id conflict"
+        );
+    } else {
+        // A distinct retry id for an already fenced revision is also a no-op.
+        let found: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM host_membership_withdrawals
+            WHERE organization_id=? AND principal_id=? AND membership_incarnation=? AND authority_revision=?")
+            .bind(input.organization_id).bind(input.principal_id)
+            .bind(input.membership_incarnation).bind(input.authority_revision)
+            .fetch_one(&mut **tx).await?;
+        anyhow::ensure!(found == 1, "withdrawal conflict");
+    }
+    Ok(())
 }
 
 impl Db {
@@ -51,32 +84,7 @@ impl Db {
         .rows_affected()
             == 1;
         if !inserted {
-            let existing = sqlx::query(
-                "SELECT organization_id,principal_id,membership_incarnation,authority_revision
-                FROM host_membership_withdrawals WHERE withdrawal_id=?",
-            )
-            .bind(input.withdrawal_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-            if let Some(row) = existing {
-                anyhow::ensure!(
-                    row.try_get::<String, _>("organization_id")? == input.organization_id
-                        && row.try_get::<String, _>("principal_id")? == input.principal_id
-                        && row.try_get::<String, _>("membership_incarnation")?
-                            == input.membership_incarnation
-                        && row.try_get::<String, _>("authority_revision")?
-                            == input.authority_revision,
-                    "withdrawal id conflict"
-                );
-            } else {
-                // A distinct retry id for an already fenced revision is also a no-op.
-                let found: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM host_membership_withdrawals
-                    WHERE organization_id=? AND principal_id=? AND membership_incarnation=? AND authority_revision=?")
-                    .bind(input.organization_id).bind(input.principal_id)
-                    .bind(input.membership_incarnation).bind(input.authority_revision)
-                    .fetch_one(&mut *tx).await?;
-                anyhow::ensure!(found == 1, "withdrawal conflict");
-            }
+            assert_same_withdrawal(&mut tx, input).await?;
             tx.commit().await?;
             return Ok((false, 0));
         }

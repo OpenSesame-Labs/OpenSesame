@@ -104,7 +104,7 @@ fn directories_that_are_absolute_existing_and_private_are_searched_in_order() {
     let path = joined(&[a.path(), b.path()]);
     let found = search(&path, &host(&path, Platform::Unix, None));
     assert_eq!(found.trusted, [a.path(), b.path()]);
-    assert!(found.skipped.is_empty());
+    assert_eq!(found.skipped.len(), 0);
 }
 
 #[test]

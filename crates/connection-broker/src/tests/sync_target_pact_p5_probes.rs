@@ -245,9 +245,9 @@ fn council_r3_closure_return_and_raw_return_do_not_pin() {
     let open = [
         r#"async fn f() { if parsed.host_str() != Some(authority) { || return Err("x".into()); } request.send().await?; }"#,
         r#"async fn f() { if parsed.host_str() != Some(authority) { let _ = || return Err("x".into()); } request.send().await?; }"#,
-        r#"async fn f() { if parsed.host_str() != Some(authority) { move |x| return Err(x); } request.send().await?; }"#,
+        r"async fn f() { if parsed.host_str() != Some(authority) { move |x| return Err(x); } request.send().await?; }",
         r#"async fn f() { if parsed.host_str() != Some(authority) { |x| x > 0 || return Err("x".into()); } request.send().await?; }"#,
-        r#"async fn f() { if parsed.host_str() != Some(authority) { let r#return = 1; } request.send().await?; }"#,
+        r"async fn f() { if parsed.host_str() != Some(authority) { let r#return = 1; } request.send().await?; }",
     ];
     for sample in open {
         assert!(
@@ -296,7 +296,7 @@ fn p5_unrelated_stream_markers_are_not_body_reads() {
 /// The host pin is verified structurally: comment or string decoys that quote
 /// `parsed.host_str() != Some(authority)` do not count, and two separate
 /// fragment mentions do not add up to the comparison (Codex
-/// PRRT_kwDOTwzAKs65srXs, PRRT_kwDOTwzAKs65tGUb, PRRT_kwDOTwzAKs65wAMT).
+/// `PRRT_kwDOTwzAKs65srXs`, `PRRT_kwDOTwzAKs65tGUb`, `PRRT_kwDOTwzAKs65wAMT`).
 #[test]
 fn codex_thread_host_pin_structural_match() {
     let decoys = [

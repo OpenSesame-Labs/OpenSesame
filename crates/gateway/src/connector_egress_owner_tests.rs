@@ -52,6 +52,10 @@ fn request(url: &str) -> EgressRequest {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every substitution is tried against the one bound connection set up above it"
+)]
 async fn owner_provider_mapping_uses_the_bound_connection_and_rejects_substitution() {
     let state = test_demo_state().await;
     let boot = state.bootstrap.lock().unwrap().as_ref().unwrap().clone();
@@ -120,7 +124,7 @@ async fn owner_provider_mapping_uses_the_bound_connection_and_rejects_substituti
         token_type: "Bearer".into(),
         expires_at: None,
         scopes: vec![],
-        configuration: Default::default(),
+        configuration: std::collections::BTreeMap::default(),
     };
     let sealed = crypto::seal(
         &TEST_KEY,

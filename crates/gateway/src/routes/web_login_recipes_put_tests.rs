@@ -375,17 +375,19 @@ async fn another_organizations_recipes_and_signers_are_invisible() {
     )
     .await;
     let stranger = test_session_headers(&st, P28, OrganizationId::new(), OrganizationRole::Owner);
-    assert!(
+    assert_eq!(
         send(&app, &stranger, "GET", RECIPES, Vec::new()).await.body["recipes"]
             .as_array()
             .unwrap()
-            .is_empty()
+            .len(),
+        0
     );
-    assert!(
+    assert_eq!(
         send(&app, &stranger, "GET", SIGNERS, Vec::new()).await.body["signers"]
             .as_array()
             .unwrap()
-            .is_empty()
+            .len(),
+        0
     );
     assert_eq!(
         send(&app, &stranger, "GET", &recipe_uri(), Vec::new())

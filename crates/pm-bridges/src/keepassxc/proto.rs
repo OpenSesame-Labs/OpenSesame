@@ -251,7 +251,7 @@ mod tests {
             ErrorCode::NoGroupsFound,
             ErrorCode::NoValidUuidProvided,
         ] {
-            assert!(!code.message().is_empty());
+            assert_ne!(code.message().len(), 0);
             assert!(code.code() > 0);
         }
     }

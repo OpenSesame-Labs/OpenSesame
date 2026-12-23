@@ -152,6 +152,10 @@ async fn matching_owner_retry_reuses_receipt_without_spending_again() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every refused caller is compared with the one original receipt"
+)]
 async fn private_opening_is_bound_to_original_receipt_and_caller() {
     let (state, headers, org, grant) = fixture().await;
     let first_response = create(

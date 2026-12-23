@@ -103,7 +103,7 @@ fn actual_worker_refuses_body_without_credential_and_never_accepts_a_caller_held
         let input = requests(&[op]);
         let mut output = Vec::new();
         assert!(serve(Arc::clone(&state), &mut input.as_slice(), &mut output).is_err());
-        assert!(output.is_empty());
+        assert_eq!(output.len(), 0);
         assert!(state.validate().is_err());
         assert_kernel_released(root);
     }

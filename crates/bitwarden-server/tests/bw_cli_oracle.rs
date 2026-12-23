@@ -183,12 +183,14 @@ async fn trash_restore_delete(bw: &Bw, note_id: &str) {
         bw.json(&["list", "items"]).await.as_array().unwrap().len(),
         3
     );
-    assert!(bw
-        .json(&["list", "items", "--trash"])
-        .await
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        bw.json(&["list", "items", "--trash"])
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
 }
 
 async fn folders_and_sessions(bw: &mut Bw, seeded: &Seeded) {

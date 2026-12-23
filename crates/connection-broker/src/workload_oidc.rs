@@ -295,7 +295,7 @@ pub(crate) async fn verify(
     let claims = decode::<WorkloadClaims>(token, &key, &policy)
         .map_err(|_| Refused)?
         .claims;
-    let leeway = LEEWAY_SECONDS as i64;
+    let leeway = i64::try_from(LEEWAY_SECONDS).map_err(|_| Refused)?;
     if claims.iat > now + leeway
         || claims.exp <= now - leeway
         || claims.exp.saturating_sub(claims.iat) > MAX_LIFETIME_SECONDS

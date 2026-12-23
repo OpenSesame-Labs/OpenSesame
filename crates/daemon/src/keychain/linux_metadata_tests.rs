@@ -233,7 +233,7 @@ fn private_bus_metadata_contract() {
                 );
             }
             Scenario::Locked | Scenario::UnreadableLock | Scenario::WrongLockType => {
-                assert!(result.expect("locked result").is_empty());
+                assert_eq!(result.expect("locked result").len(), 0);
             }
             Scenario::MissingCollection | Scenario::UnreadableItems => {
                 assert!(matches!(result, Err(ProbeError::Keychain(_))));

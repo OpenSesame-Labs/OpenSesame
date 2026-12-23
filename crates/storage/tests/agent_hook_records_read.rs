@@ -72,11 +72,13 @@ async fn records_page_forward_by_sequence_and_stay_in_their_tenant() {
         rest.iter().map(|r| r.sequence).collect::<Vec<_>>(),
         [2, 3, 4]
     );
-    assert!(db
-        .agent_hook_records_after(ORG, "run:1", 4, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.agent_hook_records_after(ORG, "run:1", 4, 10)
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
     // A page is never empty-by-limit, and never over the page limit.
     assert_eq!(
         db.agent_hook_records_after(ORG, "run:1", -1, 0)
@@ -92,11 +94,13 @@ async fn records_page_forward_by_sequence_and_stay_in_their_tenant() {
             .len(),
         5
     );
-    assert!(db
-        .agent_hook_records_after("org:two", "run:1", -1, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.agent_hook_records_after("org:two", "run:1", -1, 10)
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
 }
 
 #[tokio::test]
@@ -164,11 +168,13 @@ async fn a_run_with_no_viewer_key_takes_no_sealed_event() {
         .await
         .unwrap_err();
     assert!(refused.to_string().contains("no viewer key"), "{refused}");
-    assert!(db
-        .read_observation_events(ORG, "run:keyless", -1, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        db.read_observation_events(ORG, "run:keyless", -1, 10)
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
     let after = db
         .get_observation_run(ORG, "run:keyless")
         .await
@@ -207,11 +213,7 @@ async fn a_record_needs_a_run_in_its_organization_and_goes_with_it() {
         record("run:never", 1, "allow", false),
     ];
     assert!(db.append_agent_hook_records(&batch).await.is_err());
-    assert!(db
-        .agent_hook_records(ORG, "run:1")
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(db.agent_hook_records(ORG, "run:1").await.unwrap().len(), 0);
 
     db.append_agent_hook_records(&[record("run:1", 0, "allow", false)])
         .await
@@ -221,9 +223,5 @@ async fn a_record_needs_a_run_in_its_organization_and_goes_with_it() {
         .execute(db.pool())
         .await
         .unwrap();
-    assert!(db
-        .agent_hook_records(ORG, "run:1")
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(db.agent_hook_records(ORG, "run:1").await.unwrap().len(), 0);
 }

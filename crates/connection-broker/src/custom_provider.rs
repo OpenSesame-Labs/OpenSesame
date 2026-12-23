@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(provider.category, Category::Custom);
         assert_eq!(provider.egress.scheme, "https");
         assert_eq!(provider.egress.authorities, vec!["mcp.acme.dev"]);
-        assert!(provider.egress.path_prefixes.is_empty());
+        assert_eq!(provider.egress.path_prefixes.len(), 0);
         assert!(provider.auth.is_oauth());
         assert!(provider.auth.supports_refresh());
         assert_eq!(provider.default_scopes().len(), 2);

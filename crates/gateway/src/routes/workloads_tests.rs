@@ -80,6 +80,10 @@ async fn send(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one workload walks from trust to config to sealing with a single token"
+)]
 async fn a_vercel_style_workload_reads_its_config_and_seals_with_its_token_alone() {
     let st = state().await;
     let org = st.connection_organization;

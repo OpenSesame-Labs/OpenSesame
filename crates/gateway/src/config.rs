@@ -126,9 +126,7 @@ pub fn a2h_attach_base(public_url: &str) -> String {
 }
 
 pub fn dev_bootstrap_enabled() -> bool {
-    env::var("OPENSESAME_DEV_BOOTSTRAP")
-        .ok()
-        .is_some_and(|v| v == "true" || v == "1")
+    env::var("OPENSESAME_DEV_BOOTSTRAP").is_ok_and(|v| v == "true" || v == "1")
 }
 
 /// Vault KV v2 read facade (`crates/gateway/src/routes/kv_facade.rs`), default off.
@@ -139,9 +137,7 @@ pub fn dev_bootstrap_enabled() -> bool {
 /// through state. Off means the routes do not exist, so a probe sees 404 rather
 /// than a 403 that confirms the surface is there.
 pub fn kv_facade_enabled() -> bool {
-    env::var("OPENSESAME_KV_FACADE")
-        .ok()
-        .is_some_and(|v| v == "true" || v == "1")
+    env::var("OPENSESAME_KV_FACADE").is_ok_and(|v| v == "true" || v == "1")
 }
 
 pub fn cors_origins() -> Vec<String> {
