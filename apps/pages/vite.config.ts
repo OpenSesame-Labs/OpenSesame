@@ -15,6 +15,7 @@ import { generatedDataAssets } from "./scripts/generated-data-assets.mjs";
 import { githubAppRelayPlugin } from "./scripts/github-app-relay-plugin.mjs";
 import { impeccableDevHtml } from "./scripts/impeccable-dev.mjs";
 import { kdbxNativeDOM } from "./scripts/kdbx-native-dom-plugin.mjs";
+import { chunkFileName } from "./scripts/lib/code-splitting.mjs";
 import { dependencyRoot } from "./scripts/lib/dependency-root.mjs";
 import { writePrivateSnapshot } from "./scripts/lib/private-files.mjs";
 import { mcpBrowserValidator } from "./scripts/mcp-browser-validator.mjs";
@@ -219,9 +220,10 @@ export default defineConfig({
         warn(warning);
       },
       output: {
-        // Rolldown has no equivalent of Rollup's small-chunk merge floor.
-        // Explicit capability groups stay dynamic without depending on one;
-        // smaller automatic chunks are accepted (ADR 0130 §4).
+        chunkFileNames: chunkFileName,
+        // Explicit capability groups stay dynamic without depending on a
+        // merge floor (ADR 0130 §4). `capabilityCompose()` joins only the
+        // small chunks the first screen loads together anyway.
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
