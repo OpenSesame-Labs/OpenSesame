@@ -1,4 +1,5 @@
 import { type CredentialItem, createCredential } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { kvForgetAll, kvSeams } from "../kv.js";
 import { vaultStore } from "../vault/store.js";
@@ -61,7 +62,7 @@ it("seals revision/digest into the actual key Token and rejects genuine old ciph
   await f.original.disconnect(session);
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   f.state.bytes = old;
   const cold = f.backend(f.capture().transport);
   await expect(cold.authenticate(f.config)).rejects.toMatchObject({
@@ -148,7 +149,7 @@ it("withdrawal while a real read is held cannot advance the stored point or send
   vaultStore.lock();
   f.release.resolve();
   await rejected;
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   expect(readEncryptedRemoteContinuity(f.readKey(), f.config).revision).toBe(1);
   expect(f.requests.every((row) => row.method === "GET")).toBe(true);
 });

@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http";
+import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { fakeSupportPageContext } from "@opensesame/support-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { aiConnectionDraft } from "./ai-connections/presets.js";
@@ -194,7 +195,7 @@ async function restore() {
   expect(readDeviceRows()).toHaveLength(0);
   expect(loadModelProvider()).toEqual(NO_MODEL_PROVIDER);
   await kvHydrate([MODEL_PROVIDER_KEY, ...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   await initializeVaultCredentialCustody();
 }
 function supportTransport() {

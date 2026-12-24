@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { readDeviceRows } from "../device-connector-records.js";
 import { createProject, setActiveProject } from "../projects.js";
 import {
@@ -123,7 +124,7 @@ for (const kind of ["app", "node"] as const) {
       vaultStore.lock();
     });
     await expect(connection.forget()).rejects.toThrow();
-    await vaultStore.unlock(runtimePassword);
+    await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
     expect(connection.metadata()).not.toBeNull();
     expect(readDeviceRows()).toHaveLength(1);
   });

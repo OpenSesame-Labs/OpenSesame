@@ -17,6 +17,7 @@ import {
   releaseDeadmanSwitch,
   signDeadmanState,
 } from "./index.js";
+import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const DAY = 86_400_000;
@@ -35,7 +36,7 @@ beforeEach(async () => {
     vi.fn(async () => new Response(null, { status: 200 })),
   );
   store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   tomb = store.getSnapshot().tomb;
 });
 

@@ -1,4 +1,5 @@
 import { bytesToB64url } from "@opensesame/sdk-browser";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 /** Genuine sealed stores and controlled completion boundaries for unlock lifetime tests. */
 import {
   createItem,
@@ -58,7 +59,7 @@ export function deferred() {
 
 async function populatedStore() {
   const store = newStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   await store.saveItem(createItem("note", "Protected fixture item"));
   await writeFile("personal", MARKER_PATH, new TextEncoder().encode(MARKER));
   return store;
@@ -75,7 +76,7 @@ export async function pendingTotp(recovery = false) {
   );
   source.lock();
   const store = newStore();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   return { store, code: () => totpCode(parseTotp(secret)), codes };
 }
 
@@ -95,7 +96,7 @@ export async function pendingLegacyTotp() {
   }
   kvSet(key, JSON.stringify(header));
   const store = newStore();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   return { store, code };
 }
 
@@ -220,7 +221,7 @@ export async function trustedContacts(
     memberIds: people,
   });
   store.lock();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   await store.confirmTotp(await code());
   return people;
 }
@@ -245,7 +246,7 @@ export async function pendingRemote() {
   await source.confirmCodeEnrollment("812457");
   source.lock();
   const store = newStore();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   await store.requestSecondStepCode("email");
   return { store, verification, verify, code: "812457" };
 }

@@ -1,4 +1,5 @@
 /** Real owner cryptography with completion/fault holds; no admission stub. */
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -34,7 +35,7 @@ function gate() {
 async function owner() {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   await store.protection.ensureProtectionProjected();
   const item = vaultCore.createItem("note", "same-generation control");
   item.notes = "the actual owner payload";
@@ -100,7 +101,7 @@ it("does not restore an older in-memory header over a concurrent committed prote
       pin.protectorId,
     );
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().header?.protection?.preferredProtectorId).toBe(
       pin.protectorId,
     );
@@ -150,7 +151,7 @@ it("refuses a rotation whose actual old-password wrap completes after the owner 
     await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
       vaultCore.WrongPasswordError,
     );
-    await store.unlock(NEXT_PASSWORD);
+    await unlockVaultWithPasswordForTests(store, NEXT_PASSWORD);
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);

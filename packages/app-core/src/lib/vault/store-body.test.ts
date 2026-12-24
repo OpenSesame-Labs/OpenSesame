@@ -14,6 +14,7 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import { VaultCorruptError, VaultStore, readTombHeader } from "./store.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
@@ -23,7 +24,7 @@ async function storeWithOneWrite(): Promise<VaultStore> {
   const { header } = await createVault(PASSWORD);
   kvSet(HEADER_KEY, JSON.stringify(header));
   const store = new VaultStore();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   await store.saveItem(createItem("account", "Written"));
   await store.flushPendingWrites();
   await vfsFlush();
@@ -51,7 +52,7 @@ describe("VaultStore body rollback witness", () => {
     const { header } = await createVault(PASSWORD);
     kvSet(HEADER_KEY, JSON.stringify(header));
     const store = new VaultStore();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().status).toBe("unlocked");
     expect(store.getSnapshot().items).toHaveLength(0);
     expect(kvGet(BODY_KEY)).toBeNull();

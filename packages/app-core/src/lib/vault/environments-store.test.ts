@@ -47,6 +47,7 @@ import {
   vaultStore,
 } from "./store.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const APPROVED = { approvedCapabilities: [ENVIRONMENTS_CAPABILITY] };
@@ -81,7 +82,7 @@ type Seeded = { store: VaultStore; token: VaultItem };
 
 async function seeded(): Promise<Seeded> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const token = secret("Stripe key");
   await store.saveItem(token);
   await store.editEnvironments({ op: "add-environment", name: "staging" });
@@ -102,7 +103,7 @@ describe("environments in a vault", () => {
     await store.flushPendingWrites();
     store.lock();
     expect(store.getSnapshot().environments).toBeUndefined();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
 
     const snapshot = store.getSnapshot();
     expect(environmentNames(snapshot.environments)).toEqual([
@@ -164,7 +165,7 @@ describe("environments in a vault", () => {
 
 describe("writing environments", () => {
   it("is refused, and stores nothing, while the capability is off", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     expect(
       await writeEnvironments(null, { op: "add-environment", name: "staging" }),
     ).toEqual({ ok: false, reason: "disabled" });

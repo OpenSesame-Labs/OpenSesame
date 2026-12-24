@@ -14,6 +14,7 @@ import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import type { AwsKmsTransport } from "./adapters/aws-kms.js";
 import type { GcpKmsTransport } from "./adapters/gcp-kms.js";
 import { ProtectionError } from "./errors.js";
+import { createVaultWithPasswordForTests } from "./../../password-unlock.test-support.js";
 
 export const PASSWORD = "correct horse battery staple";
 export const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
@@ -98,7 +99,7 @@ export function aws(transport: AwsKmsTransport, keyArn = KEY_ARN) {
 
 export async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   return store;
 }
 

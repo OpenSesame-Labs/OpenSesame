@@ -1,4 +1,5 @@
 import { WrongPasswordError, createVault } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "../../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvSet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
@@ -161,7 +162,7 @@ describe("the vault store while the device is held", () => {
 
   it("refuses the real PIN with the text a wrong PIN gets", async () => {
     const store = await lockedStore();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPin(PIN);
     store.lock();
     const wrong = await messageOf(store.unlockWithPin("13572468"));
@@ -178,7 +179,7 @@ describe("the vault store while the device is held", () => {
     vi.setSystemTime(T0 + 24 * HOUR_MS - 1);
     await messageOf(store.unlock(PASSWORD));
     vi.setSystemTime(T0 + 24 * HOUR_MS);
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().status).toBe("unlocked");
   });
 
@@ -203,7 +204,7 @@ describe("the vault store while the device is held", () => {
   it("opens the real vault when the record is garbled", async () => {
     const store = await lockedStore();
     kvSet(HOLD_KEY, "{not json");
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().status).toBe("unlocked");
   });
 

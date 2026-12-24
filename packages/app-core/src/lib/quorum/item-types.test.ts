@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 /**
  * `ensureQuorumTypes` against the real vault store: the two types arrive from
  * the embedded text, a vault that has them is not rewritten, and a refusal is
@@ -79,7 +80,7 @@ beforeEach(async () => {
   syncInstalledTypes({});
   wipe();
   store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
 });
 
 afterEach(async () => {
@@ -120,7 +121,7 @@ describe("ensureQuorumTypes", () => {
     expect(versionOf(TRUSTED_CIRCLE_TYPE)).toBeNull();
 
     store = new VaultStore();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(versionOf(TRUSTED_CIRCLE_TYPE)).toBe("1.0.0");
     expect(await bodyWrites(() => ensureQuorumTypes(store))).toBe(0);
   });

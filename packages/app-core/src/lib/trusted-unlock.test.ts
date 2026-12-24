@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
 import { kvDelete } from "./kv.js";
 import {
   readTrustedUnlock,
@@ -34,7 +35,7 @@ async function openVault(): Promise<void> {
   ]) {
     kvDelete(tombFileKey(PERSONAL_TOMB, path));
   }
-  await vaultStore.create(PASSWORD);
+  await createVaultWithPasswordForTests(vaultStore, PASSWORD);
 }
 
 async function closeVault(): Promise<void> {
@@ -102,7 +103,7 @@ describe("trusted-contact unlock policy", () => {
       approved.push(id);
     };
     vaultStore.lock();
-    await vaultStore.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(vaultStore, PASSWORD);
     expect(vaultStore.getSnapshot().status).not.toBe("unlocked");
     expect(vaultStore.getSnapshot().trustedUnlock).toMatchObject({
       name: "Family",
