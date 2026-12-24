@@ -145,8 +145,9 @@ import {
 } from "./unlock-methods.js";
 import {
   adoptSealedHeader,
-  PasswordSealRefused,
+  gateHeader,
   type PasswordUnlockTestHost,
+  refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
 import { withBodyWriteLockOrBare } from "./vault-shared-locks.js";
 
@@ -154,7 +155,7 @@ export { PREFS_CONFIG_PATH, PREFS_SOURCE_CONFIG_PATH } from "./prefs-io.js";
 /** Guest-beside-vault tomb — isolated, throwaway, never a project id. */
 export { GUEST_TOMB, deviceHoldsSealedVault, readTombHeader, sharesWrapRecord };
 
-import { PIN_MISS, unwrapPin } from "./primary-unwrap.js";
+import { PIN_MISS, unwrapPassword, unwrapPin } from "./primary-unwrap.js";
 import {
   ATTEMPTS_KEY,
   type VaultScope,
@@ -849,7 +850,21 @@ export class VaultStore {
   }
 
   async unlock(password: string): Promise<void> {
-    throw new PasswordSealRefused(this.#scope.tomb);
+    refusePasswordUnseal(this.#scope.tomb);
+    this.#assertNotLockedOut();
+    const attempt = this.#unlockSession.begin();
+    if (await this.#retiredPasswordLogin(password)) return;
+    attempt.check();
+    if (!this.#header) throw new Error("There is no vault on this device yet.");
+    const record = () => {
+      attempt.check();
+      this.#recordFailedUnlock();
+    };
+    await this.#openWithRaw(
+      await unwrapPassword(gateHeader(this.#header), password, record),
+      undefined,
+      attempt,
+    );
   }
 
   /** Wired by `password-unlock.test-support` only; not a product unlock path. */

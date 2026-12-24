@@ -116,11 +116,14 @@ export function UnlockScreen() {
   // status empty (no wrap on disk), which is Unlock, not the door.
   const startsFromFile = useFileWaitingForVault(status);
   const guestTomb = isGuestSessionTomb(tomb ?? null);
+  const [road, setRoad] = useState<"create" | "signin">(() =>
+    outcomeWantsSignIn(readAuthOutcome()) ? "signin" : "create",
+  );
   const frontDoor =
     status === "empty" &&
     !guestTomb &&
     unlockScreenDependencies.loadSetup() === null &&
-    !startsFromFile;
+    (road === "create" || (road === "signin" && startsFromFile));
 
   // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
   if (join.screen && status !== "unlocked") return join.screen;
@@ -154,6 +157,8 @@ export function UnlockScreen() {
       providers={providers}
       onOpenSetup={(step, join) => setCeremony({ step, join })}
       onOpenVaults={() => setVaultsOpen(true)}
+      signInFirst={road === "signin"}
+      onCreate={() => setRoad("create")}
     />
   );
 }
@@ -162,11 +167,17 @@ function UnlockForm({
   providers,
   onOpenSetup,
   onOpenVaults,
+  signInFirst,
+  onCreate,
 }: {
   providers: FederatedProviderSummary[];
   onOpenSetup: (step?: SetupStep, join?: boolean) => void;
   /** Back to the front door: every vault on this device (ADR 0089). */
   onOpenVaults: () => void;
+  /** First run after an identity return; otherwise seal with a passkey or PIN. */
+  signInFirst: boolean;
+  /** Leave sign-in and show the passkey seal. */
+  onCreate: () => void;
 }) {
   const {
     submitRef,
@@ -205,6 +216,7 @@ function UnlockForm({
       : null;
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
+  const signInStage = firstRun && signInFirst;
   // First run seals with a passkey or a PIN. A password is not offered.
   // A returning vault shows the key ceremony; sign-in lives in the user menu. Mid-MFA the code field is the screen.
   const [signingIn, setSigningIn] = useState(() =>
@@ -499,12 +511,24 @@ function UnlockForm({
       />
       {/* Setup left no way in: one sentence and the road that fixes it. */}
       <SignInConfigurationNote
-        shown={nothingSignsIn && showSignIn}
+        shown={nothingSignsIn && (signInStage || showSignIn)}
         keyRef={setupRef}
         onConfigure={() => onOpenSetup("identity")}
       />
 
-      {showSignIn ? (
+      {signInStage ? (
+        <GuideTarget id="unlock.signin">
+          <SignInPanel
+            placement="primary"
+            providers={providers}
+            onUseLocalOnly={onCreate}
+            onSignedIn={() => {
+              setSigningIn(false);
+              onCreate();
+            }}
+          />
+        </GuideTarget>
+      ) : showSignIn ? (
         <GuideTarget id="unlock.signin">
           <SignInPanel
             placement="secondary"
