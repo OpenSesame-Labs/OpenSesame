@@ -4,8 +4,10 @@ import type {
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
 import type {
   PasskeyAttachment,
+  PasskeyCreateHandshake,
   PasskeyCreateOptions,
-} from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
+} from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { startPasskeyCreateHandshake } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { ProtectorUnlockInput } from "@opensesame/app-core/lib/vault/protection/unlock-protector-open.js";
 import type { SecondStepId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
@@ -27,6 +29,7 @@ type UnlockStore = Readonly<{
   createWithPasskey: (
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    createHandshake?: PasskeyCreateHandshake,
   ) => Promise<void>;
   createWithPin: (pin: string) => Promise<void>;
   createGuest: (options?: { resume?: boolean }) => Promise<void>;
@@ -88,12 +91,40 @@ export async function submitUnlockForm(input: {
 }): Promise<void> {
   input.event.preventDefault();
   if (input.busy) return;
+  let passkeyHandshake: PasskeyCreateHandshake | undefined;
+  if (input.firstRun && input.activeMethod === "passkey") {
+    const controller = new AbortController();
+    input.passkeyAbort.current = controller;
+    try {
+      passkeyHandshake = startPasskeyCreateHandshake(
+        { attachment: input.attachment },
+        controller.signal,
+      );
+    } catch (caught) {
+      applyUnlockSubmitFailure({
+        caught,
+        awaitingSecondStep: input.awaitingSecondStep,
+        activeMethod: input.activeMethod,
+        setError: input.setError,
+        setPassword: input.setPassword,
+        setProtectorSecret: input.setProtectorSecret,
+        setPin: input.setPin,
+        setTotp: input.setTotp,
+        totpRef: input.totpRef,
+        pinRef: input.pinRef,
+        passwordRef: input.passwordRef,
+        protectorRef: input.protectorRef,
+        pendingFocus: input.pendingFocus,
+      });
+      return;
+    }
+  }
   input.setError(null);
   input.setBusy(true);
   try {
     if (input.firstRun) {
       await makeVault(
-        () => submitFirstRunUnlock(input),
+        () => submitFirstRunUnlock({ ...input, passkeyHandshake }),
         input.activeMethod === "passkey",
       );
     } else if (input.awaitingPasskeyDuressCode) {
