@@ -147,6 +147,7 @@ import {
   adoptSealedHeader,
   PasswordSealRefused,
   type PasswordUnlockTestHost,
+  passwordSealLegacyAllowed,
   refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
 import { withBodyWriteLockOrBare } from "./vault-shared-locks.js";
@@ -857,6 +858,9 @@ export class VaultStore {
 
   /** Wired by `password-unlock.test-support` only; not a product unlock path. */
   passwordUnlockTestHost(): PasswordUnlockTestHost {
+    if (!passwordSealLegacyAllowed()) {
+      throw new PasswordSealRefused(this.#scope.tomb);
+    }
     return {
       assertNotLockedOut: () => this.#assertNotLockedOut(),
       begin: () => this.#unlockSession.begin(),

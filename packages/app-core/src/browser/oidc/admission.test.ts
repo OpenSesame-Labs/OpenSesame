@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { unlockVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 import { expect, it, vi } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 import { forgetAtRestKeyForTest } from "../../lib/at-rest/key.js";
 import { advanceAuthGeneration } from "../../lib/auth-generation.js";
 import { SETTINGS_PERSIST_KEY } from "../../lib/capability-connector-scope.js";

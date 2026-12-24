@@ -72,7 +72,10 @@ test("grok-commit-guard CLI rejects unsigned range in a temp repo", (t) => {
 
 const PASSWORD_SEAL_PATTERNS = [
   ["vaultStore.create(", /vaultStore\.create\(/],
-  ["store.create(", /(?<![\w.])store\.create\(/],
+  [
+    "store.create(",
+    /(?:(?<![\w.])store|\.store|store)\??\.create\(/,
+  ],
   ["enrollPassword", /\benrollPassword\b/],
   ["changeMasterPassword", /\bchangeMasterPassword\b/],
   [
