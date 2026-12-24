@@ -62,9 +62,11 @@ import {
   sealNewVaultWithPasskey,
   wrapVaultKeyWithCeremony,
 } from "./passkey-unlock-session.js";
-import { adoptSealedHeader } from "./password-seal-notice.js";
-import { refusePasswordUnseal } from "./password-seal-refusal.js";
-import { runPasswordUnlockForTests } from "./password-unlock-for-tests.js";
+import {
+  adoptSealedHeader,
+  refusePasswordUnseal,
+  runPasswordUnlockForTests,
+} from "./unlock-secret-guard.js";
 import type { PasskeyCreateOptions } from "./protection/adapters/webauthn-prf-ceremony.js";
 import { VaultProtectionBrowserService } from "./protection/browser-service.js";
 import { ProtectionError } from "./protection/errors.js";
