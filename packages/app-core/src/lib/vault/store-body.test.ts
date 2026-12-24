@@ -42,9 +42,9 @@ describe("VaultStore body rollback witness", () => {
     const store = await storeWithOneWrite();
     expect(readTombHeader(PERSONAL_TOMB)?.bodyRev).toBeGreaterThan(0);
     kvDelete(BODY_KEY);
-    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      VaultCorruptError,
-    );
+    await expect(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    ).rejects.toBeInstanceOf(VaultCorruptError);
     expect(store.getSnapshot().status).toBe("locked");
   });
 

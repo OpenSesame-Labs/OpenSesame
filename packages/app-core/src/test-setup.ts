@@ -5,6 +5,7 @@
  */
 import { loadPack, packEntries } from "@opensesame/vault-item-types";
 import { afterEach } from "vitest";
+import { clearNotices } from "./lib/notices.js";
 import { refusePasswordSealForTests } from "./lib/vault/unlock-secret-guard.js";
 import { configureHost } from "./host.js";
 import { installWipeGuard } from "./lib/duress/wipe/test-guard.js";
@@ -22,6 +23,7 @@ configureHost(createTestHost());
 // when the code under test swallowed the write's outcome.
 afterEach(() => {
   refusePasswordSealForTests();
+  clearNotices();
 });
 afterEach(assertOwnedStorageWrites);
 

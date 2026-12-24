@@ -5,7 +5,10 @@
  * gains nothing: the vault keeps its principal unless its person asked for the
  * backup's identity and the vault had done nothing yet.
  */
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 
 /** @vitest-environment jsdom */
 import type { JsonObject } from "@opensesame/os-domain";
@@ -49,7 +52,8 @@ const principalOf = (on: Device) =>
   acting(on, async () => (await readDeviceIdentityKey(TOMB))?.principalId);
 
 /** The person comes back to the vault. */
-const reopen = (on: Device) => acting(on, () => on.store.unlock(PASSWORD));
+const reopen = (on: Device) =>
+  acting(on, () => unlockVaultWithPasswordForTests(on.store, PASSWORD));
 
 /**
  * The victim: a member vault, with content or without, that has connected, so

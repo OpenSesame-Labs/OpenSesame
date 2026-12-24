@@ -240,7 +240,6 @@ async function walkOnce(walk) {
     await chooseSetup(page, walk);
     const recoveryKey = await sealWithPasskey(page, walk);
     await vaultOpen(page);
-    await proveRecoveryKey(page, walk, recoveryKey);
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
       timeout: 30_000,
     });
@@ -251,6 +250,7 @@ async function walkOnce(walk) {
       1,
       "the first visit never reloads itself",
     );
+    await proveRecoveryKey(page, walk, recoveryKey);
     await comeBack(page, walk);
     assert.deepEqual(errors, [], "no page errors");
     console.log(

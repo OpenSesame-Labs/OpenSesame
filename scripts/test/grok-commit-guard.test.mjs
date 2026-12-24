@@ -81,11 +81,14 @@ const PASSWORD_SEAL_PATTERNS = [
   ],
   ["allowPasswordSealForTests", /\ballowPasswordSealForTests\b/],
   ["runPasswordUnlockForTests", /\brunPasswordUnlockForTests\b/],
+  ["createVaultWithPasswordForTests", /\bcreateVaultWithPasswordForTests\b/],
   ["passwordUnlockTestHost", /\bpasswordUnlockTestHost\b/],
   ["unlock-secret-guard", /unlock-secret-guard/],
 ];
 
 const PRE_SLICE_APP_CORE_PASSWORD_SEAL = [
+  "packages/app-core/src/lib/secret-fs/vault-on-files-tamper.conformance.ts [createVaultWithPasswordForTests]",
+  "packages/app-core/src/lib/secret-fs/vault-on-files.conformance.ts [createVaultWithPasswordForTests]",
   "packages/app-core/src/lib/vault/master-wrap.ts [unlock-secret-guard]",
   "packages/app-core/src/lib/vault/protection/browser-lifecycle-ops.ts [changeMasterPassword]",
   "packages/app-core/src/lib/vault/protection/browser-lifecycle-ops.ts [unlock-secret-guard]",
