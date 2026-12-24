@@ -62,11 +62,6 @@ import {
   sealNewVaultWithPasskey,
   wrapVaultKeyWithCeremony,
 } from "./passkey-unlock-session.js";
-import {
-  adoptSealedHeader,
-  refusePasswordUnseal,
-  runPasswordUnlockForTests,
-} from "./unlock-secret-guard.js";
 import type { PasskeyCreateOptions } from "./protection/adapters/webauthn-prf-ceremony.js";
 import { VaultProtectionBrowserService } from "./protection/browser-service.js";
 import { ProtectionError } from "./protection/errors.js";
@@ -148,6 +143,11 @@ import {
   openTotpSecret,
   totpCodeMatches,
 } from "./unlock-methods.js";
+import {
+  adoptSealedHeader,
+  refusePasswordUnseal,
+  runPasswordUnlockForTests,
+} from "./unlock-secret-guard.js";
 import { withBodyWriteLockOrBare } from "./vault-shared-locks.js";
 
 export { PREFS_CONFIG_PATH, PREFS_SOURCE_CONFIG_PATH } from "./prefs-io.js";

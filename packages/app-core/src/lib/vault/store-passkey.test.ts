@@ -1,6 +1,14 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
 import { WrongPasswordError, randomBytes } from "@opensesame/vault-core";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { kvDelete, kvGet, kvSet } from "../kv.js";
 import { clearNotices, listNotices } from "../notices.js";
 import {
@@ -12,6 +20,9 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import type { PasskeyCeremony } from "./unlock-methods.js";
+import { unlockMethodsSeams } from "./unlock-methods.js";
 import {
   PASSWORD_SEAL_REFUSED_DETAIL,
   PASSWORD_SEAL_REFUSED_SUMMARY,
@@ -23,9 +34,6 @@ import {
   refusePasswordUnseal,
   runVaultOpen,
 } from "./unlock-secret-guard.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
-import type { PasskeyCeremony } from "./unlock-methods.js";
-import { unlockMethodsSeams } from "./unlock-methods.js";
 
 const PASSWORD = "correct horse battery staple";
 
