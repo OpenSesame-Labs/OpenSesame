@@ -322,6 +322,17 @@ describe("password seal refusal", () => {
     );
   });
 
+  it("still opens a password vault when the test allowance is on", async () => {
+    allowPasswordSealForTests();
+    const store = new VaultStore();
+    await store.create(PASSWORD);
+    await store.enrollPasskey();
+    store.lock();
+    const reopened = new VaultStore();
+    await reopened.unlock(PASSWORD);
+    expect(reopened.getSnapshot().status).toBe("unlocked");
+  });
+
   it("refuses product create, pin create, enroll, re-key, and password unlock", async () => {
     const store = new VaultStore();
     await expect(store.create(PASSWORD)).rejects.toBeInstanceOf(
