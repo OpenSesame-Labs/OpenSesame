@@ -1,7 +1,11 @@
-import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
+import {
   DEVICE_IDENTITY_KEY_PATH,
   deviceKeyField,
 } from "@opensesame/vault-core";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { expect, it, vi } from "vitest";
 import { genuineRecord } from "../__tests__/device-identity-records.js";
 import * as deviceIdentity from "../device-identity-key.js";

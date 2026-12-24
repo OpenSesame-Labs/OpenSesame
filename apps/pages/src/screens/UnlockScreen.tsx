@@ -492,7 +492,7 @@ function UnlockForm({
         ) : null}
       </div>
 
-      {firstRun ? <PendingImportNote /> : null}
+      <PendingImportNote />
 
       <RequirementsGate
         onOpenSetup={(join) => onOpenSetup("capabilities", join)}

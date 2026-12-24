@@ -26,7 +26,11 @@ import { clearActivePresentation } from "../compartment/presentation-runtime.js"
 import { enableDuressCode } from "../settings/device-duress.js";
 import { ENROLLMENT_STATE_KEY } from "../store/boot-keys.js";
 import { clearEnrollmentStateForUnlock } from "../store/unlock-enrollment.js";
-import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../../vault/password-unlock.test-support.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../../vault/password-unlock.test-support.js";
+import {
   CODE,
   HIDDEN,
   HIDDEN_NOTE,

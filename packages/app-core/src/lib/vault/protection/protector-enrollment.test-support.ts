@@ -14,7 +14,7 @@ import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import type { AwsKmsTransport } from "./adapters/aws-kms.js";
 import type { GcpKmsTransport } from "./adapters/gcp-kms.js";
 import { ProtectionError } from "./errors.js";
-import { createVaultWithPasswordForTests } from "./../../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 
 export const PASSWORD = "correct horse battery staple";
 export const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);

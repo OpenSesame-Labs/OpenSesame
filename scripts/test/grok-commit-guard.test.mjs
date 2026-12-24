@@ -72,6 +72,7 @@ test("grok-commit-guard CLI rejects unsigned range in a temp repo", (t) => {
 
 const PASSWORD_SEAL_PATTERNS = [
   ["vaultStore.create(", /vaultStore\.create\(/],
+  ["store.create(", /(?<![\w.])store\.create\(/],
   ["enrollPassword", /\benrollPassword\b/],
   ["changeMasterPassword", /\bchangeMasterPassword\b/],
   [
@@ -99,6 +100,7 @@ const PRE_SLICE_APP_CORE_PASSWORD_SEAL = [
 ];
 
 const PRE_SLICE_PAGES_PASSWORD_SEAL = [
+  "apps/pages/src/modules/sharing.live/live-join-ask-state.ts [store.create(]",
   "apps/pages/src/screens/UnlockScreen.tsx [password-unlock-tab]",
   "apps/pages/src/screens/door/CreateVaultForm.tsx [vaultStore.create(]",
   "apps/pages/src/screens/unlock/Notes.tsx [password-unlock-tab]",
@@ -159,9 +161,15 @@ test("a production path is refused and a test or fixture path is allowed", (t) =
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   }
+  mkdirSync(join(dir, "src/vault"), { recursive: true });
+  writeFileSync(
+    join(dir, "src/vault/open.ts"),
+    "async function open(store) { await store.create(password) }",
+  );
   assert.deepEqual(productionPasswordSealHits(dir), [
     "src/screens/Door.tsx [vaultStore.create(]",
     "src/screens/Unlock.tsx [password-unlock-tab]",
+    "src/vault/open.ts [store.create(]",
   ]);
 });
 

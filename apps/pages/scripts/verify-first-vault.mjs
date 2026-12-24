@@ -151,6 +151,12 @@ async function sealWithPasskey(page, walk) {
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.waitFor(PATIENCE);
   await noTour(page, "over the recovery key");
+  const keyMaterial = sheet.locator(".recovery-offer__key");
+  await keyMaterial.waitFor(PATIENCE);
+  assert.ok(
+    (await keyMaterial.innerText()).trim().length >= 8,
+    "recovery key must be shown before dismiss",
+  );
   await shot(page, walk, "4-recovery");
   await sheet.getByRole("button", { name: "Remind me later" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
@@ -237,12 +243,8 @@ async function walkOnce(walk) {
     console.error(`FAIL ${walk.name}: ${error.message}`);
     for (const page of context.pages()) {
       await shot(page, walk, "failure").catch(() => {});
-      const said = await page
-        .locator("body")
-        .innerText()
-        .catch(() => "");
-      const shown = said.replace(/\s+/g, " ");
-      console.error(`  ${page.url()} showed: ${shown}`);
+      const title = await page.title().catch(() => "(unknown)");
+      console.error(`  failure url: ${page.url()} title: ${title}`);
     }
     if (errors.length) console.error(`  page errors: ${errors.join(" | ")}`);
     process.exitCode = 1;
