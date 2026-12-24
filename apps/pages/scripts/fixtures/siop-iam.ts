@@ -1,3 +1,4 @@
+import "@opensesame/app-core/lib/vault/password-seal-test-install.js";
 import "./install-browser-host.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
 import { saveDeviceConnectorConfigurationDurable } from "@opensesame/app-core/lib/device-connectors.js";
@@ -5,11 +6,11 @@ import {
   configureLocalApplication,
   readLocalApplications,
 } from "@opensesame/app-core/lib/local-applications.js";
-import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
 import {
   type LocalDirectoryChange,
   readLocalDirectory,
 } from "@opensesame/app-core/lib/local-directory.js";
+import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
 import { enrollLocalPasskey } from "@opensesame/app-core/lib/local-passkeys.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 

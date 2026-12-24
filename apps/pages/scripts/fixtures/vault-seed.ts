@@ -1,3 +1,4 @@
+import "@opensesame/app-core/lib/vault/password-seal-test-install.js";
 import "./install-browser-host.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
