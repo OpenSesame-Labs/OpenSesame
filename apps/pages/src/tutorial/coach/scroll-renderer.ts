@@ -46,3 +46,15 @@ export function createScrollRenderer(
   }
   return { focus: none, hint: none, annotate: none, scroll, clear: () => {} };
 }
+
+/** Some of it is on screen, so focusing it need not move the page. */
+export function inView(element: Element): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight;
+}
+
+/** Something on the page holds the keyboard, and it is not the tour's card. */
+export function focusIsElsewhere(): boolean {
+  const held = document.activeElement;
+  return held !== null && held !== document.body && !held.closest(".coach");
+}

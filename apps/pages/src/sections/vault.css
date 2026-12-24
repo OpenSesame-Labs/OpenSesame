@@ -187,13 +187,15 @@
 
 .vtree__crumbs .crumbs__item {
   min-width: 0;
-}
-
-.vtree__crumbs .crumbs__item:last-child {
   overflow: hidden;
 }
 
-.vtree__crumbs .crumbs__item:last-child > :last-child {
+/* The way up gives its room first: the page's own name is what is read. */
+.vtree__crumbs .crumbs__item:not(:last-child) {
+  flex-shrink: 4;
+}
+
+.vtree__crumbs .crumbs__item > :last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -375,6 +377,14 @@
 
 .vtree__row.is-cursor .vtree__name {
   font-weight: 600;
+}
+
+/* The cursor row is ink, and so is the accent: the match keeps the row's own
+   colour there and is marked by a rule under it. */
+.vtree__row.is-cursor .vtree__name mark {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .vtree__row.is-cursor .vtree__dim,

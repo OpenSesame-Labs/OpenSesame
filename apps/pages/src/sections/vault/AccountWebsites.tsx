@@ -4,6 +4,7 @@ import { type LoginUri, type UriMatch, newUri } from "@opensesame/vault-core";
 import { useState } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import { IconCheck, IconPlus, IconX } from "../../components/Icons.js";
+import { useLandOnAdded } from "./EditorExtras.js";
 
 const MATCHES = [
   "domain",
@@ -69,10 +70,14 @@ function PatternTest({ uri }: { uri: LoginUri }) {
 export function AccountWebsites({
   uris,
   onChange,
-}: { uris: LoginUri[]; onChange: (uris: LoginUri[]) => void }) {
+}: {
+  uris: LoginUri[];
+  onChange: (uris: LoginUri[]) => void;
+}) {
   function update(id: string, patch: Partial<LoginUri>) {
     onChange(uris.map((uri) => (uri.id === id ? { ...uri, ...patch } : uri)));
   }
+  const landing = useLandOnAdded();
   return (
     <div className="field">
       <span className="label editor__grouplabel">
@@ -80,7 +85,11 @@ export function AccountWebsites({
         <IconKey
           label="Add address"
           small
-          onClick={() => onChange([...uris, newUri()])}
+          onClick={() => {
+            const uri = newUri();
+            landing.added(uri.id);
+            onChange([...uris, uri]);
+          }}
         >
           <IconPlus size={15} />
         </IconKey>
@@ -89,6 +98,7 @@ export function AccountWebsites({
         <div key={uri.id}>
           <div className="editor__uri">
             <input
+              ref={landing.on(uri.id)}
               value={uri.uri}
               aria-label={`Address ${index + 1}`}
               maxLength={FIELD_LIMITS.uri}

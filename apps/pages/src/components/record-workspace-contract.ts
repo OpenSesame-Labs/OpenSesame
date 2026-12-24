@@ -34,3 +34,14 @@ export type RecordWorkspaceProps = {
   detailOpen?: boolean;
   emptyMessage?: string;
 };
+
+/** "1 provider", "2 providers". `People` is the one heading with no final s. */
+export function countOf(count: number, title: string): string {
+  const many = title.toLowerCase();
+  if (count !== 1) return `${count} ${many}`;
+  if (many === "people") return "1 person";
+  return `1 ${many
+    .replace(/ies$/, "y")
+    .replace(/(ss|ch|sh|x)es$/, "$1")
+    .replace(/([^s])s$/, "$1")}`;
+}

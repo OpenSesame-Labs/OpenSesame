@@ -5,7 +5,10 @@ import {
 import { leaseIsCurrent } from "@opensesame/app-core/lib/capabilities/lease.js";
 import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
 import { executeCommand } from "@opensesame/app-core/lib/command-bar/execute.js";
-import { readCommand } from "@opensesame/app-core/lib/command-bar/parse.js";
+import {
+  orSearch,
+  readCommand,
+} from "@opensesame/app-core/lib/command-bar/parse.js";
 import type { SlashSuggestion } from "@opensesame/app-core/lib/command-bar/slash.js";
 import { listedItems } from "@opensesame/vault-core";
 import {
@@ -95,9 +98,13 @@ function useCommandRunner() {
       setBusy(true);
       setNotice("Working…");
       try {
-        const interpreted = assist
-          ? await assist.interpret(text, { itemNames: names })
-          : readCommand(text);
+        const interpreted = orSearch(
+          assist
+            ? await assist.interpret(text, { itemNames: names })
+            : readCommand(text),
+          text,
+          names,
+        );
         if (!current()) return;
         if (interpreted.source === "none") {
           if (canAsk && support !== null) {

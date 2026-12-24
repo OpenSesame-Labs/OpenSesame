@@ -12,6 +12,24 @@ import {
   IconX,
 } from "../../components/Icons.js";
 
+/**
+ * The keyboard goes to the row just added. Left on the add key, the letters
+ * typed next are the shell's shortcuts, and `g i` leaves the editor.
+ */
+export function useLandOnAdded() {
+  const waiting = useRef<string | null>(null);
+  return {
+    added: (id: string) => {
+      waiting.current = id;
+    },
+    on: (id: string) => (node: HTMLInputElement | null) => {
+      if (node === null || waiting.current !== id) return;
+      waiting.current = null;
+      node.focus();
+    },
+  };
+}
+
 export function OptionalField({
   present,
   command,
@@ -96,12 +114,12 @@ function CustomFields({
       ),
     });
   }
+  const landing = useLandOnAdded();
   function addField() {
+    const id = newId();
+    landing.added(id);
     patch({
-      fields: [
-        ...draft.fields,
-        { id: newId(), name: "", value: "", hidden: false },
-      ],
+      fields: [...draft.fields, { id, name: "", value: "", hidden: false }],
     });
   }
   return (
@@ -115,6 +133,7 @@ function CustomFields({
         {draft.fields.map((field) => (
           <div className="editor__uri" key={field.id}>
             <input
+              ref={landing.on(field.id)}
               value={field.name}
               placeholder="Field name"
               aria-label="Field name"

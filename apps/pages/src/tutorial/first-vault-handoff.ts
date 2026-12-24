@@ -15,6 +15,26 @@ import type { SupportController } from "./session.js";
 let pending = false;
 const listeners = new Set<() => void>();
 
+/**
+ * When a gate went away with the walk waiting for the vault to be made. The
+ * create page is drawn again while it seals, under a new gate, and the walk
+ * that was waiting is lost with the old one unless the new one is told.
+ */
+let carriedAt = Number.NEGATIVE_INFINITY;
+/** As long as the walk itself waits for the vault to open. */
+const CARRY_MS = 60_000;
+
+export function carryFirstVaultWait(): void {
+  carriedAt = performance.now();
+}
+
+/** Whether the gate before this one was waiting. Asked once. */
+export function takeFirstVaultWait(): boolean {
+  const waiting = performance.now() - carriedAt < CARRY_MS;
+  carriedAt = Number.NEGATIVE_INFINITY;
+  return waiting;
+}
+
 export function continueFirstVaultGuide(): void {
   pending = true;
   for (const listener of [...listeners]) listener();
@@ -23,6 +43,7 @@ export function continueFirstVaultGuide(): void {
 /** Drops the owed continuation. Lock and tests call this. */
 export function resetFirstVaultHandoff(): void {
   pending = false;
+  carriedAt = Number.NEGATIVE_INFINITY;
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { AccountItem, VaultItem } from "@opensesame/vault-core";
 import { cleanup, render, screen } from "@testing-library/react";
 /** @vitest-environment jsdom */
 import { MemoryRouter } from "react-router";
@@ -11,8 +12,6 @@ import {
   vi,
 } from "vitest";
 
-import type { AccountItem, VaultItem } from "@opensesame/vault-core";
-
 type VaultFixture = { current: { items: VaultItem[] } };
 
 const vault = vi.hoisted(
@@ -22,16 +21,17 @@ const vault = vi.hoisted(
 );
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, { useVault: () => vault.current });
 afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
 
 import { publishBreachWatch } from "@opensesame/app-core/lib/vault/health.js";
-import { HealthPanel } from "./HealthPanel.js";
 import {
   type AccountSeed,
   makeAccount as makeAccountBase,
 } from "./account.test-support.js";
+import { HealthPanel } from "./HealthPanel.js";
 
 let seq = 0;
 
@@ -109,6 +109,19 @@ describe("HealthPanel", () => {
     renderPanel();
     expect(screen.getByText(/1 reviewed · 1 clean/)).toBeTruthy();
     expect(screen.getByText(/· 1 unchecked/)).toBeTruthy();
+  });
+
+  it("never calls a vault empty when its passwords are only unchecked", () => {
+    const peppered = makeAccount({ id: "itm_pep", name: "Sealed" });
+    const method = peppered.methods[0];
+    if (method?.type !== "password") throw new Error("fixture");
+    vault.current = {
+      items: [{ ...peppered, methods: [{ ...method, pepper: true }] }],
+    };
+    renderPanel();
+    expect(screen.queryByText(/No passwords/)).toBeNull();
+    expect(screen.getByText("1 unchecked")).toBeTruthy();
+    expect(screen.getByText(/room for a pepper only you know/)).toBeTruthy();
   });
 
   it("flags weak, reused, old, and 2FA-less passwords", () => {

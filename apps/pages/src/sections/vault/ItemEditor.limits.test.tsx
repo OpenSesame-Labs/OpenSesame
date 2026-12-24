@@ -342,6 +342,10 @@ describe("a run of new items", () => {
       document.addEventListener("os-edit-committed", overtake, { once: true });
       await nameAndSave("First");
       await waitFor(() => expect(runItems).toHaveLength(2));
+      // The item is written a tick before the form is renewed.
+      await waitFor(() =>
+        expect(screen.queryByDisplayValue("First")).toBeNull(),
+      );
       await expectSecondItem();
     });
 

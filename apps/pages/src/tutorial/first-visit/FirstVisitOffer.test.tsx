@@ -154,7 +154,7 @@ describe("the first-visit offer", () => {
     expect(offered()).toBeNull();
   });
 
-  it("offers a screen's next tour on a later session, not on the next visit", () => {
+  it("speaks once for a screen, however many tours it has", () => {
     // Settings › Security has several tours of its own.
     const security = () => stubSupportController("/settings/security");
     const first = mount(security().support);
@@ -169,13 +169,11 @@ describe("the first-visit offer", () => {
     settle();
     expect(offered()).toBeNull();
     again.unmount();
-    // A later session: the next tour in line.
+    // A later session: the rest are in the library, not in the way.
     forgetSessionAnswers();
     mount(security().support);
     settle();
-    expect(offered()?.getAttribute("aria-label")).toBe(
-      "Save the recovery codes walkthrough",
-    );
+    expect(offered()).toBeNull();
   });
 
   it("offers again in the same session once the answers are forgotten", () => {

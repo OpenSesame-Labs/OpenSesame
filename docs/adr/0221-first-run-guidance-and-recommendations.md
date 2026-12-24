@@ -2,7 +2,9 @@
 
 - **Status:** Accepted
 - **Amended by:** [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md)
-  (§3: no tour starts itself before a vault exists)
+  (§3: no tour starts itself before a vault exists), and on 2026-12-23 in
+  §1 and §3: a screen speaks once, the default starts one tour and offers the
+  rest, and a running tour gives way to the person
 - **Date:** 2026-11-10
 - **Builds on:** [ADR 0163](0163-tutorial-mode.md) (a tour a person walks),
   [ADR 0166](0166-gate-help-launcher.md) (gates have tutorials),
@@ -66,12 +68,13 @@ A route with no entry inherits its parent's. `first-visit.test.ts` fails a
 route that resolves to nothing, a name that is not a tour, a tour that cannot
 start from its route, and **a tour that no route offers** — so neither a
 screen nor a walkthrough can be added without a first visit that reaches it.
-Every one of the library's tours is therefore offered somewhere, once.
+Every one of the library's tours therefore has a screen it belongs to.
 
-A screen with several tours offers one per session: once an offer on a route
-has been answered, that route says nothing more until the page is loaded
-again, and then offers the next. Coming back to the vault is not met with the
-next card each time.
+A screen speaks once. When any of its tours has been answered, that screen
+offers nothing more, in this session or a later one; its other tours are in
+the library and in contextual help. This record first had a screen offer its
+next tour on each later session. The vault has twenty-one, so a person who
+opened it daily met another card, or another tour, every day for three weeks.
 
 The card is a toast (`ToastStack`), not the tour and not a modal. It takes no
 focus, dims nothing and blocks no control; a person who already knows the
@@ -103,16 +106,26 @@ answers are held and forgets them on one press.
 ### 3. The mode is the person's
 
 Settings › General › Guided tours chooses what happens on a screen that has
-not been seen: **Start the tour** (the default), **Offer the tour**, or **Do
-nothing**. `auto` starts the tour itself; `offer` draws the card described in
-§1 instead. `off` silences tours and recommendations both; the library is
-unaffected by all three.
+not been seen: **Start the tour**, **Offer the tour**, or **Do nothing**.
+`auto` starts the tour itself; `offer` draws the card described in §1 instead.
+`off` silences tours and recommendations both; the library is unaffected by
+all three.
 
-**Auto is the default.** The people this is for did not know a walkthrough
-existed to ask for, and an offer in the corner of the screen is one more thing
-to notice. A tour is not a trap: its first card carries Exit, Escape leaves it
-and hands focus back, and either one counts as the answer, so the same tour
-does not start again.
+**The default starts one tour, then offers.** The people this is for did not
+know a walkthrough existed to ask for, so the first one a device meets starts
+itself. After that one is answered they do know, and a second that starts
+itself is in the way of what they came to do: every later screen offers its
+tour in the flow (ADR 0225). Somebody who chooses `auto` in Settings gets a
+tour on each new screen, as the choice says.
+
+**A tour gives way.** Its first card carries Exit, and Escape leaves it. It
+also leaves, saved in the tray, when the person shows they have their own
+business: they press a control the tour does not point at while its opening
+words are up, or they open another section. A press on its card, on any
+control it points at, and a screen it opens or waits for never end it. Nor does
+getting through a gate, which its tour leads to. Leaving puts
+focus back only when nothing else holds it, and scrolls to it only when it is
+out of sight. However it is left, that counts as the answer.
 
 The record keeps whether the mode was **chosen**. While it is only the
 default, a browser that a script is driving (`navigator.webdriver`) is given

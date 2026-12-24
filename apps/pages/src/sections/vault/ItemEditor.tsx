@@ -53,14 +53,15 @@ import {
 } from "./item-editor-persist.js";
 import { NativeItemFields } from "./NativeItemFields.js";
 import { SecretValueField } from "./SecretInput.js";
-import { seedDraft } from "./seed-draft.js";
+import { readKeptDraftId, useKeptDraft, useSeededDraft } from "./seed-draft.js";
 import { TypedFieldInputs } from "./TypedFields.js";
 import { useEditorPath } from "./useEditorPath.js";
 
 export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
   const { kind, itemId } = useParams();
-  // Each "Save and add another" is a new round: a whole fresh form.
-  const round = readBatchRun(useLocation().state)?.round ?? 0;
+  // Each "Save and add another", and each kept draft, is a whole fresh form.
+  const batch = readBatchRun(useLocation().state)?.round ?? 0;
+  const round = readKeptDraftId(useSearchParams()[0]) ?? batch;
   const [sealed, renew] = useReducer((count: number) => count + 1, 0);
   if (mode === "new" && kind !== undefined && !itemTypeRegistry().has(kind)) {
     return <UnknownItemType />;
@@ -98,10 +99,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       ),
     [items],
   );
-  const initial = useMemo(
-    () => seedDraft(mode, existing, kindParam, search),
-    [mode, existing, kindParam, search],
-  );
+  const initial = useSeededDraft(mode, existing, kindParam, search);
 
   const [draft, setDraft] = useState<VaultItem | null>(initial.item);
   const [reveal, setReveal] = useState(false);
@@ -148,7 +146,12 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     folders,
     patch,
     setError,
+    initial.kept?.folder,
   );
+  const selectedFolder = path.choices.find(
+    (entry) => entry.id === draft?.folderId,
+  );
+  useKeptDraft(formRef, draftRef, useLatest(selectedFolder), initial, existing);
   useWebMcpLoginDraft(draft, folders, patch);
   const { Create, Suggestions } = useEditorContributions(draft?.kind);
 
@@ -166,9 +169,6 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     );
   }
 
-  const selectedFolder = path.choices.find(
-    (entry) => entry.id === draft.folderId,
-  );
   const changeType = (
     typeId: string,
     name?: string,

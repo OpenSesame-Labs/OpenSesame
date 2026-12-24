@@ -111,14 +111,13 @@ describe("first-visit tours", () => {
     );
   });
 
-  it("offers the first candidate that is offered and unanswered", () => {
+  it("offers a screen's first candidate, and nothing once one is answered", () => {
     const all = { holds: () => true };
     expect(firstVisitTour("/vault", new Set(), all)?.goal.id).toBe(
       "vault.item.first",
     );
-    expect(
-      firstVisitTour("/vault", new Set(["vault.item.first"]), all)?.goal.id,
-    ).toBe("shell.sections");
+    for (const id of ["vault.item.first", "shell.sections"])
+      expect(firstVisitTour("/vault", new Set([id]), all)).toBeNull();
   });
 
   it("skips a tour whose requirement does not hold", () => {

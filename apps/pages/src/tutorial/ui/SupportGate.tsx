@@ -16,7 +16,11 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
 import { type ReactElement, useEffect, useState } from "react";
 import { type SupportHost, loadBrowserEngine } from "../engine.js";
-import { continueFirstVaultGuide } from "../first-vault-handoff.js";
+import {
+  carryFirstVaultWait,
+  continueFirstVaultGuide,
+  takeFirstVaultWait,
+} from "../first-vault-handoff.js";
 import { useGateRoute } from "../gate-seat.js";
 import { createSupportController, supportSessionSeams } from "../session.js";
 import { SupportContext } from "../support-context.js";
@@ -41,7 +45,9 @@ export function firstVaultSealingState(
   guide: GuideRuntimeSnapshot | null,
   unlocked: boolean,
 ): boolean {
-  if (guide?.goal !== "gate.front-door") return false;
+  // No guide yet: a gate drawn again mid-seal goes on waiting for the last.
+  if (guide === null) return armed;
+  if (guide.goal !== "gate.front-door") return false;
   if (unlocked) return armed;
   if (guide.status === "done") return false;
   const target = guide.tour?.target;
@@ -63,10 +69,10 @@ export function SupportGate(): ReactElement {
     }),
   );
 
-  useEffect(() => () => controller.destroy(), [controller]);
-
+  // Before the teardown below, so this one's cleanup runs first and still
+  // knows that the walk was waiting when the controller is destroyed.
   useEffect(() => {
-    let sealing = false;
+    let sealing = takeFirstVaultWait();
     const check = () => {
       const guide = controller.view().guide;
       const unlocked = vaultStore.getSnapshot().status === "unlocked";
@@ -85,8 +91,11 @@ export function SupportGate(): ReactElement {
     return () => {
       stopGuide();
       stopVault();
+      if (sealing) carryFirstVaultWait();
     };
   }, [controller]);
+
+  useEffect(() => () => controller.destroy(), [controller]);
 
   // Subscribed here rather than at construction, like the shell's provider, so
   // React discarding a controller in StrictMode leaves no handler behind.

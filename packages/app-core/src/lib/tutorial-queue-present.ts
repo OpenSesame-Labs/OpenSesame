@@ -74,7 +74,7 @@ export function postQueuedTutorialNotice(goalId: string): void {
     id,
     tone: "info",
     title: goal.title,
-    body: "Queued.",
+    body: "You left this walkthrough. Pick it up again whenever you like.",
     act: {
       label: RESUME_WALKTHROUGH,
       worded: true,
