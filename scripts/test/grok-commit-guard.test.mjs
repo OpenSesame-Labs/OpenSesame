@@ -76,6 +76,7 @@ const PASSWORD_SEAL_PATTERNS = [
   ["changeMasterPassword", /\bchangeMasterPassword\b/],
   ["password-unlock-tab", /activeMethod === "password"|\?\? "password"/],
   ["allowPasswordSealForTests", /\ballowPasswordSealForTests\b/],
+  ["runPasswordUnlockForTests", /\brunPasswordUnlockForTests\b/],
   ["unlock-secret-guard", /unlock-secret-guard/],
 ];
 
