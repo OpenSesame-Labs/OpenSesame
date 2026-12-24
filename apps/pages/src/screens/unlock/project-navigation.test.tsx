@@ -22,7 +22,7 @@ it("keeps the front door free of project navigation", () => {
     awaitingSecondStep: false,
   };
   render(<UnlockScreen />);
-  expect(screen.getByRole("button", { name: "Create my vault" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Set up your own" })).toBeTruthy();
   expect(screen.queryByText("About this project")).toBeNull();
   expect(screen.queryByRole("link", { name: "Source code" })).toBeNull();
 });

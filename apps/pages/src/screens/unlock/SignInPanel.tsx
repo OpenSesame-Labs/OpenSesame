@@ -384,7 +384,7 @@ export function SignInPanel(props: Props) {
               </button>
               {/* Begin from a file instead: the door's third road, once the
                   door has retired (ADR 0188). */}
-              <ImportRoadButton />
+              <ImportRoadButton variant="foot" />
             </>
           ) : null}
         </div>

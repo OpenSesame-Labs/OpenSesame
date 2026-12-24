@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Could a person who has never seen this app get a vault? (ADR 0232)
+ * Could a person who has never seen this app get a vault?
  *
- * The walk knows nothing about the product. It presses the one main button on
- * the screen, reads what the page says, types where it is asked to, and fails
- * unless that ends inside an open vault that opens again after a reload. It
- * runs as a person's browser does: guided tours on (`navigator.webdriver`
+ * The walk knows nothing about the product. It takes Set up your own, then
+ * either Default or Skip all (Skip all applies Default), and seals with a
+ * passkey. A virtual authenticator answers the ceremony the way the other
+ * passkey walks do. It fails unless that ends inside an open vault that
+ * opens again after a reload.
+ *
+ * It runs as a person's browser does: guided tours on (`navigator.webdriver`
  * turns them off for every other gate), and with the service worker arriving
- * while they are typing, because a first visit that reloads itself throws
- * their password away.
+ * while they are choosing, because a first visit that reloads itself throws
+ * the ceremony away.
  *
  *   VITE_BASE=/OpenSesame/ npm run build -w @opensesame/pages
  *   npm run verify:first-vault -w @opensesame/pages
@@ -38,18 +41,38 @@ if (out) fs.mkdirSync(out, { recursive: true });
 
 // Four walks share the machine, so a slow one is not a broken one.
 const PATIENCE = { timeout: 90_000 };
-const PASSWORD = "copper lantern meadow";
-const NEXT = "velvet harbour thistle";
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
 const WALKS = [
-  { name: "desktop", workerDelay: 0 },
-  { name: "desktop-slow-worker", workerDelay: 2500 },
-  { name: "phone", device: devices["iPhone 13"], workerDelay: 1200 },
-  { name: "small-phone", device: SMALL, workerDelay: 400 },
+  { name: "desktop-default", workerDelay: 0, setup: "default" },
+  { name: "desktop-skip", workerDelay: 2500, setup: "skip" },
+  {
+    name: "phone-default",
+    device: devices["iPhone 13"],
+    workerDelay: 1200,
+    setup: "default",
+  },
+  { name: "small-phone-skip", device: SMALL, workerDelay: 400, setup: "skip" },
 ];
 
+/**
+ * Platform authenticator for a first vault. Same CDP options the passkey
+ * walks use (`auth-flow-passkey.mjs`, `quorum-browser-rig` AUTHENTICATOR):
+ * ctap2.1, user verified, presence simulated, resident key, and PRF so the
+ * seal can finish on "This device".
+ */
+const VAULT_AUTHENTICATOR = {
+  protocol: "ctap2",
+  ctap2Version: "ctap2_1",
+  transport: "internal",
+  hasResidentKey: true,
+  hasUserVerification: true,
+  isUserVerified: true,
+  automaticPresenceSimulation: true,
+  hasPrf: true,
+};
+
 const server = deployed ? null : await serve(dist, base, null);
-const url = deployed ?? `http://127.0.0.1:${server.address().port}${base}`;
+const url = deployed ?? `http://localhost:${server.address().port}${base}`;
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
   proxy:
@@ -63,102 +86,74 @@ async function shot(page, walk, name) {
     await page.screenshot({ path: path.join(out, `${walk.name}-${name}.png`) });
 }
 
-/** Every solid (main) button in view, by the words on it. */
-const mainButtons = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll("button")]
-      .filter((node) => {
-        const box = node.getBoundingClientRect();
-        return (
-          node.classList.contains("plain-key") &&
-          box.width > 0 &&
-          !node.closest("[inert]")
-        );
-      })
-      .map((node) => node.textContent.trim()),
-  );
-
 const noTour = async (page, when) =>
   assert.equal(await page.locator(".coach").count(), 0, `no tour ${when}`);
 
-/** Press the button with nothing typed, then with a word that is too short. */
-async function makeMistakes(page, press) {
-  const said = page.locator(".door__problem").first();
-  await press();
-  await said.waitFor({ timeout: 5000 });
-  const password = page.getByLabel("Password", { exact: true });
-  await password.fill("sunny");
-  await press();
-  await said.waitFor({ timeout: 5000 });
-  assert.ok(
-    await said.evaluate((node) => {
-      const box = node.getBoundingClientRect();
-      return box.top >= 0 && box.bottom <= innerHeight;
-    }),
-    "the reason is on the screen, beside the field it is about",
-  );
+async function press(walk, locator) {
+  if (walk.device) await locator.tap();
+  else await locator.click();
 }
 
-async function create(page, walk) {
-  await page
-    .getByRole("heading", { level: 1, name: "Create your vault" })
-    .waitFor(PATIENCE);
-  await page.waitForTimeout(1500);
-  await noTour(page, "over the create page");
-  assert.deepEqual(await mainButtons(page), ["Create my vault"]);
-  await shot(page, walk, "1-create");
-  const button = page.getByRole("button", { name: "Create my vault" });
-  const press = () => (walk.device ? button.tap() : button.click());
-  await makeMistakes(page, press);
-  await shot(page, walk, "2-too-short");
-
-  const password = page.getByLabel("Password", { exact: true });
-  const again = page.getByLabel("Type it again", { exact: true });
-  await password.fill("");
-  // As slowly as a person, so a delayed worker lands in the middle of it.
-  await password.pressSequentially(PASSWORD, { delay: 110 });
-  assert.equal(await password.inputValue(), PASSWORD, "typing is not lost");
-  await again.pressSequentially(PASSWORD, { delay: 60 });
-  await page.waitForTimeout(800);
-  assert.equal(await again.inputValue(), PASSWORD, "typing is not lost");
-  await press();
+/** First-visit offers sit over the roads and would take the click. */
+async function dismissOffers(page) {
+  const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
+  for (let guard = 0; guard < 4; guard += 1) {
+    const visible = await dismiss
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!visible) break;
+    await dismiss.first().click();
+  }
 }
 
-/** Printed, the page is the sheet's first sentence and the key, nothing else. */
-async function onPaper(page, key) {
-  await page.emulateMedia({ media: "print" });
-  const printed = await page.evaluate(() => {
-    const seen = [];
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (walk.nextNode()) {
-      const { parentElement: owner, data } = walk.currentNode;
-      if (data.trim() && owner.checkVisibility({ visibilityProperty: true }))
-        seen.push(data);
-    }
-    return seen.join(" ");
+/** Set up your own, then Default or Skip all. Both land on the passkey seal. */
+async function chooseSetup(page, walk) {
+  const setup = page.getByRole("button", {
+    name: "Set up your own",
+    exact: true,
   });
-  await page.emulateMedia({ media: "screen" });
-  const bare = (text) => text.replace(/\s/g, "");
-  const sentence = await page
-    .locator(".recovery-offer > p")
-    .first()
-    .innerText();
-  assert.equal(bare(printed), bare(sentence + key), "paper has the key only");
+  await setup.waitFor(PATIENCE);
+  await page.waitForTimeout(1500);
+  await noTour(page, "over the front door");
+  assert.equal(
+    await page.getByLabel("Password", { exact: true }).count(),
+    0,
+    "the door is not a password form",
+  );
+  await shot(page, walk, "1-door");
+  await dismissOffers(page);
+  await press(walk, setup);
+
+  const lead = page.getByRole("button", { name: "Default", exact: true });
+  await lead.waitFor(PATIENCE);
+  await shot(page, walk, "2-setup");
+  await dismissOffers(page);
+  const choice =
+    walk.setup === "skip"
+      ? page.getByRole("button", { name: "Skip all", exact: true })
+      : lead;
+  await press(walk, choice);
 }
 
-async function keepTheRecoveryKey(page, walk) {
+async function sealWithPasskey(page, walk) {
+  const seal = page.getByRole("button", {
+    name: "Create vault with passkey",
+    exact: true,
+  });
+  await seal.waitFor(PATIENCE);
+  await noTour(page, "over the passkey seal");
+  await shot(page, walk, "3-seal");
+  // As slowly as a person, so a delayed worker lands before the ceremony.
+  await page.waitForTimeout(800);
+  await press(walk, seal);
+
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.waitFor(PATIENCE);
   await noTour(page, "over the recovery key");
-  await shot(page, walk, "3-recovery");
-  assert.deepEqual(await mainButtons(page), ["I’ve saved it"]);
-  const shown = sheet.locator(".recovery-offer__key[aria-busy=false]");
-  await shown.waitFor(PATIENCE);
-  const key = await shown.innerText();
-  await onPaper(page, key);
-  await sheet.getByRole("button", { name: "I’ve saved it" }).click();
+  await shot(page, walk, "4-recovery");
+  await sheet.getByRole("button", { name: "Remind me later" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
-  return key;
 }
 
 const vaultOpen = (page) =>
@@ -168,57 +163,28 @@ const vaultOpen = (page) =>
     .first()
     .waitFor(PATIENCE);
 
-/** The vault is really kept: the password opens it on the next visit. */
-async function comeBack(page, walk, password = PASSWORD) {
+/** The vault is really kept: the same passkey opens it on the next visit. */
+async function comeBack(page, walk) {
   await page.reload({ waitUntil: "domcontentloaded" });
-  const field = page.getByLabel(/password/i).first();
-  await field.waitFor(PATIENCE);
+  const unlock = page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
+  await unlock.waitFor(PATIENCE);
   await shot(page, walk, "5-coming-back");
   await page.waitForTimeout(1500);
-  await noTour(page, "over the unlock page");
-  await field.fill(password);
-  await field.press("Enter");
+  const tour = page.getByRole("button", { name: "Exit tutorial" });
+  if (await tour.isVisible().catch(() => false)) await tour.click();
+  await press(walk, unlock);
   await vaultOpen(page);
 }
 
-/**
- * They forget the password. The question that says so leads to the key they
- * wrote down, not to deleting; then Settings takes a new password, and that
- * one opens the vault.
- */
-async function forgetThePassword(page, walk, key) {
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Forgotten how to unlock?" }).click();
-  await shot(page, walk, "6-forgotten");
-  await page.getByRole("button", { name: "Use my recovery key" }).click();
-  const field = page.getByRole("textbox", { name: "Recovery key" });
-  await field.fill(key.replace(/\s/g, ""));
-  await field.press("Enter");
-  await vaultOpen(page);
-
-  await page.goto(new URL("settings/security", url).href, {
-    waitUntil: "domcontentloaded",
+async function addVaultAuthenticator(context, page) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: VAULT_AUTHENTICATOR,
   });
-  await page.getByRole("tab", { name: "Recovery key" }).click();
-  await field.fill(key.replace(/\s/g, ""));
-  await field.press("Enter");
-  await vaultOpen(page);
-  const tour = page.getByRole("button", { name: "Exit tutorial" });
-  await tour.waitFor({ timeout: 8_000 }).then(
-    () => tour.click(),
-    () => {},
-  );
-  const row = page
-    .locator("#unlock-methods .sw", { hasText: /^Password/ })
-    .first();
-  await row.getByRole("button", { name: "Change" }).click();
-  const sheet = page.getByRole("dialog", { name: "Password" });
-  await sheet.getByLabel("New password").fill(NEXT);
-  await sheet.getByLabel("Type it again").fill(NEXT);
-  await shot(page, walk, "7-change");
-  await sheet.getByRole("button", { name: "Change password" }).click();
-  await sheet.waitFor({ state: "detached", timeout: 30_000 });
-  await comeBack(page, walk, NEXT);
 }
 
 async function walkOnce(walk) {
@@ -246,26 +212,27 @@ async function walkOnce(walk) {
       };
     }, walk.workerDelay);
     const page = await context.newPage();
+    await addVaultAuthenticator(context, page);
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(url, { waitUntil: "domcontentloaded" });
-    await create(page, walk);
-    const key = await keepTheRecoveryKey(page, walk);
-    assert.ok(key.replace(/\s/g, "").length >= 32, "a recovery key was shown");
+    await chooseSetup(page, walk);
+    await sealWithPasskey(page, walk);
     await vaultOpen(page);
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
       timeout: 30_000,
     });
     await page.waitForTimeout(500);
-    await shot(page, walk, "4-open");
+    await shot(page, walk, "6-open");
     assert.equal(
       await page.evaluate(() => Number(sessionStorage.getItem("__loads"))),
       1,
       "the first visit never reloads itself",
     );
     await comeBack(page, walk);
-    await forgetThePassword(page, walk, key);
     assert.deepEqual(errors, [], "no page errors");
-    console.log(`PASS ${walk.name}: a first-time visitor has a vault`);
+    console.log(
+      `PASS ${walk.name}: a first-time visitor has a vault (${walk.setup} → passkey)`,
+    );
   } catch (error) {
     console.error(`FAIL ${walk.name}: ${error.message}`);
     for (const page of context.pages()) {
@@ -274,9 +241,7 @@ async function walkOnce(walk) {
         .locator("body")
         .innerText()
         .catch(() => "");
-      const shown = said
-        .replace(/\s+/g, " ")
-        .replace(/(?:\b[0-9A-Z]{4}\b[ -]?){4,}/g, "[key] ");
+      const shown = said.replace(/\s+/g, " ");
       console.error(`  ${page.url()} showed: ${shown}`);
     }
     if (errors.length) console.error(`  page errors: ${errors.join(" | ")}`);
