@@ -11,8 +11,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=scripts/dev/grok-git-signing.sh
 source "$ROOT/scripts/dev/grok-git-signing.sh"
+# shellcheck source=scripts/dev/grok-subscription-auth-sync.sh
+source "$ROOT/scripts/dev/grok-subscription-auth-sync.sh"
 grok_configure_git_signing "$ROOT"
 grok_configure_grok_hooks "$ROOT"
+
+grok_auth_sync_from_store_if_newer
+grok_auth_snapshot_local >/dev/null
+grok_auth_write_back_on_exit() {
+  grok_auth_write_back_to_store
+  grok_auth_cleanup_snapshot
+}
+trap grok_auth_write_back_on_exit EXIT
 
 extra=()
 single=0
