@@ -169,7 +169,10 @@ export function SetupScreen({
   function skipAll() {
     if (committing.current || pending || finishing) return;
     if (phase === "choose" && !configurationCommitted.current) {
-      commit("default");
+      // Lock before the body. commit() returns when this flag is already
+      // set, so a second Skip all in this turn cannot start another apply.
+      committing.current = true;
+      startCommit("default");
       return;
     }
     finish([...skipped, ...STEPS.slice(index).map((step) => step.id)]);
@@ -178,6 +181,10 @@ export function SetupScreen({
   function commit(id: AppliedConfiguration) {
     if (committing.current || pending || finishing) return;
     committing.current = true;
+    startCommit(id);
+  }
+
+  function startCommit(id: AppliedConfiguration) {
     dismissMinimalConfirm();
     setPending(id);
     void applySetupConfiguration(id)
