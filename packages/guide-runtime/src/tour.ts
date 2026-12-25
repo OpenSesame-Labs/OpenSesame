@@ -66,9 +66,7 @@ type Wake =
   | { readonly kind: "aborted" };
 
 type Raced =
-  | Wake
-  | { readonly kind: "observed" }
-  | { readonly kind: "elapsed" };
+  Wake | { readonly kind: "observed" } | { readonly kind: "elapsed" };
 
 /** Delivers a person's command to the step that is listening, if any. */
 export function postTourCommand(run: TourRun, command: TourCommand): void {
@@ -286,6 +284,13 @@ async function enter(
     : lightTarget(ctx, beat, beat.target);
 }
 
+/** Typing finishes in the field; Next, not the first character, leaves the step. */
+function textReadyWait(wait: WaitInstruction | null): boolean {
+  return (
+    wait?.subject === "state" && wait.predicate.startsWith("guide.text-ready.")
+  );
+}
+
 function mustRecheck(
   ports: GuideRuntimePorts,
   wait: WaitInstruction | null,
@@ -333,6 +338,24 @@ async function holdBeat(
     const observe = watchStep(ports, until, target, holds, nextTarget);
     const raced = await raceWith(host, run, observe, null);
     if (target === null) {
+      // Next cannot leave a step whose wait is still false. Doing the thing
+      // still ends the hold; Back still leaves. A text field stays put once
+      // it is ready so the Next click can focus the following field.
+      if (
+        raced.kind === "observed" &&
+        textReadyWait(until) &&
+        alreadyHolds(ports, until, mountedCounts)
+      ) {
+        continue;
+      }
+      if (
+        raced.kind === "command" &&
+        raced.command === "next" &&
+        until !== null &&
+        !alreadyHolds(ports, until, mountedCounts)
+      ) {
+        continue;
+      }
       if (mustRecheck(ports, until, holds, raced, mountedCounts)) continue;
       return raced;
     }

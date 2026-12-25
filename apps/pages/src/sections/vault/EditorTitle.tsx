@@ -7,7 +7,7 @@ import { type KeyboardEvent, useCallback, useRef } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import { IconStar } from "../../components/Icons.js";
 import { isTouchPointer } from "../../lib/gestures.js";
-import { useGuideTarget } from "../../tutorial/registry/react.jsx";
+import { useGuideTextTarget } from "../../tutorial/registry/guide-text-ready.js";
 import { EditorFolder } from "./EditorFolder.js";
 import { EditorType } from "./EditorType.js";
 
@@ -75,7 +75,7 @@ export function EditorTitle({
   const nameField = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLDivElement>(null);
   // A walkthrough may point at the name; it never types into it.
-  const nameGuide = useGuideTarget<HTMLInputElement>("item.editor.name");
+  const nameGuide = useGuideTextTarget<HTMLInputElement>("item.editor.name");
   const bindName = useCallback(
     (el: HTMLInputElement | null) => {
       nameField.current = el;

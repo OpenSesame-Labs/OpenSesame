@@ -94,7 +94,8 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         ...(creating
           ? FIRST_VAULT_PIN_STEPS
           : [
-              'focus "unlock.secret" "Enter the credential for the selected method." side=bottom',
+              'focus "unlock.secret" "Type the credential for the selected method." side=bottom',
+              'wait state "guide.text-ready.unlock.secret" is=true timeout=60000',
               'focus "unlock.submit" "Select Unlock. If you set up a second step, enter its code when asked." side=top',
             ]),
         'success "You can review vault keys and second steps in Settings → Security."',

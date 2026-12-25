@@ -29,11 +29,21 @@ import {
   listDeviceVaults,
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { setGuideTextReady } from "@opensesame/app-core/tutorial/registry/state.js";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useFileWaitingForVault } from "../bindings/pending-import.js";
 import { IconEye, IconEyeOff } from "../components/Icons.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
+import { focusGuideTextTarget } from "../tutorial/coach/guide-text-focus.js";
+import { attachGuideTextReady } from "../tutorial/registry/guide-text-ready.js";
 import { GuideTarget } from "../tutorial/registry/react.jsx";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { FrontDoor } from "./FrontDoor.js";
@@ -78,8 +88,8 @@ import {
   useUnlockRoute,
   useUnlockTargets,
 } from "./unlock/use-unlock-gate.js";
-import { useUnlockLockV5 } from "./unlock/use-unlock-lock-v5.js";
 import { useUnlockIdleGuide } from "./unlock/use-unlock-idle-guide.js";
+import { useUnlockLockV5 } from "./unlock/use-unlock-lock-v5.js";
 import { VaultsScreen } from "./VaultsScreen.js";
 import "./unlock.css";
 
@@ -428,6 +438,45 @@ function UnlockForm({
 
   const pinProblems =
     firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
+  const sealPin = firstRun && activeMethod === "pin";
+  const pinEntryReady = sealPin && pinProblems.length === 0;
+  useEffect(() => {
+    setGuideTextReady("unlock.seal-pin-entry", pinEntryReady);
+    return () => setGuideTextReady("unlock.seal-pin-entry", false);
+  }, [pinEntryReady]);
+  const releaseSecretReady = useRef<(() => void) | null>(null);
+  const trackSecretReady = useCallback((element: HTMLInputElement | null) => {
+    releaseSecretReady.current?.();
+    releaseSecretReady.current = element
+      ? attachGuideTextReady("unlock.secret", element)
+      : null;
+  }, []);
+  const bindPasswordField = useCallback(
+    (element: HTMLInputElement | null) => {
+      passwordRef.current = element;
+      secretRef(element);
+      trackSecretReady(element);
+    },
+    [secretRef, trackSecretReady],
+  );
+  const bindProtectorField = useCallback(
+    (element: HTMLInputElement | null) => {
+      protectorRef.current = element;
+      secretRef(element);
+      trackSecretReady(element);
+    },
+    [secretRef, trackSecretReady],
+  );
+  const bindPinField = useCallback(
+    (element: HTMLInputElement | null) => {
+      pinRef.current = element;
+      secretRef(element);
+      sealPinEntryRef(sealPin ? element : null);
+      if (sealPin) trackSecretReady(null);
+      else trackSecretReady(element);
+    },
+    [sealPin, sealPinEntryRef, secretRef, trackSecretReady],
+  );
   const pinProblem =
     activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
   const createBlocked = firstRun
@@ -656,13 +705,7 @@ function UnlockForm({
               </label>
               <input
                 id="unlock-pin"
-                ref={(element) => {
-                  pinRef.current = element;
-                  secretRef(element);
-                  sealPinEntryRef(
-                    firstRun && activeMethod === "pin" ? element : null,
-                  );
-                }}
+                ref={bindPinField}
                 type={reveal ? "text" : "password"}
                 inputMode="numeric"
                 autoComplete={firstRun ? "new-password" : "one-time-code"}
@@ -675,12 +718,21 @@ function UnlockForm({
                 aria-invalid={pinProblem ? true : undefined}
                 aria-describedby={pinProblem ? "unlock-pin-hint" : undefined}
                 data-guide-pin-ready={
-                  firstRun && activeMethod === "pin"
-                    ? pinProblems.length === 0
-                    : undefined
+                  sealPin ? pinProblems.length === 0 : undefined
                 }
+                {...(sealPin
+                  ? {
+                      "data-guide-text-ready": pinEntryReady ? "true" : "false",
+                    }
+                  : {})}
                 disabled={busy || lockedFor > 0}
-                onChange={(e) => setPin(e.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setPin(next);
+                  if (sealPin && pinPolicyProblems(next).length === 0) {
+                    focusGuideTextTarget("unlock.seal-pin-confirm");
+                  }
+                }}
               />
               {pinProblem ? (
                 <p id="unlock-pin-hint" className="hint" aria-live="polite">
@@ -697,10 +749,7 @@ function UnlockForm({
               value={protectorSecret}
               reveal={reveal}
               disabled={busy || lockedFor > 0}
-              inputRef={(element) => {
-                protectorRef.current = element;
-                secretRef(element);
-              }}
+              inputRef={bindProtectorField}
               onValue={setProtectorSecret}
               onReveal={() => setReveal((value) => !value)}
             />
@@ -712,10 +761,7 @@ function UnlockForm({
               <div className="unlock__reveal">
                 <input
                   id="master"
-                  ref={(element) => {
-                    passwordRef.current = element;
-                    secretRef(element);
-                  }}
+                  ref={bindPasswordField}
                   type={reveal ? "text" : "password"}
                   autoComplete="current-password"
                   value={password}

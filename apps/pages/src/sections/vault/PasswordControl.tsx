@@ -2,7 +2,7 @@ import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.j
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { PasswordMethod } from "@opensesame/vault-core";
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -12,6 +12,10 @@ import {
   IconSettings,
 } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import {
+  refreshGuideTextReady,
+  useGuideTextTarget,
+} from "../../tutorial/registry/guide-text-ready.js";
 import {
   useGuideTarget,
   useGuideTargetPair,
@@ -78,9 +82,22 @@ export function PasswordControl({
     "editor.generate-password",
     { activation: "manual" },
   );
-  const passwordGuide = useGuideTarget<HTMLInputElement>(
+  const passwordGuide = useGuideTextTarget<HTMLInputElement>(
     "item.editor.password",
   );
+  const passwordField = useRef<HTMLInputElement | null>(null);
+  const shown = shownPassword(method);
+  const bindPassword = useCallback(
+    (element: HTMLInputElement | null) => {
+      passwordField.current = element;
+      passwordGuide(element);
+    },
+    [passwordGuide],
+  );
+  useLayoutEffect(() => {
+    const field = passwordField.current;
+    if (field && field.value === shown) refreshGuideTextReady(field);
+  }, [shown]);
   const optionsRef = useGuideTargetPair<HTMLButtonElement>(
     "editor.password-options",
     options.open ? "editor.password-options-open" : undefined,
@@ -94,13 +111,13 @@ export function PasswordControl({
     <div className="editor__inline editor__inline--adorned">
       <input
         id={`${method.id}-password`}
-        ref={passwordGuide}
+        ref={bindPassword}
         type={reveal ? "text" : "password"}
         autoComplete="new-password"
         spellCheck={false}
         maxLength={FIELD_LIMITS.secret}
         placeholder="Enter a password or tap generate"
-        value={shownPassword(method)}
+        value={shown}
         onChange={(event) => {
           const value = event.target.value;
           onEdit(holdValue(method, value));

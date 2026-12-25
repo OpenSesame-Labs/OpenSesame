@@ -34,7 +34,9 @@ import type { GuidePredicateDescriptor } from "./state.js";
 import {
   announceGuideStateChange,
   declareGuidePredicate,
+  guideTextReadyPredicate,
   isKnownGuidePredicate,
+  readGuideTextReady,
 } from "./state.js";
 import { isMountedGuideTarget } from "./targets.js";
 import {
@@ -351,6 +353,22 @@ export const GUIDE_PREDICATES: readonly GuidePredicateDescriptor[] = [
       "Settings › Integrations draws the voice and inference picks under AI. The on-device model contributes that panel, so the picks are absent while it is unapproved.",
     read: () => supportModelPicks(),
   },
+  ...[
+    "item.editor.name",
+    "item.editor.username",
+    "item.editor.password",
+    "unlock.create-password",
+    "unlock.create-confirm",
+    "unlock.seal-pin-entry",
+    "unlock.seal-pin-confirm",
+    "unlock.secret",
+  ].map(
+    (target): GuidePredicateDescriptor => ({
+      id: guideTextReadyPredicate(target),
+      description: `The ${target} guide field has been edited and can be left.`,
+      read: () => readGuideTextReady(target),
+    }),
+  ),
 ];
 
 /**

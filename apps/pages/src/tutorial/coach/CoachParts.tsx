@@ -18,6 +18,7 @@ import {
   IconX,
 } from "../../components/Icons.js";
 import type { SupportController } from "../session.js";
+import { focusStepTextTarget } from "./guide-text-focus.js";
 import { type Box, type CoachPlacement, isTightViewport } from "./placement.js";
 
 /** How far the aperture stands off the control it lights. */
@@ -233,7 +234,6 @@ export function Foot({
   primary,
   firstVault,
   canBack,
-  requiredAction,
   ready,
 }: {
   tour: GuideTourView;
@@ -269,7 +269,11 @@ export function Foot({
             className="coach__btn coach__btn--back"
             aria-label="Back"
             disabled={!ready || !canBack}
-            onClick={() => support.backStep()}
+            onClick={() => {
+              if (!ready || !canBack) return;
+              focusStepTextTarget(tour, -1);
+              support.backStep();
+            }}
           >
             <IconChevronLeft size={15} />
             <span>Back</span>
@@ -281,7 +285,9 @@ export function Foot({
           className="coach__btn coach__btn--go"
           aria-disabled={!ready || tour.action ? true : undefined}
           onClick={() => {
-            if (ready && !tour.action) support.nextStep();
+            if (!(ready && !tour.action)) return;
+            focusStepTextTarget(tour, 1);
+            support.nextStep();
           }}
         >
           {closing ? (
