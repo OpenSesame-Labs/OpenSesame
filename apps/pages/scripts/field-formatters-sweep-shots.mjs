@@ -62,6 +62,7 @@ import {
 import { openSettingsCategory } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import { installGuideHooks } from "./lib/unlock-idle-guide-browser.mjs";
+import { webkitPasskeyMocks } from "./lib/webkit-passkey-mocks.mjs";
 import {
   confirmMinimal,
   dismissGateOffers,
@@ -219,11 +220,9 @@ async function leaveEditorWithoutKeep(page) {
 }
 
 /**
- * Answer `navigator.credentials` with a virtual authenticator and a PRF
- * result. Chromium's CDP authenticator speaks PRF itself. WebKit uses
- * Playwright's credential store, then this init script attaches the PRF
- * bytes the vault seal requires. The script is registered after
- * `credentials.install` so it wraps that store, not the browser's own.
+ * Virtual passkey for the after-phase seal. Chromium can use CDP WebAuthn;
+ * WebKit has none, so install the same init-script mock as
+ * `webkit-passkey-mocks.mjs` (PR #3121 install-profile sweeps).
  * Installed for `after` only. The published `before` walk does not seal.
  */
 async function installPasskey(context, page) {
@@ -235,41 +234,8 @@ async function installPasskey(context, page) {
     });
     return;
   } catch {
-    // WebKit has no CDP WebAuthn domain.
+    await context.addInitScript(webkitPasskeyMocks);
   }
-  if (context.credentials?.install) await context.credentials.install();
-  await context.addInitScript(() => {
-    const PublicKey = globalThis.PublicKeyCredential;
-    if (PublicKey) {
-      const readCaps = PublicKey.getClientCapabilities?.bind(PublicKey);
-      PublicKey.getClientCapabilities = async () => {
-        const caps = readCaps ? await readCaps() : {};
-        return { ...caps, "extension:prf": true };
-      };
-      PublicKey.isUserVerifyingPlatformAuthenticatorAvailable = async () =>
-        true;
-    }
-    const creds = navigator.credentials;
-    if (!creds || globalThis.__sweepPrf) return;
-    const attach = async (credential, options) => {
-      if (!credential?.getClientExtensionResults) return credential;
-      if (!options?.publicKey?.extensions?.prf) return credential;
-      const salt = options.publicKey.extensions.prf.eval?.first;
-      const first = await crypto.subtle.digest(
-        "SHA-256",
-        salt ?? new Uint8Array([1]),
-      );
-      credential.getClientExtensionResults = () => ({
-        prf: { results: { first } },
-      });
-      return credential;
-    };
-    for (const verb of ["create", "get"]) {
-      const call = creds[verb].bind(creds);
-      creds[verb] = async (options) => attach(await call(options), options);
-    }
-    globalThis.__sweepPrf = true;
-  });
 }
 
 async function dismissRecovery(page) {
