@@ -394,15 +394,16 @@ async function chooseProfile(page, profile) {
     name: "Choose features first",
     exact: true,
   });
-  await choice
-    .or(create)
-    .or(setup)
-    .or(legacy)
-    .or(passkey)
-    .or(deviceLink)
-    .or(featuresFirst)
-    .first()
-    .waitFor(PATIENCE);
+  await waitForAnyVisible(
+    choice
+      .or(create)
+      .or(setup)
+      .or(legacy)
+      .or(passkey)
+      .or(deviceLink)
+      .or(featuresFirst),
+    PATIENCE,
+  );
   if (!(await visible(choice))) {
     if (await visible(legacy)) {
       await legacy.click();
@@ -486,10 +487,7 @@ async function openGuest(page) {
   const guest = doorGuest(page);
   const skip = skipGuestButton(page);
   if (!(await visible(guest)) && !(await visible(skip))) {
-    const ready = await guest
-      .or(skip)
-      .first()
-      .waitFor({ state: "visible", ...GUEST_PATIENCE })
+    const ready = await waitForAnyVisible(guest.or(skip), GUEST_PATIENCE)
       .then(() => true)
       .catch(() => false);
     if (!ready) return false;
@@ -504,10 +502,7 @@ async function openGuest(page) {
   if (!(await visible(skip))) return vaultIsOpen(page);
   await dismissGateOffers(page);
   await skip.click();
-  return page
-    .locator(".vault")
-    .first()
-    .waitFor(GUEST_PATIENCE)
+  return waitForAnyVisible(page.locator(".vault"), GUEST_PATIENCE)
     .then(() => true)
     .catch(() => vaultIsOpen(page));
 }
