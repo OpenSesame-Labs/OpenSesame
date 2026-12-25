@@ -4,7 +4,7 @@
  * toward requests that could succeed, so a run reaches the checks that matter
  * and still meets some that cannot.
  */
-import * as fc from "fast-check";
+import fc from "fast-check";
 
 export const POOL = [
   "gpt-4o",

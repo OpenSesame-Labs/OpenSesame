@@ -20,7 +20,6 @@ import { bodyPortOf } from "../vault/store-device-key.js";
 import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   PASSWORD,
   acting,
@@ -67,7 +66,7 @@ async function pairedAndEmpty() {
   await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
-    await unlockVaultWithPasswordForTests(phone.store, PASSWORD);
+    await phone.store.unlock(PASSWORD);
   });
   return { drive, laptop, phone, minted };
 }

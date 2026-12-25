@@ -1,5 +1,4 @@
 import { createItem } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
 import { VaultStore } from "../vault/store.js";
@@ -39,7 +38,7 @@ function wipePersonalTomb(): void {
 
 async function vaultWith(...names: string[]): Promise<VaultStore> {
   const store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   for (const name of names) await store.saveItem(createItem("note", name));
   return store;
 }
@@ -216,7 +215,7 @@ describe("setting up a second device from the drive", () => {
 
     const second = new VaultStore();
     second.rehydrate();
-    await unlockVaultWithPasswordForTests(second, PASSWORD);
+    await second.unlock(PASSWORD);
     expect(names(second)).toEqual(["a", "b"]);
 
     await second.saveItem(createItem("note", "c"));

@@ -37,7 +37,6 @@ import {
   writeSealedFile,
 } from "../vfs.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const T0 = "2026-01-01T00:00:00.000Z";
@@ -91,7 +90,7 @@ async function keyOf(header: VaultHeader): Promise<CryptoKey> {
 
 async function unlockedWithLegacyBody(): Promise<VaultStore> {
   const store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   const header = store.getSnapshot().header;
   if (!header) throw new Error("expected a header");
   await store.flushPendingWrites();
@@ -110,7 +109,7 @@ async function unlockedWithLegacyBody(): Promise<VaultStore> {
   );
   await vfsFlush();
   lockTomb(PERSONAL_TOMB);
-  await unlockVaultWithPasswordForTests(store, PASSWORD);
+  await store.unlock(PASSWORD);
   return store;
 }
 
@@ -157,7 +156,7 @@ describe("a vault body written before accounts", () => {
     const store = await unlockedWithLegacyBody();
     const first = accountIn(store, "login-1");
     store.lock();
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     expect(accountIn(store, "login-1")).toEqual(first);
     store.lock();
   });
@@ -210,7 +209,7 @@ describe("a vault body written before accounts", () => {
 describe("a pepper seal and a Sphinx key through the store", () => {
   it("survive the seal, a merge and the export untouched", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const header = store.getSnapshot().header;
     if (!header) throw new Error("expected a header");
     const account = createItem("account", "Peppered");

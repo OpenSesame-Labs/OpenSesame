@@ -10,11 +10,7 @@ import {
   importVaultKey,
   mintVaultKey,
 } from "@opensesame/vault-core";
-import type {
-  PasskeyCreateHandshake,
-  PasskeyCreateOptions,
-} from "./protection/adapters/webauthn-prf-ceremony.js";
-import { finishPasskeyCreateHandshake } from "./protection/adapters/webauthn-prf-ceremony.js";
+import type { PasskeyCreateOptions } from "./protection/adapters/webauthn-prf-ceremony.js";
 import { protectorToUnlockRecord } from "./protection/adapters/webauthn-prf-ops.js";
 import { capsuleRecordsFor } from "./protection/unlock-protector-methods.js";
 import {
@@ -65,18 +61,18 @@ export async function sealNewVaultWithPasskey(
   ) => Promise<void>,
   signal?: AbortSignal,
   options?: PasskeyCreateOptions,
-  createHandshake?: PasskeyCreateHandshake,
 ): Promise<void> {
   const aborted = () =>
     new DOMException("The operation was aborted.", "AbortError");
   if (signal?.aborted) throw aborted();
-  const minted = mintVaultKey();
+  const { vaultKey, rawVaultKey } = await mintVaultKey();
   try {
-    const ceremony = createHandshake
-      ? await finishPasskeyCreateHandshake(createHandshake, signal)
-      : await createPasskeyUnlockCeremony(undefined, signal, options);
+    const ceremony = await createPasskeyUnlockCeremony(
+      undefined,
+      signal,
+      options,
+    );
     if (signal?.aborted) throw aborted();
-    const { vaultKey, rawVaultKey } = await minted;
     const record = await wrapVaultKeyWithCeremony(rawVaultKey, ceremony);
     const header: VaultHeader = {
       v: 1,
@@ -85,8 +81,7 @@ export async function sealNewVaultWithPasskey(
     };
     await persist(header, vaultKey, rawVaultKey);
   } catch (error) {
-    const settled = await minted.catch(() => null);
-    settled?.rawVaultKey.fill(0);
+    rawVaultKey.fill(0);
     throw error;
   }
 }

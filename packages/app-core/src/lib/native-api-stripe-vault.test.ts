@@ -1,4 +1,4 @@
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { renderPlanJson } from "../../scripts/emit-connect-presets.mjs";
 import { catalogProvider } from "./connector-catalog.js";

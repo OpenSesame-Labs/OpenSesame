@@ -32,7 +32,7 @@ import {
   type WebMcpToolDescriptor,
   createWebMcpRegistrar,
 } from "@opensesame/webmcp";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type SupportChain,

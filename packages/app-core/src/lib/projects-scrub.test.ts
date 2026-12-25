@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
 import { kvDelete } from "./kv.js";
 import {
   PERSONAL_PROJECT_ID,
@@ -28,7 +27,7 @@ describe("the unlock-time scrub (ADR 0143)", () => {
     rehydrateProjects();
     const store = new VaultStore();
     store.loadActiveProjectScope();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     // Both named from personal, so personal's sealed view lists both.
     const work = await createProject("Work");
     const trip = await createProject("Trip");
@@ -48,7 +47,7 @@ describe("the unlock-time scrub (ADR 0143)", () => {
         ? Promise.reject(new Error("QuotaExceededError"))
         : writeRaw(key, value);
     try {
-      await unlockVaultWithPasswordForTests(store, PASSWORD);
+      await store.unlock(PASSWORD);
       await hydrateProjectsFromVfs(PERSONAL_PROJECT_ID);
     } finally {
       vfsSeams.writeRaw = writeRaw;

@@ -23,7 +23,6 @@ import {
   testAgeRecipientFlow,
   testCloudFlow,
 } from "./vault-protector-enrollment-model.js";
-import { createVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
@@ -136,7 +135,7 @@ function gcpFetch(log: GcpCall[]) {
 
 async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   return store;
 }
 

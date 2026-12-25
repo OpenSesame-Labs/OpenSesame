@@ -1,5 +1,4 @@
 import { afterEach, expect, it } from "vitest";
-import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -123,7 +122,7 @@ it("cold-reloads actual encrypted vault and device ledger then reuses the origin
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
+  await vaultStore.unlock(runtimePassword);
   const view = readNativeConnector(f.record.connectionId);
   expect(view?.status).toBe("connected");
   const changed = await f.driver.configure({
@@ -206,7 +205,7 @@ it("refuses an edited real Token even before entry and refuses the same edit aft
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
+  await vaultStore.unlock(runtimePassword);
   await expect(f.driver.configure(f.edit)).rejects.toThrow();
   expect(requireNativeOAuthRecord(f.record.connectionId)).toEqual(f.record);
   expect(f.requests).toHaveLength(2);

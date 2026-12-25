@@ -113,9 +113,6 @@ export function SetupScreen({
   const [pending, setPending] = useState<ConfigurationChoice | null>(null);
   // Both confirm choices can run in one turn, before `pending` renders.
   const committing = useRef(false);
-  // Set once a Minimal, Default or Full commit has been stored. Skip all
-  // on the choice screen applies Default only while this is still false.
-  const configurationCommitted = useRef(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const { tabProps } = useRovingTabs({
     count: STEPS.length,
@@ -167,49 +164,26 @@ export function SetupScreen({
   }
 
   function skipAll() {
-    if (committing.current || pending || finishing) return;
-    if (phase === "choose" && !configurationCommitted.current) {
-      // Lock before the body. commit() returns when this flag is already
-      // set, so a second Skip all in this turn cannot start another apply.
-      committing.current = true;
-      startCommit("default");
-      return;
-    }
     finish([...skipped, ...STEPS.slice(index).map((step) => step.id)]);
   }
 
   function commit(id: AppliedConfiguration) {
     if (committing.current || pending || finishing) return;
     committing.current = true;
-    startCommit(id);
-  }
-
-  function startCommit(id: AppliedConfiguration) {
     dismissMinimalConfirm();
     setPending(id);
-    // Skip all and the profile roads return immediately while either lock is
-    // set. A throw (not only a "refused" result) has to release both, or the
-    // choice stays stuck after the apply rejects.
-    let applied = false;
-    void (async () => {
-      try {
-        const result = await applySetupConfiguration(id);
-        if (result !== "applied") return;
-        applied = true;
-        configurationCommitted.current = true;
-        finish([]);
-      } catch {
-        // Apply can throw before anything is stored. finish() can also throw
-        // after the flag is set. Either way Skip all must be able to run
-        // startCommit again, and the Saving… lock must not stay up.
-        applied = false;
-        configurationCommitted.current = false;
-        setFinishing(false);
-      } finally {
+    void applySetupConfiguration(id)
+      .then((result) => {
+        if (result === "applied") finish([]);
+        else {
+          committing.current = false;
+          setPending(null);
+        }
+      })
+      .catch(() => {
         committing.current = false;
-        if (!applied) setPending(null);
-      }
-    })();
+        setPending(null);
+      });
   }
 
   function choose(id: ConfigurationChoice) {

@@ -6,11 +6,9 @@
  */
 import { browserPorts } from "@opensesame/app-core/browser/host.js";
 import { composeHost, configureHost } from "@opensesame/app-core/host.js";
-import { allowPasswordSealForTests } from "@opensesame/app-core/lib/vault/unlock-secret-guard.js";
 
 configureHost(
   composeHost(browserPorts(), {
     env: { BASE_URL: "/OpenSesame/", DEV: false },
   }),
 );
-allowPasswordSealForTests();

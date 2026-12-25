@@ -1,5 +1,4 @@
 import { overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import {
   PBKDF2_ITERATIONS,
   createItem,
@@ -71,9 +70,9 @@ describe("VaultStore unlock lockout", () => {
 
   it("counts a wrong master password", async () => {
     const store = await storeWithVault();
-    await expect(
-      unlockVaultWithPasswordForTests(store, "not the password"),
-    ).rejects.toBeInstanceOf(WrongPasswordError);
+    await expect(store.unlock("not the password")).rejects.toBeInstanceOf(
+      WrongPasswordError,
+    );
     expect(kvGet(ATTEMPTS_KEY)).toContain('"fails":1');
   });
 
@@ -83,9 +82,9 @@ describe("VaultStore unlock lockout", () => {
     kvSet(HEADER_KEY, JSON.stringify({ ...header, v: 2 }));
     const store = new VaultStore();
 
-    await expect(
-      unlockVaultWithPasswordForTests(store, PASSWORD),
-    ).rejects.toBeInstanceOf(VaultCorruptError);
+    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
+      VaultCorruptError,
+    );
     expect(kvGet(ATTEMPTS_KEY)).toBeNull();
   });
 
@@ -101,9 +100,9 @@ describe("VaultStore unlock lockout", () => {
     );
     const store = new VaultStore();
 
-    await expect(
-      unlockVaultWithPasswordForTests(store, PASSWORD),
-    ).rejects.toBeInstanceOf(VaultCorruptError);
+    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
+      VaultCorruptError,
+    );
     expect(kvGet(ATTEMPTS_KEY)).toBeNull();
   });
 });
@@ -121,7 +120,7 @@ describe("VaultStore rollback detection", () => {
   // A restored backup puts back a body the vault has moved past; opening it silently would return stale items.
   it("refuses a body older than the last write recorded here", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.saveItem(createItem("account", "First"));
     const snapshot = kvGet(BODY_KEY);
 
@@ -131,16 +130,14 @@ describe("VaultStore rollback detection", () => {
     // Put the older file back, exactly as a restore would.
     kvSet(BODY_KEY, overlapCast(snapshot));
     const reopened = new VaultStore();
-    await expect(
-      unlockVaultWithPasswordForTests(reopened, PASSWORD),
-    ).rejects.toThrow(/older/u);
+    await expect(reopened.unlock(PASSWORD)).rejects.toThrow(/older/u);
   }, 15_000);
 
   // A write that fails must not count. If it did, the body would sit one behind
   // the header and the vault would refuse to open next time.
   it("survives a failed write without looking rolled back", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.saveItem(createItem("account", "Kept"));
 
     refuseWrites.on = true;
@@ -153,7 +150,7 @@ describe("VaultStore rollback detection", () => {
     await store.saveItem(createItem("account", "After"));
     store.lock();
     const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     expect(
       outsideAccounts(reopened.getSnapshot().items).map((item) => item.name),
     ).toEqual(["Kept", "After"]);
@@ -161,12 +158,12 @@ describe("VaultStore rollback detection", () => {
 
   it("opens the body it last wrote", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.saveItem(createItem("account", "Kept"));
     store.lock();
 
     const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     expect(
       outsideAccounts(reopened.getSnapshot().items).map((item) => item.name),
     ).toEqual(["Kept"]);
@@ -201,7 +198,7 @@ describe("VaultStore multi-method unlock", () => {
     kvDelete(PROJECTS_KEY);
     rehydrateProjects();
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.saveItem(createItem("account", "Personal only"));
     const project = await createProject("Work");
     await setActiveProject(project.id);
@@ -212,7 +209,7 @@ describe("VaultStore multi-method unlock", () => {
     store.lock();
 
     const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     expect(reopened.getSnapshot().status).toBe("unlocked");
     expect(reopened.getSnapshot().items).toEqual([]);
 
@@ -232,7 +229,7 @@ describe("VaultStore multi-method unlock", () => {
     kvDelete(PROJECTS_KEY);
     rehydrateProjects();
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const project = await createProject("Work");
     await setActiveProject(project.id);
     store.loadActiveProjectScope();
@@ -292,7 +289,7 @@ describe("VaultStore multi-method unlock", () => {
 
   it("knows which headers share its key, and only while open", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const own = store.getSnapshot().header;
     expect(store.sharesKeyWith(own)).toBe(true);
     const { header: other } = await createVault("a wholly different secret");
@@ -308,7 +305,7 @@ describe("VaultStore multi-method unlock", () => {
     kvDelete(PROJECTS_KEY);
     rehydrateProjects();
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.saveItem(createItem("account", "Personal only"));
 
     // Sealed with this vault's key (the Manage panel's "share" road).
@@ -321,7 +318,7 @@ describe("VaultStore multi-method unlock", () => {
     await setActiveProject(PERSONAL_PROJECT_ID);
     store.loadActiveProjectScope();
     expect(store.getSnapshot().status).toBe("locked");
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     expect(store.getSnapshot().tomb).toBe(PERSONAL_PROJECT_ID);
 
     // Now the switcher's road: no prompt, the same key.
@@ -383,7 +380,7 @@ describe("VaultStore multi-method unlock", () => {
     // Personal is sealed; the boot pointer sits on a project that never got
     // its own key. A guest must not land in that project's tomb.
     const sealed = new VaultStore();
-    await createVaultWithPasswordForTests(sealed, PASSWORD);
+    await sealed.create(PASSWORD);
     sealed.lock();
     const project = await createProject("Unsealed");
     await setActiveProject(project.id);
@@ -407,7 +404,7 @@ describe("VaultStore multi-method unlock", () => {
 
   it("unlocks with an enrolled PIN after locking", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPin("48291037");
     store.lock();
 
@@ -418,7 +415,7 @@ describe("VaultStore multi-method unlock", () => {
 
   it("requires TOTP after primary unlock when MFA is enrolled", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const uri = await enrollTotp(store);
     const secret = new URL(uri).searchParams.get("secret");
     expect(secret).toBeTruthy();
@@ -429,7 +426,7 @@ describe("VaultStore multi-method unlock", () => {
     store.lock();
 
     const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     expect(reopened.getSnapshot().status).toBe("locked");
 
@@ -441,7 +438,7 @@ describe("VaultStore multi-method unlock", () => {
 
   it("keeps at least one primary unlock method", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await expect(store.removePassword()).rejects.toThrow(
       /at least one primary/,
     );
@@ -449,7 +446,7 @@ describe("VaultStore multi-method unlock", () => {
 
   it("can drop the password after a PIN is enrolled", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPin("48291037");
     await store.removePassword();
     expect(store.getSnapshot().header?.wrap).toBeUndefined();
@@ -458,9 +455,7 @@ describe("VaultStore multi-method unlock", () => {
     const reopened = new VaultStore();
     // A challenge the vault no longer enrolls fails like a wrong secret —
     // same generic error, same lockout count.
-    await expect(
-      unlockVaultWithPasswordForTests(reopened, PASSWORD),
-    ).rejects.toThrow(/did not unlock/);
+    await expect(reopened.unlock(PASSWORD)).rejects.toThrow(/did not unlock/);
     await reopened.unlockWithPin("48291037");
     expect(reopened.getSnapshot().status).toBe("unlocked");
   });

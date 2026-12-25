@@ -22,7 +22,6 @@ import { makeOpfs } from "../duress/wipe/fake-opfs.test-support.js";
 import { kvForgetAll } from "../kv.js";
 import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
 import { VaultStore } from "./store.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const PASSWORD = "same password for both independent customers";
 const OPRF_KEY = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=";
@@ -112,7 +111,7 @@ async function persistCustomer(rootByte: number, account: AccountItem) {
   );
   atRestKeyNow();
   const store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   await store.saveItem(account);
   await store.flushPendingWrites();
   await vfsFlush();

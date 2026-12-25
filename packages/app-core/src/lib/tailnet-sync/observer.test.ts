@@ -48,7 +48,6 @@ import {
 } from "./observer.js";
 import { type DrivePairing, formatPairingCode } from "./pairing.js";
 import { buildDriveSnapshot } from "./snapshot.js";
-import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const CODE = formatPairingCode(PAIRING);
@@ -118,7 +117,7 @@ beforeEach(async () => {
     debounceMs: 1,
     intervalMs: 3_600_000,
   });
-  await createVaultWithPasswordForTests(vaultStore, PASSWORD);
+  await vaultStore.create(PASSWORD);
   startTailnetSync();
   await settle();
 });
@@ -247,7 +246,7 @@ describe("pairing with a project vault this device does not hold", () => {
       }),
     });
     elsewhere.loadActiveProjectScope();
-    await createVaultWithPasswordForTests(elsewhere, PASSWORD);
+    await elsewhere.create(PASSWORD);
     drive.snapshot = buildDriveSnapshot(await elsewhere.sealedSnapshot());
     drive.generation = 1;
     elsewhere.lock();

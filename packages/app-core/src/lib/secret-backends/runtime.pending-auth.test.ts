@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { deviceConnection } from "../device-connectors.js";
 import { vaultStore } from "../vault/store.js";
 import { createSecretBackend } from "./factory.js";
@@ -305,7 +304,7 @@ it("an old cancelled owner's late cleanup cannot close a replacement vault sessi
   const oldOwner = factory.mock.calls[0]?.[2];
   vaultStore.lock();
   await cancelled;
-  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
+  await vaultStore.unlock(runtimePassword);
   const replacement = await connectSecretBackend(saved.connectionId);
   const newOwner = factory.mock.calls[1]?.[2];
   old.authenticated.resolve(old.session);

@@ -10,8 +10,6 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { allowPasswordSealForTests } from "./unlock-secret-guard.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, PREFS_CONFIG_PATH, VaultStore } from "./store.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
 
@@ -40,15 +38,12 @@ export function newStore(): VaultStore {
 
 export async function unlockedStore(): Promise<VaultStore> {
   const store = newStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
-  // Creation clears the allowance; password-wrap mutations still run in harness tests.
-  allowPasswordSealForTests();
+  await store.create(PASSWORD);
   return store;
 }
 
 export function installStoreOperationsFixture(): void {
   beforeEach(async () => {
-    allowPasswordSealForTests();
     await vfsFlush();
     clearVault();
   });

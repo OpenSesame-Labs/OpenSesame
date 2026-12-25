@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { kvDelete } from "../kv.js";
 import {
   ATTEMPTS_KEY,
@@ -42,7 +41,7 @@ beforeEach(async () => {
 describe("durable prefs commit through VaultStore/VFS", () => {
   it("Save writes JSON and YAML sidecar; comments survive lock/unlock", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const comment =
       "# keep this comment; autoLockMinutes 7 is a supported custom value\n";
     const source = `${comment}${prefsToYaml({
@@ -78,7 +77,7 @@ describe("durable prefs commit through VaultStore/VFS", () => {
 
     store.lock();
     const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     expect(reopened.getSnapshot().prefs.theme).toBe("dark");
     expect(reopened.getSnapshot().prefs.autoLockMinutes).toBe(7);
     expect(await reopened.readPrefsSource()).toContain("keep this comment");

@@ -1,7 +1,7 @@
 /** Link, identity, and peer-trust fields for the live join form. */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { NAME_MAX, NOTE_MAX } from "@opensesame/app-core/lib/live/messages.js";
-import type { WebauthnHostCheck } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { MIN_MASTER_PASSWORD_LENGTH } from "@opensesame/app-core/lib/vault/prefs.js";
 import { FieldShell } from "../../components/FieldShell.js";
 import {
   IconInfo,
@@ -92,74 +92,57 @@ export function JoinPersonFields(props: PersonFields) {
   );
 }
 
-export function JoinVaultPasskeySeal({
-  host,
-  passkeyOk,
+export function JoinVaultSealFields({
+  password,
+  confirm,
   busy,
-  onSeal,
-  ownerRepair = false,
-  recoveryOwed = false,
+  setPassword,
+  setConfirm,
 }: {
-  host: WebauthnHostCheck;
-  passkeyOk: boolean;
+  password: string;
+  confirm: string;
   busy: boolean;
-  onSeal: () => void;
-  /** Open vault missing an owner: record the owner without a new passkey seal. */
-  ownerRepair?: boolean;
-  /**
-   * Owner is already in the directory and the recovery sheet is still owed.
-   * That is not the missing-owner repair.
-   */
-  recoveryOwed?: boolean;
+  setPassword: (next: string) => void;
+  setConfirm: (next: string) => void;
 }) {
-  const mode = recoveryOwed ? "recovery" : ownerRepair ? "owner" : "seal";
-  const passkeyGated = mode === "seal" && (!host.ok || !passkeyOk);
-  const help =
-    mode === "recovery"
-      ? "This vault has an owner. The recovery key still has to be saved before you join."
-      : mode === "owner"
-        ? "This open vault has no owner yet. Record yourself as the owner before you join."
-        : "This is your vault, separate from the owner’s. Seal it with a passkey before you join. Later, you can save a recovery key in Settings, under Security.";
   return (
     <fieldset className="fieldset">
       <legend>Create your own vault</legend>
       <p className="live-help">
-        <IconInfo size={14} aria-hidden="true" /> {help}
+        <IconInfo size={14} aria-hidden="true" /> This is your vault, separate
+        from the owner’s. It keeps your own items.
       </p>
-      <button
-        type="button"
-        className="btn"
-        disabled={busy || passkeyGated}
-        onClick={onSeal}
-      >
-        {mode === "recovery"
-          ? "Offer recovery key"
-          : mode === "owner"
-            ? "Record vault owner"
-            : "Create vault with passkey"}
-      </button>
-      {mode === "seal" && !host.ok ? (
-        <p className="live-help" role="status">
-          {host.reason}
-          {host.fixUrl ? (
-            <>
-              {" "}
-              <button
-                type="button"
-                className="unlock__switch"
-                onClick={() => window.location.assign(host.fixUrl ?? "")}
-              >
-                Continue on localhost
-              </button>{" "}
-              (same vault data), then create with passkey.
-            </>
-          ) : null}
-        </p>
-      ) : mode === "seal" && !passkeyOk ? (
-        <p className="live-help" role="status">
-          This browser cannot create a passkey vault.
-        </p>
-      ) : null}
+      <div className="field">
+        <label htmlFor="live-vault-password">Your vault password</label>
+        <input
+          id="live-vault-password"
+          type="password"
+          autoComplete="new-password"
+          aria-describedby="live-password-rules"
+          value={password}
+          disabled={busy}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </div>
+      <p className="live-help" id="live-password-rules">
+        {MIN_MASTER_PASSWORD_LENGTH} characters or more. Three or four words
+        together work well.
+      </p>
+      <div className="field">
+        <label htmlFor="live-vault-password-again">Type it again</label>
+        <input
+          id="live-vault-password-again"
+          type="password"
+          autoComplete="new-password"
+          value={confirm}
+          disabled={busy}
+          onChange={(event) => setConfirm(event.target.value)}
+        />
+      </div>
+      <p className="live-help">
+        We can’t reset this for you. Later, you can save a recovery key in
+        Settings, under Security.
+      </p>
     </fieldset>
   );
 }

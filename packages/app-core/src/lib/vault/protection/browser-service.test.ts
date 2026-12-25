@@ -1,5 +1,4 @@
 import { overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import { WrongPasswordError, createItem } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { generateAgeKeyPair } from "../../age-keys.js";
@@ -38,13 +37,13 @@ describe("VaultProtectionBrowserService", () => {
 
   it("projects legacy protection on unlock without rewriting wrap bytes (KP-01)", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const wrapBefore = store.getSnapshot().header?.wrap?.ctB64;
     const kdfBefore = store.getSnapshot().header?.kdf?.saltB64;
     store.lock();
 
     const unlocked = new VaultStore();
-    await unlockVaultWithPasswordForTests(unlocked, PASSWORD);
+    await unlocked.unlock(PASSWORD);
     expect(unlocked.getSnapshot().header?.protection).toBeDefined();
     expect(
       unlocked.protection.listProtectors().some((r) => r.kind === "password"),
@@ -65,7 +64,7 @@ describe("VaultProtectionBrowserService", () => {
 
   it("persists recovery-key through lock/reload and opens the same root (KP-10)", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const note = createItem("note", "canary");
     note.notes = "kp-10 payload";
     await store.saveItem(note);
@@ -81,7 +80,7 @@ describe("VaultProtectionBrowserService", () => {
     store.lock();
 
     const reloaded = new VaultStore();
-    await unlockVaultWithPasswordForTests(reloaded, PASSWORD);
+    await reloaded.unlock(PASSWORD);
     expect(reloaded.getSnapshot().items.some((i) => i.name === "canary")).toBe(
       true,
     );
@@ -98,9 +97,9 @@ describe("VaultProtectionBrowserService", () => {
 
   it("leaves the previous vault usable when enrollment is canceled", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     store.lock();
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     const before = store.protection.listProtectors().map((r) => r.protectorId);
     const wrapBefore = store.getSnapshot().header?.wrap?.ctB64;
 
@@ -116,7 +115,7 @@ describe("VaultProtectionBrowserService", () => {
     expect(store.getSnapshot().header?.wrap?.ctB64).toBe(wrapBefore);
     store.lock();
     const again = new VaultStore();
-    await unlockVaultWithPasswordForTests(again, PASSWORD);
+    await again.unlock(PASSWORD);
     expect(again.getSnapshot().status).toBe("unlocked");
     expect(
       again.protection.listProtectors().some((r) => r.kind === "recovery-key"),
@@ -125,7 +124,7 @@ describe("VaultProtectionBrowserService", () => {
 
   it("refuses guest enrollment into another vault (KP-17)", async () => {
     const member = new VaultStore();
-    await createVaultWithPasswordForTests(member, PASSWORD);
+    await member.create(PASSWORD);
     member.lock();
 
     const guest = new VaultStore();
@@ -137,7 +136,7 @@ describe("VaultProtectionBrowserService", () => {
 
   it("refuses to prefer a protector that opens nothing at the unlock screen", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const pair = await generateAgeKeyPair();
     const pasted = await store.protection.enrollExternal({
       kind: "age-recipient",
@@ -164,7 +163,7 @@ describe("VaultProtectionBrowserService", () => {
 
   it("setPreferred / remove / rotate lifecycle mutations", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.protection.ensureProtectionProjected();
     const passwordId = store.protection
       .listProtectors()
@@ -212,13 +211,13 @@ describe("VaultProtectionBrowserService", () => {
     );
     store.lock();
     const again = new VaultStore();
-    await unlockVaultWithPasswordForTests(again, PASSWORD);
+    await again.unlock(PASSWORD);
     expect(again.getSnapshot().status).toBe("unlocked");
   });
 
   it("refuses a root rotation under a password that is not the current master password, and changes nothing", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.protection.ensureProtectionProjected();
     const before = store.getSnapshot().header;
 
@@ -232,13 +231,13 @@ describe("VaultProtectionBrowserService", () => {
     expect(after?.protection?.rootEpoch).toBe(before?.protection?.rootEpoch);
     store.lock();
     const again = new VaultStore();
-    await unlockVaultWithPasswordForTests(again, PASSWORD);
+    await again.unlock(PASSWORD);
     expect(again.getSnapshot().status).toBe("unlocked");
   });
 
   it("refuses a root rotation under a password below the policy floor", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.protection.ensureProtectionProjected();
     const before = store.getSnapshot().header;
 
@@ -252,7 +251,7 @@ describe("VaultProtectionBrowserService", () => {
     expect(after?.protection?.rootEpoch).toBe(before?.protection?.rootEpoch);
     store.lock();
     const again = new VaultStore();
-    await unlockVaultWithPasswordForTests(again, PASSWORD);
+    await again.unlock(PASSWORD);
     expect(again.getSnapshot().status).toBe("unlocked");
   });
 });

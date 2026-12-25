@@ -252,98 +252,17 @@ describe("the configuration choice (ADR 0154)", () => {
     }
   });
 
-  it("lets Skip all and a profile commit retry after the apply throws", async () => {
-    const commit = double.commit.bind(double);
-    let rejected = false;
-    const failOnce: typeof double.commit = async (draft, receipt) => {
-      if (!rejected) {
-        rejected = true;
-        throw new Error("apply rejected");
-      }
-      return commit(draft, receipt);
-    };
-    double.commit = failOnce;
-    try {
-      const onDone = vi.fn();
-      const before = double.commits.length;
-      render(<SetupScreen onDone={onDone} />);
-      fireEvent.click(screen.getByRole("button", { name: /^Default$/ }));
-      await waitFor(() => expect(rejected).toBe(true));
-      await waitFor(() => {
-        expect(
-          screen
-            .getByRole("button", { name: /^Default$/ })
-            .hasAttribute("disabled"),
-        ).toBe(false);
-        expect(
-          screen
-            .getByRole("button", { name: "Skip all" })
-            .hasAttribute("disabled"),
-        ).toBe(false);
-      });
-      expect(onDone).not.toHaveBeenCalled();
-      expect(completeSetup).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
-      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-      expect(double.commits).toHaveLength(before + 1);
-      expect(double.commits.at(-1)?.draft?.selectedOptional).toEqual([
-        ...DEFAULT_EXTENSIONS,
-      ]);
-      expect(completeSetup).toHaveBeenCalledTimes(1);
-    } finally {
-      double.commit = commit;
-    }
-  });
-
-  it("lets Skip all retry when finish throws after the configuration is stored", async () => {
-    completeSetup.mockImplementationOnce(() => {
-      throw new Error("record failed");
-    });
-    const onDone = vi.fn();
-    const before = double.commits.length;
-    render(<SetupScreen onDone={onDone} />);
-    fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("button", { name: "Skip all" })
-          .hasAttribute("disabled"),
-      ).toBe(false),
-    );
-    expect(onDone).not.toHaveBeenCalled();
-    expect(double.commits).toHaveLength(before + 1);
-    fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(double.commits).toHaveLength(before + 2);
-    expect(completeSetup).toHaveBeenCalledTimes(2);
-  });
-
-  it("applies Default once when Skip all is pressed twice on the choice", async () => {
-    const onDone = vi.fn();
-    const before = double.commits.length;
-    render(<SetupScreen onDone={onDone} />);
-    const skip = screen.getByRole("button", { name: "Skip all" });
-    fireEvent.click(skip);
-    fireEvent.click(skip);
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(double.commits).toHaveLength(before + 1);
-    expect(completeSetup).toHaveBeenCalledTimes(1);
-  });
-
-  it("applies Default when Skip all leaves the choice before a configuration is committed", async () => {
+  it("records a skip without committing a configuration", async () => {
     const onDone = vi.fn();
     const before = double.commits.length;
     render(<SetupScreen onDone={onDone} />);
     fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(double.commits).toHaveLength(before + 1);
-    expect(double.commits.at(-1)?.draft?.selectedOptional).toEqual([
-      ...DEFAULT_EXTENSIONS,
-    ]);
-    expect(completeSetup).toHaveBeenCalledWith({
-      ways: [],
-      service: false,
-      skipped: [],
-    });
+    expect(double.commits).toHaveLength(before);
+    expect(completeSetup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skipped: expect.arrayContaining(["capabilities"]),
+      }),
+    );
   });
 });

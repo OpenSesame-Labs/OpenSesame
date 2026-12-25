@@ -93,11 +93,16 @@ export const unlockScreenDependencies = {
 type SetupCeremony = { step?: SetupStep; join?: boolean };
 
 /**
- * A device with no vault opens on the front door — set up your own, or join
- * a session (ADR 0150 §1). Nothing is put in front of those roads (ADR 0090).
- * Once setup is answered or skipped, the vault is sealed with a passkey. A
- * shared link opens join itself (ADR 0136). A file chosen at the door retires
- * it for that seal (ADR 0188).
+ * How a device with no vault gets one: the create page, or one of the two
+ * roads a person can choose on it instead.
+ */
+type FirstRunRoad = "create" | "signin" | "device-key";
+
+/**
+ * A device with no vault opens on the page that makes one (ADR 0232); nothing
+ * is put in front of it (ADR 0090), sign-in included: that is a link on the
+ * page, where a provider is configured at all. A shared link opens join
+ * itself (ADR 0136), and a managed instance's required roots sit beside it.
  */
 export function UnlockScreen() {
   const { status, tomb } = useVault();
@@ -112,17 +117,16 @@ export function UnlockScreen() {
   useEffect(() => {
     void checkForAppUpdate();
   }, []);
-  // A file waits for the vault it is for (ADR 0188). Guest prepare leaves
-  // status empty (no wrap on disk), which is Unlock, not the door.
-  const startsFromFile = useFileWaitingForVault(status);
-  const guestTomb = isGuestSessionTomb(tomb ?? null);
-  const [road, setRoad] = useState<"create" | "signin">(() =>
+  // Signing out to switch account comes back to sign-in, vault or no vault.
+  const [road, setRoad] = useState<FirstRunRoad>(() =>
     outcomeWantsSignIn(readAuthOutcome()) ? "signin" : "create",
   );
+  // A file waits for the vault it is for, and signing in makes none (ADR 0188).
+  const startsFromFile = useFileWaitingForVault(status);
+  // Guest prepare leaves status empty (no wrap on disk), which is Unlock.
   const frontDoor =
     status === "empty" &&
-    !guestTomb &&
-    unlockScreenDependencies.loadSetup() === null &&
+    !isGuestSessionTomb(tomb ?? null) &&
     (road === "create" || (road === "signin" && startsFromFile));
 
   // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
@@ -149,6 +153,12 @@ export function UnlockScreen() {
       <FrontDoor
         onOpenSetup={(join) => setCeremony({ step: undefined, join })}
         onOpenJoin={join.open}
+        onUseDeviceKey={() => setRoad("device-key")}
+        onSignIn={
+          startsFromFile || unlockScreenDependencies.noWayIn()
+            ? undefined
+            : () => setRoad("signin")
+        }
       />
     );
   }
@@ -174,9 +184,9 @@ function UnlockForm({
   onOpenSetup: (step?: SetupStep, join?: boolean) => void;
   /** Back to the front door: every vault on this device (ADR 0089). */
   onOpenVaults: () => void;
-  /** First run after an identity return; otherwise seal with a passkey only. */
+  /** First run, signing in; otherwise a first run here seals with a device key. */
   signInFirst: boolean;
-  /** Leave sign-in and show the passkey seal. */
+  /** Back to the create page. */
   onCreate: () => void;
 }) {
   const {
@@ -217,7 +227,6 @@ function UnlockForm({
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
   const signInStage = firstRun && signInFirst;
-  // First run seals with a passkey only (ADR 0180). A password is not offered.
   // A returning vault shows the key ceremony; sign-in lives in the user menu. Mid-MFA the code field is the screen.
   const [signingIn, setSigningIn] = useState(() =>
     outcomeWantsSignIn(readAuthOutcome()),
@@ -293,7 +302,6 @@ function UnlockForm({
   const totpRef = useRef<HTMLInputElement>(null);
   const goRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const submitting = useRef(false);
   const { stage: lockStage } = useUnlockLockV5(status);
 
   const lockedFor = useCountdown(lockedOutUntil);
@@ -367,7 +375,6 @@ function UnlockForm({
     await submitUnlockForm({
       event,
       busy,
-      submitting,
       setBusy,
       setError,
       firstRun,
@@ -417,11 +424,9 @@ function UnlockForm({
     firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
   const pinProblem =
     activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
-  const createBlocked = firstRun
-    ? activeMethod !== "passkey" || !passkeyHost.ok || !passkeyOk
-    : isCeremonyMethod(activeMethod)
-      ? !passkeyHost.ok
-      : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
+  const createBlocked = isCeremonyMethod(activeMethod)
+    ? !passkeyHost.ok
+    : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
 
   let unlockBlocked = true;
   if (guestKeyless) unlockBlocked = false;
@@ -467,8 +472,7 @@ function UnlockForm({
       <div className="unlock__heading">
         <h1 className="unlock__title">
           {unlockTitle({
-            signIn: showSignIn || signInStage,
-            signInStage,
+            signIn: signInStage || showSignIn,
             firstRun,
             awaitingSecondStep,
           })}
@@ -509,7 +513,7 @@ function UnlockForm({
         ) : null}
       </div>
 
-      <PendingImportNote />
+      {firstRun ? <PendingImportNote /> : null}
 
       <RequirementsGate
         onOpenSetup={(join) => onOpenSetup("capabilities", join)}
@@ -693,7 +697,7 @@ function UnlockForm({
             />
           ) : null}
 
-          {showsPrimaryField && !firstRun && activeMethod === "password" && (
+          {showsPrimaryField && activeMethod === "password" && (
             <div className="field">
               <label htmlFor="master">Password</label>
               <div className="unlock__reveal">
@@ -764,13 +768,13 @@ function UnlockForm({
 
       <UnlockFoot
         firstRun={firstRun}
-        offerPassword={false}
+        offerPassword={firstRun && !signInStage}
         showSignIn={showSignIn}
         showReset={showReset}
         guestKeyless={guestKeyless}
         busy={busy}
         setError={setError}
-        onUsePassword={() => undefined}
+        onUsePassword={onCreate}
         onShowReset={setShowReset}
         canRecover={methods.includes("recovery") && showMethodTabs}
         onUseRecovery={() => pickMethod("recovery")}

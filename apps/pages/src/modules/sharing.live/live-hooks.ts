@@ -80,17 +80,8 @@ export type JoinDraft = {
   code: string;
   name: string;
   note: string;
-  /**
-   * Why the last ask failed. The form mounts afresh after one. While
-   * `sealBlocked` is set, closing the form keeps this text so a missing
-   * owner is not read later as a recovery offer.
-   */
+  /** Why the last ask failed: the form mounts afresh after one. */
   failed: string;
-  /**
-   * A passkey seal failed before an owner existed. Field edits and clearing
-   * `failed` do not lift it. A later successful seal does.
-   */
-  sealBlocked: boolean;
   /** A refusal that holds the Ask key until the peer trust signal changes. */
   alarm: string;
   /** Whether to use the servers the link names (shown before any contact). */
@@ -106,7 +97,6 @@ export const joinDraft: JoinDraft = {
   name: "",
   note: "",
   failed: "",
-  sealBlocked: false,
   alarm: "",
   useRoutes: true,
   peerTrust: "",
@@ -137,20 +127,13 @@ export function clearJoinDraft(): void {
   closes += 1;
   cancelVaultEntry();
   if (joinDraft.link) closeInvite({ kind: "live", link: joinDraft.link });
-  // sealBlocked stays. Closing the form is not a seal and not recovery:
-  // Join must stay shut while this tab still holds an ownerless vault.
-  // The failure text stays with that latch. Wiping it would leave "", and
-  // the next owner read would treat the blank as a recovery offer.
-  const sealBlocked = joinDraft.sealBlocked;
-  const failed = sealBlocked ? joinDraft.failed : "";
   Object.assign(joinDraft, {
     link: null,
     pasted: "",
     code: "",
     name: "",
     note: "",
-    failed,
-    sealBlocked,
+    failed: "",
     alarm: "",
     useRoutes: true,
     peerTrust: "",

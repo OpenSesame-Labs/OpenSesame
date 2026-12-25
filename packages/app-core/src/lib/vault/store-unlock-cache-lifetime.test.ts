@@ -14,13 +14,12 @@ import {
   pendingLegacyTotp,
   pendingTotp,
 } from "./store-unlock-races.fixture.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 installUnlockRacesFixture();
 
 it("a retired projects hydration never republishes decrypted project names", async () => {
   const source = newStore();
-  await createVaultWithPasswordForTests(source, PASSWORD);
+  await source.create(PASSWORD);
   const sibling = `prj_${crypto.randomUUID()}`;
   await vfs.registerTomb(sibling);
   await vfs.writeFile(
@@ -80,7 +79,7 @@ it("a retired projects hydration never republishes decrypted project names", asy
 
 it("a queued lock before org hydration resumes never restores the sealed selection", async () => {
   const source = newStore();
-  await createVaultWithPasswordForTests(source, PASSWORD);
+  await source.create(PASSWORD);
   await vfs.writeFile(
     "personal",
     orgs.ORG_PROFILE_CONFIG_PATH,
@@ -125,7 +124,7 @@ it("transport refusal clears the original key even when the transport identity c
 
 it("a delayed failed preference write cannot disable a subsequently enabled idle lock", async () => {
   const store = newStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   await store.commitPrefs({ autoLockMinutes: 0, theme: "system" });
   await store.flushPendingWrites();
   const started = deferred();

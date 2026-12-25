@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { afterEach, expect, it, vi } from "vitest";
 import { localStore, sessionStore } from "../ports.js";
 import {

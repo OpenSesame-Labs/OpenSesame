@@ -1,17 +1,7 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { WrongPasswordError, randomBytes } from "@opensesame/vault-core";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-import { kvDelete, kvGet, kvSet } from "../kv.js";
-import { clearNotices, listNotices } from "../notices.js";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { kvDelete, kvGet } from "../kv.js";
 import {
   BODY_PATH,
   HEADER_PATH,
@@ -24,17 +14,6 @@ import {
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import type { PasskeyCeremony } from "./unlock-methods.js";
 import { unlockMethodsSeams } from "./unlock-methods.js";
-import {
-  PASSWORD_SEAL_REFUSED_DETAIL,
-  PASSWORD_SEAL_REFUSED_SUMMARY,
-  PasswordSealRefused,
-  adoptSealedHeader,
-  allowPasswordSealForTests,
-  gateHeader,
-  refusePasswordSealForTests,
-  refusePasswordUnseal,
-  runVaultOpen,
-} from "./unlock-secret-guard.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -149,7 +128,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("enrolls a passkey and unlocks with it after locking", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPasskey();
     expect(store.getSnapshot().header?.unlocks?.passkey).toBeDefined();
     store.lock();
@@ -162,7 +141,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("removes an enrolled passkey and refuses it afterwards", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPasskey();
     await store.removePasskey();
     expect(store.getSnapshot().header?.unlocks?.passkey).toBeUndefined();
@@ -176,7 +155,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("keeps the last primary method when removing a passkey", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPasskey();
     await store.removePassword();
     await expect(store.removePasskey()).rejects.toThrow(/at least one primary/);
@@ -184,7 +163,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("surfaces a cancelled ceremony without counting a failed attempt", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -199,7 +178,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("counts a passkey whose PRF does not unwrap the vault", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -214,7 +193,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("normalizes a non-Error ceremony failure", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -227,7 +206,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("rethrows a deliberate abort unwrapped and counts no failed attempt", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -244,115 +223,5 @@ describe("VaultStore passkey unlock", () => {
     expect(failure.name).toBe("AbortError");
     // Switching methods mid-ceremony is not a wrong credential.
     expect(reopened.getSnapshot().failedAttempts).toBe(0);
-  });
-});
-
-const passwordHeaderFixture = {
-  v: 1 as const,
-  createdAt: "2026-01-01T00:00:00.000Z",
-  kdf: {
-    alg: "PBKDF2-SHA256" as const,
-    saltB64: "c2FsdA",
-    iterations: 600_000,
-  },
-  wrap: { ivB64: "aXY", ctB64: "Y3Q" },
-};
-
-describe("password seal refusal", () => {
-  beforeEach(() => {
-    refusePasswordSealForTests();
-    clearNotices();
-    kvDelete(HEADER_KEY);
-  });
-
-  afterEach(() => {
-    clearNotices();
-    kvDelete(HEADER_KEY);
-    refusePasswordSealForTests();
-  });
-
-  it("does not offer a PIN as the way to open a vault", () => {
-    expect(PASSWORD_SEAL_REFUSED_DETAIL).toBe(
-      "Open this vault with a passkey. A password saved on an item inside the vault is unchanged.",
-    );
-    expect(PASSWORD_SEAL_REFUSED_DETAIL).not.toMatch(/pin/i);
-    const refused = new PasswordSealRefused("personal");
-    expect(refused.message).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
-    expect(refused.statusNotice().body).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
-    expect(refused.statusNotice().body).not.toContain(
-      PASSWORD_SEAL_REFUSED_DETAIL,
-    );
-  });
-
-  it("refuses a password-wrapped header and keeps every other record", () => {
-    expect(() => gateHeader(passwordHeaderFixture, "personal")).toThrow(
-      PasswordSealRefused,
-    );
-    expect(gateHeader(null)).toBeNull();
-    const passkey = {
-      v: 1 as const,
-      createdAt: passwordHeaderFixture.createdAt,
-      unlocks: { passkey: { credentialIdB64: "cred" } },
-    };
-    expect(gateHeader(passkey as unknown as typeof passwordHeaderFixture)).toBe(
-      passkey,
-    );
-    allowPasswordSealForTests();
-    expect(gateHeader(passwordHeaderFixture)).toBe(passwordHeaderFixture);
-  });
-
-  it("turns a password wrap into the summary notice and leaves the header", () => {
-    kvSet(HEADER_KEY, JSON.stringify(passwordHeaderFixture));
-    const store = new VaultStore();
-    expect(store.getSnapshot().status).toBe("locked");
-    const notice = listNotices().find(
-      (item) => item.id === "vault:password-seal-refused",
-    );
-    expect(notice?.body).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
-    expect(notice?.body).not.toMatch(/pin/i);
-    expect(() =>
-      runVaultOpen(() => {
-        throw new PasswordSealRefused();
-      }),
-    ).not.toThrow();
-    expect(() =>
-      runVaultOpen(() => {
-        throw new Error("disk failed");
-      }),
-    ).toThrow(/disk failed/);
-    expect(adoptSealedHeader(passwordHeaderFixture, "personal")).toBe(
-      passwordHeaderFixture,
-    );
-  });
-
-  it("still opens a password vault when the test allowance is on", async () => {
-    allowPasswordSealForTests();
-    const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
-    await store.enrollPasskey();
-    store.lock();
-    const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
-    expect(reopened.getSnapshot().status).toBe("unlocked");
-  });
-
-  it("refuses product create, pin create, enroll, re-key, and password unlock", async () => {
-    const store = new VaultStore();
-    await expect(store.create(PASSWORD)).rejects.toBeInstanceOf(
-      PasswordSealRefused,
-    );
-    await expect(store.createWithPin("24681357")).rejects.toBeInstanceOf(
-      PasswordSealRefused,
-    );
-    await expect(store.enrollPassword(PASSWORD)).rejects.toBeInstanceOf(
-      PasswordSealRefused,
-    );
-    await expect(
-      store.changeMasterPassword(PASSWORD, "fourteen ungulate carriage nail"),
-    ).rejects.toBeInstanceOf(PasswordSealRefused);
-    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      PasswordSealRefused,
-    );
-    expect(() => refusePasswordUnseal("personal")).toThrow(PasswordSealRefused);
   });
 });

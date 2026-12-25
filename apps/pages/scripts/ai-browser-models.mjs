@@ -35,7 +35,6 @@ export function validateAiBrowserInputs(input) {
   for (const [name, source] of [
     ["sdkSharedImport", input.sdkSource],
     ["sdkDefault", input.sdkSharedSource],
-    ["gatewayProviderImport", input.gatewayEntrySource],
     ["gatewayDefault", input.gatewaySource],
     ["facadeGuard", input.facadeSource],
     ["facadeDelegate", input.facadeSource],
@@ -56,19 +55,12 @@ export function readAiBrowserInputs(repositoryRoot) {
   const sdkSharedPath = normalized(
     realpathSync(resolve(sdkRoot, "dist", pins.sdkShared)),
   );
-  if (!sdkSharedPath.endsWith(`/dist/${pins.sdkShared}`))
-    throw new Error("Unexpected browser AI SDK layout");
   const gatewayPath = normalized(
     realpathSync(createRequire(sdkPath).resolve("@ai-sdk/gateway")),
   );
   if (!gatewayPath.endsWith("/dist/index.js"))
     throw new Error("Unexpected browser AI gateway layout");
   const gatewayRoot = resolve(dirname(gatewayPath), "..");
-  const gatewayProviderPath = normalized(
-    realpathSync(resolve(gatewayRoot, "dist", pins.gatewayProvider)),
-  );
-  if (!gatewayProviderPath.endsWith(`/dist/${pins.gatewayProvider}`))
-    throw new Error("Unexpected browser AI gateway layout");
   const facadePath = normalized(
     realpathSync(resolve(repositoryRoot, pins.facade)),
   );
@@ -83,8 +75,7 @@ export function readAiBrowserInputs(repositoryRoot) {
     ),
     sdkSource: readFileSync(sdkPath, "utf8"),
     sdkSharedSource: readFileSync(sdkSharedPath, "utf8"),
-    gatewayEntrySource: readFileSync(gatewayPath, "utf8"),
-    gatewaySource: readFileSync(gatewayProviderPath, "utf8"),
+    gatewaySource: readFileSync(gatewayPath, "utf8"),
     facadeSource: readFileSync(facadePath, "utf8").replaceAll("\r\n", "\n"),
     callerSource: readFileSync(callerPath, "utf8").replaceAll("\r\n", "\n"),
   };
@@ -94,7 +85,6 @@ export function readAiBrowserInputs(repositoryRoot) {
     sdkPath,
     sdkSharedPath,
     gatewayPath,
-    gatewayProviderPath,
     facadePath,
     callerPath,
   };
@@ -154,24 +144,9 @@ function importersAre(context, path, allowed) {
   const info = context.getModuleInfo(path);
   if (!info || info.isEntry)
     throw new Error("Browser AI SDK needs its closed application importers");
-  const importers = [...info.importers, ...info.dynamicImporters].map(
-    normalized,
-  );
+  const importers = [...info.importers, ...info.dynamicImporters];
   if (!importers.length || importers.some((id) => !allowed.includes(id)))
     throw new Error("Unexpected browser AI SDK importer");
-}
-
-/** Local binding of one public gateway export. The entry source is hashed. */
-function gatewayLocalName(source, publicName) {
-  const found = [];
-  const pattern = new RegExp(
-    `(?:^|[^A-Za-z0-9_$])([A-Za-z_$][\\w$]*) as ${publicName}\\b`,
-    "g",
-  );
-  for (const match of source.matchAll(pattern)) found.push(match[1]);
-  if (found.length !== 1)
-    throw new Error(`Browser AI gateway export alias missing: ${publicName}`);
-  return found[0];
 }
 
 /** Additional SDK copies, direct calls and gateway imports require a new review. */
@@ -190,10 +165,7 @@ export function assertAiBrowserGraph(context, input) {
       throw new Error("Unexpected browser AI SDK dependency copy");
   }
   if (!ids.includes(input.sdkPath)) {
-    if (
-      ids.includes(input.gatewayPath) ||
-      ids.includes(input.gatewayProviderPath)
-    )
+    if (ids.includes(input.gatewayPath))
       throw new Error("Browser gateway appeared without the reviewed SDK");
     return false;
   }
@@ -204,7 +176,6 @@ export function assertAiBrowserGraph(context, input) {
     input.sdkPath,
     input.sdkSharedPath,
   ]);
-  importersAre(context, input.gatewayProviderPath, [input.gatewayPath]);
   if (!ids.includes(input.callerPath))
     throw new Error("Browser AI SDK lost its reviewed caller");
   return true;
@@ -222,12 +193,12 @@ export function assertAiBrowserOutput(
     .flatMap((entry) => Object.entries(entry.modules))
     .filter(([id]) => normalized(id).startsWith(directory));
   const modules = emitted.filter(
-    ([id]) => normalized(id) === input.gatewayProviderPath,
+    ([id]) => normalized(id) === input.gatewayPath,
   );
   if (
     emitted.some(
       ([id, info]) =>
-        normalized(id) !== input.gatewayProviderPath && info.renderedLength > 0,
+        normalized(id) !== input.gatewayPath && info.renderedLength > 0,
     )
   )
     throw new Error("Browser AI gateway model catalogue survived");
@@ -236,15 +207,7 @@ export function assertAiBrowserOutput(
   requireMatch(info.renderedLength, expectedRenderedLength, "class-only bytes");
   requireMatch(
     JSON.stringify([...info.renderedExports].sort()),
-    JSON.stringify(
-      [
-        gatewayLocalName(
-          input.gatewayEntrySource,
-          "GatewayAuthenticationError",
-        ),
-        gatewayLocalName(input.gatewayEntrySource, "GatewayError"),
-      ].sort(),
-    ),
+    JSON.stringify(["GatewayAuthenticationError", "GatewayError"]),
     "official error exports",
   );
   for (const chunk of Object.values(bundle))
@@ -277,7 +240,7 @@ export function aiBrowserModels(repositoryRoot) {
         sdkTransforms += 1;
         return transformAiBrowserSdk(source);
       }
-      if (id === input.gatewayProviderPath) {
+      if (id === input.gatewayPath) {
         gatewayTransforms += 1;
         return transformAiBrowserGateway(source);
       }

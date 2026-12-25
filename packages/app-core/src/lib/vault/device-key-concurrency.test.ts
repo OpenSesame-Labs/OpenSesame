@@ -27,7 +27,6 @@ import {
 } from "../vfs.js";
 import { bodyPortOf } from "./store-device-key.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -72,12 +71,12 @@ async function settled(store: VaultStore): Promise<void> {
 async function twoTabs() {
   const a = new VaultStore();
   openTabs.push(a);
-  await createVaultWithPasswordForTests(a, PASSWORD);
+  await a.create(PASSWORD);
   await settled(a);
   const b = new VaultStore();
   openTabs.push(b);
   b.rehydrate();
-  await unlockVaultWithPasswordForTests(b, PASSWORD);
+  await b.unlock(PASSWORD);
   return { a, b };
 }
 
@@ -85,7 +84,7 @@ async function nextVisit(): Promise<VaultStore> {
   const c = new VaultStore();
   openTabs.push(c);
   c.rehydrate();
-  await unlockVaultWithPasswordForTests(c, PASSWORD);
+  await c.unlock(PASSWORD);
   return c;
 }
 
@@ -139,7 +138,7 @@ describe("deleting a vault while a key is being published into it", () => {
 
   it("settles both: neither waits on the other", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await settled(store);
     const field = deviceKeyField(await genuineRecord(Date.now() - 1000));
 
@@ -159,7 +158,7 @@ describe("deleting a vault while a key is being published into it", () => {
 
   it("settles both when the delete is asked for first", async () => {
     const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     await settled(store);
     const field = deviceKeyField(await genuineRecord(Date.now() - 1000));
 

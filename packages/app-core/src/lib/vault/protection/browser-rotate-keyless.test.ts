@@ -1,5 +1,4 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import { randomBytes } from "@opensesame/vault-core";
 import {
   afterAll,
@@ -231,7 +230,7 @@ describe("the files of a vault survive a rotation of its key", () => {
     store.lock();
 
     const reopened = newStore();
-    await unlockVaultWithPasswordForTests(reopened, password);
+    await reopened.unlock(password);
     expect(await readFile(PERSONAL_TOMB, "settings/probe")).toEqual(bytes);
   });
 });

@@ -1,5 +1,5 @@
 import { type Organization, overlapCast } from "@opensesame/os-domain";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { expect, it } from "vitest";
 import { loadConfig } from "../config.js";
 import type { AppContext } from "../context.js";

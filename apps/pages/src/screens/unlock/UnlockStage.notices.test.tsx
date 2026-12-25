@@ -93,6 +93,7 @@ describe("the lock-v5 screens own their notification region", () => {
           <FrontDoor
             onOpenSetup={() => undefined}
             onOpenJoin={() => undefined}
+            onUseDeviceKey={() => undefined}
           />
         </Notices>
       </MemoryRouter>,
@@ -114,7 +115,7 @@ describe("the lock-v5 screens own their notification region", () => {
     await userEvent.click(bell);
     expect(screen.getByRole("dialog", { name: "Notifications" })).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Set up your own" }),
+      screen.getByRole("button", { name: "Create my vault" }),
     ).toBeTruthy();
   });
 });

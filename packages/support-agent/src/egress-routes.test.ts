@@ -1,4 +1,4 @@
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { expect, it } from "vitest";
 import { SUPPORT_LIMITS } from "./contract.js";
 import { sanitizeSupportRequest } from "./egress.js";

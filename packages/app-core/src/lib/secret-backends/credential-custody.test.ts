@@ -1,5 +1,4 @@
 import { createCredential } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -104,7 +103,7 @@ it("keeps a BWS token in an actual vault credential, never in either public or d
   expect(
     secretBackendRuntimeConfiguration(saved.connectionId, tomb),
   ).toBeNull();
-  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
+  await vaultStore.unlock(runtimePassword);
   expect(actualCredentials(saved.connectionId).fields.get("token")).toBe(token);
 });
 

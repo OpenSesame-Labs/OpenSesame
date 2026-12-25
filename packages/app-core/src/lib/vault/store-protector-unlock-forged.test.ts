@@ -22,13 +22,12 @@ import {
   clearVaultSurface,
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 beforeEach(clearVaultSurface);
 
 async function ageVault() {
   const store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   await store.saveItem(createItem("note", "kept across the lock"));
   await store.flushPendingWrites();
   const candidate = await store.protection.enrollExternal({

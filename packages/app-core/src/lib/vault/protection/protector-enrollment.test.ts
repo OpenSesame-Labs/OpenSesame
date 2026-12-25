@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import { generateAgeKeyPair } from "../../age-keys.js";
 import { kvGet } from "../../kv.js";
 import { VaultStore } from "../store.js";
@@ -156,7 +155,7 @@ describe("enrolling an age recipient", () => {
     ).rejects.toMatchObject({ code: "unavailable" });
 
     const store = new VaultStore();
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     const candidate = await store.protection.enrollExternal({
       kind: "age-recipient",
     });

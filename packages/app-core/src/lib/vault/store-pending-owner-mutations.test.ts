@@ -1,5 +1,4 @@
 /** A primary-only pending unlock cannot remove its remaining configured factors. */
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { expect, test } from "vitest";
 import {
   OWNER_PASSWORD,
@@ -8,7 +7,7 @@ import {
 test("pending second step cannot mutate primary credentials or disable configured factors", async () => {
   const f = await retiredOwnerFixture(true);
   try {
-    await unlockVaultWithPasswordForTests(f.store, OWNER_PASSWORD);
+    await f.store.unlock(OWNER_PASSWORD);
     expect(f.store.getSnapshot().awaitingSecondStep).toBe(true);
     expect(f.store.isGenuineSession()).toBe(false);
     const before = f.store.getSnapshot();

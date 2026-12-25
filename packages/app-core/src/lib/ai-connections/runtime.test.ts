@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -276,7 +275,7 @@ describe("recovery", () => {
       vaultStore.lock();
     });
     await expect(deleteAiConnection(connection.connectionId)).rejects.toThrow();
-    await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
+    await vaultStore.unlock(runtimePassword);
     expect(readAiConnection(connection.connectionId)).not.toBeNull();
     expect(readDeviceRows()).toHaveLength(1);
   });

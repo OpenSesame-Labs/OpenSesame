@@ -4298,14 +4298,14 @@
       "49291a53"
     ],
     "packages/app-core/src/lib/vault/store.ts": [
-      "a7257405",
-      "1ddb9f62",
-      "ca80f9fb",
-      "4ed0fefb",
-      "8324da0f",
-      "84171ee7",
-      "efdf5d81",
-      "3646ba62"
+      "6c2e0917",
+      "69d425ee",
+      "c9ef0809",
+      "7068ac8f",
+      "f69e8b5f",
+      "0fe46bb4",
+      "19003a9f",
+      "2743d22a"
     ],
     "packages/app-core/src/lib/vault/store-unlock-session.ts": [
       "324d400e",
@@ -4988,14 +4988,14 @@
       "ef62615b"
     ],
     "packages/app-core/src/lib/vault/store-passkey.test.ts": [
-      "e05c8bf0",
-      "4e381d92",
-      "78386bd8",
-      "a9e5a146",
-      "841a238c",
-      "4a73051a",
-      "dd49b6f2",
-      "bc22fdda"
+      "e214bb86",
+      "88201da0",
+      "0f7ec88c",
+      "b018fd94",
+      "28a73029",
+      "1946ae48",
+      "02cb9217",
+      "051780a8"
     ],
     "packages/app-core/src/lib/vault/store-protector-unlock.test.ts": [
       "b27f3a59",

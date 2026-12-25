@@ -30,7 +30,6 @@ import {
   formatPluginPairingCode,
   readPluginDaemonConfig,
 } from "./plugin-pairing.js";
-import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const PAGES = "https://opensesame-labs.github.io";
@@ -85,7 +84,7 @@ beforeEach(async () => {
   vaultStore.loadActiveProjectScope();
   vi.spyOn(localNetworkFetchSeams, "eligible").mockReturnValue(true);
   vi.spyOn(pluginDaemonSeams, "pageOrigin").mockReturnValue(PAGES);
-  await createVaultWithPasswordForTests(vaultStore, PASSWORD);
+  await vaultStore.create(PASSWORD);
   stop = subscribePluginPairing(() => {});
 });
 
