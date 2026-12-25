@@ -18,6 +18,7 @@
     "verify:first-vault": "node scripts/verify-first-vault.mjs",
     "verify:unlock-idle-guide": "node scripts/verify-unlock-idle-guide.mjs",
     "sweep:unlock-idle-guide": "node scripts/unlock-idle-guide-sweep-shots.mjs",
+    "verify:field-formatters-sweep": "node scripts/field-formatters-sweep-shots.mjs",
     "verify:startup": "node scripts/verify-startup.mjs",
     "verify:self-hosted-connectors": "node scripts/verify-self-hosted-connectors.mjs",
     "verify:auth": "node scripts/verify-auth-flow.mjs",
