@@ -755,6 +755,25 @@ function plainField(value) {
   return value.length > 0 && !/[ ()\-./]/.test(value);
 }
 
+/** Letters and digits only. Separator characters stay `plainField`'s job. */
+function fieldBody(value) {
+  return value.replace(/[ ()\-./]/g, "");
+}
+
+/**
+ * After-phase formatter output, not only a string that contains separators.
+ * Exact `spec.shown` covers grouped card, IBAN, and phone text and the
+ * case-only licence `D1234567`. The same body as `spec.shown` with separators
+ * removed covers an uppercase IBAN that never grew spaces. The raw keystrokes
+ * (`d1234567`, ungrouped card digits) are not formatter output.
+ */
+function matchesFormatterOutput(value, spec) {
+  if (value === spec.shown) return true;
+  const body = fieldBody(value);
+  if (body === fieldBody(spec.raw)) return false;
+  return body === fieldBody(spec.shown);
+}
+
 async function expectAutocompleteOff(field, name) {
   const auto = await field.getAttribute("autocomplete");
   if (auto !== "off") {
@@ -849,9 +868,16 @@ async function captureFieldEvidence(page, dir, phase, slug, field, spec) {
   await field.fill("");
   await typeInto(field, spec.raw, { plain: false });
   if (plain) {
-    const value = await readSettled(field, (current) => current.length > 0);
+    // First non-empty sample is still the raw keystrokes while a formatter
+    // catches up. Wait until the value stops changing, then reject the
+    // after-phase display (`spec.shown`) as well as separator characters.
+    const value = await readStable(field);
     if (!value) throw new Error(`before ${spec.name} stayed empty after typing`);
-    if (!plainField(value)) {
+    if (
+      value === spec.shown ||
+      matchesFormatterOutput(value, spec) ||
+      !plainField(value)
+    ) {
       throw new Error(
         `before ${spec.name}: published site already formats: ${value}`,
       );
