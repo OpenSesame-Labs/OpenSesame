@@ -15,6 +15,10 @@
  *     .../screenshots/{before|after}/{profile}/{iphone|ipad}/
  *   SWEEP_DEVICE=iphone|ipad|chromium  default chromium (desktop viewport)
  *   EVIDENCE_DIST, VITE_BASE, PLAYWRIGHT_CHROMIUM (chromium launch only)
+ *   SWEEP_LIVE_URL — when set, open that deployed origin instead of the
+ *     loopback dist (the dist index check is skipped). Before shots of the
+ *     live site use this. The page is still the front door: "Set up your own"
+ *     when that road is there, otherwise "Choose features first".
  *
  * WebKit devices launch `webkit` with the real Playwright descriptor
  * (`devices['iPhone 13']` or `devices['iPad Pro 11']`), not a viewport.
@@ -46,6 +50,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, devices, webkit } from "@playwright/test";
+import { stubPrfResults } from "./lib/auth-flow-harness.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import {
   confirmMinimal,
@@ -86,7 +91,8 @@ if (DEVICE !== "chromium" && !WEBKIT_DEVICE_NAME[DEVICE]) {
   process.exit(2);
 }
 const webkitDevice = DEVICE !== "chromium";
-if (!fs.existsSync(path.join(dist, "index.html"))) {
+const liveUrl = process.env.SWEEP_LIVE_URL?.trim() ?? "";
+if (!liveUrl && !fs.existsSync(path.join(dist, "index.html"))) {
   console.error(`missing build at ${dist}`);
   process.exit(2);
 }
@@ -311,12 +317,38 @@ async function captureAddPasswordItem(page) {
   }
 }
 
-async function walkBefore(page) {
-  await clearOverlays(page);
+/** Deployed front door, or the older "Choose features first" road. */
+async function openFrontDoor(page) {
+  const own = page.getByRole("button", { name: "Set up your own", exact: true });
+  const legacy = page.getByRole("button", {
+    name: "Choose features first",
+    exact: true,
+  });
+  const started = Date.now();
+  let which = "";
+  while (Date.now() - started < PATIENCE.timeout) {
+    await clearOverlays(page);
+    if (await own.isVisible().catch(() => false)) {
+      which = "own";
+      break;
+    }
+    if (await legacy.isVisible().catch(() => false)) {
+      which = "legacy";
+      break;
+    }
+    await page.waitForTimeout(250);
+  }
+  if (!which) {
+    throw new Error(
+      "front door did not show Set up your own or Choose features first",
+    );
+  }
   await shot(page, "front-door");
-  await page
-    .getByRole("button", { name: "Choose features first", exact: true })
-    .click();
+  await (which === "own" ? own : legacy).click();
+}
+
+async function walkBefore(page) {
+  await openFrontDoor(page);
   const choice = page.getByRole("button", {
     name: SETUP[PROFILE],
     exact: true,
@@ -337,9 +369,12 @@ async function walkBefore(page) {
   return true;
 }
 
-const served = await serveLoopbackDist({ dist, base, host: "localhost" });
-const url = served.href;
-const closeServer = () => served.close();
+// Passkey RP ids must be a DNS name. localhost, never a loopback IP.
+const served = liveUrl
+  ? null
+  : await serveLoopbackDist({ dist, base, host: "localhost" });
+const url = liveUrl || served.href;
+const closeServer = () => (served ? served.close() : Promise.resolve());
 const browser = webkitDevice
   ? await webkit.launch()
   : await chromium.launch({
@@ -358,7 +393,31 @@ try {
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "webdriver", { get: () => false });
   });
+  // Same WebKitGTK OPFS failure as verify-first-vault: getDirectory throws
+  // UnknownError and boot never draws the door. Hide it so shots still run.
+  if (webkitDevice) {
+    await context.addInitScript(() => {
+      const storage = navigator.storage;
+      if (!storage) return;
+      const hide = (target) => {
+        try {
+          Object.defineProperty(target, "getDirectory", {
+            configurable: true,
+            value: undefined,
+          });
+        } catch {
+          /* non-configurable */
+        }
+      };
+      hide(storage);
+      const proto = Object.getPrototypeOf(storage);
+      if (proto) hide(proto);
+    });
+  }
   const page = await context.newPage();
+  // Chromium's virtual authenticator does not return PRF results. The after
+  // seal stays disabled until the page sees them. Before shots do not need it.
+  if (!webkitDevice && PHASE === "after") await stubPrfResults(page);
   if (!webkitDevice) await addAuthenticator(context, page);
   page.on("pageerror", (error) => {
     console.error(`pageerror: ${error.message}`);

@@ -23,6 +23,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, devices, webkit } from "@playwright/test";
+import { stubPrfResults } from "./lib/auth-flow-harness.mjs";
 import { serve } from "./lib/push-worker-harness.mjs";
 
 const dist = path.resolve(
@@ -87,7 +88,10 @@ const VAULT_AUTHENTICATOR = {
 };
 
 const server = deployed ? null : await serve(dist, base, null);
-const url = deployed ?? `http://127.0.0.1:${server.address().port}${base}`;
+// WebAuthn RP id must be a DNS name — loopback IPs disable the passkey seal.
+const url =
+  deployed ??
+  `http://localhost:${server.address().port}${base}`;
 function launchBrowser(engine) {
   if (engine === "webkit") {
     return webkit.launch({
@@ -121,14 +125,19 @@ async function press(walk, locator) {
 
 /** First-visit offers sit over the roads and would take the click. */
 async function dismissOffers(page) {
-  const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
-  for (let guard = 0; guard < 4; guard += 1) {
-    const visible = await dismiss
-      .first()
-      .isVisible()
-      .catch(() => false);
-    if (!visible) break;
-    await dismiss.first().click();
+  const buttons = [
+    page.getByRole("button", { name: /^Dismiss offer:/ }),
+    page.getByRole("button", { name: "Not now", exact: true }),
+  ];
+  for (const dismiss of buttons) {
+    for (let guard = 0; guard < 4; guard += 1) {
+      const visible = await dismiss
+        .first()
+        .isVisible()
+        .catch(() => false);
+      if (!visible) break;
+      await dismiss.first().click();
+    }
   }
 }
 
@@ -138,6 +147,13 @@ async function chooseSetup(page, walk) {
     name: "Set up your own",
     exact: true,
   });
+  // An offer can cover the road on a phone before the button is reachable.
+  const started = Date.now();
+  while (Date.now() - started < PATIENCE.timeout) {
+    await dismissOffers(page);
+    if (await setup.isVisible().catch(() => false)) break;
+    await page.waitForTimeout(250);
+  }
   await setup.waitFor(PATIENCE);
   await page.waitForTimeout(1500);
   await noTour(page, "over the front door");
@@ -159,6 +175,18 @@ async function chooseSetup(page, walk) {
       ? page.getByRole("button", { name: "Skip all", exact: true })
       : lead;
   await press(walk, choice);
+  await acceptLoopbackPasskeyHost(page, walk);
+}
+
+/** Loopback dev host: passkey host check must be accepted before the seal enables. */
+async function acceptLoopbackPasskeyHost(page, walk) {
+  const proceed = page.getByRole("button", {
+    name: "Continue on localhost",
+    exact: true,
+  });
+  if (await proceed.isVisible().catch(() => false)) {
+    await press(walk, proceed);
+  }
 }
 
 /** Printed, the page is the sheet's first sentence and the key, nothing else. */
@@ -336,6 +364,29 @@ async function walkOnce(walk) {
       ...walk.device,
       ignoreHTTPSErrors: Boolean(deployed),
     });
+    // Playwright WebKitGTK rejects navigator.storage.getDirectory with
+    // UnknownError. Once the at-rest key is durable that rejection aborts
+    // boot, so the door never appears. Hiding the method is the no-OPFS
+    // path: the walk stays in memory and still reaches the passkey seal.
+    if (engine === "webkit") {
+      await context.addInitScript(() => {
+        const storage = navigator.storage;
+        if (!storage) return;
+        const hide = (target) => {
+          try {
+            Object.defineProperty(target, "getDirectory", {
+              configurable: true,
+              value: undefined,
+            });
+          } catch {
+            /* non-configurable */
+          }
+        };
+        hide(storage);
+        const proto = Object.getPrototypeOf(storage);
+        if (proto) hide(proto);
+      });
+    }
     await context.addInitScript(() => {
       Object.defineProperty(navigator, "webdriver", { get: () => false });
       const key = "__loads";
@@ -353,12 +404,15 @@ async function walkOnce(walk) {
       };
     }, walk.workerDelay);
     const page = await context.newPage();
+    if (engine === "chromium" && !walk.gateOnly) {
+      await stubPrfResults(page);
+    }
+    page.on("pageerror", (error) => errors.push(error.message));
     // Chromium CDP would finish the seal. A gate-only walk must see the
     // passkey screen after create fails, so it never gets an authenticator.
     if (engine === "chromium" && !walk.gateOnly) {
       await addVaultAuthenticator(context, page);
     }
-    page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await chooseSetup(page, walk);
     if (walk.gateOnly) {
@@ -387,6 +441,7 @@ async function walkOnce(walk) {
           "no legacy password create heading",
         );
       };
+      await dismissOffers(page);
       await noPasswordCreate();
       // Chromium rejects create with no authenticator. WebKit may never
       // reject, so abort that request and do not sit on the 15s wait.
