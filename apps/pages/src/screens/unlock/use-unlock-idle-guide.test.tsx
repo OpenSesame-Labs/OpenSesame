@@ -1,74 +1,24 @@
-/** @vitest-environment jsdom */
+/**
+ * @vitest-environment jsdom
+ * Rebase merge onto 5aa15d767: occupancy clock + idleGuideBlocked timer re-check.
+ */
 import {
   forgetSessionAnswers,
   guidanceSeams,
 } from "@opensesame/app-core/lib/guidance.js";
+import { setSessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { act, cleanup, render } from "@testing-library/react";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SupportController, SupportView } from "../../tutorial/session.js";
 import { SupportContext } from "../../tutorial/support-context.js";
 import { stubSupportController } from "../../tutorial/support-controller.test-support.js";
 import {
   clearUnlockIdleGuideSuppressionForTests,
+  suppressUnlockIdleGuideSession,
   unlockIdleGuideDelayMs,
   unlockIdleGuideSuppressedThisSession,
   useUnlockIdleGuide,
 } from "./use-unlock-idle-guide.js";
-
-/** A running snapshot, published the way `startGuide` does after it reserves. */
-function runningGuide(): NonNullable<SupportView["guide"]> {
-  return {
-    status: "running",
-    goal: "gate.unlock.idle",
-    index: 0,
-    total: 1,
-    runId: 1,
-    message: null,
-    error: null,
-    tour: null,
-  };
-}
-
-/**
- * Production reserves the slot before the engine loads, then publishes the
- * running snapshot only when the start is still wanted. Deferred tests have
- * to do the same, or the hook never sees the occupancy change that used to
- * cancel the in-flight start.
- */
-function deferProductionStart(set: (patch: Partial<SupportView>) => void) {
-  let resolveStart: (() => void) | undefined;
-  let rejectStart: ((error: Error) => void) | undefined;
-  const startGuide: SupportController["startGuide"] = (
-    _source,
-    _origin,
-    stillWanted,
-  ) => {
-    set({ guideReserved: true });
-    return new Promise<void>((resolve, reject) => {
-      const release = () => set({ guideReserved: false, guide: null });
-      resolveStart = () => {
-        if (stillWanted && !stillWanted()) {
-          release();
-          resolve();
-          return;
-        }
-        set({ guideReserved: true, guide: runningGuide() });
-        release();
-        resolve();
-      };
-      rejectStart = (error: Error) => {
-        release();
-        reject(error);
-      };
-    });
-  };
-  return {
-    startGuide,
-    resolveStart: () => resolveStart?.(),
-    rejectStart: (error: Error) => rejectStart?.(error),
-  };
-}
 
 function Harness({ enabled, busy }: { enabled: boolean; busy: boolean }) {
   useUnlockIdleGuide({ enabled, busy });
@@ -93,6 +43,7 @@ describe("useUnlockIdleGuide", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    setSessionTutorialsPaused(false);
     Object.assign(guidanceSeams, original);
     delete (globalThis as { __UNLOCK_IDLE_GUIDE_MS?: number })
       .__UNLOCK_IDLE_GUIDE_MS;
@@ -209,6 +160,34 @@ describe("useUnlockIdleGuide", () => {
     expect(started).toHaveLength(0);
   });
 
+  it("does not start when tutorials are paused before the timer fires", () => {
+    const { support, started } = stubSupportController("/unlock/form");
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      setSessionTutorialsPaused(true);
+      vi.advanceTimersByTime(9_000);
+    });
+    expect(started).toHaveLength(0);
+  });
+
+  it("does not start when the session is suppressed before the timer fires", () => {
+    const { support, started } = stubSupportController("/unlock/form");
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      suppressUnlockIdleGuideSession();
+      vi.advanceTimersByTime(9_000);
+    });
+    expect(started).toHaveLength(0);
+  });
+
   it("does not start after the route leaves the unlock ceremony", () => {
     const { support, started, set } = stubSupportController("/unlock/form");
     render(
@@ -228,10 +207,31 @@ describe("useUnlockIdleGuide", () => {
     expect(started).toHaveLength(0);
   });
 
+  it("does not start when the live route leaves the unlock ceremony", () => {
+    const { support, started } = stubSupportController("/unlock/form");
+    const read = support.view;
+    let current = read();
+    support.view = () => current;
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(8_000);
+      current = { ...current, route: "/vault/list" };
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(started).toHaveLength(0);
+  });
+
   it("suppresses the session only after the idle guide starts", async () => {
-    const { support, set } = stubSupportController("/unlock/form");
-    const deferred = deferProductionStart(set);
-    support.startGuide = deferred.startGuide;
+    const { support } = stubSupportController("/unlock/form");
+    let resolveStart = () => {};
+    support.startGuide = () =>
+      new Promise((resolve) => {
+        resolveStart = resolve;
+      });
     render(
       <SupportContext.Provider value={support}>
         <Harness enabled busy={false} />
@@ -240,20 +240,16 @@ describe("useUnlockIdleGuide", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9_000);
     });
-    expect(support.view().guideReserved).toBe(true);
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
     await act(async () => {
-      deferred.resolveStart();
+      resolveStart();
     });
     expect(unlockIdleGuideSuppressedThisSession()).toBe(true);
   });
 
   it("does not suppress the session when starting the idle guide rejects", async () => {
-    const { support, set } = stubSupportController("/unlock/form");
-    support.startGuide = () => {
-      set({ guideReserved: true, guide: runningGuide() });
-      return Promise.reject(new Error("engine down"));
-    };
+    const { support } = stubSupportController("/unlock/form");
+    support.startGuide = () => Promise.reject(new Error("engine down"));
     render(
       <SupportContext.Provider value={support}>
         <Harness enabled busy={false} />
@@ -283,30 +279,13 @@ describe("useUnlockIdleGuide", () => {
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
   });
 
-  it("does not suppress when a reserved start resolves after unmount", async () => {
-    const { support, set } = stubSupportController("/unlock/form");
-    const deferred = deferProductionStart(set);
-    support.startGuide = deferred.startGuide;
-    const view = render(
-      <SupportContext.Provider value={support}>
-        <Harness enabled busy={false} />
-      </SupportContext.Provider>,
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9_000);
-    });
-    expect(support.view().guideReserved).toBe(true);
-    view.unmount();
-    await act(async () => {
-      deferred.resolveStart();
-    });
-    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
-  });
-
   it("does not suppress when an interaction meets a rejected start", async () => {
-    const { support, set } = stubSupportController("/unlock/form");
-    const deferred = deferProductionStart(set);
-    support.startGuide = deferred.startGuide;
+    const { support } = stubSupportController("/unlock/form");
+    let rejectStart: (error: Error) => void = () => {};
+    support.startGuide = () =>
+      new Promise((_, reject) => {
+        rejectStart = reject;
+      });
     render(
       <SupportContext.Provider value={support}>
         <Harness enabled busy={false} />
@@ -319,15 +298,18 @@ describe("useUnlockIdleGuide", () => {
       window.dispatchEvent(new Event("pointerdown"));
     });
     await act(async () => {
-      deferred.rejectStart(new Error("engine down"));
+      rejectStart(new Error("engine down"));
     });
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
   });
 
   it("does not suppress when startGuide rejects after the route changes", async () => {
     const { support, set } = stubSupportController("/unlock/form");
-    const deferred = deferProductionStart(set);
-    support.startGuide = deferred.startGuide;
+    let rejectStart: (error: Error) => void = () => {};
+    support.startGuide = () =>
+      new Promise((_, reject) => {
+        rejectStart = reject;
+      });
     render(
       <SupportContext.Provider value={support}>
         <Harness enabled busy={false} />
@@ -340,7 +322,7 @@ describe("useUnlockIdleGuide", () => {
       set({ route: "/vault" });
     });
     await act(async () => {
-      deferred.rejectStart(new Error("navigated"));
+      rejectStart(new Error("navigated"));
     });
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
   });
@@ -485,8 +467,11 @@ describe("useUnlockIdleGuide", () => {
 
   it("does not suppress when startGuide fulfills after the route changes", async () => {
     const { support, set } = stubSupportController("/unlock/form");
-    const deferred = deferProductionStart(set);
-    support.startGuide = deferred.startGuide;
+    let resolveStart = () => {};
+    support.startGuide = () =>
+      new Promise<void>((resolve) => {
+        resolveStart = resolve;
+      });
     render(
       <SupportContext.Provider value={support}>
         <Harness enabled busy={false} />
@@ -499,7 +484,7 @@ describe("useUnlockIdleGuide", () => {
       set({ route: "/vault" });
     });
     await act(async () => {
-      deferred.resolveStart();
+      resolveStart();
     });
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
   });

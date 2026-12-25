@@ -28,7 +28,7 @@
  * `VERIFY_SKIP_BUILD=1` reuses `dist-profiles/ios-add-row-<key>/`.
  */
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { devices, webkit } from "@playwright/test";
@@ -379,19 +379,19 @@ async function walkProfile(walk, dist) {
   // Ephemeral WebKit contexts are private-browsing storage: OPFS rejects
   // getDirectory and the app stays on the boot screen. A persistent profile
   // is the same store Safari uses outside a private window.
+  const profileDir = mkdtempSync(path.join(tmpdir(), "ios-add-row-"));
   const iphone = { ...devices["iPhone 13"] };
   delete iphone.defaultBrowserType;
-  const context = await webkit.launchPersistentContext(
-    mkdtempSync(path.join(tmpdir(), "ios-add-row-")),
-    {
+  let context;
+  let page;
+  try {
+    context = await webkit.launchPersistentContext(profileDir, {
       headless: true,
       ...iphone,
       serviceWorkers: "block",
-    },
-  );
-  const page = await context.newPage();
-  page.setDefaultTimeout(20_000);
-  try {
+    });
+    page = await context.newPage();
+    page.setDefaultTimeout(20_000);
     await page.goto(server.href, { waitUntil: "domcontentloaded" });
     await dismissOffers(page);
     await doorGuest(page).tap();
@@ -406,12 +406,13 @@ async function walkProfile(walk, dist) {
     console.log(`[ios-add-row] ${walk.name} stable within ${STABLE_PX}px`);
   } catch (error) {
     await page
-      .screenshot({ path: path.join(dir, "error.png") })
-      .catch(() => {});
+      ?.screenshot({ path: path.join(dir, "error.png") })
+      ?.catch(() => {});
     throw error;
   } finally {
-    await context.close();
+    await context?.close().catch(() => {});
     await server.close();
+    rmSync(profileDir, { recursive: true, force: true });
   }
 }
 

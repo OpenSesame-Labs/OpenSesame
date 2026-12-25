@@ -249,8 +249,9 @@ async function pinOrPasswordDoor(page) {
 /**
  * Passkey only, same ceremony as `sealWithPasskey` in `verify-first-vault.mjs`:
  * wait for "Create vault with passkey", click it, dismiss the recovery sheet,
- * then wait for Lock vault. A missing passkey, or a door that still offers a
- * PIN or master password, fails the run. Nothing here seals another way.
+ * then wait for Lock vault. A missing passkey fails the run. A door that still
+ * shows a PIN or master password fails the run even when Lock vault appears.
+ * Nothing here seals another way.
  */
 async function sealVault(page) {
   const passkey = page.getByRole("button", {
@@ -280,6 +281,13 @@ async function sealVault(page) {
       blocked
         ? `Passkey seal did not open the vault. The door still shows a PIN or master password. ${PASSKEY_POLICY}`
         : `Passkey seal did not open the vault (Lock vault never appeared). ${PASSKEY_POLICY}`,
+    );
+  }
+  // Lock vault can appear while the create door is still on screen. That is
+  // still a PIN or master-password affordance, and it is not a fallback.
+  if (await pinOrPasswordDoor(page)) {
+    throw new Error(
+      `Passkey seal opened the vault, but the door still shows a PIN or master password. ${PASSKEY_POLICY}`,
     );
   }
 }
@@ -456,7 +464,11 @@ async function captureFields(page, suffix) {
   const country = page.getByLabel(/Issuing country/);
   await country.waitFor(PATIENCE);
   await country.selectOption("US");
-  const licence = await revealField(page, "Add licence number", /^Licence number$/);
+  const licence = await revealField(
+    page,
+    "Add licence number",
+    /^Licence number$/,
+  );
   await typeInto(licence, LICENCE);
   await revealSecret(page, licence, "licence number");
   await licence.scrollIntoViewIfNeeded();
@@ -466,7 +478,10 @@ async function captureFields(page, suffix) {
   await openTyped(page, PACKS[3]);
   let phone = page.getByLabel(/^Telephone/);
   if (!(await visible(phone.first()))) {
-    const add = page.getByRole("button", { name: "Add telephone", exact: true });
+    const add = page.getByRole("button", {
+      name: "Add telephone",
+      exact: true,
+    });
     await add.waitFor(PATIENCE);
     await add.click();
     phone = page.getByLabel(/^Telephone/);
