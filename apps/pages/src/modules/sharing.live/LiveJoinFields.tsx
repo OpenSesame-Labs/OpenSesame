@@ -108,7 +108,8 @@ export function JoinVaultPasskeySeal({
       <legend>Create your own vault</legend>
       <p className="live-help">
         <IconInfo size={14} aria-hidden="true" /> This is your vault, separate
-        from the owner’s. Seal it with a passkey before you join.
+        from the owner’s. Seal it with a passkey before you join. Later, you
+        can save a recovery key in Settings, under Security.
       </p>
       <button
         type="button"

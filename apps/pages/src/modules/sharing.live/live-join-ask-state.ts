@@ -21,6 +21,19 @@ import {
 import { liveTrustRefusal } from "./live-join-trust.js";
 import { sealJoinerVault } from "./live-join-vault-seal.js";
 
+/**
+ * What the joiner typed. A passkey seals the vault, so these fields have no
+ * password and no confirmation.
+ */
+type AskFields = {
+  pasted: string;
+  code: string;
+  name: string;
+  note: string;
+  peerTrust: string;
+  useRoutes: boolean;
+};
+
 /** The in-memory join draft, with device-sealing fields kept only in this mount. */
 function useAskDraft() {
   const [pasted, setPasted] = useDraftField("pasted");
@@ -37,15 +50,16 @@ function useAskDraft() {
     joinDraft.useRoutes = next;
     setRoutesState(next);
   };
+  const fields: AskFields = {
+    pasted,
+    code,
+    name,
+    note,
+    peerTrust,
+    useRoutes,
+  };
   return {
-    fields: {
-      pasted,
-      code,
-      name,
-      note,
-      peerTrust,
-      useRoutes,
-    },
+    fields,
     set: {
       setPasted,
       setCode,
@@ -69,7 +83,6 @@ function useAskDraft() {
   };
 }
 
-type AskFields = ReturnType<typeof useAskDraft>["fields"];
 export type VaultStatus = "empty" | "locked" | "unlocked";
 
 /** Why the joiner's own vault cannot be made yet; null when it can. */

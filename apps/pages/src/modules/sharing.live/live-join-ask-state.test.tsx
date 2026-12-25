@@ -94,6 +94,9 @@ describe("the live join ask", () => {
       form.getByText("Create your vault with a passkey before joining."),
     ).toBeTruthy();
     expect(form.queryByLabelText("Your vault password")).toBeNull();
+    expect(
+      form.getByText(/save a recovery key in Settings, under Security/),
+    ).toBeTruthy();
   });
 
 });
