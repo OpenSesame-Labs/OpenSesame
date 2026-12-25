@@ -671,6 +671,26 @@ async function readSettled(field, ready) {
   return value;
 }
 
+async function readStable(field, stableMs = 160) {
+  // The first sample can still be the pre-keystroke value. A predicate of
+  // `current === before` on that poll is a false pass, so it never returns.
+  let value = await field.inputValue();
+  const deadline = Date.now() + 2_000;
+  while (Date.now() < deadline) {
+    await field.page().waitForTimeout(40);
+    const next = await field.inputValue();
+    if (next !== value) {
+      value = next;
+      continue;
+    }
+    await field.page().waitForTimeout(stableMs);
+    const settled = await field.inputValue();
+    if (settled === value) return settled;
+    value = settled;
+  }
+  return field.inputValue();
+}
+
 function plainField(value) {
   return value.length > 0 && !value.includes(" ") && !/[()]/.test(value);
 }
@@ -692,10 +712,7 @@ async function expectInputMode(field, name, mode) {
 async function expectRejects(field, name, char) {
   const before = await field.inputValue();
   await field.pressSequentially(char, { delay: 20 });
-  const value = await readSettled(
-    field,
-    (current) => !current.includes(char) && current === before,
-  );
+  const value = await readStable(field);
   if (value.includes(char) || value !== before) {
     throw new Error(`${name} accepted ${JSON.stringify(char)}: ${value}`);
   }
