@@ -210,6 +210,10 @@ describe("UnlockScreen — first run, which authenticator", () => {
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );
+    // Host WebAuthn can be fine while the PRF probe says no. The seal stays shut.
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.click(submitButton());
+    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
     stubPasskeyCreateHandshake();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });

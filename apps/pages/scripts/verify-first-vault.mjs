@@ -260,7 +260,7 @@ function missingWebkitExecutable(error) {
 }
 
 async function walkOnce(walk) {
-  const engine = walk.engine ?? "chromium";
+  let engine = walk.engine ?? "chromium";
   let browser;
   let context;
   const errors = [];
@@ -268,18 +268,23 @@ async function walkOnce(walk) {
     try {
       browser = await launchBrowser(engine);
     } catch (launchError) {
-      // Launch only. Assertion failures stay failures.
+      // Launch only. Assertion failures stay failures. A missing WebKit
+      // install is a skip of that engine, not a skip of the passkey gate.
       if (
         walk.gateOnly &&
         engine === "webkit" &&
         missingWebkitExecutable(launchError)
       ) {
+        const message =
+          launchError instanceof Error ? launchError.message : String(launchError);
         console.log(
-          `SKIP ${walk.name}: webkit unavailable (${launchError.message})`,
+          `SKIP ${walk.name}: WebKit browser is not installed (${message}). Running the passkey gate on Chromium.`,
         );
-        return;
+        engine = "chromium";
+        browser = await launchBrowser(engine);
+      } else {
+        throw launchError;
       }
-      throw launchError;
     }
     context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
@@ -344,8 +349,10 @@ async function walkOnce(walk) {
       // how a finished seal would look if the button merely came back.
       await page.waitForFunction(
         () => {
+          // Contains, same as the unit test's aria-label check. An exact
+          // attribute match misses a label that also carries a reason.
           const button = document.querySelector(
-            'button[aria-label="Create vault with passkey"]',
+            'button[aria-label*="Create vault with passkey"]',
           );
           if (!(button instanceof HTMLButtonElement)) return false;
           if (button.getAttribute("aria-busy") === "true") return false;

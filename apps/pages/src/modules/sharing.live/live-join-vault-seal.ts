@@ -1,4 +1,5 @@
 import { ensureOwnerPerson } from "@opensesame/app-core/lib/local-directory-bootstrap.js";
+import { offerRecoveryKey } from "@opensesame/app-core/lib/vault/pending-import.js";
 import {
   startPasskeyCreateHandshake,
   type PasskeyCreateHandshake,
@@ -34,34 +35,32 @@ export async function sealJoinerVault(input: {
       handshake,
     );
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
+    // Same offer the door's makeVault makes once the owner record exists.
+    offerRecoveryKey();
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
     // sealNewVault can switch tombs and then throw, and createWithPasskey
     // can leave a shell other than the one recorded after a successful seal.
     const leftTomb = input.store.activeTomb();
     if (leftTomb !== priorTomb) {
-      let removed = false;
       try {
         await removeVault(leftTomb);
-        removed = true;
       } catch {
         // The shell may already be gone. Still try to restore the prior vault.
       }
       try {
         await switchVault(priorTomb);
       } catch (switchFailure) {
-        // A successful remove must not hide a failed return to the prior tomb.
-        if (removed) {
-          const original =
-            caught instanceof Error ? caught.message : "Vault seal failed";
-          const switched =
-            switchFailure instanceof Error
-              ? switchFailure.message
-              : "Could not switch back to the previous vault";
-          throw new Error(`${original}; ${switched}`, {
-            cause: switchFailure,
-          });
-        }
+        // A failed remove must not hide a failed return to the prior tomb.
+        const original =
+          caught instanceof Error ? caught.message : "Vault seal failed";
+        const switched =
+          switchFailure instanceof Error
+            ? switchFailure.message
+            : "Could not switch back to the previous vault";
+        throw new Error(`${original}; ${switched}`, {
+          cause: switchFailure,
+        });
       }
     }
     throw caught;
