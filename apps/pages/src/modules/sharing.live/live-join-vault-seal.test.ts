@@ -115,12 +115,12 @@ describe("sealJoinerVault rollback", () => {
     expect(offerRecoveryKey).not.toHaveBeenCalled();
   });
 
-  it("relocks and removes an in-place seal when ensureOwnerPerson fails on the same tomb", async () => {
-    const lock = vi.fn();
+  it("destroys an in-place seal when ensureOwnerPerson fails on the same tomb", async () => {
+    const destroy = vi.fn().mockResolvedValue(undefined);
     const store = {
       activeTomb: vi.fn().mockReturnValue("personal"),
       createWithPasskey: vi.fn().mockResolvedValue(undefined),
-      lock,
+      destroy,
     };
     ensureOwnerPerson.mockRejectedValueOnce(new Error("directory failed"));
     await expect(
@@ -130,11 +130,35 @@ describe("sealJoinerVault rollback", () => {
         cleanedName: "Alex",
       }),
     ).rejects.toThrow("directory failed");
-    expect(lock).toHaveBeenCalledTimes(1);
-    expect(removeVault).toHaveBeenCalledWith("personal");
-    expect(lock.mock.invocationCallOrder[0]).toBeLessThan(
-      removeVault.mock.invocationCallOrder[0],
-    );
+    expect(store.createWithPasskey).toHaveBeenCalledTimes(1);
+    expect(ensureOwnerPerson).toHaveBeenCalledWith("personal", "Alex");
+    expect(destroy).toHaveBeenCalledTimes(1);
+    const created = store.createWithPasskey.mock.invocationCallOrder[0] ?? 0;
+    const owner = ensureOwnerPerson.mock.invocationCallOrder[0] ?? 0;
+    const undone = destroy.mock.invocationCallOrder[0] ?? 0;
+    expect(created).toBeGreaterThan(0);
+    expect(created).toBeLessThan(owner);
+    expect(owner).toBeLessThan(undone);
+    expect(removeVault).not.toHaveBeenCalled();
+    expect(switchVault).not.toHaveBeenCalled();
+    expect(offerRecoveryKey).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed destroy when an in-place seal cannot be undone", async () => {
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn().mockResolvedValue(undefined),
+      destroy: vi.fn().mockRejectedValue(new Error("destroy failed")),
+    };
+    ensureOwnerPerson.mockRejectedValueOnce(new Error("directory failed"));
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "empty",
+        cleanedName: "Alex",
+      }),
+    ).rejects.toThrow("directory failed; destroy failed");
+    expect(removeVault).not.toHaveBeenCalled();
     expect(switchVault).not.toHaveBeenCalled();
     expect(offerRecoveryKey).not.toHaveBeenCalled();
   });
