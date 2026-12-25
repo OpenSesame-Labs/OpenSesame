@@ -30,6 +30,17 @@ function runtime(): GuideRuntime {
 
 const program = { goal: "none", instructions: [] } as unknown as GuideProgram;
 
+it("keeps password committed when a sibling engine starts a tour", async () => {
+  const runnerA = tourRunner(runtime(), AUTHORED_GUIDE_LIMITS);
+  const runnerB = tourRunner(runtime(), AUTHORED_GUIDE_LIMITS);
+  const first = runnerA.runGuide(program, "authored");
+  setEditorPasswordCommitted(true);
+  const second = runnerB.runGuide(program, "authored");
+  expect(readEditorPasswordCommitted()).toBe(true);
+  await first;
+  await second;
+});
+
 it("clears a committed password when a tour starts or restarts", async () => {
   const runner = tourRunner(runtime(), AUTHORED_GUIDE_LIMITS);
   setEditorPasswordCommitted(true);
