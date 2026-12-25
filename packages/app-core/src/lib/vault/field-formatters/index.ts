@@ -1,7 +1,12 @@
 export { formatCardExpiry } from "./card.js";
 export type { UsDriverLicenseRule } from "./drivers-license.js";
 export { usDriverLicenseRules } from "./drivers-license.js";
-export { caretAfterSlots, normalizeCountryCode } from "./generic.js";
+export {
+  type AppliedFieldEdit,
+  applyFieldEdit,
+  caretAfterSlots,
+  normalizeCountryCode,
+} from "./generic.js";
 export { fieldFormatterFor } from "./registry.js";
 export type {
   FieldEdit,

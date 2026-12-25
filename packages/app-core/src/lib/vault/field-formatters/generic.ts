@@ -274,6 +274,39 @@ export function maskedFormatter(model: MaskModel): FieldFormatter {
   };
 }
 
+/** What the editor stores and where the caret sits after one keystroke. */
+export type AppliedFieldEdit = {
+  readonly canonical: string;
+  readonly display: string;
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+};
+
+/**
+ * Run a formatter's edit, then keep the canonical form for storage.
+ * `display` is what the input shows; separators are not stored.
+ */
+export function applyFieldEdit(
+  formatter: FieldFormatter,
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+  context?: FieldFormatterContext,
+): AppliedFieldEdit {
+  const edit = formatter.applyEdit(
+    value,
+    selectionStart,
+    selectionEnd,
+    context,
+  );
+  return {
+    canonical: formatter.canonicalize(edit.value, context),
+    display: edit.value,
+    selectionStart: edit.selectionStart,
+    selectionEnd: edit.selectionEnd,
+  };
+}
+
 /**
  * Uppercase letters, digits, and single hyphens. Member ids and group numbers
  * have no universal checksum; the shape is the check.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type FieldFormatter,
   type FieldFormatterContext,
+  applyFieldEdit,
   fieldFormatterFor,
   formatCardExpiry,
 } from "./index.js";
@@ -170,6 +171,12 @@ describe("bank account formatters", () => {
     const pasted = edit(iban, "gb82 west 1234 5698 7654 32");
     expect(pasted.value).toBe("GB82 WEST 1234 5698 7654 32");
     expect(iban.canonicalize(pasted.value)).toBe(canonical);
+    expect(applyFieldEdit(iban, "gb82 west", 9, 9)).toEqual({
+      canonical: "GB82WEST",
+      display: "GB82 WEST ",
+      selectionStart: 10,
+      selectionEnd: 10,
+    });
     roundTrip(iban, canonical);
     expect(iban.inputAttributes().autoCapitalize).toBe("characters");
   });

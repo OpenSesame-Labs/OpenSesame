@@ -36,14 +36,20 @@ import {
 } from "./EnvironmentFields.js";
 import { FormatHint } from "./FormatHint.js";
 import { type ChangeField, FieldControl } from "./TypedFieldInputs.js";
+import {
+  editorSectionFields,
+  formattedFieldText,
+} from "./typed-field-display.js";
 /** The editor for every plugin-defined type, drawn from its definition. */
 export function TypedFieldInputs({
   definition,
+  typeId,
   itemName,
   values,
   onChange,
 }: {
   definition: ItemTypeDefinition;
+  typeId: string;
   itemName: string;
   values: FieldValues;
   onChange: ChangeField;
@@ -59,6 +65,7 @@ export function TypedFieldInputs({
   return (
     <GenericTypedFieldInputs
       definition={definition}
+      typeId={typeId}
       values={values}
       onChange={onChange}
     />
@@ -67,10 +74,12 @@ export function TypedFieldInputs({
 
 function GenericTypedFieldInputs({
   definition,
+  typeId,
   values,
   onChange,
 }: {
   definition: ItemTypeDefinition;
+  typeId: string;
   values: FieldValues;
   onChange: ChangeField;
 }) {
@@ -88,40 +97,47 @@ function GenericTypedFieldInputs({
       {definition.spec.sections.map((section) => (
         <div className="editor__grid" key={section.id}>
           <span className="label editor__grouplabel">{section.title}</span>
-          {section.fields.map((field) => {
-            const value = values[field.id];
-            return (
-              <OptionalField
-                key={field.id}
-                present={
-                  field.required === true || displayText(field, value) !== ""
-                }
-                command={`Add ${field.label.toLowerCase()}`}
-                onAdd={
-                  field.multiple === true && asList(value).length === 0
-                    ? () => onChange(field.id, [""])
-                    : undefined
-                }
-              >
-                <div className="field">
-                  <label htmlFor={field.id} title={field.help}>
-                    {field.label}
-                    {field.required === true ? " *" : ""}
-                  </label>
-                  <FieldControl
-                    field={field}
-                    value={value}
-                    revealed={revealed}
-                    toggle={toggle}
-                    onChange={onChange}
-                  />
-                  {isString(value) && value.trim() !== "" ? (
-                    <FormatHint typeId={definition.metadata.id} value={value} />
-                  ) : null}
-                </div>
-              </OptionalField>
-            );
-          })}
+          {editorSectionFields(typeId, section.id, section.fields).map(
+            (field) => {
+              const value = values[field.id];
+              return (
+                <OptionalField
+                  key={field.id}
+                  present={
+                    field.required === true || displayText(field, value) !== ""
+                  }
+                  command={`Add ${field.label.toLowerCase()}`}
+                  onAdd={
+                    field.multiple === true && asList(value).length === 0
+                      ? () => onChange(field.id, [""])
+                      : undefined
+                  }
+                >
+                  <div className="field">
+                    <label htmlFor={field.id} title={field.help}>
+                      {field.label}
+                      {field.required === true ? " *" : ""}
+                    </label>
+                    <FieldControl
+                      typeId={typeId}
+                      field={field}
+                      value={value}
+                      values={values}
+                      revealed={revealed}
+                      toggle={toggle}
+                      onChange={onChange}
+                    />
+                    {isString(value) && value.trim() !== "" ? (
+                      <FormatHint
+                        typeId={definition.metadata.id}
+                        value={value}
+                      />
+                    ) : null}
+                  </div>
+                </OptionalField>
+              );
+            },
+          )}
         </div>
       ))}
     </>
@@ -260,7 +276,12 @@ function GenericTypedFieldRows({
         const rows = section.fields
           .map((field) => ({
             field,
-            text: displayText(field, values[field.id]),
+            text: formattedFieldText(
+              definition.metadata.id,
+              field,
+              values[field.id],
+              values,
+            ),
           }))
           .filter((row) => row.text !== "");
         if (rows.length === 0) return null;
