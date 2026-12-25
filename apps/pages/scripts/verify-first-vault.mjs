@@ -154,6 +154,25 @@ async function chooseSetup(page, walk) {
   await press(walk, choice);
 }
 
+/** Printed, the page is the sheet's first sentence and the key, nothing else. */
+async function onPaper(page, key) {
+  await page.emulateMedia({ media: "print" });
+  const printed = await page.evaluate(() => {
+    const seen = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const { parentElement: owner, data } = walk.currentNode;
+      if (data.trim() && owner.checkVisibility({ visibilityProperty: true }))
+        seen.push(data);
+    }
+    return seen.join(" ");
+  });
+  await page.emulateMedia({ media: "screen" });
+  const bare = (text) => text.replace(/\s/g, "");
+  const sentence = await page.locator(".recovery-offer > p").first().innerText();
+  assert.equal(bare(printed), bare(sentence + key), "paper has the key only");
+}
+
 async function sealWithPasskey(page, walk) {
   const seal = page.getByRole("button", {
     name: "Create vault with passkey",
@@ -176,6 +195,7 @@ async function sealWithPasskey(page, walk) {
     key.replace(/\s/g, "").length >= 32,
     "recovery key must be shown before dismiss",
   );
+  await onPaper(page, key);
   await shot(page, walk, "4-recovery");
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
