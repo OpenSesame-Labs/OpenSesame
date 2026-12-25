@@ -12,7 +12,7 @@ import {
   newValues,
   passwordMethod,
 } from "@opensesame/vault-core";
-import type { FieldValues } from "@opensesame/vault-item-types";
+import type { FieldValue, FieldValues } from "@opensesame/vault-item-types";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 /** @vitest-environment jsdom */
@@ -81,6 +81,25 @@ function savedItem(): VaultItem {
   return item;
 }
 
+function isFieldRecord(
+  value: FieldValue | undefined,
+): value is Record<string, string> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Group patches keep sibling defaults. A scalar or list replaces its field. */
+function mergeFieldValues(base: FieldValues, patch: FieldValues): FieldValues {
+  const merged: Record<string, FieldValue> = { ...base };
+  for (const [key, patchValue] of Object.entries(patch)) {
+    const baseValue = merged[key];
+    merged[key] =
+      isFieldRecord(baseValue) && isFieldRecord(patchValue)
+        ? { ...baseValue, ...patchValue }
+        : patchValue;
+  }
+  return merged;
+}
+
 function typedItem(
   typeId: string,
   name: string,
@@ -92,7 +111,7 @@ function typedItem(
   return {
     ...createTypedItem(
       definition,
-      { ...newValues(definition), ...patch },
+      mergeFieldValues(newValues(definition), patch),
       name,
     ),
     id,
