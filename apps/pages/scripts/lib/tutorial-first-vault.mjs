@@ -280,7 +280,6 @@ async function generatePassword(page, step, check, first, label) {
     await generate.click();
     if (recovery) {
       await step("editor.generate-password", steps.generate);
-      await step("item.editor.password", passwordStep);
     } else {
       await step(
         "item.editor.password",

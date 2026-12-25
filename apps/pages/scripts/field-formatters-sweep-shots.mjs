@@ -175,13 +175,15 @@ async function visible(locator) {
   return false;
 }
 
-async function clearOverlays(page) {
+async function clearOverlays(page, { escape = true } = {}) {
   await dismissGateOffers(page);
   for (const label of ["Exit tutorial", "Skip tutorial", "Not now"]) {
     const button = page.getByRole("button", { name: label, exact: true });
     if (await visible(button)) await button.click();
   }
-  await page.keyboard.press("Escape").catch(() => undefined);
+  if (escape) {
+    await page.keyboard.press("Escape").catch(() => undefined);
+  }
   const recovery = page.getByRole("dialog", { name: "Save your recovery key" });
   if (await visible(recovery)) {
     await recovery.getByRole("button", { name: "Remind me later" }).click();
@@ -789,11 +791,18 @@ async function revealSecret(page, field, name) {
     .catch(() => undefined);
 }
 
-async function shootFocusedField(page, field, dir, basename, phase) {
+async function shootFocusedField(
+  page,
+  field,
+  dir,
+  basename,
+  phase,
+  { keepKeyboard = false } = {},
+) {
   await field.click();
   await field.scrollIntoViewIfNeeded();
   await page.waitForTimeout(phase === "after" ? 120 : 60);
-  await clearOverlays(page);
+  await clearOverlays(page, { escape: !keepKeyboard });
   await shoot(page, dir, basename);
 }
 
@@ -840,7 +849,9 @@ async function captureFieldEvidence(page, dir, phase, slug, field, spec) {
     await expectAutocompleteOff(field, spec.name);
     if (spec.inputMode) {
       await expectInputMode(field, spec.name, spec.inputMode);
-      await shootFocusedField(page, field, dir, `${prefix}-keyboard`, phase);
+      await shootFocusedField(page, field, dir, `${prefix}-keyboard`, phase, {
+        keepKeyboard: true,
+      });
     }
   }
   await shootFocusedField(page, field, dir, `${prefix}-formatted`, phase);
