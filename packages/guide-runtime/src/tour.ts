@@ -343,6 +343,7 @@ async function holdBeat(
       // it is ready so the Next click can focus the following field.
       if (
         raced.kind === "observed" &&
+        until !== null &&
         textReadyWait(until) &&
         until !== null &&
         alreadyHolds(ports, until, mountedCounts)
