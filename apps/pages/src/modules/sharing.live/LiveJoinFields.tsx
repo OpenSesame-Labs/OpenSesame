@@ -122,6 +122,10 @@ export function JoinVaultPasskeySeal({
         <p className="live-help" role="status">
           {host.reason}
         </p>
+      ) : !passkeyOk ? (
+        <p className="live-help" role="status">
+          This browser cannot create a passkey vault.
+        </p>
       ) : null}
     </fieldset>
   );
