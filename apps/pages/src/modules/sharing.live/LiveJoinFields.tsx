@@ -94,10 +94,12 @@ export function JoinPersonFields(props: PersonFields) {
 
 export function JoinVaultPasskeySeal({
   host,
+  passkeyOk,
   busy,
   onSeal,
 }: {
   host: WebauthnHostCheck;
+  passkeyOk: boolean;
   busy: boolean;
   onSeal: () => void;
 }) {
@@ -111,7 +113,7 @@ export function JoinVaultPasskeySeal({
       <button
         type="button"
         className="btn"
-        disabled={busy || !host.ok}
+        disabled={busy || !host.ok || !passkeyOk}
         onClick={onSeal}
       >
         Create vault with passkey

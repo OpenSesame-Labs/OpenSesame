@@ -33,6 +33,8 @@ async function finishDefaultSetup(page) {
   const minimal = page.getByRole("button", { name: /^Minimal$/ });
   await minimal.waitFor({ state: "visible", timeout: 30000 });
   await minimal.click();
+  const anyway = page.getByRole("button", { name: "Use Minimal anyway", exact: true });
+  if ((await anyway.count()) > 0) await anyway.click();
   await passkeySealPage(page).waitFor({ state: "visible", timeout: 30000 });
 }
 
@@ -92,9 +94,6 @@ export async function sealByKeyboard(page, tabTo) {
 
 /** Turn the sign-in features on, then add Google on setup's Identity tab. */
 export async function addGoogleInSetup(page) {
-  await doorSetup(page).click();
-  await page.getByRole("button", { name: "Full", exact: true }).click();
-  await passkeySealPage(page).waitFor({ timeout: 20000 });
   await doorSetup(page).click();
   await page.getByRole("button", { name: "Custom", exact: true }).click();
   await page.getByRole("tab", { name: "identity", exact: true }).click();

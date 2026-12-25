@@ -115,7 +115,7 @@ function JoinAskFields({
   const { pasted, code, name, note, peerTrust, useRoutes } = fields;
   const { setPasted, setCode, setName, setNote, setPeerTrust, setUseRoutes } =
     set;
-  const { passkeyHost, sealBusy, sealOwnVault } = state;
+  const { passkeyHost, passkeyOk, sealBusy, sealOwnVault } = state;
   return (
     <>
       {held && link ? <StatusMark tone="ok" label="Link in hand" /> : null}
@@ -143,6 +143,7 @@ function JoinAskFields({
       {vaultStatus === "empty" || vaultStatus === "locked" ? (
         <JoinVaultPasskeySeal
           host={passkeyHost}
+          passkeyOk={passkeyOk}
           busy={busy || sealBusy}
           onSeal={() => {
             void sealOwnVault();
