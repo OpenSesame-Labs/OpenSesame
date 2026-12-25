@@ -189,9 +189,16 @@ const vaultOpen = (page) =>
     .first()
     .waitFor(PATIENCE);
 
+async function dismissTutorial(page) {
+  const tour = page.getByRole("button", { name: "Exit tutorial" });
+  if (await tour.isVisible().catch(() => false)) await tour.click();
+}
+
 /** The offered recovery key really opens the vault after reload. */
 async function proveRecoveryKey(page, walk, key) {
   await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1500);
+  await dismissTutorial(page);
   await page
     .getByRole("button", { name: "Forgotten how to unlock?" })
     .click();
@@ -213,8 +220,7 @@ async function comeBack(page, walk) {
   await unlock.waitFor(PATIENCE);
   await shot(page, walk, "5-coming-back");
   await page.waitForTimeout(1500);
-  const tour = page.getByRole("button", { name: "Exit tutorial" });
-  if (await tour.isVisible().catch(() => false)) await tour.click();
+  await dismissTutorial(page);
   await press(walk, unlock);
   await vaultOpen(page);
 }
