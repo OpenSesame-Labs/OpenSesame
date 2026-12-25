@@ -138,6 +138,14 @@ describe("an authored list that outgrows its model budget", () => {
     ).not.toThrow();
   });
 
+  it("documents the authored state-fact count named on the budget", () => {
+    // SUPPORT_LIMITS.maxStateFacts says the registry authors 45 facts.
+    expect(GUIDE_PREDICATES).toHaveLength(45);
+    expect(GUIDE_PREDICATES.length).toBeLessThanOrEqual(
+      SUPPORT_LIMITS.maxStateFacts,
+    );
+  });
+
   it("retains every contributed route through egress and guide validation", () => {
     const context = buildSupportPageContext({ ...BASE, route: "/vault" });
     const expected = mergedGuideRoutes().map((route) => route.id);

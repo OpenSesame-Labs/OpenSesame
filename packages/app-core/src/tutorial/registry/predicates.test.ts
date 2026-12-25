@@ -33,6 +33,8 @@ import {
   observeGuidePredicate,
   readGuidePredicate,
   resetGuidePredicatesForTest,
+  resetGuideTourState,
+  setEditorPasswordCommitted,
 } from "./state.js";
 import { mountGuideTarget } from "./targets.js";
 
@@ -103,6 +105,15 @@ describe("reading a predicate", () => {
     }
     expect(readGuidePredicate("vault.unlocked")).toBe(false);
     expect(readGuidePredicate("vault.empty")).toBe(true);
+  });
+
+  it("clears a committed password when a tour starts", () => {
+    setEditorPasswordCommitted(true);
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
+    resetGuideTourState();
+    expect(readGuidePredicate("editor.password.committed")).toBe(false);
+    resetGuideTourState();
+    expect(readGuidePredicate("editor.password.committed")).toBe(false);
   });
 
   it("reports where the person is, from the route registry rather than the raw path", () => {

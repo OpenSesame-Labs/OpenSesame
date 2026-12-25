@@ -1,3 +1,4 @@
+import { resetGuideTourState } from "@opensesame/app-core/tutorial/registry/state.js";
 import type { GuideLimits, GuideProgram } from "@opensesame/guide-lang";
 import type { GuideOutcome, GuideRuntime } from "@opensesame/guide-runtime";
 import type { GuideOrigin } from "./engine.js";
@@ -104,6 +105,7 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
       program: Parameters<GuideRuntime["start"]>[0],
       origin: GuideOrigin,
     ): Promise<GuideOutcome> {
+      resetGuideTourState();
       retain();
       const run = ++generation;
       tour.program = program;
@@ -127,6 +129,9 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
     },
     nextStep: () => runtime.next(),
     backStep: () => runtime.back(),
-    restartGuide: () => runtime.restart(),
+    restartGuide: () => {
+      resetGuideTourState();
+      runtime.restart();
+    },
   };
 }

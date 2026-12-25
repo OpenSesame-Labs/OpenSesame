@@ -1,4 +1,19 @@
+import { newPasswordMethod } from "@opensesame/vault-core";
+
 /** The parts of the first-vault walkthrough share one title and goal. */
+
+/**
+ * Pepper on a brand-new account (ADR 0174). The copy line follows this draft.
+ * The walk does not open pepper settings or change the product default.
+ */
+const NEW_ACCOUNT_INCLUDES_PEPPER = newPasswordMethod(
+  "walk",
+  "1970-01-01T00:00:00.000Z",
+).pepper;
+
+const COPY_PASSWORD_STEP = NEW_ACCOUNT_INCLUDES_PEPPER
+  ? 'focus "item.copy-generated" "Copy the password to the clipboard. Add your pepper at the end when you use it." side=bottom'
+  : 'focus "item.copy-generated" "Copy the password to the clipboard." side=bottom';
 
 /** The create page, walked: a password, the same again, one button. */
 const CREATE_STEPS = [
@@ -48,7 +63,8 @@ export const FIRST_VAULT_PASSKEY_STEPS = [
  * Cancel or Escape closes the editor without a write. Only a save that
  * actually seals makes the predicate true. The copy control exists only on
  * the saved item, so its `appear` wait follows the save as the way into the
- * copy step. A successful copy completes the walkthrough.
+ * copy step. A successful copy completes the walkthrough. That step names a
+ * pepper only while a new account still includes one.
  */
 const PASSWORD_STEPS = [
   'navigate "/vault/list"',
@@ -68,7 +84,7 @@ const PASSWORD_STEPS = [
   'focus "item.editor.save" "Select Save item to save this account and password." side=top',
   'wait state "vault.has-items" is=true timeout=60000',
   'wait target "item.copy-generated" event=appear timeout=60000',
-  'focus "item.copy-generated" "Copy the password to the clipboard." side=bottom',
+  COPY_PASSWORD_STEP,
   'wait target "item.copy-generated" event=activate timeout=60000',
   'success "Copied."',
   "end",
