@@ -27,7 +27,7 @@ import {
   FRESH_GUEST_STATUS_UNKNOWN_MESSAGE,
 } from "@opensesame/app-core/lib/guest-auth.js";
 import { signOut } from "@opensesame/app-core/lib/session-exit.js";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { FailureNotice } from "../components/FailureNotice.js";
 import { GateTools, RoadButton } from "../components/GateTools.js";
 import { IconAuthority } from "../components/Icons.js";
@@ -101,6 +101,15 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
   useSupportRoute("/unlock/door");
   const setupRef = useGuideTarget<HTMLButtonElement>("unlock.setup");
   const firstRoad = useRef<HTMLButtonElement | null>(null);
+  // A fresh inline ref is detached with null on every commit, which clears
+  // the unlock.setup guide target. Keep one callback for the life of the door.
+  const assignSetupRoad = useCallback(
+    (element: HTMLButtonElement | null) => {
+      firstRoad.current = element;
+      setupRef(element);
+    },
+    [setupRef],
+  );
   const { paneRef, cardRef, notesRef, dial } = useIdleDial();
   const { pending: busy, failure: guestFailed } = useGuestStart();
 
@@ -145,10 +154,7 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
           {/* The name is the road; the second line describes it, so a
               screen reader hears "Set up your own" and then what it takes. */}
           <RoadButton
-            ref={(element) => {
-              firstRoad.current = element;
-              setupRef(element);
-            }}
+            ref={assignSetupRoad}
             className="road road--lead"
             descriptionId="door-setup-kind"
             onClick={() => onOpenSetup()}
