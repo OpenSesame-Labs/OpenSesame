@@ -782,7 +782,10 @@ async function captureFields(page, dir, phase) {
   await openTyped(page, PACKS[2]);
   const country = page.getByLabel(/Issuing country/);
   await country.waitFor(PATIENCE);
-  await country.selectOption("US");
+  // Published pages still use a text field. The local editor uses <select>.
+  const tag = await country.evaluate((element) => element.tagName);
+  if (tag === "SELECT") await country.selectOption("US");
+  else await country.fill("US");
   const licence = await revealField(
     page,
     "Add licence number",
