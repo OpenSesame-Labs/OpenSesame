@@ -783,8 +783,9 @@ async function revealSecret(page, field, name) {
     name: `Reveal ${name}`,
     exact: true,
   });
+  // Hidden duplicates share the name. A bare click() is a strict-mode throw.
   if (!(await visible(button))) return;
-  await button.click();
+  await clickFirstVisible(button);
   const handle = await field.elementHandle();
   if (!handle) return;
   await page
