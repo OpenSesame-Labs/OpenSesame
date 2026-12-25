@@ -464,6 +464,7 @@ function UnlockForm({
         <h1 className="unlock__title">
           {unlockTitle({
             signIn: showSignIn,
+            signInStage,
             firstRun,
             awaitingSecondStep,
           })}

@@ -177,7 +177,7 @@ async function sealWithPasskey(page, walk) {
     "recovery key must be shown before dismiss",
   );
   await shot(page, walk, "4-recovery");
-  await sheet.getByRole("button", { name: "Remind me later" }).click();
+  await sheet.getByRole("button", { name: "I’ve saved it" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
   return key;
 }
