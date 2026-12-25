@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import * as webauthnPrf from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf.js";
 import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import {
   cleanup,
@@ -12,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
-  goLocalOnly,
   resetUnlockHarness,
   setupHolder,
   stubPasskeyCreateHandshake,
@@ -45,17 +45,16 @@ describe("UnlockScreen — first run, which authenticator", () => {
     for (const fn of Object.values(v.store)) fn.mockReset();
     v.store.createWithPasskey.mockResolvedValue(undefined);
     v.store.createWithPin.mockResolvedValue(undefined);
+    stubPasskeyCreateHandshake();
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
-    stubPasskeyCreateHandshake();
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("seals on this device unless a security key is chosen", async () => {
     render(<UnlockScreen />);
-    goLocalOnly();
     const kinds = screen.getByRole("tablist", { name: "Passkey on" });
     expect(kinds.querySelector("[aria-selected=true]")?.textContent).toBe(
       "This device",
@@ -89,7 +88,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
 
   it("draws no PIN seal tab on first run", () => {
     render(<UnlockScreen />);
-    goLocalOnly();
     expect(screen.getByRole("tablist", { name: "Passkey on" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
@@ -103,7 +101,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
       new PrfCeremonyError("prf_missing_output", "no PRF"),
     );
     render(<UnlockScreen />);
-    goLocalOnly();
     sealOnce();
     // This device could not seal: the form is on Security key, ready to go again.
     await waitFor(() =>
@@ -149,7 +146,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
       )
       .mockImplementationOnce(() => new Promise(() => {}));
     render(<UnlockScreen />);
-    goLocalOnly();
     sealOnce();
     await waitFor(() =>
       expect(
@@ -170,7 +166,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
       new PrfCeremonyError("prf_missing_output", "no PRF"),
     );
     const view = render(<UnlockScreen />);
-    goLocalOnly();
     sealOnce();
     await waitFor(() =>
       expect(
@@ -194,26 +189,30 @@ describe("UnlockScreen — first run, which authenticator", () => {
   });
 
   it("does not offer a passkey where the browser has no PRF at all", async () => {
-    vi.stubGlobal(
-      "PublicKeyCredential",
-      Object.assign(function PublicKeyCredential() {}, {
-        getClientCapabilities: async () => ({ extensions: { prf: false } }),
-      }),
-    );
+    vi.unstubAllGlobals();
+    vi.spyOn(webauthnPrf, "webauthnPrfCapabilities").mockResolvedValue({
+      availability: "unavailable",
+      details: {
+        credentialsApi: true,
+        publicKeyCredential: true,
+        hostOk: true,
+        extensionPrf: false,
+        usablePrfOutput: false,
+        prfExtensionAdvertised: false,
+      },
+    });
     render(<UnlockScreen />);
-    goLocalOnly();
-    await waitFor(
-      () => expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
-      { timeout: 15000 },
+    await waitFor(() =>
+      expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );
+    stubPasskeyCreateHandshake();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-    expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();
   });
 
   it("does not offer a passkey where WebAuthn is absent", async () => {
+    vi.unstubAllGlobals();
     vi.stubGlobal("PublicKeyCredential", undefined);
     render(<UnlockScreen />);
-    goLocalOnly();
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );

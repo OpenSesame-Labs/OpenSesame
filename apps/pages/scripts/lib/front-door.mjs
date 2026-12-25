@@ -29,7 +29,16 @@ export function doorSetup(page) {
   });
 }
 
+async function dismissGateOffers(page) {
+  const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
+  for (let guard = 0; guard < 4; guard += 1) {
+    if (!(await dismiss.first().isVisible().catch(() => false))) break;
+    await dismiss.first().click();
+  }
+}
+
 async function finishDefaultSetup(page) {
+  await dismissGateOffers(page);
   const lead = page.getByRole("button", { name: "Default", exact: true });
   await lead.waitFor({ state: "visible", timeout: 30000 });
   await lead.click();
@@ -42,6 +51,7 @@ async function finishDefaultSetup(page) {
 export async function openDeviceKeyForm(page) {
   const seal = passkeySealPage(page);
   if (await seal.isVisible().catch(() => false)) return;
+  await dismissGateOffers(page);
   await doorSetup(page).click();
   await finishDefaultSetup(page);
 }
