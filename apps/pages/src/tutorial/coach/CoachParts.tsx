@@ -57,7 +57,7 @@ type TourProgress = { offset: number; count: number };
  * CoachHud.test.tsx re-derives it from the guide, so an edit that changes the
  * walk's length fails the meter test instead of drifting the counter silently.
  */
-export const FIRST_VAULT_SHELL_STEPS = 8;
+export const FIRST_VAULT_SHELL_STEPS = 7;
 
 /** Join the create page's steps to their continuation in the shell. */
 export function firstVaultTourProgress(target: string | null): TourProgress {

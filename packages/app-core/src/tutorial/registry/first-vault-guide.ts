@@ -51,32 +51,30 @@ const PASSWORD_STEPS = [
   'wait route "/vault/list" timeout=15000',
   'focus "vault.create" "Select New item (+) to add an account." side=bottom',
   'wait target "vault.create" event=activate timeout=60000',
-  'focus "item.editor.name" "Name the account. Select Next." side=bottom',
-  'focus "editor.password-options" "Open Password options." side=top',
-  'wait target "editor.password-options-open" event=appear timeout=60000',
-  'focus "editor.pepper-options" "Pepper is your own secret, added when using the password. Turn it off for this walkthrough. Select Next." side=top',
-  'focus "editor.generate-password" "Select Generate another password." side=top',
+  'focus "item.editor.name" "Type a name for this account. Select Next when you are done." side=bottom',
+  'focus "item.editor.username" "Type your username or email. Select Next when you are done." side=bottom',
+  'focus "item.editor.password" "Type a password, or tap generate to make one. Select Next when you are done." side=top',
   'wait target "editor.generate-password" event=activate timeout=60000',
   'focus "item.editor.save" "Select Save item to save this account and password." side=top',
   'wait state "vault.has-items" is=true timeout=60000',
   'wait target "item.copy-generated" event=appear timeout=60000',
-  'focus "item.copy-generated" "Copy the password. If pepper is on, add your secret at its position. Paste each part before copying the next." side=bottom',
+  'focus "item.copy-generated" "Copy the password to the clipboard." side=bottom',
   'wait target "item.copy-generated" event=activate timeout=60000',
-  'success "Copied. Add your secret if pepper is on."',
+  'success "Copied."',
   "end",
 ] as const;
 
 export const FIRST_VAULT_SHELL_GUIDE = [
   "guide/1",
   'goal "gate.front-door"',
-  'say "Your vault is ready. Next, create an account and copy its password."',
+  'say "Your vault is ready. This walkthrough creates an account, adds a password, saves it, and copies it."',
   ...PASSWORD_STEPS,
 ].join("\n");
 
 export const FIRST_ITEM_GUIDE = [
   "guide/1",
   'goal "vault.item.first"',
-  'say "Create your first account, generate a password, and copy it."',
+  'say "This walkthrough creates your first account: name it, enter a username, add a password, save, and copy."',
   ...PASSWORD_STEPS,
 ].join("\n");
 

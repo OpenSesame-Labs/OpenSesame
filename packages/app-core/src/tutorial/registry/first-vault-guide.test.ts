@@ -2,6 +2,7 @@
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import { expect, it, vi } from "vitest";
 import {
+  FIRST_ITEM_GUIDE,
   FIRST_VAULT_PACK_GUIDE,
   FIRST_VAULT_SHELL_GUIDE,
   firstVaultGateGuide,
@@ -48,7 +49,10 @@ it("walks the create page and nothing else before the vault opens", () => {
     "unlock.create",
   ]);
   expect(guide).toContain('wait state "vault.unlocked" is=true');
-  expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "editor.generate-password"');
+  expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "item.editor.password"');
+  expect(FIRST_VAULT_SHELL_GUIDE).toContain(
+    'wait target "editor.generate-password"',
+  );
   expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "item.copy-generated"');
 });
 
@@ -80,4 +84,27 @@ it("never ends the sign-in tour on a screen with no vault and no next step", () 
   expect(guideGoal("gate.sign-in")?.guide).toContain(
     'wait target "unlock.create-password" event=appear',
   );
+});
+
+const ADVANCED_PASSWORD_TOUR_MARKERS = [
+  "editor.password-options",
+  "editor.pepper-options",
+  "password-options-open",
+  "Turn it off",
+  "pepper is on",
+] as const;
+
+it("keeps advanced password settings out of the default first-item walk", () => {
+  for (const guide of [
+    FIRST_ITEM_GUIDE,
+    FIRST_VAULT_SHELL_GUIDE,
+    FIRST_VAULT_PACK_GUIDE,
+  ]) {
+    for (const marker of ADVANCED_PASSWORD_TOUR_MARKERS) {
+      expect(guide, marker).not.toContain(marker);
+    }
+    expect(guide).toContain('focus "item.editor.username"');
+    expect(guide).toContain('focus "item.editor.password"');
+    expect(guide).toContain('success "Copied."');
+  }
 });

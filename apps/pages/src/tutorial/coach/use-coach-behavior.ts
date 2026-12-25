@@ -57,17 +57,18 @@ export function canReturn(
     return (
       tour.count === FIRST_VAULT_SHELL_STEPS &&
       [
-        "editor.password-options",
-        "editor.pepper-options",
-        "editor.generate-password",
+        "item.editor.username",
+        "item.editor.password",
         "item.editor.save",
       ].includes(tour.target ?? "")
     );
   }
   if (guide.goal === "vault.item.first") {
-    return !["item.editor.name", "item.copy-generated"].includes(
-      tour.target ?? "",
-    );
+    return ![
+      "item.editor.name",
+      "item.editor.username",
+      "item.copy-generated",
+    ].includes(tour.target ?? "");
   }
   return true;
 }

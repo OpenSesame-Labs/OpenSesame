@@ -1,6 +1,6 @@
 import { closeWithZoomCheck } from "./tutorial-interact.mjs";
 
-const COPIED_MESSAGE = "Copied. Add your secret if pepper is on.";
+const COPIED_MESSAGE = "Copied.";
 
 function keepPepper() {
   return (
@@ -197,7 +197,7 @@ export async function saveAndCopyPassword(
 ) {
   await recoverEmptyPepper(page, step, check, first, label);
   await page.getByRole("button", { name: "Save item" }).click();
-  await step("item.copy-generated", first + 6);
+  await step("item.copy-generated", first + 5);
   check(
     await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
     `${label}: Back does not return to the closed editor`,
@@ -233,7 +233,7 @@ export async function saveAndCopyPassword(
         '[data-guide-targets~="item.copy-generated"][aria-label="Copy rest of password"]',
       )
       .waitFor({ state: "visible", timeout: 15000 });
-    await step("item.copy-generated", first + 6);
+    await step("item.copy-generated", first + 5);
     await captureTutorialState(page, "pepper-copy-rest");
     check(
       (await page

@@ -18,4 +18,10 @@ export const COVERAGE_EXEMPT = {
 
   "target:identity.org-signin":
     "sits in the Organizations tab, which a URL query selects, so a guide cannot navigate there; it also needs an owner with a session on a remote Identity API, so it cannot be reached with Next alone",
+  "target:editor.password-options":
+    "the first-password walk generates from the password field and never opens Password options, and no other tour points at the options key, so Next cannot be promised to land on it",
+  "target:editor.password-options-open":
+    "this marker is present only while Password options are open; the first-password walk never opens them, and no tour waits on the open state",
+  "target:editor.pepper-options":
+    "pepper stays at the product default during the first-password walk, and no tour points at the pepper choice, so Next cannot be promised to reach it",
 } as const satisfies Readonly<Record<string, string>>;
