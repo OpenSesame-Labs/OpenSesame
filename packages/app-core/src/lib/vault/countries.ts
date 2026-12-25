@@ -541,13 +541,19 @@ const BY_NAME = new Map(
 
 /** Names people type that are not the ISO English short name. */
 const COUNTRY_ALIASES: Readonly<Record<string, string>> = {
+  bolivia: "BO",
+  bosnia: "BA",
   britain: "GB",
+  brunei: "BN",
   "cape verde": "CV",
+  "british virgin islands": "VG",
   "czech republic": "CZ",
   "dr congo": "CD",
   drc: "CD",
+  "falkland islands": "FK",
   "great britain": "GB",
   holland: "NL",
+  iran: "IR",
   "holy see": "VA",
   "ivory coast": "CI",
   laos: "LA",
@@ -564,6 +570,7 @@ const COUNTRY_ALIASES: Readonly<Record<string, string>> = {
   tanzania: "TZ",
   "the netherlands": "NL",
   turkey: "TR",
+  uae: "AE",
   uk: "GB",
   usa: "US",
   "united states of america": "US",
