@@ -1,3 +1,4 @@
+import { itemDisplayName } from "./display-name.js";
 import { itemTypeId, typeExtension } from "./item-types.js";
 import type { Folder, LegacyItemKind, VaultItem } from "./model.js";
 
@@ -27,10 +28,11 @@ export function pathSegment(name: string): string {
 }
 
 export function itemPath(item: VaultItem, folders: Folder[]): string {
+  const label = itemDisplayName(item);
   const folder = folders.find((candidate) => candidate.id === item.folderId);
   return folder
-    ? `${pathSegment(folder.name)}/${pathSegment(item.name)}`
-    : pathSegment(item.name);
+    ? `${pathSegment(folder.name)}/${pathSegment(label)}`
+    : pathSegment(label);
 }
 
 export function tombPath(tomb: string, path: string | null): string {
