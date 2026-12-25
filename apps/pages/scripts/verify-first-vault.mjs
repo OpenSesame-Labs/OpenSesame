@@ -367,9 +367,13 @@ async function walkOnce(walk) {
         throw launchError;
       }
     }
+    const device = walk.device ? { ...walk.device } : undefined;
+    if (engine === "webkit" && device && "defaultBrowserType" in device) {
+      delete device.defaultBrowserType;
+    }
     context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      ...walk.device,
+      ...(device ?? {}),
       ignoreHTTPSErrors: Boolean(deployed),
     });
     // Playwright WebKitGTK rejects navigator.storage.getDirectory with
