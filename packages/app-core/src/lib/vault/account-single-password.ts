@@ -21,10 +21,23 @@ function plaintextPassword(method: PasswordMethod): string {
 }
 
 /**
+ * Sealed and Sphinx passwords, and a pepper slot that still has a password
+ * around it, are secret on purpose. An empty field with pepper merely on is
+ * blank: history can record nothing from it.
+ */
+function intentionalNonPlaintext(method: PasswordMethod): boolean {
+  const produced = producePassword(method);
+  return produced.status === "legacy" || produced.status === "slotted";
+}
+
+/**
  * The one password method this account should keep live.
- * The canonical `${id}:password` slot wins. Otherwise keep the first method
- * that still has plaintext, so a sealed, Sphinx, pepper, or blank row earlier
- * in the list does not hide the password history can record.
+ * A canonical `${id}:password` slot wins when it has plaintext, or when it is
+ * sealed, Sphinx, or pepper and therefore has no plaintext on purpose.
+ * A blank canonical slot must not hide another method that still has
+ * plaintext: collapse would retire that password, and a replace aimed at the
+ * empty slot would drop it without a history record. Otherwise keep the first
+ * plaintext, then the first method.
  */
 export function primaryPasswordMethod(
   account: AccountItem,
@@ -34,7 +47,12 @@ export function primaryPasswordMethod(
   const canonical = passwords.find(
     (method) => method.id === `${account.id}:password`,
   );
-  if (canonical) return canonical;
+  if (
+    canonical &&
+    (plaintextPassword(canonical) !== "" || intentionalNonPlaintext(canonical))
+  ) {
+    return canonical;
+  }
   return (
     passwords.find((method) => plaintextPassword(method) !== "") ?? passwords[0]
   );

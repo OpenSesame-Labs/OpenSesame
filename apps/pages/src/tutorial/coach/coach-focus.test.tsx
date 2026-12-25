@@ -1,7 +1,19 @@
 /** @vitest-environment jsdom */
 
 import * as targets from "@opensesame/app-core/tutorial/registry/targets.js";
-import type { GuideTourView } from "@opensesame/guide-runtime";
+import {
+  AUTHORED_GUIDE_LIMITS,
+  GUIDE_LANG_VERSION,
+  type GuideProgram,
+} from "@opensesame/guide-lang";
+import {
+  type GuideOutcome,
+  type GuideRuntime,
+  type GuideRuntimeObserver,
+  type GuideRuntimeSnapshot,
+  type GuideTourView,
+  planGuideSteps,
+} from "@opensesame/guide-runtime";
 import {
   act,
   cleanup,
@@ -17,6 +29,7 @@ import {
   useGuideTextTarget,
 } from "../registry/guide-text-ready.js";
 import { stubSupportController } from "../support-controller.test-support.js";
+import { tourRunner } from "../tour-runner.js";
 import { Narration } from "./CoachHud.js";
 import { Foot } from "./CoachParts.js";
 import { focusGuideTextTarget } from "./guide-text-focus.js";
@@ -527,6 +540,316 @@ it("reads text-ready on the next frame when blur lands after the Next click", ()
     field.remove();
     vi.unstubAllGlobals();
   }
+});
+
+function holdTour(
+  program: GuideProgram,
+  present: number,
+  target: string,
+): { finish: () => void; pending: Promise<GuideOutcome> } {
+  const listeners = new Set<GuideRuntimeObserver>();
+  let finishRun: (outcome: GuideOutcome) => void = () => {};
+  const runtime = {
+    start: () =>
+      new Promise<GuideOutcome>((resolve) => {
+        finishRun = resolve;
+      }),
+    next() {},
+    back() {},
+    restart() {},
+    pause() {},
+    cancel() {},
+    snapshot() {
+      throw new Error("unused");
+    },
+    subscribe(observer: GuideRuntimeObserver) {
+      listeners.add(observer);
+      return () => listeners.delete(observer);
+    },
+  } as GuideRuntime;
+  const pending = tourRunner(runtime, AUTHORED_GUIDE_LIMITS).runGuide(
+    program,
+    "authored",
+  );
+  const snapshot: GuideRuntimeSnapshot = {
+    status: "waiting",
+    goal: program.goal,
+    index: present,
+    total: program.instructions.length,
+    runId: 1,
+    message: null,
+    error: null,
+    tour: {
+      kind: "point",
+      target,
+      step: 1,
+      count: 2,
+      message: "",
+      side: null,
+      action: true,
+      degraded: false,
+      canBack: true,
+    },
+  };
+  for (const listener of listeners) listener.onSnapshot(snapshot);
+  return {
+    finish: () => finishRun({ kind: "completed", goal: program.goal }),
+    pending,
+  };
+}
+
+it("does not skip a prefilled password when blur publishes text-ready", async () => {
+  const program = {
+    version: GUIDE_LANG_VERSION,
+    goal: "vault.item.first",
+    instructions: [
+      {
+        kind: "focus",
+        target: "item.editor.password",
+        message: "Type a password, or tap generate to make one.",
+        side: "top",
+      },
+      {
+        kind: "wait",
+        subject: "state",
+        predicate: "editor.password.committed",
+        expected: true,
+        timeoutMs: 60000,
+      },
+      {
+        kind: "focus",
+        target: "item.editor.username",
+        message: "Username.",
+        side: "bottom",
+      },
+      { kind: "success", message: "Saved." },
+    ],
+  } as GuideProgram;
+  const present = planGuideSteps(program).beats[0]?.present;
+  if (present === undefined) throw new Error("fixture");
+  const held = holdTour(program, present, "item.editor.password");
+  const password = document.createElement("input");
+  const username = document.createElement("input");
+  password.value = "secret";
+  document.body.append(password, username);
+  const release = attachGuideTextReady("item.editor.password", password);
+  const detachPassword = targets.mountGuideTarget(
+    "item.editor.password",
+    password,
+  );
+  const detachUsername = targets.mountGuideTarget(
+    "item.editor.username",
+    username,
+  );
+  password.focus();
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.password",
+    step: 1,
+    count: 2,
+    message: "Type a password, or tap generate to make one.",
+    side: null,
+    action: true,
+    degraded: false,
+    canBack: true,
+  };
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  try {
+    const { unmount } = render(
+      <Foot
+        tour={tour}
+        missing={false}
+        support={support}
+        primary={{ current: null }}
+        firstVault={false}
+        canBack
+        requiredAction={true}
+        ready
+      />,
+    );
+    const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+    if (!next) throw new Error("fixture");
+    fireEvent.pointerDown(next, { button: 0 });
+    password.dispatchEvent(new FocusEvent("blur"));
+    next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    for (const frame of frames) frame(0);
+    expect(nextStep).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(username);
+    unmount();
+  } finally {
+    vi.unstubAllGlobals();
+    release();
+    detachPassword();
+    detachUsername();
+    password.remove();
+    username.remove();
+    held.finish();
+  }
+  await held.pending;
+  await Promise.resolve();
+});
+
+it("does not skip a prefilled password when blur lands after the Next click", async () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const password = document.createElement("input");
+  const username = document.createElement("input");
+  password.value = "secret";
+  document.body.append(password, username);
+  const release = attachGuideTextReady("item.editor.password", password);
+  const detachPassword = targets.mountGuideTarget(
+    "item.editor.password",
+    password,
+  );
+  const detachUsername = targets.mountGuideTarget(
+    "item.editor.username",
+    username,
+  );
+  password.focus();
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.password",
+    step: 4,
+    count: 6,
+    message: "Type a password, or tap generate to make one.",
+    side: null,
+    action: true,
+    degraded: false,
+    canBack: true,
+  };
+  const frames: FrameRequestCallback[] = [];
+  const { unmount } = render(
+    <Foot
+      tour={tour}
+      missing={false}
+      support={support}
+      primary={{ current: null }}
+      firstVault={false}
+      canBack
+      requiredAction={true}
+      ready
+    />,
+  );
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  try {
+    const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+    if (!next) throw new Error("fixture");
+    fireEvent.pointerDown(next, { button: 0 });
+    next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    password.dispatchEvent(new FocusEvent("blur"));
+    for (const frame of frames) frame(0);
+    expect(nextStep).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(username);
+  } finally {
+    unmount();
+    vi.unstubAllGlobals();
+    release();
+    detachPassword();
+    detachUsername();
+    password.remove();
+    username.remove();
+  }
+});
+
+it("still advances a prefilled text step when blur publishes guide text-ready", async () => {
+  const program = {
+    version: GUIDE_LANG_VERSION,
+    goal: "vault.item.first",
+    instructions: [
+      {
+        kind: "focus",
+        target: "item.editor.name",
+        message: "Type a name for this account.",
+        side: "bottom",
+      },
+      {
+        kind: "wait",
+        subject: "state",
+        predicate: "guide.text-ready.item.editor.name",
+        expected: true,
+        timeoutMs: 60000,
+      },
+      {
+        kind: "focus",
+        target: "item.editor.username",
+        message: "Username.",
+        side: "bottom",
+      },
+      { kind: "success", message: "Saved." },
+    ],
+  } as GuideProgram;
+  const present = planGuideSteps(program).beats[0]?.present;
+  if (present === undefined) throw new Error("fixture");
+  const held = holdTour(program, present, "item.editor.name");
+  const name = document.createElement("input");
+  const username = document.createElement("input");
+  name.value = "Ada";
+  document.body.append(name, username);
+  const release = attachGuideTextReady("item.editor.name", name);
+  const detachName = targets.mountGuideTarget("item.editor.name", name);
+  const detachUsername = targets.mountGuideTarget(
+    "item.editor.username",
+    username,
+  );
+  name.focus();
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 1,
+    count: 2,
+    message: "Type a name for this account.",
+    side: null,
+    action: true,
+    degraded: false,
+    canBack: true,
+  };
+  try {
+    const { unmount } = render(
+      <Foot
+        tour={tour}
+        missing={false}
+        support={support}
+        primary={{ current: null }}
+        firstVault={false}
+        canBack
+        requiredAction={true}
+        ready
+      />,
+    );
+    const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+    if (!next) throw new Error("fixture");
+    fireEvent.pointerDown(next, { button: 0 });
+    name.dispatchEvent(new FocusEvent("blur"));
+    next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(nextStep).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(username);
+    unmount();
+  } finally {
+    release();
+    detachName();
+    detachUsername();
+    name.remove();
+    username.remove();
+    held.finish();
+  }
+  await held.pending;
+  await Promise.resolve();
 });
 
 it("does not advance an action whose text field was already ready", () => {
