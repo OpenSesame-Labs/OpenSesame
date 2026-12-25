@@ -54,6 +54,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { devices, webkit } from "@playwright/test";
 import {
+  acceptLoopbackPasskeyHost,
   createPage,
   doorGuest,
   doorSetup,
@@ -321,10 +322,11 @@ async function pinOrPasswordDoor(page) {
 
 /**
  * Passkey only, same ceremony as `sealWithPasskey` in `verify-first-vault.mjs`:
- * wait for "Create vault with passkey", click it, dismiss the recovery sheet,
- * then wait for Lock vault. A missing passkey fails the run. A door that still
- * shows a PIN or master password fails the run even when Lock vault appears.
- * Nothing here seals another way.
+ * wait for "Create vault with passkey", accept the localhost host heal, wait
+ * until that button is enabled, click it, dismiss the recovery sheet, then
+ * wait for Lock vault. A missing or still-disabled passkey fails the run. A
+ * door that still shows a PIN or master password fails the run even when Lock
+ * vault appears. Nothing here seals another way.
  */
 async function sealVault(page) {
   const passkey = page.getByRole("button", {
@@ -341,6 +343,18 @@ async function sealVault(page) {
       blocked
         ? `Create vault with passkey was not offered. The door still shows a PIN or master password. ${PASSKEY_POLICY}`
         : `Create vault with passkey did not appear. ${PASSKEY_POLICY}`,
+    );
+  }
+  // Loopback dist leaves the seal disabled until "Continue on localhost".
+  const enabledBy = Date.now() + PATIENCE.timeout;
+  while (Date.now() < enabledBy) {
+    await acceptLoopbackPasskeyHost(page);
+    if (await passkey.isEnabled().catch(() => false)) break;
+    await page.waitForTimeout(250);
+  }
+  if (!(await passkey.isEnabled().catch(() => false))) {
+    throw new Error(
+      `Create vault with passkey stayed disabled. ${PASSKEY_POLICY}`,
     );
   }
   await passkey.click();

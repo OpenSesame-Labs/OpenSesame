@@ -169,4 +169,5 @@ export async function addGoogleInSetup(page) {
   await page.getByRole("button", { name: /through Shoo/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();
   await passkeySealPage(page).waitFor({ timeout: 20_000 });
+  await acceptLoopbackPasskeyHost(page);
 }
