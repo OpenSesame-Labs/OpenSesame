@@ -107,18 +107,17 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   ([ADR 0090](../adr/0090-static-frontend-complete-without-backend.md)).
   `apps/pages` is a broker, and nothing — no operator ceremony, no Identity
   API, no Host, no daemon, no localhost — may be placed in front of its first
-  screen.   On a device with no vault that screen is the **create page**
-  (`screens/FrontDoor.tsx`, passkey seal on `screens/UnlockScreen.tsx`,
-  [ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)):
-  **Create vault with passkey** only. A passkey failure stays on that passkey
-  seal with retry; there is no password or PIN create
-  path on the door. Every other way to start is a link under it:
-  **Try it without saving** (the guest vault),
-  **Import passwords** ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md):
-  a backup or a `.env` file is held, unread, in `lib/vault/pending-import.ts`
-  while the vault is made, and the Import key opens its sheet on it), **Join a
-  session**, **Sign in instead** (only where a provider is set up) and
-  **Choose features first**. The page asks no
+  screen. On a device with no vault the first screen is the **front door**
+  (`screens/FrontDoor.tsx`: **Set up your own**, **Try it without saving**,
+  and legacy **Choose features first** when that road is still shown).
+  After setup is answered, the passkey seal on `screens/UnlockScreen.tsx`
+  ([ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)) offers
+  **Create vault with passkey** only. A passkey failure stays on that seal with
+  retry; there is no password or PIN create path on the door. **Import
+  passwords** ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md): held
+  unread in `lib/vault/pending-import.ts` until the vault exists), **Join a
+  session**, and **Sign in instead** (only where a provider is set up) are
+  separate roads from the door or seal, not a password fallback. The flow asks no
   sign-in question: a device with no vault has nothing to sign in to. A
   change to it, to first-visit tours or to the worker's first claim runs
   `verify:first-vault`. Join is on every deployment, the shared GitHub
