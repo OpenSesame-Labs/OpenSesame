@@ -1351,9 +1351,10 @@
     min-height: 2.75rem;
   }
 
-  /* iOS zooms a focused field set below 16px and never zooms back. Editor
-     fields stay at least 1rem here. The name keeps its title size. Zoom
-     stays available: nothing sets user-scalable=no or a maximum scale. */
+  /* iOS zooms a focused field set below 16px and never zooms back. `1rem`
+     follows the root size and can sit under that floor, so editor fields
+     use 16px explicitly. The name keeps its title size. Zoom stays
+     available: nothing sets user-scalable=no or a maximum scale. */
   .editor
     :is(input, select, textarea):not(
       [type="checkbox"],
@@ -1361,7 +1362,7 @@
       [type="range"],
       .editor__name
     ) {
-    font-size: max(1rem, var(--field-min));
+    font-size: max(16px, var(--field-min));
   }
 
   /* One touch line until the narrow rule below stacks a new address.
