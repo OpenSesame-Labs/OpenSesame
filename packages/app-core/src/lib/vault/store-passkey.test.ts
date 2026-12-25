@@ -293,7 +293,9 @@ describe("password seal refusal", () => {
       createdAt: passwordHeaderFixture.createdAt,
       unlocks: { passkey: { credentialIdB64: "cred" } },
     };
-    expect(gateHeader(passkey)).toBe(passkey);
+    expect(gateHeader(passkey as unknown as typeof passwordHeaderFixture)).toBe(
+      passkey,
+    );
     allowPasswordSealForTests();
     expect(gateHeader(passwordHeaderFixture)).toBe(passwordHeaderFixture);
   });
