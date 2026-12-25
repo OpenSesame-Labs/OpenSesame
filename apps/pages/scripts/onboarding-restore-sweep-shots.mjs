@@ -113,6 +113,9 @@ async function pickInstallProfile(page, choice) {
   if (choice === "Custom") await finishCustom(page, emptyShot, emptyRecord);
   if (PHASE === "after") {
     await page
+      .getByRole("heading", { level: 1, name: "Use a passkey" })
+      .waitFor(PATIENCE);
+    await page
       .getByRole("button", { name: "Create vault with passkey", exact: true })
       .waitFor(PATIENCE);
     return;
