@@ -18,12 +18,15 @@
  *
  * `SWEEP_OUT` is the screenshot root. It defaults to
  * `/cursor/stores/bot/sweep/field-formatters/screenshots`.
- * Files land at `{before,after}/<profile>/{iphone,ipad}/`:
+ * Files land at `{before,after}/<profile>/{iphone,ipad}/` only (no loose
+ * `typed-*.png` beside those folders). Per field (`card`, `iban`, `licence`,
+ * `phone`):
  *
- *   typed-card-number.png
- *   typed-iban.png
- *   typed-licence.png
- *   typed-phone.png
+ *   typed-<field>-empty.png
+ *   typed-<field>-mid-type.png
+ *   typed-<field>-formatted.png
+ *   typed-<field>-reject.png
+ *   typed-<field>-keyboard.png (after, when a formatter sets inputmode)
  *
  * `before` opens https://opensesame-labs.github.io/OpenSesame/ (base path
  * `/OpenSesame/`). The published door can take several seconds to paint, and
@@ -184,6 +187,33 @@ async function clearOverlays(page) {
     await recovery.getByRole("button", { name: "Remind me later" }).click();
     await recovery.waitFor({ state: "detached", timeout: 10_000 });
   }
+  await dismissKeptDraftToasts(page);
+}
+
+async function dismissKeptDraftToasts(page) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const dismiss = page.getByRole("button", {
+      name: /Dismiss notification: Unsaved item kept/,
+    });
+    if (!(await visible(dismiss))) return;
+    await dismiss.first().click();
+    await page.waitForTimeout(200);
+  }
+}
+
+/** Leave the editor without seeding a kept-draft notice (Cancel settles first). */
+async function leaveEditorWithoutKeep(page) {
+  const cancel = page.getByRole("link", { name: "Cancel", exact: true });
+  if (await visible(cancel)) {
+    await cancel.click();
+    await page
+      .locator(".editor")
+      .first()
+      .waitFor({ state: "hidden", timeout: 30_000 })
+      .catch(() => undefined);
+  }
+  await dismissKeptDraftToasts(page);
+  await clearOverlays(page);
 }
 
 /**
@@ -759,27 +789,12 @@ async function revealSecret(page, field, name) {
     .catch(() => undefined);
 }
 
-async function settleField(field, spec) {
-  await typeInto(field, spec.raw, { plain: spec.phase === "before" });
-  if (spec.phase === "before") {
-    const value = await readSettled(field, (current) => current.length > 0);
-    if (!value) {
-      throw new Error(`before ${spec.name} stayed empty after typing`);
-    }
-    if (!plainField(value)) {
-      console.log(
-        `before ${spec.name}: published UI grouped "${value}" — evidence screenshot only`,
-      );
-    }
-    return;
-  }
-  const value = await readSettled(field, (current) => current === spec.shown);
-  if (value !== spec.shown) {
-    throw new Error(`${spec.name} expected ${spec.shown} but saw ${value}`);
-  }
-  await expectAutocompleteOff(field, spec.name);
-  if (spec.inputMode) await expectInputMode(field, spec.name, spec.inputMode);
-  await expectRejects(field, spec.name, spec.junk);
+async function shootFocusedField(page, field, dir, basename, phase) {
+  await field.click();
+  await field.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(phase === "after" ? 120 : 60);
+  await clearOverlays(page);
+  await shoot(page, dir, basename);
 }
 
 async function shoot(page, dir, name) {
@@ -790,40 +805,84 @@ async function shoot(page, dir, name) {
   });
 }
 
+async function captureFieldEvidence(page, dir, phase, slug, field, spec) {
+  const plain = phase === "before";
+  const prefix = `typed-${slug}`;
+
+  await field.click();
+  await field.fill("");
+  await shootFocusedField(page, field, dir, `${prefix}-empty`, phase);
+
+  await field.click();
+  await field.fill("");
+  await typeInto(field, spec.partial, { plain });
+  await shootFocusedField(page, field, dir, `${prefix}-mid-type`, phase);
+
+  await field.click();
+  await field.fill("");
+  await typeInto(field, spec.raw, { plain });
+  if (plain) {
+    const value = await readSettled(field, (current) => current.length > 0);
+    if (!value) throw new Error(`before ${spec.name} stayed empty after typing`);
+  } else {
+    const value = await readSettled(
+      field,
+      (current) => current === spec.shown,
+    );
+    if (value !== spec.shown) {
+      throw new Error(`${spec.name} expected ${spec.shown} but saw ${value}`);
+    }
+    await expectAutocompleteOff(field, spec.name);
+    if (spec.inputMode) {
+      await expectInputMode(field, spec.name, spec.inputMode);
+      await shootFocusedField(page, field, dir, `${prefix}-keyboard`, phase);
+    }
+  }
+  await shootFocusedField(page, field, dir, `${prefix}-formatted`, phase);
+
+  if (!plain) {
+    const before = await field.inputValue();
+    await field.pressSequentially(spec.junk, { delay: 30 });
+    const after = await readStable(field);
+    if (after.includes(spec.junk) || after !== before) {
+      throw new Error(
+        `${spec.name} accepted junk ${JSON.stringify(spec.junk)}: ${after}`,
+      );
+    }
+    await shootFocusedField(page, field, dir, `${prefix}-reject`, phase);
+  }
+}
+
 async function captureFields(page, dir, phase) {
   await openTyped(page, PACKS[0]);
   const number = await revealField(page, "Add number", /^Number$/);
-  await settleField(number, {
-    phase,
+  await revealSecret(page, number, "number");
+  await captureFieldEvidence(page, dir, phase, "card", number, {
     name: "card number",
+    partial: CARD_DIGITS.slice(0, 10),
     raw: CARD_DIGITS,
     shown: CARD_GROUPS,
     inputMode: "numeric",
     junk: "x",
   });
-  await revealSecret(page, number, "number");
-  await number.click();
-  await number.scrollIntoViewIfNeeded();
-  await shoot(page, dir, "typed-card-number");
+  await leaveEditorWithoutKeep(page);
 
   await openTyped(page, PACKS[1]);
   const iban = await revealField(page, "Add iban", /^IBAN$/);
-  await settleField(iban, {
-    phase,
+  await revealSecret(page, iban, "iban");
+  await captureFieldEvidence(page, dir, phase, "iban", iban, {
     name: "IBAN",
+    partial: IBAN_RAW.slice(0, 10),
     raw: IBAN_RAW,
     shown: IBAN_GROUPS,
     inputMode: null,
     junk: "!",
   });
-  await revealSecret(page, iban, "iban");
-  await iban.scrollIntoViewIfNeeded();
-  await shoot(page, dir, "typed-iban");
+  await leaveEditorWithoutKeep(page);
 
   await openTyped(page, PACKS[2]);
   const country = await firstVisible(page.getByLabel(/Issuing country/));
   await country.waitFor(PATIENCE);
-  // Published pages still use a text field. The local editor uses <select>.
   const tag = await country.evaluate((element) => element.tagName);
   if (tag === "SELECT") await country.selectOption("US");
   else await country.fill("US");
@@ -832,31 +891,28 @@ async function captureFields(page, dir, phase) {
     "Add licence number",
     /^Licence number$/,
   );
-  await settleField(licence, {
-    phase,
+  await revealSecret(page, licence, "licence number");
+  await captureFieldEvidence(page, dir, phase, "licence", licence, {
     name: "licence",
+    partial: LICENCE_RAW.slice(0, 4),
     raw: LICENCE_RAW,
     shown: LICENCE_SHOWN,
     inputMode: null,
     junk: "@",
   });
-  await revealSecret(page, licence, "licence number");
-  await licence.scrollIntoViewIfNeeded();
-  await shoot(page, dir, "typed-licence");
+  await leaveEditorWithoutKeep(page);
 
   await openTyped(page, PACKS[3]);
   const phoneField = await revealField(page, "Add telephone", /^Telephone/);
-  await settleField(phoneField, {
-    phase,
+  await captureFieldEvidence(page, dir, phase, "phone", phoneField, {
     name: "phone",
+    partial: PHONE_RAW.slice(0, 6),
     raw: PHONE_RAW,
     shown: PHONE_GROUPS,
     inputMode: "tel",
     junk: "a",
   });
-  await phoneField.click();
-  await phoneField.scrollIntoViewIfNeeded();
-  await shoot(page, dir, "typed-phone");
+  await leaveEditorWithoutKeep(page);
 }
 
 async function walkDevice(url, profile, device) {
