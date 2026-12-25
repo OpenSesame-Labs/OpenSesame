@@ -7,12 +7,43 @@
 # forwarded for short probes, but it buffers until exit (a tee'd chunk log stays
 # 0 bytes); warn on stderr. Flags go before the rest of the argv: `grok models`
 # rejects a trailing --output-format.
+#
+# Do not exec grok: the EXIT trap must write back a rotated token only after a
+# successful run and must always remove /tmp auth snapshots. A failed write-back
+# exits non-zero (the trap calls exit) so a rotated token is not left only in
+# ~/.grok/auth.json. INT/TERM/HUP are trapped so a signal during grok still
+# reaches that cleanup, and a signal during prepare aborts before grok starts.
+# This script's EXIT trap is grok_auth_finish_exit; restore it if a later trap
+# replaces it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=scripts/dev/grok-git-signing.sh
 source "$ROOT/scripts/dev/grok-git-signing.sh"
+# shellcheck source=scripts/dev/grok-subscription-auth-sync.sh
+source "$ROOT/scripts/dev/grok-subscription-auth-sync.sh"
 grok_configure_git_signing "$ROOT"
 grok_configure_grok_hooks "$ROOT"
+
+grok_headless_ensure_exit_trap() {
+  local current
+  current="$(trap -p EXIT || true)"
+  case "$current" in
+    *grok_auth_finish_exit*) ;;
+    *)
+      if [[ -n "$current" ]]; then
+        printf '%s\n' "grok-headless: restoring auth EXIT trap so /tmp snapshots are removed." >&2
+      fi
+      trap grok_auth_finish_exit EXIT
+      ;;
+  esac
+}
+
+grok_headless_ensure_exit_trap
+grok_auth_install_signal_traps
+
+if ! grok_auth_prepare_for_probe; then
+  exit 1
+fi
 
 extra=()
 single=0
@@ -52,4 +83,16 @@ if [[ "$single" -eq 1 && "$output_format_set" -eq 0 ]]; then
   fi
 fi
 
-exec env -u XAI_API_KEY -u GROK_CODE_XAI_API_KEY -u GROK_DEPLOYMENT_KEY grok "${extra[@]}" "$@"
+grok_headless_ensure_exit_trap
+headless_rc=0
+set +e
+grok_auth_run_child env \
+  -u XAI_API_KEY -u GROK_CODE_XAI_API_KEY -u GROK_DEPLOYMENT_KEY \
+  -u GROK_AUTH_SNAPSHOT_PATH -u GROK_AUTH_STORE_SNAPSHOT_PATH -u GROK_AUTH_PROBE_OK \
+  grok "${extra[@]}" "$@"
+headless_rc=$?
+set -e
+if [[ "$headless_rc" -eq 0 ]]; then
+  grok_auth_mark_probe_succeeded
+fi
+exit "$headless_rc"
