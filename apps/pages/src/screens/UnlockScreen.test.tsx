@@ -68,73 +68,72 @@ describe("UnlockScreen — first run", () => {
 
   afterEach(cleanup);
 
-  describe("passkey-only seal", () => {
-    beforeEach(() => {
+  it("seals with a passkey without asking for a master password", async () => {
       setupHolder.current = ANSWERED;
-    });
+      render(<UnlockScreen />);
+      expect(
+        screen.getByRole("heading", { name: "Use a passkey" }),
+      ).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+      expect(screen.queryByLabelText(/Master password/)).toBeNull();
+      expect(submitButton().getAttribute("aria-label")).toContain(
+        "Create vault with passkey",
+      );
+      expect(v.store.createWithPasskey).not.toHaveBeenCalled();
+      expect(submitButton().disabled).toBe(false);
+      fireEvent.click(submitButton());
+      await waitFor(() =>
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+      );
+      expect(v.store.create).not.toHaveBeenCalled();
+  });
 
-    it("seals with a passkey without asking for a master password", async () => {
-    render(<UnlockScreen />);
-    expect(
-      screen.getByRole("heading", { name: "Use a passkey" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-    expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(submitButton().getAttribute("aria-label")).toContain(
-      "Create vault with passkey",
-    );
-    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-    );
-    expect(v.store.create).not.toHaveBeenCalled();
-    });
+  it("draws no seal tab when WebAuthn cannot run", () => {
+      setupHolder.current = ANSWERED;
+      v.host = {
+        ok: false,
+        reason: "Passkeys need a DNS hostname.",
+        fixUrl: "http://localhost:5180/",
+      };
+      render(<UnlockScreen />);
+      expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+      expect(screen.queryByLabelText(/password/i)).toBeNull();
+  });
 
-    it("draws no seal tab when WebAuthn cannot run", () => {
-    v.host = {
-      ok: false,
-      reason: "Passkeys need a DNS hostname.",
-      fixUrl: "http://localhost:5180/",
-    };
-    render(<UnlockScreen />);
-    expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByLabelText(/password/i)).toBeNull();
-    });
+  it("never offers a master password or PIN to seal a new vault", () => {
+      setupHolder.current = ANSWERED;
+      render(<UnlockScreen />);
+      expect(
+        screen.getByRole("heading", { name: "Use a passkey" }),
+      ).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+      expect(screen.queryByLabelText(/password/i)).toBeNull();
+  });
 
-    it("never offers a master password or PIN to seal a new vault", () => {
-    render(<UnlockScreen />);
-    expect(
-      screen.getByRole("heading", { name: "Use a passkey" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByLabelText(/password/i)).toBeNull();
-    });
-
-    it("warns first when this browser cannot keep a vault", () => {
+  it("warns first when this browser cannot keep a vault", () => {
+      setupHolder.current = ANSWERED;
       v.state = { ...v.state, durable: false };
       render(<UnlockScreen />);
       expect(screen.getByText(/won’t keep your vault/)).toBeTruthy();
-    });
+  });
 
-    it("shows passkey create failures inline and keeps retry available", async () => {
-    v.store.createWithPasskey.mockRejectedValue(
-      new Error("storage quota exceeded"),
-    );
-    render(<UnlockScreen />);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-    );
-    await expectSaidOnForm("storage quota exceeded");
-    expect(submitButton().disabled).toBe(false);
-    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-    });
+  it("shows passkey create failures inline and keeps retry available", async () => {
+      setupHolder.current = ANSWERED;
+      v.store.createWithPasskey.mockRejectedValue(
+        new Error("storage quota exceeded"),
+      );
+      render(<UnlockScreen />);
+      fireEvent.click(submitButton());
+      await waitFor(() =>
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+      );
+      await expectSaidOnForm("storage quota exceeded");
+      expect(submitButton().disabled).toBe(false);
+      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 
   it("offers one no-account road, the local seal, on first run", () => {
