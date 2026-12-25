@@ -354,4 +354,40 @@ describe("typed item display naming", () => {
     );
     expect(itemDisplayName(license)).toBe("2026.1");
   });
+
+  it("does not seal an identifier when identity and subtitle are empty", () => {
+    const named = typed(
+      "software-license",
+      { product: "Figma", orderNumber: "ORD-998877" },
+      "Software licence deadbeef",
+    );
+    expect(deriveTypedDisplayName(named)).toBe("Figma");
+    expect(resolveSaveName(named, false, "")).toBe("Figma");
+
+    const orderOnly = typed(
+      "software-license",
+      { orderNumber: "ORD-998877", licenseKey: "AAAA-BBBB" },
+      "Software licence deadbeef",
+    );
+    expect(deriveTypedDisplayName(orderOnly)).toBeNull();
+    expect(resolveSaveName(orderOnly, false, "")).toBeNull();
+    expect(itemDisplayName(orderOnly)).toBe("Untitled");
+
+    const passport = typed(
+      "passport",
+      { documentNumber: "X12345678", issuingAuthority: "HMPO" },
+      "Passport deadbeef",
+    );
+    expect(deriveTypedDisplayName(passport)).toBeNull();
+    expect(resolveSaveName(passport, false, "")).toBeNull();
+    expect(itemDisplayName(passport)).toBe("Untitled");
+
+    const insurance = typed(
+      "health-insurance",
+      { memberId: "ABC123", rxBin: "610014" },
+      "",
+    );
+    expect(deriveTypedDisplayName(insurance)).toBeNull();
+    expect(resolveSaveName(insurance, false, "")).toBeNull();
+  });
 });
