@@ -103,6 +103,7 @@ export async function sealByKeyboard(page, tabTo) {
 
 /** Opens Custom setup, enables operator identity providers, adds Shoo, reaches passkey seal. */
 export async function addGoogleInSetup(page) {
+  await dismissGateOffers(page);
   await doorSetup(page).click();
   await page.getByRole("button", { name: "Custom", exact: true }).click();
   await page

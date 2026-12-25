@@ -218,22 +218,27 @@ describe("UnlockScreen — first run", () => {
 
   it("points at the vault another tab made during passkey seal", async () => {
     setupHolder.current = ANSWERED;
+    const original = { ...goToMyVaultDependencies };
     const reload = vi.fn();
     Object.assign(goToMyVaultDependencies, { reload });
-    v.store.createWithPasskey.mockRejectedValueOnce(
-      new Error(
-        "A vault already exists in this scope. Unlock it before continuing.",
-      ),
-    );
-    render(<UnlockScreen />);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-    );
-    const go = await screen.findByRole("button", { name: "Go to my vault" });
-    await expectSaidOnForm(/already made a vault/);
-    fireEvent.click(go);
-    expect(reload).toHaveBeenCalledTimes(1);
+    try {
+      v.store.createWithPasskey.mockRejectedValueOnce(
+        new Error(
+          "A vault already exists in this scope. Unlock it before continuing.",
+        ),
+      );
+      render(<UnlockScreen />);
+      fireEvent.click(submitButton());
+      await waitFor(() =>
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+      );
+      const go = await screen.findByRole("button", { name: "Go to my vault" });
+      await expectSaidOnForm(/already made a vault/);
+      fireEvent.click(go);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(goToMyVaultDependencies, original);
+    }
   });
 
   it("drops the guest link on the local-only road and beside an existing vault", () => {

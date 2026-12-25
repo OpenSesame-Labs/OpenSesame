@@ -40,8 +40,29 @@ export async function sealJoinerVault(input: {
     // can leave a shell other than the one recorded after a successful seal.
     const leftTomb = input.store.activeTomb();
     if (leftTomb !== priorTomb) {
-      await removeVault(leftTomb).catch(() => undefined);
-      await switchVault(priorTomb).catch(() => undefined);
+      let removed = false;
+      try {
+        await removeVault(leftTomb);
+        removed = true;
+      } catch {
+        // The shell may already be gone. Still try to restore the prior vault.
+      }
+      try {
+        await switchVault(priorTomb);
+      } catch (switchFailure) {
+        // A successful remove must not hide a failed return to the prior tomb.
+        if (removed) {
+          const original =
+            caught instanceof Error ? caught.message : "Vault seal failed";
+          const switched =
+            switchFailure instanceof Error
+              ? switchFailure.message
+              : "Could not switch back to the previous vault";
+          throw new Error(`${original}; ${switched}`, {
+            cause: switchFailure,
+          });
+        }
+      }
     }
     throw caught;
   }

@@ -127,7 +127,11 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     [],
   );
   const readiness = askReadiness(held, fields, vaultStatus, passkeyOk);
-  const { link, ready, normalized, cleanedName } = readiness;
+  // sealBusy is the flag the form already renders. The ref covers the commit
+  // before that state lands. Join stays shut until ensureOwnerPerson returns.
+  const ready =
+    readiness.ready && !draft.sealBusy && !sealInFlight.current;
+  const { link, normalized, cleanedName } = readiness;
 
   async function sealOwnVault(): Promise<void> {
     if (sealInFlight.current) return;
@@ -172,6 +176,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   }
 
   async function ask(): Promise<void> {
+    if (sealInFlight.current || draft.sealBusy) return;
     if (!link || !ready) return;
     setBusy(true);
     setFailed("");
@@ -216,6 +221,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   return {
     ...draft,
     ...readiness,
+    ready,
     passkeyHost,
     passkeyOk,
     ask,
