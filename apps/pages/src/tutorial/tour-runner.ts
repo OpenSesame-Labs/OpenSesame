@@ -2,13 +2,38 @@ import type { GuideLimits, GuideProgram } from "@opensesame/guide-lang";
 import type { GuideOutcome, GuideRuntime } from "@opensesame/guide-runtime";
 import type { GuideOrigin } from "./engine.js";
 
-let runningProgram: GuideProgram | null = null;
-/** Instruction index of the beat the live tour is presenting, when one is. */
-let runningPresentIndex: number | null = null;
+/**
+ * One engine's tour. The gate and the shell each build an engine, so each
+ * has its own program and cursor. A shared pair would let an idle sibling
+ * wipe the tour that is actually on screen.
+ */
+type RunnerTour = {
+  program: GuideProgram | null;
+  /** Instruction index of the beat this runner is presenting, if it is. */
+  presentIndex: number | null;
+  /** Orders two tours that are both on a beat. The later snapshot wins. */
+  shownAt: number;
+};
 
-/** The program the live tour is walking, so Next can focus the following field. */
+const runners = new Set<RunnerTour>();
+let shownClock = 0;
+
+/** The runner whose beat is on screen, or the one that has started and not yet published. */
+function runnerOnScreen(): RunnerTour | null {
+  let newest: RunnerTour | null = null;
+  let armed: RunnerTour | null = null;
+  for (const runner of runners) {
+    if (runner.program === null) continue;
+    armed = runner;
+    if (runner.presentIndex === null) continue;
+    if (newest === null || runner.shownAt >= newest.shownAt) newest = runner;
+  }
+  return newest ?? armed;
+}
+
+/** The program the tour on screen is walking, so Next can focus the following field. */
 export function runningTourProgram(): GuideProgram | null {
-  return runningProgram;
+  return runnerOnScreen()?.program ?? null;
 }
 
 /**
@@ -16,7 +41,7 @@ export function runningTourProgram(): GuideProgram | null {
  * a plan, so focus follows this cursor instead of searching for an id.
  */
 export function runningTourPresentIndex(): number | null {
-  return runningPresentIndex;
+  return runnerOnScreen()?.presentIndex ?? null;
 }
 
 /**
@@ -29,9 +54,21 @@ export function runningTourPresentIndex(): number | null {
  * test observes is the pacing the app has.
  */
 export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
+  const tour: RunnerTour = {
+    program: null,
+    presentIndex: null,
+    shownAt: 0,
+  };
+  runners.add(tour);
   runtime.subscribe({
     onSnapshot(snapshot) {
-      runningPresentIndex = snapshot.tour ? snapshot.index : null;
+      if (!snapshot.tour) {
+        tour.presentIndex = null;
+        return;
+      }
+      tour.presentIndex = snapshot.index;
+      shownClock += 1;
+      tour.shownAt = shownClock;
     },
   });
   return {
@@ -39,8 +76,8 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
       program: Parameters<GuideRuntime["start"]>[0],
       origin: GuideOrigin,
     ): Promise<GuideOutcome> {
-      runningProgram = program;
-      runningPresentIndex = null;
+      tour.program = program;
+      tour.presentIndex = null;
       const outcome = runtime.start(
         program,
         origin === "authored"
@@ -48,9 +85,9 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
           : { mode: "tour" },
       );
       void outcome.finally(() => {
-        if (runningProgram !== program) return;
-        runningProgram = null;
-        runningPresentIndex = null;
+        if (tour.program !== program) return;
+        tour.program = null;
+        tour.presentIndex = null;
       });
       return outcome;
     },

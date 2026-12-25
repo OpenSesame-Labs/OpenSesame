@@ -186,6 +186,8 @@ function splitList(value: string): string[] {
 type PendingRetirement = {
   tomb: string;
   passwords: RetiredAccountPassword[];
+  /** Account before collapse. Written back if history does not land. */
+  restore: VaultItem;
 };
 
 type PreparedEditorDraft = {
@@ -247,16 +249,22 @@ async function prepareEditorDraft(
     const tomb = retirementTomb();
     // Collapsed methods are part of the save, and their history is written
     // only after that save commits. With no tomb, the extras stay: dropping
-    // them here would lose secrets history cannot record.
+    // them here would lose secrets history cannot record. The pre-collapse
+    // account is kept so a failed history write can put those methods back.
     if (settled.retiredPasswords.length > 0 && !tomb) {
       next = {
         ...next,
         methods: settleMethods(next.methods, existing?.methods ?? []),
       };
     } else {
+      const restore = next;
       next = settled.account;
       if (tomb && settled.retiredPasswords.length > 0) {
-        retirement = { tomb, passwords: settled.retiredPasswords };
+        retirement = {
+          tomb,
+          passwords: settled.retiredPasswords,
+          restore,
+        };
       }
     }
   }
@@ -314,11 +322,36 @@ export async function persistEditorDraft(
       location.folder,
     );
     if (prepared.retirement) {
-      await retireAccountPasswords(
-        prepared.retirement.tomb,
-        prepared.next.id,
-        prepared.retirement.passwords,
-      );
+      try {
+        await retireAccountPasswords(
+          prepared.retirement.tomb,
+          prepared.next.id,
+          prepared.retirement.passwords,
+        );
+      } catch (error) {
+        // The vault write already dropped the extra methods. Put them back
+        // before the editor reports failure, or the secrets are gone and
+        // history has no record of them.
+        try {
+          await saveWithCredentials(
+            input.writer,
+            input.items,
+            prepared.retirement.restore,
+            location.folder,
+          );
+        } catch (restoreError) {
+          const history =
+            error instanceof Error
+              ? error.message
+              : "Could not record the previous password.";
+          const restore =
+            restoreError instanceof Error
+              ? restoreError.message
+              : "Could not restore the saved item.";
+          throw new Error(`${history} ${restore}`);
+        }
+        throw error;
+      }
     }
     if (prepared.deliveryId) {
       await acknowledgeCertificateDelivery(prepared.deliveryId);
