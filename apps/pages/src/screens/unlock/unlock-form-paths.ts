@@ -3,11 +3,6 @@ import type {
   PasskeyProbe,
   PasskeyProbeOptions,
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
-import type {
-  PasskeyAttachment,
-  PasskeyCreateHandshake,
-  PasskeyCreateOptions,
-} from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { isPrfUnsupported } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import {
   type UnlockTabId,
@@ -15,6 +10,12 @@ import {
 } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { ProtectorUnlockInput } from "@opensesame/app-core/lib/vault/protection/unlock-protector-open.js";
 import type { SecondStepId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import {
+  type PasskeyAttachment,
+  type PasskeyCreateHandshake,
+  type PasskeyCreateOptions,
+  startPasskeyCreateHandshake,
+} from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
   completePasskeyDuressCode,
   unlockWithPasskeyAfterDuressGate,
@@ -69,18 +70,30 @@ export async function submitFirstRunUnlock(input: {
   if (input.activeMethod !== "passkey") {
     throw new Error("Seal this vault with a passkey.");
   }
-  const controller = input.passkeyAbort.current;
+  // After makeVault's preflight, still inside the tap: credentials.create
+  // has to run before this function's first await.
+  input.passkeyAbort.current?.abort();
+  const controller = new AbortController();
+  input.passkeyAbort.current = controller;
+  let handshake = input.passkeyHandshake;
   try {
+    if (!handshake) {
+      handshake = startPasskeyCreateHandshake(
+        { attachment: input.attachment },
+        controller.signal,
+      );
+    }
     await input.store.createWithPasskey(
-      controller?.signal,
+      controller.signal,
       { attachment: input.attachment },
-      input.passkeyHandshake,
+      handshake,
     );
   } catch (caught) {
-    controller?.abort();
+    controller.abort();
+    if (handshake) void handshake.credential.catch(() => {});
     throw caught;
   } finally {
-    if (controller && input.passkeyAbort.current === controller)
+    if (input.passkeyAbort.current === controller)
       input.passkeyAbort.current = null;
   }
 }

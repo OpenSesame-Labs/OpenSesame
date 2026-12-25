@@ -281,7 +281,9 @@ export function goLocalOnly(): void {
     fireEvent.click(passkey);
     return;
   }
-  const local = screen.queryByRole("button", { name: "Use without an account" });
+  const local = screen.queryByRole("button", {
+    name: "Use without an account",
+  });
   if (local) {
     fireEvent.click(local);
   }
@@ -348,24 +350,74 @@ function ensureMemoryLocalStorage(): void {
   });
 }
 
-/** Lets first-run submit start a passkey handshake under jsdom. */
+let restorePasskeyHandshake: (() => void) | null = null;
+
+function restorePasskeyHandshakeStubs(): void {
+  restorePasskeyHandshake?.();
+  restorePasskeyHandshake = null;
+}
+
+/**
+ * WebAuthn surface for a first-run submit under jsdom. Only `credentials`
+ * is patched on the existing `navigator`, and both stubs are put back
+ * on the next reset — `unstubAllGlobals` would drop other suites' stubs.
+ */
 export function stubPasskeyCreateHandshake(): void {
-  vi.stubGlobal(
+  restorePasskeyHandshakeStubs();
+  const restores: Array<() => void> = [];
+  restorePasskeyHandshake = () => {
+    for (const restore of restores.reverse()) restore();
+  };
+  const previousCredential = Object.getOwnPropertyDescriptor(
+    globalThis,
     "PublicKeyCredential",
-    Object.assign(function PublicKeyCredential() {}, {
-      getClientCapabilities: async () => ({}),
-    }),
   );
-  vi.stubGlobal("navigator", {
-    credentials: {
-      create: vi.fn(() => new Promise<Credential | null>(() => {})),
-      get: vi.fn(),
+  const passkeyCredentialApi = Object.assign(
+    function passkeyCredentialApi() {},
+    {
+      getClientCapabilities: async () => ({}),
     },
+  );
+  Object.defineProperty(globalThis, "PublicKeyCredential", {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: passkeyCredentialApi,
   });
+  restores.push(() => {
+    if (previousCredential) {
+      Object.defineProperty(
+        globalThis,
+        "PublicKeyCredential",
+        previousCredential,
+      );
+    } else {
+      delete (globalThis as { PublicKeyCredential?: unknown })
+        .PublicKeyCredential;
+    }
+  });
+  const credentials = {
+    create: vi.fn(() => new Promise<Credential | null>(() => {})),
+    get: vi.fn(),
+  };
+  const nav = globalThis.navigator;
+  if (nav) {
+    const previous = Object.getOwnPropertyDescriptor(nav, "credentials");
+    Object.defineProperty(nav, "credentials", {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: credentials,
+    });
+    restores.push(() => {
+      if (previous) Object.defineProperty(nav, "credentials", previous);
+      else delete (nav as { credentials?: unknown }).credentials;
+    });
+  }
 }
 
 export function resetUnlockHarness(): void {
-  vi.unstubAllGlobals();
+  restorePasskeyHandshakeStubs();
   unlockCeremonyStore.reset();
   // A sign-out or a switch leaves a one-shot note for the next unlock screen;
   // one test's note must never open another's sign-in panel.
