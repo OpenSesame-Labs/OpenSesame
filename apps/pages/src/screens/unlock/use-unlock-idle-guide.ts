@@ -173,6 +173,18 @@ export function useUnlockIdleGuide({
         // return (failed load, superseded start) resolves without asking
         // and must not suppress the session.
         let accepted = false;
+        // Clear the flight before any retry. `schedule` returns while
+        // `flight.current` is set, so a throw, a rejection, or a declined
+        // `stillWanted` would otherwise leave the flag up and the idle
+        // screen with no later coach. The occupancy effect also skips while
+        // the flag is set, and it has already missed the reservation drop
+        // by the time the promise settles. A suppressed session does not
+        // arm again; `stillWanted` carries that check.
+        const settleFlight = () => {
+          flight.current = false;
+          if (cancelled || !stillWanted()) return;
+          schedule();
+        };
         try {
           pending = support.startGuide(source, "authored", () => {
             const ok = !cancelled && token === generation && stillWanted();
@@ -180,33 +192,37 @@ export function useUnlockIdleGuide({
             return ok;
           });
         } catch {
-          flight.current = false;
+          settleFlight();
           return;
         }
         // Do not mark the session popped until the start is still wanted.
         // A pointer in this window used to suppress even when start rejected
         // after navigation. Reservation flipping `occupied` is not that
         // pointer: `cancelled` stays false for the life of this effect.
-        void pending
-          .then(() => {
-            if (!accepted || cancelled || token !== generation) {
-              popped.current = false;
-              return;
-            }
-            const now = live.current;
-            if (!now.enabled || now.busy || !unlockRoute(now.route)) {
-              popped.current = false;
-              return;
-            }
-            popped.current = true;
-            suppressUnlockIdleGuideSession();
-          })
-          .catch(() => {
-            if (token === generation) popped.current = false;
-          })
-          .finally(() => {
-            flight.current = false;
-          });
+        try {
+          void pending
+            .then(() => {
+              if (!accepted || cancelled || token !== generation) {
+                popped.current = false;
+                return;
+              }
+              const now = live.current;
+              if (!now.enabled || now.busy || !unlockRoute(now.route)) {
+                popped.current = false;
+                return;
+              }
+              popped.current = true;
+              suppressUnlockIdleGuideSession();
+            })
+            .catch(() => {
+              if (token === generation) popped.current = false;
+            })
+            .finally(() => {
+              settleFlight();
+            });
+        } catch {
+          settleFlight();
+        }
       }, unlockIdleGuideDelayMs());
     };
 
