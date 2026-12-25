@@ -21,7 +21,6 @@ import {
   catalogSettled,
   continueAsGuest,
   endSession,
-  goLocalOnly,
   identifierInput,
   listFederatedProviders,
   lookupOrgByDomain,

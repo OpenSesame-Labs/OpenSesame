@@ -3,7 +3,11 @@ import {
   startPasskeyCreateHandshake,
   type PasskeyCreateHandshake,
 } from "@opensesame/app-core/lib/vault/unlock-methods.js";
-import { sealNewVault } from "@opensesame/app-core/lib/vaults.js";
+import {
+  removeVault,
+  sealNewVault,
+  switchVault,
+} from "@opensesame/app-core/lib/vaults.js";
 import type { VaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { VaultStatus } from "./live-join-ask-state.js";
 
@@ -17,11 +21,14 @@ export async function sealJoinerVault(input: {
   signal?: AbortSignal;
 }): Promise<void> {
   let handshake: PasskeyCreateHandshake | undefined;
+  const priorTomb = input.store.activeTomb();
+  let switched = false;
   try {
+    handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
     if (input.vaultStatus === "locked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
+      switched = true;
     }
-    handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
     await input.store.createWithPasskey(
       input.signal,
       PLATFORM,
@@ -30,6 +37,11 @@ export async function sealJoinerVault(input: {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
+    if (switched) {
+      const created = input.store.activeTomb();
+      await removeVault(created).catch(() => undefined);
+      await switchVault(priorTomb).catch(() => undefined);
+    }
     throw caught;
   }
 }

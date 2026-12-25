@@ -30,12 +30,9 @@ export function doorSetup(page) {
 }
 
 async function finishDefaultSetup(page) {
-  const minimal = page.getByRole("button", { name: /^Minimal$/ });
-  await minimal.waitFor({ state: "visible", timeout: 30000 });
-  await minimal.click();
-  const anyway = page.getByRole("button", { name: "Use Minimal anyway", exact: true });
-  await anyway.first().waitFor({ state: "visible", timeout: 8000 });
-  await anyway.first().click();
+  const lead = page.getByRole("button", { name: "Default", exact: true });
+  await lead.waitFor({ state: "visible", timeout: 30000 });
+  await lead.click();
   await passkeySealPage(page).waitFor({ state: "visible", timeout: 30000 });
 }
 
