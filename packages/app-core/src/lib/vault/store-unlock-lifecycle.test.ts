@@ -13,7 +13,10 @@ import {
 } from "./store-ops.fixture.js";
 import { enrollTotp } from "./store-totp.fixture.js";
 import { ATTEMPTS_KEY, WrongPasswordError } from "./store.js";
-import { PasswordSealRefused } from "./unlock-secret-guard.js";
+import {
+  allowPasswordSealForTests,
+  refusePasswordSealForTests,
+} from "./unlock-secret-guard.js";
 import * as unlockMethods from "./unlock-methods.js";
 
 installStoreOperationsFixture();
@@ -186,10 +189,15 @@ describe("VaultStore.changeMasterPassword", () => {
     store.lock();
 
     const reopened = newStore();
-    await expect(reopened.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      PasswordSealRefused,
-    );
-    await unlockVaultWithPasswordForTests(reopened, NEXT_PASSWORD);
+    allowPasswordSealForTests();
+    try {
+      await expect(reopened.unlock(PASSWORD)).rejects.toBeInstanceOf(
+        WrongPasswordError,
+      );
+      await unlockVaultWithPasswordForTests(reopened, NEXT_PASSWORD);
+    } finally {
+      refusePasswordSealForTests();
+    }
     expect(reopened.getSnapshot().status).toBe("unlocked");
     expect(reopened.getSnapshot().header?.hint).toBe("horses");
   });
