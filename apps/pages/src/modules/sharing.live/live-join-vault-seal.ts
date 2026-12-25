@@ -68,6 +68,13 @@ export async function sealJoinerVault(input: {
   cleanedName: string;
   signal?: AbortSignal;
 }): Promise<void> {
+  // The passkey vault is already open. createWithPasskey only seals an empty
+  // device, so the repair is the missing owner record.
+  if (input.vaultStatus === "unlocked") {
+    await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
+    offerRecoveryKey();
+    return;
+  }
   const priorTomb = input.store.activeTomb();
   let handshake: PasskeyCreateHandshake | undefined;
   let passkeySealed = false;
