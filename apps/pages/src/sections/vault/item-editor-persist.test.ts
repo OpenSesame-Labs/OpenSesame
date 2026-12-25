@@ -362,7 +362,7 @@ describe("editorSaveIssue format checks", () => {
       ),
     ).toEqual({
       message: "Fill in Bank before saving.",
-      focus: "name",
+      focus: "bank",
     });
   });
 
