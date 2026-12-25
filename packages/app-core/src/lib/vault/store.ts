@@ -145,8 +145,8 @@ import {
 } from "./unlock-methods.js";
 import {
   adoptSealedHeader,
+  type PasswordUnlockTestHost,
   refusePasswordUnseal,
-  runPasswordUnlockForTests,
 } from "./unlock-secret-guard.js";
 import { withBodyWriteLockOrBare } from "./vault-shared-locks.js";
 
@@ -850,15 +850,18 @@ export class VaultStore {
 
   async unlock(password: string): Promise<void> {
     refusePasswordUnseal(this.#scope.tomb);
-    await runPasswordUnlockForTests(password, {
+  }
+
+  /** Wired by `password-unlock.test-support` only; not a product unlock path. */
+  passwordUnlockTestHost(): PasswordUnlockTestHost {
+    return {
       assertNotLockedOut: () => this.#assertNotLockedOut(),
       begin: () => this.#unlockSession.begin(),
       retired: (secret) => this.#retiredPasswordLogin(secret),
       header: () => this.#header,
       recordFailedUnlock: () => this.#recordFailedUnlock(),
-      openWithRaw: (raw, miss, attempt) =>
-        this.#openWithRaw(raw, miss, attempt),
-    });
+      openWithRaw: (raw, miss, attempt) => this.#openWithRaw(raw, miss, attempt),
+    };
   }
 
   async unlockWithPin(pin: string): Promise<void> {

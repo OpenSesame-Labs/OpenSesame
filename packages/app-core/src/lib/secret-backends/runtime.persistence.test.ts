@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -172,7 +173,7 @@ it("saved private credentials cannot be spent, edited, probed or removed from a 
   expect(fixture.fetcher).not.toHaveBeenCalled();
   vaultStore.lock();
   vaultStore.loadActiveProjectScope();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   const open = await connectSecretBackend(saved.connectionId);
   await open.backend.disconnect(open.session);
 });

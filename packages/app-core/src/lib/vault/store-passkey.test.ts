@@ -1,4 +1,5 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { WrongPasswordError, randomBytes } from "@opensesame/vault-core";
 import {
   afterAll,
@@ -148,7 +149,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("enrolls a passkey and unlocks with it after locking", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     expect(store.getSnapshot().header?.unlocks?.passkey).toBeDefined();
     store.lock();
@@ -161,7 +162,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("removes an enrolled passkey and refuses it afterwards", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     await store.removePasskey();
     expect(store.getSnapshot().header?.unlocks?.passkey).toBeUndefined();
@@ -175,7 +176,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("keeps the last primary method when removing a passkey", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     await store.removePassword();
     await expect(store.removePasskey()).rejects.toThrow(/at least one primary/);
@@ -183,7 +184,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("surfaces a cancelled ceremony without counting a failed attempt", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -198,7 +199,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("counts a passkey whose PRF does not unwrap the vault", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -213,7 +214,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("normalizes a non-Error ceremony failure", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -226,7 +227,7 @@ describe("VaultStore passkey unlock", () => {
 
   it("rethrows a deliberate abort unwrapped and counts no failed attempt", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     store.lock();
 
@@ -327,11 +328,11 @@ describe("password seal refusal", () => {
   it("still opens a password vault when the test allowance is on", async () => {
     allowPasswordSealForTests();
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.enrollPasskey();
     store.lock();
     const reopened = new VaultStore();
-    await reopened.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
     expect(reopened.getSnapshot().status).toBe("unlocked");
   });
 

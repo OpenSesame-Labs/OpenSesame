@@ -29,6 +29,7 @@ import {
 } from "./index.js";
 import { DRIVE_PAIRING_PATH, travelItemSeams } from "./items-deps.js";
 import {
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
   KEEP,
   PASSWORD,
   S,
@@ -107,7 +108,7 @@ describe("hiding items leaves nothing of them behind", () => {
     const tomb = vaultStore.getSnapshot().tomb;
     await hideThem(s.hide);
     vaultStore.lock();
-    await vaultStore.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(vaultStore, PASSWORD);
     const header = vaultStore.getSnapshot().header;
     if (!header) throw new Error("no header");
     const key = await unlockVaultKey(header, PASSWORD);

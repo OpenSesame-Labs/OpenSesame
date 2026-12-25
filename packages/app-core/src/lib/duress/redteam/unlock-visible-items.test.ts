@@ -26,7 +26,7 @@ import { clearActivePresentation } from "../compartment/presentation-runtime.js"
 import { enableDuressCode } from "../settings/device-duress.js";
 import { ENROLLMENT_STATE_KEY } from "../store/boot-keys.js";
 import { clearEnrollmentStateForUnlock } from "../store/unlock-enrollment.js";
-import {
+import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../../vault/password-unlock.test-support.js";
   CODE,
   HIDDEN,
   HIDDEN_NOTE,
@@ -166,7 +166,7 @@ describe("visible items, through unlock", () => {
 
     clearEnrollmentStateForUnlock();
     seeded.store.loadActiveProjectScope();
-    await seeded.store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(seeded.store, PASSWORD);
     const names = outsideAccounts(seeded.store.getSnapshot().items).map(
       (item) => item.name,
     );
@@ -241,7 +241,7 @@ describe("visible items, through unlock", () => {
 
   it("says the picked items are too large rather than arming a code that would show nothing", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     const heavy: AccountItem[] = Array.from({ length: 12 }, (_, i) => ({
       ...createItem("account", `Heavy ${i}`),
       notes: "€".repeat(4000),

@@ -1,4 +1,4 @@
-import {
+import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
   importVaultKey,
   unwrapRawVaultKeyFromPassword,
 } from "@opensesame/vault-core";
@@ -63,13 +63,13 @@ afterEach(() => {
 
 it("an ordinary unlock without a configured quorum does not require guarded IAM writes", async () => {
   const source = newStore();
-  await source.create(PASSWORD);
+  await createVaultWithPasswordForTests(source, PASSWORD);
   source.lock();
   const prior = transport.writeRawGuarded;
   Reflect.deleteProperty(transport, "writeRawGuarded");
   const store = newStore();
   try {
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.isUnlocked()).toBe(true);
     expect(store.getSnapshot().trustedUnlock).toBeNull();
   } finally {
@@ -80,7 +80,7 @@ it("an ordinary unlock without a configured quorum does not require guarded IAM 
 
 async function prepared() {
   const store = newStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("location", new URL(origin));
   vi.stubGlobal("navigator", {

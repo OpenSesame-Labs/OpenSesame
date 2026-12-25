@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -75,7 +76,7 @@ it("refuses foreign target metadata, another vault and use after lock before ope
   expect(() => openTailscaleApp(saved, "another-vault")).toThrow();
   vaultStore.lock();
   expect(() => openTailscaleApp(saved, saved.vaultTomb)).toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
 });
 it("removes its metadata and exact referenced credential without preserving a usable handle", async () => {
   const saved = await saveTailscaleApp(config, app, tomb(), check);

@@ -14,6 +14,7 @@ import { HEADER_PATH, PERSONAL_TOMB, tombFileKey } from "../../vfs.js";
 import { HOLD_KEY } from "../store/boot-keys.js";
 import { clearJournal } from "../store/journal.js";
 import { HOUR_MS, extendHold } from "./record.js";
+import { unlockVaultWithPasswordForTests } from "../../vault/password-unlock.test-support.js";
 
 // Every raw key a credential unwrapped, seen through the store's own seam: the
 // real unwrapping still runs, and the bytes it hands back are kept to be read.
@@ -29,7 +30,7 @@ async function lockedStoreWithPin(): Promise<VaultStore> {
   kvSet(HEADER_KEY, JSON.stringify(header));
   const store = new VaultStore();
   store.rehydrate();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   await store.enrollPin(PIN);
   store.lock();
   return store;
@@ -97,7 +98,7 @@ describe("a frozen refusal releases what the credential opened", () => {
     opened.length = 0;
     await extendHold(1);
     vi.setSystemTime(Date.now() + HOUR_MS);
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().status).toBe("unlocked");
     expect(opened.some((raw) => raw.some((byte) => byte !== 0))).toBe(true);
   });

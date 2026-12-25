@@ -26,6 +26,7 @@ import {
   unlockedStore,
 } from "./store-ops.fixture.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
+import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
 
 installStoreOperationsFixture();
 
@@ -293,7 +294,7 @@ describe("VaultStore session lifecycle", () => {
     const unsubscribe = store.subscribe(() => {
       calls += 1;
     });
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     const afterCreate = calls;
     expect(afterCreate).toBeGreaterThan(0);
 
@@ -383,7 +384,7 @@ describe("VaultStore session lifecycle", () => {
       JSON.stringify({ autoLockMinutes: 15, theme: "dark" }),
     );
     const store = newStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().prefs.autoLockMinutes).toBe(0);
     expect(store.getSnapshot().prefs.theme).toBe("dark");
     expect(kvGet(LEGACY_PREFS_KEY)).toBeNull();

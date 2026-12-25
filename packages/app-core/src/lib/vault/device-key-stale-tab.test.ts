@@ -29,6 +29,7 @@ import {
 } from "../vfs.js";
 import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const carrier = { ...deviceKeyCarrier };
@@ -62,12 +63,12 @@ afterEach(async () => {
 /** Tab A made the vault; tab B opened it too and then edited it, so A is stale. */
 async function staleTab() {
   const a = new VaultStore();
-  await a.create(PASSWORD);
+  await createVaultWithPasswordForTests(a, PASSWORD);
   await a.flushPendingWrites();
   await vfsFlush();
   const b = new VaultStore();
   b.rehydrate();
-  await b.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(b, PASSWORD);
   await b.saveItem(createItem("note", "Written in tab B"));
   await b.flushPendingWrites();
   await vfsFlush();
@@ -79,7 +80,7 @@ async function staleTab() {
 async function nextVisit(): Promise<VaultStore> {
   const c = new VaultStore();
   c.rehydrate();
-  await c.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(c, PASSWORD);
   return c;
 }
 

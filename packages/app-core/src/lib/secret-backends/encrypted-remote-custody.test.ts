@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -59,7 +60,7 @@ it("uses a separate actual vault Token for inventory encryption and cold-reloads
   );
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   await hydrateSecretBackendConnections();
   expect(
     secretBackendRuntimeConfiguration(saved.connectionId, tomb)?.encryptionKey,

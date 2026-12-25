@@ -21,6 +21,7 @@ import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
 import {
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
   PASSWORD,
   acting,
   connect,
@@ -66,7 +67,7 @@ async function pairedAndEmpty() {
   await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
-    await phone.store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(phone.store, PASSWORD);
   });
   return { drive, laptop, phone, minted };
 }

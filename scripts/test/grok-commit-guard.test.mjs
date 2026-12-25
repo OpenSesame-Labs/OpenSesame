@@ -74,10 +74,28 @@ const PASSWORD_SEAL_PATTERNS = [
   ["vaultStore.create(", /vaultStore\.create\(/],
   ["enrollPassword", /\benrollPassword\b/],
   ["changeMasterPassword", /\bchangeMasterPassword\b/],
-  ["password-unlock-tab", /activeMethod === "password"|\?\? "password"/],
+  [
+    "password-unlock-tab",
+    /activeMethod === ["'`]password["'`]|\?\?\s*["'`]password["'`]/,
+  ],
   ["allowPasswordSealForTests", /\ballowPasswordSealForTests\b/],
   ["runPasswordUnlockForTests", /\brunPasswordUnlockForTests\b/],
+  ["passwordUnlockTestHost", /\bpasswordUnlockTestHost\b/],
   ["unlock-secret-guard", /unlock-secret-guard/],
+];
+
+const PRE_SLICE_APP_CORE_PASSWORD_SEAL = [
+  "packages/app-core/src/lib/vault/master-wrap.ts [unlock-secret-guard]",
+  "packages/app-core/src/lib/vault/protection/browser-lifecycle-ops.ts [changeMasterPassword]",
+  "packages/app-core/src/lib/vault/protection/browser-lifecycle-ops.ts [unlock-secret-guard]",
+  "packages/app-core/src/lib/vault/store-credential-api.ts [changeMasterPassword]",
+  "packages/app-core/src/lib/vault/store-credential-api.ts [enrollPassword]",
+  "packages/app-core/src/lib/vault/store-credential-api.ts [unlock-secret-guard]",
+  "packages/app-core/src/lib/vault/store.ts [changeMasterPassword]",
+  "packages/app-core/src/lib/vault/store.ts [enrollPassword]",
+  "packages/app-core/src/lib/vault/store.ts [passwordUnlockTestHost]",
+  "packages/app-core/src/lib/vault/store.ts [unlock-secret-guard]",
+  "packages/app-core/src/lib/vault/unlock-secret-guard.ts [allowPasswordSealForTests]",
 ];
 
 const PRE_SLICE_PAGES_PASSWORD_SEAL = [
@@ -93,10 +111,11 @@ function isTestOrFixture(rel) {
   return (
     path.includes(".test.") ||
     path.includes(".fixture.") ||
+    path.includes(".test-support.") ||
     path.includes("/fixtures/") ||
     path.includes("/__tests__/") ||
-    path.includes("test-support") ||
-    path.includes("test-setup")
+    path.endsWith("/host/test-setup.ts") ||
+    path.endsWith("/src/test-setup.ts")
   );
 }
 
@@ -130,6 +149,8 @@ test("a production path is refused and a test or fixture path is allowed", (t) =
     "src/screens/Door.test.tsx": "vaultStore.create(password)",
     "src/fixtures/seed.ts": "enrollPassword(password)",
     "src/host/test-setup.ts": "allowPasswordSealForTests()",
+    "src/sections/settings/unlock-methods-panel.test-support.tsx":
+      "enrollPassword(x)",
     "src/screens/Unlock.tsx": 'activeMethod === "password"',
     "src/sections/Item.tsx": 'type="password"',
   };
@@ -142,6 +163,16 @@ test("a production path is refused and a test or fixture path is allowed", (t) =
     "src/screens/Door.tsx [vaultStore.create(]",
     "src/screens/Unlock.tsx [password-unlock-tab]",
   ]);
+});
+
+test("app-core production password-seal hits match the allowlist", () => {
+  for (const hit of PRE_SLICE_APP_CORE_PASSWORD_SEAL) {
+    assert.equal(isTestOrFixture(hit.split(" [")[0]), false, hit);
+  }
+  assert.deepEqual(
+    productionPasswordSealHits(join(root, "packages/app-core/src"), root),
+    PRE_SLICE_APP_CORE_PASSWORD_SEAL,
+  );
 });
 
 test("pages production password-seal hits are only the pre-slice door", () => {

@@ -31,6 +31,7 @@ import {
 } from "../vfs.js";
 import { bodyPortOf } from "./store-device-key.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const DAY = DEVICE_KEY_CLOCK_MARGIN_MS;
@@ -63,7 +64,7 @@ afterEach(async () => {
 /** A vault whose tomb holds a key dated `createdAt`, locked and ready to unlock. */
 async function vaultWithTombKeyDated(createdAt: number) {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const record = { ...(await genuineRecord(Date.now())), createdAt };
   await writeStoredDeviceIdentityKey(PERSONAL_TOMB, record);
   await store.flushPendingWrites();
@@ -73,7 +74,7 @@ async function vaultWithTombKeyDated(createdAt: number) {
 }
 
 async function unlockAndSettle(store: VaultStore) {
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   await store.flushPendingWrites();
   await vfsFlush();
   const port = bodyPortOf(store);

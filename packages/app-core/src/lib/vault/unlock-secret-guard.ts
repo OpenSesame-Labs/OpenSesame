@@ -11,10 +11,9 @@
 
 import type { VaultHeader } from "@opensesame/vault-core";
 import { assertNotDuressCode } from "../duress/store/duress-code-probe.js";
+import type { UnlockAttempt } from "./store-unlock-session.js";
 import { setStatusNotice } from "../notices.js";
 import { assertMasterPasswordPolicy } from "./prefs.js";
-import { unwrapPassword } from "./primary-unwrap.js";
-import type { UnlockAttempt } from "./store-unlock-session.js";
 import { assertPinPolicy } from "./unlock-methods.js";
 
 export async function assertNewPin(pin: string): Promise<void> {
@@ -27,12 +26,7 @@ export async function assertNewPassword(password: string): Promise<void> {
   await assertNotDuressCode(password);
 }
 
-function vitestAllowsLegacySeal(): boolean {
-  if (typeof process === "undefined") return false;
-  return process.env.VITEST === "true";
-}
-
-let legacyAllowed = vitestAllowsLegacySeal();
+let legacyAllowed = false;
 
 /** Let fixtures seal and open a password wrap. Never call this from product UI. */
 export function allowPasswordSealForTests(): void {
@@ -165,14 +159,6 @@ export function acceptPasswordSealRefusal(error: unknown): boolean {
 }
 
 /** Run an open. A password wrap becomes a notice; every other error escapes. */
-export function runVaultOpen(open: () => void): void {
-  try {
-    open();
-  } catch (error) {
-    if (!acceptPasswordSealRefusal(error)) throw error;
-  }
-}
-
 export type PasswordUnlockTestHost = Readonly<{
   assertNotLockedOut: () => void;
   begin: () => UnlockAttempt;
@@ -186,25 +172,10 @@ export type PasswordUnlockTestHost = Readonly<{
   ) => Promise<void>;
 }>;
 
-/** Legacy password unseal when the test allowance is on. */
-export async function runPasswordUnlockForTests(
-  password: string,
-  host: PasswordUnlockTestHost,
-): Promise<void> {
-  if (!passwordSealLegacyAllowed()) refusePasswordUnseal();
-  host.assertNotLockedOut();
-  const attempt = host.begin();
-  if (await host.retired(password)) return;
-  attempt.check();
-  const header = host.header();
-  if (!header) throw new Error("There is no vault on this device yet.");
-  const record = () => {
-    attempt.check();
-    host.recordFailedUnlock();
-  };
-  await host.openWithRaw(
-    await unwrapPassword(gateHeader(header), password, record),
-    undefined,
-    attempt,
-  );
+export function runVaultOpen(open: () => void): void {
+  try {
+    open();
+  } catch (error) {
+    if (!acceptPasswordSealRefusal(error)) throw error;
+  }
 }

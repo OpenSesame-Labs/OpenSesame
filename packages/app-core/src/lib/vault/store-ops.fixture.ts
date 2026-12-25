@@ -10,8 +10,11 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { allowPasswordSealForTests } from "./unlock-secret-guard.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, PREFS_CONFIG_PATH, VaultStore } from "./store.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
+import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
 
 export const PASSWORD = "correct horse battery staple";
 export const NEXT_PASSWORD = "fourteen ungulate carriage nail";
@@ -38,12 +41,13 @@ export function newStore(): VaultStore {
 
 export async function unlockedStore(): Promise<VaultStore> {
   const store = newStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   return store;
 }
 
 export function installStoreOperationsFixture(): void {
   beforeEach(async () => {
+    allowPasswordSealForTests();
     await vfsFlush();
     clearVault();
   });
