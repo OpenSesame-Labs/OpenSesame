@@ -1,3 +1,4 @@
+import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import * as passwordHistory from "@opensesame/app-core/lib/vault/password-history.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
@@ -497,5 +498,175 @@ describe("persistEditorDraft password retirement", () => {
     expect(retire).toHaveBeenCalledWith("tomb-a", "itm_sealed", [
       { methodId: "extra-pass", password: "older-secret" },
     ]);
+  });
+});
+
+describe("persistEditorDraft derived titles", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function useSnapshot(status: "unlocked" | "locked", tomb: string): void {
+    const current = vaultStore.getSnapshot();
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...current,
+      status,
+      tomb,
+    });
+  }
+
+  function blankAccount(username: string, uri?: string) {
+    return makeAccount({
+      id: "itm_derived",
+      name: "",
+      username,
+      password: "live-secret",
+      uris: uri ? [{ id: "site", uri, match: "domain" }] : [],
+    });
+  }
+
+  it("seals a username-derived label in the folder locate chose", async () => {
+    useSnapshot("locked", "");
+    const folder = { id: "work", name: "Work", createdAt: "2026-01-01" };
+    const input = persistInput(
+      blankAccount("ada", "https://example.com/login"),
+    );
+    input.accountNameExplicit = false;
+    input.locate = () => ({ name: "", folderId: "work", folder });
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_derived", folderId: "work" });
+    expect(input.writer.saveItem).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "example.com/ada", folderId: "work" }),
+      folder,
+    );
+  });
+
+  it("seals a username of the maximum name length", async () => {
+    useSnapshot("locked", "");
+    const username = "u".repeat(FIELD_LIMITS.name);
+    const input = persistInput(blankAccount(username));
+    input.accountNameExplicit = false;
+    input.locate = () => ({ name: "", folderId: null });
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_derived", folderId: null });
+    expect(input.writer.saveItem.mock.calls[0]?.[0]).toMatchObject({
+      name: username,
+    });
+  });
+
+  it.each(["..", "../ada"])(
+    "refuses a username-derived name %s that climbs above the vault root",
+    async (username) => {
+      useSnapshot("locked", "");
+      const input = persistInput(blankAccount(username));
+      input.accountNameExplicit = false;
+      input.locate = () => ({ name: "", folderId: "work" });
+      const result = await persistEditorDraft(input);
+      expect(result).toEqual({
+        ok: false,
+        message: "The path cannot go above the vault root.",
+      });
+      expect(input.writer.saveItem).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses a derived label that still contains .. after path resolution", async () => {
+    useSnapshot("locked", "");
+    const input = persistInput(
+      blankAccount("foo/../ada", "https://example.com/login"),
+    );
+    input.accountNameExplicit = false;
+    input.locate = () => ({ name: "", folderId: null });
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({
+      ok: false,
+      message: "The path cannot go above the vault root.",
+    });
+    expect(input.writer.saveItem).not.toHaveBeenCalled();
+  });
+
+  it("refuses an over-long username and an over-long host/user label", async () => {
+    useSnapshot("locked", "");
+    const tooLong = persistInput(
+      blankAccount("u".repeat(FIELD_LIMITS.name + 1)),
+    );
+    tooLong.accountNameExplicit = false;
+    tooLong.locate = () => ({ name: "", folderId: null });
+    const longUser = await persistEditorDraft(tooLong);
+    expect(longUser).toEqual({
+      ok: false,
+      message: `A name can be at most ${FIELD_LIMITS.name} characters.`,
+    });
+
+    const wide = persistInput(
+      blankAccount("u".repeat(FIELD_LIMITS.name), "https://example.com/login"),
+    );
+    wide.accountNameExplicit = false;
+    wide.locate = () => ({ name: "", folderId: null });
+    const longLabel = await persistEditorDraft(wide);
+    expect(longLabel).toEqual({
+      ok: false,
+      message: `A name can be at most ${FIELD_LIMITS.name} characters.`,
+    });
+    expect(tooLong.writer.saveItem).not.toHaveBeenCalled();
+    expect(wide.writer.saveItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps an explicit title locate already accepted", async () => {
+    useSnapshot("locked", "");
+    const input = persistInput(blankAccount("../ada"));
+    input.accountNameExplicit = true;
+    input.locate = () => ({ name: "My bank", folderId: null });
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_derived", folderId: null });
+    expect(input.writer.saveItem.mock.calls[0]?.[0]).toMatchObject({
+      name: "My bank",
+    });
+  });
+
+  it("refuses a passkey title derived from .. and seals a safe one", async () => {
+    const climbed = createItem("passkey", "");
+    climbed.id = "itm_pk";
+    climbed.rpId = "..";
+    climbed.username = "ada";
+    const refused = persistInput(climbed);
+    refused.accountNameExplicit = false;
+    refused.locate = () => ({ name: "", folderId: "work" });
+    const bad = await persistEditorDraft(refused);
+    expect(bad).toEqual({
+      ok: false,
+      message: "The path cannot go above the vault root.",
+    });
+    expect(refused.writer.saveItem).not.toHaveBeenCalled();
+
+    const passkey = createItem("passkey", "");
+    passkey.id = "itm_pk";
+    passkey.rpId = "example.com";
+    passkey.username = "ada";
+    passkey.folderId = "work";
+    const folder = { id: "work", name: "Work", createdAt: "2026-01-01" };
+    const input = persistInput(passkey);
+    input.accountNameExplicit = false;
+    input.locate = () => ({ name: "", folderId: "work", folder });
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_pk", folderId: "work" });
+    expect(input.writer.saveItem).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "example.com/ada", folderId: "work" }),
+      folder,
+    );
+  });
+
+  it("refuses a card title derived from a brand that climbs out", async () => {
+    const card = createItem("card", "");
+    card.id = "itm_card";
+    card.brand = "../Visa";
+    const input = persistInput(card);
+    input.locate = () => ({ name: "", folderId: null });
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({
+      ok: false,
+      message: "The path cannot go above the vault root.",
+    });
+    expect(input.writer.saveItem).not.toHaveBeenCalled();
   });
 });
