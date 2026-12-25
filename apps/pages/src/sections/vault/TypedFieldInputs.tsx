@@ -109,6 +109,7 @@ export function ScalarInput({
         id={field.id}
         rows={4}
         spellCheck={false}
+        autoComplete="off"
         maxLength={fieldMaxLength(field)}
         value={value}
         placeholder={field.placeholder}
@@ -155,6 +156,7 @@ export function ScalarInput({
       maxLength={fieldMaxLength(field)}
       placeholder={field.placeholder}
       spellCheck={false}
+      autoComplete="off"
       onChange={onChange}
     />
   );
@@ -204,6 +206,7 @@ export function RepeatingInput({
             context={context}
             maxLength={fieldMaxLength(field)}
             spellCheck={false}
+            autoComplete="off"
             onChange={(next) =>
               onChange(
                 entries.map((current, position) =>
@@ -269,6 +272,8 @@ export function RecordInput({
             formatter={fieldFormatterFor(typeId, field.id, part.id)}
             context={context}
             maxLength={partMaxLength(field, part)}
+            spellCheck={false}
+            autoComplete="off"
             onChange={(next) => onChange({ ...parts, [part.id]: next })}
           />
         );

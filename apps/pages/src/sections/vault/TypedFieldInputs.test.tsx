@@ -1,10 +1,12 @@
 import { COUNTRIES } from "@opensesame/app-core/lib/vault/countries.js";
+import { fieldFormatterFor } from "@opensesame/app-core/lib/vault/field-formatters/index.js";
 import { itemTypeRegistry, newValues } from "@opensesame/vault-core";
 import type { FieldValue, FieldValues } from "@opensesame/vault-item-types";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 /** @vitest-environment jsdom */
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { displayMaxLength } from "./formatted-field.js";
 import { TypedFieldInputs, TypedFieldRows } from "./TypedFields.js";
 
 /**
@@ -79,6 +81,65 @@ describe("typed field formatters", () => {
     expect(input.value).toBe("GB82 ");
     expect(input.selectionStart).toBe(5);
     expect(stored().iban).toBe("GB82");
+  });
+
+  it("turns browser autofill off on secret inputs", () => {
+    render(<EditorHarness typeId="bank-account" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add iban" }));
+    const iban = screen.getByLabelText<HTMLInputElement>("IBAN");
+    expect(iban.getAttribute("autocomplete")).toBe("off");
+    expect(iban.getAttribute("spellcheck")).toBe("false");
+    const formatter = fieldFormatterFor("bank-account", "iban");
+    const cap = displayMaxLength(34, formatter, undefined);
+    expect(cap).toBeGreaterThan(34);
+    expect(iban.maxLength).toBeGreaterThan(34);
+    expect(iban.maxLength).toBeLessThan(80);
+
+    cleanup();
+    render(<EditorHarness typeId="crypto-wallet" />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add recovery phrase" }),
+    );
+    const phrase = screen.getByLabelText("Recovery phrase");
+    expect(phrase.tagName).toBe("TEXTAREA");
+    expect(phrase.getAttribute("autocomplete")).toBe("off");
+    expect(phrase.getAttribute("spellcheck")).toBe("false");
+
+    cleanup();
+    render(<EditorHarness typeId="ssh-key" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add key pair" }));
+    const secret = screen.getByLabelText<HTMLInputElement>("Private key");
+    expect(secret.type).toBe("password");
+    expect(secret.getAttribute("autocomplete")).toBe("off");
+    expect(secret.getAttribute("spellcheck")).toBe("false");
+  });
+
+  it("does not let a stale frame move the caret after a same-canonical edit", () => {
+    const frames: FrameRequestCallback[] = [];
+    const spy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+    render(<EditorHarness typeId="bank-account" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add iban" }));
+    const input = screen.getByLabelText<HTMLInputElement>("IBAN");
+    const before = frames.length;
+    fireEvent.change(input, {
+      target: { value: "gb82west", selectionStart: 8, selectionEnd: 8 },
+    });
+    const stale = frames[before];
+    if (!stale) throw new Error("missing caret frame");
+    const shown = screen.getByLabelText<HTMLInputElement>("IBAN");
+    expect(shown.value).toBe("GB82 WEST ");
+    fireEvent.change(shown, {
+      target: { value: "GB82WEST", selectionStart: 4, selectionEnd: 4 },
+    });
+    expect(shown.selectionStart).toBe(5);
+    stale(0);
+    expect(shown.selectionStart).toBe(5);
+    spy.mockRestore();
   });
 
   it("asks for the issuing country before the licence number", () => {

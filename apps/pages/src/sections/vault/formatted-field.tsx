@@ -25,6 +25,7 @@ export function useFormattedCaret(
 ) {
   const ref = useRef<HTMLInputElement>(null);
   const pending = useRef<Caret | null>(null);
+  const epoch = useRef(0);
   const display = formatter
     ? formatter.formatDisplay(canonical, context)
     : canonical;
@@ -33,12 +34,29 @@ export function useFormattedCaret(
     const input = ref.current;
     const caret = pending.current;
     if (!input || !caret) return;
-    pending.current = null;
+    // Leave `pending` set. Clearing it before the frame ran made a later
+    // same-canonical edit look current, so the older frame put its caret back.
     if (document.activeElement !== input) return;
     // `display` is the dependency: the caret is restored after React writes it.
     if (input.value !== display) input.value = display;
     input.setSelectionRange(caret.start, caret.end);
   }, [display]);
+
+  function scheduleCaret(caret: Caret) {
+    epoch.current += 1;
+    const ticket = epoch.current;
+    pending.current = caret;
+    requestAnimationFrame(() => {
+      if (epoch.current !== ticket) return;
+      const node = ref.current;
+      if (!node || document.activeElement !== node) {
+        if (pending.current === caret) pending.current = null;
+        return;
+      }
+      node.setSelectionRange(caret.start, caret.end);
+      if (pending.current === caret) pending.current = null;
+    });
+  }
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -56,16 +74,11 @@ export function useFormattedCaret(
     if (applied.canonical === canonical) {
       input.value = applied.display;
       input.setSelectionRange(caret.start, caret.end);
+      scheduleCaret(caret);
       return;
     }
-    pending.current = caret;
+    scheduleCaret(caret);
     onChange(applied.canonical);
-    requestAnimationFrame(() => {
-      const node = ref.current;
-      if (!node || document.activeElement !== node) return;
-      if (pending.current !== null && pending.current !== caret) return;
-      node.setSelectionRange(caret.start, caret.end);
-    });
   }
 
   return {
@@ -77,20 +90,47 @@ export function useFormattedCaret(
 }
 
 /**
- * HTML `maxLength` counts what the input shows. Separators make that longer
- * than the canonical cap, so the cap is the display width of a full probe.
- * A formatter that drops an all-digit probe (an IBAN needs letters first)
- * would otherwise clamp the field to zero; keep the canonical cap then.
+ * Probes a formatter can actually keep. An all-digit probe is empty for an
+ * IBAN (letters first) and unspaced for a UK postcode, so the cap would
+ * stick at the canonical length and cut the spaced display.
  */
-function displayMaxLength(
+function displayProbes(maxLength: number): readonly string[] {
+  const fill = (prefix: string, body: string) =>
+    `${prefix}${body.repeat(maxLength)}`.slice(
+      0,
+      Math.max(maxLength, prefix.length),
+    );
+  return [
+    "9".repeat(maxLength),
+    "A".repeat(maxLength),
+    fill("AA", "9"),
+    fill("AAAAAA", "9"),
+    fill("AA9A9AA", "9"),
+    fill("A9A9A9", "9"),
+    fill("+", "9"),
+    fill("+1", "9"),
+    fill("0x", "a"),
+    fill("0x", "9"),
+  ];
+}
+
+/**
+ * HTML `maxLength` counts what the input shows. Separators make that longer
+ * than the canonical cap, so the cap is the widest display of a full probe.
+ */
+export function displayMaxLength(
   maxLength: number | undefined,
   formatter: FieldFormatter | null,
   context: FieldFormatterContext | undefined,
 ): number | undefined {
   if (maxLength === undefined) return undefined;
   if (!formatter) return maxLength;
-  const shown = formatter.formatDisplay("9".repeat(maxLength), context).length;
-  return shown > 0 ? shown : maxLength;
+  let widest = 0;
+  for (const probe of displayProbes(maxLength)) {
+    const shown = formatter.formatDisplay(probe, context).length;
+    if (shown > widest) widest = shown;
+  }
+  return widest > 0 ? widest : maxLength;
 }
 
 export function FormattedTextInput({
@@ -103,6 +143,7 @@ export function FormattedTextInput({
   placeholder,
   ariaLabel,
   spellCheck,
+  autoComplete = "off",
   onChange,
 }: {
   id?: string;
@@ -114,9 +155,11 @@ export function FormattedTextInput({
   placeholder?: string;
   ariaLabel?: string;
   spellCheck?: boolean;
+  autoComplete?: string;
   onChange: (next: string) => void;
 }) {
   const bound = useFormattedCaret(canonical, formatter, context, onChange);
+  const { autoComplete: _formatterComplete, ...attributes } = bound.attributes;
   return (
     <input
       ref={bound.ref}
@@ -125,8 +168,8 @@ export function FormattedTextInput({
       aria-label={ariaLabel}
       spellCheck={spellCheck}
       placeholder={placeholder}
-      {...bound.attributes}
-      autoComplete="off"
+      {...attributes}
+      autoComplete={autoComplete}
       maxLength={displayMaxLength(maxLength, formatter, context)}
       value={bound.display}
       onChange={bound.onChange}

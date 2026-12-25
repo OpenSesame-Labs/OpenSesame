@@ -62,6 +62,7 @@ const IBAN_LENGTHS: Readonly<Record<string, number>> = {
   LT: 20,
   LU: 20,
   LV: 21,
+  LY: 25,
   MC: 27,
   MD: 24,
   ME: 22,

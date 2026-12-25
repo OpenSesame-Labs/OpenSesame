@@ -2,6 +2,7 @@
  * Shared mask engine: canonicalize, paint separators, keep the caret on the
  * same significant character. Formatters for each field build on this.
  */
+import { countryCode } from "../countries.js";
 import type {
   FieldEdit,
   FieldFormatter,
@@ -90,70 +91,17 @@ export function contextValue(
   return "";
 }
 
-const ALPHA2_FROM_ALPHA3: Readonly<Record<string, string>> = {
-  AUS: "AU",
-  AUT: "AT",
-  BEL: "BE",
-  CAN: "CA",
-  CHE: "CH",
-  DEU: "DE",
-  DNK: "DK",
-  ESP: "ES",
-  FIN: "FI",
-  FRA: "FR",
-  GBR: "GB",
-  IRL: "IE",
-  ITA: "IT",
-  JPN: "JP",
-  MEX: "MX",
-  NLD: "NL",
-  NOR: "NO",
-  NZL: "NZ",
-  PRT: "PT",
-  SWE: "SE",
-  USA: "US",
-};
-
-const COUNTRY_NAMES: Readonly<Record<string, string>> = {
-  australia: "AU",
-  austria: "AT",
-  belgium: "BE",
-  britain: "GB",
-  canada: "CA",
-  denmark: "DK",
-  finland: "FI",
-  france: "FR",
-  germany: "DE",
-  "great britain": "GB",
-  holland: "NL",
-  ireland: "IE",
-  italy: "IT",
-  japan: "JP",
-  mexico: "MX",
-  netherlands: "NL",
-  "new zealand": "NZ",
-  norway: "NO",
-  portugal: "PT",
-  spain: "ES",
-  sweden: "SE",
-  switzerland: "CH",
-  "the netherlands": "NL",
-  uk: "GB",
-  "united kingdom": "GB",
-  "united states": "US",
-  "united states of america": "US",
-  usa: "US",
-};
-
-/** ISO 3166-1 alpha-2 when the text is a known name or alpha-3 code. */
+/**
+ * ISO 3166-1 alpha-2 when the text is a known name, alias, or alpha-3 code.
+ * A longer name is never cut to its first two letters: that maps China to
+ * CH (Switzerland) and Chile to CH.
+ */
 export function normalizeCountryCode(value: string): string {
-  const named =
-    COUNTRY_NAMES[value.trim().toLowerCase().replaceAll(/\s+/gu, " ")];
-  if (named) return named;
+  const known = countryCode(value);
+  if (known) return known;
   const letters = value.toUpperCase().replaceAll(/[^A-Z]/gu, "");
-  if (letters.length === 2) return letters;
-  if (letters.length === 3) return ALPHA2_FROM_ALPHA3[letters] ?? letters;
-  return letters.slice(0, 2);
+  if (letters.length > 0 && letters.length <= 3) return letters;
+  return "";
 }
 
 export function digitsOnly(value: string, max: number): string {
@@ -340,5 +288,8 @@ export function referenceCodeFormatter(options: {
     },
     inputAttributes: () =>
       textAttributes(options.autoComplete ?? "off", { capitals: "characters" }),
+    // Hyphens are stored, so the caret must count them. Treating them as
+    // separators skips the slot and jumps past the hyphen.
+    isSignificant: (char) => isSlotChar(char) || char === "-",
   });
 }

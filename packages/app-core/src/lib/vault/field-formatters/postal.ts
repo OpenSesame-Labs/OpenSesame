@@ -49,7 +49,12 @@ function addressCountry(
   }
   if (explicit) return explicit;
   if (/^\d+$/u.test(hint)) return "US";
-  if (/^[A-Z]\d[A-Z]/u.test(hint)) return "CA";
+  // A full UK postcode wins before the Canadian A9A shape. `W1A 0AX` matches
+  // `/^[A-Z]\d[A-Z]/` and must not be classified as Canada when the country
+  // was not set. Ambiguous partials stay on the UK side; a finished Canadian
+  // code (`K1A0B1`) still matches `CA_FULL`.
+  if (UK_FULL.test(hint)) return "GB";
+  if (CA_FULL.test(hint)) return "CA";
   if (/^\d{4}[A-Z]/u.test(hint)) return "NL";
   if (/^[A-Z]/u.test(hint)) return "GB";
   return "";

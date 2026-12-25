@@ -42,14 +42,34 @@ function canonicalNumber(
   return digits.slice(0, brandMax(brandFor(digits, context)));
 }
 
+/**
+ * Luhn runs only once the number has reached a length the brand issues and
+ * the person is not still walking toward a longer one.
+ *
+ * Unknown schemes wait until 19. A published length below 16 is final only
+ * when the next digit would leave the brand (Diners 14). Visa 13 and Maestro
+ * 12–15 can still grow. From 16 up, a published length is a full number even
+ * when 19 is also allowed.
+ */
+function checksumReady(length: number, brand: CardBrand | null): boolean {
+  const max = brandMax(brand);
+  if (length >= max) return true;
+  if (brand === null) return false;
+  if (!brand.lengths.includes(length)) return false;
+  if (brand.lengths.some((size) => size > length) && length < 16) {
+    return !brand.lengths.includes(length + 1) && length >= 14;
+  }
+  return true;
+}
+
 function formatNumber(digits: string, context?: FieldFormatterContext): string {
   const brand = brandFor(digits, context);
   const formatted = formatCardNumber(digits, brand);
   const gaps = brand?.gaps ?? [4, 8, 12, 16];
+  const max = brandMax(brand);
   const complete = brand
     ? brand.lengths.includes(digits.length)
-    : digits.length >= 12 && cardChecksumValid(digits);
-  const max = brandMax(brand);
+    : digits.length >= max;
   if (
     !complete &&
     digits.length > 0 &&
@@ -71,10 +91,7 @@ export const cardNumberFormatter: FieldFormatter = maskedFormatter({
     if (digits.length > max) {
       return statusValidation("invalid", "That card number is too long.");
     }
-    const published = brand
-      ? brand.lengths.includes(digits.length)
-      : digits.length >= 12;
-    if (!published && digits.length < max) return validInput;
+    if (!checksumReady(digits.length, brand)) return validInput;
     if (!cardChecksumValid(digits)) {
       return statusValidation(
         "invalid",

@@ -16,16 +16,20 @@ function canonicalPhone(value: string): string {
   return plus ? `+${digits}` : digits;
 }
 
-function formatNanp(national: string, withCountry: boolean): string {
+function formatNanp(national: string, prefix: string): string {
   const digits = national.slice(0, 10);
-  const prefix = withCountry ? "+1 " : "";
-  if (digits.length === 0) return withCountry ? "+1" : "";
+  if (digits.length === 0) return prefix.trimEnd();
   if (digits.length < 3) return `${prefix}(${digits}`;
   if (digits.length === 3) return `${prefix}(${digits}) `;
   const head = `${prefix}(${digits.slice(0, 3)}) ${digits.slice(3, 6)}`;
   if (digits.length < 6) return head;
   if (digits.length === 6) return `${head}-`;
   return `${head}-${digits.slice(6)}`;
+}
+
+/** Country code 1 plus at most 10 national digits. Longer bodies are not NANP. */
+function nanpDigits(digits: string): boolean {
+  return digits.startsWith("1") && digits.length <= 11;
 }
 
 function formatInternational(digits: string): string {
@@ -45,13 +49,16 @@ function formatInternational(digits: string): string {
 function formatPhone(canonical: string): string {
   if (canonical.startsWith("+")) {
     const digits = canonical.slice(1);
-    if (digits.startsWith("1")) return formatNanp(digits.slice(1), true);
+    if (nanpDigits(digits)) return formatNanp(digits.slice(1), "+1 ");
     return formatInternational(digits);
   }
-  if (canonical.length > 10 && canonical.startsWith("1")) {
-    return formatNanp(canonical.slice(1), true);
+  // A bare 11-digit NANP keeps the leading 1. The display must not grow a
+  // '+' the person did not type, or canonicalize would not round-trip.
+  if (canonical.length === 11 && canonical.startsWith("1")) {
+    return formatNanp(canonical.slice(1), "1 ");
   }
-  return formatNanp(canonical, false);
+  if (canonical.length <= 10) return formatNanp(canonical, "");
+  return canonical;
 }
 
 function nanpValid(national: string): boolean {
@@ -81,7 +88,7 @@ function validateInternational(digits: string): FieldValidation {
 
 function validatePlus(canonical: string): FieldValidation {
   const digits = canonical.slice(1);
-  if (digits.startsWith("1")) return validateNanpNational(digits.slice(1));
+  if (nanpDigits(digits)) return validateNanpNational(digits.slice(1));
   return validateInternational(digits);
 }
 
@@ -90,12 +97,9 @@ function validateBare(canonical: string): FieldValidation {
   // A leading 1 may still be the country code of an 11-digit number.
   if (canonical.length === 10 && canonical.startsWith("1")) return validInput;
   if (canonical.length === 10 && nanpValid(canonical)) return validInput;
-  if (
-    canonical.length === 11 &&
-    canonical.startsWith("1") &&
-    nanpValid(canonical.slice(1))
-  ) {
-    return validInput;
+  if (canonical.length === 11 && canonical.startsWith("1")) {
+    // The same 10 national digits `formatNanp` shows after the leading 1.
+    return validateNanpNational(canonical.slice(1));
   }
   return rejectPhone();
 }

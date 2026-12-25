@@ -1,10 +1,13 @@
+import { cardChecksumValid, ibanCheckDigits } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
+import { COUNTRIES } from "../countries.js";
 import {
   type FieldFormatter,
   type FieldFormatterContext,
   applyFieldEdit,
   fieldFormatterFor,
   formatCardExpiry,
+  normalizeCountryCode,
 } from "./index.js";
 
 function formatter(
@@ -148,6 +151,24 @@ describe("card formatters", () => {
     expect(formatCardExpiry("12", "")).toBe("");
     expect(formatCardExpiry("", "28")).toBe("");
   });
+
+  it("waits to check Luhn until a full published length", () => {
+    expect(number.validate("9".repeat(16)).ok).toBe(true);
+    const nineteen = "9".repeat(19);
+    expect(cardChecksumValid(nineteen)).toBe(false);
+    expect(number.validate(nineteen).ok).toBe(false);
+    expect(number.validate("501800000000").ok).toBe(true);
+    expect(number.validate("501800000000000").ok).toBe(true);
+    const maestro16 = "5018000000000000";
+    expect(cardChecksumValid(maestro16)).toBe(false);
+    expect(number.validate(maestro16).ok).toBe(false);
+    const visa13 = "4111111111111";
+    expect(cardChecksumValid(visa13)).toBe(false);
+    expect(number.validate(visa13).ok).toBe(true);
+    const diners14 = "30569309025904";
+    expect(cardChecksumValid(diners14)).toBe(true);
+    expect(number.validate(`${diners14.slice(0, 13)}0`).ok).toBe(false);
+  });
 });
 
 describe("bank account formatters", () => {
@@ -179,6 +200,12 @@ describe("bank account formatters", () => {
     });
     roundTrip(iban, canonical);
     expect(iban.inputAttributes().autoCapitalize).toBe("characters");
+    const bban = "002048000020100120361";
+    const ly = `LY${ibanCheckDigits("LY", bban)}${bban}`;
+    expect(ly).toHaveLength(25);
+    expect(iban.validate(ly).ok).toBe(true);
+    expect(iban.canonicalize(`${ly}99`)).toBe(ly);
+    expect(iban.formatDisplay(ly).replaceAll(" ", "")).toBe(ly);
   });
 
   it("checks an ABA routing number and groups it", () => {
@@ -235,6 +262,19 @@ describe("phone formatter", () => {
     ).toBe("(415) 555-1212");
     expect(phone.inputAttributes().inputMode).toBe("tel");
   });
+
+  it("does not invent a plus for a bare 11-digit NANP number", () => {
+    expect(phone.formatDisplay("14155551212")).toBe("1 (415) 555-1212");
+    expect(phone.formatDisplay("14155551212").includes("+")).toBe(false);
+    roundTrip(phone, "14155551212");
+    expect(phone.validate("14155551212").ok).toBe(true);
+    expect(phone.validate("10005551212").ok).toBe(false);
+    expect(phone.formatDisplay("+14155551212")).toBe("+1 (415) 555-1212");
+    roundTrip(phone, "+14155551212");
+    expect(phone.validate("+14155551212").ok).toBe(true);
+    roundTrip(phone, "+141555512121");
+    expect(phone.formatDisplay("+141555512121")).toContain("121");
+  });
 });
 
 describe("driving licence numbers", () => {
@@ -284,6 +324,19 @@ describe("passport and identity numbers", () => {
     expect(country.canonicalize("gbr")).toBe("GB");
     expect(country.validate("U").ok).toBe(true);
     expect(country.validate("US").ok).toBe(true);
+    expect(normalizeCountryCode("China")).toBe("CN");
+    expect(normalizeCountryCode("CH")).toBe("CH");
+    expect(normalizeCountryCode("Switzerland")).toBe("CH");
+    expect(normalizeCountryCode("Chile")).toBe("CL");
+    expect(normalizeCountryCode("Chad")).toBe("TD");
+    expect(normalizeCountryCode("Cambodia")).toBe("KH");
+    expect(normalizeCountryCode("CHN")).toBe("CN");
+    expect(normalizeCountryCode("CHE")).toBe("CH");
+    expect(normalizeCountryCode("UK")).toBe("GB");
+    for (const entry of COUNTRIES) {
+      expect(normalizeCountryCode(entry.name), entry.name).toBe(entry.code);
+      expect(normalizeCountryCode(entry.code), entry.code).toBe(entry.code);
+    }
   });
 
   it("groups a Social Security number and rejects a reserved area", () => {
@@ -334,6 +387,17 @@ describe("postal codes", () => {
     expect(edit(postal, "1012", 4, addressNl).value).toBe("1012 ");
     roundTrip(postal, "1012JS", addressNl);
   });
+
+  it("does not read a UK postcode as Canadian when the country is unset", () => {
+    expect(postal.canonicalize("W1A 0AX")).toBe("W1A0AX");
+    expect(postal.formatDisplay("W1A 0AX")).toBe("W1A 0AX");
+    expect(postal.validate("W1A 0AX").ok).toBe(true);
+    expect(postal.formatDisplay("W1A")).toBe("W1A");
+    expect(postal.validate("W1A").ok).toBe(true);
+    expect(postal.formatDisplay("K1A0B1")).toBe("K1A 0B1");
+    expect(postal.validate("K1A0B1").ok).toBe(true);
+    expect(postal.validate("W1A0AX", addressCa).ok).toBe(false);
+  });
 });
 
 describe("member ids", () => {
@@ -342,6 +406,11 @@ describe("member ids", () => {
 
   it("uppercases a pasted member id", () => {
     expect(member.canonicalize(" ab-12 ")).toBe("AB-12");
+    expect(edit(member, "AB-12", 3)).toEqual({
+      value: "AB-12",
+      selectionStart: 3,
+      selectionEnd: 3,
+    });
     expect(member.validate("AB-12").ok).toBe(true);
     expect(member.validate("AB").ok).toBe(true);
     roundTrip(member, "AB-12");
@@ -373,6 +442,13 @@ describe("crypto addresses", () => {
     expect(address.validate(flipped).ok).toBe(false);
     expect(address.validate("0x5290").ok).toBe(true);
     expect(edit(address, "0x5290g").value).toBe("0x5290");
+    const privateKey = `0x${"ab".repeat(32)}`;
+    expect(privateKey.slice(2)).toHaveLength(64);
+    expect(address.canonicalize(privateKey)).toBe(privateKey);
+    expect(address.formatDisplay(privateKey)).toBe(privateKey);
+    expect(address.validate(privateKey).ok).toBe(false);
+    const bare = "ab".repeat(32);
+    expect(address.canonicalize(bare)).toBe(bare);
     const bitcoin = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
     expect(address.validate(bitcoin).ok).toBe(true);
     roundTrip(address, bitcoin);
