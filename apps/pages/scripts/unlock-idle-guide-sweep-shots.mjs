@@ -83,49 +83,76 @@ async function shot(page, name) {
 const served = await serveLoopbackDist({ dist, base, host: "localhost" });
 const url = served.href;
 const chrome = await launchSealChromium();
+const openContexts = new Set();
+
+function track(context) {
+  openContexts.add(context);
+  return context;
+}
+
+async function closeTracked(context) {
+  if (!openContexts.has(context)) return;
+  try {
+    await context.close();
+  } catch {
+    return;
+  }
+  openContexts.delete(context);
+}
 
 try {
   note(`start ${PROFILE} devices=${devicesToRun.join(",")} out=${outDir}`);
-  const made = await chrome.newContext();
-  await installGuideHooks(made, 400);
-  const madePage = await made.newPage();
-  await addVaultAuthenticator(made, madePage);
-  await madePage.goto(url, { waitUntil: "domcontentloaded" });
-  await waitForFrontDoor(madePage);
-  await openSetupPicker(madePage);
-  await chooseProfile(madePage, label);
-  await sealPasskey(madePage);
-  await lockOpenVault(madePage);
-  const opfs = await readOriginPrivateFiles(madePage);
-  const dataKey = await readAtRestDataKey(madePage);
-  await made.close();
+  const made = track(await chrome.newContext());
+  let opfs;
+  let dataKey;
+  try {
+    await installGuideHooks(made, 400);
+    const madePage = await made.newPage();
+    await addVaultAuthenticator(made, madePage);
+    await madePage.goto(url, { waitUntil: "domcontentloaded" });
+    await waitForFrontDoor(madePage);
+    await openSetupPicker(madePage);
+    await chooseProfile(madePage, label);
+    await sealPasskey(madePage);
+    await lockOpenVault(madePage);
+    opfs = await readOriginPrivateFiles(madePage);
+    dataKey = await readAtRestDataKey(madePage);
+  } finally {
+    await closeTracked(made);
+  }
   note(
     `${PROFILE}: sealed a passkey vault for the idle shots (${opfs.length} files)`,
   );
 
   for (const device of devicesToRun) {
-    const fresh = await openWebKitDevice(device);
-    await installGuideHooks(fresh, 400);
-    const page = await fresh.newPage();
-    page.on("pageerror", (error) => {
-      console.error(`${device} pageerror: ${error.message}`);
-    });
-    await page.goto(url, { waitUntil: "domcontentloaded" });
-    await waitForFrontDoor(page);
-    await shot(page, `${device}-front-door.png`);
-    await openSetupPicker(page);
-    await shot(page, `${device}-setup-picker.png`);
-    await chooseProfile(page, label);
-    await shot(page, `${device}-passkey-seal.png`);
-    await fresh.close();
+    const fresh = track(await openWebKitDevice(device));
+    try {
+      await installGuideHooks(fresh, 400);
+      const page = await fresh.newPage();
+      page.on("pageerror", (error) => {
+        console.error(`${device} pageerror: ${error.message}`);
+      });
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await waitForFrontDoor(page);
+      await shot(page, `${device}-front-door.png`);
+      await openSetupPicker(page);
+      await shot(page, `${device}-setup-picker.png`);
+      await chooseProfile(page, label);
+      await shot(page, `${device}-passkey-seal.png`);
+    } finally {
+      await closeTracked(fresh);
+    }
 
-    const idle = await openWebKitDevice(device);
-    await installGuideHooks(idle, 400);
-    const idlePage = await idle.newPage();
-    await restoreSealedOrigin(idlePage, opfs, dataKey, url);
-    await waitForIdleUnlockCoach(idlePage);
-    await shot(idlePage, `${device}-idle-unlock.png`);
-    await idle.close();
+    const idle = track(await openWebKitDevice(device));
+    try {
+      await installGuideHooks(idle, 400);
+      const idlePage = await idle.newPage();
+      await restoreSealedOrigin(idlePage, opfs, dataKey, url);
+      await waitForIdleUnlockCoach(idlePage);
+      await shot(idlePage, `${device}-idle-unlock.png`);
+    } finally {
+      await closeTracked(idle);
+    }
     note(`${PROFILE}/${device}: idle unlock coach captured`);
   }
   note(`OK ${PROFILE} → ${outDir}`);
@@ -133,6 +160,9 @@ try {
   note(`FAIL ${PROFILE}: ${error.message}`);
   process.exitCode = 1;
 } finally {
+  for (const context of [...openContexts]) {
+    await closeTracked(context);
+  }
   await chrome.close().catch(() => {});
   await served.close();
 }

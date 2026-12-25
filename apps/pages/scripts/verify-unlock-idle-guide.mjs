@@ -46,57 +46,87 @@ const served = external
 const url = external ?? served.href;
 
 const chrome = await launchSealChromium();
+const openContexts = new Set();
+
+function track(context) {
+  openContexts.add(context);
+  return context;
+}
+
+async function closeTracked(context) {
+  if (!openContexts.has(context)) return;
+  try {
+    await context.close();
+  } catch {
+    return;
+  }
+  openContexts.delete(context);
+}
 
 try {
-  const blocked = await openWebKitDevice("iphone");
-  await installGuideHooks(blocked, 400);
-  const blockedPage = await blocked.newPage();
-  blockedPage.on("pageerror", (error) => {
-    console.error(`pageerror: ${error.message}`);
-  });
-  await blockedPage.goto(url, { waitUntil: "domcontentloaded" });
-  await waitForFrontDoor(blockedPage);
-  await openSetupPicker(blockedPage);
-  await chooseProfile(blockedPage, "Default");
-  await assertSealNextBlocked(blockedPage);
-  console.log("PASS webkit: Next stays on the passkey seal action step");
-  await blocked.close();
-
-  const made = await chrome.newContext();
-  await installGuideHooks(made, 400);
-  const madePage = await made.newPage();
-  await addVaultAuthenticator(made, madePage);
-  await madePage.goto(url, { waitUntil: "domcontentloaded" });
-  await waitForFrontDoor(madePage);
-  await openSetupPicker(madePage);
-  await chooseProfile(madePage, "Default");
-  await sealPasskey(madePage);
-  await lockOpenVault(madePage);
-  const opfs = await readOriginPrivateFiles(madePage);
-  const dataKey = await readAtRestDataKey(madePage);
-  console.log(`sealed vault files: ${opfs.length}`);
-  await made.close();
-
-  const idle = await openWebKitDevice("iphone");
-  await installGuideHooks(idle, 400);
-  const idlePage = await idle.newPage();
-  idlePage.on("pageerror", (error) => {
-    console.error(`idle pageerror: ${error.message}`);
-  });
-  await restoreSealedOrigin(idlePage, opfs, dataKey, url);
+  const blocked = track(await openWebKitDevice("iphone"));
   try {
-    await waitForIdleUnlockCoach(idlePage);
-  } catch (error) {
-    const text = await idlePage
-      .locator("body")
-      .innerText()
-      .catch(() => "");
-    console.error(text.slice(0, 600));
-    throw error;
+    await installGuideHooks(blocked, 400);
+    const blockedPage = await blocked.newPage();
+    blockedPage.on("pageerror", (error) => {
+      console.error(`pageerror: ${error.message}`);
+    });
+    await blockedPage.goto(url, { waitUntil: "domcontentloaded" });
+    await waitForFrontDoor(blockedPage);
+    await openSetupPicker(blockedPage);
+    await chooseProfile(blockedPage, "Default");
+    await assertSealNextBlocked(blockedPage);
+    console.log("PASS webkit: Next stays on the passkey seal action step");
+  } finally {
+    await closeTracked(blocked);
   }
-  console.log("PASS webkit: idle unlock guide appears");
-  await idle.close();
+
+  const made = track(await chrome.newContext());
+  let opfs;
+  let dataKey;
+  try {
+    await installGuideHooks(made, 400);
+    const madePage = await made.newPage();
+    await addVaultAuthenticator(made, madePage);
+    await madePage.goto(url, { waitUntil: "domcontentloaded" });
+    await waitForFrontDoor(madePage);
+    await openSetupPicker(madePage);
+    await chooseProfile(madePage, "Default");
+    await sealPasskey(madePage);
+    await lockOpenVault(madePage);
+    opfs = await readOriginPrivateFiles(madePage);
+    dataKey = await readAtRestDataKey(madePage);
+    console.log(`sealed vault files: ${opfs.length}`);
+  } finally {
+    await closeTracked(made);
+  }
+
+  const idle = track(await openWebKitDevice("iphone"));
+  try {
+    await installGuideHooks(idle, 400);
+    const idlePage = await idle.newPage();
+    idlePage.on("pageerror", (error) => {
+      console.error(`idle pageerror: ${error.message}`);
+    });
+    await restoreSealedOrigin(idlePage, opfs, dataKey, url);
+    try {
+      await waitForIdleUnlockCoach(idlePage);
+    } catch (error) {
+      const text = await idlePage
+        .locator("body")
+        .innerText()
+        .catch(() => "");
+      console.error(text.slice(0, 600));
+      throw error;
+    }
+    console.log("PASS webkit: idle unlock guide appears");
+  } finally {
+    await closeTracked(idle);
+  }
 } finally {
+  for (const context of [...openContexts]) {
+    await closeTracked(context);
+  }
   await chrome.close().catch(() => {});
   await served?.close();
 }
