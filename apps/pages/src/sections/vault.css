@@ -952,6 +952,13 @@
   align-items: center;
 }
 
+/* A height transition on a row that is taking focus is the jump between
+   the mount and the caret. Pending is the same box, reserved up front. */
+.editor__uri,
+.editor__uri--pending {
+  transition: none;
+}
+
 /* A credential's line has no match rule: the field, then the × ending the line. */
 .editor__uri.editor__uri--cred {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1342,6 +1349,34 @@
 @media (pointer: coarse), (max-width: 900px) {
   .editor__pepper-check {
     min-height: 2.75rem;
+  }
+
+  /* iOS zooms a focused field set below 16px and never zooms back. Editor
+     fields stay at least 1rem here. The name keeps its title size. Zoom
+     stays available: nothing sets user-scalable=no or a maximum scale. */
+  .editor
+    :is(input, select, textarea):not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      .editor__name
+    ) {
+    font-size: max(1rem, var(--field-min));
+  }
+
+  /* One touch line until the narrow rule below stacks the row. */
+  .editor__uri:not(.editor__uri--cred),
+  .editor__uri--pending {
+    min-height: 2.75rem;
+  }
+}
+
+/* A phone stacks the address and its qualifier. Reserve both lines, plus
+   the row's gap, so the caret does not grow the row as it lands. */
+@media (max-width: 900px) {
+  .editor__uri:not(.editor__uri--cred),
+  .editor__uri--pending {
+    min-height: calc(2.75rem + 0.35rem + 2.75rem);
   }
 }
 

@@ -245,7 +245,7 @@ const generatedModules = Object.freeze([
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/vault-catalog.ts`,
-    hash: "5b4e59791f481acee3847bd77d52311e81ecf3c576927e714afbdb236dbbdafd",
+    hash: "2a40cc45f997bb6c2b898934c04662569c00ddb27d9481c2b1ac9d712e2b3161",
     exportName: "VAULT_TARGETS",
     assetName: "generated-data/tutorial-vault-targets.json",
   },
