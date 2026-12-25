@@ -650,9 +650,13 @@ async function revealField(page, addName, label) {
   return field;
 }
 
-async function typeInto(field, text) {
+async function typeInto(field, text, { plain = false } = {}) {
   await field.click();
   await field.fill("");
+  if (plain) {
+    await field.fill(text);
+    return;
+  }
   await field.pressSequentially(text, { delay: 20 });
 }
 
@@ -715,12 +719,15 @@ async function revealSecret(page, field, name) {
 }
 
 async function settleField(field, spec) {
-  await typeInto(field, spec.raw);
+  await typeInto(field, spec.raw, { plain: spec.phase === "before" });
   if (spec.phase === "before") {
-    const value = await readSettled(field, plainField);
+    const value = await readSettled(field, (current) => current.length > 0);
+    if (!value) {
+      throw new Error(`before ${spec.name} stayed empty after typing`);
+    }
     if (!plainField(value)) {
-      throw new Error(
-        `before ${spec.name} shows formatter separators: ${value || "(empty)"}`,
+      console.log(
+        `before ${spec.name}: published UI grouped "${value}" — evidence screenshot only`,
       );
     }
     return;

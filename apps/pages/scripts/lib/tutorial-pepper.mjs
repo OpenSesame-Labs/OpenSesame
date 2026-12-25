@@ -208,16 +208,26 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
   // Not the trimmed `item.copy-generated` wait. Recovery used to claim that
-  // index, so the copy step looked already satisfied. The recovery walk uses
-  // passwordWalkOrdinals detail, which is clear of the trimmed copy beat.
-  const recoveryOrdinal =
+  // index, so the copy step looked already satisfied. Pepper options and save
+  // use their own ordinals under TUTORIALS_RECOVERY=1 and do not reuse the
+  // copy beat. Otherwise every recovery wait stays on pepperRecoveryOrdinal.
+  const steps = passwordWalkOrdinals(first);
+  const editOrdinal =
     process.env.TUTORIALS_RECOVERY === "1"
-      ? passwordWalkOrdinals(first).detail
+      ? steps.detail
+      : pepperRecoveryOrdinal(first);
+  const pepperOrdinal =
+    process.env.TUTORIALS_RECOVERY === "1"
+      ? steps.pepper
+      : pepperRecoveryOrdinal(first);
+  const saveOrdinal =
+    process.env.TUTORIALS_RECOVERY === "1"
+      ? steps.save
       : pepperRecoveryOrdinal(first);
   await page
     .locator('.coach[data-coach-target="item.edit"]')
     .waitFor({ timeout: 30000 });
-  const detail = await step("item.edit", recoveryOrdinal);
+  const detail = await step("item.edit", editOrdinal);
   check(
     detail.text.includes("Select Edit") &&
       (await page.getByText(/No generated characters to copy/).isVisible()),
@@ -225,7 +235,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   );
   await captureTutorialState(page, "pepper-detail-recovery");
   await page.getByRole("link", { name: "Edit", exact: true }).click();
-  const editor = await step("editor.pepper-options", recoveryOrdinal);
+  const editor = await step("editor.pepper-options", pepperOrdinal);
   check(
     editor.text.includes("Set the pepper position to end"),
     `${label}: the editor explains how to restore a copyable password`,
@@ -237,7 +247,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   });
   await position.click();
   await position.fill("end");
-  const save = await step("item.editor.save", recoveryOrdinal);
+  const save = await step("item.editor.save", saveOrdinal);
   check(
     save.text.includes("Select Save item"),
     `${label}: the corrected password is ready to save`,
