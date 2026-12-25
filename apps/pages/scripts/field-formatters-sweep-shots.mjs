@@ -430,10 +430,10 @@ async function chooseProfile(page, profile) {
     } else {
       throw new Error(`setup picker did not open for ${profile}`);
     }
-    if (!(await visible(choice))) await choice.waitFor(PATIENCE);
+    if (!(await visible(choice))) await waitForAnyVisible(choice, PATIENCE);
   }
   await dismissGateOffers(page);
-  await choice.click();
+  await clickFirstVisible(choice);
   if (profile === "minimal") await confirmMinimal(page, emptyShot, emptyRecord);
   if (profile === "custom") await finishCustom(page, emptyShot, emptyRecord);
 }
