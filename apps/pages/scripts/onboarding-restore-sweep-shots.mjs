@@ -216,14 +216,11 @@ async function captureAddPasswordItem(page) {
     .getByRole("heading", { name: /Choose what to save/i })
     .waitFor({ state: "hidden", timeout: 15_000 })
     .catch(() => undefined);
-  const passwordsRow = page
-    .locator(".vtree__row", { hasText: /^passwords$/i })
-    .first();
-  await passwordsRow.waitFor(PATIENCE);
-  await page
+  await gotoVaultRoute(page, "vault");
+  const loginRow = page
     .locator(".vtree__row", { hasText: "Sweep login" })
-    .first()
-    .waitFor(PATIENCE);
+    .first();
+  await loginRow.waitFor(PATIENCE);
   const secretRow = page
     .locator(".vtree__row", { hasText: /secret/i })
     .filter({ hasText: "Sweep login" });
