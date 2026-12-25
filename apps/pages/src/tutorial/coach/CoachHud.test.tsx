@@ -22,7 +22,7 @@ import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import type { GuideTourView } from "@opensesame/guide-runtime";
 import { planGuideSteps } from "@opensesame/guide-runtime";
 import { fakeAgentAlwaysUnavailable } from "@opensesame/support-agent";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -58,7 +58,9 @@ async function completeLockAction(
   harness: Awaited<ReturnType<typeof startLock>>["harness"],
 ) {
   const next = screen.getByRole("button", { name: /^Next/ });
-  expect(next.getAttribute("aria-disabled")).toBe("true");
+  // Lock is not a required-action walk, so the coach still offers Next.
+  // The runtime holds the step until Lock is used.
+  expect(next.getAttribute("aria-disabled")).toBeNull();
   expect(counter(screen.getByRole("dialog", { name: /^Tutorial:/ }))).toBe(
     "Step 2 of 2",
   );
@@ -66,6 +68,11 @@ async function completeLockAction(
   expect(counter(screen.getByRole("dialog", { name: /^Tutorial:/ }))).toBe(
     "Step 2 of 2",
   );
+  // The ignored Next resumes the hold on a microtask. Activate after that,
+  // or the click and the lock land in one turn and the lock is missed.
+  await act(async () => {
+    await Promise.resolve();
+  });
   harness.guideTargets.activate("shell.lock");
 }
 

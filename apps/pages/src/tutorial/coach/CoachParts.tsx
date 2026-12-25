@@ -26,6 +26,18 @@ export const APERTURE_PAD = 6;
 
 export const CLOSING_TEXT = "Tutorial complete.";
 
+/**
+ * Next and ArrowRight move only while the tour is waiting and, when this
+ * walk requires the highlighted action, that action is already done.
+ */
+export function canAdvanceStep(
+  ready: boolean,
+  requiredAction: boolean,
+  action: boolean,
+): boolean {
+  return ready && (!requiredAction || !action);
+}
+
 /** Describe a recovery control when the original action cannot yet succeed. */
 export function coachMessage(
   tour: GuideTourView,
@@ -234,6 +246,7 @@ export function Foot({
   primary,
   firstVault,
   canBack,
+  requiredAction,
   ready,
 }: {
   tour: GuideTourView;
@@ -246,6 +259,12 @@ export function Foot({
   ready: boolean;
 }): ReactElement {
   const closing = tour.kind === "close";
+  const canNext = canAdvanceStep(ready, requiredAction, tour.action);
+  const advance = (): void => {
+    if (!canNext) return;
+    focusStepTextTarget(tour, 1);
+    support.nextStep();
+  };
   return (
     <footer className="coach__foot">
       <span className="coach__cue">
@@ -283,11 +302,19 @@ export function Foot({
           ref={primary}
           type="button"
           className="coach__btn coach__btn--go"
-          aria-disabled={!ready || tour.action ? true : undefined}
-          onClick={() => {
-            if (!(ready && !tour.action)) return;
-            focusStepTextTarget(tour, 1);
-            support.nextStep();
+          aria-disabled={!canNext ? true : undefined}
+          onPointerDown={(event) => {
+            // A filled field blurs on this press and re-renders the card
+            // before click, which drops nextStep once the step is satisfied.
+            // Cancel the press and advance here. A mouse click may not follow.
+            if (event.button !== 0 || !canNext) return;
+            event.preventDefault();
+            advance();
+          }}
+          onClick={(event) => {
+            // Keyboard activation is a click with no pointer press.
+            if (event.detail !== 0) return;
+            advance();
           }}
         >
           {closing ? (

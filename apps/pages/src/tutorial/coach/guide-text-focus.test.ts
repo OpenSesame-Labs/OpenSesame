@@ -227,6 +227,12 @@ describe("installGuideTextActivationFocus", () => {
       publish(earlier.present, "item.editor.name");
       reportGuideActivation("editor.generate-password");
       expect(document.activeElement).toBe(username);
+
+      // The spotlight is the name field, but the beat waits on generate.
+      // Activating the spotlight must not focus the following field.
+      save.focus();
+      reportGuideActivation("item.editor.name");
+      expect(document.activeElement).toBe(save);
     } finally {
       detachUsername();
       detachSave();
@@ -440,6 +446,15 @@ describe("adjacent tour focus", () => {
     for (const listener of listeners) listener.onSnapshot(snapshot);
     expect(listeners.size).toBe(1);
     expect(runningTourProgram()).toBe(REPEATED_NAME_PROGRAM);
+    expect(runningTourPresentIndex()).toBe(later.present);
+
+    const stale: GuideRuntimeSnapshot = {
+      ...snapshot,
+      status: "done",
+      runId: 1,
+      tour: null,
+    };
+    for (const listener of listeners) listener.onSnapshot(stale);
     expect(runningTourPresentIndex()).toBe(later.present);
 
     const finishFirst = pending[0];
