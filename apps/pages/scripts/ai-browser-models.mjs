@@ -157,9 +157,7 @@ function importersAre(context, path, allowed) {
   const importers = [...info.importers, ...info.dynamicImporters].map(
     normalized,
   );
-  const admit =
-    typeof allowed === "function" ? allowed : (id) => allowed.includes(id);
-  if (!importers.length || importers.some((id) => !admit(id)))
+  if (!importers.length || importers.some((id) => !allowed.includes(id)))
     throw new Error("Unexpected browser AI SDK importer");
 }
 
