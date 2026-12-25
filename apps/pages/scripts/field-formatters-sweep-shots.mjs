@@ -115,6 +115,8 @@ const VAULT_AUTHENTICATOR = {
 };
 
 const PATIENCE = { timeout: 90_000 };
+// Patience (90s) and pack enable (60s) can run with no typing; keep idle above both.
+const IDLE_GUIDE_MS = PATIENCE.timeout + 60_000;
 /** A cold production boot paints the door well after DOMContentLoaded. */
 const GUEST_PATIENCE = { timeout: 60_000 };
 const CARD_DIGITS = "4111111111111111";
@@ -819,7 +821,7 @@ async function captureFields(page, dir, phase) {
   await shoot(page, dir, "typed-iban");
 
   await openTyped(page, PACKS[2]);
-  const country = page.getByLabel(/Issuing country/);
+  const country = await firstVisible(page.getByLabel(/Issuing country/));
   await country.waitFor(PATIENCE);
   // Published pages still use a text field. The local editor uses <select>.
   const tag = await country.evaluate((element) => element.tagName);
@@ -871,7 +873,7 @@ async function walkDevice(url, profile, device) {
   try {
     // Long idle so the unlock coach does not cover the door. Tutorials are
     // dismissed below; together they avoid support_provider_missing.
-    await installGuideHooks(context, 60_000);
+    await installGuideHooks(context, IDLE_GUIDE_MS);
     if (PHASE === "after") await installPasskey(context, page);
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await clearOverlays(page);
