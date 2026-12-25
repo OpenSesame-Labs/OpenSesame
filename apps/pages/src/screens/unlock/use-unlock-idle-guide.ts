@@ -145,8 +145,16 @@ export function useUnlockIdleGuide({
           return;
         }
         popped.current = true;
-        suppressUnlockIdleGuideSession();
-        void support.startGuide(source, "authored");
+        // A rejected start must not stick for the session, and must not be
+        // an unhandled rejection. Suppression follows a start that fulfills.
+        void support
+          .startGuide(source, "authored")
+          .then(() => {
+            suppressUnlockIdleGuideSession();
+          })
+          .catch(() => {
+            popped.current = false;
+          });
       }, unlockIdleGuideDelayMs());
     };
 

@@ -1,6 +1,7 @@
 /** Walk the first-vault tutorial by doing what it asks, including the copy. */
 
 import { unlink } from "node:fs/promises";
+import { expect } from "@playwright/test";
 import { createPage, remindMeLater } from "./front-door.mjs";
 import { checkZoomViewport } from "./tutorial-interact.mjs";
 import { checkKeyboardViewport } from "./tutorial-keyboard-viewport.mjs";
@@ -168,11 +169,9 @@ async function openNewAccount(page, step, check, first, label, phone) {
     .click();
   await step("item.editor.name", trimmedPasswordOrdinal(first, "name"));
   const nameField = page.getByLabel("Name", { exact: true });
-  await page.waitForFunction(
-    () => document.activeElement?.getAttribute("aria-label") === "Name",
-    undefined,
-    { timeout: 5_000 },
-  );
+  // The name control is the label-associated input getByLabel resolves, which
+  // may have no aria-label of its own. Wait until that element is focused.
+  await expect(nameField).toBeFocused({ timeout: 5_000 });
   check(
     await nameField.evaluate((field) => document.activeElement === field),
     `${label}: name field is focused without an extra tap`,
