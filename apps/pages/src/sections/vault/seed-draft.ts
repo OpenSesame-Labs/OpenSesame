@@ -91,6 +91,31 @@ function mintOrKeep(item: VaultItem): {
   }
 }
 
+/**
+ * A blank draft of `kind`, or of the installation's default kind when `kind`
+ * itself cannot be built. The form opens on an item either way.
+ */
+function openBlankDraft(kind: string): {
+  item: VaultItem | null;
+  error: string | null;
+} {
+  try {
+    return mintOrKeep(newItemDraft(kind));
+  } catch (caught) {
+    const fallback = defaultCreatableKind();
+    if (fallback === kind) return { item: null, error: draftError(caught) };
+    try {
+      const minted = mintOrKeep(newItemDraft(fallback));
+      return {
+        item: minted.item,
+        error: minted.error ?? draftError(caught),
+      };
+    } catch (again) {
+      return { item: null, error: draftError(again) };
+    }
+  }
+}
+
 export function seedDraft(
   mode: "new" | "edit",
   existing: VaultItem | undefined,
@@ -104,15 +129,14 @@ export function seedDraft(
     const drafted = prefillNewDraft(kind, withoutListContext(search));
     return mintOrKeep(drafted);
   } catch (caught) {
+    // A refused link and any other throw both still open a draft. An empty
+    // item is only the last resort, when no kind can be built at all.
+    const opened = openBlankDraft(kind);
+    if (opened.item === null) return opened;
     if (!isPrefillRefusal(caught)) {
-      return { item: null, error: draftError(caught) };
+      return { item: opened.item, error: opened.error ?? draftError(caught) };
     }
-    try {
-      const minted = mintOrKeep(newItemDraft(kind));
-      return { item: minted.item, error: minted.error ?? LINK_PREFILL_ERROR };
-    } catch (draftCaught) {
-      return { item: null, error: draftError(draftCaught) };
-    }
+    return { item: opened.item, error: opened.error ?? LINK_PREFILL_ERROR };
   }
 }
 

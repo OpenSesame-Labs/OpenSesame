@@ -4,6 +4,9 @@ import {
   DEFAULT_RULES,
   type PasswordMethod,
   type VaultItem,
+  createItem,
+  createTypedItem,
+  itemTypeRegistry,
   manualPassword,
 } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -116,6 +119,68 @@ describe("editorSaveIssue legacy passwords", () => {
         typedName: "Bank",
       }),
     ).toMatchObject({ focus: "password" });
+  });
+});
+
+describe("editorSaveIssue focus", () => {
+  function environmentItem(values: Record<string, string>, name = "Prod") {
+    const definition = itemTypeRegistry().get("environment");
+    if (definition === undefined) throw new Error("environment type missing");
+    return {
+      ...createTypedItem(definition, values, name),
+      id: "itm_env",
+    };
+  }
+
+  it("focuses the first missing typed field", () => {
+    expect(
+      editorSaveIssue(environmentItem({}), { typedName: "Prod" }),
+    ).toMatchObject({
+      focus: "environment",
+    });
+  });
+
+  it("focuses the environment control named by a schema problem", () => {
+    expect(
+      editorSaveIssue(
+        environmentItem({
+          environment: "Bad/Name",
+          schema: "DATABASE_URL=",
+          aliases: "",
+        }),
+        { typedName: "Prod" },
+      ),
+    ).toMatchObject({ focus: "environment" });
+    expect(
+      editorSaveIssue(
+        environmentItem({
+          environment: "prod",
+          schema: "not a key",
+          aliases: "",
+        }),
+        { typedName: "Prod" },
+      ),
+    ).toMatchObject({ focus: "schema" });
+    expect(
+      editorSaveIssue(
+        environmentItem({
+          environment: "prod",
+          schema: "DATABASE_URL=",
+          aliases: "OTHER=Backend/Database",
+        }),
+        { typedName: "Prod" },
+      ),
+    ).toMatchObject({ focus: "aliases" });
+  });
+
+  it("focuses the certificate common name", () => {
+    const certificate = createItem("certificate", "Web");
+    if (certificate.kind !== "certificate") throw new Error("fixture");
+    certificate.commonName = "";
+    expect(editorSaveIssue(certificate, { typedName: "Web" })).toMatchObject({
+      message: "Enter the certificate's common name before issuing it.",
+      focus: "cert-cn",
+    });
   });
 });
 
