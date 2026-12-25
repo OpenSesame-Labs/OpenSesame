@@ -77,15 +77,26 @@ export function focusGuideTextTarget(id: string | null | undefined): boolean {
   return target.ownerDocument.activeElement === target;
 }
 
+/** The beat the tour cursor is inside. Presenting indexes are unique; target ids are not. */
+function beatAtCursor(beats: readonly GuideBeat[], cursor: number): number {
+  const presented = beats.findIndex((beat) => beat.present === cursor);
+  if (presented >= 0) return presented;
+  return beats.findIndex((beat) => cursor >= beat.start && cursor < beat.end);
+}
+
+/**
+ * Which beat is on screen. The live presenting index wins: `tour.step` can
+ * name an earlier beat that happens to share the same target id.
+ */
 function beatOrdinal(tour: GuideTourView, beats: readonly GuideBeat[]): number {
+  const cursor = runningTourPresentIndex();
+  if (cursor !== null) {
+    const at = beatAtCursor(beats, cursor);
+    if (at >= 0) return at;
+  }
   if (tour.kind === "close") return beats.length - 1;
   const byStep = tour.step - 1;
-  const beat = beats[byStep];
-  if (beat && (beat.target === tour.target || tour.target === null)) {
-    return byStep;
-  }
-  const found = beats.findIndex((item) => item.target === tour.target);
-  return found >= 0 ? found : byStep;
+  return byStep >= 0 && byStep < beats.length ? byStep : -1;
 }
 
 /** The target of the beat Next or Back would open, when a tour is running. */
@@ -97,6 +108,7 @@ export function adjacentTourTarget(
   if (!program) return null;
   const beats = planGuideSteps(program).beats;
   const ordinal = beatOrdinal(tour, beats);
+  if (ordinal < 0) return null;
   return beats[ordinal + direction]?.target ?? null;
 }
 
@@ -115,13 +127,6 @@ function beatClaimsActivation(beat: GuideBeat, id: GuideTargetId): boolean {
     until.event === "activate" &&
     until.target === id
   );
-}
-
-/** The beat the tour cursor is inside. Presenting indexes are unique; target ids are not. */
-function beatAtCursor(beats: readonly GuideBeat[], cursor: number): number {
-  const presented = beats.findIndex((beat) => beat.present === cursor);
-  if (presented >= 0) return presented;
-  return beats.findIndex((beat) => cursor >= beat.start && cursor < beat.end);
 }
 
 let activationFocusInstalled = false;

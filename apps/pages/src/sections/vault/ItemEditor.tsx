@@ -49,6 +49,7 @@ import {
 import { EditorExtras } from "./EditorExtras.js";
 import { EditorTitle } from "./EditorTitle.js";
 import { UnknownItemType } from "./EditorType.js";
+import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
 import { useEditorContributions } from "./item-contributions.js";
 import {
   type EditorPersistResult,
@@ -121,21 +122,29 @@ function namePlaceholder(item: VaultItem): string | undefined {
   return derived;
 }
 
-function focusEditorField(focus?: EditorSaveFocus): void {
+function focusEditorField(
+  form: HTMLFormElement | null,
+  focus?: EditorSaveFocus,
+): void {
+  if (!form) return;
   if (focus === "username") {
-    document.getElementById("username")?.focus();
+    focusFieldWithoutJitter(form.querySelector<HTMLElement>("#username"));
     return;
   }
   if (focus === "password") {
-    document
-      .querySelector<HTMLInputElement>(
+    // The unlock screen and the importer also have password inputs. The
+    // editor's own field is the one inside this form.
+    focusFieldWithoutJitter(
+      form.querySelector<HTMLInputElement>(
         "input[autocomplete='new-password'], input[type='password']",
-      )
-      ?.focus();
+      ),
+    );
     return;
   }
   if (focus === "name") {
-    document.querySelector<HTMLInputElement>("input.editor__name")?.focus();
+    focusFieldWithoutJitter(
+      form.querySelector<HTMLInputElement>("input.editor__name"),
+    );
   }
 }
 
@@ -351,7 +360,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
         body: issue.message,
         transient: true,
       });
-      focusEditorField(issue.focus);
+      focusEditorField(formRef.current, issue.focus);
       return;
     }
     setSaving(true);
