@@ -97,29 +97,34 @@ export function JoinVaultPasskeySeal({
   passkeyOk,
   busy,
   onSeal,
+  ownerRepair = false,
 }: {
   host: WebauthnHostCheck;
   passkeyOk: boolean;
   busy: boolean;
   onSeal: () => void;
+  /** Open vault missing an owner: record the owner without a new passkey seal. */
+  ownerRepair?: boolean;
 }) {
+  const passkeyGated = !ownerRepair && (!host.ok || !passkeyOk);
   return (
     <fieldset className="fieldset">
       <legend>Create your own vault</legend>
       <p className="live-help">
-        <IconInfo size={14} aria-hidden="true" /> This is your vault, separate
-        from the owner’s. Seal it with a passkey before you join. Later, you
-        can save a recovery key in Settings, under Security.
+        <IconInfo size={14} aria-hidden="true" />{" "}
+        {ownerRepair
+          ? "This open vault has no owner yet. Record yourself as the owner before you join."
+          : "This is your vault, separate from the owner’s. Seal it with a passkey before you join. Later, you can save a recovery key in Settings, under Security."}
       </p>
       <button
         type="button"
         className="btn"
-        disabled={busy || !host.ok || !passkeyOk}
+        disabled={busy || passkeyGated}
         onClick={onSeal}
       >
-        Create vault with passkey
+        {ownerRepair ? "Record vault owner" : "Create vault with passkey"}
       </button>
-      {!host.ok ? (
+      {!ownerRepair && !host.ok ? (
         <p className="live-help" role="status">
           {host.reason}
           {host.fixUrl ? (
@@ -136,7 +141,7 @@ export function JoinVaultPasskeySeal({
             </>
           ) : null}
         </p>
-      ) : !passkeyOk ? (
+      ) : !ownerRepair && !passkeyOk ? (
         <p className="live-help" role="status">
           This browser cannot create a passkey vault.
         </p>

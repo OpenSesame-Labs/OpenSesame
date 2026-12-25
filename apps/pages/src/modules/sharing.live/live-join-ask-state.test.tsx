@@ -276,7 +276,7 @@ describe("the live join ask", () => {
     await settleOwner();
     const form = within(view.container);
     expect(
-      form.getByRole("button", { name: "Create vault with passkey" }),
+      form.getByRole("button", { name: "Record vault owner" }),
     ).toBeTruthy();
     expect(form.getByRole("img", { name: missingOwner })).toBeTruthy();
     expect(form.getByRole("button", { name: "Ask to join" })).toHaveProperty(
