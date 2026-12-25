@@ -149,11 +149,15 @@ describe("what counts as a hold", () => {
 describe("the vault store while the device is held", () => {
   it("refuses the real password exactly as a wrong one is, and counts it", async () => {
     const store = await lockedStore();
-    const wrong = await messageOf(store.unlock("not the password"));
+    const wrong = await messageOf(
+      unlockVaultWithPasswordForTests(store, "not the password"),
+    );
     expect(store.getSnapshot().failedAttempts).toBe(1);
 
     await extendHold(24);
-    const refused = await messageOf(store.unlock(PASSWORD));
+    const refused = await messageOf(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    );
     expect(refused).toBe(wrong);
     const snap = store.getSnapshot();
     expect(snap.status).toBe("locked");
@@ -175,9 +179,9 @@ describe("the vault store while the device is held", () => {
   it("opens with the real password once the hold has passed", async () => {
     const store = await lockedStore();
     await extendHold(24);
-    await messageOf(store.unlock(PASSWORD));
+    await messageOf(unlockVaultWithPasswordForTests(store, PASSWORD));
     vi.setSystemTime(T0 + 24 * HOUR_MS - 1);
-    await messageOf(store.unlock(PASSWORD));
+    await messageOf(unlockVaultWithPasswordForTests(store, PASSWORD));
     vi.setSystemTime(T0 + 24 * HOUR_MS);
     await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().status).toBe("unlocked");
@@ -211,6 +215,6 @@ describe("the vault store while the device is held", () => {
   it("is read from the journal alone, so a record written through it holds", async () => {
     const store = await lockedStore();
     await writeJournal(HOLD_KEY, { until: T0 + HOUR_MS, setAt: T0 });
-    await messageOf(store.unlock(PASSWORD));
+    await messageOf(unlockVaultWithPasswordForTests(store, PASSWORD));
   });
 });

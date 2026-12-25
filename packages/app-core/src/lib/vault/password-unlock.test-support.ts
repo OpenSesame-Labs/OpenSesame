@@ -53,10 +53,11 @@ export async function createVaultWithPasswordForTests(
   password: string,
   hint?: string,
 ): Promise<void> {
-  allowPasswordSealForTests();
+  const allowed = passwordSealLegacyAllowed();
+  if (!allowed) allowPasswordSealForTests();
   try {
     await store.create(password, hint);
   } finally {
-    refusePasswordSealForTests();
+    if (!allowed) refusePasswordSealForTests();
   }
 }
