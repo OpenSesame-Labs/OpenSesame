@@ -32,8 +32,8 @@ export function trimmedPasswordOrdinal(first, beat) {
  * and pepper in front of password, so password moves by +2 from the
  * trimmed password slot (`first+3` → `first+5`). `editor.generate-password`
  * is its own beat between password and save, which shifts save and copy
- * by one more. Each of those beats has one ordinal. `detail` stays on the
- * copy beat so empty-pepper recovery matches `saveAndCopyPassword`.
+ * by one more. Each of those beats has one ordinal. Empty-pepper `item.edit`
+ * recovery uses `detail` past `copy` so the copy wait is not pre-satisfied.
  */
 export const RECOVERY_PASSWORD_OFFSET = {
   passwordOptions: 3,
@@ -44,7 +44,7 @@ export const RECOVERY_PASSWORD_OFFSET = {
   save: 7,
   copy: 8,
   generation: 6,
-  detail: 8,
+  detail: 9,
 };
 
 /** Absolute coach ordinal for one recovery beat. */

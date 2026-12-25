@@ -64,6 +64,7 @@ describe("passwordWalkOrdinals", () => {
     expect(steps.password).not.toBe(steps.generate);
     expect(steps.optionsBack).toBe(steps.passwordOptions);
     expect(steps.generation).toBe(steps.generate);
-    expect(steps.detail).toBe(steps.copy);
+    expect(steps.detail).toBe(first + 9);
+    expect(steps.detail).not.toBe(steps.copy);
   });
 });

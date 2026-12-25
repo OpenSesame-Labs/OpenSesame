@@ -29,7 +29,7 @@ function keepPepper() {
  * With `TUTORIALS_RECOVERY=1`, password-options and pepper are inserted
  * before password, `editor.generate-password` is its own beat, and save and
  * copy follow. Those ordinals come from `recoveryPasswordOrdinal`.
- * `detail` equals `copy`, the ordinal `saveAndCopyPassword` asserts.
+ * `detail` is past `copy` so `item.edit` recovery does not satisfy copy.
  */
 export function passwordWalkOrdinals(first) {
   if (process.env.TUTORIALS_RECOVERY === "1") {
