@@ -158,6 +158,8 @@ describe("card formatters", () => {
     expect(formatCardExpiry("12", "28")).toBe("12/28");
     expect(formatCardExpiry("12", "")).toBe("");
     expect(formatCardExpiry("", "28")).toBe("");
+    expect(formatCardExpiry("05", "202")).toBe("");
+    expect(formatCardExpiry("05", "2")).toBe("");
   });
 
   it("waits to check Luhn until a full published length", () => {

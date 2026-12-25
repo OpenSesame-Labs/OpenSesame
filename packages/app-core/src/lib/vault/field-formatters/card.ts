@@ -168,19 +168,18 @@ export const cardCodeFormatter: FieldFormatter = maskedFormatter({
 });
 
 /**
- * `MM/YY` when both the month and the year fields have something to show.
- * The fields themselves stay separate; this is only the combined reading.
+ * `MM/YY` when the month is set and the year is exactly two or four digits.
+ * One- and three-digit years stay blank so a partial year is not shown as a
+ * finished date. The fields themselves stay separate; this is only the
+ * combined reading.
  */
 export function formatCardExpiry(month: string, year: string): string {
   const mmDigits = month.replaceAll(/\D/gu, "").slice(0, 2);
   const yyDigits = year.replaceAll(/\D/gu, "").slice(0, 4);
-  if (!mmDigits || !yyDigits) return "";
+  if (!mmDigits || (yyDigits.length !== 2 && yyDigits.length !== 4)) return "";
   const monthNumber = Number(mmDigits);
   if (monthNumber < 1 || monthNumber > 12) return "";
   const mm = String(monthNumber).padStart(2, "0");
-  const yy = (yyDigits.length >= 2 ? yyDigits.slice(-2) : yyDigits).padStart(
-    2,
-    "0",
-  );
+  const yy = yyDigits.length === 4 ? yyDigits.slice(-2) : yyDigits;
   return `${mm}/${yy}`;
 }
