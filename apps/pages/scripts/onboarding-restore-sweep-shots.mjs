@@ -187,15 +187,8 @@ async function ensurePasswordsCapability(page) {
   });
   if (await enable.isVisible().catch(() => false)) {
     await enable.click();
-    await passwordsRow.waitFor(PATIENCE);
     return;
   }
-  await gotoVaultRoute(page, "vault");
-  await page
-    .getByRole("link", { name: /^Passwords$/i })
-    .first()
-    .waitFor(PATIENCE)
-    .catch(() => passwordsRow.waitFor(PATIENCE));
 }
 
 /** Password login item; minimal turns on core types first, then saves a login. */
