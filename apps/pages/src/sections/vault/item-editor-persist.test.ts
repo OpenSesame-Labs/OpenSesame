@@ -251,6 +251,54 @@ function persistInput(draft: VaultItem): EditorPersistInput & {
   };
 }
 
+describe("persistEditorDraft website rows", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves a domain pattern as written and still canonicalizes an address", async () => {
+    const current = vaultStore.getSnapshot();
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...current,
+      status: "locked",
+      tomb: "",
+    });
+    const account = makeAccount({
+      id: "itm_sites",
+      name: "Bank",
+      username: "ada",
+      password: "live-secret",
+      uris: [
+        { id: "star", uri: "*", match: "domain" },
+        { id: "pipe", uri: "example.com/a|b", match: "domain" },
+        { id: "caret", uri: "ex.com/^foo", match: "domain" },
+        { id: "slash", uri: "example\\.com", match: "domain" },
+        { id: "plain", uri: "HTTPS://WWW.Example.com/Path", match: "domain" },
+        {
+          id: "query",
+          uri: "HTTPS://WWW.Example.com/Path?Q=1",
+          match: "domain",
+        },
+        { id: "host", uri: "WWW.Example.com", match: "host" },
+      ],
+    });
+    const input = persistInput(account);
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_sites", folderId: null });
+    const saved = input.writer.saveItem.mock.calls[0]?.[0];
+    if (saved?.kind !== "account") throw new Error("fixture");
+    expect(saved.uris.map((entry) => entry.uri)).toEqual([
+      "*",
+      "example.com/a|b",
+      "ex.com/^foo",
+      "example\\.com",
+      "https://example.com/Path",
+      "https://example.com/Path?Q=1",
+      "https://example.com",
+    ]);
+  });
+});
+
 describe("persistEditorDraft password retirement", () => {
   afterEach(() => {
     vi.restoreAllMocks();

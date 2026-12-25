@@ -84,12 +84,21 @@ function accountPasswordEmpty(account: AccountItem): boolean {
 }
 
 /**
- * Wildcard and regex rows are patterns, not addresses. Normalizing them would
- * turn `*` into `https://*` and break a pattern the person wrote on purpose.
+ * A domain row can still be a pattern. Blur leaves `*`, `\`, `|`, and `^`
+ * as written (`leavePatternAsWritten` in AccountWebsites) because the match
+ * rule is often chosen after the address. Save must not add a scheme or
+ * percent-encode that anchor. Wildcard and regex rows are patterns too.
+ * A query string is an address: `?` does not count.
  */
+function domainPatternLeftAsWritten(entry: LoginUri): boolean {
+  return entry.match === "domain" && /[*\\|^]/.test(entry.uri);
+}
+
 function websitesForSave(uris: readonly LoginUri[]): LoginUri[] {
   return uris.map((entry) =>
-    entry.match === "wildcard" || entry.match === "regex"
+    entry.match === "wildcard" ||
+    entry.match === "regex" ||
+    domainPatternLeftAsWritten(entry)
       ? entry
       : { ...entry, uri: normalizeWebsiteUri(entry.uri) },
   );
