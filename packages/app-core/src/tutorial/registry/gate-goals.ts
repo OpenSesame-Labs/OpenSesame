@@ -103,6 +103,18 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     },
   },
   {
+    id: "gate.unlock.idle",
+    title: "Unlock when idle",
+    routes: ["/unlock/form", "/unlock/passkey"],
+    libraryOnly: true,
+    guide: [
+      "guide/1",
+      'goal "gate.unlock.idle"',
+      'focus "unlock.submit" "Select the button beside Unlock to open your vault." side=top',
+      "end",
+    ].join("\n"),
+  },
+  {
     id: "gate.unlock.passkey",
     title: "Open this device's vault with a passkey",
     routes: ["/unlock/passkey"],
