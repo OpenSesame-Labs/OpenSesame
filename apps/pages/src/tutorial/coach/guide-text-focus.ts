@@ -124,13 +124,13 @@ export function focusStepTextTarget(
 
 function beatClaimsActivation(beat: GuideBeat, id: GuideTargetId): boolean {
   const until: WaitInstruction | null = beat.until;
-  // The beat on screen is the one the runtime is presenting. An activation
-  // wait names the control that finishes that beat. The spotlight can be a
-  // different control, and activating the spotlight must not focus ahead.
+  // Only an activate wait names the control that finishes this beat. A point
+  // beat, a text-ready wait, or a timeout already receives the spotlight
+  // click; matching `beat.target` there focuses the next field mid-edit.
   if (until?.subject === "target" && until.event === "activate") {
     return until.target === id;
   }
-  return beat.target === id;
+  return false;
 }
 
 let activationFocusInstalled = false;

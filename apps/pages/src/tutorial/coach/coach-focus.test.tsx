@@ -12,7 +12,10 @@ import {
 } from "@testing-library/react";
 import { type ReactElement, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useGuideTextTarget } from "../registry/guide-text-ready.js";
+import {
+  attachGuideTextReady,
+  useGuideTextTarget,
+} from "../registry/guide-text-ready.js";
 import { stubSupportController } from "../support-controller.test-support.js";
 import { Narration } from "./CoachHud.js";
 import { Foot } from "./CoachParts.js";
@@ -269,6 +272,200 @@ it("still advances when the step is satisfied and blur drops the Next click", ()
   if (next.isConnected) fireEvent.click(next, { detail: 1 });
   expect(nextStep).toHaveBeenCalledOnce();
   unmount();
+  field.remove();
+});
+
+it("advances once when pointerdown already moved a satisfied step and click still fires", () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  const { unmount } = render(
+    <Foot
+      tour={tour}
+      missing={false}
+      support={support}
+      primary={{ current: null }}
+      firstVault={false}
+      canBack
+      requiredAction={true}
+      ready
+    />,
+  );
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  if (!next) throw new Error("fixture");
+  fireEvent.pointerDown(next, { button: 0 });
+  fireEvent.click(next, { detail: 1 });
+  expect(nextStep).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it("advances the same Next press when blur readies a prefilled field before click", () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const blocked: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: true,
+    degraded: false,
+    canBack: true,
+  };
+  const { rerender, unmount } = render(
+    <Foot
+      tour={blocked}
+      missing={false}
+      support={support}
+      primary={{ current: null }}
+      firstVault={false}
+      canBack
+      requiredAction={true}
+      ready
+    />,
+  );
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  if (!next) throw new Error("fixture");
+  expect(next.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.pointerDown(next, { button: 0 });
+  expect(nextStep).not.toHaveBeenCalled();
+  rerender(
+    <Foot
+      tour={{ ...blocked, action: false }}
+      missing={false}
+      support={support}
+      primary={{ current: null }}
+      firstVault={false}
+      canBack
+      requiredAction={true}
+      ready
+    />,
+  );
+  fireEvent.click(next, { detail: 1 });
+  expect(nextStep).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it("advances one Next press when a prefilled field publishes ready on blur", async () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const field = document.createElement("input");
+  field.value = "Ada";
+  document.body.append(field);
+  const release = attachGuideTextReady("item.editor.name", field);
+  const detach = targets.mountGuideTarget("item.editor.name", field);
+  field.focus();
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  function Harness(): ReactElement {
+    const guided = useGuideTextReadyStep(tour);
+    return (
+      <Foot
+        tour={guided}
+        missing={false}
+        support={support}
+        primary={{ current: null }}
+        firstVault={false}
+        canBack
+        requiredAction={true}
+        ready
+      />
+    );
+  }
+  const { unmount } = render(<Harness />);
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  if (!next) throw new Error("fixture");
+  expect(next.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.pointerDown(next, { button: 0 });
+  expect(nextStep).not.toHaveBeenCalled();
+  field.dispatchEvent(new FocusEvent("blur"));
+  next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(nextStep).toHaveBeenCalledOnce();
+  unmount();
+  release();
+  detach();
+  field.remove();
+});
+
+it("keeps Next blocked when blur leaves an empty field unready", async () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const field = document.createElement("input");
+  document.body.append(field);
+  const release = attachGuideTextReady("item.editor.name", field);
+  const detach = targets.mountGuideTarget("item.editor.name", field);
+  field.focus();
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  function Harness(): ReactElement {
+    const guided = useGuideTextReadyStep(tour);
+    return (
+      <Foot
+        tour={guided}
+        missing={false}
+        support={support}
+        primary={{ current: null }}
+        firstVault={false}
+        canBack
+        requiredAction={true}
+        ready
+      />
+    );
+  }
+  const { unmount } = render(<Harness />);
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  if (!next) throw new Error("fixture");
+  fireEvent.pointerDown(next, { button: 0 });
+  field.dispatchEvent(new FocusEvent("blur"));
+  next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(next.getAttribute("aria-disabled")).toBe("true");
+  expect(nextStep).not.toHaveBeenCalled();
+  unmount();
+  release();
+  detach();
   field.remove();
 });
 

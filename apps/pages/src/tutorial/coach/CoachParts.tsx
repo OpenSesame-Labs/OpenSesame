@@ -6,7 +6,7 @@
 
 import { FIRST_VAULT_GATE_WALK_STEPS } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import type { CSSProperties, ReactElement } from "react";
+import { type CSSProperties, type ReactElement, useRef } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import {
   IconAlert,
@@ -260,10 +260,20 @@ export function Foot({
 }): ReactElement {
   const closing = tour.kind === "close";
   const canNext = canAdvanceStep(ready, requiredAction, tour.action);
+  // The press reads these after blur. A prefilled field becomes ready between
+  // pointerdown and click, and that commit can land in a later microtask.
+  const canNextNow = useRef(canNext);
+  const tourNow = useRef(tour);
+  const supportNow = useRef(support);
+  canNextNow.current = canNext;
+  tourNow.current = tour;
+  supportNow.current = support;
+  const advancedOnPointer = useRef(false);
   const advance = (): void => {
-    if (!canNext) return;
-    focusStepTextTarget(tour, 1);
-    support.nextStep();
+    if (advancedOnPointer.current || !canNextNow.current) return;
+    advancedOnPointer.current = true;
+    focusStepTextTarget(tourNow.current, 1);
+    supportNow.current.nextStep();
   };
   return (
     <footer className="coach__foot">
@@ -304,17 +314,33 @@ export function Foot({
           className="coach__btn coach__btn--go"
           aria-disabled={!canNext ? true : undefined}
           onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            advancedOnPointer.current = false;
+            if (!canNextNow.current) return;
             // A filled field blurs on this press and re-renders the card
             // before click, which drops nextStep once the step is satisfied.
             // Cancel the press and advance here. A mouse click may not follow.
-            if (event.button !== 0 || !canNext) return;
             event.preventDefault();
             advance();
           }}
           onClick={(event) => {
             // Keyboard activation is a click with no pointer press.
-            if (event.detail !== 0) return;
-            advance();
+            if (event.detail === 0) {
+              advancedOnPointer.current = false;
+              advance();
+              return;
+            }
+            // pointerdown already moved a step that was ready. A prefilled
+            // field becomes ready on blur after that pointerdown, so this
+            // click is the same gesture and has to read canNext again.
+            if (advancedOnPointer.current) return;
+            if (canNextNow.current) {
+              advance();
+              return;
+            }
+            queueMicrotask(() => {
+              queueMicrotask(advance);
+            });
           }}
         >
           {closing ? (
