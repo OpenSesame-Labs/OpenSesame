@@ -166,6 +166,7 @@ describe("typed field formatters", () => {
     const select = screen.getByLabelText("Issuing country *");
     expect(select.tagName).toBe("SELECT");
     expect(select).toHaveProperty("value", "US");
+    expect(stored().issuingCountry).toBe("US");
     const codes = COUNTRIES.map((country) => country.code);
     expect(new Set(codes).size).toBe(codes.length);
     expect(codes).toHaveLength(249);
