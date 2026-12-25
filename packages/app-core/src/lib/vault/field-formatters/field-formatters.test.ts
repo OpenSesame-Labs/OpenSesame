@@ -272,8 +272,9 @@ describe("phone formatter", () => {
     expect(phone.formatDisplay("+14155551212")).toBe("+1 (415) 555-1212");
     roundTrip(phone, "+14155551212");
     expect(phone.validate("+14155551212").ok).toBe(true);
-    roundTrip(phone, "+141555512121");
-    expect(phone.formatDisplay("+141555512121")).toContain("121");
+    expect(phone.validate("+141555512121").ok).toBe(false);
+    expect(phone.formatDisplay("1202555123")).toBe("1 (202) 555-123");
+    expect(phone.validate("1202555123").ok).toBe(true);
   });
 });
 
@@ -380,6 +381,8 @@ describe("postal codes", () => {
     expect(postal.formatDisplay("sw1a1aa", addressGb)).toBe("SW1A 1AA");
     expect(postal.validate("SW1A 1AA", addressGb).ok).toBe(true);
     expect(postal.validate("94107", addressGb).ok).toBe(false);
+    expect(postal.validate("ABCDEF", addressGb).ok).toBe(false);
+    expect(postal.validate("123A", addressNl).ok).toBe(false);
     roundTrip(postal, "SW1A1AA", addressGb);
 
     expect(postal.formatDisplay("1012js", addressNl)).toBe("1012 JS");
