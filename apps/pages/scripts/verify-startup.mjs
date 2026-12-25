@@ -354,7 +354,8 @@ try {
     await setup.click();
     await page.getByRole("button", { name: /^Minimal$/ }).click();
     const anyway = page.getByRole("button", { name: "Use Minimal anyway", exact: true });
-    if (await anyway.count()) await anyway.click();
+    await anyway.first().waitFor({ state: "visible", timeout: 8000 });
+    await anyway.first().click();
     await page
       .getByRole("heading", { level: 1, name: "Use a passkey" })
       .waitFor({ timeout: 30_000 });

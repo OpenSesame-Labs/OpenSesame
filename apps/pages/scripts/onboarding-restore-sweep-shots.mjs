@@ -10,7 +10,6 @@
  *
  * PNGs: front-door.png, setup-picker.png, vault-create.png, first-vault.png, add-password-item.png
  */
-import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -187,8 +186,12 @@ async function ensurePasswordsCapability(page) {
   });
   if (await enable.isVisible().catch(() => false)) {
     await enable.click();
+    await passwordsRow.waitFor({ state: "visible", ...PATIENCE });
     return;
   }
+  throw new Error(
+    "passwords row and enable control missing; cannot capture login item",
+  );
 }
 
 /** Password login item; minimal turns on core types first, then saves a login. */
