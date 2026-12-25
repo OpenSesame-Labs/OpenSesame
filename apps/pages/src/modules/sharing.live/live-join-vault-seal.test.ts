@@ -69,6 +69,27 @@ describe("sealJoinerVault rollback", () => {
     expect(switchVault).toHaveBeenCalledWith("locked-prior");
   });
 
+  it("removes the shell when sealNewVault rejects after switching tomb", async () => {
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("locked-prior"),
+      createWithPasskey: vi.fn(),
+    };
+    sealNewVault.mockImplementationOnce(async () => {
+      store.activeTomb.mockReturnValue("switched-shell");
+      throw new Error("seal failed");
+    });
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "locked",
+        cleanedName: "Alex",
+      }),
+    ).rejects.toThrow("seal failed");
+    expect(removeVault).toHaveBeenCalledWith("switched-shell");
+    expect(switchVault).toHaveBeenCalledWith("locked-prior");
+    expect(store.createWithPasskey).not.toHaveBeenCalled();
+  });
+
   it("removes a shell tomb when ensureOwnerPerson fails after passkey create", async () => {
     const store = {
       activeTomb: vi
