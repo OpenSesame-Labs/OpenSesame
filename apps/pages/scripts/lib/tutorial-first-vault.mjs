@@ -308,10 +308,8 @@ async function generatePassword(page, step, check, first, label) {
   const password = page.getByLabel("Password", { exact: true }).first();
   const before = await password.inputValue();
   await generate.click();
-  // Plain recovery already asserted generate above; pepper-back skipped that
-  // path and needs the coach once before save after this regeneration click.
-  if (recovery && process.env.TUTORIALS_PEPPER_BACK === "1") {
-    await step("editor.generate-password", steps.generate);
+  // Recovery gives generate its own beat; advance to save before that wait.
+  if (recovery) {
     const go = page.locator(".coach__btn--go");
     if (
       (await go.getAttribute("aria-disabled")) !== "true" &&
