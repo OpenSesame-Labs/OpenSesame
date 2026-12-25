@@ -274,11 +274,15 @@ export async function saveAndCopyPassword(
   label,
   generated,
   pepperRecovery = enterPepperRecovery(),
-  copyStep = passwordWalkOrdinals(first).copy,
+  copyStep =
+    process.env.TUTORIALS_RECOVERY === "1"
+      ? passwordWalkOrdinals(first).copy
+      : trimmedPasswordOrdinal(first, "copy"),
 ) {
-  // The trimmed walk passes false. configurePassword / TUTORIALS_RECOVERY
-  // and empty-pepper recovery are not beats of that walk, and their old
-  // index was the copy wait.
+  // enterPepperRecovery() is false on the trimmed walk. configurePassword /
+  // TUTORIALS_RECOVERY and empty-pepper recovery are not beats of that walk,
+  // and their old index was the copy wait. Recovery copy uses the shifted
+  // ordinal; the trimmed walk stays on trimmedPasswordOrdinal.
   if (pepperRecovery) {
     await recoverEmptyPepper(page, step, check, first, label);
   }

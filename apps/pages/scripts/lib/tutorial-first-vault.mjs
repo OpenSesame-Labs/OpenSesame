@@ -11,10 +11,7 @@ import {
   tutorialStepChecker,
 } from "./tutorial-measure.mjs";
 import { readShellHandoff } from "./tutorial-page.mjs";
-import {
-  enterPepperRecovery,
-  trimmedPasswordOrdinal,
-} from "./tutorial-password-walk.mjs";
+import { trimmedPasswordOrdinal } from "./tutorial-password-walk.mjs";
 import {
   choosePepper,
   passwordWalkOrdinals,
@@ -161,20 +158,7 @@ async function passwordSteps(page, step, check, first, label, phone) {
   if (process.env.TUTORIALS_RECOVERY === "1")
     await configurePassword(page, step, check, first, label, phone);
   const generated = await generatePassword(page, step, check, first, label);
-  const copyStep =
-    process.env.TUTORIALS_RECOVERY === "1"
-      ? passwordWalkOrdinals(first).copy
-      : trimmedPasswordOrdinal(first, "copy");
-  await saveAndCopyPassword(
-    page,
-    step,
-    check,
-    first,
-    label,
-    generated,
-    enterPepperRecovery(),
-    copyStep,
-  );
+  await saveAndCopyPassword(page, step, check, first, label, generated);
 }
 
 async function openNewAccount(page, step, check, first, label, phone) {
