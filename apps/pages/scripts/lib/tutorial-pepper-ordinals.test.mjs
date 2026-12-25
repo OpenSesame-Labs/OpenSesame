@@ -28,7 +28,7 @@ describe("passwordWalkOrdinals", () => {
     expect(steps.generate).toBe(steps.password);
   });
 
-  it("shifts the recovery pepper walk onto distinct non-trimmed ordinals", () => {
+  it("inserts the recovery walk before save and copy without shared beats", () => {
     process.env.TUTORIALS_RECOVERY = "1";
     const first = 5;
     const steps = passwordWalkOrdinals(first);
@@ -37,21 +37,29 @@ describe("passwordWalkOrdinals", () => {
       trimmedPasswordOrdinal(first, "save"),
       trimmedPasswordOrdinal(first, "copy"),
     ];
-    expect(steps.passwordOptions).toBe(first + 6);
-    expect(steps.pepper).toBe(first + 7);
-    expect(steps.password).toBe(first + 8);
-    expect(steps.generate).toBe(first + 9);
-    expect(steps.save).toBe(first + 10);
-    expect(steps.copy).toBe(first + 11);
+    expect(steps.passwordOptions).toBe(first + 3);
+    expect(steps.pepper).toBe(first + 4);
+    expect(steps.password).toBe(first + 5);
+    expect(steps.generate).toBe(first + 6);
+    expect(steps.save).toBe(first + 7);
+    expect(steps.copy).toBe(first + 8);
+    expect(steps.password).toBe(trimmedPasswordOrdinal(first, "password") + 2);
     const distinct = [
       steps.passwordOptions,
       steps.pepper,
       steps.password,
+      steps.generate,
       steps.save,
       steps.copy,
     ];
     expect(new Set(distinct).size).toBe(distinct.length);
-    for (const ordinal of distinct) expect(reserved).not.toContain(ordinal);
+    expect(steps.passwordOptions).toBeLessThan(steps.password);
+    expect(steps.pepper).toBeLessThan(steps.password);
+    expect(steps.generate).toBeLessThan(steps.save);
+    expect(steps.save).toBeLessThan(steps.copy);
+    for (const ordinal of [steps.save, steps.copy]) {
+      expect(reserved).not.toContain(ordinal);
+    }
     expect(steps.pepper).not.toBe(steps.passwordOptions);
     expect(steps.password).not.toBe(steps.generate);
     expect(steps.optionsBack).toBe(steps.passwordOptions);

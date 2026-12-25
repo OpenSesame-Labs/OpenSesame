@@ -26,13 +26,20 @@ describe("trimmed password walk ordinals", () => {
       "password-options",
       "pepper",
       "password",
+      "editor.generate-password",
       "save",
       "copy",
     ]);
     const offsets = inserted.map((beat) => beat.offset);
+    expect(offsets).toEqual([3, 4, 5, 6, 7, 8]);
     expect(new Set(offsets).size).toBe(offsets.length);
-    for (const beat of inserted) {
-      expect(reserved).not.toContain(first + beat.offset);
+    // Two beats are inserted before password, so it moves by +2 from the
+    // trimmed password slot and stays ahead of save and copy.
+    expect(inserted.find((beat) => beat.id === "password")?.offset).toBe(
+      TRIMMED_PASSWORD_OFFSET.password + 2,
+    );
+    for (let index = 1; index < offsets.length; index += 1) {
+      expect(offsets[index]).toBeGreaterThan(offsets[index - 1] ?? -1);
     }
     expect(pepperRecoveryOrdinal(first)).not.toBe(
       trimmedPasswordOrdinal(first, "copy"),

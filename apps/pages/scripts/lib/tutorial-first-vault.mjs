@@ -226,8 +226,8 @@ async function enterUsername(page, step, check, first, label, phone) {
   await page
     .getByLabel("Username / ID", { exact: true })
     .fill("me@example.com");
-  if (process.env.TUTORIALS_RECOVERY !== "1")
-    await page.locator(".coach__btn--go").click();
+  // The username beat completes on fill. Next stays up: on the trimmed walk
+  // it would run on the password beat, and recovery opens options first.
 }
 
 /** Legacy pepper/options recovery checks; not part of the default beginner walk. */

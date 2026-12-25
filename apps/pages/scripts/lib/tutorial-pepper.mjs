@@ -26,9 +26,9 @@ function keepPepper() {
  * `trimmedPasswordOrdinal`. Pepper helpers keep the pre-trim offsets that
  * still match those beats.
  *
- * With `TUTORIALS_RECOVERY=1`, password-options, pepper, password, save, and
- * copy use `recoveryPasswordOrdinal` so they stay distinct and clear of the
- * trimmed password, save, and copy ordinals. Generate is its own beat.
+ * With `TUTORIALS_RECOVERY=1`, password-options and pepper are inserted
+ * before password, `editor.generate-password` is its own beat, and save and
+ * copy follow. Those ordinals come from `recoveryPasswordOrdinal`.
  * `detail` equals `copy`, the ordinal `saveAndCopyPassword` asserts.
  */
 export function passwordWalkOrdinals(first) {

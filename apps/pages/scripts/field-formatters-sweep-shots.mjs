@@ -5,7 +5,7 @@
  *   cd apps/pages
  *   EVIDENCE_DIST=dist SWEEP_PHASE=after SWEEP_PROFILE=default \
  *     SWEEP_OUT=/cursor/stores/bot/sweep/field-formatters/screenshots/after/default \
- *     node scripts/field-formatters-sweep-shots.mjs
+ *     npm run sweep:field-formatters
  *
  * Serves the built pages on localhost, seals one vault per profile, and types
  * into a new card (`.card`), bank-account IBAN, driving licence, and contact
@@ -126,8 +126,19 @@ function shot(page, name, suffix) {
   });
 }
 
+/**
+ * True when any match is on screen.
+ *
+ * `locator.isVisible()` throws when the locator matches more than one node.
+ * Catching that and treating it as hidden lets a PIN or password door, or a
+ * field that is already in the editor, look absent.
+ */
 async function visible(locator) {
-  return locator.isVisible().catch(() => false);
+  const count = await locator.count();
+  for (let index = 0; index < count; index += 1) {
+    if (await locator.nth(index).isVisible()) return true;
+  }
+  return false;
 }
 
 async function clearOverlays(page) {
@@ -221,29 +232,39 @@ async function vaultOpen(page) {
 const PASSKEY_POLICY =
   "PIN and master password are not a fallback. A door that still offers them is a product policy issue (#3121/#3120).";
 
-/** True when the create door is still a PIN or master-password form. */
+/**
+ * True when the create door still offers a PIN or a master password.
+ * Scoped to `.unlock` so a password field in the open vault is not a door.
+ */
 async function pinOrPasswordDoor(page) {
-  const pinTab = page.getByRole("tab", { name: "PIN", exact: true });
-  const password = page.getByLabel("Password", { exact: true });
-  const again = page.getByLabel("Type it again", { exact: true });
-  const deviceLink = page.getByRole("button", {
-    name: "Use a passkey or PIN instead",
-    exact: true,
-  });
-  const pinSeal = page.getByRole("button", {
-    name: /^(Create vault|Seal) with PIN$/,
-  });
-  const passwordSeal = page.getByRole("button", {
-    name: "Create my vault",
-    exact: true,
-  });
-  return (
-    (await visible(pinTab)) ||
-    (await visible(pinSeal)) ||
-    (await visible(deviceLink)) ||
-    (await visible(passwordSeal)) ||
-    ((await visible(password)) && (await visible(again)))
-  );
+  const door = page.locator(".unlock");
+  const affordances = [
+    door.getByRole("tab", { name: "PIN", exact: true }),
+    door.getByRole("tab", { name: "Password", exact: true }),
+    door.getByLabel("Device PIN", { exact: true }),
+    door.getByLabel("Confirm PIN", { exact: true }),
+    door.getByLabel("Password", { exact: true }),
+    door.getByLabel("Type it again", { exact: true }),
+    door.getByRole("button", {
+      name: "Use a passkey or PIN instead",
+      exact: true,
+    }),
+    door.getByRole("button", {
+      name: "Use a password instead",
+      exact: true,
+    }),
+    door.getByRole("button", {
+      name: /^(Create vault|Seal) with PIN$/,
+    }),
+    door.getByRole("button", { name: "Create my vault", exact: true }),
+    door.getByRole("button", {
+      name: /^(Create vault|Seal) with password$/i,
+    }),
+  ];
+  for (const affordance of affordances) {
+    if (await visible(affordance)) return true;
+  }
+  return false;
 }
 
 /**
@@ -410,14 +431,19 @@ async function openTyped(page, pack) {
 }
 
 async function revealField(page, addName, label) {
-  const field = page.getByLabel(label);
-  if (!(await visible(field))) {
-    const add = page.getByRole("button", { name: addName, exact: true });
+  const labelled = page.getByLabel(label);
+  // The editor already has this field when the label matches, including when
+  // several nodes share it. Waiting on "Add …" then never returns.
+  if ((await labelled.count()) === 0) {
+    const add = page
+      .getByRole("button", { name: addName, exact: true })
+      .first();
     await add.waitFor(PATIENCE);
     await add.click();
-    await field.first().waitFor(PATIENCE);
   }
-  return field.first();
+  const field = labelled.first();
+  await field.waitFor(PATIENCE);
+  return field;
 }
 
 async function typeInto(field, text) {
@@ -476,18 +502,7 @@ async function captureFields(page, suffix) {
   await shot(page, "typed-licence", suffix);
 
   await openTyped(page, PACKS[3]);
-  let phone = page.getByLabel(/^Telephone/);
-  if (!(await visible(phone.first()))) {
-    const add = page.getByRole("button", {
-      name: "Add telephone",
-      exact: true,
-    });
-    await add.waitFor(PATIENCE);
-    await add.click();
-    phone = page.getByLabel(/^Telephone/);
-    await phone.first().waitFor(PATIENCE);
-  }
-  const phoneField = phone.first();
+  const phoneField = await revealField(page, "Add telephone", /^Telephone/);
   await typeInto(phoneField, PHONE);
   await phoneField.scrollIntoViewIfNeeded();
   await page.waitForTimeout(150);
