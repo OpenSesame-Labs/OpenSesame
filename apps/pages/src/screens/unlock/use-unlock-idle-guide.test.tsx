@@ -9,6 +9,7 @@ import { SupportContext } from "../../tutorial/support-context.js";
 import { stubSupportController } from "../../tutorial/support-controller.test-support.js";
 import {
   clearUnlockIdleGuideSuppressionForTests,
+  unlockIdleGuideDelayMs,
   useUnlockIdleGuide,
 } from "./use-unlock-idle-guide.js";
 
@@ -35,6 +36,8 @@ describe("useUnlockIdleGuide", () => {
   afterEach(() => {
     vi.useRealTimers();
     Object.assign(guidanceSeams, original);
+    delete (globalThis as { __UNLOCK_IDLE_GUIDE_MS?: number })
+      .__UNLOCK_IDLE_GUIDE_MS;
   });
 
   it("starts the idle goal after nine seconds", () => {
@@ -50,6 +53,32 @@ describe("useUnlockIdleGuide", () => {
     expect(started).toHaveLength(1);
     expect(started[0]?.origin).toBe("authored");
     expect(String(started[0]?.source)).toContain("gate.unlock.idle");
+  });
+
+  it("uses a shortened delay when the page sets one", () => {
+    (globalThis as { __UNLOCK_IDLE_GUIDE_MS?: number }).__UNLOCK_IDLE_GUIDE_MS =
+      250;
+    expect(unlockIdleGuideDelayMs()).toBe(250);
+    const { support, started } = stubSupportController("/unlock/passkey");
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(249);
+    });
+    expect(started).toHaveLength(0);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(started).toHaveLength(1);
+  });
+
+  it("ignores an idle delay outside the allowed range", () => {
+    (globalThis as { __UNLOCK_IDLE_GUIDE_MS?: number }).__UNLOCK_IDLE_GUIDE_MS =
+      90_000;
+    expect(unlockIdleGuideDelayMs()).toBe(9_000);
   });
 
   it("does not start while busy", () => {

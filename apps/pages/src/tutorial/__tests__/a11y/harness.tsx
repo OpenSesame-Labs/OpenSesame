@@ -92,6 +92,10 @@ export type A11yEngine = SupportEngine & {
 export type SupportHarness = {
   readonly engine: A11yEngine;
   readonly fixtures: TargetFixtures;
+  /** The runtime's targets. Activation is an edge on this fake, not a DOM click. */
+  readonly guideTargets: {
+    activate(id: GuideTargetId): void;
+  };
   /** The routes a walkthrough asked the app to navigate to, in order. */
   navigations(): readonly string[];
   /** How many times teardown asked the registry to drop its bindings. */
@@ -219,6 +223,7 @@ export function mountSupport(options: SupportHarnessOptions): SupportHarness {
   return {
     engine,
     fixtures,
+    guideTargets: targets,
     navigations: () => routes.navigations(),
     clearedTargets: () => cleared,
     advanceGuideClock: (ms) => clock.advance(ms),

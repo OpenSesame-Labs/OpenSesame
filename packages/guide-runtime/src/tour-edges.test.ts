@@ -233,6 +233,101 @@ describe("tour mode edges", () => {
     expect(h.runtime.snapshot().tour?.kind).toBe("close");
   });
 
+  it("does not advance an action step until its wait is satisfied", async () => {
+    const h = harness(["vault.create"]);
+    void h.runtime.start(
+      program([
+        {
+          kind: "focus",
+          target: "vault.create",
+          message: "Create the item.",
+          side: null,
+        },
+        {
+          kind: "wait",
+          subject: "target",
+          target: "vault.create",
+          event: "activate",
+          timeoutMs: 30000,
+        },
+        { kind: "success", message: "Created." },
+        { kind: "end" },
+      ]),
+      { mode: "tour" },
+    );
+    await h.settle();
+    expect(h.runtime.snapshot().tour).toMatchObject({
+      step: 1,
+      action: true,
+      target: "vault.create",
+    });
+    h.runtime.next();
+    await h.settle();
+    expect(h.runtime.snapshot().tour).toMatchObject({
+      step: 1,
+      action: true,
+      target: "vault.create",
+    });
+    h.targets.activate("vault.create");
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.kind).toBe("close");
+  });
+
+  it("keeps a text field on its step after it is ready so Next can leave", async () => {
+    const clock = createTestClock();
+    const state = createFakeState([
+      ["guide.text-ready.item.editor.name", false],
+    ]);
+    const runtime = createGuideRuntime({
+      renderer: createRecordingRenderer(),
+      targets: createFakeTargets(["item.editor.name"], ["item.editor.name"]),
+      routes: createFakeRoutes(["/vault"], "/vault"),
+      state,
+      clock,
+    });
+    void runtime.start(
+      program([
+        {
+          kind: "focus",
+          target: "item.editor.name",
+          message: "Type a name for this account.",
+          side: null,
+        },
+        {
+          kind: "wait",
+          subject: "state",
+          predicate: "guide.text-ready.item.editor.name",
+          expected: true,
+          timeoutMs: 60000,
+        },
+        {
+          kind: "focus",
+          target: "item.editor.name",
+          message: "Type your username or email.",
+          side: null,
+        },
+        { kind: "success", message: "Done." },
+        { kind: "end" },
+      ]),
+      { mode: "tour" },
+    );
+    await clock.advance(0);
+    expect(runtime.snapshot().tour).toMatchObject({ step: 1, action: true });
+    runtime.next();
+    await clock.advance(0);
+    expect(runtime.snapshot().tour).toMatchObject({ step: 1, action: true });
+    state.set("guide.text-ready.item.editor.name", true);
+    await clock.advance(0);
+    expect(runtime.snapshot().tour).toMatchObject({
+      step: 1,
+      action: false,
+      target: "item.editor.name",
+    });
+    runtime.next();
+    await clock.advance(0);
+    expect(runtime.snapshot().tour).toMatchObject({ step: 2 });
+  });
+
   it("does not skip a step when Next arrives while its control is awaited", async () => {
     const h = harness([]);
     void h.runtime.start(program(POINTING), { mode: "tour" });
