@@ -199,11 +199,13 @@ export function assertAiBrowserGraph(context, input) {
       throw new Error("Browser gateway appeared without the reviewed SDK");
     return false;
   }
-  const inSdk = (id) => id.startsWith(`${posix.dirname(input.sdkPath)}/`);
   importersAre(context, input.sdkPath, [input.facadePath]);
-  importersAre(context, input.sdkSharedPath, inSdk);
+  importersAre(context, input.sdkSharedPath, [input.sdkPath]);
   importersAre(context, input.facadePath, [input.callerPath]);
-  importersAre(context, input.gatewayPath, inSdk);
+  importersAre(context, input.gatewayPath, [
+    input.sdkPath,
+    input.sdkSharedPath,
+  ]);
   importersAre(context, input.gatewayProviderPath, [input.gatewayPath]);
   if (!ids.includes(input.callerPath))
     throw new Error("Browser AI SDK lost its reviewed caller");
