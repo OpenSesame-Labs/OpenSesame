@@ -31,22 +31,29 @@ function Harness({ enabled, busy }: { enabled: boolean; busy: boolean }) {
 function deferProductionStart(
   set: ReturnType<typeof stubSupportController>["set"],
 ) {
-  let resolveStart: () => void = () => undefined;
+  let fulfill: () => void = () => undefined;
   let rejectStart: (error: Error) => void = () => undefined;
+  let stillWanted: (() => boolean) | undefined;
   return {
     startGuide: (
       _source: string,
       _origin: StartedGuide["origin"],
-      stillWanted?: () => boolean,
+      wanted?: () => boolean,
     ) =>
       new Promise<void>((resolve, reject) => {
         set({ guideReserved: true });
-        stillWanted?.();
-        resolveStart = resolve;
+        stillWanted = wanted;
+        fulfill = resolve;
         rejectStart = reject;
       }),
     resolveStart: () => {
-      resolveStart();
+      // Production asks after the engine loads, not when the slot is reserved.
+      // A false answer sets `accepted` and must not look like a successful start.
+      if (stillWanted?.() === false) {
+        set({ guideReserved: false, guide: null });
+        return;
+      }
+      fulfill();
     },
     rejectStart: (error: Error) => {
       set({ guideReserved: false, guide: null });
@@ -323,6 +330,26 @@ describe("useUnlockIdleGuide", () => {
     );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("does not suppress when a reserved start resolves after unmount", async () => {
+    const { support, set } = stubSupportController("/unlock/form");
+    const deferred = deferProductionStart(set);
+    support.startGuide = deferred.startGuide;
+    const view = render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(support.view().guideReserved).toBe(true);
+    view.unmount();
+    await act(async () => {
+      deferred.resolveStart();
     });
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
   });
