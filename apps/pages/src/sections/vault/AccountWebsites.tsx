@@ -39,6 +39,17 @@ function normalizeAddress(uri: LoginUri): string {
   return normalizeWebsiteUri(uri.uri);
 }
 
+/**
+ * Skip canonicalization only for a pattern, not for every URL that contains
+ * `?`. A query string is an address. A wildcard or regex row is a pattern.
+ * `|` and `^` (and `*` or `\`) typed before the match rule is chosen must
+ * stay as written: rewriting them adds a scheme or percent-encodes the anchor.
+ */
+function leavePatternAsWritten(uri: LoginUri): boolean {
+  if (uri.match === "wildcard" || uri.match === "regex") return true;
+  return /[*\\|^]/.test(uri.uri);
+}
+
 function PatternTest({ uri }: { uri: LoginUri }) {
   const [website, setWebsite] = useState("");
   const [result, setResult] = useState("");
@@ -120,10 +131,7 @@ export function AccountWebsites({
               spellCheck={false}
               onChange={(event) => update(uri.id, { uri: event.target.value })}
               onBlur={() => {
-                // The match rule is chosen after this field blurs. `*` and
-                // other patterns must stay as written until that rule says
-                // they are addresses; canonicalizing them here makes `https://*`.
-                if (/[*?\\]/.test(uri.uri)) return;
+                if (leavePatternAsWritten(uri)) return;
                 const uriText = normalizeAddress(uri);
                 if (uriText !== uri.uri) update(uri.id, { uri: uriText });
               }}

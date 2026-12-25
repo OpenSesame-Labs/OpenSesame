@@ -23,7 +23,10 @@ describe("account editor: methods and generators", () => {
   it("draws the account, not a login, at the legacy route too", () => {
     open("/vault/new/login");
     expect(screen.getByText(".account")).toBeTruthy();
-    expect(screen.getByLabelText("Username / ID")).toBeTruthy();
+    const username = input("Username / ID");
+    expect(username).toBeTruthy();
+    expect(username.autocomplete).toBe("off");
+    expect(username.hasAttribute("inputmode")).toBe(false);
     expect(screen.getByText("Login methods")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Password method" })).toBeTruthy();
   });
