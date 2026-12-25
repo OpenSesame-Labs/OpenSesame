@@ -201,8 +201,14 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     setDraft((current) =>
       current ? overlapCast({ ...current, ...changes }) : current,
     );
+  // A derived account title such as `example.com/alice` is a label, not a
+  // folder path. Blur and save must see an empty leaf so the folder stays.
+  const pathName =
+    draft !== null && draft.kind === "account" && !nameExplicit
+      ? ""
+      : (draft?.name ?? "");
   const path = useEditorPath(
-    draft ?? { name: "", folderId: null },
+    { name: pathName, folderId: draft?.folderId ?? null },
     folders,
     patch,
     setError,

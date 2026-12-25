@@ -101,7 +101,15 @@ export function PasswordControl({
         maxLength={FIELD_LIMITS.secret}
         placeholder="Enter a password or tap generate"
         value={shownPassword(method)}
-        onChange={(event) => onEdit(holdValue(method, event.target.value))}
+        onChange={(event) => {
+          const value = event.target.value;
+          onEdit(holdValue(method, value));
+          // The first-password walk waits on this target. A typed password
+          // completes it the same way Generate does; an empty field does not.
+          if (value.trim() !== "") {
+            reportGuideActivation("editor.generate-password");
+          }
+        }}
       />
       <IconKey
         label={reveal ? "Hide password" : "Show password"}

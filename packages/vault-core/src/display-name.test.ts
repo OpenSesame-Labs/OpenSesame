@@ -145,15 +145,23 @@ describe("legacy kind display naming", () => {
     expect(resolveSaveName(card, true, "Personal")).toBe("Personal");
   });
 
-  it("names a note from its first non-empty line", () => {
+  it("names a note from its first non-empty line on screen only", () => {
     const note = createItem("note", "Secure note deadbeef");
     if (note.kind !== "note") throw new Error("fixture");
     expect(deriveNoteDisplayName(note)).toBeNull();
     expect(itemDisplayName(note)).toBe("Untitled");
     note.notes = "\n\n  Recovery codes\nkeep offline";
+    expect(deriveNoteDisplayName(note)).toBe("Recovery codes");
     expect(itemDisplayName(note)).toBe("Recovery codes");
+    const sealed = `Secure note · ${note.createdAt.slice(0, 10)}`;
+    expect(resolveSaveName(note, false, "")).toBe(sealed);
+    expect(resolveSaveName(note, false, "Secure note deadbeef")).toBe(sealed);
+    expect(resolveSaveName(note, false, "")).not.toContain("Recovery");
+    expect(resolveSaveName(note, true, "Apartment")).toBe("Apartment");
     note.name = "Apartment";
     expect(itemDisplayName(note)).toBe("Apartment");
+    note.createdAt = "not-a-date";
+    expect(resolveSaveName(note, false, "")).toBe("Secure note");
   });
 
   it("names a passkey from its relying party and username", () => {

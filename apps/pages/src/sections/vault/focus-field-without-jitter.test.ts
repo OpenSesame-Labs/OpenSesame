@@ -96,4 +96,149 @@ describe("focusFieldWithoutJitter", () => {
       behavior: "instant",
     });
   });
+
+  it("reveals a field clipped by the vault detail pane", async () => {
+    const input = field();
+    const detail = document.createElement("div");
+    detail.className = "vault__detail";
+    document.body.append(detail);
+    detail.append(input);
+    vi.spyOn(input, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 20,
+        y: 640,
+        top: 640,
+        left: 20,
+        bottom: 684,
+        right: 200,
+        width: 180,
+        height: 44,
+      }),
+    );
+    vi.spyOn(detail, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 0,
+        y: 80,
+        top: 80,
+        left: 0,
+        bottom: 620,
+        right: 800,
+        width: 800,
+        height: 540,
+      }),
+    );
+    const scroll = vi.fn();
+    input.scrollIntoView = scroll;
+    focusFieldWithoutJitter(input);
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => resolve(undefined));
+    });
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("reveals a field covered by the status line", async () => {
+    const input = field();
+    const detail = document.createElement("div");
+    detail.className = "vault__detail";
+    const status = document.createElement("div");
+    status.className = "statusline";
+    document.body.append(detail, status);
+    detail.append(input);
+    vi.spyOn(input, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 20,
+        y: 700,
+        top: 700,
+        left: 20,
+        bottom: 744,
+        right: 200,
+        width: 180,
+        height: 44,
+      }),
+    );
+    vi.spyOn(detail, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 800,
+        right: 1200,
+        width: 1200,
+        height: 800,
+      }),
+    );
+    vi.spyOn(status, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 0,
+        y: 720,
+        top: 720,
+        left: 0,
+        bottom: 776,
+        right: 1200,
+        width: 1200,
+        height: 56,
+      }),
+    );
+    const scroll = vi.fn();
+    input.scrollIntoView = scroll;
+    focusFieldWithoutJitter(input);
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => resolve(undefined));
+    });
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a field inside the pane and clear of the status line", async () => {
+    const input = field();
+    const detail = document.createElement("div");
+    detail.className = "vault__detail";
+    const status = document.createElement("div");
+    status.className = "statusline";
+    document.body.append(detail, status);
+    detail.append(input);
+    vi.spyOn(input, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 20,
+        y: 100,
+        top: 100,
+        left: 20,
+        bottom: 144,
+        right: 200,
+        width: 180,
+        height: 44,
+      }),
+    );
+    vi.spyOn(detail, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 700,
+        right: 1200,
+        width: 1200,
+        height: 700,
+      }),
+    );
+    vi.spyOn(status, "getBoundingClientRect").mockReturnValue(
+      box({
+        x: 0,
+        y: 744,
+        top: 744,
+        left: 0,
+        bottom: 800,
+        right: 1200,
+        width: 1200,
+        height: 56,
+      }),
+    );
+    const scroll = vi.fn();
+    input.scrollIntoView = scroll;
+    focusFieldWithoutJitter(input);
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => resolve(undefined));
+    });
+    expect(scroll).not.toHaveBeenCalled();
+  });
 });

@@ -10,9 +10,16 @@ import {
   DEFAULT_RULES,
   type Folder,
   type VaultItem,
+  manualPassword,
   passwordMethod,
 } from "@opensesame/vault-core";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import {
@@ -36,6 +43,7 @@ const store = vi.hoisted(() => ({
 const copySecret = vi.hoisted(() => vi.fn());
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => ({ ...vault.current, tomb: "personal" }),
@@ -45,14 +53,14 @@ Object.assign(vaultHooksSeams, {
 afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
 
 import { expectInTray } from "../../components/tray.test-support.js";
-import { ItemDetail } from "./ItemDetail.js";
+import { makeAccount } from "./account.test-support.js";
 import { bindAccountPasswordCore } from "./account-password-test-context.js";
 import {
   PLAIN,
   sealedAccount,
   slottedAccount,
 } from "./account-pepper.test-support.js";
-import { makeAccount } from "./account.test-support.js";
+import { ItemDetail } from "./ItemDetail.js";
 
 function sphinxAccount(): AccountItem {
   const base = makeAccount({ id: "itm_sph", username: "ada" });
@@ -366,6 +374,38 @@ describe("account detail", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(store.saveItem).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the canonical password when an older one is listed first", async () => {
+    const account = makeAccount({ id: "itm_order", username: "ada" });
+    account.methods = [
+      manualPassword("extra-pass", "extra-secret-value", account.createdAt),
+      manualPassword(
+        "itm_order:password",
+        "canonical-secret-value",
+        account.createdAt,
+      ),
+    ];
+    vault.current = { items: [account], folders: [] };
+    renderAt("itm_order");
+    const main = screen.getByText("Password").closest(".frow");
+    if (!(main instanceof HTMLElement)) throw new Error("password row");
+    await userEvent.click(
+      within(main).getByRole("button", { name: "Reveal password" }),
+    );
+    expect(within(main).getByText("canonical-secret-value")).toBeTruthy();
+    expect(screen.queryByText("extra-secret-value")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: /older passwords/i }),
+    );
+    const older = screen.getByText("Password 1").closest(".frow");
+    if (!(older instanceof HTMLElement)) throw new Error("older row");
+    expect(within(older).queryByText("canonical-secret-value")).toBeNull();
+    await userEvent.click(
+      within(older).getByRole("button", { name: "Reveal password" }),
+    );
+    expect(within(older).getByText("extra-secret-value")).toBeTruthy();
+    expect(within(main).getByText("canonical-secret-value")).toBeTruthy();
   });
 
   it("converts a Sphinx password from its master input to the password it computed", async () => {
