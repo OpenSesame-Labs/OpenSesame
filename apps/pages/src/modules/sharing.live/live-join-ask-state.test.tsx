@@ -43,6 +43,16 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
+  it("keeps join shut when a seal error is still on the draft", () => {
+    joinDraft.failed = "Could not record the owner";
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    expect(result.current.failed).toBe("Could not record the owner");
+    expect(result.current.sealProblem).toBeNull();
+    expect(result.current.ready).toBe(false);
+    act(() => result.current.setFailed(""));
+    expect(result.current.ready).toBe(true);
+  });
+
   it("needs a passkey-sealed vault when the local vault is locked", () => {
     const { result } = renderHook(() => useAsk(link, "locked"));
     expect(result.current.ready).toBe(false);

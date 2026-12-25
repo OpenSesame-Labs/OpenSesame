@@ -44,7 +44,8 @@ const PATIENCE = { timeout: 90_000 };
 // Chromium gate-only waits this long for credentials.create to fail.
 const GATE_REJECTION_MS = 15_000;
 // WebKit often never rejects credentials.create. Abort that request, then
-// give the failure UI only a short window before skipping it.
+// give the failure UI a short window. A quiet abort still has to prove the
+// door stayed passkey-only. It is not a skip.
 const WEBKIT_GATE_ABORT_MS = 400;
 const WEBKIT_GATE_REJECTION_MS = 2_000;
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
@@ -274,8 +275,8 @@ function passkeyCreateFailed() {
 
 /**
  * WebKit gate-only: abort credentials.create quickly. The unlock form stays
- * quiet on AbortError, so a hang still skips the failure-UI assert instead
- * of waiting out the Chromium timeout. Launch options are untouched.
+ * quiet on AbortError, so the failure sentence may never appear. The walk
+ * still checks that the door stayed passkey-only. Launch options are untouched.
  */
 async function armWebkitCreateAbort(page) {
   await page.evaluate((abortMs) => {
@@ -400,10 +401,24 @@ async function walkOnce(walk) {
           .then(() => true)
           .catch(() => false);
         if (!rejected) {
-          console.log(
-            `SKIP ${walk.name}: WebKit did not reject credentials.create; gate-only failure UI not asserted.`,
+          // AbortError stays quiet, so the failure sentence may be absent.
+          // The door must still be the passkey seal. A skip would record
+          // success without checking it. A missing door fails the walk.
+          await noPasswordCreate();
+          assert.equal(
+            await page
+              .getByRole("button", {
+                name: "Create vault with passkey",
+                exact: true,
+              })
+              .count(),
+            1,
+            "aborted create must stay on the passkey seal",
           );
           assert.deepEqual(errors, [], "no page errors");
+          console.log(
+            `PASS ${walk.name}: passkey seal screen stays passkey-only after aborted create`,
+          );
           return;
         }
       } else {

@@ -115,6 +115,49 @@ describe("sealJoinerVault rollback", () => {
     expect(offerRecoveryKey).not.toHaveBeenCalled();
   });
 
+  it("relocks and removes an in-place seal when ensureOwnerPerson fails on the same tomb", async () => {
+    const lock = vi.fn();
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn().mockResolvedValue(undefined),
+      lock,
+    };
+    ensureOwnerPerson.mockRejectedValueOnce(new Error("directory failed"));
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "empty",
+        cleanedName: "Alex",
+      }),
+    ).rejects.toThrow("directory failed");
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(removeVault).toHaveBeenCalledWith("personal");
+    expect(lock.mock.invocationCallOrder[0]).toBeLessThan(
+      removeVault.mock.invocationCallOrder[0],
+    );
+    expect(switchVault).not.toHaveBeenCalled();
+    expect(offerRecoveryKey).not.toHaveBeenCalled();
+  });
+
+  it("does not remove the prior tomb when passkey create fails in place", async () => {
+    const lock = vi.fn();
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn().mockRejectedValue(new Error("passkey failed")),
+      lock,
+    };
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "empty",
+        cleanedName: "Alex",
+      }),
+    ).rejects.toThrow("passkey failed");
+    expect(lock).not.toHaveBeenCalled();
+    expect(removeVault).not.toHaveBeenCalled();
+    expect(switchVault).not.toHaveBeenCalled();
+  });
+
   it("starts the passkey handshake before sealNewVault resolves", async () => {
     const signal = new AbortController().signal;
     let handshakeCallsWhenSealRuns = 0;
