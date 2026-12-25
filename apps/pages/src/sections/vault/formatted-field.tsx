@@ -159,16 +159,24 @@ export function FormattedTextInput({
   onChange: (next: string) => void;
 }) {
   const bound = useFormattedCaret(canonical, formatter, context, onChange);
-  const { autoComplete: _formatterComplete, ...attributes } = bound.attributes;
+  /* SAFETY: formatter attributes are a runtime bag; `type` is outside the
+     declared contract and must not override a concealed password. */
+  const {
+    autoComplete: _formatterComplete,
+    type: _formatterType,
+    ...attributes
+  } = bound.attributes as typeof bound.attributes & {
+    readonly type?: string;
+  };
   return (
     <input
       ref={bound.ref}
       id={id}
-      type={type}
       aria-label={ariaLabel}
       spellCheck={spellCheck}
       placeholder={placeholder}
       {...attributes}
+      type={type}
       autoComplete={autoComplete}
       maxLength={displayMaxLength(maxLength, formatter, context)}
       value={bound.display}
