@@ -109,7 +109,7 @@ async function openDoor(ctx) {
   const { page, context } = await h.newPage(browser);
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await page
-    .getByRole("button", { name: "Import passwords from a file", exact: true })
+    .getByRole("button", { name: "Import passwords", exact: true })
     .waitFor({ timeout: 15000 });
   return { page, context };
 }
@@ -217,7 +217,7 @@ async function walkRemove(ctx) {
     .waitFor({ state: "detached", timeout: 15000 });
   const roads = await page
     .getByRole("button", {
-      name: /^(Create my vault|Import passwords from a file)$/,
+      name: /^(Create my vault|Import passwords)$/,
     })
     .count();
   check(roads === 2, "remove: the door is back, with every road on it");

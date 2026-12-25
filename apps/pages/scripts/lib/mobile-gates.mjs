@@ -36,7 +36,7 @@ export async function doorRoads(page, stop, harness) {
     "Try it without saving",
   ]) {
     harness.check(
-      (await page.getByRole("button", { name }).count()) > 0,
+      (await page.getByRole("button", { name, exact: true }).count()) > 0,
       `${stop("front-door")}: "${name}" is offered`,
     );
   }

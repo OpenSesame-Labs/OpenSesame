@@ -186,7 +186,7 @@ describe("the front door", () => {
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first, { key: "ArrowUp" });
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Import passwords from a file" }),
+      screen.getByRole("button", { name: "Import passwords", exact: true }),
     );
     expect(props.onOpenSetup).not.toHaveBeenCalled();
     expect(props.onOpenJoin).not.toHaveBeenCalled();

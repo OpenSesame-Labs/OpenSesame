@@ -113,7 +113,6 @@ export function ImportRoadButton({
     <>
       <RoadButton
         className="road road--wide"
-        aria-label="Import passwords from a file"
         descriptionId="door-import-kind"
         onClick={open}
         name="Import passwords"

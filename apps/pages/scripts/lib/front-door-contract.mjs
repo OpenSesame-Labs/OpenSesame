@@ -60,12 +60,12 @@ export async function checkFrontDoor(page, check, text) {
       "join road on the front door, even on the shared origin (ADR 0150)",
     ],
     [
-      "Import passwords from a file",
+      "Import passwords",
       "import road on the front door: a vault can begin from a backup or a .env file (ADR 0188)",
     ],
     ["Try it without saving", "guest road on the door"],
   ]) {
-    check((await count(page, "button", name)) === 1, label);
+    check((await count(page, "button", name, true)) === 1, label);
   }
   for (const [name, label] of [
     ["Continue with Google", "no Google button on the door"],
