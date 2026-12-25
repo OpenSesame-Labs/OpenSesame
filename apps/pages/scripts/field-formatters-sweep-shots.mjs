@@ -20,10 +20,9 @@
  * Screenshots land under
  * `/cursor/stores/bot/sweep/field-formatters/screenshots/{before,after}/<profile>/`.
  *
- * The vault is sealed passkey-first. WebKit often cannot finish that ceremony,
- * and then the same device PIN as `sealWithPin` in `pages-journey.mjs` does.
- * A door that still offers a master password (and no passkey) uses
- * PASSWORD=`correct horse battery staple`.
+ * The vault is sealed with a passkey and the WebAuthn mock only. There is
+ * no PIN or master-password fallback. A door that still offers those is a
+ * product policy issue (#3121/#3120) and this run fails.
  *
  * WebKit's origin-private file system rejects a throwaway browser context, so
  * each device gets a persistent profile. Without one the shell stops on
@@ -32,12 +31,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { devices, webkit } from "@playwright/test";
-import { createPage, doorSetup, openDeviceKeyForm } from "./lib/front-door.mjs";
-import {
-  PIN,
-  openSettingsCategory,
-  sealWithPin,
-} from "./lib/pages-journey.mjs";
+import { createPage, doorSetup } from "./lib/front-door.mjs";
+import { openSettingsCategory } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import {
   confirmMinimal,
@@ -92,7 +87,6 @@ const VAULT_AUTHENTICATOR = {
 };
 
 const PATIENCE = { timeout: 90_000 };
-const PASSWORD = "correct horse battery staple";
 const CARD_NUMBER = "4111 1111 1111 1111";
 const IBAN = "gb82west12345698765432";
 const LICENCE = "d1234567";
@@ -224,81 +218,70 @@ async function vaultOpen(page) {
     .waitFor(PATIENCE);
 }
 
-/**
- * PIN seal from the passkey form, or from the create page via `sealWithPin`.
- * That helper opens "Use a passkey or PIN instead" first; on a form that is
- * already the passkey-or-PIN screen the link is gone, so the fields are
- * filled here with the same PIN.
- */
-async function pinFallback(page) {
-  const leave = page.getByRole("button", {
+const PASSKEY_POLICY =
+  "PIN and master password are not a fallback. A door that still offers them is a product policy issue (#3121/#3120).";
+
+/** True when the create door is still a PIN or master-password form. */
+async function pinOrPasswordDoor(page) {
+  const pinTab = page.getByRole("tab", { name: "PIN", exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  const again = page.getByLabel("Type it again", { exact: true });
+  const deviceLink = page.getByRole("button", {
     name: "Use a passkey or PIN instead",
     exact: true,
   });
-  const back = page.getByRole("button", {
-    name: "Use a password instead",
+  const pinSeal = page.getByRole("button", {
+    name: /^(Create vault|Seal) with PIN$/,
+  });
+  const passwordSeal = page.getByRole("button", {
+    name: "Create my vault",
     exact: true,
   });
-  if ((await visible(leave)) || (await visible(back))) {
-    await sealWithPin(page);
-    return;
-  }
-  const tab = page.getByRole("tab", { name: "PIN", exact: true });
-  if (await visible(tab)) await tab.click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page
-    .getByRole("button", { name: /^(Create vault|Seal) with PIN$/ })
-    .click();
-}
-
-async function sealedOrRecovering(page, timeout) {
-  const lock = page
-    .getByRole("button", { name: "Lock vault" })
-    .locator("visible=true");
-  const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
-  return lock
-    .or(sheet)
-    .first()
-    .waitFor({ timeout })
-    .then(() => true)
-    .catch(() => false);
+  return (
+    (await visible(pinTab)) ||
+    (await visible(pinSeal)) ||
+    (await visible(deviceLink)) ||
+    (await visible(passwordSeal)) ||
+    ((await visible(password)) && (await visible(again)))
+  );
 }
 
 /**
- * Passkey first. A WebKit ceremony that does not open the vault falls back
- * to the device PIN. A master password is used only when the door still
- * offers that form and no passkey.
+ * Passkey only, same ceremony as `sealWithPasskey` in `verify-first-vault.mjs`:
+ * wait for "Create vault with passkey", click it, dismiss the recovery sheet,
+ * then wait for Lock vault. A missing passkey, or a door that still offers a
+ * PIN or master password, fails the run. Nothing here seals another way.
  */
 async function sealVault(page) {
   const passkey = page.getByRole("button", {
     name: "Create vault with passkey",
     exact: true,
   });
-  const deviceLink = page.getByRole("button", {
-    name: "Use a passkey or PIN instead",
-    exact: true,
-  });
-  const password = page.getByLabel("Password", { exact: true });
-  const again = page.getByLabel("Type it again", { exact: true });
-  const pinTab = page.getByRole("tab", { name: "PIN", exact: true });
-  await passkey.or(deviceLink).or(password).or(pinTab).first().waitFor(PATIENCE);
-  if (await visible(deviceLink)) await openDeviceKeyForm(page);
-  if (await visible(passkey)) {
-    await passkey.click();
-    const sealed = await sealedOrRecovering(page, 25_000);
-    if (!sealed) await pinFallback(page);
-  } else if (await visible(pinTab)) {
-    await pinFallback(page);
-  } else if ((await visible(password)) && (await visible(again))) {
-    await password.fill(PASSWORD);
-    await again.fill(PASSWORD);
-    await page.getByRole("button", { name: "Create my vault" }).click();
-  } else {
-    await pinFallback(page);
+  const appeared = await passkey
+    .waitFor(PATIENCE)
+    .then(() => true)
+    .catch(() => false);
+  if (!appeared) {
+    const blocked = await pinOrPasswordDoor(page);
+    throw new Error(
+      blocked
+        ? `Create vault with passkey was not offered. The door still shows a PIN or master password. ${PASSKEY_POLICY}`
+        : `Create vault with passkey did not appear. ${PASSKEY_POLICY}`,
+    );
   }
+  await passkey.click();
   await dismissRecovery(page);
-  await vaultOpen(page);
+  const opened = await vaultOpen(page)
+    .then(() => true)
+    .catch(() => false);
+  if (!opened) {
+    const blocked = await pinOrPasswordDoor(page);
+    throw new Error(
+      blocked
+        ? `Passkey seal did not open the vault. The door still shows a PIN or master password. ${PASSKEY_POLICY}`
+        : `Passkey seal did not open the vault (Lock vault never appeared). ${PASSKEY_POLICY}`,
+    );
+  }
 }
 
 /**

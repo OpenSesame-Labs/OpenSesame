@@ -76,6 +76,23 @@ export function useFormattedCaret(
   };
 }
 
+/**
+ * HTML `maxLength` counts what the input shows. Separators make that longer
+ * than the canonical cap, so the cap is the display width of a full probe.
+ * A formatter that drops an all-digit probe (an IBAN needs letters first)
+ * would otherwise clamp the field to zero; keep the canonical cap then.
+ */
+function displayMaxLength(
+  maxLength: number | undefined,
+  formatter: FieldFormatter | null,
+  context: FieldFormatterContext | undefined,
+): number | undefined {
+  if (maxLength === undefined) return undefined;
+  if (!formatter) return maxLength;
+  const shown = formatter.formatDisplay("9".repeat(maxLength), context).length;
+  return shown > 0 ? shown : maxLength;
+}
+
 export function FormattedTextInput({
   id,
   type,
@@ -106,11 +123,11 @@ export function FormattedTextInput({
       id={id}
       type={type}
       aria-label={ariaLabel}
-      autoComplete="off"
       spellCheck={spellCheck}
-      maxLength={maxLength}
       placeholder={placeholder}
       {...bound.attributes}
+      autoComplete="off"
+      maxLength={displayMaxLength(maxLength, formatter, context)}
       value={bound.display}
       onChange={bound.onChange}
     />
