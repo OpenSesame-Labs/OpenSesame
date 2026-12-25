@@ -113,6 +113,9 @@ export function SetupScreen({
   const [pending, setPending] = useState<ConfigurationChoice | null>(null);
   // Both confirm choices can run in one turn, before `pending` renders.
   const committing = useRef(false);
+  // Set once a Minimal, Default or Full commit has been stored. Skip all
+  // on the choice screen applies Default only while this is still false.
+  const configurationCommitted = useRef(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const { tabProps } = useRovingTabs({
     count: STEPS.length,
@@ -164,6 +167,10 @@ export function SetupScreen({
   }
 
   function skipAll() {
+    if (phase === "choose" && !configurationCommitted.current) {
+      commit("default");
+      return;
+    }
     finish([...skipped, ...STEPS.slice(index).map((step) => step.id)]);
   }
 
@@ -174,8 +181,10 @@ export function SetupScreen({
     setPending(id);
     void applySetupConfiguration(id)
       .then((result) => {
-        if (result === "applied") finish([]);
-        else {
+        if (result === "applied") {
+          configurationCommitted.current = true;
+          finish([]);
+        } else {
           committing.current = false;
           setPending(null);
         }

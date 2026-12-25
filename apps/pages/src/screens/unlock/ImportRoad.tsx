@@ -1,7 +1,7 @@
 /**
  * Start a vault from a file (ADR 0188).
  *
- * A quiet link under the create form and on first-run sign-in, for a person
+ * A road on the front door, and a quiet link on sign-in, for a person
  * who already has what they want in the vault: an OpenSesame backup
  * (`opensesame-offline-backup-….json`), a `.env` file, or another manager's
  * export. Choosing a file reads nothing. The file is held in memory
@@ -18,6 +18,7 @@ import {
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { type ComponentType, useRef, useState } from "react";
 import { usePendingImport } from "../../bindings/pending-import.js";
+import { RoadButton } from "../../components/GateTools.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconDownload, IconX } from "../../components/Icons.js";
 
@@ -82,20 +83,43 @@ export function useGuidedImport() {
   };
 }
 
-/** The link beside the create form, and beside first-run sign-in. */
-export function ImportRoadButton() {
+/**
+ * `road` is the door's card, beside Set up your own and Join a session.
+ * `foot` is the sign-in screen's link, beside Use without an account.
+ */
+export function ImportRoadButton({
+  variant = "road",
+}: {
+  variant?: "road" | "foot";
+}) {
   const { open, element } = useGuidedImport();
+  if (variant === "foot") {
+    return (
+      <>
+        <button
+          type="button"
+          className="unlock__switch"
+          aria-label="Import passwords from a file"
+          title="a browser or password-manager export, an OpenSesame backup or a .env file"
+          onClick={open}
+        >
+          Import passwords
+        </button>
+        {element}
+      </>
+    );
+  }
   return (
     <>
-      <button
-        type="button"
-        className="unlock__switch"
+      <RoadButton
+        className="road road--wide"
         aria-label="Import passwords from a file"
-        title="a browser or password-manager export, an OpenSesame backup or a .env file"
+        descriptionId="door-import-kind"
         onClick={open}
-      >
-        Import passwords
-      </button>
+        name="Import passwords"
+        icon={<IconDownload size={20} />}
+        description="Use a browser export, a vault backup or a .env file."
+      />
       {element}
     </>
   );
