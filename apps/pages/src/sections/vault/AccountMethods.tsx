@@ -1,9 +1,6 @@
 import { packsNeeded } from "@opensesame/app-core/lib/type-packs/requires.js";
 import { isPackOn } from "@opensesame/app-core/lib/type-packs/state.js";
-import {
-  primaryPasswordMethod,
-  replaceAccountPasswordMethod,
-} from "@opensesame/app-core/lib/vault/account-single-password.js";
+import { replaceAccountPasswordMethod } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   type AccountItem,
   type CredentialItem,
@@ -12,13 +9,16 @@ import {
   type LoginMethodType,
   type PasswordMethod,
   credentialTypeId,
-  passwordMethod,
 } from "@opensesame/vault-core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { IconPlus } from "../../components/Icons.js";
 import { useVault } from "../../lib/vault/hooks.js";
-import { bindableCredentials, credentialPackSeams } from "./account-secrets.js";
+import {
+  bindableCredentials,
+  credentialPackSeams,
+  editorLivePassword,
+} from "./account-secrets.js";
 import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
 import { MethodPicker, methodTitle, newMethod } from "./MethodPicker.js";
 import {
@@ -117,11 +117,11 @@ export function AccountMethods({
   const packs = usePackSnapshot();
   const { items } = useVault();
   const { methods } = account;
-  // The row a person can edit. A missing canonical id falls back to the first
-  // password, matching the detail view. Hidden extras are not that row, so
-  // they do not block adding a password when nothing is on screen.
-  const primaryPassword =
-    primaryPasswordMethod(account) ?? passwordMethod(account);
+  // The row a person can edit. A blank canonical slot shows the extra that
+  // still holds plaintext, so that secret can be seen and kept. A missing
+  // canonical id falls back to the first password. Hidden extras are not that
+  // row, so they do not block adding a password when nothing is on screen.
+  const primaryPassword = editorLivePassword(account);
   const hasPassword = primaryPassword !== undefined;
   const visibleMethods = methods.filter(
     (method) => method.type !== "password" || method.id === primaryPassword?.id,

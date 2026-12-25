@@ -7,10 +7,7 @@ import {
   acknowledgeCertificateDelivery,
   issueCertificate,
 } from "@opensesame/app-core/lib/certs.js";
-import {
-  type RetiredAccountPassword,
-  primaryPasswordMethod,
-} from "@opensesame/app-core/lib/vault/account-single-password.js";
+import type { RetiredAccountPassword } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
@@ -26,13 +23,13 @@ import {
   type LoginUri,
   type VaultItem,
   definitionFor,
-  passwordMethod,
   resolveAccountSaveName,
   resolveSaveName,
 } from "@opensesame/vault-core";
 import { missingRequired } from "@opensesame/vault-item-types";
 import {
   type ItemWriter,
+  editorLivePassword,
   saveWithCredentials,
   settleForSave,
   settleMethods,
@@ -72,9 +69,10 @@ export type EditorPersistInput = {
 };
 
 function accountPasswordEmpty(account: AccountItem): boolean {
-  // The row on screen. A missing canonical id still shows the legacy
-  // password, the same choice as AccountMethods and AccountDetail.
-  const method = primaryPasswordMethod(account) ?? passwordMethod(account);
+  // The row on screen. A blank canonical slot is not empty while another
+  // method still holds plaintext: that secret is the live row. A missing
+  // canonical id still shows the legacy password.
+  const method = editorLivePassword(account);
   // An account may hold no password row. Only a visible row can be empty.
   if (!method) return false;
   // Legacy pepper seals and Sphinx keep the password outside `secret`
