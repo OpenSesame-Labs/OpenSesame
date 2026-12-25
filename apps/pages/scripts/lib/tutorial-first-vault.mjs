@@ -280,6 +280,7 @@ async function generatePassword(page, step, check, first, label) {
     await generate.click();
     if (recovery) {
       await step("editor.generate-password", steps.generate);
+      await page.locator(".coach__btn--go").click();
     } else {
       await step(
         "item.editor.password",
@@ -309,6 +310,7 @@ async function generatePassword(page, step, check, first, label) {
   await generate.click();
   if (recovery && process.env.TUTORIALS_GENERATION_FAILURE !== "1") {
     await step("editor.generate-password", steps.generate);
+    await page.locator(".coach__btn--go").click();
   }
   await step("item.editor.save", saveStep);
   const generated = await password.inputValue();
