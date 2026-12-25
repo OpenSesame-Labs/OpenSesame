@@ -31,7 +31,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { devices, webkit } from "playwright";
+import { devices, webkit } from "@playwright/test";
 import { doorGuest } from "./lib/front-door.mjs";
 import { accountTypeOn } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";

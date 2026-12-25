@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   TRIMMED_PASSWORD_OFFSET,
+  enterPepperRecovery,
+  pepperRecoveryOrdinal,
   recoveryBeats,
   trimmedPasswordOrdinal,
 } from "./tutorial-password-walk.mjs";
@@ -23,5 +25,23 @@ describe("trimmed password walk ordinals", () => {
     for (const beat of inserted) {
       expect(reserved).not.toContain(first + beat.offset);
     }
+    expect(pepperRecoveryOrdinal(first)).not.toBe(
+      trimmedPasswordOrdinal(first, "copy"),
+    );
+    expect(reserved).not.toContain(pepperRecoveryOrdinal(first));
+  });
+
+  it("does not enter pepper recovery on trimmed ordinals", () => {
+    expect(enterPepperRecovery()).toBe(false);
+    expect(enterPepperRecovery({ TUTORIALS_RECOVERY: "1" })).toBe(false);
+    expect(enterPepperRecovery({ TUTORIALS_PEPPER_AFTER_GENERATE: "1" })).toBe(
+      false,
+    );
+    expect(
+      enterPepperRecovery({
+        TUTORIALS_RECOVERY: "1",
+        TUTORIALS_PEPPER_AFTER_GENERATE: "1",
+      }),
+    ).toBe(false);
   });
 });

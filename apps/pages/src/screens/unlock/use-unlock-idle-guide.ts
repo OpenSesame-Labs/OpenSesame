@@ -112,8 +112,8 @@ export function useUnlockIdleGuide({
   // the same open/guide state must not restart the idle clock.
   const occupied =
     view.open || view.guideReserved || guideSnapshotActive(view.guide);
-  const live = useRef({ enabled, busy });
-  live.current = { enabled, busy };
+  const live = useRef({ enabled, busy, route });
+  live.current = { enabled, busy, route };
 
   useEffect(() => {
     if (!support) return;
@@ -125,35 +125,58 @@ export function useUnlockIdleGuide({
     const source = idleGuideSource();
     if (!source) return;
 
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    let generation = 0;
+
+    // Checked again after the engine loads. `guideReserved` is set by this
+    // start itself, so it is not a reason to drop the attempt.
+    const stillWanted = () => {
+      if (cancelled) return false;
+      const now = live.current;
+      if (!now.enabled || now.busy || !unlockRoute(now.route)) return false;
+      const current = support.view();
+      return (
+        unlockRoute(current.route) &&
+        !current.open &&
+        !guideSnapshotActive(current.guide) &&
+        !unlockIdleGuideSuppressedThisSession() &&
+        !sessionTutorialsPaused() &&
+        !loadGuidance().tours.includes(GOAL_ID)
+      );
+    };
 
     const schedule = () => {
+      const token = ++generation;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const now = live.current;
-        if (!now.enabled || now.busy) return;
+        if (cancelled || token !== generation || !stillWanted()) return;
         const current = support.view();
-        if (
-          !unlockRoute(current.route) ||
-          current.open ||
-          current.guideReserved ||
-          guideSnapshotActive(current.guide) ||
-          unlockIdleGuideSuppressedThisSession() ||
-          sessionTutorialsPaused() ||
-          loadGuidance().tours.includes(GOAL_ID)
-        ) {
-          return;
-        }
-        popped.current = true;
-        // A rejected start must not stick for the session, and must not be
-        // an unhandled rejection. Suppression follows a start that fulfills.
+        if (current.guideReserved) return;
+        // Do not mark the session popped until the start is still wanted.
+        // A pointer in this window used to suppress even when start rejected
+        // after navigation.
         void support
-          .startGuide(source, "authored")
+          .startGuide(
+            source,
+            "authored",
+            () => !cancelled && token === generation && stillWanted(),
+          )
           .then(() => {
+            if (cancelled || token !== generation) {
+              popped.current = false;
+              return;
+            }
+            const now = live.current;
+            if (!now.enabled || now.busy || !unlockRoute(now.route)) {
+              popped.current = false;
+              return;
+            }
+            popped.current = true;
             suppressUnlockIdleGuideSession();
           })
           .catch(() => {
-            popped.current = false;
+            if (token === generation) popped.current = false;
           });
       }, unlockIdleGuideDelayMs());
     };
@@ -169,7 +192,10 @@ export function useUnlockIdleGuide({
     schedule();
 
     return () => {
+      cancelled = true;
+      generation += 1;
       clearTimeout(timer);
+      if (!unlockIdleGuideSuppressedThisSession()) popped.current = false;
       for (const type of ["pointerdown", "keydown", "touchstart"] as const) {
         window.removeEventListener(type, onInteract);
       }

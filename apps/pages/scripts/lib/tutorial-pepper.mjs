@@ -1,5 +1,9 @@
 import { closeWithZoomCheck } from "./tutorial-interact.mjs";
-import { trimmedPasswordOrdinal } from "./tutorial-password-walk.mjs";
+import {
+  enterPepperRecovery,
+  pepperRecoveryOrdinal,
+  trimmedPasswordOrdinal,
+} from "./tutorial-password-walk.mjs";
 
 const COPIED_MESSAGE = "Copied.";
 
@@ -158,11 +162,13 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
     .getByRole("textbox", { name: "Pepper goes", exact: true })
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
-  const copyOrdinal = trimmedPasswordOrdinal(first, "copy");
+  // Not the trimmed `item.copy-generated` wait. Recovery used to claim that
+  // index, so the copy step looked already satisfied.
+  const recoveryOrdinal = pepperRecoveryOrdinal(first);
   await page
     .locator('.coach[data-coach-target="item.edit"]')
     .waitFor({ timeout: 30000 });
-  const detail = await step("item.edit", copyOrdinal);
+  const detail = await step("item.edit", recoveryOrdinal);
   check(
     detail.text.includes("Select Edit") &&
       (await page.getByText(/No generated characters to copy/).isVisible()),
@@ -170,7 +176,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   );
   await captureTutorialState(page, "pepper-detail-recovery");
   await page.getByRole("link", { name: "Edit", exact: true }).click();
-  const editor = await step("editor.pepper-options", copyOrdinal);
+  const editor = await step("editor.pepper-options", recoveryOrdinal);
   check(
     editor.text.includes("Set the pepper position to end"),
     `${label}: the editor explains how to restore a copyable password`,
@@ -182,7 +188,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   });
   await position.click();
   await position.fill("end");
-  const save = await step("item.editor.save", copyOrdinal);
+  const save = await step("item.editor.save", recoveryOrdinal);
   check(
     save.text.includes("Select Save item"),
     `${label}: the corrected password is ready to save`,
@@ -196,8 +202,14 @@ export async function saveAndCopyPassword(
   first,
   label,
   generated,
+  pepperRecovery = enterPepperRecovery(),
 ) {
-  await recoverEmptyPepper(page, step, check, first, label);
+  // The trimmed walk passes false. configurePassword / TUTORIALS_RECOVERY
+  // and empty-pepper recovery are not beats of that walk, and their old
+  // index was the copy wait.
+  if (pepperRecovery) {
+    await recoverEmptyPepper(page, step, check, first, label);
+  }
   await page.getByRole("button", { name: "Save item" }).click();
   const copyOrdinal = trimmedPasswordOrdinal(first, "copy");
   await step("item.copy-generated", copyOrdinal);
