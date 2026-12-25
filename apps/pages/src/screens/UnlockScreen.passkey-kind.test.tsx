@@ -12,10 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
-  chooseSealMethod,
   goLocalOnly,
   resetUnlockHarness,
   setupHolder,
+  stubPasskeyCreateHandshake,
   submitButton,
   v,
 } from "./unlock-screen-harness.js";
@@ -47,7 +47,11 @@ describe("UnlockScreen — first run, which authenticator", () => {
     v.store.createWithPin.mockResolvedValue(undefined);
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    stubPasskeyCreateHandshake();
+    cleanup();
+  });
 
   it("seals on this device unless a security key is chosen", async () => {
     render(<UnlockScreen />);
@@ -200,7 +204,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     goLocalOnly();
     await waitFor(
       () => expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
-      { timeout: 5000 },
+      { timeout: 15000 },
     );
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();

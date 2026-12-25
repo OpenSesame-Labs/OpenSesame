@@ -1,15 +1,16 @@
 // The first screen of a device with no vault, for the browser walks (ADR
-// 0232): one form that makes a vault from a password, and links under it for
-// every other start — guest, import, join, a passkey or PIN, choosing features.
+// 0232): the front door, then a passkey seal after setup is answered.
 
 import { expect } from "@playwright/test";
 
-/** The link that leaves for the passkey-or-PIN form. */
-const DEVICE_KEY = "Use a passkey instead";
+/** The passkey seal heading once setup has been answered. */
+export function passkeySealPage(page) {
+  return page.getByRole("heading", { level: 1, name: "Use a passkey" });
+}
 
-/** The create page's heading, which is up exactly while the page is. */
+/** @deprecated use passkeySealPage — kept for scripts that still import createPage. */
 export function createPage(page) {
-  return page.getByRole("heading", { level: 1, name: "Create your vault" });
+  return passkeySealPage(page);
 }
 
 /** The door's one guest road. */
@@ -20,31 +21,29 @@ export function doorGuest(page) {
   });
 }
 
-/** The link that opens setup before there is a vault. */
+/** The road that opens setup before there is a vault. */
 export function doorSetup(page) {
   return page.getByRole("button", {
-    name: "Choose features first",
+    name: "Set up your own",
     exact: true,
   });
 }
 
+async function finishDefaultSetup(page) {
+  const minimal = page.getByRole("button", { name: /^Minimal$/ });
+  await minimal.waitFor({ state: "visible", timeout: 30000 });
+  await minimal.click();
+  await passkeySealPage(page).waitFor({ state: "visible", timeout: 30000 });
+}
+
 /**
- * Leave the create page for the form that seals with a passkey or a PIN. A
- * no-op where that form is already up.
+ * Reach the passkey seal from the front door. No-op when it is already visible.
  */
 export async function openDeviceKeyForm(page) {
-  const leave = page.getByRole("button", { name: DEVICE_KEY, exact: true });
-  // Known by its way back, not its title: one gate walks the release before
-  // this one with the same helper, and a title may differ between the two.
-  const seal = page.getByRole("button", {
-    name: "Use a password instead",
-    exact: true,
-  });
-  // A newly opened page can reach network idle before React paints the door.
-  await leave.or(seal).first().waitFor({ state: "visible", timeout: 30000 });
+  const seal = passkeySealPage(page);
   if ((await seal.count()) > 0) return;
-  await leave.click();
-  await seal.waitFor({ timeout: 15000 });
+  await doorSetup(page).click();
+  await finishDefaultSetup(page);
 }
 
 /** A new vault asks about its recovery key first; put that off. */
@@ -71,30 +70,16 @@ export async function tapIntoGuestVault(page) {
 }
 
 /**
- * From the create page, whose first field holds the keyboard on arrival, to
- * the open vault with its recovery key put off. Focus is then the vault's own.
+ * From the passkey seal, whose primary action holds the keyboard on arrival,
+ * open the vault with a passkey and put off the recovery key offer.
  */
-export async function sealByKeyboard(page, tabTo, pin = "48291037") {
-  await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
-  await tabTo(
-    page,
-    page.getByRole("button", {
-      name: "Use a passkey instead",
-      exact: true,
-    }),
-  );
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText(pin);
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText(pin);
+export async function sealByKeyboard(page, tabTo) {
+  await openDeviceKeyForm(page);
   const seal = page.getByRole("button", {
-    name: "Create vault with PIN",
+    name: "Create vault with passkey",
     exact: true,
   });
-  await expect(seal).toBeEnabled();
+  await expect(seal).toBeVisible({ timeout: 30_000 });
   await tabTo(page, seal);
   await page.keyboard.press("Enter");
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
@@ -109,11 +94,11 @@ export async function sealByKeyboard(page, tabTo, pin = "48291037") {
 export async function addGoogleInSetup(page) {
   await doorSetup(page).click();
   await page.getByRole("button", { name: "Full", exact: true }).click();
-  await createPage(page).waitFor({ timeout: 20000 });
+  await passkeySealPage(page).waitFor({ timeout: 20000 });
   await doorSetup(page).click();
   await page.getByRole("button", { name: "Custom", exact: true }).click();
   await page.getByRole("tab", { name: "identity", exact: true }).click();
   await page.getByRole("button", { name: /through Shoo/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();
-  await createPage(page).waitFor({ timeout: 20000 });
+  await passkeySealPage(page).waitFor({ timeout: 20000 });
 }
