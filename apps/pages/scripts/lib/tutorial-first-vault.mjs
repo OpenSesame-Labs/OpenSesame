@@ -278,12 +278,15 @@ async function generatePassword(page, step, check, first, label) {
       await option.uncheck();
     }
     await generate.click();
-    if (recovery) await step("editor.generate-password", steps.generate);
-    else
+    if (recovery) {
+      await step("editor.generate-password", steps.generate);
+      await step("item.editor.password", passwordStep);
+    } else {
       await step(
         "item.editor.password",
         trimmedPasswordOrdinal(first, "password"),
       );
+    }
     const [errorBox, buttonBox] = await Promise.all([
       page
         .getByRole("img", { name: /Could not generate a password/ })
@@ -300,23 +303,13 @@ async function generatePassword(page, step, check, first, label) {
   }
   if (process.env.TUTORIALS_PEPPER_BACK === "1") {
     await revisitPepper(page, step, check, first, label);
-  } else if (recovery && process.env.TUTORIALS_GENERATION_FAILURE !== "1") {
-    await generate.click();
-    await step("editor.generate-password", steps.generate);
   }
   await recoverEmptyGeneration(page, step, check, first, label, generate);
   const password = page.getByLabel("Password", { exact: true }).first();
   const before = await password.inputValue();
   await generate.click();
-  // Recovery gives generate its own beat; advance to save before that wait.
-  if (recovery) {
-    const go = page.locator(".coach__btn--go");
-    if (
-      (await go.getAttribute("aria-disabled")) !== "true" &&
-      (await go.isVisible())
-    ) {
-      await go.click();
-    }
+  if (recovery && process.env.TUTORIALS_PEPPER_BACK === "1") {
+    await step("editor.generate-password", steps.generate);
   }
   await step("item.editor.save", saveStep);
   const generated = await password.inputValue();
