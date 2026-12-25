@@ -87,6 +87,9 @@ export function PasswordControl({
   );
   const passwordField = useRef<HTMLInputElement | null>(null);
   const shown = shownPassword(method);
+  // One report for each transition from an empty password to a filled one.
+  // Keystrokes after that must not advance the guide again.
+  const wasEmpty = useRef(shown.trim() === "");
   const bindPassword = useCallback(
     (element: HTMLInputElement | null) => {
       passwordField.current = element;
@@ -95,6 +98,7 @@ export function PasswordControl({
     [passwordGuide],
   );
   useLayoutEffect(() => {
+    wasEmpty.current = shown.trim() === "";
     const field = passwordField.current;
     if (field && field.value === shown) refreshGuideTextReady(field);
   }, [shown]);
@@ -123,9 +127,11 @@ export function PasswordControl({
           onEdit(holdValue(method, value));
           // The first-password walk waits on this target. A typed password
           // completes it the same way Generate does; an empty field does not.
-          if (value.trim() !== "") {
+          const filled = value.trim() !== "";
+          if (wasEmpty.current && filled) {
             reportGuideActivation("editor.generate-password");
           }
+          wasEmpty.current = !filled;
         }}
       />
       <IconKey

@@ -13,7 +13,7 @@ import {
   type GuideTourView,
   planGuideSteps,
 } from "@opensesame/guide-runtime";
-import { runningTourProgram } from "../tour-runner.js";
+import { runningTourPresentIndex, runningTourProgram } from "../tour-runner.js";
 
 type TextControl = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 
@@ -107,33 +107,41 @@ export function focusStepTextTarget(
   return focusGuideTextTarget(adjacentTourTarget(tour, direction));
 }
 
-function activationBeatIndex(
-  beats: readonly GuideBeat[],
-  id: GuideTargetId,
-): number {
-  return beats.findIndex((beat) => {
-    if (beat.target === id) return true;
-    const until: WaitInstruction | null = beat.until;
-    return (
-      until?.subject === "target" &&
-      until.event === "activate" &&
-      until.target === id
-    );
-  });
+function beatClaimsActivation(beat: GuideBeat, id: GuideTargetId): boolean {
+  if (beat.target === id) return true;
+  const until: WaitInstruction | null = beat.until;
+  return (
+    until?.subject === "target" &&
+    until.event === "activate" &&
+    until.target === id
+  );
+}
+
+/** The beat the tour cursor is inside. Presenting indexes are unique; target ids are not. */
+function beatAtCursor(beats: readonly GuideBeat[], cursor: number): number {
+  const presented = beats.findIndex((beat) => beat.present === cursor);
+  if (presented >= 0) return presented;
+  return beats.findIndex((beat) => cursor >= beat.start && cursor < beat.end);
 }
 
 let activationFocusInstalled = false;
 
-/** After a clicked guide control, focus the next step's text field in that turn. */
+/**
+ * After a clicked guide control, focus the next step's text field in that turn.
+ * The field is the successor of the beat on screen. A repeated target id must
+ * not send focus to the first beat that happens to name it.
+ */
 export function installGuideTextActivationFocus(): void {
   if (activationFocusInstalled) return;
   activationFocusInstalled = true;
   setGuideActivationFollow((id) => {
     const program = runningTourProgram();
-    if (!program) return;
+    const cursor = runningTourPresentIndex();
+    if (!program || cursor === null) return;
     const beats = planGuideSteps(program).beats;
-    const index = activationBeatIndex(beats, id);
-    if (index < 0) return;
+    const index = beatAtCursor(beats, cursor);
+    const beat = index < 0 ? undefined : beats[index];
+    if (!beat || !beatClaimsActivation(beat, id)) return;
     focusGuideTextTarget(beats[index + 1]?.target);
   });
 }
