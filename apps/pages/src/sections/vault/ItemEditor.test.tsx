@@ -32,7 +32,9 @@ type VaultFixture = { current: { items: VaultItem[]; folders: Folder[] } };
 const vault = vi.hoisted(
   (): VaultFixture => ({ current: { items: [], folders: [] } }),
 );
-const saveItem = vi.hoisted(() => vi.fn<(item: VaultItem) => Promise<void>>());
+const saveItem = vi.hoisted(
+  () => vi.fn<(item: VaultItem, folder?: Folder) => Promise<void>>(),
+);
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 
@@ -153,10 +155,7 @@ describe("ItemEditor", () => {
     expect(name).toHaveProperty("value", "");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
-    const [item, folder] = saveItem.mock.calls[0] as [
-      VaultItem,
-      Folder | undefined,
-    ];
+    const [item, folder] = saveItem.mock.calls[0] ?? [];
     expect(item).toMatchObject({
       name: "example.com/ada",
       folderId: "work",
