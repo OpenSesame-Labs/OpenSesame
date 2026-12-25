@@ -181,6 +181,15 @@ async function clickFirstVisible(locator) {
   await target.click();
 }
 
+async function waitForAnyVisible(locator, { timeout } = PATIENCE) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await visible(locator)) return;
+    await locator.page().waitForTimeout(150);
+  }
+  throw new Error(`timeout (${timeout}ms) waiting for a visible match`);
+}
+
 async function clearOverlays(page, { escape = true } = {}) {
   await dismissGateOffers(page);
   for (const label of ["Exit tutorial", "Skip tutorial", "Not now"]) {
@@ -403,7 +412,7 @@ async function chooseProfile(page, profile) {
       await featuresFirst.click();
     } else if (await visible(deviceLink)) {
       await deviceLink.click();
-      await passkey.or(create).first().waitFor(PATIENCE);
+      await waitForAnyVisible(passkey.or(create), PATIENCE);
       if (profile === "default" && (await visible(passkey))) {
         return;
       }
@@ -505,17 +514,17 @@ async function openGuest(page) {
 
 /** The published page is a shell until the create door or setup paints. */
 async function waitForPublishedDoor(page) {
-  await doorGuest(page)
-    .or(skipGuestButton(page))
-    .or(
-      page.getByRole("button", { name: "Choose features first", exact: true }),
-    )
-    .or(doorSetup(page))
-    .or(page.getByRole("button", { name: "Skip all", exact: true }))
-    .or(page.locator(".vault").first())
-    .first()
-    .waitFor({ state: "visible", ...GUEST_PATIENCE })
-    .catch(() => undefined);
+  await waitForAnyVisible(
+    doorGuest(page)
+      .or(skipGuestButton(page))
+      .or(
+        page.getByRole("button", { name: "Choose features first", exact: true }),
+      )
+      .or(doorSetup(page))
+      .or(page.getByRole("button", { name: "Skip all", exact: true }))
+      .or(page.locator(".vault")),
+    GUEST_PATIENCE,
+  ).catch(() => undefined);
 }
 
 /**
@@ -560,7 +569,7 @@ async function enableCoreTypes(page) {
 }
 
 async function waitForVaultShell(page) {
-  await page.locator(".vault").first().waitFor(PATIENCE);
+  await waitForAnyVisible(page.locator(".vault"), PATIENCE);
   await vaultOpen(page);
 }
 
@@ -644,7 +653,7 @@ async function openTyped(page, pack) {
   await gotoVaultRoute(page, pack.route);
   const editor = page.locator(".editor");
   const unknown = page.getByRole("heading", { name: "Unknown item type" });
-  await editor.or(unknown).first().waitFor(PATIENCE);
+  await waitForAnyVisible(editor.or(unknown), PATIENCE);
   if (await visible(unknown)) {
     throw new Error(`${pack.title} is not installed on this profile`);
   }
