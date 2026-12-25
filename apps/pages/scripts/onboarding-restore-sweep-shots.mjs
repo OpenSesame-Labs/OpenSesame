@@ -20,17 +20,12 @@
  *     live site use this. The page is still the front door: "Set up your own"
  *     when that road is there, otherwise "Choose features first".
  *
- * WebKit devices launch `webkit` with the real Playwright descriptor
- * (`devices['iPhone 13']` or `devices['iPad Pro 11']`), not a viewport.
- * CDP `WebAuthn.addVirtualAuthenticator` is chromium-only, the same split as
- * `verify-first-vault.mjs` (`addVaultAuthenticator` runs only when the engine
- * is chromium). WebKit there is gate-only: `credentials.create` often never
- * settles, so a passkey seal cannot finish in CI without that CDP
- * authenticator. This sweep still clicks "Create vault with passkey". When
- * the recovery sheet does not appear it keeps front-door, setup-picker
- * (Default focused when SWEEP_PROFILE=default), and vault-create (the
- * "Use a passkey" heading). first-vault and add-password-item are taken only
- * when the vault opens.
+ * WebKit devices launch real Playwright `webkit` with `devices['iPhone 13']` or
+ * `devices['iPad Pro 11']` (not Chromium with a viewport). AFTER loopback runs
+ * use `memory-opfs-init.mjs` and `webkit-passkey-mocks.mjs` (same as PR #3121).
+ * Chromium-only walks may still use CDP `WebAuthn.addVirtualAuthenticator`.
+ * Live BEFORE on production main may omit `add-password-item` when the legacy
+ * rail lacks passwords; AFTER must seal in WebKit and capture add-password-item.
  *
  *   SWEEP_DEVICE=iphone SWEEP_PHASE=after SWEEP_PROFILE=default \
  *     SWEEP_OUT=.../screenshots/after/default/iphone \
@@ -39,8 +34,8 @@
  *     SWEEP_OUT=.../screenshots/after/default/ipad \
  *     node scripts/onboarding-restore-sweep-shots.mjs
  *
- * `run-all-shots.sh` stays on chromium. One device, from apps/pages, after
- * that script's dist exists:
+ * `run-all-shots.sh` runs the full WebKit matrix (iphone + ipad) for before
+ * and after. One cell manually, from apps/pages:
  *   EVIDENCE_DIST=<dist> SWEEP_PHASE=after SWEEP_PROFILE=default \
  *     SWEEP_DEVICE=iphone SWEEP_OUT=<shots>/after/default/iphone \
  *     node scripts/onboarding-restore-sweep-shots.mjs
@@ -55,8 +50,10 @@ import {
   capabilityOffSwitch,
 } from "./lib/always-on.mjs";
 import { stubPrfResults } from "./lib/auth-flow-harness.mjs";
+import { memoryOpfs } from "./lib/memory-opfs-init.mjs";
 import { openSettingsCategory } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
+import { webkitPasskeyMocks } from "./lib/webkit-passkey-mocks.mjs";
 import {
   confirmMinimal,
   dismissGateOffers,
@@ -96,10 +93,8 @@ if (DEVICE !== "chromium" && !WEBKIT_DEVICE_NAME[DEVICE]) {
   process.exit(2);
 }
 const webkitDevice = DEVICE !== "chromium";
-/** After loopback builds need CDP passkey + PRF; WebKit cannot seal there. */
-const chromiumDeviceShell =
-  webkitDevice && PHASE === "after" && !process.env.SWEEP_LIVE_URL?.trim();
 const liveUrl = process.env.SWEEP_LIVE_URL?.trim() ?? "";
+const webkitPasskeySeal = webkitDevice && PHASE === "after";
 if (!liveUrl && !fs.existsSync(path.join(dist, "index.html"))) {
   console.error(`missing build at ${dist}`);
   process.exit(2);
@@ -119,10 +114,6 @@ const VAULT_AUTHENTICATOR = {
 };
 
 const PATIENCE = { timeout: 90_000 };
-// WebKit often never settles credentials.create (verify-first-vault aborts
-// at 400ms). Bound the seal so a missing CDP authenticator still leaves the
-// passkey-heading shot instead of sitting on the chromium wait.
-const WEBKIT_SEAL_MS = 15_000;
 const PASSWORD = "correct horse battery staple";
 const SENTINEL = "sweep-login-credential-9";
 
@@ -187,40 +178,46 @@ async function pickInstallProfile(page, choice) {
   await waitPastSetup(page);
 }
 
+async function acceptLoopbackPasskeyHost(page) {
+  const proceed = page.getByRole("button", {
+    name: "Continue on localhost",
+    exact: true,
+  });
+  if (await proceed.isVisible().catch(() => false)) await proceed.click();
+}
+
 /**
- * After branch: passkey seal from the unlock/create gate.
- * Returns false on WebKit when the ceremony cannot finish. vault-create is
- * already on disk (passkey heading). Chromium always returns true or throws.
+ * Passkey seal from the unlock/create gate. WebKit AFTER uses in-page mocks
+ * (PRF + authenticator data) and a single tap so user activation survives.
  */
 async function sealPasskey(page) {
   const seal = page.getByRole("button", {
     name: "Create vault with passkey",
     exact: true,
   });
+  const hostReady = Date.now();
+  while (Date.now() - hostReady < PATIENCE.timeout) {
+    await acceptLoopbackPasskeyHost(page);
+    if (await seal.isVisible().catch(() => false)) {
+      const disabled = await seal.isDisabled().catch(() => true);
+      if (!disabled) break;
+    }
+    await page.waitForTimeout(250);
+  }
   await seal.waitFor(PATIENCE);
   await shot(page, "vault-create");
-  if (webkitDevice && !chromiumDeviceShell) return finishWebkitPasskey(page, seal);
-  await seal.click();
+  if (webkitPasskeySeal) {
+    await page.evaluate(() => {
+      globalThis.__passkeyMode = "success";
+    });
+  }
+  if (webkitDevice && (DEVICE === "iphone" || DEVICE === "ipad")) {
+    await seal.tap();
+  } else {
+    await seal.click();
+  }
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.waitFor(PATIENCE);
-  await sheet.getByRole("button", { name: "Remind me later" }).click();
-  await sheet.waitFor({ state: "detached", timeout: 10_000 });
-  return true;
-}
-
-/** Same click as Chromium. No CDP authenticator, so the sheet may never show. */
-async function finishWebkitPasskey(page, seal) {
-  const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
-  try {
-    await seal.click();
-    await sheet.waitFor({ timeout: WEBKIT_SEAL_MS });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.log(
-      `NOTE ${PHASE}/${PROFILE}/${DEVICE}: WebKit passkey seal did not finish without a CDP virtual authenticator (${message}). Kept front-door, setup-picker, and vault-create.`,
-    );
-    return false;
-  }
   await sheet.getByRole("button", { name: "Remind me later" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
   return true;
@@ -274,17 +271,32 @@ async function gotoVaultRoute(page, route) {
 }
 
 async function ensurePasswordsCapability(page) {
+  await page
+    .getByRole("heading", { name: "Your vault is empty" })
+    .waitFor(PATIENCE)
+    .catch(() => undefined);
+  const accountRail = page
+    .locator('.railtree__kids a[href$="/vault?f=account"]')
+    .first();
+  if (await accountRail.isVisible().catch(() => false)) {
+    await accountRail.click();
+    return;
+  }
   const passwordsRow = page
     .locator(".vtree__row", { hasText: /^passwords$/i })
     .first();
-  if (await passwordsRow.isVisible().catch(() => false)) return;
+  if (await passwordsRow.isVisible().catch(() => false)) {
+    await passwordsRow.click();
+    return;
+  }
   const enable = page.getByRole("button", {
     name: "Turn on passwords, cards and notes",
     exact: true,
   });
   if (await enable.isVisible().catch(() => false)) {
     await enable.click();
-    await passwordsRow.waitFor({ state: "visible", ...PATIENCE });
+    await accountRail.waitFor({ state: "visible", ...PATIENCE });
+    await accountRail.click();
     return;
   }
   await openSettingsCategory(page, "Features");
@@ -294,7 +306,12 @@ async function ensurePasswordsCapability(page) {
     await passwordsSwitch.click();
     const back = page.getByRole("treeitem", { name: "Back to vault" });
     await back.click();
+    if (await accountRail.isVisible().catch(() => false)) {
+      await accountRail.click();
+      return;
+    }
     await passwordsRow.waitFor({ state: "visible", ...PATIENCE });
+    await passwordsRow.click();
     return;
   }
   throw new Error(
@@ -320,15 +337,22 @@ async function captureAddPasswordItem(page) {
     .getByRole("heading", { name: /Choose what to save/i })
     .waitFor({ state: "hidden", timeout: 15_000 })
     .catch(() => undefined);
-  await gotoVaultRoute(page, "vault");
-  const loginRow = page
-    .locator(".vtree__row", { hasText: "Sweep login" })
-    .first();
-  await loginRow.waitFor(PATIENCE);
-  const secretRow = page
-    .locator(".vtree__row", { hasText: /secret/i })
-    .filter({ hasText: "Sweep login" });
-  if ((await secretRow.count()) > 0) {
+  const savedHeading = page.getByRole("heading", {
+    level: 1,
+    name: "Sweep login",
+    exact: true,
+  });
+  await savedHeading.waitFor(PATIENCE);
+  assertNotSecretItem(page);
+  if (!(await savedHeading.isVisible().catch(() => false))) {
+    await gotoVaultRoute(page, "vault?f=account");
+    await savedHeading.waitFor(PATIENCE);
+  }
+}
+
+async function assertNotSecretItem(page) {
+  const secretEditor = page.getByLabel("Secret value", { exact: true });
+  if (await secretEditor.isVisible().catch(() => false)) {
     throw new Error(
       "Expected a Password login item under passwords, not a generic Secret",
     );
@@ -393,51 +417,36 @@ const served = liveUrl
   : await serveLoopbackDist({ dist, base, host: "localhost" });
 const url = liveUrl || served.href;
 const closeServer = () => (served ? served.close() : Promise.resolve());
-const browser =
-  webkitDevice && !chromiumDeviceShell
-    ? await webkit.launch()
-    : await chromium.launch({
-        executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
-        args: ["--no-sandbox", "--disable-dev-shm-usage"],
-      });
+const browser = webkitDevice
+  ? await webkit.launch()
+  : await chromium.launch({
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
 
 try {
-  const context = await browser.newContext(
+  const deviceContext =
     DEVICE === "iphone"
       ? { ...devices["iPhone 13"] }
       : DEVICE === "ipad"
         ? { ...devices["iPad Pro 11"] }
-        : { viewport: { width: 1280, height: 900 } },
-  );
+        : { viewport: { width: 1280, height: 900 } };
+  const context = await browser.newContext({
+    ...deviceContext,
+    ...(webkitDevice ? { serviceWorkers: "block" } : {}),
+  });
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "webdriver", { get: () => false });
   });
-  // Same WebKitGTK OPFS failure as verify-first-vault: getDirectory throws
-  // UnknownError and boot never draws the door. Hide it so shots still run.
-  if (webkitDevice && !chromiumDeviceShell) {
-    await context.addInitScript(() => {
-      const storage = navigator.storage;
-      if (!storage) return;
-      const hide = (target) => {
-        try {
-          Object.defineProperty(target, "getDirectory", {
-            configurable: true,
-            value: undefined,
-          });
-        } catch {
-          /* non-configurable */
-        }
-      };
-      hide(storage);
-      const proto = Object.getPrototypeOf(storage);
-      if (proto) hide(proto);
-    });
+  if (webkitDevice) {
+    await context.addInitScript(memoryOpfs);
+    if (webkitPasskeySeal) await context.addInitScript(webkitPasskeyMocks);
   }
   const page = await context.newPage();
-  // Chromium's virtual authenticator does not return PRF results. The after
-  // seal stays disabled until the page sees them. Before shots do not need it.
-  if (!webkitDevice || chromiumDeviceShell) await stubPrfResults(page);
-  if (!webkitDevice || chromiumDeviceShell) await addAuthenticator(context, page);
+  if (!webkitDevice) {
+    await stubPrfResults(page);
+    await addAuthenticator(context, page);
+  }
   page.on("pageerror", (error) => {
     console.error(`pageerror: ${error.message}`);
   });
@@ -446,10 +455,12 @@ try {
     PHASE === "after" ? await walkAfter(page) : await walkBefore(page);
   if (vaultOpened) {
     await clearOverlays(page);
-    await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
-      timeout: 30_000,
-    });
-    await page.waitForTimeout(500);
+    if (!webkitDevice) {
+      await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
+        timeout: 30_000,
+      });
+      await page.waitForTimeout(500);
+    }
     await clearOverlays(page);
     try {
       await captureAddPasswordItem(page);
