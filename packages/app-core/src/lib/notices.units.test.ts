@@ -101,6 +101,13 @@ describe("appendStatusNotice", () => {
 });
 
 describe("setStatusNotice", () => {
+  it("replaces a prior row with the same id instead of stacking", () => {
+    const id = "vault:kept-draft:test-item";
+    setStatusNotice(statusInput({ id, title: "Unsaved item kept", body: "a" }));
+    setStatusNotice(statusInput({ id, title: "Unsaved item kept", body: "a" }));
+    expect(listNotices().filter((notice) => notice.id === id)).toHaveLength(1);
+  });
+
   it("stores a status notice keyed by id and emits", () => {
     const listener = vi.fn();
     subscribeNotices(listener);

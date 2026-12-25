@@ -11,8 +11,8 @@
  */
 import { defaultCreatableKind } from "@opensesame/app-core/lib/item-kinds.js";
 import {
-  appendStatusNotice,
   dismissNotice,
+  setStatusNotice,
 } from "@opensesame/app-core/lib/notices.js";
 import { newSecretFor } from "@opensesame/app-core/lib/vault/generators/index.js";
 import { onVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
@@ -310,8 +310,8 @@ function keep(
   kept.set(item.id, draft);
   const back = new URLSearchParams(opened.search);
   back.set(KEPT_PARAM, item.id);
-  dismissNotice(noticeId(item.id));
-  appendStatusNotice({
+  // One tray row per draft id; repeating keep must not stack duplicate toasts.
+  setStatusNotice({
     id: noticeId(item.id),
     tone: "info",
     title: "Unsaved item kept",
