@@ -8,7 +8,7 @@ import type {
   GuideTargetId,
   GuideWaitEvent,
 } from "@opensesame/guide-lang";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { createTestClock } from "./clock.js";

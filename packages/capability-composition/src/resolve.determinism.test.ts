@@ -5,7 +5,7 @@
  * fast-check seed: 20260922. Recorded so a failure replays exactly; every
  * run here uses the same seed and the same run count.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   NOW,

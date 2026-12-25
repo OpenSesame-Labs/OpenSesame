@@ -3,7 +3,7 @@ import {
   type JsonValue,
   isJsonObject,
 } from "@opensesame/os-domain";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { buildConsentReceipt } from "./consent.js";
 import {
