@@ -65,7 +65,7 @@ export type GuideBeat = {
   /**
    * What the program waits for straight after presenting this beat. When it
    * is not already true as the beat is drawn, the person can satisfy the beat
-   * by making it so; Next still advances either way.
+   * by making it so. Next does not skip a wait that is still false.
    */
   readonly until: WaitInstruction | null;
   /** The last `navigate` at or before this beat, for Back to restore. */

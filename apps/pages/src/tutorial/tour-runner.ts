@@ -1,6 +1,13 @@
-import type { GuideLimits } from "@opensesame/guide-lang";
+import type { GuideLimits, GuideProgram } from "@opensesame/guide-lang";
 import type { GuideOutcome, GuideRuntime } from "@opensesame/guide-runtime";
 import type { GuideOrigin } from "./engine.js";
+
+let runningProgram: GuideProgram | null = null;
+
+/** The program the live tour is walking, so Next can focus the following field. */
+export function runningTourProgram(): GuideProgram | null {
+  return runningProgram;
+}
 
 /**
  * The tour controls of an engine, over one runtime.
@@ -17,12 +24,17 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
       program: Parameters<GuideRuntime["start"]>[0],
       origin: GuideOrigin,
     ): Promise<GuideOutcome> {
-      return runtime.start(
+      runningProgram = program;
+      const outcome = runtime.start(
         program,
         origin === "authored"
           ? { mode: "tour", limits: authored }
           : { mode: "tour" },
       );
+      void outcome.finally(() => {
+        if (runningProgram === program) runningProgram = null;
+      });
+      return outcome;
     },
     nextStep: () => runtime.next(),
     backStep: () => runtime.back(),

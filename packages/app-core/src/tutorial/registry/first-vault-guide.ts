@@ -2,8 +2,10 @@
 
 /** The create page, walked: a password, the same again, one button. */
 const CREATE_STEPS = [
-  'focus "unlock.create-password" "Type a password you will remember. Three or four words together work well. Then select Next." side=bottom',
-  'focus "unlock.create-confirm" "Type the same password again, then select Next." side=bottom',
+  'focus "unlock.create-password" "Type a password you will remember. Three or four words together work well." side=bottom',
+  'wait state "guide.text-ready.unlock.create-password" is=true timeout=60000',
+  'focus "unlock.create-confirm" "Type the same password again." side=bottom',
+  'wait state "guide.text-ready.unlock.create-confirm" is=true timeout=60000',
   'focus "unlock.create" "Select Create my vault." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
@@ -23,8 +25,10 @@ export function firstVaultGateGuide(): string {
 
 /** Seal with a PIN instead: the device-key form's own fields. */
 export const FIRST_VAULT_PIN_STEPS = [
-  'focus "unlock.seal-pin-entry" "Enter a PIN of 8 or more characters." side=top',
-  'focus "unlock.seal-pin-confirm" "Enter the same PIN again." side=top',
+  'focus "unlock.seal-pin-entry" "Type a PIN of 8 or more characters." side=top',
+  'wait state "guide.text-ready.unlock.seal-pin-entry" is=true timeout=60000',
+  'focus "unlock.seal-pin-confirm" "Type the same PIN again." side=top',
+  'wait state "guide.text-ready.unlock.seal-pin-confirm" is=true timeout=60000',
   'focus "unlock.seal" "Select Create vault with PIN to create the vault." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
@@ -51,9 +55,11 @@ const PASSWORD_STEPS = [
   'wait route "/vault/list" timeout=15000',
   'focus "vault.create" "Select New item (+) to add an account." side=bottom',
   'wait target "vault.create" event=activate timeout=60000',
-  'focus "item.editor.name" "Type a name for this account. Select Next when you are done." side=bottom',
-  'focus "item.editor.username" "Type your username or email. Select Next when you are done." side=bottom',
-  'focus "item.editor.password" "Type a password, or tap generate to make one. Select Next when you are done." side=top',
+  'focus "item.editor.name" "Type a name for this account." side=bottom',
+  'wait state "guide.text-ready.item.editor.name" is=true timeout=60000',
+  'focus "item.editor.username" "Type your username or email." side=bottom',
+  'wait state "guide.text-ready.item.editor.username" is=true timeout=60000',
+  'focus "item.editor.password" "Type a password, or tap generate to make one." side=top',
   // Typing a non-empty password and generating one both report this target
   // (`PasswordControl`). Next stays gated until that activation.
   'wait target "editor.generate-password" event=activate timeout=60000',
