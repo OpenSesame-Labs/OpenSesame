@@ -3,7 +3,9 @@
  * Pages shell's would be (ADR 0133). Suites that test the uninstalled state
  * clear it themselves.
  */
-import "./lib/vault/password-seal-test-install.js";
+import { allowPasswordSealForTests } from "./lib/vault/unlock-secret-guard.js";
+
+allowPasswordSealForTests();
 import { loadPack, packEntries } from "@opensesame/vault-item-types";
 import { afterEach } from "vitest";
 import { configureHost } from "./host.js";
