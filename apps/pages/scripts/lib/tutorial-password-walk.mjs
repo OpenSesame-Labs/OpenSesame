@@ -24,16 +24,52 @@ export function trimmedPasswordOrdinal(first, beat) {
 }
 
 /**
- * Beats `TUTORIALS_RECOVERY=1` may insert.
+ * Offsets `TUTORIALS_RECOVERY=1` uses, counted from `vault.create`.
  *
- * The trimmed guide has no password-options or pepper step. Inserting them
- * used the same ordinals as password, save, and copy (`first+3` through
- * `first+5`). Recovery therefore adds nothing, and the copy beat stays the
- * trimmed ordinal.
+ * The trimmed walk owns password, save, and copy (`first+3` through
+ * `first+5`). Recovery used to assert password-options and pepper on those
+ * same ordinals. These offsets start after the trimmed copy beat, so
+ * password-options, pepper, password, save, and copy are distinct and do
+ * not reuse the trimmed set. Generate is its own beat only on this walk.
+ * `detail` stays on the copy beat so empty-pepper recovery matches
+ * `saveAndCopyPassword`.
+ */
+export const RECOVERY_PASSWORD_OFFSET = {
+  passwordOptions: 6,
+  pepper: 7,
+  optionsBack: 6,
+  password: 8,
+  generate: 9,
+  save: 10,
+  copy: 11,
+  generation: 9,
+  detail: 11,
+};
+
+/** Absolute coach ordinal for one recovery beat. */
+export function recoveryPasswordOrdinal(first, beat) {
+  const offset = RECOVERY_PASSWORD_OFFSET[beat];
+  if (offset === undefined) {
+    throw new Error(`unknown recovery password beat: ${beat}`);
+  }
+  return first + offset;
+}
+
+/**
+ * Beats `TUTORIALS_RECOVERY=1` inserts or shifts.
+ *
+ * Empty unless that flag is set. Every offset stays clear of trimmed
+ * password, save, and copy.
  */
 export function recoveryBeats(env = process.env) {
-  if (env.TUTORIALS_RECOVERY === "1") return [];
-  return [];
+  if (env.TUTORIALS_RECOVERY !== "1") return [];
+  return [
+    { id: "password-options", offset: RECOVERY_PASSWORD_OFFSET.passwordOptions },
+    { id: "pepper", offset: RECOVERY_PASSWORD_OFFSET.pepper },
+    { id: "password", offset: RECOVERY_PASSWORD_OFFSET.password },
+    { id: "save", offset: RECOVERY_PASSWORD_OFFSET.save },
+    { id: "copy", offset: RECOVERY_PASSWORD_OFFSET.copy },
+  ];
 }
 
 /**

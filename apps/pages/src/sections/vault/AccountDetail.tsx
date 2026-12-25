@@ -50,9 +50,9 @@ function MethodRows({
       key={method.id}
       account={item}
       method={method}
-      methods={displayMethods}
+      methods={item.methods}
       ports={ports}
-      guide={method === primary}
+      guide={primary !== undefined && method.id === primary.id}
       onSave={onSave}
     />
   ));

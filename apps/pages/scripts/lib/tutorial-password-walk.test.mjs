@@ -20,8 +20,17 @@ describe("trimmed password walk ordinals", () => {
     expect(trimmedPasswordOrdinal(first, "copy")).toBe(
       first + TRIMMED_PASSWORD_OFFSET.copy,
     );
+    expect(recoveryBeats({})).toEqual([]);
     const inserted = recoveryBeats({ TUTORIALS_RECOVERY: "1" });
-    expect(inserted).toEqual([]);
+    expect(inserted.map((beat) => beat.id)).toEqual([
+      "password-options",
+      "pepper",
+      "password",
+      "save",
+      "copy",
+    ]);
+    const offsets = inserted.map((beat) => beat.offset);
+    expect(new Set(offsets).size).toBe(offsets.length);
     for (const beat of inserted) {
       expect(reserved).not.toContain(first + beat.offset);
     }

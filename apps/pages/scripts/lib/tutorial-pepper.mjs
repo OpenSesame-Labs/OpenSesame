@@ -2,6 +2,7 @@ import { closeWithZoomCheck } from "./tutorial-interact.mjs";
 import {
   enterPepperRecovery,
   pepperRecoveryOrdinal,
+  recoveryPasswordOrdinal,
   trimmedPasswordOrdinal,
 } from "./tutorial-password-walk.mjs";
 
@@ -16,8 +17,50 @@ function keepPepper() {
   );
 }
 
+/**
+ * Ordinals for the password half of the first-vault walk. `first` is the
+ * vault.create step.
+ *
+ * With `TUTORIALS_RECOVERY` unset the trimmed walk is unchanged: generate
+ * shares the password beat, and save and copy come from
+ * `trimmedPasswordOrdinal`. Pepper helpers keep the pre-trim offsets that
+ * still match those beats.
+ *
+ * With `TUTORIALS_RECOVERY=1`, password-options, pepper, password, save, and
+ * copy use `recoveryPasswordOrdinal` so they stay distinct and clear of the
+ * trimmed password, save, and copy ordinals. Generate is its own beat.
+ * `detail` equals `copy`, the ordinal `saveAndCopyPassword` asserts.
+ */
+export function passwordWalkOrdinals(first) {
+  if (process.env.TUTORIALS_RECOVERY === "1") {
+    return {
+      passwordOptions: recoveryPasswordOrdinal(first, "passwordOptions"),
+      pepper: recoveryPasswordOrdinal(first, "pepper"),
+      optionsBack: recoveryPasswordOrdinal(first, "optionsBack"),
+      password: recoveryPasswordOrdinal(first, "password"),
+      generate: recoveryPasswordOrdinal(first, "generate"),
+      save: recoveryPasswordOrdinal(first, "save"),
+      copy: recoveryPasswordOrdinal(first, "copy"),
+      generation: recoveryPasswordOrdinal(first, "generation"),
+      detail: recoveryPasswordOrdinal(first, "detail"),
+    };
+  }
+  return {
+    passwordOptions: trimmedPasswordOrdinal(first, "password"),
+    pepper: trimmedPasswordOrdinal(first, "password"),
+    optionsBack: trimmedPasswordOrdinal(first, "username"),
+    password: trimmedPasswordOrdinal(first, "password"),
+    generate: trimmedPasswordOrdinal(first, "password"),
+    save: trimmedPasswordOrdinal(first, "save"),
+    copy: trimmedPasswordOrdinal(first, "copy"),
+    generation: trimmedPasswordOrdinal(first, "save"),
+    detail: trimmedPasswordOrdinal(first, "copy"),
+  };
+}
+
 export async function preparePepperStep(page, step, check, first, label) {
-  await step("editor.pepper-options", first + 3);
+  const steps = passwordWalkOrdinals(first);
+  await step("editor.pepper-options", steps.pepper);
   if (process.env.TUTORIALS_PEPPER_BACK !== "1") return;
   const options = page
     .getByRole("button", { name: "Password options" })
@@ -28,13 +71,13 @@ export async function preparePepperStep(page, step, check, first, label) {
   );
   await waiting.waitFor({ timeout: 15000 });
   await options.click();
-  await step("editor.pepper-options", first + 3);
+  await step("editor.pepper-options", steps.pepper);
   check(
     await page.getByLabel("Include pepper").isChecked(),
     `${label}: closing options does not change the pepper choice`,
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await step("editor.password-options", first + 2);
+  await step("editor.password-options", steps.optionsBack);
   const next = page.locator(".coach__btn--go");
   check(
     (await next.getAttribute("aria-disabled")) !== "true",
@@ -47,7 +90,7 @@ export async function preparePepperStep(page, step, check, first, label) {
     `${label}: Back describes the open options`,
   );
   await next.click();
-  await step("editor.pepper-options", first + 3);
+  await step("editor.pepper-options", steps.pepper);
 }
 
 export async function choosePepper(page, check, label, phone) {
@@ -92,8 +135,9 @@ export async function revisitPepper(page, step, check, first, label) {
     name: "Pepper goes",
     exact: true,
   });
+  const steps = passwordWalkOrdinals(first);
   await back.click();
-  await step("editor.pepper-options", first + 3);
+  await step("editor.pepper-options", steps.pepper);
   check(
     (await pepper.isChecked()) === enabled,
     `${label}: Back keeps the pepper choice`,
@@ -104,7 +148,7 @@ export async function revisitPepper(page, step, check, first, label) {
   );
   const previousPosition = enabled ? await position.inputValue() : "";
   await pepper.click();
-  await step("editor.pepper-options", first + 3);
+  await step("editor.pepper-options", steps.pepper);
   check(
     (await pepper.isChecked()) !== enabled,
     `${label}: changing pepper does not advance`,
@@ -116,7 +160,7 @@ export async function revisitPepper(page, step, check, first, label) {
   );
   if (enabled) await position.fill(previousPosition);
   await next.click();
-  await step("editor.generate-password", first + 4);
+  await step("editor.generate-password", steps.generation);
 }
 
 async function captureTutorialState(page, name) {
@@ -136,8 +180,9 @@ export async function recoverEmptyGeneration(
   generate,
 ) {
   if (process.env.TUTORIALS_PEPPER_POSITION !== "empty") return;
+  const at = passwordWalkOrdinals(first).generation;
   await generate.click();
-  const recovery = await step("editor.pepper-options", first + 4);
+  const recovery = await step("editor.pepper-options", at);
   check(
     recovery.text.includes("Set the pepper position to end") &&
       (await page
@@ -152,7 +197,7 @@ export async function recoverEmptyGeneration(
   });
   await position.click();
   await position.fill("end");
-  await step("editor.generate-password", first + 4);
+  await step("editor.generate-password", at);
 }
 
 /** A changed slice must not make the tutorial claim an empty copy. */
@@ -163,8 +208,12 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
   // Not the trimmed `item.copy-generated` wait. Recovery used to claim that
-  // index, so the copy step looked already satisfied.
-  const recoveryOrdinal = pepperRecoveryOrdinal(first);
+  // index, so the copy step looked already satisfied. The recovery walk uses
+  // passwordWalkOrdinals detail, which is clear of the trimmed copy beat.
+  const recoveryOrdinal =
+    process.env.TUTORIALS_RECOVERY === "1"
+      ? passwordWalkOrdinals(first).detail
+      : pepperRecoveryOrdinal(first);
   await page
     .locator('.coach[data-coach-target="item.edit"]')
     .waitFor({ timeout: 30000 });
@@ -203,6 +252,7 @@ export async function saveAndCopyPassword(
   label,
   generated,
   pepperRecovery = enterPepperRecovery(),
+  copyStep = passwordWalkOrdinals(first).copy,
 ) {
   // The trimmed walk passes false. configurePassword / TUTORIALS_RECOVERY
   // and empty-pepper recovery are not beats of that walk, and their old
@@ -211,8 +261,7 @@ export async function saveAndCopyPassword(
     await recoverEmptyPepper(page, step, check, first, label);
   }
   await page.getByRole("button", { name: "Save item" }).click();
-  const copyOrdinal = trimmedPasswordOrdinal(first, "copy");
-  await step("item.copy-generated", copyOrdinal);
+  await step("item.copy-generated", copyStep);
   check(
     await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
     `${label}: Back does not return to the closed editor`,
@@ -248,7 +297,7 @@ export async function saveAndCopyPassword(
         '[data-guide-targets~="item.copy-generated"][aria-label="Copy rest of password"]',
       )
       .waitFor({ state: "visible", timeout: 15000 });
-    await step("item.copy-generated", copyOrdinal);
+    await step("item.copy-generated", copyStep);
     await captureTutorialState(page, "pepper-copy-rest");
     check(
       (await page
