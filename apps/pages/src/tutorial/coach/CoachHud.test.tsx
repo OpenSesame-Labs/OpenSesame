@@ -115,18 +115,18 @@ describe("the tutorial card", () => {
   it("counts the create page and the shell as one walk", () => {
     expect(firstVaultTourProgress("unlock.create")).toEqual({
       offset: 0,
-      count: 11,
+      count: 10,
     });
     expect(firstVaultTourProgress("vault.create")).toEqual({
       offset: 3,
-      count: 11,
+      count: 10,
     });
-    expect(firstVaultTourProgress(null)).toEqual({ offset: 3, count: 11 });
+    expect(firstVaultTourProgress(null)).toEqual({ offset: 3, count: 10 });
   });
 
   it("pins the meter's gate and shell lengths to the authored walks", () => {
     expect(plannedSteps(firstVaultGateGuide())).toBe(3);
-    expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(8);
+    expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(7);
   });
 
   it("has Next on every step and Done on the closing card", async () => {
