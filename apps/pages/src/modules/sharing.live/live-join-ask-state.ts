@@ -304,16 +304,21 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       setSealBlocked(false);
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
+      if (controller.signal.aborted) return;
       // Abort still counts. A cancelled seal can leave the passkey vault
       // without an owner, and Join must not open on the way out.
-      setSealBlocked(true);
-      if (controller.signal.aborted) return;
+      const owned = await directoryOwner(store.activeTomb());
+      setSealBlocked(!owned);
       const words =
         error instanceof Error
           ? error.message
           : "This browser could not seal a vault with a passkey";
-      reportLiveOutcome("Live session", words);
-      setFailed(words);
+      if (!owned) {
+        reportLiveOutcome("Live session", words);
+        setFailed(words);
+      } else {
+        setFailed("");
+      }
     } finally {
       sealInFlight.current = false;
       if (sealAbort.current === controller) {

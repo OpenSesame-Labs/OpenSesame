@@ -175,7 +175,6 @@ async function chooseSetup(page, walk) {
       ? page.getByRole("button", { name: "Skip all", exact: true })
       : lead;
   await press(walk, choice);
-  await acceptLoopbackPasskeyHost(page, walk);
 }
 
 /** Loopback dev host: passkey host check must be accepted before the seal enables. */
@@ -213,6 +212,15 @@ async function sealWithPasskey(page, walk) {
     name: "Create vault with passkey",
     exact: true,
   });
+  const hostReady = Date.now();
+  while (Date.now() - hostReady < PATIENCE.timeout) {
+    await acceptLoopbackPasskeyHost(page, walk);
+    if (await seal.isVisible().catch(() => false)) {
+      const disabled = await seal.isDisabled().catch(() => true);
+      if (!disabled) break;
+    }
+    await page.waitForTimeout(250);
+  }
   await seal.waitFor(PATIENCE);
   await noTour(page, "over the passkey seal");
   await shot(page, walk, "3-seal");
