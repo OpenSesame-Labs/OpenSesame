@@ -32,9 +32,12 @@
  * `/OpenSesame/`). The published door can take several seconds to paint, and
  * it may still be the password create page. After gate offers are dismissed
  * it takes the guest road (`tapIntoGuestVault`). If that road is not up it
- * tries setup's skip paths, then reloads the production URL once. It never
- * seals with a passkey, a PIN, or a password. The shots show licence, phone,
- * and card-style fields with no formatter separators.
+ * tries setup's skip paths, then reloads the production URL once. Those paths
+ * are "Skip this step" and "Close". "Skip all" on the choice screen commits
+ * Default and opens the passkey seal (`walkSetupCeremony`), so the before
+ * walk never presses it. It never seals with a passkey, a PIN, or a password.
+ * The shots show licence, phone, and card-style fields with no formatter
+ * separators.
  *
  * `after` serves the local dist on loopback, installs the passkey mock, and
  * seals with "Create vault with passkey" only. It types grouped card and
@@ -459,39 +462,43 @@ function skipGuestButton(page) {
   });
 }
 
-/**
- * The published door and the current one do not share a setup label.
- * "Choose features first" is the password page's setup road; "Set up your
- * own" is the later door. Either can hide the guest button until it is skipped.
- */
-async function trySetupSkipPaths(page) {
-  if (
+/** Guest door, guest skip, or an open vault: the before walk can leave setup. */
+async function guestRoadReady(page) {
+  return (
     (await visible(doorGuest(page))) ||
     (await visible(skipGuestButton(page))) ||
     (await vaultIsOpen(page))
-  ) {
-    return;
-  }
+  );
+}
+
+/**
+ * The published door and the current one do not share a setup label.
+ * "Choose features first" is the password page's setup road; "Set up your
+ * own" is the later door. Either can hide the guest button until setup is
+ * left. Skip all on the choice screen commits Default and opens the passkey
+ * seal (`walkSetupCeremony`). After a setup road is open, press only
+ * "Skip this step" or "Close", or return when the guest door, "Skip to the
+ * guest vault", or an open vault is already on screen.
+ */
+async function trySetupSkipPaths(page) {
+  if (await guestRoadReady(page)) return;
   for (const name of ["Choose features first", "Set up your own"]) {
     const opener = page.getByRole("button", { name, exact: true });
     if (!(await visible(opener))) continue;
     await dismissGateOffers(page);
+    if (await guestRoadReady(page)) return;
     await clickFirstVisible(opener);
     break;
   }
+  // Never "Skip all": on the published choice screen it commits Default.
   for (let step = 0; step < 6; step += 1) {
-    if (
-      (await visible(doorGuest(page))) ||
-      (await visible(skipGuestButton(page))) ||
-      (await vaultIsOpen(page))
-    ) {
-      return;
-    }
+    if (await guestRoadReady(page)) return;
     let moved = false;
-    for (const name of ["Skip all", "Skip this step", "Close"]) {
+    for (const name of ["Skip this step", "Close"]) {
       const button = page.getByRole("button", { name, exact: true });
       if (!(await visible(button))) continue;
       await dismissGateOffers(page);
+      if (await guestRoadReady(page)) return;
       await clickFirstVisible(button);
       moved = true;
       await page.waitForTimeout(400);
