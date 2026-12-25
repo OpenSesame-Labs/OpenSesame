@@ -200,6 +200,28 @@ export async function recoverEmptyGeneration(
   await step("editor.generate-password", at);
 }
 
+/**
+ * Coach ordinals for the empty-pepper waits inside `recoverEmptyPepper`.
+ *
+ * With `TUTORIALS_RECOVERY=1`, pepper and save coaches use the
+ * pepper-recovery sentinel, not forward-walk indices. Those `steps.pepper`
+ * and `steps.save` beats are already consumed by `preparePepperStep` and the
+ * forward save. `item.edit` stays on `detail` (past copy). With recovery
+ * unset, every wait stays on that same sentinel.
+ */
+export function emptyPepperRecoveryOrdinals(first) {
+  const sentinel = pepperRecoveryOrdinal(first);
+  const editOrdinal =
+    process.env.TUTORIALS_RECOVERY === "1"
+      ? passwordWalkOrdinals(first).detail
+      : sentinel;
+  return {
+    editOrdinal,
+    pepperOrdinal: sentinel,
+    saveOrdinal: sentinel,
+  };
+}
+
 /** A changed slice must not make the tutorial claim an empty copy. */
 export async function recoverEmptyPepper(page, step, check, first, label) {
   if (process.env.TUTORIALS_PEPPER_AFTER_GENERATE !== "1") return;
@@ -208,22 +230,12 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
   // Not the trimmed `item.copy-generated` wait. Recovery used to claim that
-  // index, so the copy step looked already satisfied. Pepper options and save
-  // use their own ordinals under TUTORIALS_RECOVERY=1 and do not reuse the
-  // copy beat. Otherwise every recovery wait stays on pepperRecoveryOrdinal.
-  const steps = passwordWalkOrdinals(first);
-  const editOrdinal =
-    process.env.TUTORIALS_RECOVERY === "1"
-      ? steps.detail
-      : pepperRecoveryOrdinal(first);
-  const pepperOrdinal =
-    process.env.TUTORIALS_RECOVERY === "1"
-      ? steps.pepper
-      : pepperRecoveryOrdinal(first);
-  const saveOrdinal =
-    process.env.TUTORIALS_RECOVERY === "1"
-      ? steps.save
-      : pepperRecoveryOrdinal(first);
+  // index, so the copy step looked already satisfied. Recovery-mode pepper
+  // and save coaches use the pepper-recovery sentinel, not forward-walk
+  // indices. `item.edit` stays on `detail` (past copy). With recovery unset,
+  // every wait stays on that same sentinel.
+  const { editOrdinal, pepperOrdinal, saveOrdinal } =
+    emptyPepperRecoveryOrdinals(first);
   await page
     .locator('.coach[data-coach-target="item.edit"]')
     .waitFor({ timeout: 30000 });

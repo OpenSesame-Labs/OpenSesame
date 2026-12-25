@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { trimmedPasswordOrdinal } from "./tutorial-password-walk.mjs";
-import { passwordWalkOrdinals } from "./tutorial-pepper.mjs";
+import {
+  pepperRecoveryOrdinal,
+  trimmedPasswordOrdinal,
+} from "./tutorial-password-walk.mjs";
+import {
+  emptyPepperRecoveryOrdinals,
+  passwordWalkOrdinals,
+} from "./tutorial-pepper.mjs";
 
 describe("passwordWalkOrdinals", () => {
   const previous = process.env.TUTORIALS_RECOVERY;
@@ -66,5 +72,38 @@ describe("passwordWalkOrdinals", () => {
     expect(steps.generation).toBe(steps.generate);
     expect(steps.detail).toBe(first + 9);
     expect(steps.detail).not.toBe(steps.copy);
+  });
+});
+
+describe("recoverEmptyPepper ordinals", () => {
+  const previous = process.env.TUTORIALS_RECOVERY;
+
+  afterEach(() => {
+    if (previous === undefined) delete process.env.TUTORIALS_RECOVERY;
+    else process.env.TUTORIALS_RECOVERY = previous;
+  });
+
+  it("keeps every wait on the pepper-recovery sentinel when recovery is unset", () => {
+    delete process.env.TUTORIALS_RECOVERY;
+    const first = 5;
+    const sentinel = pepperRecoveryOrdinal(first);
+    expect(emptyPepperRecoveryOrdinals(first)).toEqual({
+      editOrdinal: sentinel,
+      pepperOrdinal: sentinel,
+      saveOrdinal: sentinel,
+    });
+  });
+
+  it("uses the pepper-recovery sentinel for pepper and save during recovery", () => {
+    process.env.TUTORIALS_RECOVERY = "1";
+    const first = 5;
+    const steps = passwordWalkOrdinals(first);
+    const sentinel = pepperRecoveryOrdinal(first);
+    const ordinals = emptyPepperRecoveryOrdinals(first);
+    expect(ordinals.editOrdinal).toBe(steps.detail);
+    expect(ordinals.pepperOrdinal).toBe(sentinel);
+    expect(ordinals.saveOrdinal).toBe(sentinel);
+    expect(ordinals.pepperOrdinal).not.toBe(steps.pepper);
+    expect(ordinals.saveOrdinal).not.toBe(steps.save);
   });
 });
