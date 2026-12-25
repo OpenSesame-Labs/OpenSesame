@@ -176,18 +176,25 @@ async function visible(locator) {
   return false;
 }
 
+async function clickFirstVisible(locator) {
+  const target = await firstVisible(locator);
+  await target.click();
+}
+
 async function clearOverlays(page, { escape = true } = {}) {
   await dismissGateOffers(page);
   for (const label of ["Exit tutorial", "Skip tutorial", "Not now"]) {
     const button = page.getByRole("button", { name: label, exact: true });
-    if (await visible(button)) await button.click();
+    if (await visible(button)) await clickFirstVisible(button);
   }
   if (escape) {
     await page.keyboard.press("Escape").catch(() => undefined);
   }
   const recovery = page.getByRole("dialog", { name: "Save your recovery key" });
   if (await visible(recovery)) {
-    await recovery.getByRole("button", { name: "Remind me later" }).click();
+    await clickFirstVisible(
+      recovery.getByRole("button", { name: "Remind me later" }),
+    );
     await recovery.waitFor({ state: "detached", timeout: 10_000 });
   }
   await dismissKeptDraftToasts(page);
@@ -208,7 +215,7 @@ async function dismissKeptDraftToasts(page) {
 async function leaveEditorWithoutKeep(page) {
   const cancel = page.getByRole("link", { name: "Cancel", exact: true });
   if (await visible(cancel)) {
-    await cancel.click();
+    await clickFirstVisible(cancel);
     await page
       .locator(".editor")
       .first()
@@ -438,7 +445,7 @@ async function trySetupSkipPaths(page) {
     const opener = page.getByRole("button", { name, exact: true });
     if (!(await visible(opener))) continue;
     await dismissGateOffers(page);
-    await opener.click();
+    await clickFirstVisible(opener);
     break;
   }
   for (let step = 0; step < 6; step += 1) {
@@ -454,7 +461,7 @@ async function trySetupSkipPaths(page) {
       const button = page.getByRole("button", { name, exact: true });
       if (!(await visible(button))) continue;
       await dismissGateOffers(page);
-      await button.click();
+      await clickFirstVisible(button);
       moved = true;
       await page.waitForTimeout(400);
       break;
@@ -661,11 +668,10 @@ async function revealField(page, addName, label) {
   const labelled = page.getByLabel(label);
   // Hidden duplicates share the label; count() alone can skip "Add …" wrongly.
   if (!(await visible(labelled))) {
-    const add = page
-      .getByRole("button", { name: addName, exact: true })
-      .first();
-    await add.waitFor(PATIENCE);
-    await add.click();
+    const add = page.getByRole("button", { name: addName, exact: true });
+    const addVisible = await firstVisible(add);
+    await addVisible.waitFor(PATIENCE);
+    await addVisible.click();
   }
   const field = await firstVisible(labelled);
   await field.waitFor(PATIENCE);
