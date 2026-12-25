@@ -8,7 +8,7 @@ import {
   submitFirstRunUnlock,
 } from "./unlock-form-paths.js";
 
-/** The two ways a new vault is sealed, and nothing else (ADR 0180). */
+/** Passkey-only first-run seal (ADR 0180). */
 function setup() {
   const store = {
     createWithPasskey: vi.fn(
@@ -56,42 +56,13 @@ describe("sealing a new vault from the first-run form", () => {
       setPin,
     });
     expect(store.createWithPasskey).toHaveBeenCalledWith(
-      expect.any(AbortSignal),
+      undefined,
       { attachment: "cross-platform" },
+      undefined,
     );
   });
 
-  it("seals with a PIN once both entries match, and forgets the PIN", async () => {
-    const { store, passkeyAbort, setPin } = setup();
-    await submitFirstRunUnlock({
-      activeMethod: "pin",
-      store: overlap(store),
-      passkeyAbort,
-      pin: "48291037",
-      confirm: "48291037",
-      setPin,
-    });
-    expect(store.createWithPin).toHaveBeenCalledWith("48291037");
-    expect(setPin).toHaveBeenCalledWith("");
-  });
-
-  it("refuses a PIN whose two entries differ, and seals nothing", async () => {
-    const { store, passkeyAbort, setPin } = setup();
-    await expect(
-      submitFirstRunUnlock({
-        activeMethod: "pin",
-        store: overlap(store),
-        passkeyAbort,
-        pin: "48291037",
-        confirm: "48291038",
-        setPin,
-      }),
-    ).rejects.toThrow("The two entries do not match.");
-    expect(store.createWithPin).not.toHaveBeenCalled();
-    expect(setPin).not.toHaveBeenCalled();
-  });
-
-  it.each(["password", "recovery", "age", "agePasskey"] as const)(
+  it.each(["pin", "password", "recovery", "age", "agePasskey"] as const)(
     "refuses to seal a new vault with %s",
     async (activeMethod) => {
       const { store, passkeyAbort, setPin } = setup();
@@ -104,14 +75,13 @@ describe("sealing a new vault from the first-run form", () => {
           confirm: "48291037",
           setPin,
         }),
-      ).rejects.toThrow("Choose a passkey or a PIN for this vault.");
+      ).rejects.toThrow("Seal this vault with a passkey.");
       expect(store.createWithPasskey).not.toHaveBeenCalled();
       expect(store.createWithPin).not.toHaveBeenCalled();
     },
   );
 });
 
-/** The form hands over the whole store; these two verbs are all this path reads. */
 function overlap(
   store: ReturnType<typeof setup>["store"],
 ): Parameters<typeof submitFirstRunUnlock>[0]["store"] {

@@ -7,11 +7,10 @@ import { cleanText } from "@opensesame/app-core/lib/live/messages.js";
 import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices.js";
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import { joinLive } from "@opensesame/app-core/lib/live/session.js";
-import { ensureOwnerPerson } from "@opensesame/app-core/lib/local-directory-bootstrap.js";
-import { masterPasswordProblem } from "@opensesame/app-core/lib/vault/prefs.js";
-import { sealNewVault } from "@opensesame/app-core/lib/vaults.js";
-import { useState } from "react";
+import { checkWebauthnHost } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { useRef, useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
+import { usePasskeyRoad } from "../../screens/unlock/use-passkey-road.js";
 import { requestVaultEntry } from "./live-entry.js";
 import {
   draftStillOpen,
@@ -20,6 +19,7 @@ import {
   useDraftField,
 } from "./live-hooks.js";
 import { liveTrustRefusal } from "./live-join-trust.js";
+import { sealJoinerVault } from "./live-join-vault-seal.js";
 
 /** The in-memory join draft, with device-sealing fields kept only in this mount. */
 function useAskDraft() {
@@ -27,10 +27,9 @@ function useAskDraft() {
   const [code, setCode] = useDraftField("code");
   const [name, setName] = useDraftField("name");
   const [note, setNote] = useDraftField("note");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [peerTrust, setPeerTrust] = useDraftField("peerTrust");
   const [busy, setBusy] = useState(false);
+  const [sealBusy, setSealBusy] = useState(false);
   const [failed, setFailed] = useDraftField("failed");
   const [alarm, setAlarm] = useDraftField("alarm");
   const [useRoutes, setRoutesState] = useState(joinDraft.useRoutes);
@@ -46,8 +45,6 @@ function useAskDraft() {
       note,
       peerTrust,
       useRoutes,
-      password,
-      confirm,
     },
     set: {
       setPasted,
@@ -60,13 +57,13 @@ function useAskDraft() {
         setFailed("");
       },
       setUseRoutes,
-      setPassword,
-      setConfirm,
     },
     busy,
+    sealBusy,
     failed,
     alarm,
     setBusy,
+    setSealBusy,
     setFailed,
     setAlarm,
   };
@@ -78,20 +75,18 @@ export type VaultStatus = "empty" | "locked" | "unlocked";
 /** Why the joiner's own vault cannot be made yet; null when it can. */
 function deviceSealProblem(
   vaultStatus: VaultStatus,
-  { password, confirm }: AskFields,
+  passkeyOk: boolean,
 ): string | null {
   if (vaultStatus === "unlocked") return null;
-  if (password.length === 0) return "Choose a password for your own vault.";
-  const weak = masterPasswordProblem(password);
-  if (weak !== null) return weak;
-  if (confirm.length === 0) return "Type your vault password again.";
-  return password === confirm ? null : "The two passwords are not the same.";
+  if (!passkeyOk) return "This browser cannot create a passkey vault.";
+  return "Create your vault with a passkey before joining.";
 }
 
 function askReadiness(
   held: LiveLink | null,
   fields: AskFields,
   vaultStatus: VaultStatus,
+  passkeyOk: boolean,
 ) {
   const candidate = held ?? parseLiveLink(fields.pasted);
   const routes = candidate ? linkRoutes(candidate) : null;
@@ -99,7 +94,7 @@ function askReadiness(
   const needsCode = link?.admission === "invite";
   const normalized = needsCode ? normalizeInviteCode(fields.code) : null;
   const cleanedName = cleanText(fields.name);
-  const sealProblem = deviceSealProblem(vaultStatus, fields);
+  const sealProblem = deviceSealProblem(vaultStatus, passkeyOk);
   const ready =
     link !== null &&
     cleanedName.length > 0 &&
@@ -120,27 +115,52 @@ function askReadiness(
 export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const store = useVaultStore();
   const draft = useAskDraft();
-  const { fields, setBusy, setFailed, setAlarm } = draft;
-  const readiness = askReadiness(held, fields, vaultStatus);
+  const { fields, setBusy, setSealBusy, setFailed, setAlarm } = draft;
+  const passkeyHost = checkWebauthnHost();
+  const passkeyOk = usePasskeyRoad(passkeyHost.ok);
+  const sealAbort = useRef<AbortController | null>(null);
+  const readiness = askReadiness(held, fields, vaultStatus, passkeyOk);
   const { link, ready, normalized, cleanedName } = readiness;
+
+  async function sealOwnVault(): Promise<void> {
+    if (vaultStatus === "unlocked" || !passkeyOk) return;
+    const cleaned = cleanText(fields.name);
+    if (cleaned.length === 0) {
+      setFailed("Enter your name before creating a vault.");
+      return;
+    }
+    sealAbort.current?.abort();
+    const controller = new AbortController();
+    sealAbort.current = controller;
+    setSealBusy(true);
+    setFailed("");
+    try {
+      await sealJoinerVault({
+        store,
+        vaultStatus,
+        cleanedName: cleaned,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const words =
+        error instanceof Error
+          ? error.message
+          : "This browser could not seal a vault with a passkey";
+      reportLiveOutcome("Live session", words);
+      setFailed(words);
+    } finally {
+      if (sealAbort.current === controller) sealAbort.current = null;
+      setSealBusy(false);
+    }
+  }
+
   async function ask(): Promise<void> {
     if (!link || !ready) return;
     setBusy(true);
     setFailed("");
-    // Closed or signed out meanwhile, an ask starts nothing, says nothing and
-    // leaves alone whatever session has replaced it.
     const stillWanted = draftStillOpen();
     try {
-      if (vaultStatus === "empty") {
-        await store.create(fields.password);
-        await ensureOwnerPerson(store.activeTomb(), cleanedName);
-      } else if (vaultStatus === "locked") {
-        // The old vault is locked and cannot be opened from here. Make a new
-        // sealed vault for this person; the locked vault stays on the device.
-        await sealNewVault(cleanedName, { shareKey: false });
-        await store.create(fields.password);
-        await ensureOwnerPerson(store.activeTomb(), cleanedName);
-      }
       const trust = await liveUiSeams.joinTrust(cleanText(fields.peerTrust));
       if (!stillWanted()) return;
       if (trust.blocked) {
@@ -177,5 +197,12 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     }
   }
 
-  return { ...draft, ...readiness, ask };
+  return {
+    ...draft,
+    ...readiness,
+    passkeyHost,
+    passkeyOk,
+    ask,
+    sealOwnVault,
+  };
 }

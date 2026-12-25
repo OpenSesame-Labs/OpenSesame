@@ -6,37 +6,32 @@ import {
 } from "./unlock-method-tabs.js";
 
 describe("the tabs a first run seals with (ADR 0180)", () => {
-  it("offers a passkey and a PIN, and never a password", () => {
+  it("offers only a passkey and never a password or PIN seal", () => {
     expect(
       unlockMethodTabs({ firstRun: true, header: null, passkeyOk: true }),
-    ).toEqual(["passkey", "pin"]);
+    ).toEqual(["passkey"]);
   });
 
-  it("offers the PIN alone where the browser cannot make a passkey", () => {
+  it("draws no seal tab where the browser cannot make a passkey", () => {
     expect(
       unlockMethodTabs({ firstRun: true, header: null, passkeyOk: false }),
-    ).toEqual(["pin"]);
+    ).toEqual([]);
   });
 
-  it("opens on the passkey when it can be made, and on the PIN when it cannot", () => {
-    const tabs = (passkeyOk: boolean) =>
-      unlockMethodTabs({ firstRun: true, header: null, passkeyOk });
+  it("opens on the passkey when it can be made", () => {
+    const tabs = unlockMethodTabs({
+      firstRun: true,
+      header: null,
+      passkeyOk: true,
+    });
     expect(
       fallbackUnlockMethod({
         firstRun: true,
         header: null,
         passkeyOk: true,
-        methods: tabs(true),
+        methods: tabs,
       }),
     ).toBe("passkey");
-    expect(
-      fallbackUnlockMethod({
-        firstRun: true,
-        header: null,
-        passkeyOk: false,
-        methods: tabs(false),
-      }),
-    ).toBe("pin");
   });
 });
 
@@ -48,6 +43,14 @@ describe("the tabs a vault that already exists opens with", () => {
       passkeyOk: true,
     });
     expect(tabs).toEqual(["password"]);
+    expect(
+      fallbackUnlockMethod({
+        firstRun: false,
+        header: header({ password: true }),
+        passkeyOk: true,
+        methods: tabs,
+      }),
+    ).toBe("password");
   });
 
   it("draws exactly the wraps the header holds, a password beside a passkey included", () => {

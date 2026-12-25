@@ -18,7 +18,6 @@ import {
   UPSTREAM,
   beginSignIn,
   catalogSettled,
-  chooseSealMethod,
   continueAsGuest,
   endSession,
   goFirstRunSignIn,
@@ -75,7 +74,7 @@ describe("UnlockScreen — first run", () => {
     render(<UnlockScreen />);
     goLocalOnly();
     expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
+      screen.getByRole("heading", { name: "Use a passkey" }),
     ).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
@@ -91,128 +90,42 @@ describe("UnlockScreen — first run", () => {
     expect(v.store.create).not.toHaveBeenCalled();
   });
 
-  it("seals with a PIN without asking for a master password", async () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(submitButton().getAttribute("aria-label")).toContain(
-      "Create vault with PIN",
-    );
-    expect(submitButton().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPin).toHaveBeenCalledWith("48291037"),
-    );
-    expect(v.store.create).not.toHaveBeenCalled();
-  });
-
-  it("hides passkey and falls back to a PIN when WebAuthn cannot run", () => {
+  it("draws no seal tab when WebAuthn cannot run", () => {
     v.host = {
       ok: false,
       reason: "Passkeys need a DNS hostname.",
       fixUrl: "http://localhost:5180/",
     };
     render(<UnlockScreen />);
-    goLocalOnly();
     expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
-    // A password is never offered to seal a new vault (ADR 0180).
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
   });
 
-  it("switching methods cancels a pending first-run passkey seal", async () => {
-    v.store.createWithPasskey.mockImplementation(
-      (signal?: AbortSignal) =>
-        new Promise((_, reject) => {
-          signal?.addEventListener("abort", () =>
-            reject(
-              new DOMException("The operation was aborted.", "AbortError"),
-            ),
-          );
-        }),
+  it("never offers a master password or PIN to seal a new vault", () => {
+    render(<UnlockScreen />);
+    expect(
+      screen.getByRole("heading", { name: "Use a passkey" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+    expect(screen.queryByLabelText(/password/i)).toBeNull();
+  });
+
+  it("shows passkey create failures inline and keeps retry available", async () => {
+    v.store.createWithPasskey.mockRejectedValue(
+      new Error("storage quota exceeded"),
     );
     render(<UnlockScreen />);
-    goLocalOnly();
     fireEvent.click(submitButton());
     await waitFor(() =>
       expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
-    await waitFor(() =>
-      expect(
-        overlapCast<unknown, HTMLInputElement>(
-          screen.getByLabelText("Device PIN"),
-        ).disabled,
-      ).toBe(false),
-    );
-    expect(listNotices().filter((n) => n.kind === "status")).toEqual([]);
-    expect(v.store.create).not.toHaveBeenCalled();
-  });
-
-  it("never offers a master password to seal a new vault", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
-    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByLabelText(/password/i)).toBeNull();
-  });
-
-  it("keeps the PIN seal disabled until the PIN and its twin line up", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291038" },
-    });
-    expect(submitButton().disabled).toBe(true);
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
-  });
-
-  it("shows create failures inline", async () => {
-    v.store.createWithPin.mockRejectedValue(
-      new Error("storage quota exceeded"),
-    );
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.click(submitButton());
     await expectSaidOnForm("storage quota exceeded");
-  });
-
-  it("offers the no-key road on first run as the local seal", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
-    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
+    expect(submitButton().disabled).toBe(false);
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 
   it("offers one no-account road, the local seal, on first run", () => {

@@ -73,7 +73,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Use a passkey or PIN",
+      "Use a passkey",
     );
     expect(
       screen.getByRole("button", { name: "Create vault with passkey" }),
@@ -104,7 +104,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
 
     return waitFor(() =>
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-        "Use a passkey or PIN",
+        "Use a passkey",
       ),
     );
   });
@@ -118,12 +118,23 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
+  it("offers only passkey create on first run, never a PIN seal tab", () => {
+    fresh();
+    setupHolder.current = ANSWERED;
+    render(<UnlockScreen />);
+    expect(
+      screen.getAllByRole("tab").map((tab) => tab.textContent?.trim()),
+    ).toEqual(["Passkey"]);
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
+  });
+
   it("never draws a password vault-create form on the passkey seal", () => {
     fresh();
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Use a passkey or PIN",
+      "Use a passkey",
     );
     expect(screen.queryByLabelText("Type it again")).toBeNull();
     expect(
@@ -343,7 +354,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Use a passkey or PIN",
+      "Use a passkey",
     );
   });
 });

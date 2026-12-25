@@ -71,7 +71,7 @@ export async function checkFrontDoor(page, check, text) {
     ["Continue as guest", "no full-size guest button on the door"],
     ["Skip to the guest vault", "no unlock-footer guest link on the door"],
     [
-      "Use a passkey or PIN instead",
+      "Use a passkey instead",
       "no device-key link in front of the roads",
     ],
     ["Choose features first", "setup is the Set up your own road"],
@@ -187,7 +187,7 @@ export async function walkSetupCeremony(page, check, snap) {
     .waitFor({ timeout: 20_000 });
   const back = await snap(page, "A2-back");
   check(
-    /Use a passkey or PIN/.test(back) &&
+    /Use a passkey/.test(back) &&
       (await count(page, "button", "Create vault with passkey")) === 1 &&
       (await count(page, "button", "Set up your own")) === 0 &&
       (await count(page, "button", "Create my vault", true)) === 0,

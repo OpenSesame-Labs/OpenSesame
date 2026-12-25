@@ -66,32 +66,23 @@ export async function submitFirstRunUnlock(input: {
   confirm: string;
   setPin: (value: string) => void;
 }): Promise<void> {
-  if (input.activeMethod === "passkey") {
-    const controller = input.passkeyAbort.current;
-    try {
-      await input.store.createWithPasskey(
-        controller?.signal,
-        { attachment: input.attachment },
-        input.passkeyHandshake,
-      );
-    } catch (caught) {
-      controller?.abort();
-      throw caught;
-    } finally {
-      if (controller && input.passkeyAbort.current === controller)
-        input.passkeyAbort.current = null;
-    }
-    return;
+  if (input.activeMethod !== "passkey") {
+    throw new Error("Seal this vault with a passkey.");
   }
-  // First-run seal is passkey or device PIN only.
-  if (input.activeMethod !== "pin") {
-    throw new Error("Choose a passkey or a PIN for this vault.");
+  const controller = input.passkeyAbort.current;
+  try {
+    await input.store.createWithPasskey(
+      controller?.signal,
+      { attachment: input.attachment },
+      input.passkeyHandshake,
+    );
+  } catch (caught) {
+    controller?.abort();
+    throw caught;
+  } finally {
+    if (controller && input.passkeyAbort.current === controller)
+      input.passkeyAbort.current = null;
   }
-  if (input.pin !== input.confirm) {
-    throw new Error("The two entries do not match.");
-  }
-  await input.store.createWithPin(input.pin);
-  input.setPin("");
 }
 
 /**
