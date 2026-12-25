@@ -247,6 +247,41 @@ describe("useUnlockIdleGuide", () => {
     expect(unlockIdleGuideSuppressedThisSession()).toBe(true);
   });
 
+  it("guide starts and session suppresses after guideReserved flips", async () => {
+    const { support, set, started } = stubSupportController("/unlock/form");
+    let stillWanted: (() => boolean) | undefined;
+    let resolveStart = () => {};
+    support.startGuide = (source, origin, wanted) => {
+      started.push({ source, origin });
+      stillWanted = wanted;
+      // The controller reserves the slot before the engine load settles.
+      // That store update must not tear down this attempt.
+      flushSync(() => {
+        set({ guideReserved: true });
+      });
+      return new Promise<void>((resolve) => {
+        resolveStart = resolve;
+      });
+    };
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(started).toHaveLength(1);
+    expect(String(started[0]?.source)).toContain("gate.unlock.idle");
+    expect(support.view().guideReserved).toBe(true);
+    expect(stillWanted?.()).toBe(true);
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+    await act(async () => {
+      resolveStart();
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(true);
+  });
+
   it("does not suppress the session when starting the idle guide rejects", async () => {
     const { support } = stubSupportController("/unlock/form");
     support.startGuide = () => Promise.reject(new Error("engine down"));
