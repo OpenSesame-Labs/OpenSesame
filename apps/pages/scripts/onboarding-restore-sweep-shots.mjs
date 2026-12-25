@@ -431,6 +431,11 @@ try {
       : DEVICE === "ipad"
         ? { ...devices["iPad Pro 11"] }
         : { viewport: { width: 1280, height: 900 } };
+  // Playwright device presets include defaultBrowserType for emulation routing;
+  // webkit.newContext rejects that key (same as verify-ios-editor-add-row).
+  if (webkitDevice && "defaultBrowserType" in deviceContext) {
+    delete deviceContext.defaultBrowserType;
+  }
   const context = await browser.newContext({
     ...deviceContext,
     ...(webkitDevice ? { serviceWorkers: "block" } : {}),
