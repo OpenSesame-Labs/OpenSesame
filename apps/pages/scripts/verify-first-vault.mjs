@@ -58,6 +58,7 @@ const WALKS = [
     workerDelay: 0,
     setup: "default",
     gateOnly: true,
+    engine: "webkit",
   },
 ];
 
@@ -252,6 +253,12 @@ async function addVaultAuthenticator(context, page) {
   });
 }
 
+/** Playwright's missing-browser error. Anything else is a real failure. */
+function missingWebkitExecutable(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /executable doesn't exist/i.test(message);
+}
+
 async function walkOnce(walk) {
   const engine = walk.engine ?? "chromium";
   let browser;
@@ -261,8 +268,15 @@ async function walkOnce(walk) {
     try {
       browser = await launchBrowser(engine);
     } catch (launchError) {
-      if (walk.gateOnly && engine === "webkit") {
-        console.log(`SKIP ${walk.name}: webkit unavailable (${launchError.message})`);
+      // Launch only. Assertion failures stay failures.
+      if (
+        walk.gateOnly &&
+        engine === "webkit" &&
+        missingWebkitExecutable(launchError)
+      ) {
+        console.log(
+          `SKIP ${walk.name}: webkit unavailable (${launchError.message})`,
+        );
         return;
       }
       throw launchError;
@@ -289,7 +303,11 @@ async function walkOnce(walk) {
       };
     }, walk.workerDelay);
     const page = await context.newPage();
-    if (engine === "chromium") await addVaultAuthenticator(context, page);
+    // Chromium CDP would finish the seal. A gate-only walk must see the
+    // passkey screen after create fails, so it never gets an authenticator.
+    if (engine === "chromium" && !walk.gateOnly) {
+      await addVaultAuthenticator(context, page);
+    }
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await chooseSetup(page, walk);
@@ -321,7 +339,22 @@ async function walkOnce(walk) {
       };
       await noPasswordCreate();
       await press(walk, seal);
-      await seal.waitFor(PATIENCE);
+      // Create has no virtual authenticator, so it fails. Wait for that
+      // error and a retryable seal — not PATIENCE on the button, which is
+      // how a finished seal would look if the button merely came back.
+      await page.waitForFunction(
+        () => {
+          const button = document.querySelector(
+            'button[aria-label="Create vault with passkey"]',
+          );
+          if (!(button instanceof HTMLButtonElement)) return false;
+          if (button.getAttribute("aria-busy") === "true") return false;
+          const said = document.querySelector(".unlock__said");
+          return (said?.textContent ?? "").trim().length > 0;
+        },
+        null,
+        { timeout: 15_000 },
+      );
       await noPasswordCreate();
       assert.deepEqual(errors, [], "no page errors");
       console.log(

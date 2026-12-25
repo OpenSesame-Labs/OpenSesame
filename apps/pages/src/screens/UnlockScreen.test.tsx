@@ -1,6 +1,11 @@
 import { storeAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
+import { reloadIsHeld } from "@opensesame/app-core/lib/dirty-edit.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { sessionStore } from "@opensesame/app-core/ports.js";
+import {
+  recoveryQuestionOpen,
+  settleRecoveryOffer,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
 import {
@@ -11,6 +16,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeVaultDependencies } from "./setup/apply-configuration.js";
 import { UnlockScreen, unlockScreenDependencies } from "./UnlockScreen.js";
 import { noButton } from "./unlock-guest.test-support.js";
 import { goToMyVaultDependencies } from "./unlock/Notes.js";
@@ -87,6 +93,32 @@ describe("UnlockScreen — first run", () => {
         expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
       );
       expect(v.store.create).not.toHaveBeenCalled();
+  });
+
+  it("holds an app update until the recovery offer has taken over", async () => {
+    setupHolder.current = ANSWERED;
+    const loadSetup = makeVaultDependencies.loadSetup;
+    const offerRecoveryKey = makeVaultDependencies.offerRecoveryKey;
+    let heldAtOffer = false;
+    // makeVault reads its own setup seam. An answered record skips feature
+    // install, which is what a person who already chose a profile gets.
+    makeVaultDependencies.loadSetup = () => setupHolder.current;
+    makeVaultDependencies.offerRecoveryKey = () => {
+      heldAtOffer = reloadIsHeld();
+    };
+    try {
+      render(<UnlockScreen />);
+      fireEvent.click(submitButton());
+      await waitFor(() => {
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1);
+        expect(heldAtOffer).toBe(true);
+      });
+      await waitFor(() => expect(recoveryQuestionOpen()).toBe(false));
+    } finally {
+      makeVaultDependencies.loadSetup = loadSetup;
+      makeVaultDependencies.offerRecoveryKey = offerRecoveryKey;
+      settleRecoveryOffer();
+    }
   });
 
   it("draws no seal tab when WebAuthn cannot run", () => {
