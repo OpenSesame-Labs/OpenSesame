@@ -6,6 +6,7 @@ import {
   recoveryQuestionOpen,
   settleRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
 import {
@@ -105,6 +106,16 @@ describe("UnlockScreen — first run", () => {
     makeVaultDependencies.loadSetup = () => setupHolder.current;
     makeVaultDependencies.offerRecoveryKey = () => {
       heldAtOffer = reloadIsHeld();
+      const snapshot = vaultStore.getSnapshot();
+      const status = vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+        ...snapshot,
+        status: "unlocked",
+      });
+      try {
+        offerRecoveryKey();
+      } finally {
+        status.mockRestore();
+      }
     };
     try {
       render(<UnlockScreen />);
@@ -113,7 +124,12 @@ describe("UnlockScreen — first run", () => {
         expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1);
         expect(heldAtOffer).toBe(true);
       });
-      await waitFor(() => expect(recoveryQuestionOpen()).toBe(false));
+      await waitFor(() => expect(recoveryQuestionOpen()).toBe(true));
+      settleRecoveryOffer();
+      await waitFor(() => {
+        expect(recoveryQuestionOpen()).toBe(false);
+        expect(reloadIsHeld()).toBe(false);
+      });
     } finally {
       makeVaultDependencies.loadSetup = loadSetup;
       makeVaultDependencies.offerRecoveryKey = offerRecoveryKey;

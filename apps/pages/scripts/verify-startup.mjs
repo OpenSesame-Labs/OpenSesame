@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { dismissGateOffers } from "./lib/front-door.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import { verifyControlledStartup } from "./lib/verify-startup-controlled.mjs";
 
@@ -351,6 +352,7 @@ try {
 
     // A real action changes the device's setup state. The create page is
     // still the way to a vault afterwards, and after a reload too.
+    await dismissGateOffers(page);
     await setup.click();
     await page.getByRole("button", { name: /^Minimal$/ }).click();
     const anyway = page.getByRole("button", { name: "Use Minimal anyway", exact: true });
