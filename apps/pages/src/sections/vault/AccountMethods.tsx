@@ -12,7 +12,7 @@ import {
   type LoginMethodType,
   type PasswordMethod,
   credentialTypeId,
-  methodsOfType,
+  passwordMethod,
 } from "@opensesame/vault-core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
@@ -117,8 +117,12 @@ export function AccountMethods({
   const packs = usePackSnapshot();
   const { items } = useVault();
   const { methods } = account;
-  const hasPassword = methodsOfType(account, "password").length > 0;
-  const primaryPassword = primaryPasswordMethod(account);
+  // The row a person can edit. A missing canonical id falls back to the first
+  // password, matching the detail view. Hidden extras are not that row, so
+  // they do not block adding a password when nothing is on screen.
+  const primaryPassword =
+    primaryPasswordMethod(account) ?? passwordMethod(account);
+  const hasPassword = primaryPassword !== undefined;
   const visibleMethods = methods.filter(
     (method) => method.type !== "password" || method.id === primaryPassword?.id,
   );
