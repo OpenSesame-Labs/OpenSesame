@@ -32,7 +32,7 @@ export async function doorRoads(page, stop, harness) {
   for (const name of [
     "Create my vault",
     "Choose features first",
-    "Use a passkey or PIN instead",
+    "Use a passkey instead",
     "Join a session",
     "Import passwords from a file",
     "Try it without saving",

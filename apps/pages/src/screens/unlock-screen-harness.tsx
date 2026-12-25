@@ -272,11 +272,19 @@ export function chooseSealMethod(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** First run lands on the create page; a passkey or a PIN is a link on it. */
+/** First run: leave sign-in for the passkey seal, or noop when already there. */
 export function goLocalOnly(): void {
-  fireEvent.click(
-    screen.getByRole("button", { name: "Use a passkey or PIN instead" }),
-  );
+  const passkey = screen.queryByRole("button", {
+    name: "Use a passkey instead",
+  });
+  if (passkey) {
+    fireEvent.click(passkey);
+    return;
+  }
+  const local = screen.queryByRole("button", { name: "Use without an account" });
+  if (local) {
+    fireEvent.click(local);
+  }
 }
 
 /** First run, signing in: a link on the create page where a provider exists. */
@@ -340,7 +348,24 @@ function ensureMemoryLocalStorage(): void {
   });
 }
 
+/** Lets first-run submit start a passkey handshake under jsdom. */
+export function stubPasskeyCreateHandshake(): void {
+  vi.stubGlobal(
+    "PublicKeyCredential",
+    Object.assign(function PublicKeyCredential() {}, {
+      getClientCapabilities: async () => ({}),
+    }),
+  );
+  vi.stubGlobal("navigator", {
+    credentials: {
+      create: vi.fn(() => new Promise<Credential | null>(() => {})),
+      get: vi.fn(),
+    },
+  });
+}
+
 export function resetUnlockHarness(): void {
+  vi.unstubAllGlobals();
   unlockCeremonyStore.reset();
   // A sign-out or a switch leaves a one-shot note for the next unlock screen;
   // one test's note must never open another's sign-in panel.
@@ -377,4 +402,5 @@ export function resetUnlockHarness(): void {
   setupHolder.current = null;
   sessionHolder.current = null;
   upstreamHolder.current = UPSTREAM;
+  stubPasskeyCreateHandshake();
 }

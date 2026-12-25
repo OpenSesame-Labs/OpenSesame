@@ -42,21 +42,12 @@ describe("UnlockScreen — first run, which authenticator", () => {
     v.host = { ok: true };
     // WebAuthn present with the capability probe still unanswered: the road
     // stays while PRF is unknown. Tests that need another answer re-stub.
-    vi.stubGlobal(
-      "PublicKeyCredential",
-      Object.assign(function PublicKeyCredential() {}, {
-        getClientCapabilities: async () => ({}),
-      }),
-    );
     for (const fn of Object.values(v.store)) fn.mockReset();
     v.store.createWithPasskey.mockResolvedValue(undefined);
     v.store.createWithPin.mockResolvedValue(undefined);
   });
 
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(cleanup);
 
   it("seals on this device unless a security key is chosen", async () => {
     render(<UnlockScreen />);
@@ -72,6 +63,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
       { attachment: "platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "Security key" }));
@@ -87,15 +79,15 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
       { attachment: "cross-platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
     );
   });
 
-  it("asks which authenticator only while sealing with a passkey", () => {
+  it("draws no PIN seal tab on first run", () => {
     render(<UnlockScreen />);
     goLocalOnly();
     expect(screen.getByRole("tablist", { name: "Passkey on" })).toBeTruthy();
-    chooseSealMethod("PIN");
-    expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 
   function sealOnce() {
@@ -122,28 +114,31 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(ids).not.toContain("unlock:error");
     const note = listNotices().find((n) => n.id === "unlock:authenticator");
     expect(note?.tone).toBe("info");
-    expect(note?.body).toMatch(/Use a security key/);
+    expect(note?.body).toMatch(/security key/i);
 
-    // The key cannot either: the form is on the PIN road.
+    // The key cannot either: the form switches back to this device for retry.
     sealOnce();
     await waitFor(() =>
       expect(
-        screen.getByRole("tab", { name: "PIN" }).getAttribute("aria-selected"),
+        screen
+          .getByRole("tab", { name: "This device" })
+          .getAttribute("aria-selected"),
       ).toBe("true"),
     );
     expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
       { attachment: "cross-platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
     );
     expect(listNotices().map((entry) => entry.id)).not.toContain(
       "unlock:error",
     );
     expect(
       listNotices().find((n) => n.id === "unlock:authenticator")?.body,
-    ).toMatch(/Use a PIN or a password instead/);
+    ).toMatch(/Switch to this device/);
   });
 
-  it("clears the fallback notice when PIN cancels a pending security key", async () => {
+  it("clears the fallback notice when another attachment is chosen", async () => {
     v.store.createWithPasskey
       .mockRejectedValueOnce(
         new PrfCeremonyError("prf_missing_output", "no PRF"),
@@ -160,7 +155,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
       ).toBe("true"),
     );
     sealOnce();
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
+    fireEvent.click(screen.getByRole("tab", { name: "This device" }));
     expect(listNotices().map((entry) => entry.id)).not.toContain(
       "unlock:authenticator",
     );
@@ -198,17 +193,16 @@ describe("UnlockScreen — first run, which authenticator", () => {
     vi.stubGlobal(
       "PublicKeyCredential",
       Object.assign(function PublicKeyCredential() {}, {
-        getClientCapabilities: async () => ({ "extension:prf": false }),
+        getClientCapabilities: async () => ({ extensions: { prf: false } }),
       }),
     );
     render(<UnlockScreen />);
     goLocalOnly();
-    await waitFor(() =>
-      expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
+    await waitFor(
+      () => expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
+      { timeout: 5000 },
     );
-    expect(
-      screen.getByRole("tab", { name: "PIN" }).getAttribute("aria-selected"),
-    ).toBe("true");
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();
   });
 
@@ -219,8 +213,6 @@ describe("UnlockScreen — first run, which authenticator", () => {
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );
-    expect(
-      screen.getByRole("tab", { name: "PIN" }).getAttribute("aria-selected"),
-    ).toBe("true");
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 });

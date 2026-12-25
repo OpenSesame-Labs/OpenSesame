@@ -174,7 +174,7 @@ function UnlockForm({
   onOpenSetup: (step?: SetupStep, join?: boolean) => void;
   /** Back to the front door: every vault on this device (ADR 0089). */
   onOpenVaults: () => void;
-  /** First run after an identity return; otherwise seal with a passkey or PIN. */
+  /** First run after an identity return; otherwise seal with a passkey only. */
   signInFirst: boolean;
   /** Leave sign-in and show the passkey seal. */
   onCreate: () => void;
@@ -217,7 +217,7 @@ function UnlockForm({
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
   const signInStage = firstRun && signInFirst;
-  // First run seals with a passkey or a PIN. A password is not offered.
+  // First run seals with a passkey only (ADR 0180). A password is not offered.
   // A returning vault shows the key ceremony; sign-in lives in the user menu. Mid-MFA the code field is the screen.
   const [signingIn, setSigningIn] = useState(() =>
     outcomeWantsSignIn(readAuthOutcome()),
@@ -417,9 +417,11 @@ function UnlockForm({
     firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
   const pinProblem =
     activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
-  const createBlocked = isCeremonyMethod(activeMethod)
-    ? !passkeyHost.ok
-    : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
+  const createBlocked = firstRun
+    ? activeMethod !== "passkey" || !passkeyHost.ok
+    : isCeremonyMethod(activeMethod)
+      ? !passkeyHost.ok
+      : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
 
   let unlockBlocked = true;
   if (guestKeyless) unlockBlocked = false;

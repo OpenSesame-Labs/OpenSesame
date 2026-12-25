@@ -43,34 +43,21 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
-  it("creates a new sealed vault when the local vault is locked", () => {
+  it("needs a passkey-sealed vault when the local vault is locked", () => {
     const { result } = renderHook(() => useAsk(link, "locked"));
     expect(result.current.ready).toBe(false);
     expect(result.current.sealProblem).toBe(
-      "Choose a password for your own vault.",
+      "Create your vault with a passkey before joining.",
     );
-    act(() => {
-      result.current.set.setPassword("copper lantern meadow");
-      result.current.set.setConfirm("copper lantern meadow");
-    });
-    expect(result.current.ready).toBe(true);
   });
 
-  it("creates the joiner's own vault with a password, as the front door does", () => {
+  it("needs a passkey-sealed vault on an empty device, never a password", () => {
     const { result } = renderHook(() => useAsk(link, "empty"));
     expect(result.current.ready).toBe(false);
     expect(result.current.sealProblem).toBe(
-      "Choose a password for your own vault.",
+      "Create your vault with a passkey before joining.",
     );
-    act(() => result.current.set.setPassword("short"));
-    expect(result.current.sealProblem).toMatch(/12 characters/);
-    expect(result.current.ready).toBe(false);
-    act(() => {
-      result.current.set.setPassword("copper lantern meadow");
-      result.current.set.setConfirm("copper lantern meadow");
-    });
-    expect(result.current.sealProblem).toBeNull();
-    expect(result.current.ready).toBe(true);
+    expect(result.current.fields).not.toHaveProperty("password");
   });
 
   it("asks only for an invite code on an invite link", () => {
@@ -88,7 +75,7 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(false);
   });
 
-  it("draws the vault setup on a new device with a visible reason", () => {
+  it("draws passkey vault setup on a new device with a visible reason", () => {
     Object.assign(vaultHooksSeams, {
       useVault: () => ({
         ...vaultStore.getSnapshot(),
@@ -100,10 +87,13 @@ describe("the live join ask", () => {
       "live-name",
       "live-note",
     ]);
-    expect(form.getByLabelText("Your vault password")).toBeTruthy();
-    expect(form.getByLabelText("Type it again")).toBeTruthy();
     expect(
-      form.getByText("Choose a password for your own vault."),
+      form.getByRole("button", { name: "Create vault with passkey" }),
     ).toBeTruthy();
+    expect(
+      form.getByText("Create your vault with a passkey before joining."),
+    ).toBeTruthy();
+    expect(form.queryByLabelText("Your vault password")).toBeNull();
   });
+
 });
