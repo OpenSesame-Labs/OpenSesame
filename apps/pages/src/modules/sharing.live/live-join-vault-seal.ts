@@ -1,19 +1,61 @@
 import { ensureOwnerPerson } from "@opensesame/app-core/lib/local-directory-bootstrap.js";
 import { offerRecoveryKey } from "@opensesame/app-core/lib/vault/pending-import.js";
+import type { VaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
-  startPasskeyCreateHandshake,
   type PasskeyCreateHandshake,
+  startPasskeyCreateHandshake,
 } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
   removeVault,
   sealNewVault,
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
-import type { VaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { VaultStatus } from "./live-join-ask-state.js";
 
 /** This device only. A security key is not attached on the join seal. */
 const PLATFORM = { attachment: "platform" as const };
+
+/**
+ * Undo a seal that never recorded an owner.
+ *
+ * A switched shell is removed and the prior tomb restored. An in-place seal
+ * keeps the same tomb id and leaves that vault open, so removeVault refuses
+ * it until it is locked. Switching back to that same id can carry the key
+ * and leave the ownerless vault open.
+ */
+async function rollbackPartialSeal(
+  store: VaultStore,
+  leftTomb: string,
+  priorTomb: string,
+  reason: string,
+): Promise<void> {
+  if (leftTomb === priorTomb) {
+    store.lock();
+    try {
+      await removeVault(leftTomb);
+    } catch {
+      // The personal project cannot be deleted. The lock still blocks join.
+    }
+    return;
+  }
+  try {
+    await removeVault(leftTomb);
+  } catch {
+    // The shell may already be gone. Still try to restore the prior vault.
+  }
+  try {
+    await switchVault(priorTomb);
+  } catch (switchFailure) {
+    // A failed remove must not hide a failed return to the prior tomb.
+    const switched =
+      switchFailure instanceof Error
+        ? switchFailure.message
+        : "Could not switch back to the previous vault";
+    throw new Error(`${reason}; ${switched}`, {
+      cause: switchFailure,
+    });
+  }
+}
 
 /** Seals the joiner's own vault with a passkey before a live ask (ADR 0180). */
 export async function sealJoinerVault(input: {
@@ -24,43 +66,26 @@ export async function sealJoinerVault(input: {
 }): Promise<void> {
   const priorTomb = input.store.activeTomb();
   let handshake: PasskeyCreateHandshake | undefined;
+  let passkeySealed = false;
   try {
     // credentials.create must run in the tap, before the first await.
     handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
     if (input.vaultStatus === "locked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
     }
-    await input.store.createWithPasskey(
-      input.signal,
-      PLATFORM,
-      handshake,
-    );
+    await input.store.createWithPasskey(input.signal, PLATFORM, handshake);
+    passkeySealed = true;
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
-    // sealNewVault can switch tombs and then throw, and createWithPasskey
-    // can leave a shell other than the one recorded after a successful seal.
+    // sealNewVault can switch tombs and then throw. createWithPasskey can
+    // also seal the tomb it was already on; that id matches priorTomb, and
+    // the owner record is still missing.
     const leftTomb = input.store.activeTomb();
-    if (leftTomb !== priorTomb) {
-      try {
-        await removeVault(leftTomb);
-      } catch {
-        // The shell may already be gone. Still try to restore the prior vault.
-      }
-      try {
-        await switchVault(priorTomb);
-      } catch (switchFailure) {
-        // A failed remove must not hide a failed return to the prior tomb.
-        const original =
-          caught instanceof Error ? caught.message : "Vault seal failed";
-        const switched =
-          switchFailure instanceof Error
-            ? switchFailure.message
-            : "Could not switch back to the previous vault";
-        throw new Error(`${original}; ${switched}`, {
-          cause: switchFailure,
-        });
-      }
+    if (leftTomb !== priorTomb || passkeySealed) {
+      const reason =
+        caught instanceof Error ? caught.message : "Vault seal failed";
+      await rollbackPartialSeal(input.store, leftTomb, priorTomb, reason);
     }
     throw caught;
   }

@@ -61,10 +61,22 @@ function useAskDraft() {
   return {
     fields,
     set: {
-      setPasted,
-      setCode,
-      setName,
-      setNote,
+      setPasted: (next: string) => {
+        setPasted(next);
+        setFailed("");
+      },
+      setCode: (next: string) => {
+        setCode(next);
+        setFailed("");
+      },
+      setName: (next: string) => {
+        setName(next);
+        setFailed("");
+      },
+      setNote: (next: string) => {
+        setNote(next);
+        setFailed("");
+      },
       setPeerTrust: (next: string) => {
         setPeerTrust(next);
         setAlarm("");
@@ -142,8 +154,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const readiness = askReadiness(held, fields, vaultStatus, passkeyOk);
   // sealBusy is the flag the form already renders. The ref covers the commit
   // before that state lands. Join stays shut until ensureOwnerPerson returns.
+  // A seal error writes draft.failed. The vault can already look open before
+  // rollback is visible, and Join must not run on that half-sealed vault.
   const ready =
-    readiness.ready && !draft.sealBusy && !sealInFlight.current;
+    readiness.ready &&
+    !draft.sealBusy &&
+    !sealInFlight.current &&
+    draft.failed.length === 0;
   const { link, normalized, cleanedName } = readiness;
 
   async function sealOwnVault(): Promise<void> {
