@@ -97,6 +97,7 @@ describe("UnlockScreen — first run", () => {
       fixUrl: "http://localhost:5180/",
     };
     render(<UnlockScreen />);
+    goLocalOnly();
     expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();

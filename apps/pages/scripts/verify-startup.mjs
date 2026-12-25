@@ -353,6 +353,8 @@ try {
     // still the way to a vault afterwards, and after a reload too.
     await setup.click();
     await page.getByRole("button", { name: /^Minimal$/ }).click();
+    const anyway = page.getByRole("button", { name: "Use Minimal anyway", exact: true });
+    if (await anyway.count()) await anyway.click();
     await page
       .getByRole("heading", { level: 1, name: "Use a passkey" })
       .waitFor({ timeout: 30_000 });
