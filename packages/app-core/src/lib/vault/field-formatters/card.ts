@@ -29,6 +29,17 @@ function brandFor(
   return CARD_BRANDS.find((brand) => brand.matches(digits)) ?? null;
 }
 
+/** BIN wins while digits are present so a stale sibling brand cannot cap the PAN. */
+function brandForNumberDigits(
+  digits: string,
+  context?: FieldFormatterContext,
+): CardBrand | null {
+  if (digits) {
+    return CARD_BRANDS.find((b) => b.matches(digits)) ?? null;
+  }
+  return cardBrandByName(contextValue(context, "brand"));
+}
+
 function brandMax(brand: CardBrand | null): number {
   if (!brand) return 19;
   return Math.max(...brand.lengths);
@@ -39,7 +50,7 @@ function canonicalNumber(
   context?: FieldFormatterContext,
 ): string {
   const digits = cardDigits(value);
-  return digits.slice(0, brandMax(brandFor(digits, context)));
+  return digits.slice(0, brandMax(brandForNumberDigits(digits, context)));
 }
 
 /**
@@ -63,7 +74,7 @@ function checksumReady(length: number, brand: CardBrand | null): boolean {
 }
 
 function formatNumber(digits: string, context?: FieldFormatterContext): string {
-  const brand = brandFor(digits, context);
+  const brand = brandForNumberDigits(digits, context);
   const formatted = formatCardNumber(digits, brand);
   const gaps = brand?.gaps ?? [4, 8, 12, 16];
   const max = brandMax(brand);
@@ -86,7 +97,7 @@ export const cardNumberFormatter: FieldFormatter = maskedFormatter({
   format: formatNumber,
   validate(digits, context) {
     if (digits.length === 0) return validInput;
-    const brand = brandFor(digits, context);
+    const brand = brandForNumberDigits(digits, context);
     const max = brandMax(brand);
     if (digits.length > max) {
       return statusValidation("invalid", "That card number is too long.");

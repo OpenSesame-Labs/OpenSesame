@@ -105,6 +105,14 @@ describe("card formatters", () => {
     roundTrip(number, "4111");
   });
 
+  it("does not truncate a Visa PAN to a shorter sibling brand", () => {
+    const staleAmex = { values: { brand: "American Express" } };
+    const visa16 = "4242424242424242";
+    expect(
+      number.applyEdit(visa16, visa16.length, visa16.length, staleAmex).value,
+    ).toBe("4242 4242 4242 4242");
+  });
+
   it("uses Amex gaps and a four-digit security code", () => {
     const amex = { values: { brand: "American Express" } };
     expect(number.formatDisplay("378282246310005", amex)).toBe(
