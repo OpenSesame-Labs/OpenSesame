@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
+  goLocalOnly,
   resetUnlockHarness,
   setupHolder,
   stubPasskeyCreateHandshake,
@@ -21,6 +22,12 @@ import {
 } from "./unlock-screen-harness.js";
 
 beforeEach(resetUnlockHarness);
+
+function renderFirstRunSeal() {
+  const view = render(<UnlockScreen />);
+  goLocalOnly();
+  return view;
+}
 
 /**
  * Sealing a new vault names where its passkey lives: a PC that offers Windows
@@ -54,7 +61,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
   });
 
   it("seals on this device unless a security key is chosen", async () => {
-    render(<UnlockScreen />);
+    renderFirstRunSeal();
     const kinds = screen.getByRole("tablist", { name: "Passkey on" });
     expect(kinds.querySelector("[aria-selected=true]")?.textContent).toBe(
       "This device",
@@ -87,7 +94,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
   });
 
   it("draws no PIN seal tab on first run", () => {
-    render(<UnlockScreen />);
+    renderFirstRunSeal();
     expect(screen.getByRole("tablist", { name: "Passkey on" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
@@ -100,7 +107,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     v.store.createWithPasskey.mockRejectedValue(
       new PrfCeremonyError("prf_missing_output", "no PRF"),
     );
-    render(<UnlockScreen />);
+    renderFirstRunSeal();
     sealOnce();
     // This device could not seal: the form is on Security key, ready to go again.
     await waitFor(() =>
@@ -164,7 +171,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
         new PrfCeremonyError("prf_missing_output", "no PRF"),
       )
       .mockImplementationOnce(() => new Promise(() => {}));
-    render(<UnlockScreen />);
+    renderFirstRunSeal();
     sealOnce();
     await waitFor(() =>
       expect(
@@ -184,7 +191,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     v.store.createWithPasskey.mockRejectedValue(
       new PrfCeremonyError("prf_missing_output", "no PRF"),
     );
-    const view = render(<UnlockScreen />);
+    const view = renderFirstRunSeal();
     sealOnce();
     await waitFor(() =>
       expect(
@@ -225,7 +232,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
         prfExtensionAdvertised: false,
       },
     });
-    render(<UnlockScreen />);
+    renderFirstRunSeal();
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );
@@ -240,7 +247,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
   it("does not offer a passkey where WebAuthn is absent", async () => {
     vi.unstubAllGlobals();
     vi.stubGlobal("PublicKeyCredential", undefined);
-    render(<UnlockScreen />);
+    renderFirstRunSeal();
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );

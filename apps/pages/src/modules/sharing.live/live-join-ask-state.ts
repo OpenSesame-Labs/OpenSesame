@@ -274,16 +274,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
 
   async function sealOwnVault(): Promise<void> {
     if (sealInFlight.current) return;
-    // An open vault that already has an owner is sealed. One that does not
-    // (a failed seal whose rollback did not finish) can still record the owner.
-    if (vaultStatus === "unlocked") {
-      if (await directoryOwner(store.activeTomb())) {
-        setSealBlocked(false);
-        setSealGeneration((generation) => generation + 1);
-        return;
-      }
-      if (sealInFlight.current) return;
-    } else if (!passkeyOk) {
+    if (vaultStatus !== "unlocked" && !passkeyOk) {
       setFailed("This browser cannot create a passkey vault.");
       return;
     }
@@ -299,6 +290,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     setSealBusy(true);
     setFailed("");
     try {
+      // An open vault that already has an owner is sealed. One that does not
+      // (a failed seal whose rollback did not finish) can still record the owner.
+      if (vaultStatus === "unlocked" && (await directoryOwner(store.activeTomb()))) {
+        setSealBlocked(false);
+        setSealGeneration((generation) => generation + 1);
+        return;
+      }
       await sealJoinerVault({
         store,
         vaultStatus,
