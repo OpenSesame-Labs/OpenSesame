@@ -28,8 +28,8 @@ import {
   returnItemsFromTravel,
 } from "./index.js";
 import { DRIVE_PAIRING_PATH, travelItemSeams } from "./items-deps.js";
-import {
 import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
+import {
   KEEP,
   PASSWORD,
   S,

@@ -167,6 +167,7 @@ export function SetupScreen({
   }
 
   function skipAll() {
+    if (committing.current || pending || finishing) return;
     if (phase === "choose" && !configurationCommitted.current) {
       commit("default");
       return;

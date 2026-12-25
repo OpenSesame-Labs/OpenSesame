@@ -11,8 +11,6 @@ import {
   refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
 import { unwrapPassword } from "./primary-unwrap.js";
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
-
 export async function runPasswordUnlockForTests(
   password: string,
   host: PasswordUnlockTestHost,

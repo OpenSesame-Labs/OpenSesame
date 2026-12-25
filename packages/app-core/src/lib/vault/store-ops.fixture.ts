@@ -14,7 +14,6 @@ import { allowPasswordSealForTests } from "./unlock-secret-guard.js";
 import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, PREFS_CONFIG_PATH, VaultStore } from "./store.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
 
 export const PASSWORD = "correct horse battery staple";
 export const NEXT_PASSWORD = "fourteen ungulate carriage nail";
@@ -42,6 +41,8 @@ export function newStore(): VaultStore {
 export async function unlockedStore(): Promise<VaultStore> {
   const store = newStore();
   await createVaultWithPasswordForTests(store, PASSWORD);
+  // Creation clears the allowance; password-wrap mutations still run in harness tests.
+  allowPasswordSealForTests();
   return store;
 }
 

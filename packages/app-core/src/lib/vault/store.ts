@@ -145,8 +145,8 @@ import {
 } from "./unlock-methods.js";
 import {
   adoptSealedHeader,
+  PasswordSealRefused,
   type PasswordUnlockTestHost,
-  refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
 import { withBodyWriteLockOrBare } from "./vault-shared-locks.js";
 
@@ -849,7 +849,7 @@ export class VaultStore {
   }
 
   async unlock(password: string): Promise<void> {
-    refusePasswordUnseal(this.#scope.tomb);
+    throw new PasswordSealRefused(this.#scope.tomb);
   }
 
   /** Wired by `password-unlock.test-support` only; not a product unlock path. */

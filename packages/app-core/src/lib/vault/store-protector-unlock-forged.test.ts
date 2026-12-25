@@ -22,7 +22,7 @@ import {
   clearVaultSurface,
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 beforeEach(clearVaultSurface);
 

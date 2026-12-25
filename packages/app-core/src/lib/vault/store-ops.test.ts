@@ -26,7 +26,7 @@ import {
   unlockedStore,
 } from "./store-ops.fixture.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 installStoreOperationsFixture();
 

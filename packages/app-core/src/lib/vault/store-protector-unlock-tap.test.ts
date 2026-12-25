@@ -27,7 +27,7 @@ import {
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
 import { unlockMethodsSeams } from "./unlock-methods.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const originalSeams = { ...unlockMethodsSeams };
 afterAll(() => {

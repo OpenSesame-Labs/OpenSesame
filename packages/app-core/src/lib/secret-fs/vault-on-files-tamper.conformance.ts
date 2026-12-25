@@ -15,7 +15,7 @@ import {
   startProcess,
   versionedPath,
 } from "./vault-on-files.support.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 export function tamperCases(
   inProcess: InProcess,

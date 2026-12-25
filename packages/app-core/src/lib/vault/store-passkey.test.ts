@@ -268,7 +268,7 @@ describe("password seal refusal", () => {
   afterEach(() => {
     clearNotices();
     kvDelete(HEADER_KEY);
-    allowPasswordSealForTests();
+    refusePasswordSealForTests();
   });
 
   it("does not offer a PIN as the way to open a vault", () => {

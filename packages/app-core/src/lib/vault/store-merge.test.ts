@@ -12,7 +12,7 @@ import {
 } from "../vfs.js";
 import type { SealedSnapshot } from "./store-merge.js";
 import { VaultCorruptError, VaultStore } from "./store.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 

@@ -1,10 +1,14 @@
-import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
+import {
   WrongPasswordError,
   itemTypeRegistry,
   parseTotp,
   syncInstalledTypes,
   totpCode,
 } from "@opensesame/vault-core";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
 import {
