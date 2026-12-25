@@ -67,9 +67,10 @@ export function usePasskeyCeremony(
   const sealUnsupported = useCallback((kind: PasskeyAttachment) => {
     const onDevice = kind === "platform";
     if (onDevice) setAttachment("cross-platform");
+    else setAttachment("platform");
     const why = onDevice
       ? "This device’s passkey cannot protect a vault. Try a security key, or use Create vault with passkey again."
-      : "That security key cannot protect a vault. Try your device passkey instead.";
+      : "That security key cannot protect a vault. Switch to this device’s passkey and try Create vault with passkey again.";
     setAside(why);
     setStatusNotice({
       id: "unlock:authenticator",

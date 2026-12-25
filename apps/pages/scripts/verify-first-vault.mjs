@@ -229,7 +229,7 @@ async function addVaultAuthenticator(context, page) {
 
 async function walkOnce(walk) {
   const engine = walk.engine ?? "chromium";
-  const browser = launchBrowser(engine);
+  const browser = await launchBrowser(engine);
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     ...walk.device,
