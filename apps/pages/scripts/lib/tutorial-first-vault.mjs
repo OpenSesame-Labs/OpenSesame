@@ -308,7 +308,7 @@ async function generatePassword(page, step, check, first, label) {
   const password = page.getByLabel("Password", { exact: true }).first();
   const before = await password.inputValue();
   await generate.click();
-  if (recovery && process.env.TUTORIALS_PEPPER_BACK === "1") {
+  if (recovery && process.env.TUTORIALS_GENERATION_FAILURE !== "1") {
     await step("editor.generate-password", steps.generate);
   }
   await step("item.editor.save", saveStep);

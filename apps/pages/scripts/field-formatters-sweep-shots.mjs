@@ -815,15 +815,20 @@ async function captureFieldEvidence(page, dir, phase, slug, field, spec) {
 
   await field.click();
   await field.fill("");
-  await typeInto(field, spec.partial, { plain });
+  await typeInto(field, spec.partial, { plain: false });
   await shootFocusedField(page, field, dir, `${prefix}-mid-type`, phase);
 
   await field.click();
   await field.fill("");
-  await typeInto(field, spec.raw, { plain });
+  await typeInto(field, spec.raw, { plain: false });
   if (plain) {
     const value = await readSettled(field, (current) => current.length > 0);
     if (!value) throw new Error(`before ${spec.name} stayed empty after typing`);
+    if (!plainField(value)) {
+      throw new Error(
+        `before ${spec.name} showed formatter separators on published UI: ${value}`,
+      );
+    }
   } else {
     const value = await readSettled(
       field,
