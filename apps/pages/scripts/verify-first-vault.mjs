@@ -54,7 +54,6 @@ const WALKS = [
   { name: "small-phone-skip", device: SMALL, workerDelay: 400, setup: "skip" },
   {
     name: "webkit-iphone-seal",
-    engine: "webkit",
     device: devices["iPhone 13"],
     workerDelay: 0,
     setup: "default",
@@ -259,7 +258,15 @@ async function walkOnce(walk) {
   let context;
   const errors = [];
   try {
-    browser = await launchBrowser(engine);
+    try {
+      browser = await launchBrowser(engine);
+    } catch (launchError) {
+      if (walk.gateOnly && engine === "webkit") {
+        console.log(`SKIP ${walk.name}: webkit unavailable (${launchError.message})`);
+        return;
+      }
+      throw launchError;
+    }
     context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       ...walk.device,
@@ -313,11 +320,9 @@ async function walkOnce(walk) {
         );
       };
       await noPasswordCreate();
-      if (engine !== "webkit") {
-        await press(walk, seal);
-        await seal.waitFor(PATIENCE);
-        await noPasswordCreate();
-      }
+      await press(walk, seal);
+      await seal.waitFor(PATIENCE);
+      await noPasswordCreate();
       assert.deepEqual(errors, [], "no page errors");
       console.log(
         `PASS ${walk.name}: webkit passkey seal screen stays passkey-only`,
@@ -343,14 +348,6 @@ async function walkOnce(walk) {
       `PASS ${walk.name}: a first-time visitor has a vault (${walk.setup} → passkey)`,
     );
   } catch (error) {
-    if (
-      walk.gateOnly &&
-      engine === "webkit" &&
-      /playwright|webkit|browser|executable/i.test(error.message)
-    ) {
-      console.log(`SKIP ${walk.name}: webkit unavailable (${error.message})`);
-      return;
-    }
     console.error(`FAIL ${walk.name}: ${error.message}`);
     if (context) {
       for (const page of context.pages()) {
