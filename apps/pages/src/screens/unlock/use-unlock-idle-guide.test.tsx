@@ -11,7 +11,10 @@ import { act, cleanup, render } from "@testing-library/react";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SupportContext } from "../../tutorial/support-context.js";
-import { stubSupportController } from "../../tutorial/support-controller.test-support.js";
+import {
+  type StartedGuide,
+  stubSupportController,
+} from "../../tutorial/support-controller.test-support.js";
 import {
   clearUnlockIdleGuideSuppressionForTests,
   suppressUnlockIdleGuideSession,
@@ -23,6 +26,33 @@ import {
 function Harness({ enabled, busy }: { enabled: boolean; busy: boolean }) {
   useUnlockIdleGuide({ enabled, busy });
   return null;
+}
+
+function deferProductionStart(
+  set: ReturnType<typeof stubSupportController>["set"],
+) {
+  let resolveStart: () => void = () => undefined;
+  let rejectStart: (error: Error) => void = () => undefined;
+  return {
+    startGuide: (
+      _source: string,
+      _origin: StartedGuide["origin"],
+      stillWanted?: () => boolean,
+    ) =>
+      new Promise<void>((resolve, reject) => {
+        set({ guideReserved: true });
+        stillWanted?.();
+        resolveStart = resolve;
+        rejectStart = reject;
+      }),
+    resolveStart: () => {
+      resolveStart();
+    },
+    rejectStart: (error: Error) => {
+      set({ guideReserved: false, guide: null });
+      rejectStart(error);
+    },
+  };
 }
 
 describe("useUnlockIdleGuide", () => {
@@ -228,8 +258,9 @@ describe("useUnlockIdleGuide", () => {
   it("suppresses the session only after the idle guide starts", async () => {
     const { support } = stubSupportController("/unlock/form");
     let resolveStart = () => {};
-    support.startGuide = () =>
+    support.startGuide = (_source, _origin, stillWanted) =>
       new Promise((resolve) => {
+        stillWanted?.();
         resolveStart = resolve;
       });
     render(
@@ -366,9 +397,9 @@ describe("useUnlockIdleGuide", () => {
     const { support, set } = stubSupportController("/unlock/form");
     const deferred = deferProductionStart(set);
     let calls = 0;
-    support.startGuide = (...args) => {
+    support.startGuide = (source, origin, stillWanted) => {
       calls += 1;
-      if (calls === 1) return deferred.startGuide(...args);
+      if (calls === 1) return deferred.startGuide(source, origin, stillWanted);
       return new Promise<void>(() => undefined);
     };
     render(
@@ -478,9 +509,9 @@ describe("useUnlockIdleGuide", () => {
     const { support, set } = stubSupportController("/unlock/form");
     const deferred = deferProductionStart(set);
     let calls = 0;
-    support.startGuide = (...args) => {
+    support.startGuide = (source, origin, stillWanted) => {
       calls += 1;
-      return deferred.startGuide(...args);
+      return deferred.startGuide(source, origin, stillWanted);
     };
     render(
       <SupportContext.Provider value={support}>
