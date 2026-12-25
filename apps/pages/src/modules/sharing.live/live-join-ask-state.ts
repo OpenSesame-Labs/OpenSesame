@@ -7,8 +7,9 @@ import { cleanText } from "@opensesame/app-core/lib/live/messages.js";
 import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices.js";
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import { joinLive } from "@opensesame/app-core/lib/live/session.js";
+import { readLocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
 import { checkWebauthnHost } from "@opensesame/app-core/lib/vault/unlock-methods.js";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
 import { usePasskeyRoad } from "../../screens/unlock/use-passkey-road.js";
 import { requestVaultEntry } from "./live-entry.js";
@@ -45,10 +46,22 @@ function useAskDraft() {
   const [sealBusy, setSealBusy] = useState(false);
   const [failed, setFailed] = useDraftField("failed");
   const [alarm, setAlarm] = useDraftField("alarm");
+  const [sealBlocked, setSealBlockedState] = useState(joinDraft.sealBlocked);
+  const setSealBlocked = useCallback((next: boolean) => {
+    joinDraft.sealBlocked = next;
+    setSealBlockedState(next);
+  }, []);
   const [useRoutes, setRoutesState] = useState(joinDraft.useRoutes);
   const setUseRoutes = (next: boolean) => {
     joinDraft.useRoutes = next;
     setRoutesState(next);
+  };
+  // A seal failure is not an ask the person can edit away. Clearing `failed`
+  // is not recovery. A later successful seal lifts the hold, and so does an
+  // open vault that already has an owner.
+  const clearAskError = () => {
+    if (joinDraft.sealBlocked) return;
+    setFailed("");
   };
   const fields: AskFields = {
     pasted,
@@ -63,24 +76,24 @@ function useAskDraft() {
     set: {
       setPasted: (next: string) => {
         setPasted(next);
-        setFailed("");
+        clearAskError();
       },
       setCode: (next: string) => {
         setCode(next);
-        setFailed("");
+        clearAskError();
       },
       setName: (next: string) => {
         setName(next);
-        setFailed("");
+        clearAskError();
       },
       setNote: (next: string) => {
         setNote(next);
-        setFailed("");
+        clearAskError();
       },
       setPeerTrust: (next: string) => {
         setPeerTrust(next);
         setAlarm("");
-        setFailed("");
+        clearAskError();
       },
       setUseRoutes,
     },
@@ -88,14 +101,30 @@ function useAskDraft() {
     sealBusy,
     failed,
     alarm,
+    sealBlocked,
     setBusy,
     setSealBusy,
     setFailed,
     setAlarm,
+    setSealBlocked,
   };
 }
 
 export type VaultStatus = "empty" | "locked" | "unlocked";
+
+/** True when this tomb has a person who is an organization owner. */
+function directoryHasOwner(directory: {
+  entries: readonly { id: string; kind: string }[];
+  memberships: readonly { principalId: string; role: string }[];
+}): boolean {
+  return directory.entries.some(
+    (entry) =>
+      entry.kind === "person" &&
+      directory.memberships.some(
+        (row) => row.principalId === entry.id && row.role === "owner",
+      ),
+  );
+}
 
 /** Why the joiner's own vault cannot be made yet; null when it can. */
 function deviceSealProblem(
@@ -140,7 +169,8 @@ function askReadiness(
 export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const store = useVaultStore();
   const draft = useAskDraft();
-  const { fields, setBusy, setSealBusy, setFailed, setAlarm } = draft;
+  const { fields, setBusy, setSealBusy, setFailed, setAlarm, setSealBlocked } =
+    draft;
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
   const sealAbort = useRef<AbortController | null>(null);
@@ -151,15 +181,38 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     },
     [],
   );
+  // Recovery other than a new seal: the open vault already has an owner
+  // (rollback restored one, or the person sealed it from the door). An
+  // ownerless unlock stays shut.
+  useEffect(() => {
+    if (!draft.sealBlocked || vaultStatus !== "unlocked") return;
+    const tomb = store.activeTomb();
+    let live = true;
+    void readLocalDirectory(tomb).then(
+      (directory) => {
+        if (!live || !joinDraft.sealBlocked) return;
+        if (directoryHasOwner(directory)) setSealBlocked(false);
+      },
+      () => {
+        // Unreadable directory stays ownerless. Join stays shut.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [draft.sealBlocked, setSealBlocked, store, vaultStatus]);
   const readiness = askReadiness(held, fields, vaultStatus, passkeyOk);
   // sealBusy is the flag the form already renders. The ref covers the commit
   // before that state lands. Join stays shut until ensureOwnerPerson returns.
-  // A seal error writes draft.failed. The vault can already look open before
-  // rollback is visible, and Join must not run on that half-sealed vault.
+  // A seal error latches sealBlocked. The vault can already look open before
+  // rollback is visible. Editing the form or clearing failed must not open
+  // Join on that ownerless vault. A later successful seal lifts the latch,
+  // and so does finding an owner already on the open vault.
   const ready =
     readiness.ready &&
     !draft.sealBusy &&
     !sealInFlight.current &&
+    !draft.sealBlocked &&
     draft.failed.length === 0;
   const { link, normalized, cleanedName } = readiness;
 
@@ -188,7 +241,11 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         cleanedName: cleaned,
         signal: controller.signal,
       });
+      setSealBlocked(false);
     } catch (error) {
+      // Abort still counts. A cancelled seal can leave the passkey vault
+      // without an owner, and Join must not open on the way out.
+      setSealBlocked(true);
       if (controller.signal.aborted) return;
       const words =
         error instanceof Error
@@ -206,6 +263,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   }
 
   async function ask(): Promise<void> {
+    if (joinDraft.sealBlocked) return;
     if (sealInFlight.current || draft.sealBusy) return;
     if (!link || !ready) return;
     setBusy(true);
