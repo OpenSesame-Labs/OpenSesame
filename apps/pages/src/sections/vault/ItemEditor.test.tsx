@@ -6,9 +6,13 @@ import {
   type PasswordMethod,
   type VaultItem,
   createItem,
+  createTypedItem,
+  itemTypeRegistry,
   newUri,
+  newValues,
   passwordMethod,
 } from "@opensesame/vault-core";
+import type { FieldValues } from "@opensesame/vault-item-types";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 /** @vitest-environment jsdom */
@@ -40,6 +44,7 @@ Object.assign(vaultHooksSeams, {
 });
 afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
 
+import { clearNotices } from "@opensesame/app-core/lib/notices.js";
 import { expectInTray } from "../../components/tray.test-support.js";
 import {
   type AccountSeed,
@@ -72,6 +77,24 @@ function savedItem(): VaultItem {
   const item = saveItem.mock.calls[0]?.[0];
   if (!item) throw new Error("missing saved vault item");
   return item;
+}
+
+function typedItem(
+  typeId: string,
+  name: string,
+  patch: FieldValues,
+  id: string,
+): VaultItem {
+  const definition = itemTypeRegistry().get(typeId);
+  if (!definition) throw new Error(`${typeId} is not installed`);
+  return {
+    ...createTypedItem(
+      definition,
+      { ...newValues(definition), ...patch },
+      name,
+    ),
+    id,
+  };
 }
 
 describe("ItemEditor", () => {
@@ -355,6 +378,62 @@ describe("ItemEditor", () => {
       "123",
     );
   });
+
+  it("notifies and focuses a typed card number that fails its check digit", async () => {
+    clearNotices();
+    vault.current = {
+      items: [
+        typedItem(
+          "card",
+          "Personal",
+          { number: "4242424242424243" },
+          "itm_card",
+        ),
+      ],
+      folders: [],
+    };
+    renderEditor("/vault/itm_card/edit");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await expectInTray("The card number doesn't match its check digit.");
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Number$/i));
+    expect(document.activeElement).toBe(document.getElementById("number"));
+    expect(saveItem).not.toHaveBeenCalled();
+  });
+
+  it("notifies and focuses an address postal code that fails its country", async () => {
+    clearNotices();
+    vault.current = {
+      items: [
+        typedItem(
+          "address",
+          "Home",
+          { postal: { country: "CA", postalCode: "123456" } },
+          "itm_address",
+        ),
+      ],
+      folders: [],
+    };
+    renderEditor("/vault/itm_address/edit");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await expectInTray("Enter a Canadian postal code.");
+    expect(document.activeElement).toBe(
+      document.getElementById("postal.postalCode"),
+    );
+    expect(saveItem).not.toHaveBeenCalled();
+  });
+
+  it("saves a typed card whose number passes its check digit", async () => {
+    vault.current = {
+      items: [
+        typedItem("card", "Personal", { number: "4242424242424242" }, "itm_ok"),
+      ],
+      folders: [],
+    };
+    renderEditor("/vault/itm_ok/edit");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+  });
+
   it("adds, edits, and removes website addresses", async () => {
     renderEditor("/vault/new/account?uri=https://old.example.com");
     await userEvent.click(screen.getByRole("button", { name: /Add address/i }));

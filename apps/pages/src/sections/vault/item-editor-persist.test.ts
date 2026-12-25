@@ -8,7 +8,9 @@ import {
   createTypedItem,
   itemTypeRegistry,
   manualPassword,
+  newValues,
 } from "@opensesame/vault-core";
+import type { FieldValues } from "@opensesame/vault-item-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeAccount } from "./account.test-support.js";
 import {
@@ -64,6 +66,45 @@ function issueFor(methods: PasswordMethod[]) {
     accountNameExplicit: true,
     typedName: "Bank",
   });
+}
+
+function typed(typeId: string, patch: FieldValues, name = "Item"): VaultItem {
+  const definition = itemTypeRegistry().get(typeId);
+  if (!definition) throw new Error(`${typeId} is not installed`);
+  return createTypedItem(
+    definition,
+    { ...newValues(definition), ...patch },
+    name,
+  );
+}
+
+async function persist(draft: VaultItem): Promise<{
+  ok: boolean;
+  message?: string;
+  saved: VaultItem[];
+}> {
+  const saved: VaultItem[] = [];
+  const result = await persistEditorDraft({
+    draft,
+    existing: undefined,
+    items: [],
+    writer: {
+      saveItem: async (item) => {
+        saved.push(item);
+      },
+      saveItems: async () => {
+        throw new Error("unexpected saveItems");
+      },
+    },
+    locate: () => ({ name: draft.name, folderId: null }),
+    pendingDeliveryId: undefined,
+    issuanceKey: "issue-1",
+    rememberIssued: () => undefined,
+    clearDelivery: () => undefined,
+  });
+  return result.ok
+    ? { ok: true, saved }
+    : { ok: false, message: result.message, saved };
 }
 
 describe("editorSaveIssue legacy passwords", () => {
@@ -250,6 +291,117 @@ function persistInput(draft: VaultItem): EditorPersistInput & {
     clearDelivery: () => {},
   };
 }
+
+describe("editorSaveIssue format checks", () => {
+  it("rejects an invalid IBAN on a typed bank account", () => {
+    expect(
+      editorSaveIssue(
+        typed("bank-account", {
+          bank: "West",
+          iban: "GB82WEST12345698765433",
+        }),
+        {},
+      ),
+    ).toEqual({
+      message: "The IBAN check digits don't match.",
+      focus: "iban",
+    });
+  });
+
+  it("rejects an invalid routing number on a typed bank account", () => {
+    expect(
+      editorSaveIssue(
+        typed("bank-account", {
+          bank: "West",
+          routingNumber: "021000022",
+        }),
+        {},
+      ),
+    ).toEqual({
+      message: "The routing number check digit doesn't match.",
+      focus: "routingNumber",
+    });
+  });
+
+  it("rejects a typed card number that fails Luhn", () => {
+    expect(
+      editorSaveIssue(typed("card", { number: "4242424242424243" }), {}),
+    ).toEqual({
+      message: "The card number doesn't match its check digit.",
+      focus: "number",
+    });
+  });
+
+  it("rejects an address postal code that does not match its country", () => {
+    expect(
+      editorSaveIssue(
+        typed("address", {
+          postal: { country: "CA", postalCode: "123456" },
+        }),
+        {},
+      ),
+    ).toEqual({
+      message: "Enter a Canadian postal code.",
+      focus: "postal.postalCode",
+    });
+  });
+
+  it("asks for a name, then a required field, before a format error", () => {
+    expect(
+      editorSaveIssue(typed("card", { number: "4242424242424243" }, "  "), {})
+        ?.focus,
+    ).toBe("name");
+    expect(
+      editorSaveIssue(
+        typed(
+          "bank-account",
+          { bank: "", routingNumber: "021000022" },
+          "Checking",
+        ),
+        {},
+      ),
+    ).toEqual({
+      message: "Fill in Bank before saving.",
+      focus: "name",
+    });
+  });
+
+  it("allows a valid typed card and an unfinished IBAN", () => {
+    expect(
+      editorSaveIssue(typed("card", { number: "4242424242424242" }), {}),
+    ).toBeNull();
+    expect(
+      editorSaveIssue(
+        typed("bank-account", { bank: "West", iban: "GB82" }),
+        {},
+      ),
+    ).toBeNull();
+  });
+
+  it("does not write a typed item whose format check failed", async () => {
+    const outcome = await persist(
+      typed("bank-account", {
+        bank: "West",
+        iban: "GB82WEST12345698765433",
+      }),
+    );
+    expect(outcome.ok).toBe(false);
+    expect(outcome.message).toBe("The IBAN check digits don't match.");
+    expect(outcome.saved).toEqual([]);
+  });
+
+  it("writes a typed card whose number passes Luhn", async () => {
+    const draft = typed("card", { number: "4242424242424242" }, "Personal");
+    const outcome = await persist(draft);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.saved).toHaveLength(1);
+    expect(outcome.saved[0]).toMatchObject({
+      kind: "typed",
+      typeId: "card",
+      name: "Personal",
+    });
+  });
+});
 
 describe("persistEditorDraft password retirement", () => {
   afterEach(() => {

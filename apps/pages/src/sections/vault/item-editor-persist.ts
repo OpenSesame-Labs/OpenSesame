@@ -15,6 +15,7 @@ import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
 } from "@opensesame/app-core/lib/vault/environment-item.js";
+import { typedItemFormatIssues } from "@opensesame/app-core/lib/vault/field-formatters/validate-item.js";
 import { retireAccountPasswords } from "@opensesame/app-core/lib/vault/password-history.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
@@ -162,6 +163,14 @@ export function editorSaveIssue(
         if (problem) {
           return { message: problem.message, focus: problem.field };
         }
+      }
+      // Checksums and shapes. Empty and unfinished values stay saveable.
+      const formatIssue = typedItemFormatIssues(definition, draft.values);
+      if (formatIssue) {
+        return {
+          message: formatIssue.message,
+          focus: formatIssue.fieldId,
+        };
       }
     }
   }

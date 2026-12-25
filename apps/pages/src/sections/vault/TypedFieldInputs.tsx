@@ -197,6 +197,7 @@ export function RepeatingInput({
           key={`${field.id}-${index}`}
         >
           <FormattedTextInput
+            id={`${field.id}.${index}`}
             ariaLabel={`${field.label} ${index + 1}`}
             canonical={entry}
             formatter={formatter}

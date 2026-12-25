@@ -15,3 +15,7 @@ export type {
   FieldInputAttributes,
   FieldValidation,
 } from "./types.js";
+export {
+  type TypedItemFormatIssue,
+  typedItemFormatIssues,
+} from "./validate-item.js";
