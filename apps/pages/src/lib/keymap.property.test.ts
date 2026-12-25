@@ -51,7 +51,7 @@ const KEYS = [
 function target(): VaultKeymapTarget & { counts: number[] } {
   const counts: number[] = [];
   const record =
-    (name: "next" | "previous") =>
+    (_name: "next" | "previous") =>
     (n = 1) => {
       counts.push(n);
     };
