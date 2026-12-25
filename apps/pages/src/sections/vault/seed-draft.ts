@@ -50,6 +50,10 @@ export type SeededDraft = {
  * minted here, where the editor's draft is made, so the field opens on a
  * password and Save is not blocked until the person taps generate.
  */
+const LINK_PREFILL_ERROR =
+  "Link values were refused. Use public metadata parameters or supported field.<id> values; never put secrets in links.";
+const PASSWORD_MINT_ERROR = "Could not prepare a password for this item.";
+
 function mintDraftPasswords(item: VaultItem): VaultItem {
   if (item.kind !== "account") return item;
   let changed = false;
@@ -65,6 +69,28 @@ function mintDraftPasswords(item: VaultItem): VaultItem {
   return changed ? { ...item, methods } : item;
 }
 
+function isPrefillRefusal(caught: unknown): boolean {
+  return caught instanceof Error && caught.message === "invalid_prefill";
+}
+
+function draftError(caught: unknown): string {
+  return caught instanceof Error && caught.message
+    ? caught.message
+    : PASSWORD_MINT_ERROR;
+}
+
+/** Mint at most once. A thrown mint stays a mint error and is not tried again. */
+function mintOrKeep(item: VaultItem): {
+  item: VaultItem;
+  error: string | null;
+} {
+  try {
+    return { item: mintDraftPasswords(item), error: null };
+  } catch {
+    return { item, error: PASSWORD_MINT_ERROR };
+  }
+}
+
 export function seedDraft(
   mode: "new" | "edit",
   existing: VaultItem | undefined,
@@ -75,17 +101,18 @@ export function seedDraft(
   const kind = kindParam ?? defaultCreatableKind();
   try {
     // The list the link was pressed on travels with it; it fills in nothing.
-    const prefill = withoutListContext(search);
-    return {
-      item: mintDraftPasswords(prefillNewDraft(kind, prefill)),
-      error: null,
-    };
-  } catch {
-    return {
-      item: mintDraftPasswords(newItemDraft(kind)),
-      error:
-        "Link values were refused. Use public metadata parameters or supported field.<id> values; never put secrets in links.",
-    };
+    const drafted = prefillNewDraft(kind, withoutListContext(search));
+    return mintOrKeep(drafted);
+  } catch (caught) {
+    if (!isPrefillRefusal(caught)) {
+      return { item: null, error: draftError(caught) };
+    }
+    try {
+      const minted = mintOrKeep(newItemDraft(kind));
+      return { item: minted.item, error: minted.error ?? LINK_PREFILL_ERROR };
+    } catch (draftCaught) {
+      return { item: null, error: draftError(draftCaught) };
+    }
   }
 }
 

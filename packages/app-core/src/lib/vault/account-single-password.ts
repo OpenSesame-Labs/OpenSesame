@@ -33,9 +33,11 @@ function plaintextPassword(method: PasswordMethod): string {
 }
 
 /**
- * An account holds at most one live password. Extra password methods are
- * removed from the body; their plaintext values are returned so history can
- * record them without loss.
+ * An account keeps one live password whose plaintext history can record.
+ * Extra methods that produce a plaintext password are removed and returned
+ * so that history can record them. A sealed password, a Sphinx password, a
+ * pepper slot, or any other method with no plaintext stays on the account:
+ * deleting it would drop a secret history cannot keep.
  */
 export function collapseAccountPasswordMethods(
   account: AccountItem,
@@ -44,18 +46,21 @@ export function collapseAccountPasswordMethods(
   if (passwords.length <= 1) return { account, retired: [] };
   const keep = primaryPasswordMethod(account);
   if (!keep) return { account, retired: [] };
-  const retired = passwords
-    .filter((method) => method.id !== keep.id)
-    .map((method) => ({
-      methodId: method.id,
-      password: plaintextPassword(method),
-    }))
-    .filter((entry) => entry.password !== "");
+  const retired: RetiredAccountPassword[] = [];
+  const drop = new Set<string>();
+  for (const method of passwords) {
+    if (method.id === keep.id) continue;
+    const password = plaintextPassword(method);
+    if (password === "") continue;
+    retired.push({ methodId: method.id, password });
+    drop.add(method.id);
+  }
+  if (drop.size === 0) return { account, retired: [] };
   return {
     account: {
       ...account,
       methods: account.methods.filter(
-        (method) => method.type !== "password" || method.id === keep.id,
+        (method) => method.type !== "password" || !drop.has(method.id),
       ),
     },
     retired,
