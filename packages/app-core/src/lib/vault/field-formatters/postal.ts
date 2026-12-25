@@ -20,11 +20,18 @@ import type {
 } from "./types.js";
 
 const UK_FULL = /^(?:GIR0AA|[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2})$/u;
-const UK_PARTIAL = /^[A-Z][A-Z0-9]{0,5}$/u;
 const CA_FULL = /^[A-Z]\d[A-Z]\d[A-Z]\d$/u;
 const CA_PARTIAL = /^[A-Z](?:\d(?:[A-Z](?:\d(?:[A-Z]?)?)?)?)?$/u;
 const NL_FULL = /^\d{4}[A-Z]{2}$/u;
-const NL_PARTIAL = /^\d{1,4}[A-Z]?$/u;
+const NL_PARTIAL = /^(?:\d{1,4}|\d{4}[A-Z]{0,2})$/u;
+
+function ukPartialOk(canonical: string): boolean {
+  if (canonical.length === 0) return true;
+  if (canonical.length > 6) return false;
+  if (canonical.startsWith("GIR")) return "GIR0AA".startsWith(canonical);
+  if (!/\d/u.test(canonical)) return canonical.length <= 2;
+  return /^[A-Z]{1,2}\d(?:[A-Z\d]?\d?)?$/u.test(canonical);
+}
 
 function addressCountry(
   context: FieldFormatterContext | undefined,
@@ -141,7 +148,9 @@ function validatePostal(
     );
   }
   if (country === "GB") {
-    return patternOk(canonical, 7, UK_FULL, UK_PARTIAL, "Enter a UK postcode.");
+    if (UK_FULL.test(canonical)) return validInput;
+    if (canonical.length < 7 && ukPartialOk(canonical)) return validInput;
+    return statusValidation("invalid", "Enter a UK postcode.");
   }
   return validInput;
 }

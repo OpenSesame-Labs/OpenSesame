@@ -54,7 +54,7 @@ function formatPhone(canonical: string): string {
   }
   // A bare 11-digit NANP keeps the leading 1. The display must not grow a
   // '+' the person did not type, or canonicalize would not round-trip.
-  if (canonical.length === 11 && canonical.startsWith("1")) {
+  if (canonical.startsWith("1") && canonical.length > 1 && canonical.length <= 11) {
     return formatNanp(canonical.slice(1), "1 ");
   }
   if (canonical.length <= 10) return formatNanp(canonical, "");
@@ -88,14 +88,14 @@ function validateInternational(digits: string): FieldValidation {
 
 function validatePlus(canonical: string): FieldValidation {
   const digits = canonical.slice(1);
+  if (digits.startsWith("1") && digits.length > 11) return rejectPhone();
   if (nanpDigits(digits)) return validateNanpNational(digits.slice(1));
   return validateInternational(digits);
 }
 
 function validateBare(canonical: string): FieldValidation {
   if (canonical.length < 10) return validInput;
-  // A leading 1 may still be the country code of an 11-digit number.
-  if (canonical.length === 10 && canonical.startsWith("1")) return validInput;
+  if (canonical.startsWith("1") && canonical.length < 11) return validInput;
   if (canonical.length === 10 && nanpValid(canonical)) return validInput;
   if (canonical.length === 11 && canonical.startsWith("1")) {
     // The same 10 national digits `formatNanp` shows after the leading 1.
