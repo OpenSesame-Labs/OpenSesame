@@ -154,7 +154,7 @@
     "aedes": "2.1.0",
     "es-module-lexer": "3.0.6",
     "esbuild": "0.28.2",
-    "fast-check": "4.11.0",
+    "fast-check": "5.0.1",
     "jsdom": "31.3.0",
     "mqtt-packet": "10.0.0",
     "node-turn": "file:../../patches/vendor/node-turn-0.0.6.tgz",

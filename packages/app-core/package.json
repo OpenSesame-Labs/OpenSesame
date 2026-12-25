@@ -33,7 +33,7 @@
     "better-auth": "1.7.30",
     "esbuild": "0.28.2",
     "fake-indexeddb": "6.2.9",
-    "fast-check": "4.11.0",
+    "fast-check": "5.0.1",
     "handlebars": "4.7.10",
     "jsdom": "31.3.0",
     "typescript": "7.0.2",
