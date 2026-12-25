@@ -25,7 +25,7 @@
  *   typed-<field>-empty.png
  *   typed-<field>-mid-type.png
  *   typed-<field>-formatted.png
- *   typed-<field>-reject.png
+ *   typed-<field>-reject.png (after only)
  *   typed-<field>-keyboard.png (after, when a formatter sets inputmode)
  *
  * `before` opens https://opensesame-labs.github.io/OpenSesame/ (base path
@@ -731,7 +731,7 @@ async function readStable(field, stableMs = 160) {
 }
 
 function plainField(value) {
-  return value.length > 0 && !value.includes(" ") && !/[()]/.test(value);
+  return value.length > 0 && !/[ ()\-./]/.test(value);
 }
 
 async function expectAutocompleteOff(field, name) {
@@ -830,8 +830,8 @@ async function captureFieldEvidence(page, dir, phase, slug, field, spec) {
     const value = await readSettled(field, (current) => current.length > 0);
     if (!value) throw new Error(`before ${spec.name} stayed empty after typing`);
     if (!plainField(value)) {
-      console.warn(
-        `before ${spec.name}: live site already groups (capture continues): ${value}`,
+      throw new Error(
+        `before ${spec.name}: published site already formats: ${value}`,
       );
     }
   } else {
