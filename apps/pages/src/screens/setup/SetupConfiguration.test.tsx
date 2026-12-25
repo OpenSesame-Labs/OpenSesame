@@ -252,6 +252,33 @@ describe("the configuration choice (ADR 0154)", () => {
     }
   });
 
+  it("clears the commit lock when Skip all apply throws", async () => {
+    const commit = double.commit.bind(double);
+    let calls = 0;
+    double.commit = async (...args) => {
+      calls += 1;
+      if (calls === 1) throw new Error("network");
+      return commit(...args);
+    };
+    try {
+      const onDone = vi.fn();
+      render(<SetupScreen onDone={onDone} />);
+      fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
+      await waitFor(() => expect(calls).toBe(1));
+      await waitFor(() =>
+        expect(
+          screen
+            .getByRole("button", { name: "Skip all" })
+            .hasAttribute("disabled"),
+        ).toBe(false),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Default$/ }));
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+    } finally {
+      double.commit = commit;
+    }
+  });
+
   it("applies Default once when Skip all is pressed twice on the choice", async () => {
     const onDone = vi.fn();
     const before = double.commits.length;
