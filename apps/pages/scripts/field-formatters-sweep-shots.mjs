@@ -26,10 +26,12 @@
  *   typed-phone.png
  *
  * `before` opens https://opensesame-labs.github.io/OpenSesame/ (base path
- * `/OpenSesame/`). It walks the named setup profile when that door is up,
- * then skips any passkey, PIN, or master-password seal and opens the guest
- * vault so the shots show licence, phone, and card-style fields with no
- * formatter separators.
+ * `/OpenSesame/`). The published door can take several seconds to paint, and
+ * it may still be the password create page. After gate offers are dismissed
+ * it takes the guest road (`tapIntoGuestVault`). If that road is not up it
+ * tries setup's skip paths, then reloads the production URL once. It never
+ * seals with a passkey, a PIN, or a password. The shots show licence, phone,
+ * and card-style fields with no formatter separators.
  *
  * `after` serves the local dist on loopback, installs the passkey mock, and
  * seals with "Create vault with passkey" only. It types grouped card and
@@ -48,7 +50,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { devices, webkit } from "@playwright/test";
-import { createPage, doorGuest, doorSetup } from "./lib/front-door.mjs";
+import {
+  createPage,
+  doorGuest,
+  doorSetup,
+  tapIntoGuestVault,
+} from "./lib/front-door.mjs";
 import { openSettingsCategory } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import { installGuideHooks } from "./lib/unlock-idle-guide-browser.mjs";
@@ -108,6 +115,8 @@ const VAULT_AUTHENTICATOR = {
 };
 
 const PATIENCE = { timeout: 90_000 };
+/** A cold production boot paints the door well after DOMContentLoaded. */
+const GUEST_PATIENCE = { timeout: 60_000 };
 const CARD_DIGITS = "4111111111111111";
 const CARD_GROUPS = "4111 1111 1111 1111";
 const IBAN_RAW = "gb82west12345698765432";
@@ -391,51 +400,119 @@ async function chooseProfile(page, profile) {
   if (profile === "custom") await finishCustom(page, emptyShot, emptyRecord);
 }
 
-async function openGuest(page) {
-  for (const name of ["Try it without saving", "Skip to the guest vault"]) {
-    const button = page.getByRole("button", { name, exact: true });
-    if (!(await visible(button))) continue;
-    await button.click();
-    const opened = await page
-      .locator(".vault")
-      .first()
-      .waitFor({ timeout: 30_000 })
-      .then(() => true)
-      .catch(() => false);
-    if (opened) return true;
-  }
-  // The shared helper is the same guest road, kept for callers that tap.
-  if (await visible(doorGuest(page))) {
-    await doorGuest(page).click();
-    return page
-      .locator(".vault")
-      .first()
-      .waitFor({ timeout: 30_000 })
-      .then(() => true)
-      .catch(() => false);
-  }
-  return false;
+function skipGuestButton(page) {
+  return page.getByRole("button", {
+    name: "Skip to the guest vault",
+    exact: true,
+  });
 }
 
 /**
- * Published app: try the named profile, then leave any seal door alone and
- * open the guest vault. Formatter separators are a failure here.
+ * The published door and the current one do not share a setup label.
+ * "Choose features first" is the password page's setup road; "Set up your
+ * own" is the later door. Either can hide the guest button until it is skipped.
+ */
+async function trySetupSkipPaths(page) {
+  if (
+    (await visible(doorGuest(page))) ||
+    (await visible(skipGuestButton(page))) ||
+    (await vaultIsOpen(page))
+  ) {
+    return;
+  }
+  for (const name of ["Choose features first", "Set up your own"]) {
+    const opener = page.getByRole("button", { name, exact: true });
+    if (!(await visible(opener))) continue;
+    await dismissGateOffers(page);
+    await opener.click();
+    break;
+  }
+  for (let step = 0; step < 6; step += 1) {
+    if (
+      (await visible(doorGuest(page))) ||
+      (await visible(skipGuestButton(page))) ||
+      (await vaultIsOpen(page))
+    ) {
+      return;
+    }
+    let moved = false;
+    for (const name of ["Skip all", "Skip this step", "Close"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      if (!(await visible(button))) continue;
+      await dismissGateOffers(page);
+      await button.click();
+      moved = true;
+      await page.waitForTimeout(400);
+      break;
+    }
+    if (!moved) return;
+  }
+}
+
+/** Guest road only. Offers are dismissed, then the shared tap. No seal. */
+async function openGuest(page) {
+  await dismissGateOffers(page);
+  if (await vaultIsOpen(page)) return true;
+  const guest = doorGuest(page);
+  const skip = skipGuestButton(page);
+  if (!(await visible(guest)) && !(await visible(skip))) {
+    const ready = await guest
+      .or(skip)
+      .first()
+      .waitFor({ state: "visible", ...GUEST_PATIENCE })
+      .then(() => true)
+      .catch(() => false);
+    if (!ready) return false;
+  }
+  await dismissGateOffers(page);
+  if (await visible(guest)) {
+    const opened = await tapIntoGuestVault(page)
+      .then(() => true)
+      .catch(() => false);
+    if (opened || (await vaultIsOpen(page))) return true;
+  }
+  if (!(await visible(skip))) return vaultIsOpen(page);
+  await dismissGateOffers(page);
+  await skip.click();
+  return page
+    .locator(".vault")
+    .first()
+    .waitFor(GUEST_PATIENCE)
+    .then(() => true)
+    .catch(() => vaultIsOpen(page));
+}
+
+/** The published page is a shell until the create door or setup paints. */
+async function waitForPublishedDoor(page) {
+  await doorGuest(page)
+    .or(skipGuestButton(page))
+    .or(
+      page.getByRole("button", { name: "Choose features first", exact: true }),
+    )
+    .or(doorSetup(page))
+    .or(page.getByRole("button", { name: "Skip all", exact: true }))
+    .or(page.locator(".vault").first())
+    .first()
+    .waitFor({ state: "visible", ...GUEST_PATIENCE })
+    .catch(() => undefined);
+}
+
+/**
+ * Published app: open the guest vault. Setup is skipped, never sealed.
+ * Formatter separators are a failure here.
  */
 async function enterBefore(page, profile) {
-  await clearOverlays(page);
-  if (await visible(doorSetup(page))) {
-    try {
-      await chooseProfile(page, profile);
-    } catch (error) {
-      console.log(`before ${profile}: ${error.message}`);
-    }
-    if (await vaultIsOpen(page)) return;
-    console.log(`before ${profile}: skipping vault seal`);
-    await page.goto(PRODUCTION_URL, { waitUntil: "domcontentloaded" });
+  for (let pass = 0; pass < 2; pass += 1) {
+    await dismissGateOffers(page);
     await clearOverlays(page);
+    await waitForPublishedDoor(page);
+    await trySetupSkipPaths(page);
+    if (await openGuest(page)) return;
+    if (await vaultIsOpen(page)) return;
+    if (pass > 0) break;
+    console.log(`before ${profile}: reloading production once`);
+    await page.goto(PRODUCTION_URL, { waitUntil: "domcontentloaded" });
   }
-  if (await openGuest(page)) return;
-  if (await vaultIsOpen(page)) return;
   throw new Error(
     `before ${profile}: guest vault did not open; passkey seal was not used`,
   );
@@ -461,13 +538,63 @@ async function enableCoreTypes(page) {
   if (offered) await enable.click();
 }
 
+async function waitForVaultShell(page) {
+  await page.locator(".vault").first().waitFor(PATIENCE);
+  await vaultOpen(page);
+}
+
+/**
+ * Settings → Item types, then the pack search. The first menu click can land
+ * before the shell is ready; one retry opens the category again.
+ */
+async function itemTypeSearchReady(page, timeout) {
+  await page
+    .getByRole("heading", { name: "Item types", exact: true })
+    .waitFor({ timeout });
+  const search = page.getByLabel("Search item types");
+  await search.waitFor({ state: "visible", timeout });
+  // A first-visit offer arrives after the panel and covers the field.
+  await page.waitForTimeout(1000);
+  await clearOverlays(page);
+  await search.scrollIntoViewIfNeeded();
+  return search;
+}
+
+async function openItemTypeSearch(page) {
+  await waitForVaultShell(page);
+  let lastError = new Error("Item types search did not appear");
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const timeout = attempt === 0 ? 20_000 : PATIENCE.timeout;
+    try {
+      await clearOverlays(page);
+      if (attempt === 1) {
+        await page.keyboard.press("Escape").catch(() => undefined);
+        await clearOverlays(page);
+        await gotoVaultRoute(page, "settings/item-types");
+      }
+      const routed =
+        attempt === 1
+          ? await page
+              .getByLabel("Search item types")
+              .waitFor({ state: "visible", timeout: 8_000 })
+              .then(() => true)
+              .catch(() => false)
+          : false;
+      if (!routed) await openSettingsCategory(page, "Item types");
+      await clearOverlays(page);
+      return await itemTypeSearchReady(page, timeout);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 /** Packs are not in the editor until their switch is on. */
 async function enableFormatterPacks(page) {
-  await openSettingsCategory(page, "Item types");
-  const search = page.getByLabel("Search item types");
-  await search.waitFor(PATIENCE);
+  const search = await openItemTypeSearch(page);
   for (const pack of PACKS) {
-    await search.fill(pack.title);
+    await search.fill(pack.title, PATIENCE);
     const sw = page.getByRole("switch", { name: pack.title, exact: true });
     const seen = await sw
       .waitFor({ state: "visible", timeout: 8_000 })
