@@ -403,12 +403,170 @@ it("advances one Next press when a prefilled field publishes ready on blur", asy
   expect(nextStep).not.toHaveBeenCalled();
   field.dispatchEvent(new FocusEvent("blur"));
   next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
   expect(nextStep).toHaveBeenCalledOnce();
+  unmount();
+  release();
+  detach();
+  field.remove();
+});
+
+it("advances the first Next when blur readies text before React commits", () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  const field = document.createElement("input");
+  field.value = "Ada";
+  document.body.append(field);
+  const release = attachGuideTextReady("item.editor.name", field);
+  const detach = targets.mountGuideTarget("item.editor.name", field);
+  field.focus();
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  function Harness(): ReactElement {
+    const guided = useGuideTextReadyStep(tour);
+    return (
+      <Foot
+        tour={guided}
+        missing={false}
+        support={support}
+        primary={{ current: null }}
+        firstVault={false}
+        canBack
+        requiredAction={true}
+        ready
+      />
+    );
+  }
+  const { unmount } = render(<Harness />);
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  if (!next) throw new Error("fixture");
+  expect(next.getAttribute("aria-disabled")).toBe("true");
+  support.nextStep = () => {
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    nextStep();
+  };
+  fireEvent.pointerDown(next, { button: 0 });
+  field.dispatchEvent(new FocusEvent("blur"));
+  expect(next.getAttribute("aria-disabled")).toBe("true");
+  next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  expect(nextStep).toHaveBeenCalledOnce();
+  unmount();
+  release();
+  detach();
+  field.remove();
+});
+
+it("reads text-ready on the next frame when blur lands after the Next click", () => {
+  const frames: FrameRequestCallback[] = [];
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const field = document.createElement("input");
+  field.value = "Ada";
+  document.body.append(field);
+  const release = attachGuideTextReady("item.editor.name", field);
+  const detach = targets.mountGuideTarget("item.editor.name", field);
+  field.focus();
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  function Harness(): ReactElement {
+    const guided = useGuideTextReadyStep(tour);
+    return (
+      <Foot
+        tour={guided}
+        missing={false}
+        support={support}
+        primary={{ current: null }}
+        firstVault={false}
+        canBack
+        requiredAction={true}
+        ready
+      />
+    );
+  }
+  const { unmount } = render(<Harness />);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  try {
+    const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+    if (!next) throw new Error("fixture");
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.pointerDown(next, { button: 0 });
+    next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(nextStep).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+    field.dispatchEvent(new FocusEvent("blur"));
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    frames[0]?.(0);
+    expect(nextStep).toHaveBeenCalledOnce();
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+  } finally {
+    unmount();
+    release();
+    detach();
+    field.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not advance an action whose text field was already ready", () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const field = document.createElement("input");
+  field.value = "Ada";
+  document.body.append(field);
+  const release = attachGuideTextReady("item.editor.password", field);
+  const detach = targets.mountGuideTarget("item.editor.password", field);
+  field.dispatchEvent(new FocusEvent("blur"));
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.password",
+    step: 4,
+    count: 6,
+    message: "Type a password, or tap generate to make one.",
+    side: null,
+    action: true,
+    degraded: false,
+    canBack: true,
+  };
+  const { unmount } = render(
+    <Foot
+      tour={tour}
+      missing={false}
+      support={support}
+      primary={{ current: null }}
+      firstVault={false}
+      canBack
+      requiredAction={true}
+      ready
+    />,
+  );
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  if (!next) throw new Error("fixture");
+  fireEvent.pointerDown(next, { button: 0 });
+  next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  expect(nextStep).not.toHaveBeenCalled();
   unmount();
   release();
   detach();

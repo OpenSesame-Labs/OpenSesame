@@ -5,8 +5,15 @@
  */
 
 import { FIRST_VAULT_GATE_WALK_STEPS } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
+import { readGuideTextReady } from "@opensesame/app-core/tutorial/registry/state.js";
+import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import { type CSSProperties, type ReactElement, useRef } from "react";
+import {
+  type CSSProperties,
+  type ReactElement,
+  useEffect,
+  useRef,
+} from "react";
 import { IconKey } from "../../components/IconKey.js";
 import {
   IconAlert,
@@ -36,6 +43,27 @@ export function canAdvanceStep(
   action: boolean,
 ): boolean {
   return ready && (!requiredAction || !action);
+}
+
+/** True when this render still sees a text field that has not published ready. */
+function guideTextGateClosed(target: string | null): boolean {
+  if (!target) return false;
+  const node = resolveGuideTargetElement(target);
+  if (!node?.hasAttribute("data-guide-text-ready")) return false;
+  return node.getAttribute("data-guide-text-ready") !== "true";
+}
+
+/**
+ * Blur publishes the predicate before React commits `useGuideTextReadyStep`.
+ * The attribute is the same signal the hook reads.
+ */
+function guideTextReadyNow(target: string | null): boolean {
+  if (!target) return false;
+  if (readGuideTextReady(target)) return true;
+  return (
+    resolveGuideTargetElement(target)?.getAttribute("data-guide-text-ready") ===
+    "true"
+  );
 }
 
 /** Describe a recovery control when the original action cannot yet succeed. */
@@ -260,20 +288,46 @@ export function Foot({
 }): ReactElement {
   const closing = tour.kind === "close";
   const canNext = canAdvanceStep(ready, requiredAction, tour.action);
-  // The press reads these after blur. A prefilled field becomes ready between
-  // pointerdown and click, and that commit can land in a later microtask.
+  // The press reads these after blur. A prefilled field publishes text-ready
+  // in that blur, before React commits `useGuideTextReadyStep`.
   const canNextNow = useRef(canNext);
+  const readyNow = useRef(ready);
+  const requiredNow = useRef(requiredAction);
   const tourNow = useRef(tour);
   const supportNow = useRef(support);
+  // Captured for this render. A blur later in the gesture opens the gate
+  // before the next commit; an action that was already open stays put.
+  const textGateClosedNow = useRef(guideTextGateClosed(tour.target));
   canNextNow.current = canNext;
+  readyNow.current = ready;
+  requiredNow.current = requiredAction;
   tourNow.current = tour;
   supportNow.current = support;
+  textGateClosedNow.current = guideTextGateClosed(tour.target);
   const advancedOnPointer = useRef(false);
-  const advance = (): void => {
-    if (advancedOnPointer.current || !canNextNow.current) return;
+  const textReadyFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(textReadyFrame.current), []);
+  const canAdvanceNow = (): boolean =>
+    canNextNow.current ||
+    (readyNow.current &&
+      requiredNow.current &&
+      textGateClosedNow.current &&
+      guideTextReadyNow(tourNow.current.target));
+  const advance = (): boolean => {
+    if (advancedOnPointer.current || !canAdvanceNow()) return false;
     advancedOnPointer.current = true;
+    cancelAnimationFrame(textReadyFrame.current);
+    textReadyFrame.current = 0;
     focusStepTextTarget(tourNow.current, 1);
     supportNow.current.nextStep();
+    return true;
+  };
+  const advanceAfterTextReady = (): void => {
+    cancelAnimationFrame(textReadyFrame.current);
+    textReadyFrame.current = requestAnimationFrame(() => {
+      textReadyFrame.current = 0;
+      advance();
+    });
   };
   return (
     <footer className="coach__foot">
@@ -332,15 +386,11 @@ export function Foot({
             }
             // pointerdown already moved a step that was ready. A prefilled
             // field becomes ready on blur after that pointerdown, so this
-            // click is the same gesture and has to read canNext again.
+            // click is the same gesture and reads the predicate, not the
+            // commit `useGuideTextReadyStep` has not made yet.
             if (advancedOnPointer.current) return;
-            if (canNextNow.current) {
-              advance();
-              return;
-            }
-            queueMicrotask(() => {
-              queueMicrotask(advance);
-            });
+            if (advance()) return;
+            advanceAfterTextReady();
           }}
         >
           {closing ? (
