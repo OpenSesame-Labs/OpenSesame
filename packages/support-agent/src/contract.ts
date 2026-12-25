@@ -191,8 +191,10 @@ export const SUPPORT_LIMITS = {
   maxHistoryTurns: 12,
   maxHistoryMessageChars: 4000,
   maxTargets: 80,
-  // Text-ready markers (`guide.text-ready.<target>`) are booleans, one per
-  // typed guide field. They took the authored registry past 40.
+  // Text-ready markers (`guide.text-ready.<target>`) are one boolean per
+  // typed guide field. With `editor.password.committed`, the authored
+  // registry is 45 facts. Three places remain; `withinBudget` throws in
+  // development the next time the list is outgrown.
   maxStateFacts: 48,
   // 64, not a round 50: the ADR 0065 registry lists every PWA capability
   // here, and the vault's second-step and recovery-code ceremonies (ADR 0091)

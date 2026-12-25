@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
+import { newPasswordMethod } from "@opensesame/vault-core";
 import { expect, it, vi } from "vitest";
 import {
   FIRST_ITEM_GUIDE,
@@ -109,6 +110,11 @@ const ADVANCED_PASSWORD_TOUR_MARKERS = [
   "pepper is on",
 ] as const;
 
+const newAccountIncludesPepper = newPasswordMethod(
+  "walk",
+  "1970-01-01T00:00:00.000Z",
+).pepper;
+
 it("keeps advanced password settings out of the default first-item walk", () => {
   for (const guide of [
     FIRST_ITEM_GUIDE,
@@ -117,6 +123,13 @@ it("keeps advanced password settings out of the default first-item walk", () => 
   ]) {
     for (const marker of ADVANCED_PASSWORD_TOUR_MARKERS) {
       expect(guide, marker).not.toContain(marker);
+    }
+    const copy =
+      guide.match(/focus "item\.copy-generated" "([^"]*)"/)?.[1] ?? "";
+    if (newAccountIncludesPepper) {
+      expect(copy).toMatch(/pepper/i);
+    } else {
+      expect(copy).not.toMatch(/pepper/i);
     }
     expect(guide).toContain('focus "item.editor.username"');
     expect(guide).toContain('focus "item.editor.password"');

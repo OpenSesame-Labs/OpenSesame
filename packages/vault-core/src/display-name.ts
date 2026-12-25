@@ -190,10 +190,11 @@ export function derivePasskeyDisplayName(
  * The service a connection reference names, plus an optional label.
  *
  * A URL contributes its hostname and, when the path has one, its last
- * segment. A path such as `conn/github/pat` contributes the segment before
- * the tail (`github`) and the tail (`pat`). Bucket words (`conn`, `s3`) are
- * not the service. A custom-field name or integration provider fills in when
- * the reference does not.
+ * segment. A path such as `conn/github/pat` or `conn/foo.bar` contributes
+ * the segment before the tail and the tail. A dot in a later segment does
+ * not make the reference a website. Bucket words (`conn`, `s3`) are not the
+ * service. A custom-field name or integration provider fills in when the
+ * reference does not.
  */
 export function deriveSecretDisplayName(
   secret: Pick<SecretItem, "connectionRef" | "fields" | "integration">,
@@ -395,7 +396,7 @@ function connectionPieces(
 ): { service: string; label: string } | null {
   const trimmed = ref.trim();
   if (trimmed === "") return null;
-  if (trimmed.includes("://") || trimmed.includes(".")) {
+  if (websiteReference(trimmed)) {
     const service = websiteHostForName(trimmed);
     const label = pathTail(trimmed);
     if (service === "") return { service: label || trimmed, label: "" };
@@ -415,6 +416,14 @@ function connectionPieces(
     return { service: prev, label: tail === prev ? "" : tail };
   }
   return { service: tail, label: "" };
+}
+
+/** A URL or a host, not a path ref such as `conn/foo.bar`. */
+function websiteReference(ref: string): boolean {
+  if (ref.includes("://")) return true;
+  const slash = ref.indexOf("/");
+  const head = slash === -1 ? ref : ref.slice(0, slash);
+  return head.includes(".");
 }
 
 function pathTail(raw: string): string {

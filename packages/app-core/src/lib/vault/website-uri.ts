@@ -1,29 +1,26 @@
-/** Normalize a website the person typed before it is sealed (ADR 0172 sites). */
+/**
+ * Normalize a website the person typed before it is sealed (ADR 0172 sites).
+ *
+ * `host:port` and `user:pass@host` are not schemes. Spaces in a path, query,
+ * or hash stay, and the URL parser encodes them. Spaces in the authority
+ * are removed.
+ */
 export function normalizeWebsiteUri(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === "") return "";
-  let work = trimmed.replace(/\s+/g, "");
-  const bareScheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):([^/\s#?].*)$/;
-  const matched = work.match(bareScheme);
-  if (matched && !work.includes("://")) {
-    work = `${matched[1]}://${matched[2]}`;
-  }
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(work)) work = `https://${work}`;
-  try {
-    const url = new URL(work);
-    if (!["http:", "https:"].includes(url.protocol)) return trimmed;
-    const scheme = url.protocol.toLowerCase();
-    const host = url.hostname.replace(/^www\./i, "").toLowerCase();
-    const defaultPort =
-      (scheme === "https:" && url.port === "443") ||
-      (scheme === "http:" && url.port === "80");
-    const port = url.port && !defaultPort ? `:${url.port}` : "";
-    const path =
-      url.pathname === "/" && !url.search && !url.hash ? "" : url.pathname;
-    return `${scheme}//${host}${port}${path}${url.search}${url.hash}`;
-  } catch {
-    return trimmed;
-  }
+  const work = withoutAuthoritySpace(trimmed);
+  const url =
+    httpUrl(work) ?? (prefixHttps(work) ? httpUrl(`https://${work}`) : null);
+  if (url === null) return trimmed;
+  const scheme = url.protocol.toLowerCase();
+  const host = url.hostname.replace(/^www\./i, "").toLowerCase();
+  const defaultPort =
+    (scheme === "https:" && url.port === "443") ||
+    (scheme === "http:" && url.port === "80");
+  const port = url.port && !defaultPort ? `:${url.port}` : "";
+  const path =
+    url.pathname === "/" && !url.search && !url.hash ? "" : url.pathname;
+  return `${scheme}//${host}${port}${path}${url.search}${url.hash}`;
 }
 
 export function normalizeAccountWebsites<T extends { uri: string }>(
@@ -33,4 +30,44 @@ export function normalizeAccountWebsites<T extends { uri: string }>(
     ...entry,
     uri: normalizeWebsiteUri(entry.uri),
   }));
+}
+
+/** Schemes a website field must not rewrite into `https://`. */
+const NON_WEB_SCHEME =
+  /^(?:about|blob|chrome|chrome-extension|data|file|ftp|javascript|mailto|sms|ssh|tel|ws|wss)$/i;
+
+function withoutAuthoritySpace(input: string): string {
+  const scheme = input.indexOf("://");
+  const from = scheme === -1 ? 0 : scheme + 3;
+  const rel = input.slice(from).search(/[/?#]/);
+  if (rel === -1) return input.replace(/\s+/g, "");
+  const at = from + rel;
+  return `${input.slice(0, at).replace(/\s+/g, "")}${input.slice(at)}`;
+}
+
+function httpUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A bare host needs `https://`. An absolute non-web scheme does not. */
+function prefixHttps(value: string): boolean {
+  if (value.includes("://")) return false;
+  if (isHostPort(value) || isUserInfo(value)) return true;
+  return !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value);
+}
+
+/** `example.com:8080` or `localhost:3000/path`, not `https:example.com`. */
+function isHostPort(value: string): boolean {
+  return /^[^:/?#]+:\d+(?:[/?#]|$)/.test(value);
+}
+
+/** `user:pass@host`, not `mailto:ada@host`. */
+function isUserInfo(value: string): boolean {
+  const matched = /^([^:/?#]+):([^:/?#]*)@[^/?#]/.exec(value);
+  return matched !== null && !NON_WEB_SCHEME.test(matched[1] ?? "");
 }
