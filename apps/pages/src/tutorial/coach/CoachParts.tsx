@@ -279,11 +279,9 @@ export function Foot({
           ref={primary}
           type="button"
           className="coach__btn coach__btn--go"
-          aria-disabled={
-            !ready || (requiredAction && tour.action) ? true : undefined
-          }
+          aria-disabled={!ready || tour.action ? true : undefined}
           onClick={() => {
-            if (ready && (!requiredAction || !tour.action)) support.nextStep();
+            if (ready && !tour.action) support.nextStep();
           }}
         >
           {closing ? (
