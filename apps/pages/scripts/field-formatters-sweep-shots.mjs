@@ -634,18 +634,26 @@ async function openTyped(page, pack) {
     .waitFor(PATIENCE);
 }
 
+async function firstVisible(locator) {
+  const count = await locator.count();
+  for (let index = 0; index < count; index += 1) {
+    const candidate = locator.nth(index);
+    if (await candidate.isVisible()) return candidate;
+  }
+  return locator.first();
+}
+
 async function revealField(page, addName, label) {
   const labelled = page.getByLabel(label);
-  // The editor already has this field when the label matches, including when
-  // several nodes share it. Waiting on "Add …" then never returns.
-  if ((await labelled.count()) === 0) {
+  // Hidden duplicates share the label; count() alone can skip "Add …" wrongly.
+  if (!(await visible(labelled))) {
     const add = page
       .getByRole("button", { name: addName, exact: true })
       .first();
     await add.waitFor(PATIENCE);
     await add.click();
   }
-  const field = labelled.first();
+  const field = await firstVisible(labelled);
   await field.waitFor(PATIENCE);
   return field;
 }

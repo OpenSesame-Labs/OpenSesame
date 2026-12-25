@@ -270,12 +270,6 @@ async function generatePassword(page, step, check, first, label) {
     .getByRole("button", { name: "Generate another password" })
     .first();
   await step("item.editor.password", passwordStep);
-  if (process.env.TUTORIALS_PEPPER_BACK === "1") {
-    await revisitPepper(page, step, check, first, label);
-  } else if (recovery) {
-    await generate.click();
-    await step("editor.generate-password", steps.generate);
-  }
   if (process.env.TUTORIALS_GENERATION_FAILURE === "1") {
     await page.getByLabel("Password generator").selectOption("rules");
     for (const option of await page
@@ -303,6 +297,12 @@ async function generatePassword(page, step, check, first, label) {
       `${label}: generation failure stays clear of the retry button`,
     );
     await page.getByLabel("Capital letters", { exact: true }).check();
+  }
+  if (process.env.TUTORIALS_PEPPER_BACK === "1") {
+    await revisitPepper(page, step, check, first, label);
+  } else if (recovery && process.env.TUTORIALS_GENERATION_FAILURE !== "1") {
+    await generate.click();
+    await step("editor.generate-password", steps.generate);
   }
   await recoverEmptyGeneration(page, step, check, first, label, generate);
   const password = page.getByLabel("Password", { exact: true }).first();
