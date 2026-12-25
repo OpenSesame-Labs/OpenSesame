@@ -119,18 +119,22 @@ export async function addGoogleInSetup(page) {
     await federation.click();
   }
   await page.getByRole("button", { name: /Save on this device/ }).click();
-  await page.waitForTimeout(1200);
   const alternatives = page.locator(".caprev__conflict .preset__opt");
-  for (let guard = 0; guard < 8 && (await alternatives.count()) > 0; guard += 1) {
+  for (let guard = 0; guard < 12; guard += 1) {
+    if ((await alternatives.count()) === 0) break;
     await alternatives.first().click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(300);
   }
   if ((await alternatives.count()) > 0) {
     throw new Error("capability review conflict did not resolve");
   }
   const apply = page.getByTestId("capability-apply");
-  if (!(await apply.isDisabled())) await apply.click();
-  await page.waitForTimeout(2000);
+  if ((await apply.count()) > 0 && !(await apply.isDisabled())) {
+    await apply.click();
+  }
+  await page
+    .getByRole("tab", { name: "identity", exact: true })
+    .waitFor({ state: "visible", timeout: 30_000 });
   await page.getByRole("tab", { name: "identity", exact: true }).click();
   await page.getByRole("button", { name: /through Shoo/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();

@@ -136,13 +136,55 @@ describe("UnlockScreen — first run", () => {
       expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 
-  it("offers one no-account road, the local seal, on first run", () => {
+  it("lands the profile picker with Default preselected after Set up your own", () => {
+    render(<UnlockScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Set up your own" }));
+    const lead = screen.getByRole("button", { name: /^Default$/ });
+    expect(document.activeElement).toBe(lead);
+    expect(lead.className).toContain("road--lead");
+    expect(screen.getByRole("button", { name: /^Minimal$/ }).className).toContain(
+      "road--advanced",
+    );
+  });
+
+  it("offers Use without an account on the sign-in road", () => {
     renderSignIn();
     expect(
       screen.getByRole("button", { name: "Use without an account" }),
     ).toBeTruthy();
     noButton(/continue as guest/i);
     noButton("Skip to the guest vault");
+  });
+
+  it("makes one vault for two quick passkey seal presses", async () => {
+    setupHolder.current = ANSWERED;
+    render(<UnlockScreen />);
+    const button = submitButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it("points at the vault another tab made during passkey seal", async () => {
+    setupHolder.current = ANSWERED;
+    v.store.createWithPasskey.mockRejectedValueOnce(
+      new Error(
+        "A vault already exists in this scope. Unlock it before continuing.",
+      ),
+    );
+    render(<UnlockScreen />);
+    fireEvent.click(submitButton());
+    await waitFor(() =>
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Go to my vault" }),
+      ).toBeTruthy(),
+    );
+    await expectSaidOnForm(/already made a vault/);
   });
 
   it("drops the guest link on the local-only road and beside an existing vault", () => {
