@@ -48,7 +48,7 @@ import {
 } from "./observer.js";
 import { type DrivePairing, formatPairingCode } from "./pairing.js";
 import { buildDriveSnapshot } from "./snapshot.js";
-import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const CODE = formatPairingCode(PAIRING);
