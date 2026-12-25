@@ -327,6 +327,12 @@ export async function assertSealNextBlocked(page) {
   await checkTutorialNextBlocked(page, check, next, "unlock.seal-actions");
 }
 
+/** Body copy lives on `.coach__text` (and the message span inside it). */
+function coachBodyHas(copy) {
+  const nodes = document.querySelectorAll(".coach__text, .coach__message");
+  return [...nodes].some((node) => (node.textContent ?? "").includes(copy));
+}
+
 /** The idle coach, after any tour that started on arrival has been left. */
 export async function waitForIdleUnlockCoach(page) {
   await page
@@ -335,10 +341,8 @@ export async function waitForIdleUnlockCoach(page) {
     .waitFor(PATIENCE);
   const idleCopy = "Select the button beside Unlock";
   for (let guard = 0; guard < 4; guard += 1) {
-    const message = page.locator(".coach__message");
-    const visible = await message.isVisible().catch(() => false);
-    const text = visible ? await message.innerText() : "";
-    if (text.includes(idleCopy)) return;
+    const arrived = await page.evaluate(coachBodyHas, idleCopy);
+    if (arrived) return;
     const exit = page.getByRole("button", { name: "Exit tutorial" });
     if (await exit.isVisible().catch(() => false)) {
       await exit.click();
@@ -350,12 +354,5 @@ export async function waitForIdleUnlockCoach(page) {
       break;
     }
   }
-  await page.waitForFunction(
-    (copy) =>
-      (document.querySelector(".coach__message")?.textContent ?? "").includes(
-        copy,
-      ),
-    idleCopy,
-    { timeout: 15_000 },
-  );
+  await page.waitForFunction(coachBodyHas, idleCopy, { timeout: 15_000 });
 }

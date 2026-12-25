@@ -7,8 +7,10 @@
  * way `buildDist` does, opens the account editor, and taps each add key:
  * address, login method, notes, and custom fields. The anchor is sampled
  * in the tap's pointer or touch event, before `tap()` resolves, and then
- * for the following animation frames. Screenshots run after that read, so
- * a one-frame jump cannot settle during a screenshot before the first sample.
+ * for the following animation frames. The notes label is created by that
+ * tap, so those samples start once the row is mounted. Screenshots run
+ * after that read, so a one-frame jump cannot settle during a screenshot
+ * before the first sample.
  *
  * The anchor may not move more than STABLE_PX (4) on y or height. A larger
  * jump is the iOS zoom, a row that grows under the caret, or a focus scroll
@@ -168,7 +170,9 @@ async function park(locator) {
  * Listeners are installed before `tap()` is awaited. The first box is taken
  * synchronously in the pointerdown or touchstart handler, which runs before
  * that promise resolves and before any screenshot. Later boxes are animation
- * frames. A jump that lasts one frame is in the set.
+ * frames. A jump that lasts one frame is in the set. Notes have no label
+ * until the row mounts, so that series waits for `label[for=notes]` and does
+ * not record the missing box.
  */
 async function sampleAcrossTap(page, button, action) {
   await page.evaluate(
@@ -178,11 +182,18 @@ async function sampleAcrossTap(page, button, action) {
         const box = node.getBoundingClientRect();
         return { x: box.x, y: box.y, width: box.width, height: box.height };
       };
+      const notesLabel = () => document.querySelector('label[for="notes"]');
       const anchorOf = () => {
-        if (notes) return document.querySelector('label[for="notes"]');
+        if (notes) return notesLabel();
         return [...document.querySelectorAll(".editor__grouplabel")].find(
           (node) => (node.textContent ?? "").includes(group),
         );
+      };
+      const notesReady = () => {
+        const label = notesLabel();
+        if (!(label instanceof Element)) return false;
+        const box = label.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
       };
       const read = () => {
         const focused = document.activeElement;
@@ -198,7 +209,15 @@ async function sampleAcrossTap(page, button, action) {
       if (window.__iosAnchorStop) window.__iosAnchorStop();
       const samples = [];
       let started = false;
+      let held = 0;
       const pump = () => {
+        // Do not sample the notes label before the row exists. A null box
+        // would drop the frame count below the gate.
+        if (notes && !notesReady() && held < 30) {
+          held += 1;
+          requestAnimationFrame(pump);
+          return;
+        }
         samples.push(read());
         window.__iosAnchorSamples = samples.slice();
         if (samples.length < frames) requestAnimationFrame(pump);
@@ -208,9 +227,7 @@ async function sampleAcrossTap(page, button, action) {
         if (started) return;
         started = true;
         window.__iosAnchorStarted = true;
-        samples.push(read());
-        window.__iosAnchorSamples = samples.slice();
-        if (samples.length < frames) requestAnimationFrame(pump);
+        pump();
       };
       document.addEventListener("pointerdown", onTap, true);
       document.addEventListener("touchstart", onTap, true);

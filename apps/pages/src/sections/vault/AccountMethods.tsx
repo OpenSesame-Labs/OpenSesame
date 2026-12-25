@@ -19,6 +19,7 @@ import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { IconPlus } from "../../components/Icons.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { bindableCredentials, credentialPackSeams } from "./account-secrets.js";
+import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
 import { MethodPicker, methodTitle, newMethod } from "./MethodPicker.js";
 import {
   ApiKeyLines,
@@ -27,7 +28,6 @@ import {
   TokenLines,
 } from "./OtherMethodEditors.js";
 import { PasswordMethodEditor } from "./PasswordMethodEditor.js";
-import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
 
 /** One login method's lines: each value on a line of its own, the × on the first. */
 function MethodLines({
@@ -136,17 +136,20 @@ export function AccountMethods({
   const list = useRef<HTMLDivElement>(null);
   const claimPack = useDraftPacks(packs);
   // Same commit as the new block: a passive effect focuses a frame late, and
-  // iOS scrolls to the block before it has its height.
+  // iOS scrolls to the block before it has its height. Keep the id when the
+  // row is not mounted yet so the next layout pass can focus it.
   useLayoutEffect(() => {
     const id = landing.current;
     if (id === null) return;
-    landing.current = null;
     const blocks = list.current?.querySelectorAll<HTMLElement>("[data-method]");
     for (const candidate of blocks ?? []) {
-      if (candidate.dataset.method !== id) continue;
-      focusFieldWithoutJitter(
-        candidate.querySelector<HTMLElement>("input, select, textarea"),
+      if (candidate.dataset.method !== id || !candidate.isConnected) continue;
+      const field = candidate.querySelector<HTMLElement>(
+        "input, select, textarea",
       );
+      if (field === null || !field.isConnected) return;
+      landing.current = null;
+      focusFieldWithoutJitter(field);
       return;
     }
   });
