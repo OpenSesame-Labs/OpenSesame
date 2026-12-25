@@ -4,11 +4,12 @@ import type {
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { ProtectorUnlockInput } from "@opensesame/app-core/lib/vault/protection/unlock-protector-open.js";
-import type {
-  PasskeyAttachment,
-  PasskeyCreateHandshake,
-  PasskeyCreateOptions,
-  SecondStepId,
+import {
+  type PasskeyAttachment,
+  type PasskeyCreateHandshake,
+  type PasskeyCreateOptions,
+  type SecondStepId,
+  startPasskeyCreateHandshake,
 } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import type { FormEvent, MutableRefObject } from "react";
 import { withUnlockCeremony } from "../../lib/unlock-ceremony-arm.js";
@@ -92,14 +93,31 @@ export async function submitUnlockForm(input: {
   input.event.preventDefault();
   if (input.submitting.current || input.busy) return;
   input.submitting.current = true;
+  let passkeyHandshake: PasskeyCreateHandshake | undefined;
   try {
     input.setError(null);
     input.setBusy(true);
     try {
       if (input.firstRun) {
+        const passkeySeal = input.activeMethod === "passkey";
+        if (passkeySeal) {
+          // Click turn, before makeVault awaits. A passkey seal defers its
+          // feature setup until after the ceremony, so credentials.create
+          // stays inside the tap. submitFirstRunUnlock keeps this controller.
+          input.passkeyAbort.current?.abort();
+          const controller = new AbortController();
+          input.passkeyAbort.current = controller;
+          passkeyHandshake = startPasskeyCreateHandshake(
+            { attachment: input.attachment },
+            controller.signal,
+          );
+        }
         await makeVault(
-          () => submitFirstRunUnlock(input),
-          input.activeMethod === "passkey",
+          () =>
+            submitFirstRunUnlock(
+              passkeyHandshake ? { ...input, passkeyHandshake } : input,
+            ),
+          passkeySeal,
         );
       } else if (input.awaitingPasskeyDuressCode) {
         const outcome = await submitPasskeyDuressCode(input);
@@ -122,9 +140,11 @@ export async function submitUnlockForm(input: {
       }
       input.setConfirm("");
     } catch (caught) {
-      // submitFirstRunUnlock aborts the controller it armed. A makeVault
-      // failure after that still drops a handle the seal left behind.
+      // A first-run passkey failure before or during makeVault still has the
+      // ceremony promise in flight. Sink it before aborting the controller
+      // that started credentials.create, or the rejection is unhandled.
       if (input.firstRun && input.activeMethod === "passkey") {
+        if (passkeyHandshake) void passkeyHandshake.credential.catch(() => {});
         input.passkeyAbort.current?.abort();
         input.passkeyAbort.current = null;
       }
