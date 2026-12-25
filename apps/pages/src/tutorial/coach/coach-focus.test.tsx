@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { type ReactElement, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useGuideTextTarget } from "../registry/guide-text-ready.js";
 import { stubSupportController } from "../support-controller.test-support.js";
 import { Narration } from "./CoachHud.js";
 import { Foot } from "./CoachParts.js";
@@ -144,6 +145,50 @@ it("keeps Next blocked until a text field publishes ready", async () => {
   unmount();
   detach();
   input.remove();
+});
+
+it("notices a ready flag set after the field is mounted", async () => {
+  const input = document.createElement("input");
+  document.body.append(input);
+  const detach = targets.mountGuideTarget("item.editor.name", input);
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  const { result, unmount } = renderHook(() => useGuideTextReadyStep(tour));
+  expect(result.current.action).toBe(false);
+  input.setAttribute("data-guide-text-ready", "false");
+  await waitFor(() => expect(result.current.action).toBe(true));
+  input.setAttribute("data-guide-text-ready", "true");
+  await waitFor(() => expect(result.current.action).toBe(false));
+  unmount();
+  detach();
+  input.remove();
+});
+
+it("publishes data-guide-text-ready before guide subscribers run", () => {
+  let ready: string | null = null;
+  const stop = targets.subscribeToGuideTargets(() => {
+    ready =
+      targets
+        .resolveGuideTargetElement("item.editor.name")
+        ?.getAttribute("data-guide-text-ready") ?? null;
+  });
+  function Field(): ReactElement {
+    const ref = useGuideTextTarget<HTMLInputElement>("item.editor.name");
+    return <input ref={ref} />;
+  }
+  const { unmount } = render(<Field />);
+  expect(ready).toBe("false");
+  unmount();
+  stop();
 });
 
 it("does not move an action step when Next is pressed", () => {

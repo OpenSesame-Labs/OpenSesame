@@ -398,4 +398,66 @@ describe("adjacent tour focus", () => {
     await gatePending;
     await Promise.resolve();
   });
+
+  it("keeps the later run's cursor when the same program settles twice", async () => {
+    const listeners = new Set<GuideRuntimeObserver>();
+    const pending: Array<(outcome: GuideOutcome) => void> = [];
+    const runtime = {
+      start: () =>
+        new Promise<GuideOutcome>((resolve) => {
+          pending.push(resolve);
+        }),
+      next() {},
+      back() {},
+      restart() {},
+      pause() {},
+      cancel() {},
+      snapshot() {
+        throw new Error("unused");
+      },
+      subscribe(observer: GuideRuntimeObserver) {
+        listeners.add(observer);
+        return () => listeners.delete(observer);
+      },
+    } as GuideRuntime;
+    const runner = tourRunner(runtime, AUTHORED_GUIDE_LIMITS);
+    const first = runner.runGuide(REPEATED_NAME_PROGRAM, "authored");
+    const second = runner.runGuide(REPEATED_NAME_PROGRAM, "authored");
+    const later = planGuideSteps(REPEATED_NAME_PROGRAM).beats.filter(
+      (beat) => beat.target === "item.editor.name",
+    )[1];
+    if (!later) throw new Error("fixture");
+    const snapshot: GuideRuntimeSnapshot = {
+      status: "waiting",
+      goal: "vault.item.first",
+      index: later.present,
+      total: REPEATED_NAME_PROGRAM.instructions.length,
+      runId: 2,
+      message: null,
+      error: null,
+      tour: tourView("item.editor.name"),
+    };
+    for (const listener of listeners) listener.onSnapshot(snapshot);
+    expect(listeners.size).toBe(1);
+    expect(runningTourProgram()).toBe(REPEATED_NAME_PROGRAM);
+    expect(runningTourPresentIndex()).toBe(later.present);
+
+    const finishFirst = pending[0];
+    if (!finishFirst) throw new Error("fixture");
+    finishFirst({ kind: "completed", goal: "vault.item.first" });
+    await first;
+    await Promise.resolve();
+    expect(runningTourProgram()).toBe(REPEATED_NAME_PROGRAM);
+    expect(runningTourPresentIndex()).toBe(later.present);
+    expect(listeners.size).toBe(1);
+
+    const finishSecond = pending[1];
+    if (!finishSecond) throw new Error("fixture");
+    finishSecond({ kind: "completed", goal: "vault.item.first" });
+    await second;
+    await Promise.resolve();
+    expect(runningTourProgram()).toBeNull();
+    expect(runningTourPresentIndex()).toBeNull();
+    expect(listeners.size).toBe(0);
+  });
 });

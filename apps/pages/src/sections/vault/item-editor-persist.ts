@@ -41,7 +41,12 @@ export type EditorPersistResult =
   | { ok: true; id: string; folderId: string | null }
   | { ok: false; message: string };
 
-export type EditorSaveFocus = "name" | "username" | "password";
+/**
+ * Where save puts the caret. `name`, `username`, and `password` are the
+ * built-in controls. Anything else is the id of the field that failed
+ * (a typed field, `cert-cn`, or an environment schema control).
+ */
+export type EditorSaveFocus = string;
 
 export type EditorSaveIssue = { message: string; focus?: EditorSaveFocus };
 
@@ -116,7 +121,7 @@ export function editorSaveIssue(
   ) {
     return {
       message: "Enter the certificate's common name before issuing it.",
-      focus: "name",
+      focus: "cert-cn",
     };
   }
   const trimmed = typedName.trim();
@@ -136,7 +141,7 @@ export function editorSaveIssue(
       if (missing.length > 0) {
         return {
           message: `Fill in ${missing.map((field) => field.label).join(", ")} before saving.`,
-          focus: "name",
+          focus: missing[0]?.id ?? "name",
         };
       }
       if (definition.metadata.id === ENVIRONMENT_ITEM_TYPE) {
@@ -149,8 +154,9 @@ export function editorSaveIssue(
           schema: text("schema"),
           aliases: text("aliases"),
         });
-        if (rendered.problems[0]) {
-          return { message: rendered.problems[0].message, focus: "name" };
+        const problem = rendered.problems[0];
+        if (problem) {
+          return { message: problem.message, focus: problem.field };
         }
       }
     }

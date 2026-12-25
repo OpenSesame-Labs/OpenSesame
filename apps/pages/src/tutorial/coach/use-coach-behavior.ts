@@ -154,7 +154,10 @@ export function useGuideTextReadyStep(tour: GuideTourView): GuideTourView {
       const refresh = () => {
         observer.disconnect();
         const node = resolveGuideTargetElement(target);
-        if (node?.hasAttribute("data-guide-text-ready")) {
+        // Arm as soon as the field is mounted. The ready flag is often set
+        // on the next turn, and an observer that waits for the attribute
+        // never hears it flip from false to true.
+        if (node) {
           observer.observe(node, {
             attributes: true,
             attributeFilter: ["data-guide-text-ready"],

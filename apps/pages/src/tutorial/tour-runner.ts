@@ -6,6 +6,10 @@ import type { GuideOrigin } from "./engine.js";
  * One engine's tour. The gate and the shell each build an engine, so each
  * has its own program and cursor. A shared pair would let an idle sibling
  * wipe the tour that is actually on screen.
+ *
+ * The runner is registered only while a guide is in flight. Two `runGuide`
+ * calls can share one program object, so finish identifies its own call
+ * rather than that object: the earlier promise must not clear the later cursor.
  */
 type RunnerTour = {
   program: GuideProgram | null;
@@ -59,35 +63,65 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
     presentIndex: null,
     shownAt: 0,
   };
-  runners.add(tour);
-  runtime.subscribe({
-    onSnapshot(snapshot) {
-      if (!snapshot.tour) {
-        tour.presentIndex = null;
-        return;
-      }
-      tour.presentIndex = snapshot.index;
-      shownClock += 1;
-      tour.shownAt = shownClock;
-    },
-  });
+  let runs = 0;
+  let generation = 0;
+  let unsubscribe: (() => void) | null = null;
+
+  const retain = (): void => {
+    runs += 1;
+    if (runs !== 1) return;
+    runners.add(tour);
+    unsubscribe = runtime.subscribe({
+      onSnapshot(snapshot) {
+        if (!snapshot.tour) {
+          tour.presentIndex = null;
+          return;
+        }
+        tour.presentIndex = snapshot.index;
+        shownClock += 1;
+        tour.shownAt = shownClock;
+      },
+    });
+  };
+
+  const release = (run: number): void => {
+    // A later runGuide owns the cursor, even when it was handed the same
+    // program object. Only the call that is still current may clear it.
+    if (run === generation) {
+      tour.program = null;
+      tour.presentIndex = null;
+    }
+    runs -= 1;
+    if (runs > 0) return;
+    runs = 0;
+    unsubscribe?.();
+    unsubscribe = null;
+    runners.delete(tour);
+  };
+
   return {
     runGuide(
       program: Parameters<GuideRuntime["start"]>[0],
       origin: GuideOrigin,
     ): Promise<GuideOutcome> {
+      retain();
+      const run = ++generation;
       tour.program = program;
       tour.presentIndex = null;
-      const outcome = runtime.start(
-        program,
-        origin === "authored"
-          ? { mode: "tour", limits: authored }
-          : { mode: "tour" },
-      );
+      let outcome: Promise<GuideOutcome>;
+      try {
+        outcome = runtime.start(
+          program,
+          origin === "authored"
+            ? { mode: "tour", limits: authored }
+            : { mode: "tour" },
+        );
+      } catch (error) {
+        release(run);
+        throw error;
+      }
       void outcome.finally(() => {
-        if (tour.program !== program) return;
-        tour.program = null;
-        tour.presentIndex = null;
+        release(run);
       });
       return outcome;
     },
