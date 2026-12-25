@@ -97,6 +97,18 @@ describe("editorSaveIssue legacy passwords", () => {
     });
   });
 
+  it("blocks a cleared legacy password when the canonical id is missing", () => {
+    expect(
+      issueFor([
+        manualPassword("itm_meta:password:legacy", "  ", AT),
+        manualPassword("extra-pass", "older-secret", AT),
+      ]),
+    ).toMatchObject({
+      message: "Enter a password or tap generate to make one.",
+      focus: "password",
+    });
+  });
+
   it("still blocks a blank derived password that has no root", () => {
     const account = makeAccount({
       id: "itm_blank",
