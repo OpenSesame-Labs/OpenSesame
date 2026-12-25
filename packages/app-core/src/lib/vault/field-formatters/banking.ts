@@ -133,7 +133,8 @@ export const ibanFormatter: FieldFormatter = maskedFormatter({
   validate(iban) {
     if (iban.length === 0) return validInput;
     const max = ibanMax(iban);
-    if (iban.length < max) return validInput;
+    const known = iban.length >= 2 && iban.slice(0, 2) in IBAN_LENGTHS;
+    if (iban.length < max && (known || iban.length < 15)) return validInput;
     if (validIban(iban)) return validInput;
     return statusValidation("invalid", "The IBAN check digits don't match.");
   },

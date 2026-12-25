@@ -194,6 +194,8 @@ describe("bank account formatters", () => {
     expect(iban.validate("GB82 WEST 1234 5698 7654 32").ok).toBe(true);
     expect(iban.validate("GB82WEST12345698765433").ok).toBe(false);
     expect(iban.validate("GB82").ok).toBe(true);
+    const dxTypo = `DX${"DE89370400440532013000".slice(2)}`;
+    expect(iban.validate(dxTypo).ok).toBe(false);
     expect(edit(iban, "gb82")).toEqual({
       value: "GB82 ",
       selectionStart: 5,
