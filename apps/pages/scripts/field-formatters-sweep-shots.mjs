@@ -2,27 +2,44 @@
 /**
  * WebKit sweep evidence for typed field formatters (not a merge gate).
  *
+ * package.json script `sweep:field-formatters`:
+ *
  *   cd apps/pages
+ *   # Published app, unformatted fields. No passkey mock and no PIN seal.
+ *   SWEEP_PHASE=before SWEEP_PROFILE=minimal npm run sweep:field-formatters
+ *
+ *   # Local build. EVIDENCE_DIST defaults to apps/pages/dist.
  *   EVIDENCE_DIST=dist SWEEP_PHASE=after SWEEP_PROFILE=default \
- *     SWEEP_OUT=/cursor/stores/bot/sweep/field-formatters/screenshots/after/default \
  *     npm run sweep:field-formatters
  *
- * Serves the built pages on localhost, seals one vault per profile, and types
- * into a new card (`.card`), bank-account IBAN, driving licence, and contact
- * telephone. Two WebKit viewports share the run: iPhone 14 writes the base
- * PNG, iPad Mini writes the same name with an `-ipad` suffix.
+ *   # Every profile (minimal, default, custom, full) when SWEEP_PROFILE is
+ *   # omitted or `all`.
+ *   SWEEP_PHASE=after npm run sweep:field-formatters
+ *
+ * `SWEEP_OUT` is the screenshot root. It defaults to
+ * `/cursor/stores/bot/sweep/field-formatters/screenshots`.
+ * Files land at `{before,after}/<profile>/{iphone,ipad}/`:
  *
  *   typed-card-number.png
  *   typed-iban.png
  *   typed-licence.png
  *   typed-phone.png
  *
- * Screenshots land under
- * `/cursor/stores/bot/sweep/field-formatters/screenshots/{before,after}/<profile>/`.
+ * `before` opens https://opensesame-labs.github.io/OpenSesame/ (base path
+ * `/OpenSesame/`). It walks the named setup profile when that door is up,
+ * then skips any passkey, PIN, or master-password seal and opens the guest
+ * vault so the shots show licence, phone, and card-style fields with no
+ * formatter separators.
  *
- * The vault is sealed with a passkey and the WebAuthn mock only. There is
- * no PIN or master-password fallback. A door that still offers those is a
- * product policy issue (#3121/#3120) and this run fails.
+ * `after` serves the local dist on loopback, installs the passkey mock, and
+ * seals with "Create vault with passkey" only. It types grouped card and
+ * IBAN values, a licence number, and a telephone, rejects a character the
+ * formatter cannot keep, and checks `autoComplete="off"` plus a numeric or
+ * tel keyboard where the formatter asks for one.
+ *
+ * `installGuideHooks` keeps the idle coach from firing during the walk, and
+ * tutorial dismissals run before each seal so a missing support provider
+ * does not sit on the door (`support_provider_missing`).
  *
  * WebKit's origin-private file system rejects a throwaway browser context, so
  * each device gets a persistent profile. Without one the shell stops on
@@ -31,9 +48,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { devices, webkit } from "@playwright/test";
-import { createPage, doorSetup } from "./lib/front-door.mjs";
+import { createPage, doorGuest, doorSetup } from "./lib/front-door.mjs";
 import { openSettingsCategory } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
+import { installGuideHooks } from "./lib/unlock-idle-guide-browser.mjs";
 import {
   confirmMinimal,
   dismissGateOffers,
@@ -41,8 +59,11 @@ import {
 } from "./lib/verification-checklist-setup.mjs";
 
 const PHASE = process.env.SWEEP_PHASE;
-const PROFILE = process.env.SWEEP_PROFILE;
-const outDir = process.env.SWEEP_OUT;
+const PROFILE = process.env.SWEEP_PROFILE ?? "all";
+const SCREENSHOT_ROOT =
+  process.env.SWEEP_OUT ??
+  "/cursor/stores/bot/sweep/field-formatters/screenshots";
+const PRODUCTION_URL = "https://opensesame-labs.github.io/OpenSesame/";
 const dist =
   process.env.EVIDENCE_DIST ?? path.resolve(import.meta.dirname, "../dist");
 const base = process.env.VITE_BASE ?? "/OpenSesame/";
@@ -55,8 +76,8 @@ const SETUP = {
 };
 
 const DEVICES = [
-  { name: "iPhone 14", suffix: "" },
-  { name: "iPad Mini", suffix: "-ipad" },
+  { name: "iPhone 14", folder: "iphone" },
+  { name: "iPad Mini", folder: "ipad" },
 ];
 
 const PACKS = [
@@ -87,27 +108,32 @@ const VAULT_AUTHENTICATOR = {
 };
 
 const PATIENCE = { timeout: 90_000 };
-const CARD_NUMBER = "4111 1111 1111 1111";
-const IBAN = "gb82west12345698765432";
-const LICENCE = "d1234567";
-const PHONE = "4155550100";
+const CARD_DIGITS = "4111111111111111";
+const CARD_GROUPS = "4111 1111 1111 1111";
+const IBAN_RAW = "gb82west12345698765432";
+const IBAN_GROUPS = "GB82 WEST 1234 5698 7654 32";
+const LICENCE_RAW = "d1234567";
+const LICENCE_SHOWN = "D1234567";
+const PHONE_RAW = "4155550100";
+const PHONE_GROUPS = "(415) 555-0100";
 
 const emptyShot = async () => "";
 const emptyRecord = { checks: [] };
 
-if (
-  !PHASE ||
-  !["before", "after"].includes(PHASE) ||
-  !PROFILE ||
-  !outDir ||
-  !SETUP[PROFILE]
-) {
+function selectedProfiles() {
+  if (PROFILE === "all") return Object.keys(SETUP);
+  if (SETUP[PROFILE]) return [PROFILE];
+  return null;
+}
+
+const profiles = selectedProfiles();
+if (!PHASE || !["before", "after"].includes(PHASE) || !profiles) {
   console.error(
-    "SWEEP_PHASE=before|after SWEEP_PROFILE=minimal|default|custom|full SWEEP_OUT=<dir> required",
+    "SWEEP_PHASE=before|after and SWEEP_PROFILE=minimal|default|custom|full|all are required",
   );
   process.exit(2);
 }
-if (!fs.existsSync(path.join(dist, "index.html"))) {
+if (PHASE === "after" && !fs.existsSync(path.join(dist, "index.html"))) {
   console.error(`missing build at ${dist}`);
   process.exit(2);
 }
@@ -116,14 +142,8 @@ if (!devices["iPhone 14"] || !devices["iPad Mini"]) {
   process.exit(2);
 }
 
-fs.mkdirSync(outDir, { recursive: true });
-
-function shot(page, name, suffix) {
-  return page.screenshot({
-    path: path.join(outDir, `${name}${suffix}.png`),
-    fullPage: true,
-    animations: "disabled",
-  });
+function shotDir(profile, folder) {
+  return path.join(SCREENSHOT_ROOT, PHASE, profile, folder);
 }
 
 /**
@@ -161,6 +181,7 @@ async function clearOverlays(page) {
  * Playwright's credential store, then this init script attaches the PRF
  * bytes the vault seal requires. The script is registered after
  * `credentials.install` so it wraps that store, not the browser's own.
+ * Installed for `after` only. The published `before` walk does not seal.
  */
 async function installPasskey(context, page) {
   try {
@@ -227,6 +248,12 @@ async function vaultOpen(page) {
     .locator("visible=true")
     .first()
     .waitFor(PATIENCE);
+}
+
+async function vaultIsOpen(page) {
+  return visible(
+    page.getByRole("button", { name: "Lock vault" }).locator("visible=true"),
+  );
 }
 
 const PASSKEY_POLICY =
@@ -318,10 +345,10 @@ async function sealVault(page) {
  * A build that still opens on "Set up your own" takes that road; the create
  * page takes "Choose features first".
  */
-async function chooseProfile(page) {
+async function chooseProfile(page, profile) {
   await dismissGateOffers(page);
   const choice = page.getByRole("button", {
-    name: SETUP[PROFILE],
+    name: SETUP[profile],
     exact: true,
   });
   const create = createPage(page);
@@ -351,17 +378,67 @@ async function chooseProfile(page) {
       await legacy.click();
     } else if ((await visible(create)) || (await visible(setup))) {
       await setup.click();
-    } else if (PROFILE === "default") {
+    } else if (profile === "default") {
       return;
     } else {
-      throw new Error(`setup picker did not open for ${PROFILE}`);
+      throw new Error(`setup picker did not open for ${profile}`);
     }
     await choice.waitFor(PATIENCE);
   }
   await dismissGateOffers(page);
   await choice.click();
-  if (PROFILE === "minimal") await confirmMinimal(page, emptyShot, emptyRecord);
-  if (PROFILE === "custom") await finishCustom(page, emptyShot, emptyRecord);
+  if (profile === "minimal") await confirmMinimal(page, emptyShot, emptyRecord);
+  if (profile === "custom") await finishCustom(page, emptyShot, emptyRecord);
+}
+
+async function openGuest(page) {
+  for (const name of ["Try it without saving", "Skip to the guest vault"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    if (!(await visible(button))) continue;
+    await button.click();
+    const opened = await page
+      .locator(".vault")
+      .first()
+      .waitFor({ timeout: 30_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (opened) return true;
+  }
+  // The shared helper is the same guest road, kept for callers that tap.
+  if (await visible(doorGuest(page))) {
+    await doorGuest(page).click();
+    return page
+      .locator(".vault")
+      .first()
+      .waitFor({ timeout: 30_000 })
+      .then(() => true)
+      .catch(() => false);
+  }
+  return false;
+}
+
+/**
+ * Published app: try the named profile, then leave any seal door alone and
+ * open the guest vault. Formatter separators are a failure here.
+ */
+async function enterBefore(page, profile) {
+  await clearOverlays(page);
+  if (await visible(doorSetup(page))) {
+    try {
+      await chooseProfile(page, profile);
+    } catch (error) {
+      console.log(`before ${profile}: ${error.message}`);
+    }
+    if (await vaultIsOpen(page)) return;
+    console.log(`before ${profile}: skipping vault seal`);
+    await page.goto(PRODUCTION_URL, { waitUntil: "domcontentloaded" });
+    await clearOverlays(page);
+  }
+  if (await openGuest(page)) return;
+  if (await vaultIsOpen(page)) return;
+  throw new Error(
+    `before ${profile}: guest vault did not open; passkey seal was not used`,
+  );
 }
 
 async function gotoVaultRoute(page, route) {
@@ -452,6 +529,47 @@ async function typeInto(field, text) {
   await field.pressSequentially(text, { delay: 20 });
 }
 
+async function readSettled(field, ready) {
+  let value = "";
+  const deadline = Date.now() + 2_000;
+  while (Date.now() < deadline) {
+    value = await field.inputValue();
+    if (ready(value)) return value;
+    await field.page().waitForTimeout(40);
+  }
+  return value;
+}
+
+function plainField(value) {
+  return value.length > 0 && !value.includes(" ") && !/[()]/.test(value);
+}
+
+async function expectAutocompleteOff(field, name) {
+  const auto = await field.getAttribute("autocomplete");
+  if (auto !== "off") {
+    throw new Error(`${name} autocomplete=${auto ?? "unset"}, expected off`);
+  }
+}
+
+async function expectInputMode(field, name, mode) {
+  const actual = await field.getAttribute("inputmode");
+  if (actual !== mode) {
+    throw new Error(`${name} inputmode=${actual ?? "unset"}, expected ${mode}`);
+  }
+}
+
+async function expectRejects(field, name, char) {
+  const before = await field.inputValue();
+  await field.pressSequentially(char, { delay: 20 });
+  const value = await readSettled(
+    field,
+    (current) => !current.includes(char) && current === before,
+  );
+  if (value.includes(char) || value !== before) {
+    throw new Error(`${name} accepted ${JSON.stringify(char)}: ${value}`);
+  }
+}
+
 async function revealSecret(page, field, name) {
   const button = page.getByRole("button", {
     name: `Reveal ${name}`,
@@ -469,22 +587,63 @@ async function revealSecret(page, field, name) {
     .catch(() => undefined);
 }
 
-async function captureFields(page, suffix) {
+async function settleField(field, spec) {
+  await typeInto(field, spec.raw);
+  if (spec.phase === "before") {
+    const value = await readSettled(field, plainField);
+    if (!plainField(value)) {
+      throw new Error(
+        `before ${spec.name} shows formatter separators: ${value || "(empty)"}`,
+      );
+    }
+    return;
+  }
+  const value = await readSettled(field, (current) => current === spec.shown);
+  if (value !== spec.shown) {
+    throw new Error(`${spec.name} expected ${spec.shown} but saw ${value}`);
+  }
+  await expectAutocompleteOff(field, spec.name);
+  if (spec.inputMode) await expectInputMode(field, spec.name, spec.inputMode);
+  await expectRejects(field, spec.name, spec.junk);
+}
+
+async function shoot(page, dir, name) {
+  await page.screenshot({
+    path: path.join(dir, `${name}.png`),
+    fullPage: false,
+    animations: "disabled",
+  });
+}
+
+async function captureFields(page, dir, phase) {
   await openTyped(page, PACKS[0]);
   const number = await revealField(page, "Add number", /^Number$/);
-  await typeInto(number, CARD_NUMBER);
+  await settleField(number, {
+    phase,
+    name: "card number",
+    raw: CARD_DIGITS,
+    shown: CARD_GROUPS,
+    inputMode: "numeric",
+    junk: "x",
+  });
   await revealSecret(page, number, "number");
+  await number.click();
   await number.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(150);
-  await shot(page, "typed-card-number", suffix);
+  await shoot(page, dir, "typed-card-number");
 
   await openTyped(page, PACKS[1]);
   const iban = await revealField(page, "Add iban", /^IBAN$/);
-  await typeInto(iban, IBAN);
+  await settleField(iban, {
+    phase,
+    name: "IBAN",
+    raw: IBAN_RAW,
+    shown: IBAN_GROUPS,
+    inputMode: null,
+    junk: "!",
+  });
   await revealSecret(page, iban, "iban");
   await iban.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(150);
-  await shot(page, "typed-iban", suffix);
+  await shoot(page, dir, "typed-iban");
 
   await openTyped(page, PACKS[2]);
   const country = page.getByLabel(/Issuing country/);
@@ -495,40 +654,57 @@ async function captureFields(page, suffix) {
     "Add licence number",
     /^Licence number$/,
   );
-  await typeInto(licence, LICENCE);
+  await settleField(licence, {
+    phase,
+    name: "licence",
+    raw: LICENCE_RAW,
+    shown: LICENCE_SHOWN,
+    inputMode: null,
+    junk: "@",
+  });
   await revealSecret(page, licence, "licence number");
   await licence.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(150);
-  await shot(page, "typed-licence", suffix);
+  await shoot(page, dir, "typed-licence");
 
   await openTyped(page, PACKS[3]);
   const phoneField = await revealField(page, "Add telephone", /^Telephone/);
-  await typeInto(phoneField, PHONE);
+  await settleField(phoneField, {
+    phase,
+    name: "phone",
+    raw: PHONE_RAW,
+    shown: PHONE_GROUPS,
+    inputMode: "tel",
+    junk: "a",
+  });
+  await phoneField.click();
   await phoneField.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(150);
-  await shot(page, "typed-phone", suffix);
+  await shoot(page, dir, "typed-phone");
 }
 
-async function walkDevice(url, device) {
+async function walkDevice(url, profile, device) {
   const options = { ...devices[device.name] };
   delete options.defaultBrowserType;
-  // A normal WebKit context fails `navigator.storage.getDirectory()` and the
-  // shell never leaves the boot error. A profile lets OPFS open.
   const userDataDir = fs.mkdtempSync("/tmp/ff-sweep-");
   const context = await webkit.launchPersistentContext(userDataDir, options);
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, "webdriver", { get: () => false });
-  });
   const page = await context.newPage();
   page.on("pageerror", (error) => {
     console.error(`pageerror: ${error.message}`);
   });
+  const dir = shotDir(profile, device.folder);
+  fs.mkdirSync(dir, { recursive: true });
   try {
-    await installPasskey(context, page);
+    // Long idle so the unlock coach does not cover the door. Tutorials are
+    // dismissed below; together they avoid support_provider_missing.
+    await installGuideHooks(context, 60_000);
+    if (PHASE === "after") await installPasskey(context, page);
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await clearOverlays(page);
-    await chooseProfile(page);
-    await sealVault(page);
+    if (PHASE === "before") {
+      await enterBefore(page, profile);
+    } else {
+      await chooseProfile(page, profile);
+      await sealVault(page);
+    }
     await page
       .waitForFunction(() => navigator.serviceWorker?.controller, null, {
         timeout: 30_000,
@@ -537,25 +713,37 @@ async function walkDevice(url, device) {
     await clearOverlays(page);
     await enableCoreTypes(page);
     await clearOverlays(page);
-    await enableFormatterPacks(page);
+    if (PHASE === "before") {
+      await enableFormatterPacks(page).catch((error) => {
+        console.log(`before: item types skipped (${error.message})`);
+      });
+    } else {
+      await enableFormatterPacks(page);
+    }
     await clearOverlays(page);
-    await captureFields(page, device.suffix);
-    console.log(`OK ${PHASE}/${PROFILE} ${device.name} → ${outDir}`);
+    await captureFields(page, dir, PHASE);
+    console.log(`OK ${PHASE}/${profile} ${device.name} → ${dir}`);
   } finally {
     await context.close();
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 }
 
-const served = await serveLoopbackDist({ dist, base, host: "localhost" });
+let served = null;
 try {
-  for (const device of DEVICES) {
-    await walkDevice(served.href, device);
+  const origin = PHASE === "after" ? null : PRODUCTION_URL;
+  if (PHASE === "after") {
+    served = await serveLoopbackDist({ dist, base, host: "localhost" });
   }
-  console.log(`OK ${PHASE}/${PROFILE} → ${outDir}`);
+  for (const profile of profiles) {
+    for (const device of DEVICES) {
+      await walkDevice(served ? served.href : origin, profile, device);
+    }
+  }
+  console.log(`OK ${PHASE} → ${SCREENSHOT_ROOT}`);
 } catch (error) {
-  console.error(`FAIL ${PHASE}/${PROFILE}: ${error.message}`);
+  console.error(`FAIL ${PHASE}: ${error.message}`);
   process.exitCode = 1;
 } finally {
-  await served.close();
+  if (served) await served.close();
 }

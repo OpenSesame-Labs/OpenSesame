@@ -6,7 +6,7 @@ import {
   methodsOfType,
   passwordMethod,
 } from "@opensesame/vault-core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CopyButton, FieldRow } from "../../components/FieldRow.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
@@ -75,7 +75,16 @@ export function AccountDetail({
     (method) => method.id !== firstPassword?.id,
   );
   const [older, setOlder] = useState({ id: item.id, open: false });
-  if (older.id !== item.id) setOlder({ id: item.id, open: false });
+  // Reset after commit when the open account changes. Deriving `showOlder`
+  // from the id keeps the list collapsed on the render that swaps accounts;
+  // the effect drops a stale open flag so returning to this account stays shut.
+  useEffect(() => {
+    setOlder((current) =>
+      current.id === item.id && !current.open
+        ? current
+        : { id: item.id, open: false },
+    );
+  }, [item.id]);
   const showOlder = older.id === item.id && older.open;
   const passwordChanged = firstPassword
     ? formatDate(firstPassword.changedAt)
