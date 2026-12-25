@@ -81,10 +81,11 @@ export function unlockGoVerb(input: GoVerbInput): string {
 /** Heading for the unlock card. */
 export function unlockTitle(input: {
   signIn: boolean;
+  signInStage?: boolean;
   firstRun: boolean;
   awaitingSecondStep: boolean;
 }): string {
-  if (input.signIn) return "Sign in";
+  if (input.signIn || input.signInStage) return "Sign in";
   if (input.firstRun) return "Use a passkey or PIN";
   if (input.awaitingSecondStep) return "Confirm it’s you";
   return "Unlock";
