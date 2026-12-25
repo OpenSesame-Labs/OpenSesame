@@ -200,8 +200,14 @@ export function CountrySelect({
   value: string;
   onChange: (next: string) => void;
 }) {
+  const normalized = normalizeCountryCode(value);
   const selected = selectedCountry(value);
   const known = COUNTRIES.some((country) => country.code === selected);
+
+  useLayoutEffect(() => {
+    if (normalized && normalized !== value) onChange(normalized);
+  }, [value, normalized, onChange]);
+
   return (
     <select
       id={id}
