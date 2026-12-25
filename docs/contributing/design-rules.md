@@ -108,7 +108,7 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   `apps/pages` is a broker, and nothing — no operator ceremony, no Identity
   API, no Host, no daemon, no localhost — may be placed in front of its first
   screen. On a device with no vault that screen is the **create page**
-  (`screens/FrontDoor.tsx`, `screens/door/CreateVaultForm.tsx`,
+  (`screens/FrontDoor.tsx`, passkey seal on `screens/UnlockScreen.tsx`,
   [ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)): a
   password typed twice and one key, **Create my vault**. Every other way to
   start is a link under it: **Try it without saving** (the guest vault),

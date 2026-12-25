@@ -108,7 +108,6 @@ const PRE_SLICE_APP_CORE_PASSWORD_SEAL = [
 const PRE_SLICE_PAGES_PASSWORD_SEAL = [
   "apps/pages/src/modules/sharing.live/live-join-ask-state.ts [store.create(]",
   "apps/pages/src/screens/UnlockScreen.tsx [password-unlock-tab]",
-  "apps/pages/src/screens/door/CreateVaultForm.tsx [vaultStore.create(]",
   "apps/pages/src/screens/unlock/Notes.tsx [password-unlock-tab]",
   "apps/pages/src/screens/unlock/unlock-method-tabs.ts [password-unlock-tab]",
   "apps/pages/src/sections/settings/security/SecretKeyCard.tsx [enrollPassword]",

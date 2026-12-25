@@ -1,4 +1,5 @@
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
+import { isCeremonyMethod } from "./labels.js";
 import { describeWebauthnError } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { WrongPasswordError } from "@opensesame/vault-core";
 import type { MutableRefObject } from "react";
@@ -45,9 +46,11 @@ export function applyUnlockSubmitFailure(input: {
   // Granted by useRefocusAfterFailure once the form has re-enabled.
   input.pendingFocus.current = input.awaitingSecondStep
     ? input.totpRef
-    : input.activeMethod === "pin"
-      ? input.pinRef
-      : input.activeMethod === "recovery" || input.activeMethod === "age"
-        ? input.protectorRef
-        : input.passwordRef;
+    : isCeremonyMethod(input.activeMethod)
+      ? null
+      : input.activeMethod === "pin"
+        ? input.pinRef
+        : input.activeMethod === "recovery" || input.activeMethod === "age"
+          ? input.protectorRef
+          : input.passwordRef;
 }

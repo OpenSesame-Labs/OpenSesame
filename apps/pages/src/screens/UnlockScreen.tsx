@@ -688,7 +688,7 @@ function UnlockForm({
             />
           ) : null}
 
-          {showsPrimaryField && activeMethod === "password" && (
+          {showsPrimaryField && !firstRun && activeMethod === "password" && (
             <div className="field">
               <label htmlFor="master">Password</label>
               <div className="unlock__reveal">

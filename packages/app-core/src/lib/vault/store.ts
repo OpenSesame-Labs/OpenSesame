@@ -62,7 +62,10 @@ import {
   sealNewVaultWithPasskey,
   wrapVaultKeyWithCeremony,
 } from "./passkey-unlock-session.js";
-import type { PasskeyCreateOptions } from "./protection/adapters/webauthn-prf-ceremony.js";
+import type {
+  PasskeyCreateHandshake,
+  PasskeyCreateOptions,
+} from "./protection/adapters/webauthn-prf-ceremony.js";
 import { VaultProtectionBrowserService } from "./protection/browser-service.js";
 import { ProtectionError } from "./protection/errors.js";
 import { ProtectionSessionGuard } from "./protection/session-guard.js";
@@ -600,6 +603,7 @@ export class VaultStore {
   async createWithPasskey(
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    createHandshake?: PasskeyCreateHandshake,
   ): Promise<void> {
     this.#requireEmptyVault();
     const original = this.#protectionOperation();
@@ -614,6 +618,7 @@ export class VaultStore {
       },
       signal,
       options,
+      createHandshake,
     );
   }
 

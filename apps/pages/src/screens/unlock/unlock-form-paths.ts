@@ -5,8 +5,9 @@ import type {
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
 import type {
   PasskeyAttachment,
+  PasskeyCreateHandshake,
   PasskeyCreateOptions,
-} from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
+} from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { isPrfUnsupported } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import {
   type UnlockTabId,
@@ -32,6 +33,7 @@ type UnlockStore = Readonly<{
   createWithPasskey: (
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    createHandshake?: PasskeyCreateHandshake,
   ) => Promise<void>;
   createWithPin: (pin: string) => Promise<void>;
   createGuest: (options?: { resume?: boolean }) => Promise<void>;
@@ -59,25 +61,26 @@ export async function submitFirstRunUnlock(input: {
   store: UnlockStore;
   passkeyAbort: MutableRefObject<AbortController | null>;
   attachment?: PasskeyCreateOptions["attachment"];
+  passkeyHandshake?: PasskeyCreateHandshake;
   pin: string;
   confirm: string;
   setPin: (value: string) => void;
 }): Promise<void> {
   if (input.activeMethod === "passkey") {
-    const controller = new AbortController();
-    input.passkeyAbort.current = controller;
+  const controller = input.passkeyAbort.current;
     try {
-      await input.store.createWithPasskey(controller.signal, {
-        attachment: input.attachment,
-      });
+      await input.store.createWithPasskey(
+        controller?.signal,
+        { attachment: input.attachment },
+        input.passkeyHandshake,
+      );
     } finally {
-      if (input.passkeyAbort.current === controller)
+      if (controller && input.passkeyAbort.current === controller)
         input.passkeyAbort.current = null;
     }
     return;
   }
-  // A password is the create page's (ADR 0232); this form seals with a key
-  // that belongs to the device.
+  // First-run seal is passkey or device PIN only.
   if (input.activeMethod !== "pin") {
     throw new Error("Choose a passkey or a PIN for this vault.");
   }

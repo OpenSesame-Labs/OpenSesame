@@ -20,11 +20,17 @@ import {
   totpCode,
 } from "@opensesame/vault-core";
 import {
+  type PasskeyCreateHandshake,
   type PasskeyCreateOptions,
   createPasskeyUnlockCeremonyDefault,
+  finishPasskeyCreateHandshake,
   getPasskeyUnlockCeremonyDefault,
   getPasskeyUnlockCeremonyForDefault,
+  startPasskeyCreateHandshake,
 } from "./protection/adapters/webauthn-prf-ceremony.js";
+
+export type { PasskeyCreateHandshake, PasskeyCreateOptions };
+export { finishPasskeyCreateHandshake, startPasskeyCreateHandshake };
 import type { UnlockTabId } from "./protection/unlock-protector-methods.js";
 import { chooseUnlockMethod } from "./unlock-preference.js";
 
