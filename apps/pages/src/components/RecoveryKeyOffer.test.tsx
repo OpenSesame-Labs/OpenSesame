@@ -1,8 +1,11 @@
 /** @vitest-environment jsdom */
+// Recovery-key sheet invariants for the passkey create flow (coverage that
+// lived in `screens/door/CreateVaultForm.test.tsx` before the door split).
 import "fake-indexeddb/auto";
 import {
   offerRecoveryKey,
   recoveryKeyOffered,
+  recoveryQuestionOpen,
   settleRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
