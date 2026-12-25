@@ -13,7 +13,6 @@ import {
   type FieldValue,
   type FieldValues,
   type ItemTypeDefinition,
-  definitionFields,
   findField,
   subtitleFor,
 } from "@opensesame/vault-item-types";
@@ -252,7 +251,11 @@ export function deriveDropDisplayName(
   return compact.length <= 8 ? compact : compact.slice(-8);
 }
 
-/** A plugin item's name from its identity fields, else its subtitle. */
+/**
+ * A plugin item's name from its identity fields, else its subtitle.
+ * Remaining fields stay out of the title. A document number or similar
+ * identifier must not be sealed into `item.name`.
+ */
 export function deriveTypedDisplayName(item: TypedItem): string | null {
   const definition = definitionFor(item);
   if (definition === undefined) return null;
@@ -262,12 +265,7 @@ export function deriveTypedDisplayName(item: TypedItem): string | null {
     if (named !== null) return named;
   }
   const subtitle = subtitleFor(definition, item.values).trim();
-  if (subtitle !== "") return subtitle;
-  for (const field of definitionFields(definition)) {
-    const text = fieldText(field, item.values[field.id]);
-    if (text !== "") return text;
-  }
-  return null;
+  return subtitle === "" ? null : subtitle;
 }
 
 /**

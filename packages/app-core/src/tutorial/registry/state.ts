@@ -67,12 +67,15 @@ export function setEditorPasswordCommitted(committed: boolean): void {
 }
 
 /**
- * A tour is starting, or starting over. The password step must not already
- * be finished from an earlier visit. Unmount clears the same flag; the test
- * reset is not that production path.
+ * A tour is starting, or starting over. The password step and any text-ready
+ * marker must not already be finished from an earlier visit, or a restarted
+ * walk treats an empty name, username, PIN, or unlock field as ready.
+ * Unmount clears the same flags; the test reset is not that production path.
  */
 export function resetGuideTourState(): void {
-  if (!editorPasswordCommitted) return;
+  const hadText = textReady.size > 0;
+  textReady.clear();
+  if (!hadText && !editorPasswordCommitted) return;
   editorPasswordCommitted = false;
   announceGuideStateChange();
 }

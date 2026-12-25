@@ -35,6 +35,7 @@ import {
   resetGuidePredicatesForTest,
   resetGuideTourState,
   setEditorPasswordCommitted,
+  setGuideTextReady,
 } from "./state.js";
 import { mountGuideTarget } from "./targets.js";
 
@@ -114,6 +115,27 @@ describe("reading a predicate", () => {
     expect(readGuidePredicate("editor.password.committed")).toBe(false);
     resetGuideTourState();
     expect(readGuidePredicate("editor.password.committed")).toBe(false);
+  });
+
+  it("clears text-ready markers when a tour starts", () => {
+    for (const target of [
+      "item.editor.name",
+      "item.editor.username",
+      "unlock.seal-pin-entry",
+      "unlock.secret",
+    ]) {
+      setGuideTextReady(target, true);
+      expect(readGuidePredicate(`guide.text-ready.${target}`)).toBe(true);
+    }
+    resetGuideTourState();
+    for (const target of [
+      "item.editor.name",
+      "item.editor.username",
+      "unlock.seal-pin-entry",
+      "unlock.secret",
+    ]) {
+      expect(readGuidePredicate(`guide.text-ready.${target}`)).toBe(false);
+    }
   });
 
   it("reports where the person is, from the route registry rather than the raw path", () => {
