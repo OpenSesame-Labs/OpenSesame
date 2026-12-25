@@ -232,8 +232,8 @@ async function configurePassword(page, step, check, first, label, phone) {
 }
 
 async function generatePassword(page, step, check, first, label) {
+  // Typing or Generate completes this step. Generate is not its own index.
   await step("item.editor.password", first + 3);
-  await step("editor.generate-password", first + 3);
   const generate = page
     .getByRole("button", { name: "Generate another password" })
     .first();
@@ -248,7 +248,7 @@ async function generatePassword(page, step, check, first, label) {
       await option.uncheck();
     }
     await generate.click();
-    await step("editor.generate-password", first + 3);
+    await step("item.editor.password", first + 3);
     const [errorBox, buttonBox] = await Promise.all([
       page
         .getByRole("img", { name: /Could not generate a password/ })

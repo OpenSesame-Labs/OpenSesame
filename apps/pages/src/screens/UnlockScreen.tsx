@@ -42,7 +42,6 @@ import { useFileWaitingForVault } from "../bindings/pending-import.js";
 import { IconEye, IconEyeOff } from "../components/Icons.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
-import { focusGuideTextTarget } from "../tutorial/coach/guide-text-focus.js";
 import { attachGuideTextReady } from "../tutorial/registry/guide-text-ready.js";
 import { GuideTarget } from "../tutorial/registry/react.jsx";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
@@ -726,13 +725,7 @@ function UnlockForm({
                     }
                   : {})}
                 disabled={busy || lockedFor > 0}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setPin(next);
-                  if (sealPin && pinPolicyProblems(next).length === 0) {
-                    focusGuideTextTarget("unlock.seal-pin-confirm");
-                  }
-                }}
+                onChange={(event) => setPin(event.target.value)}
               />
               {pinProblem ? (
                 <p id="unlock-pin-hint" className="hint" aria-live="polite">
