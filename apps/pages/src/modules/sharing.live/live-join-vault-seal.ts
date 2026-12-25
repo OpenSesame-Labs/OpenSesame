@@ -25,18 +25,17 @@ export async function sealJoinerVault(input: {
   const priorTomb = input.store.activeTomb();
   let handshake: PasskeyCreateHandshake | undefined;
   try {
+    // credentials.create must run in the tap, before the first await.
+    handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
     if (input.vaultStatus === "locked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
     }
-    handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
     await input.store.createWithPasskey(
       input.signal,
       PLATFORM,
       handshake,
     );
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
-    // Same offer the door's makeVault makes once the owner record exists.
-    offerRecoveryKey();
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
     // sealNewVault can switch tombs and then throw, and createWithPasskey
@@ -65,4 +64,7 @@ export async function sealJoinerVault(input: {
     }
     throw caught;
   }
+  // Same offer the door's makeVault makes once the owner record exists.
+  // Outside the rollback: a throw here must not delete a sealed vault.
+  offerRecoveryKey();
 }

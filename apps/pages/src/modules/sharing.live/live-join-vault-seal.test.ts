@@ -115,6 +115,59 @@ describe("sealJoinerVault rollback", () => {
     expect(offerRecoveryKey).not.toHaveBeenCalled();
   });
 
+  it("starts the passkey handshake before sealNewVault resolves", async () => {
+    const signal = new AbortController().signal;
+    let handshakeCallsWhenSealRuns = 0;
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("locked-prior"),
+      createWithPasskey: vi.fn().mockResolvedValue(undefined),
+    };
+    sealNewVault.mockImplementationOnce(async () => {
+      handshakeCallsWhenSealRuns =
+        startPasskeyCreateHandshake.mock.calls.length;
+    });
+    await sealJoinerVault({
+      store: store as never,
+      vaultStatus: "locked",
+      cleanedName: "Alex",
+      signal,
+    });
+    expect(handshakeCallsWhenSealRuns).toBe(1);
+    expect(startPasskeyCreateHandshake).toHaveBeenCalledWith(
+      { attachment: "platform" },
+      signal,
+    );
+    const handshakeOrder =
+      startPasskeyCreateHandshake.mock.invocationCallOrder[0];
+    const sealOrder = sealNewVault.mock.invocationCallOrder[0];
+    expect(handshakeOrder).toBeLessThan(sealOrder);
+    expect(removeVault).not.toHaveBeenCalled();
+  });
+
+  it("does not remove a sealed vault when offerRecoveryKey throws", async () => {
+    const store = {
+      activeTomb: vi
+        .fn()
+        .mockReturnValueOnce("prior")
+        .mockReturnValue("new-shell"),
+      createWithPasskey: vi.fn().mockResolvedValue(undefined),
+    };
+    offerRecoveryKey.mockImplementationOnce(() => {
+      throw new Error("offer failed");
+    });
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "empty",
+        cleanedName: "Alex",
+      }),
+    ).rejects.toThrow("offer failed");
+    expect(ensureOwnerPerson).toHaveBeenCalledWith("new-shell", "Alex");
+    expect(offerRecoveryKey).toHaveBeenCalledTimes(1);
+    expect(removeVault).not.toHaveBeenCalled();
+    expect(switchVault).not.toHaveBeenCalled();
+  });
+
   it("offers the recovery key after the owner record is in place", async () => {
     const store = {
       activeTomb: vi.fn().mockReturnValue("new-shell"),
