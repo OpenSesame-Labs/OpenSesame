@@ -160,7 +160,10 @@ export function deriveCardDisplayName(
   return null;
 }
 
-/** The first non-empty line of the note. The type title is not a name. */
+/**
+ * The first non-empty line, for lists and placeholders. Note text is secret
+ * and must not be sealed into `name`; `resolveSaveName` uses a plain label.
+ */
 export function deriveNoteDisplayName(
   note: Pick<NoteItem, "notes">,
 ): string | null {
@@ -281,8 +284,19 @@ export function resolveAccountSaveName(
 }
 
 /**
+ * A note title that carries no secret. The body may still name the row on
+ * screen; metadata that exposes `item.name` gets the kind and the day.
+ */
+function noteSaveName(note: Pick<NoteItem, "createdAt">): string {
+  const day = note.createdAt.trim().slice(0, 10);
+  const label = KIND_LABEL.note;
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${label} · ${day}` : label;
+}
+
+/**
  * The name to seal. An explicit title wins. Otherwise the derived name, or
- * `Drop` when a drop has nothing else to be called. Null when there is no
+ * `Drop` when a drop has nothing else to be called. A note without an
+ * explicit title gets `noteSaveName`, never its body. Null when there is no
  * name to keep and nothing to derive.
  */
 export function resolveSaveName(
@@ -295,6 +309,7 @@ export function resolveSaveName(
   }
   const trimmed = typedName.trim();
   if (nameExplicit && trimmed !== "") return trimmed;
+  if (item.kind === "note") return noteSaveName(item);
   const derived = deriveKindName(item);
   if (derived !== null) return derived;
   if (item.kind === "drop") return "Drop";

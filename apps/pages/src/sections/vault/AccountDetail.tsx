@@ -39,8 +39,9 @@ function MethodRows({
   ports: MethodRowPorts;
   onSave: (method: PasswordMethod) => Promise<void>;
 }) {
-  // The tutorials point at the first password's copy key, one target.
-  const primary = passwordMethod(item);
+  // The live password is the canonical method, matching the editor. The
+  // tutorials point at that row's copy key, one target.
+  const primary = primaryPasswordMethod(item) ?? passwordMethod(item);
   const displayMethods = item.methods.filter(
     (method) => method.type !== "password" || method.id === primary?.id,
   );

@@ -6,6 +6,7 @@ import {
   type PasswordMethod,
   type VaultItem,
   createItem,
+  newUri,
   passwordMethod,
 } from "@opensesame/vault-core";
 import { cleanup, screen, waitFor } from "@testing-library/react";
@@ -106,6 +107,38 @@ describe("ItemEditor", () => {
     await expectInTray("Enter a password or tap generate");
     expect(document.activeElement).toBe(screen.getByLabelText(/^Password$/i));
     expect(saveItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps the folder when a derived account title contains a slash", async () => {
+    const account = makeAccount({
+      id: "itm_derived",
+      name: "example.com/ada",
+      username: "ada",
+      uris: [newUri("https://example.com/login")],
+      folderId: "work",
+    });
+    vault.current = {
+      items: [account],
+      folders: [{ id: "work", name: "Work", createdAt: "2026-01-01" }],
+    };
+    renderEditor("/vault/itm_derived/edit");
+    const name = screen.getByLabelText(/^Name$/i);
+    expect(name).toHaveProperty("value", "");
+    expect(name.getAttribute("placeholder")).toBe("example.com/ada");
+    await userEvent.click(name);
+    await userEvent.tab();
+    expect(name).toHaveProperty("value", "");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+    const [item, folder] = saveItem.mock.calls[0] as [
+      VaultItem,
+      Folder | undefined,
+    ];
+    expect(item).toMatchObject({
+      name: "example.com/ada",
+      folderId: "work",
+    });
+    expect(folder).toMatchObject({ id: "work", name: "Work" });
   });
 
   it("saves a derived name and normalizes the website when the title is left blank", async () => {
