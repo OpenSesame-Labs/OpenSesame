@@ -215,12 +215,24 @@ async function walkRemove(ctx) {
   await page
     .getByText("app.env", { exact: true })
     .waitFor({ state: "detached", timeout: 15000 });
-  const roads = await page
-    .getByRole("button", {
-      name: /^(Create my vault|Import passwords)$/,
-    })
-    .count();
-  check(roads === 2, "remove: the door is back, with every road on it");
+  // Same roads as checkFrontDoor and mobile-gates doorRoads (ADR 0232).
+  for (const name of [
+    "Set up your own",
+    "Join a session",
+    "Import passwords",
+    "Try it without saving",
+  ]) {
+    check(
+      (await page.getByRole("button", { name, exact: true }).count()) === 1,
+      `remove: the door offers "${name}"`,
+    );
+  }
+  check(
+    (await page
+      .getByRole("button", { name: "Create my vault", exact: true })
+      .count()) === 0,
+    "remove: the door is back, with every road on it",
+  );
   await context.close();
 }
 
