@@ -8,7 +8,7 @@ import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import { joinLive } from "@opensesame/app-core/lib/live/session.js";
 import { checkWebauthnHost } from "@opensesame/app-core/lib/vault/unlock-methods.js";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
 import { usePasskeyRoad } from "../../screens/unlock/use-passkey-road.js";
 import { requestVaultEntry } from "./live-entry.js";
@@ -119,6 +119,12 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
   const sealAbort = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      sealAbort.current?.abort();
+    },
+    [],
+  );
   const readiness = askReadiness(held, fields, vaultStatus, passkeyOk);
   const { link, ready, normalized, cleanedName } = readiness;
 

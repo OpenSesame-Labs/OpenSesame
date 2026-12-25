@@ -41,7 +41,7 @@ async function finishDefaultSetup(page) {
  */
 export async function openDeviceKeyForm(page) {
   const seal = passkeySealPage(page);
-  if ((await seal.count()) > 0) return;
+  if (await seal.isVisible().catch(() => false)) return;
   await doorSetup(page).click();
   await finishDefaultSetup(page);
 }
@@ -111,9 +111,12 @@ export async function addGoogleInSetup(page) {
   await page.getByRole("button", { name: /Save on this device/ }).click();
   await page.waitForTimeout(1200);
   const alternatives = page.locator(".caprev__conflict .preset__opt");
-  while ((await alternatives.count()) > 0) {
+  for (let guard = 0; guard < 8 && (await alternatives.count()) > 0; guard += 1) {
     await alternatives.first().click();
     await page.waitForTimeout(500);
+  }
+  if ((await alternatives.count()) > 0) {
+    throw new Error("capability review conflict did not resolve");
   }
   const apply = page.getByTestId("capability-apply");
   if (!(await apply.isDisabled())) await apply.click();
