@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 
+import { IDBFactory } from "fake-indexeddb";
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryOpfs } from "./memory-opfs-init.mjs";
 
@@ -19,6 +20,9 @@ function resetOpfs() {
   delete globalThis.__opfsFallbackInstalled;
   delete globalThis.__opfsMode;
   delete globalThis.__opfsNativeError;
+  delete globalThis.__opfsHydrated;
+  delete globalThis.__opfsPersistError;
+  delete globalThis.indexedDB;
   delete globalThis.navigator;
 }
 
@@ -53,6 +57,27 @@ function storageOnPrototype() {
   };
 }
 
+function installManager(getDirectory) {
+  const managerProto = {};
+  const manager = Object.create(managerProto);
+  managerProto.getDirectory = getDirectory;
+  const proto = { storage: manager };
+  const nav = Object.create(proto);
+  setNavigator(nav);
+  memoryOpfs();
+  return manager;
+}
+
+function useIndexedDb() {
+  globalThis.indexedDB = new IDBFactory();
+}
+
+async function readText(root, name) {
+  const handle = await root.getFileHandle(name);
+  const file = await handle.getFile();
+  return file.text();
+}
+
 describe("memoryOpfs", () => {
   it("patches StorageManager when navigator.storage is already there", () => {
     const managerProto = {};
@@ -81,5 +106,103 @@ describe("memoryOpfs", () => {
     expect(globalThis.__opfsFallbackInstalled).toBe(true);
     expect(manager.getDirectory).not.toBe(native);
     expect(manager.getDirectory.name).toBe("getDirectory");
+  });
+
+  it("keeps the native root when a later getDirectory throws", async () => {
+    const firstRoot = { kind: "directory", id: "native-a" };
+    const thirdRoot = { kind: "directory", id: "native-b" };
+    let step = 0;
+    const manager = installManager(() => {
+      step += 1;
+      if (step === 1) return Promise.resolve(firstRoot);
+      if (step === 2) {
+        return Promise.reject(new DOMException("busy", "InvalidStateError"));
+      }
+      return Promise.resolve(thirdRoot);
+    });
+
+    await expect(manager.getDirectory()).resolves.toBe(firstRoot);
+    expect(globalThis.__opfsMode).toBe("native");
+
+    await expect(manager.getDirectory()).resolves.toBe(firstRoot);
+    expect(globalThis.__opfsMode).toBe("native");
+    expect(globalThis.__opfsNativeError).toBe("InvalidStateError: busy");
+
+    await expect(manager.getDirectory()).resolves.toBe(thirdRoot);
+    expect(globalThis.__opfsMode).toBe("native");
+    expect(step).toBe(3);
+  });
+
+  it("stays on the memory root when native has never succeeded", async () => {
+    useIndexedDb();
+    const nativeDir = { kind: "directory", id: "native" };
+    let fail = true;
+    let nativeCalls = 0;
+    const manager = installManager(() => {
+      nativeCalls += 1;
+      if (fail) {
+        return Promise.reject(new DOMException("UnknownError", "UnknownError"));
+      }
+      return Promise.resolve(nativeDir);
+    });
+
+    const memory = await manager.getDirectory();
+    expect(globalThis.__opfsMode).toBe("memory");
+    expect(memory).not.toBe(nativeDir);
+    const again = await manager.getDirectory();
+    expect(again).toBe(memory);
+
+    fail = false;
+    const third = await manager.getDirectory();
+    expect(third).toBe(memory);
+    expect(globalThis.__opfsMode).toBe("memory");
+    expect(nativeCalls).toBe(1);
+  });
+
+  it("applies bigint offsets and lets 0 overwrite the file start", async () => {
+    useIndexedDb();
+    const manager = installManager(() =>
+      Promise.reject(new DOMException("UnknownError", "UnknownError")),
+    );
+    const root = await manager.getDirectory();
+    const handle = await root.getFileHandle("note", { create: true });
+
+    const created = await handle.createWritable();
+    await created.write("ab");
+    await created.write("cdef");
+    await created.close();
+    expect(await readText(root, "note")).toBe("abcdef");
+
+    const replaced = await handle.createWritable();
+    await replaced.write("Z");
+    await replaced.close();
+    expect(await readText(root, "note")).toBe("Z");
+
+    const seeded = await handle.createWritable();
+    await seeded.write("abcdef");
+    await seeded.truncate(3n);
+    await seeded.close();
+    expect(await readText(root, "note")).toBe("abc");
+
+    const restored = await handle.createWritable({ keepExistingData: true });
+    await restored.seek(3);
+    await restored.write("def");
+    await restored.seek(4);
+    await restored.write({ type: "write", position: 2n, data: "Z" });
+    await restored.write({ type: "write", position: 0n, data: "Q" });
+    await restored.write({ type: "write", position: 0, data: "q" });
+    await restored.close();
+    expect(await readText(root, "note")).toBe("qbZdef");
+
+    const sought = await handle.createWritable({ keepExistingData: true });
+    await sought.seek(2n);
+    await sought.write("Y");
+    await sought.close();
+    expect(await readText(root, "note")).toBe("qbYdef");
+
+    const cleared = await handle.createWritable({ keepExistingData: true });
+    await cleared.truncate(0n);
+    await cleared.close();
+    expect(await readText(root, "note")).toBe("");
   });
 });
