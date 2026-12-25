@@ -206,6 +206,11 @@ describe("bank account formatters", () => {
     expect(iban.validate(ly).ok).toBe(true);
     expect(iban.canonicalize(`${ly}99`)).toBe(ly);
     expect(iban.formatDisplay(ly).replaceAll(" ", "")).toBe(ly);
+    const maBban = "002090000007800000123456";
+    const ma = `MA${ibanCheckDigits("MA", maBban)}${maBban}`;
+    expect(ma).toHaveLength(28);
+    expect(iban.validate(ma).ok).toBe(true);
+    expect(iban.canonicalize(`${ma}99`)).toBe(ma);
   });
 
   it("checks an ABA routing number and groups it", () => {
