@@ -42,10 +42,12 @@ async function rollbackPartialSeal(
     }
     return;
   }
+  let removeFailure: unknown;
   try {
     await removeVault(leftTomb);
-  } catch {
+  } catch (error) {
     // The shell may already be gone. Still try to restore the prior vault.
+    removeFailure = error;
   }
   try {
     await switchVault(priorTomb);
@@ -58,6 +60,13 @@ async function rollbackPartialSeal(
     throw new Error(`${reason}; ${switched}`, {
       cause: switchFailure,
     });
+  }
+  if (removeFailure !== undefined) {
+    const removed =
+      removeFailure instanceof Error
+        ? removeFailure.message
+        : "Could not remove the unfinished vault";
+    throw new Error(`${reason}; ${removed}`, { cause: removeFailure });
   }
 }
 

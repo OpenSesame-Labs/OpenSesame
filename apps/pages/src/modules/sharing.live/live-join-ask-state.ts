@@ -308,7 +308,11 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       setSealBlocked(false);
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        const owned = await directoryOwner(store.activeTomb());
+        setSealBlocked(!owned);
+        return;
+      }
       // Abort still counts. A cancelled seal can leave the passkey vault
       // without an owner, and Join must not open on the way out.
       const owned = await directoryOwner(store.activeTomb());
