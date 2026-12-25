@@ -92,12 +92,90 @@ describe("sealing a new vault from the first-run form", () => {
       { attachment: "cross-platform" },
       expect.any(AbortSignal),
     );
+    const signal = startPasskeyCreateHandshake.mock.calls[0]?.[1];
     const handshake = startPasskeyCreateHandshake.mock.results[0]?.value;
     expect(store.createWithPasskey).toHaveBeenCalledWith(
-      expect.any(AbortSignal),
+      signal,
       { attachment: "cross-platform" },
       handshake,
     );
+  });
+
+  it("keeps the click-turn controller and passes its signal through create", async () => {
+    const { store, passkeyAbort, setPin } = setup();
+    const controller = new AbortController();
+    const abort = vi.spyOn(controller, "abort");
+    passkeyAbort.current = controller;
+    const handshake: PasskeyCreateHandshake = {
+      rpId: "localhost",
+      prfSalt: new Uint8Array(32),
+      userId: new Uint8Array(16),
+      credential: Promise.resolve(null),
+    };
+    await submitFirstRunUnlock({
+      activeMethod: "passkey",
+      store: overlap(store),
+      passkeyAbort,
+      attachment: "platform",
+      passkeyHandshake: handshake,
+      pin: "",
+      confirm: "",
+      setPin,
+    });
+    expect(abort).not.toHaveBeenCalled();
+    expect(controller.signal.aborted).toBe(false);
+    expect(startPasskeyCreateHandshake).not.toHaveBeenCalled();
+    expect(store.createWithPasskey).toHaveBeenCalledWith(
+      controller.signal,
+      { attachment: "platform" },
+      handshake,
+    );
+    expect(passkeyAbort.current).toBeNull();
+  });
+
+  it("aborts the click-turn controller only after create fails", async () => {
+    const { store, passkeyAbort, setPin } = setup();
+    const controller = new AbortController();
+    const abort = vi.spyOn(controller, "abort");
+    passkeyAbort.current = controller;
+    let rejectCredential: (reason?: unknown) => void = () => {};
+    const credential = new Promise<Credential | null>((_, reject) => {
+      rejectCredential = reject;
+    });
+    controller.signal.addEventListener("abort", () => {
+      rejectCredential(
+        new DOMException("The operation was aborted.", "AbortError"),
+      );
+    });
+    const catchSpy = vi.spyOn(credential, "catch");
+    const handshake: PasskeyCreateHandshake = {
+      rpId: "localhost",
+      prfSalt: new Uint8Array(32),
+      userId: new Uint8Array(16),
+      credential,
+    };
+    store.createWithPasskey.mockImplementation(async (signal?: AbortSignal) => {
+      expect(signal).toBe(controller.signal);
+      expect(controller.signal.aborted).toBe(false);
+      expect(abort).not.toHaveBeenCalled();
+      throw new Error("storage quota exceeded");
+    });
+    await expect(
+      submitFirstRunUnlock({
+        activeMethod: "passkey",
+        store: overlap(store),
+        passkeyAbort,
+        attachment: "platform",
+        passkeyHandshake: handshake,
+        pin: "",
+        confirm: "",
+        setPin,
+      }),
+    ).rejects.toThrow("storage quota exceeded");
+    expect(catchSpy).toHaveBeenCalled();
+    expect(controller.signal.aborted).toBe(true);
+    expect(passkeyAbort.current).toBeNull();
+    await expect(credential).rejects.toThrow(/aborted/i);
   });
 
   it("uses a handshake the caller already started", async () => {

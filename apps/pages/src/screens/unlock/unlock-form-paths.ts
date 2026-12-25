@@ -70,27 +70,37 @@ export async function submitFirstRunUnlock(input: {
   if (input.activeMethod !== "passkey") {
     throw new Error("Seal this vault with a passkey.");
   }
-  // After makeVault's preflight, still inside the tap: credentials.create
-  // has to run before this function's first await.
-  input.passkeyAbort.current?.abort();
-  const controller = new AbortController();
-  input.passkeyAbort.current = controller;
-  let handshake = input.passkeyHandshake;
+  // A handshake started in this click already owns passkeyAbort. Aborting
+  // that controller cancels credentials.create before createWithPasskey can
+  // finish it. Pass that same signal through; abort only after create fails.
+  const handed = input.passkeyHandshake;
+  let controller = handed ? input.passkeyAbort.current : null;
+  if (!controller) {
+    input.passkeyAbort.current?.abort();
+    controller = new AbortController();
+    input.passkeyAbort.current = controller;
+  }
+  let handshake = handed;
+  let createStarted = false;
   try {
     if (!handshake) {
+      // Still inside the tap: credentials.create runs before the first await.
       handshake = startPasskeyCreateHandshake(
         { attachment: input.attachment },
         controller.signal,
       );
     }
+    createStarted = true;
     await input.store.createWithPasskey(
       controller.signal,
       { attachment: input.attachment },
       handshake,
     );
   } catch (caught) {
-    controller.abort();
-    if (handshake) void handshake.credential.catch(() => {});
+    if (createStarted && handshake) {
+      void handshake.credential.catch(() => {});
+      controller.abort();
+    }
     throw caught;
   } finally {
     if (input.passkeyAbort.current === controller)
