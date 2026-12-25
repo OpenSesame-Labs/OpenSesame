@@ -40,7 +40,7 @@ import {
   useRemaining,
   useRendezvousReady,
 } from "./live-hooks.js";
-import { useAsk } from "./live-join-ask-state.js";
+import { MISSING_OWNER, useAsk } from "./live-join-ask-state.js";
 import { joinAskDisabledReason } from "./live-join-trust.js";
 
 /** A fresh request after a timed-out attempt (ADR 0186). */
@@ -115,7 +115,19 @@ function JoinAskFields({
   const { pasted, code, name, note, peerTrust, useRoutes } = fields;
   const { setPasted, setCode, setName, setNote, setPeerTrust, setUseRoutes } =
     set;
-  const { passkeyHost, passkeyOk, sealBlocked, sealBusy, sealOwnVault } = state;
+  const {
+    passkeyHost,
+    passkeyOk,
+    sealBlocked,
+    sealBusy,
+    sealOwnVault,
+    failed,
+  } = state;
+  const recoveryOwed =
+    vaultStatus === "unlocked" &&
+    sealBlocked &&
+    failed.length > 0 &&
+    failed !== MISSING_OWNER;
   const showSeal =
     vaultStatus === "empty" ||
     vaultStatus === "locked" ||
@@ -150,6 +162,7 @@ function JoinAskFields({
           passkeyOk={passkeyOk}
           busy={busy || sealBusy}
           ownerRepair={vaultStatus === "unlocked" && sealBlocked}
+          recoveryOwed={recoveryOwed}
           onSeal={() => {
             void sealOwnVault();
           }}
