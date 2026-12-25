@@ -60,9 +60,11 @@ const PASSWORD_STEPS = [
   'focus "item.editor.username" "Type your username or email." side=bottom',
   'wait state "guide.text-ready.item.editor.username" is=true timeout=60000',
   'focus "item.editor.password" "Type a password, or tap generate to make one." side=top',
-  // Typing a non-empty password and generating one both report this target
-  // (`PasswordControl`). Next stays gated until that activation.
-  'wait target "editor.generate-password" event=activate timeout=60000',
+  // Blur or Enter on a non-empty password, and a successful generate, both
+  // set this state (`PasswordControl`). It is not an activation, so the
+  // focus follower does not run on the keystroke that fills the field.
+  // Next stays gated until the state is true.
+  'wait state "editor.password.committed" is=true timeout=60000',
   'focus "item.editor.save" "Select Save item to save this account and password." side=top',
   'wait state "vault.has-items" is=true timeout=60000',
   'wait target "item.copy-generated" event=appear timeout=60000',

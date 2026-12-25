@@ -1,8 +1,15 @@
 import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
+import { setEditorPasswordCommitted } from "@opensesame/app-core/tutorial/registry/state.js";
 import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { PasswordMethod } from "@opensesame/vault-core";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -87,9 +94,6 @@ export function PasswordControl({
   );
   const passwordField = useRef<HTMLInputElement | null>(null);
   const shown = shownPassword(method);
-  // One report for each transition from an empty password to a filled one.
-  // Keystrokes after that must not advance the guide again.
-  const wasEmpty = useRef(shown.trim() === "");
   const bindPassword = useCallback(
     (element: HTMLInputElement | null) => {
       passwordField.current = element;
@@ -98,10 +102,14 @@ export function PasswordControl({
     [passwordGuide],
   );
   useLayoutEffect(() => {
-    wasEmpty.current = shown.trim() === "";
     const field = passwordField.current;
     if (field && field.value === shown) refreshGuideTextReady(field);
   }, [shown]);
+  // A later visit must not find the password step already finished.
+  useEffect(() => () => setEditorPasswordCommitted(false), []);
+  const commitPassword = (value: string) => {
+    setEditorPasswordCommitted(value.trim() !== "");
+  };
   const optionsRef = useGuideTargetPair<HTMLButtonElement>(
     "editor.password-options",
     options.open ? "editor.password-options-open" : undefined,
@@ -123,15 +131,16 @@ export function PasswordControl({
         placeholder="Enter a password or tap generate"
         value={shown}
         onChange={(event) => {
-          const value = event.target.value;
-          onEdit(holdValue(method, value));
-          // The first-password walk waits on this target. A typed password
-          // completes it the same way Generate does; an empty field does not.
-          const filled = value.trim() !== "";
-          if (wasEmpty.current && filled) {
-            reportGuideActivation("editor.generate-password");
-          }
-          wasEmpty.current = !filled;
+          onEdit(holdValue(method, event.target.value));
+        }}
+        onBlur={(event) => {
+          // Leaving the field finishes the step. A keystroke must not: that
+          // activation moves focus to the next control mid-word.
+          commitPassword(event.currentTarget.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          commitPassword(event.currentTarget.value);
         }}
       />
       <IconKey
@@ -162,6 +171,7 @@ export function PasswordControl({
             setGenerationFailure(null);
             signalRecommendation("password.generated");
             reportGuideActivation("editor.generate-password");
+            setEditorPasswordCommitted(true);
           }}
         >
           <IconRefresh size={17} />
