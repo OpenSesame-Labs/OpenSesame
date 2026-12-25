@@ -255,6 +255,51 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
+  it("keeps a locked-device seal failed when the prior tomb still has an owner", async () => {
+    readLocalDirectory.mockResolvedValue(ownerDirectory);
+    sealJoinerVault.mockRejectedValueOnce(new Error("rolled back"));
+    const { result } = renderHook(() => useAsk(link, "locked"));
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
+    expect(result.current.failed).toBe("rolled back");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
+    expect(result.current.failed).toBe("");
+    expect(joinDraft.sealBlocked).toBe(false);
+  });
+
+  it("keeps an empty-device seal failed when the recovery offer throws", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    const { result } = renderHook(() => useAsk(link, "empty"));
+    sealJoinerVault.mockImplementationOnce(async () => {
+      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+      throw new Error("offer failed");
+    });
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
+    expect(result.current.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
+    expect(result.current.failed).toBe("");
+    expect(joinDraft.sealBlocked).toBe(false);
+  });
+
   it("keeps an unlocked repair failed when the recovery offer throws", async () => {
     readLocalDirectory.mockResolvedValue(emptyDirectory);
     const { result } = renderHook(() => useAsk(link, "unlocked"));
