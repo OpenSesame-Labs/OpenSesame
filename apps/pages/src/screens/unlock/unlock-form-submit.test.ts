@@ -68,6 +68,10 @@ function input(createWithPasskey: ReturnType<typeof vi.fn>) {
   };
   const setError = vi.fn();
   const setBusy = vi.fn();
+  const store: Parameters<typeof submitUnlockForm>[0]["store"] = overlapCast({
+    createWithPasskey,
+    createWithPin: vi.fn(),
+  });
   return {
     passkeyAbort,
     setError,
@@ -86,10 +90,7 @@ function input(createWithPasskey: ReturnType<typeof vi.fn>) {
       recoveryMode: false,
       activeMethod: "passkey" as const,
       activeSecondStep: null,
-      store: overlapCast({
-        createWithPasskey,
-        createWithPin: vi.fn(),
-      }),
+      store,
       passkeyAbort,
       attachment: "platform" as const,
       onSealUnsupported: vi.fn(),

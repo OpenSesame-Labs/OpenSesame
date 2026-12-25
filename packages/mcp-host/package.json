@@ -19,11 +19,11 @@
   "dependencies": {
     "@opensesame/agent-client": "*",
     "@opensesame/api-client": "*",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@opensesame/observability": "*",
     "@opensesame/os-domain": "*",
     "@opensesame/telemetry": "*",
-    "posthog-node": "6.10.1",
+    "posthog-node": "6.10.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -31,7 +31,7 @@
     "@opensesame/testing": "*",
     "@types/node": "26.6.12",
     "tsx": "4.23.16",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "license": "MIT",

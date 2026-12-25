@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
+import { type LocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
 import * as localDirectory from "@opensesame/app-core/lib/local-directory.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { sessionStore } from "@opensesame/app-core/ports.js";
@@ -18,6 +19,7 @@ import {
   liveJoinRecoveryDebtKey,
   MISSING_OWNER as missingOwner,
   useAsk,
+  type VaultStatus,
 } from "./live-join-ask-state.js";
 import { LiveJoinAskForm } from "./live-join-route-parts.js";
 import { LiveJoinRecoveryOfferError } from "./live-join-vault-seal.js";
@@ -34,11 +36,20 @@ vi.mock("../../screens/unlock/use-passkey-road.js", () => ({
   usePasskeyRoad: (hostOk: boolean) => hostOk,
 }));
 
-const ownerDirectory = {
-  entries: [{ id: "person-1", kind: "person" }],
-  memberships: [{ principalId: "person-1", role: "owner" }],
+const ownerDirectory: LocalDirectory = {
+  version: 2,
+  revision: 1,
+  entries: [{ id: "person-1", kind: "person", name: "Alex", enabled: true }],
+  memberships: [
+    { organizationId: "org-1", principalId: "person-1", role: "owner" },
+  ],
 };
-const emptyDirectory = { entries: [], memberships: [] };
+const emptyDirectory: LocalDirectory = {
+  version: 2,
+  revision: 0,
+  entries: [],
+  memberships: [],
+};
 
 async function settleOwner(): Promise<void> {
   await act(async () => {
@@ -112,9 +123,8 @@ describe("the live join ask", () => {
       new Error("Could not record the owner"),
     );
     const { result, rerender } = renderHook(
-      ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
-        useAsk(link, status),
-      { initialProps: { status: "empty" as const } },
+      ({ status }: { status: VaultStatus }) => useAsk(link, status),
+      { initialProps: { status: "empty" as VaultStatus } },
     );
     await act(async () => {
       await result.current.sealOwnVault();
@@ -311,9 +321,8 @@ describe("the live join ask", () => {
   it("keeps the recovery latch when the vault unlocks after the offer throws", async () => {
     readLocalDirectory.mockResolvedValue(emptyDirectory);
     const { result, rerender } = renderHook(
-      ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
-        useAsk(link, status),
-      { initialProps: { status: "empty" as const } },
+      ({ status }: { status: VaultStatus }) => useAsk(link, status),
+      { initialProps: { status: "empty" as VaultStatus } },
     );
     sealJoinerVault.mockImplementationOnce(async () => {
       readLocalDirectory.mockResolvedValue(ownerDirectory as never);
