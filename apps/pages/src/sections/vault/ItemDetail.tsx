@@ -1,4 +1,4 @@
-import { itemTypeId, typeLabel } from "@opensesame/vault-core";
+import { itemDisplayName, itemTypeId, typeLabel } from "@opensesame/vault-core";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import {
@@ -11,14 +11,14 @@ import {
 import { IconChevronLeft } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { UpLink } from "../../components/UpLink.js";
-import { useVaultList } from "../../lib/vault-list-path.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
+import { useVaultList } from "../../lib/vault-list-path.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
 import { ItemTools } from "./ItemTools.js";
-import { RotationPanel } from "./RotationPanel.js";
 import { updateItemSecret } from "./item-secret-update.js";
+import { RotationPanel } from "./RotationPanel.js";
 import { useSharedItems } from "./use-shared-items.js";
 
 function formatDate(iso: string): string {
@@ -77,7 +77,7 @@ export function ItemDetail() {
           <IconChevronLeft size={17} />
         </UpLink>
         <div className="detail__heading">
-          <h1>{item.name || "Untitled"}</h1>
+          <h1>{itemDisplayName(item)}</h1>
           <div className="detail__meta">
             <span>{typeLabel(itemTypeId(item))}</span>
             {folder ? (

@@ -14,6 +14,7 @@ import {
   appendStatusNotice,
   dismissNotice,
 } from "@opensesame/app-core/lib/notices.js";
+import { newSecretFor } from "@opensesame/app-core/lib/vault/generators/index.js";
 import { onVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
 import {
   newItemDraft,
@@ -44,6 +45,26 @@ export type SeededDraft = {
  * one: a device whose plan excludes account would otherwise open on an account
  * draft wearing an account draft's generated name.
  */
+/**
+ * A new account's password method is created with an empty root. The root is
+ * minted here, where the editor's draft is made, so the field opens on a
+ * password and Save is not blocked until the person taps generate.
+ */
+function mintDraftPasswords(item: VaultItem): VaultItem {
+  if (item.kind !== "account") return item;
+  let changed = false;
+  const methods = item.methods.map((method) => {
+    if (method.type !== "password") return method;
+    if (method.sealed || method.secret.trim() !== "") return method;
+    if (method.generator.id === "manual" || method.generator.id === "sphinx") {
+      return method;
+    }
+    changed = true;
+    return { ...method, secret: newSecretFor(method.generator) };
+  });
+  return changed ? { ...item, methods } : item;
+}
+
 export function seedDraft(
   mode: "new" | "edit",
   existing: VaultItem | undefined,
@@ -55,10 +76,13 @@ export function seedDraft(
   try {
     // The list the link was pressed on travels with it; it fills in nothing.
     const prefill = withoutListContext(search);
-    return { item: prefillNewDraft(kind, prefill), error: null };
+    return {
+      item: mintDraftPasswords(prefillNewDraft(kind, prefill)),
+      error: null,
+    };
   } catch {
     return {
-      item: newItemDraft(kind),
+      item: mintDraftPasswords(newItemDraft(kind)),
       error:
         "Link values were refused. Use public metadata parameters or supported field.<id> values; never put secrets in links.",
     };

@@ -124,6 +124,13 @@ export const VAULT_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: "vault.items.write_meta",
   },
   {
+    id: "item.editor.username",
+    description: "Enter the username or email for this account.",
+    role: "surface",
+    routes: ["/vault"],
+    capabilityId: "vault.items.write_meta",
+  },
+  {
     id: "item.editor.save",
     description: "Save the item to the encrypted vault.",
     role: "action",

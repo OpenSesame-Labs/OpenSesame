@@ -1,6 +1,7 @@
 import { type Crumb, crumbsFor } from "@opensesame/app-core/lib/crumbs.js";
 import { subscribeDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { deviceConnectorDisplayName } from "@opensesame/app-core/lib/device-connector-view.js";
+import { itemDisplayName } from "@opensesame/vault-core";
 import { useSyncExternalStore } from "react";
 import { Link, useLocation } from "react-router";
 import { useNarrow } from "../lib/use-narrow.js";
@@ -63,7 +64,7 @@ export function useCrumbs(): Crumb[] {
   );
 
   return crumbsFor(location.pathname, location.search, {
-    itemName: item?.name || undefined,
+    itemName: item ? itemDisplayName(item) : undefined,
     folderName: folder?.name,
     folderId: folder?.id,
     providerName: providerId ? decodeURIComponent(providerId) : undefined,
