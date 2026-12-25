@@ -412,10 +412,17 @@ async function chooseProfile(page, profile) {
     } else if (await visible(featuresFirst)) {
       await featuresFirst.click();
     } else if (await visible(deviceLink)) {
-      await deviceLink.click();
+      await clickFirstVisible(deviceLink);
       await waitForAnyVisible(passkey.or(create), PATIENCE);
-      if (profile === "default" && (await visible(passkey))) {
-        return;
+      if (await visible(passkey)) {
+        if (profile === "default") return;
+        if (await visible(featuresFirst)) {
+          await clickFirstVisible(featuresFirst);
+        } else if (await visible(setup)) {
+          await clickFirstVisible(setup);
+        } else {
+          throw new Error(`setup picker did not open for ${profile} at passkey door`);
+        }
       }
     } else if ((await visible(create)) || (await visible(passkey))) {
       if (profile === "default") return;
