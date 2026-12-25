@@ -235,6 +235,41 @@ describe("sealJoinerVault rollback", () => {
     expect(switchVault).not.toHaveBeenCalled();
   });
 
+  it("records the owner on an unlocked vault without sealing another passkey", async () => {
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn(),
+    };
+    await sealJoinerVault({
+      store: store as never,
+      vaultStatus: "unlocked",
+      cleanedName: "Alex",
+    });
+    expect(ensureOwnerPerson).toHaveBeenCalledWith("personal", "Alex");
+    expect(offerRecoveryKey).toHaveBeenCalledTimes(1);
+    expect(store.createWithPasskey).not.toHaveBeenCalled();
+    expect(startPasskeyCreateHandshake).not.toHaveBeenCalled();
+    expect(sealNewVault).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a recovery key when an unlocked repair cannot record the owner", async () => {
+    ensureOwnerPerson.mockRejectedValueOnce(new Error("directory failed"));
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn(),
+    };
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "unlocked",
+        cleanedName: "Alex",
+      }),
+    ).rejects.toThrow("directory failed");
+    expect(offerRecoveryKey).not.toHaveBeenCalled();
+    expect(store.createWithPasskey).not.toHaveBeenCalled();
+    expect(startPasskeyCreateHandshake).not.toHaveBeenCalled();
+  });
+
   it("offers the recovery key after the owner record is in place", async () => {
     const store = {
       activeTomb: vi.fn().mockReturnValue("new-shell"),
