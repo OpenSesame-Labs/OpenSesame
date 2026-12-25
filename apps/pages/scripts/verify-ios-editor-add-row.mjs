@@ -384,6 +384,7 @@ async function walkProfile(walk, dist) {
   delete iphone.defaultBrowserType;
   let context;
   let page;
+  let walkError;
   try {
     context = await webkit.launchPersistentContext(profileDir, {
       headless: true,
@@ -405,14 +406,34 @@ async function walkProfile(walk, dist) {
     }
     console.log(`[ios-add-row] ${walk.name} stable within ${STABLE_PX}px`);
   } catch (error) {
+    walkError = error;
     await page
       ?.screenshot({ path: path.join(dir, "error.png") })
       ?.catch(() => {});
-    throw error;
   } finally {
-    await context?.close().catch(() => {});
-    await server.close();
-    rmSync(profileDir, { recursive: true, force: true });
+    // Close the context before removing its profile. A locked directory
+    // makes rmSync throw; that must not replace a walk failure, and a
+    // close failure must still surface when the walk itself succeeded.
+    let closeError;
+    try {
+      await context?.close();
+    } catch (error) {
+      closeError = error;
+    }
+    try {
+      await server.close();
+    } catch (error) {
+      closeError ??= error;
+    }
+    let removeError;
+    try {
+      rmSync(profileDir, { recursive: true, force: true });
+    } catch (error) {
+      removeError = error;
+    }
+    if (walkError) throw walkError;
+    if (closeError) throw closeError;
+    if (removeError) throw removeError;
   }
 }
 
