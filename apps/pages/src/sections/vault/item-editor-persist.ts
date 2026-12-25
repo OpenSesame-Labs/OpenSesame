@@ -26,6 +26,7 @@ import {
   type LoginUri,
   type VaultItem,
   definitionFor,
+  passwordMethod,
   resolveAccountSaveName,
   resolveSaveName,
 } from "@opensesame/vault-core";
@@ -71,7 +72,10 @@ export type EditorPersistInput = {
 };
 
 function accountPasswordEmpty(account: AccountItem): boolean {
-  const method = primaryPasswordMethod(account);
+  // The row on screen. A missing canonical id still shows the legacy
+  // password, the same choice as AccountMethods and AccountDetail.
+  const method = primaryPasswordMethod(account) ?? passwordMethod(account);
+  // An account may hold no password row. Only a visible row can be empty.
   if (!method) return false;
   // Legacy pepper seals and Sphinx keep the password outside `secret`
   // (`produce.ts`). An empty secret there is not a blank password field.
