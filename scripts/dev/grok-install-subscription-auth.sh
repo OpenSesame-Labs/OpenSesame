@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
 # Install Tyler's Grok Build subscription login for Cloud Agents.
-# Syncs store → ~/.grok when the store copy is newer. Prints status only.
+# Copies the store file to ~/.grok/auth.json. Prints status only — never contents.
 set -euo pipefail
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=scripts/dev/grok-subscription-auth-sync.sh
-source "${script_dir}/grok-subscription-auth-sync.sh"
+GROK_SUBSCRIPTION_AUTH_SOURCE="${GROK_SUBSCRIPTION_AUTH_SOURCE:-/cursor/stores/bot/grok/auth.json}"
+dest="${HOME}/.grok/auth.json"
 
-src="$(grok_auth_source)"
-dest="$(grok_auth_dest)"
-
-if [[ -e "$src" ]]; then
+if [[ -e "$GROK_SUBSCRIPTION_AUTH_SOURCE" ]]; then
   printf '%s\n' "grok subscription auth source: present"
 else
   printf '%s\n' "grok subscription auth source: absent"
 fi
 
-if [[ -f "$src" && -r "$src" ]]; then
-  grok_auth_sync_from_store_if_newer
+if [[ -f "$GROK_SUBSCRIPTION_AUTH_SOURCE" && -r "$GROK_SUBSCRIPTION_AUTH_SOURCE" ]]; then
+  mkdir -p "${HOME}/.grok"
+  cp "$GROK_SUBSCRIPTION_AUTH_SOURCE" "$dest"
+  chmod 600 "$dest"
   printf '%s\n' "grok subscription auth install: ran"
 else
   printf '%s\n' "grok subscription auth install: skipped"
