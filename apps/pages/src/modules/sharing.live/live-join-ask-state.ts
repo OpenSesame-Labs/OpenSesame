@@ -277,7 +277,11 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     // An open vault that already has an owner is sealed. One that does not
     // (a failed seal whose rollback did not finish) can still record the owner.
     if (vaultStatus === "unlocked") {
-      if (await directoryOwner(store.activeTomb())) return;
+      if (await directoryOwner(store.activeTomb())) {
+        setSealBlocked(false);
+        setSealGeneration((generation) => generation + 1);
+        return;
+      }
       if (sealInFlight.current) return;
     } else if (!passkeyOk) {
       setFailed("This browser cannot create a passkey vault.");
@@ -318,6 +322,8 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         setFailed(words);
       } else {
         setFailed("");
+        setSealBlocked(false);
+        setSealGeneration((generation) => generation + 1);
       }
     } finally {
       sealInFlight.current = false;

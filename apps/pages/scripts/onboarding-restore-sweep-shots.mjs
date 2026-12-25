@@ -343,7 +343,7 @@ async function captureAddPasswordItem(page) {
     exact: true,
   });
   await savedHeading.waitFor(PATIENCE);
-  assertNotSecretItem(page);
+  await assertNotSecretItem(page);
   if (!(await savedHeading.isVisible().catch(() => false))) {
     await gotoVaultRoute(page, "vault?f=account");
     await savedHeading.waitFor(PATIENCE);
