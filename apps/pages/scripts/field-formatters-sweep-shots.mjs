@@ -20,14 +20,24 @@
  * Screenshots land under
  * `/cursor/stores/bot/sweep/field-formatters/screenshots/{before,after}/<profile>/`.
  *
- * The vault is sealed with a virtual passkey authenticator. A door that still
- * asks for a password uses PASSWORD=`correct horse battery staple`. A passkey
- * ceremony that cannot answer PRF seals with the device PIN instead.
+ * The vault is sealed passkey-first. WebKit often cannot finish that ceremony,
+ * and then the same device PIN as `sealWithPin` in `pages-journey.mjs` does.
+ * A door that still offers a master password (and no passkey) uses
+ * PASSWORD=`correct horse battery staple`.
+ *
+ * WebKit's origin-private file system rejects a throwaway browser context, so
+ * each device gets a persistent profile. Without one the shell stops on
+ * "OpenSesame could not start." and the door never paints.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { devices, webkit } from "@playwright/test";
-import { PIN, openSettingsCategory } from "./lib/pages-journey.mjs";
+import { createPage, doorSetup, openDeviceKeyForm } from "./lib/front-door.mjs";
+import {
+  PIN,
+  openSettingsCategory,
+  sealWithPin,
+} from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import {
   confirmMinimal,
@@ -193,19 +203,6 @@ async function installPasskey(context, page) {
   });
 }
 
-function sealMarker(page) {
-  const password = page.getByLabel("Password", { exact: true });
-  const passkey = page.getByRole("button", {
-    name: "Create vault with passkey",
-    exact: true,
-  });
-  const pin = page.getByRole("tab", { name: "PIN", exact: true });
-  const lock = page
-    .getByRole("button", { name: "Lock vault" })
-    .locator("visible=true");
-  return password.or(passkey).or(pin).or(lock);
-}
-
 async function dismissRecovery(page) {
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   if (!(await visible(sheet))) {
@@ -227,12 +224,32 @@ async function vaultOpen(page) {
     .waitFor(PATIENCE);
 }
 
-async function sealWithPin(page) {
+/**
+ * PIN seal from the passkey form, or from the create page via `sealWithPin`.
+ * That helper opens "Use a passkey or PIN instead" first; on a form that is
+ * already the passkey-or-PIN screen the link is gone, so the fields are
+ * filled here with the same PIN.
+ */
+async function pinFallback(page) {
+  const leave = page.getByRole("button", {
+    name: "Use a passkey or PIN instead",
+    exact: true,
+  });
+  const back = page.getByRole("button", {
+    name: "Use a password instead",
+    exact: true,
+  });
+  if ((await visible(leave)) || (await visible(back))) {
+    await sealWithPin(page);
+    return;
+  }
   const tab = page.getByRole("tab", { name: "PIN", exact: true });
   if (await visible(tab)) await tab.click();
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Create vault with PIN" }).click();
+  await page
+    .getByRole("button", { name: /^(Create vault|Seal) with PIN$/ })
+    .click();
 }
 
 async function sealedOrRecovering(page, timeout) {
@@ -248,52 +265,87 @@ async function sealedOrRecovering(page, timeout) {
     .catch(() => false);
 }
 
-/** Password door when it is still the create form; otherwise the passkey. */
+/**
+ * Passkey first. A WebKit ceremony that does not open the vault falls back
+ * to the device PIN. A master password is used only when the door still
+ * offers that form and no passkey.
+ */
 async function sealVault(page) {
-  await sealMarker(page).first().waitFor(PATIENCE);
-  const password = page.getByLabel("Password", { exact: true });
-  const again = page.getByLabel("Type it again", { exact: true });
   const passkey = page.getByRole("button", {
     name: "Create vault with passkey",
     exact: true,
   });
-  if ((await visible(password)) && (await visible(again))) {
+  const deviceLink = page.getByRole("button", {
+    name: "Use a passkey or PIN instead",
+    exact: true,
+  });
+  const password = page.getByLabel("Password", { exact: true });
+  const again = page.getByLabel("Type it again", { exact: true });
+  const pinTab = page.getByRole("tab", { name: "PIN", exact: true });
+  await passkey.or(deviceLink).or(password).or(pinTab).first().waitFor(PATIENCE);
+  if (await visible(deviceLink)) await openDeviceKeyForm(page);
+  if (await visible(passkey)) {
+    await passkey.click();
+    const sealed = await sealedOrRecovering(page, 25_000);
+    if (!sealed) await pinFallback(page);
+  } else if (await visible(pinTab)) {
+    await pinFallback(page);
+  } else if ((await visible(password)) && (await visible(again))) {
     await password.fill(PASSWORD);
     await again.fill(PASSWORD);
     await page.getByRole("button", { name: "Create my vault" }).click();
-  } else if (await visible(passkey)) {
-    await passkey.click();
-    const sealed = await sealedOrRecovering(page, 25_000);
-    if (!sealed) await sealWithPin(page);
-  } else if (
-    !(await visible(
-      page.getByRole("button", { name: "Lock vault" }).locator("visible=true"),
-    ))
-  ) {
-    await sealWithPin(page);
+  } else {
+    await pinFallback(page);
   }
   await dismissRecovery(page);
   await vaultOpen(page);
 }
 
+/**
+ * Reach the create page (ADR 0232) or the setup picker, then the profile.
+ * A build that still opens on "Set up your own" takes that road; the create
+ * page takes "Choose features first".
+ */
 async function chooseProfile(page) {
   await dismissGateOffers(page);
-  const own = page.getByRole("button", {
-    name: "Set up your own",
-    exact: true,
-  });
-  const features = page.getByRole("button", {
-    name: "Choose features first",
-    exact: true,
-  });
-  await own.or(features).first().waitFor(PATIENCE);
-  if (await visible(own)) await own.click();
-  else await features.click();
   const choice = page.getByRole("button", {
     name: SETUP[PROFILE],
     exact: true,
   });
-  await choice.waitFor(PATIENCE);
+  const create = createPage(page);
+  const setup = doorSetup(page);
+  const legacy = page.getByRole("button", {
+    name: "Set up your own",
+    exact: true,
+  });
+  const passkey = page.getByRole("button", {
+    name: "Create vault with passkey",
+    exact: true,
+  });
+  const deviceLink = page.getByRole("button", {
+    name: "Use a passkey or PIN instead",
+    exact: true,
+  });
+  await choice
+    .or(create)
+    .or(setup)
+    .or(legacy)
+    .or(passkey)
+    .or(deviceLink)
+    .first()
+    .waitFor(PATIENCE);
+  if (!(await visible(choice))) {
+    if (await visible(legacy)) {
+      await legacy.click();
+    } else if ((await visible(create)) || (await visible(setup))) {
+      await setup.click();
+    } else if (PROFILE === "default") {
+      return;
+    } else {
+      throw new Error(`setup picker did not open for ${PROFILE}`);
+    }
+    await choice.waitFor(PATIENCE);
+  }
   await dismissGateOffers(page);
   await choice.click();
   if (PROFILE === "minimal") await confirmMinimal(page, emptyShot, emptyRecord);
@@ -444,10 +496,13 @@ async function captureFields(page, suffix) {
   await shot(page, "typed-phone", suffix);
 }
 
-async function walkDevice(browser, url, device) {
+async function walkDevice(url, device) {
   const options = { ...devices[device.name] };
   delete options.defaultBrowserType;
-  const context = await browser.newContext(options);
+  // A normal WebKit context fails `navigator.storage.getDirectory()` and the
+  // shell never leaves the boot error. A profile lets OPFS open.
+  const userDataDir = fs.mkdtempSync("/tmp/ff-sweep-");
+  const context = await webkit.launchPersistentContext(userDataDir, options);
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "webdriver", { get: () => false });
   });
@@ -475,21 +530,19 @@ async function walkDevice(browser, url, device) {
     console.log(`OK ${PHASE}/${PROFILE} ${device.name} → ${outDir}`);
   } finally {
     await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 }
 
 const served = await serveLoopbackDist({ dist, base, host: "localhost" });
-let browser;
 try {
-  browser = await webkit.launch();
   for (const device of DEVICES) {
-    await walkDevice(browser, served.href, device);
+    await walkDevice(served.href, device);
   }
   console.log(`OK ${PHASE}/${PROFILE} → ${outDir}`);
 } catch (error) {
   console.error(`FAIL ${PHASE}/${PROFILE}: ${error.message}`);
   process.exitCode = 1;
 } finally {
-  await browser?.close();
   await served.close();
 }
