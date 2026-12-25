@@ -49,6 +49,24 @@ export function resetGuideTextReadyForTest(): void {
 }
 
 /**
+ * The password step is finished. The field publishes this boolean; the
+ * predicate never reads the password. It is not a text-ready marker, so a
+ * guide can advance on it without the activation follower focusing the next
+ * control while the person is still typing.
+ */
+let editorPasswordCommitted = false;
+
+export function readEditorPasswordCommitted(): boolean {
+  return editorPasswordCommitted;
+}
+
+export function setEditorPasswordCommitted(committed: boolean): void {
+  if (editorPasswordCommitted === committed) return;
+  editorPasswordCommitted = committed;
+  announceGuideStateChange();
+}
+
+/**
  * Declares a predicate. Called at module scope by the catalog and by screens
  * that own a piece of transient UI state (an open dialog, say).
  */
@@ -128,6 +146,7 @@ export function resetGuidePredicatesForTest(): void {
   descriptors.clear();
   listeners.clear();
   textReady.clear();
+  editorPasswordCommitted = false;
 }
 
 /** Use the primary pointer, not screen width, to choose instructional copy. */

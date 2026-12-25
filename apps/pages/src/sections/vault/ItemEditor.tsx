@@ -19,6 +19,7 @@ import {
   itemDisplayName,
   itemTypeId,
   itemTypeRegistry,
+  resolveSaveName,
 } from "@opensesame/vault-core";
 import { type FieldValue, resolveTypeId } from "@opensesame/vault-item-types";
 import {
@@ -91,6 +92,19 @@ function useLatest<T>(value: T): { readonly current: T } {
 
 type EditorFormProps = { mode: "new" | "edit"; renew: () => void };
 
+/**
+ * The name this product would show for a blank title. `Untitled` and `Drop`
+ * are the fallback when nothing was derived, so they are not a stored title.
+ * An account username of `Untitled` still counts: that string came from the
+ * username, not from the fallback.
+ */
+function derivedDisplayName(item: VaultItem): string | null {
+  if (item.kind === "account") return deriveAccountDisplayName(item);
+  const derived = itemDisplayName({ ...item, name: "" });
+  if (derived === "Untitled" || derived === "Drop") return null;
+  return derived;
+}
+
 /** A title the person typed, not one this product filled in from the type or the fields. */
 function nameStartsExplicit(item: VaultItem | undefined): boolean {
   if (!item) return false;
@@ -103,14 +117,32 @@ function nameStartsExplicit(item: VaultItem | undefined): boolean {
   ) {
     return false;
   }
-  if (item.kind === "account" && deriveAccountDisplayName(item) === stored) {
-    return false;
-  }
-  const derived = itemDisplayName({ ...item, name: "" });
-  if (derived !== "Untitled" && derived !== "Drop" && derived === stored) {
-    return false;
-  }
-  return true;
+  // Every kind: a stored title equal to the derived display name was not typed.
+  return derivedDisplayName(item) !== stored;
+}
+
+/** The name control shows a placeholder instead of the stored title. */
+function nameFieldBlank(item: VaultItem, explicit: boolean): boolean {
+  if (explicit) return false;
+  // Accounts keep every implicit title out of the field, including a
+  // generated one, so `host/user` is not typed as a folder.
+  if (item.kind === "account") return true;
+  const stored = item.name.trim();
+  return stored !== "" && derivedDisplayName(item) === stored;
+}
+
+/**
+ * Leaf passed to the path control. A derived title such as `example.com/alice`
+ * is a label, not a folder. The leaf is empty when save would write that same
+ * title back. A note whose title matches its body preview keeps the stored
+ * name: save would otherwise replace it with the non-secret note label.
+ */
+function pathLeaf(item: VaultItem, explicit: boolean): string {
+  if (explicit) return item.name;
+  if (item.kind === "account") return "";
+  const stored = item.name.trim();
+  if (stored !== "" && resolveSaveName(item, false, "") === stored) return "";
+  return item.name;
 }
 
 function namePlaceholder(item: VaultItem): string | undefined {
@@ -225,12 +257,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     setDraft((current) =>
       current ? overlapCast({ ...current, ...changes }) : current,
     );
-  // A derived account title such as `example.com/alice` is a label, not a
-  // folder path. Blur and save must see an empty leaf so the folder stays.
-  const pathName =
-    draft !== null && draft.kind === "account" && !nameExplicit
-      ? ""
-      : (draft?.name ?? "");
+  const pathName = draft === null ? "" : pathLeaf(draft, nameExplicit);
   const path = useEditorPath(
     { name: pathName, folderId: draft?.folderId ?? null },
     folders,
@@ -407,9 +434,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       >
         <EditorTitle
           value={
-            draft.kind === "account" && !nameExplicit
-              ? { ...draft, name: "" }
-              : draft
+            nameFieldBlank(draft, nameExplicit) ? { ...draft, name: "" } : draft
           }
           folders={path.choices}
           onName={(text) => {

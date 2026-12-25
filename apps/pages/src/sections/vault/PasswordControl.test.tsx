@@ -1,5 +1,10 @@
 /** @vitest-environment jsdom */
 
+import { registerGuidePredicates } from "@opensesame/app-core/tutorial/registry/predicates.js";
+import {
+  readGuidePredicate,
+  setEditorPasswordCommitted,
+} from "@opensesame/app-core/tutorial/registry/state.js";
 import * as guideTargets from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { PasswordMethod } from "@opensesame/vault-core";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -10,7 +15,11 @@ import { PasswordControl } from "./PasswordControl.js";
 
 const { observeGuideTarget, resolveGuideTargetElement } = guideTargets;
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  setEditorPasswordCommitted(false);
+  vi.restoreAllMocks();
+});
 
 function method(): PasswordMethod {
   return {
@@ -120,6 +129,7 @@ describe("PasswordControl generate key", () => {
   });
 
   it("advances a waiting tutorial only after a new password is generated", async () => {
+    registerGuidePredicates();
     const valid = method();
     if (valid.generator.id !== "rules") throw new Error("Expected rules");
     const invalid: PasswordMethod = {
@@ -164,43 +174,60 @@ describe("PasswordControl generate key", () => {
     ).toBeTruthy();
 
     view.rerender(control(valid));
+    setEditorPasswordCommitted(false);
     await userEvent.click(generate());
     await waiting;
     expect(advanced).toHaveBeenCalledTimes(1);
     expect(onEdit).toHaveBeenCalledTimes(2);
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
     expect(
       screen.queryByRole("img", { name: /Could not generate a password/ }),
     ).toBeNull();
   });
 
-  it("advances a waiting tutorial when a non-empty password is typed", async () => {
-    const onEdit = vi.fn<(next: PasswordMethod) => void>();
-    render(
-      <PasswordControl
-        method={{ ...method(), secret: "", generator: { id: "manual" } }}
-        onEdit={onEdit}
-        options={{ open: false, controls: "m1-options", onToggle: () => {} }}
-      />,
-    );
-    const abort = new AbortController();
-    const advanced = vi.fn();
-    const waiting = observeGuideTarget(
-      "editor.generate-password",
-      "activate",
-      abort.signal,
-    ).then(advanced);
+  it("finishes a typed password on blur or Enter, not on the first character", async () => {
+    registerGuidePredicates();
+    const report = vi.spyOn(guideTargets, "reportGuideActivation");
+    function Harness() {
+      const [current, setCurrent] = useState<PasswordMethod>({
+        ...method(),
+        secret: "",
+        generator: { id: "manual" },
+      });
+      return (
+        <PasswordControl
+          method={current}
+          onEdit={setCurrent}
+          options={{ open: false, controls: "m1-options", onToggle: () => {} }}
+        />
+      );
+    }
+    render(<Harness />);
     const field = screen.getByPlaceholderText(
       "Enter a password or tap generate",
     );
     await userEvent.type(field, " ");
-    expect(advanced).not.toHaveBeenCalled();
+    field.blur();
+    expect(readGuidePredicate("editor.password.committed")).toBe(false);
+    await userEvent.clear(field);
     await userEvent.type(field, "a");
-    await waiting;
-    expect(advanced).toHaveBeenCalledTimes(1);
-    expect(onEdit).toHaveBeenCalled();
+    expect(readGuidePredicate("editor.password.committed")).toBe(false);
+    expect(report).not.toHaveBeenCalled();
+    field.blur();
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
+
+    await userEvent.clear(field);
+    field.blur();
+    expect(readGuidePredicate("editor.password.committed")).toBe(false);
+    await userEvent.type(field, "secret");
+    expect(readGuidePredicate("editor.password.committed")).toBe(false);
+    await userEvent.keyboard("{Enter}");
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
+    expect(report).not.toHaveBeenCalled();
   });
 
-  it("reports a typed password once per empty-to-filled transition", async () => {
+  it("does not report the generate control while a password is typed", async () => {
+    registerGuidePredicates();
     const report = vi.spyOn(guideTargets, "reportGuideActivation");
     function Harness() {
       const [current, setCurrent] = useState<PasswordMethod>({
@@ -221,10 +248,12 @@ describe("PasswordControl generate key", () => {
       "Enter a password or tap generate",
     );
     await userEvent.type(field, "abc");
-    expect(report).toHaveBeenCalledTimes(1);
-    expect(report).toHaveBeenCalledWith("editor.generate-password");
+    field.blur();
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
     await userEvent.clear(field);
     await userEvent.type(field, "d");
-    expect(report).toHaveBeenCalledTimes(2);
+    field.blur();
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
+    expect(report).not.toHaveBeenCalled();
   });
 });

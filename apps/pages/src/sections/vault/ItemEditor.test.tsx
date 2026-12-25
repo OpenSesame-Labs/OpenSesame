@@ -141,6 +141,55 @@ describe("ItemEditor", () => {
     expect(folder).toMatchObject({ id: "work", name: "Work" });
   });
 
+  it("opens a derived passkey title blank and keeps its folder", async () => {
+    const passkey = createItem("passkey", "example.com/ada");
+    passkey.id = "itm_passkey";
+    passkey.rpId = "example.com";
+    passkey.username = "ada";
+    passkey.folderId = "work";
+    vault.current = {
+      items: [passkey],
+      folders: [{ id: "work", name: "Work", createdAt: "2026-01-01" }],
+    };
+    renderEditor("/vault/itm_passkey/edit");
+    const name = screen.getByLabelText(/^Name$/i);
+    expect(name).toHaveProperty("value", "");
+    expect(name.getAttribute("placeholder")).toBe("example.com/ada");
+    await userEvent.click(name);
+    await userEvent.tab();
+    expect(name).toHaveProperty("value", "");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+    expect(saveItem.mock.calls[0]?.[0]).toMatchObject({
+      name: "example.com/ada",
+      folderId: "work",
+    });
+  });
+
+  it("keeps a note title that matches its body preview", async () => {
+    const note = createItem("note", "Apartment lease");
+    note.id = "itm_note";
+    note.notes = "Apartment lease\nkeys in the drawer";
+    note.folderId = "work";
+    vault.current = {
+      items: [note],
+      folders: [{ id: "work", name: "Work", createdAt: "2026-01-01" }],
+    };
+    renderEditor("/vault/itm_note/edit");
+    const name = screen.getByLabelText(/^Name$/i);
+    expect(name).toHaveProperty("value", "");
+    expect(name.getAttribute("placeholder")).toBe("Apartment lease");
+    await userEvent.click(name);
+    await userEvent.tab();
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+    expect(saveItem.mock.calls[0]?.[0]).toMatchObject({
+      kind: "note",
+      name: "Apartment lease",
+      folderId: "work",
+    });
+  });
+
   it("saves a derived name and normalizes the website when the title is left blank", async () => {
     renderEditor();
     const name = screen.getByLabelText(/^Name$/i);

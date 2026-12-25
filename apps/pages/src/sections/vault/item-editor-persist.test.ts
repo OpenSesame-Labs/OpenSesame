@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeAccount } from "./account.test-support.js";
 import {
   type EditorPersistInput,
+  editorDraftError,
   editorSaveIssue,
   persistEditorDraft,
 } from "./item-editor-persist.js";
@@ -119,6 +120,31 @@ describe("editorSaveIssue legacy passwords", () => {
         typedName: "Bank",
       }),
     ).toMatchObject({ focus: "password" });
+  });
+});
+
+describe("editorDraftError", () => {
+  it("forwards an explicit typed name the way save does", () => {
+    const account = makeAccount({
+      id: "itm_blank",
+      name: "",
+      username: "",
+      uris: [],
+    });
+    expect(editorDraftError(account)).toBe(
+      "Enter a username or give this account a name.",
+    );
+    expect(
+      editorDraftError(account, {
+        accountNameExplicit: true,
+        typedName: "Bank",
+      }),
+    ).toBeNull();
+    const card = createItem("card", "Personal");
+    expect(editorDraftError(card)).toBeNull();
+    expect(editorDraftError(card, { typedName: "  " })).toBe(
+      "Give this item a name so you can find it again.",
+    );
   });
 });
 
