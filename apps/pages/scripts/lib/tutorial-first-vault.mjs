@@ -312,6 +312,13 @@ async function generatePassword(page, step, check, first, label) {
   // path and needs the coach once before save after this regeneration click.
   if (recovery && process.env.TUTORIALS_PEPPER_BACK === "1") {
     await step("editor.generate-password", steps.generate);
+    const go = page.locator(".coach__btn--go");
+    if (
+      (await go.getAttribute("aria-disabled")) !== "true" &&
+      (await go.isVisible())
+    ) {
+      await go.click();
+    }
   }
   await step("item.editor.save", saveStep);
   const generated = await password.inputValue();

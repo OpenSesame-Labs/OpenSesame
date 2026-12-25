@@ -374,25 +374,39 @@ async function chooseProfile(page, profile) {
     name: "Use a passkey or PIN instead",
     exact: true,
   });
+  const featuresFirst = page.getByRole("button", {
+    name: "Choose features first",
+    exact: true,
+  });
   await choice
     .or(create)
     .or(setup)
     .or(legacy)
     .or(passkey)
     .or(deviceLink)
+    .or(featuresFirst)
     .first()
     .waitFor(PATIENCE);
   if (!(await visible(choice))) {
     if (await visible(legacy)) {
       await legacy.click();
-    } else if ((await visible(create)) || (await visible(setup))) {
+    } else if (await visible(setup)) {
       await setup.click();
-    } else if (profile === "default") {
-      return;
+    } else if (await visible(featuresFirst)) {
+      await featuresFirst.click();
+    } else if (await visible(deviceLink)) {
+      await deviceLink.click();
+      await passkey.or(create).first().waitFor(PATIENCE);
+      if (profile === "default" && (await visible(passkey))) {
+        return;
+      }
+    } else if ((await visible(create)) || (await visible(passkey))) {
+      if (profile === "default") return;
+      throw new Error(`setup picker did not open for ${profile}`);
     } else {
       throw new Error(`setup picker did not open for ${profile}`);
     }
-    await choice.waitFor(PATIENCE);
+    if (!(await visible(choice))) await choice.waitFor(PATIENCE);
   }
   await dismissGateOffers(page);
   await choice.click();
