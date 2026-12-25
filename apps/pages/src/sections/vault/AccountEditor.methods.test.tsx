@@ -2,7 +2,7 @@
 import { requireLoginDraft } from "@opensesame/app-core/lib/vault/login-draft.js";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   block,
   input,
@@ -52,6 +52,33 @@ describe("account editor: methods and generators", () => {
     expect(
       screen.getAllByRole("group", { name: /^Password.* method$/ }),
     ).toHaveLength(1);
+  });
+
+  it("focuses an added row without a browser scroll", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      open("/vault/new/account");
+      await userEvent.click(screen.getByRole("button", { name: "Add notes" }));
+      expect(document.activeElement).toBe(screen.getByLabelText("Notes"));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Add address" }),
+      );
+      expect(document.activeElement).toBe(screen.getByLabelText("Address 1"));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Add custom field" }),
+      );
+      expect(document.activeElement).toBe(screen.getByLabelText("Field name"));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Add login method" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Token" }));
+      expect(document.activeElement).toBe(
+        block("Token").getByLabelText("Token"),
+      );
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
   });
 
   it("lands the keyboard on an added address or custom field", async () => {
