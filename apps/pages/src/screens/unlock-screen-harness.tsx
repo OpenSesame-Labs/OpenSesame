@@ -2,6 +2,11 @@ import {
   type SignInMethods,
   settingsSeams,
 } from "@opensesame/app-core/lib/settings.js";
+import {
+  discardPendingImport,
+  holdPendingImport,
+  peekPendingImport,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
 import type { UnlockMethodId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 /**
  * The seams every UnlockScreen suite shares: the vault store's state and
@@ -272,7 +277,12 @@ export function chooseSealMethod(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** First run: leave sign-in for the passkey seal, or noop when already there. */
+/**
+ * First run: leave sign-in for the passkey seal, or noop when already there.
+ * The seal mounts only after setup is answered. On the front door that record
+ * is written here. A held file is set down and picked back up so the screen,
+ * which reads the record on render, paints the seal.
+ */
 export function goLocalOnly(): void {
   const passkey = screen.queryByRole("button", {
     name: "Use a passkey instead",
@@ -286,7 +296,20 @@ export function goLocalOnly(): void {
   });
   if (local) {
     fireEvent.click(local);
+    return;
   }
+  if (screen.queryByRole("heading", { name: "Use a passkey" })) return;
+  setupHolder.current = ANSWERED;
+  const held = peekPendingImport();
+  if (!held) return;
+  // Two paints: the store skips a notify whose snapshot is the same file,
+  // so the screen would never re-read the answered record.
+  act(() => {
+    discardPendingImport();
+  });
+  act(() => {
+    holdPendingImport(held);
+  });
 }
 
 /** First run, signing in: a link on the create page where a provider exists. */
