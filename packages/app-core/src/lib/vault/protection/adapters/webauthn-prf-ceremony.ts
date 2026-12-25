@@ -132,11 +132,9 @@ function authenticatorSelectionFor(
   return selection;
 }
 
-export async function createPasskeyUnlockCeremonyDefault(
-  rpId: string = webauthnRpId(),
-  signal?: AbortSignal,
-  options: PasskeyCreateOptions = {},
-): Promise<PasskeyCeremony> {
+function assertPasskeyCreatePreflight(
+  signal: AbortSignal | undefined,
+): string {
   if (signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError");
   }
@@ -151,40 +149,82 @@ export async function createPasskeyUnlockCeremonyDefault(
   } catch (error) {
     mapHostError(error);
   }
-  // Unpredictable per-credential PRF input (WebAuthn L3). Not a fixed domain string.
+  return webauthnRpId();
+}
+
+function passkeyCreateRequest(
+  rpId: string,
+  prfSalt: Uint8Array,
+  userId: Uint8Array,
+  options: PasskeyCreateOptions,
+  signal: AbortSignal | undefined,
+): CredentialCreationOptions {
+  return {
+    publicKey: {
+      challenge: asBufferSource(randomBytes(32)),
+      rp: { id: rpId, name: "OpenSesame" },
+      user: {
+        id: asBufferSource(userId),
+        name: "vault-unlock",
+        displayName: "OpenSesame vault unlock",
+      },
+      pubKeyCredParams: [
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 },
+      ],
+      authenticatorSelection: authenticatorSelectionFor(options.attachment),
+      timeout: 120_000,
+      extensions: {
+        prf: { eval: { first: asBufferSource(prfSalt) } },
+      },
+    },
+    ...(signal ? { signal } : undefined),
+  };
+}
+
+/** Started inside a user gesture; `create()` must run before the first `await`. */
+export type PasskeyCreateHandshake = Readonly<{
+  rpId: string;
+  prfSalt: Uint8Array;
+  userId: Uint8Array;
+  credential: Promise<Credential | null>;
+}>;
+
+/** Begin passkey creation synchronously from a tap/click handler. */
+export function startPasskeyCreateHandshake(
+  options: PasskeyCreateOptions = {},
+  signal?: AbortSignal,
+  rpId?: string,
+): PasskeyCreateHandshake {
+  assertPasskeyCreatePreflight(signal);
+  const resolvedRpId = rpId ?? webauthnRpId();
   const prfSalt = randomBytes(32);
   const userId = randomBytes(16);
+  const credential = requireCredentials().create(
+    passkeyCreateRequest(resolvedRpId, prfSalt, userId, options, signal),
+  );
+  return { rpId: resolvedRpId, prfSalt, userId, credential };
+}
+
+function mapPasskeyCreateFailure<Thrown>(error: Thrown): never {
+  if (error instanceof DOMException && error.name === "AbortError") {
+    throw error;
+  }
+  if (error instanceof DOMException && error.name === "NotAllowedError") {
+    throw new PrfCeremonyError("canceled", describeWebauthnError(error));
+  }
+  throw new PrfCeremonyError("unsupported", describeWebauthnError(error));
+}
+
+export async function finishPasskeyCreateHandshake(
+  handshake: PasskeyCreateHandshake,
+  signal?: AbortSignal,
+): Promise<PasskeyCeremony> {
   let result: Credential | null;
   try {
-    result = await requireCredentials().create({
-      publicKey: {
-        challenge: asBufferSource(randomBytes(32)),
-        rp: { id: rpId, name: "OpenSesame" },
-        user: {
-          id: asBufferSource(userId),
-          name: "vault-unlock",
-          displayName: "OpenSesame vault unlock",
-        },
-        pubKeyCredParams: [
-          { type: "public-key", alg: -7 },
-          { type: "public-key", alg: -257 },
-        ],
-        authenticatorSelection: authenticatorSelectionFor(options.attachment),
-        timeout: 120_000,
-        extensions: {
-          prf: { eval: { first: asBufferSource(prfSalt) } },
-        },
-      },
-      ...(signal ? { signal } : undefined),
-    });
+    result = await handshake.credential;
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw error;
-    }
-    if (error instanceof DOMException && error.name === "NotAllowedError") {
-      throw new PrfCeremonyError("canceled", describeWebauthnError(error));
-    }
-    throw new PrfCeremonyError("unsupported", describeWebauthnError(error));
+    mapPasskeyCreateFailure(error);
   }
   if (!result) {
     throw new PrfCeremonyError("canceled", "Passkey creation was cancelled.");
@@ -196,15 +236,32 @@ export async function createPasskeyUnlockCeremonyDefault(
     );
   }
   const credential = result;
-  const createAssert: CeremonyClientDataAssert = { rpId, expectCreate: true };
+  const createAssert: CeremonyClientDataAssert = {
+    rpId: handshake.rpId,
+    expectCreate: true,
+  };
   assertCeremonyClientData(credential, createAssert);
   const prfOutput = await prfOutputForNewCredential(
     credential,
-    prfSalt,
-    rpId,
+    handshake.prfSalt,
+    handshake.rpId,
     signal,
   );
-  return { credential, prfOutput, prfSalt, userId };
+  return {
+    credential,
+    prfOutput,
+    prfSalt: handshake.prfSalt,
+    userId: handshake.userId,
+  };
+}
+
+export async function createPasskeyUnlockCeremonyDefault(
+  rpId: string = webauthnRpId(),
+  signal?: AbortSignal,
+  options: PasskeyCreateOptions = {},
+): Promise<PasskeyCeremony> {
+  const handshake = startPasskeyCreateHandshake(options, signal, rpId);
+  return finishPasskeyCreateHandshake(handshake, signal);
 }
 
 function assertCeremonyRecords(

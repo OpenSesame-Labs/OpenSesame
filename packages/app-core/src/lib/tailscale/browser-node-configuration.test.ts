@@ -1,4 +1,5 @@
 import { rootCertificates } from "node:tls";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   DEVICE_CONNECTOR_KEYS,
@@ -104,7 +105,7 @@ it("saves explicit native options, reloads after vault lock and preserves the or
     ...identity,
     nativeHTTP: route,
   });
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   const reopened = await openBrowserNodeState(identity, tomb, check);
   expect(reopened.record.reference).toBe(record.reference);
   expect(readBrowserNodeState(reopened.record)).toEqual({
@@ -218,7 +219,7 @@ it("cold-reloads explicit peer authority and rejects the old peer record after r
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
   expect(savedBrowserNodeConfiguration()?.nativeHTTP).toEqual(peer);
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   const reopened = await openBrowserNodeState(
     { ...identity, nativeHTTP: peer },
     tomb,
@@ -273,7 +274,7 @@ it("captures independent peer trust, restores it cold and retains keys across tr
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
   expect(savedBrowserNodeConfiguration()?.peerTLS).toEqual(expected);
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   const reopened = await openBrowserNodeState(identity, tomb, check);
   expect(reopened.record.reference).toBe(initial.record.reference);
   expect(browserNodeCredentialFingerprint(reopened.record)).toBe(credential);

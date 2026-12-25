@@ -7,11 +7,11 @@ import { cleanText } from "@opensesame/app-core/lib/live/messages.js";
 import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices.js";
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import { joinLive } from "@opensesame/app-core/lib/live/session.js";
-import { ensureOwnerPerson } from "@opensesame/app-core/lib/local-directory-bootstrap.js";
-import { masterPasswordProblem } from "@opensesame/app-core/lib/vault/prefs.js";
-import { sealNewVault } from "@opensesame/app-core/lib/vaults.js";
-import { useState } from "react";
+import { readLocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
+import { checkWebauthnHost } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
+import { usePasskeyRoad } from "../../screens/unlock/use-passkey-road.js";
 import { requestVaultEntry } from "./live-entry.js";
 import {
   draftStillOpen,
@@ -20,6 +20,20 @@ import {
   useDraftField,
 } from "./live-hooks.js";
 import { liveTrustRefusal } from "./live-join-trust.js";
+import { sealJoinerVault } from "./live-join-vault-seal.js";
+
+/**
+ * What the joiner typed. A passkey seals the vault, so these fields have no
+ * password and no confirmation.
+ */
+type AskFields = {
+  pasted: string;
+  code: string;
+  name: string;
+  note: string;
+  peerTrust: string;
+  useRoutes: boolean;
+};
 
 /** The in-memory join draft, with device-sealing fields kept only in this mount. */
 function useAskDraft() {
@@ -27,71 +41,122 @@ function useAskDraft() {
   const [code, setCode] = useDraftField("code");
   const [name, setName] = useDraftField("name");
   const [note, setNote] = useDraftField("note");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [peerTrust, setPeerTrust] = useDraftField("peerTrust");
   const [busy, setBusy] = useState(false);
+  const [sealBusy, setSealBusy] = useState(false);
   const [failed, setFailed] = useDraftField("failed");
   const [alarm, setAlarm] = useDraftField("alarm");
+  const [sealBlocked, setSealBlockedState] = useState(joinDraft.sealBlocked);
+  const setSealBlocked = useCallback((next: boolean) => {
+    joinDraft.sealBlocked = next;
+    setSealBlockedState(next);
+  }, []);
   const [useRoutes, setRoutesState] = useState(joinDraft.useRoutes);
   const setUseRoutes = (next: boolean) => {
     joinDraft.useRoutes = next;
     setRoutesState(next);
   };
+  // A seal failure is not an ask the person can edit away. Clearing `failed`
+  // is not recovery. A later successful seal lifts the hold, and so does an
+  // open vault that already has an owner.
+  const clearAskError = () => {
+    if (joinDraft.sealBlocked) return;
+    setFailed("");
+  };
+  const fields: AskFields = {
+    pasted,
+    code,
+    name,
+    note,
+    peerTrust,
+    useRoutes,
+  };
   return {
-    fields: {
-      pasted,
-      code,
-      name,
-      note,
-      peerTrust,
-      useRoutes,
-      password,
-      confirm,
-    },
+    fields,
     set: {
-      setPasted,
-      setCode,
-      setName,
-      setNote,
+      setPasted: (next: string) => {
+        setPasted(next);
+        clearAskError();
+      },
+      setCode: (next: string) => {
+        setCode(next);
+        clearAskError();
+      },
+      setName: (next: string) => {
+        setName(next);
+        clearAskError();
+      },
+      setNote: (next: string) => {
+        setNote(next);
+        clearAskError();
+      },
       setPeerTrust: (next: string) => {
         setPeerTrust(next);
         setAlarm("");
-        setFailed("");
+        clearAskError();
       },
       setUseRoutes,
-      setPassword,
-      setConfirm,
     },
     busy,
+    sealBusy,
     failed,
     alarm,
+    sealBlocked,
     setBusy,
+    setSealBusy,
     setFailed,
     setAlarm,
+    setSealBlocked,
   };
 }
 
-type AskFields = ReturnType<typeof useAskDraft>["fields"];
 export type VaultStatus = "empty" | "locked" | "unlocked";
+
+/** True when this tomb has a person who is an organization owner. */
+function directoryHasOwner(directory: {
+  entries: readonly { id: string; kind: string }[];
+  memberships: readonly { principalId: string; role: string }[];
+}): boolean {
+  return directory.entries.some(
+    (entry) =>
+      entry.kind === "person" &&
+      directory.memberships.some(
+        (row) => row.principalId === entry.id && row.role === "owner",
+      ),
+  );
+}
+
+/**
+ * An unlocked tomb with no owner is not ready to join. The latch that
+ * remembers a failed seal is in memory only, so a reload has to read this
+ * again.
+ */
+const MISSING_OWNER =
+  "This vault has no owner. Create it with a passkey before joining.";
+
+async function directoryOwner(tomb: string): Promise<boolean> {
+  try {
+    return directoryHasOwner(await readLocalDirectory(tomb));
+  } catch {
+    return false;
+  }
+}
 
 /** Why the joiner's own vault cannot be made yet; null when it can. */
 function deviceSealProblem(
   vaultStatus: VaultStatus,
-  { password, confirm }: AskFields,
+  passkeyOk: boolean,
 ): string | null {
   if (vaultStatus === "unlocked") return null;
-  if (password.length === 0) return "Choose a password for your own vault.";
-  const weak = masterPasswordProblem(password);
-  if (weak !== null) return weak;
-  if (confirm.length === 0) return "Type your vault password again.";
-  return password === confirm ? null : "The two passwords are not the same.";
+  if (!passkeyOk) return "This browser cannot create a passkey vault.";
+  return "Create your vault with a passkey before joining.";
 }
 
 function askReadiness(
   held: LiveLink | null,
   fields: AskFields,
   vaultStatus: VaultStatus,
+  passkeyOk: boolean,
 ) {
   const candidate = held ?? parseLiveLink(fields.pasted);
   const routes = candidate ? linkRoutes(candidate) : null;
@@ -99,7 +164,7 @@ function askReadiness(
   const needsCode = link?.admission === "invite";
   const normalized = needsCode ? normalizeInviteCode(fields.code) : null;
   const cleanedName = cleanText(fields.name);
-  const sealProblem = deviceSealProblem(vaultStatus, fields);
+  const sealProblem = deviceSealProblem(vaultStatus, passkeyOk);
   const ready =
     link !== null &&
     cleanedName.length > 0 &&
@@ -120,26 +185,174 @@ function askReadiness(
 export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const store = useVaultStore();
   const draft = useAskDraft();
-  const { fields, setBusy, setFailed, setAlarm } = draft;
-  const readiness = askReadiness(held, fields, vaultStatus);
-  const { link, ready, normalized, cleanedName } = readiness;
+  const { fields, setBusy, setSealBusy, setFailed, setAlarm, setSealBlocked } =
+    draft;
+  const passkeyHost = checkWebauthnHost();
+  const passkeyOk = usePasskeyRoad(passkeyHost.ok);
+  const sealAbort = useRef<AbortController | null>(null);
+  const sealInFlight = useRef(false);
+  const activeTomb = vaultStatus === "unlocked" ? store.activeTomb() : "";
+  const [ownerProof, setOwnerProof] = useState<{
+    tomb: string;
+    ok: boolean;
+    generation: number;
+  } | null>(null);
+  const [sealGeneration, setSealGeneration] = useState(0);
+  const writeFailure = useRef(setFailed);
+  writeFailure.current = setFailed;
+  if (vaultStatus !== "unlocked" && ownerProof !== null) setOwnerProof(null);
+  useEffect(
+    () => () => {
+      sealAbort.current?.abort();
+    },
+    [],
+  );
+  // Re-derive the latch on every open tomb, including the first paint after
+  // a reload that dropped it. Join stays disabled until this read settles.
+  // An owner clears the latch. An ownerless or unreadable directory sets it.
+  // sealGeneration bumps when a seal finishes so the same tomb is read again.
+  useEffect(() => {
+    if (vaultStatus !== "unlocked") return;
+    const tomb = activeTomb;
+    const generation = sealGeneration;
+    let live = true;
+    const note = (words: string) => {
+      writeFailure.current(words);
+    };
+    const proof = (ok: boolean) => {
+      setOwnerProof((current) =>
+        current?.tomb === tomb &&
+        current.ok === ok &&
+        current.generation === generation
+          ? current
+          : { tomb, ok, generation },
+      );
+    };
+    void readLocalDirectory(tomb).then(
+      (directory) => {
+        if (!live) return;
+        const owned = directoryHasOwner(directory);
+        if (owned) {
+          setSealBlocked(false);
+          if (joinDraft.failed === MISSING_OWNER) note("");
+        } else {
+          setSealBlocked(true);
+          if (joinDraft.failed.length === 0) note(MISSING_OWNER);
+        }
+        proof(owned);
+      },
+      () => {
+        if (!live) return;
+        setSealBlocked(true);
+        if (joinDraft.failed.length === 0) note(MISSING_OWNER);
+        proof(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [activeTomb, sealGeneration, setSealBlocked, vaultStatus]);
+  const readiness = askReadiness(held, fields, vaultStatus, passkeyOk);
+  const ownerOpen =
+    vaultStatus !== "unlocked" ||
+    (ownerProof?.tomb === activeTomb && ownerProof.ok);
+  // sealBusy is the flag the form already renders. The ref covers the commit
+  // before that state lands. Join stays shut until ensureOwnerPerson returns.
+  // A seal error latches sealBlocked. The vault can already look open before
+  // rollback is visible. Editing the form or clearing failed must not open
+  // Join on that ownerless vault. A later successful seal lifts the latch,
+  // and so does finding an owner already on the open vault. Until that read
+  // settles, Join stays shut.
+  const ready =
+    readiness.ready &&
+    !draft.sealBusy &&
+    !sealInFlight.current &&
+    !draft.sealBlocked &&
+    draft.failed.length === 0 &&
+    ownerOpen;
+  const { link, normalized, cleanedName } = readiness;
+
+  async function sealOwnVault(): Promise<void> {
+    if (sealInFlight.current) return;
+    if (vaultStatus !== "unlocked" && !passkeyOk) {
+      setFailed("This browser cannot create a passkey vault.");
+      return;
+    }
+    const cleaned = cleanText(fields.name);
+    if (cleaned.length === 0) {
+      setFailed("Enter your name before creating a vault.");
+      return;
+    }
+    sealInFlight.current = true;
+    sealAbort.current?.abort();
+    const controller = new AbortController();
+    sealAbort.current = controller;
+    setSealBusy(true);
+    setFailed("");
+    try {
+      // An open vault that already has an owner is sealed. One that does not
+      // (a failed seal whose rollback did not finish) can still record the owner.
+      if (vaultStatus === "unlocked" && (await directoryOwner(store.activeTomb()))) {
+        setSealBlocked(false);
+        setSealGeneration((generation) => generation + 1);
+        return;
+      }
+      await sealJoinerVault({
+        store,
+        vaultStatus,
+        cleanedName: cleaned,
+        signal: controller.signal,
+      });
+      setSealBlocked(false);
+      setSealGeneration((generation) => generation + 1);
+    } catch (error) {
+      if (controller.signal.aborted) {
+        const owned = await directoryOwner(store.activeTomb());
+        setSealBlocked(!owned);
+        return;
+      }
+      // Abort still counts. A cancelled seal can leave the passkey vault
+      // without an owner, and Join must not open on the way out.
+      const owned = await directoryOwner(store.activeTomb());
+      setSealBlocked(!owned);
+      const words =
+        error instanceof Error
+          ? error.message
+          : "This browser could not seal a vault with a passkey";
+      if (!owned) {
+        reportLiveOutcome("Live session", words);
+        setFailed(words);
+      } else {
+        setFailed("");
+        setSealBlocked(false);
+        setSealGeneration((generation) => generation + 1);
+      }
+    } finally {
+      sealInFlight.current = false;
+      if (sealAbort.current === controller) {
+        sealAbort.current = null;
+        setSealBusy(false);
+      }
+    }
+  }
+
   async function ask(): Promise<void> {
+    if (joinDraft.sealBlocked) return;
+    if (sealInFlight.current || draft.sealBusy) return;
     if (!link || !ready) return;
     setBusy(true);
     setFailed("");
-    // Closed or signed out meanwhile, an ask starts nothing, says nothing and
-    // leaves alone whatever session has replaced it.
     const stillWanted = draftStillOpen();
     try {
-      if (vaultStatus === "empty") {
-        await store.create(fields.password);
-        await ensureOwnerPerson(store.activeTomb(), cleanedName);
-      } else if (vaultStatus === "locked") {
-        // The old vault is locked and cannot be opened from here. Make a new
-        // sealed vault for this person; the locked vault stays on the device.
-        await sealNewVault(cleanedName, { shareKey: false });
-        await store.create(fields.password);
-        await ensureOwnerPerson(store.activeTomb(), cleanedName);
+      if (vaultStatus === "unlocked") {
+        const owned = await directoryOwner(store.activeTomb());
+        if (!stillWanted()) return;
+        if (!owned) {
+          setSealBlocked(true);
+          reportLiveOutcome("Live session", MISSING_OWNER);
+          setFailed(MISSING_OWNER);
+          return;
+        }
       }
       const trust = await liveUiSeams.joinTrust(cleanText(fields.peerTrust));
       if (!stillWanted()) return;
@@ -177,5 +390,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     }
   }
 
-  return { ...draft, ...readiness, ask };
+  return {
+    ...draft,
+    ...readiness,
+    ready,
+    passkeyHost,
+    passkeyOk,
+    ask,
+    sealOwnVault,
+  };
 }

@@ -35,6 +35,7 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -53,7 +54,7 @@ beforeEach(async () => {
 
 async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   return store;
 }
 
@@ -128,7 +129,7 @@ describe("an account's credentials are entries of their own", () => {
     await store.saveItem(account);
     await store.flushPendingWrites();
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(
       accountIn(store, account.id).methods.map((method) => method.id),
     ).toEqual(account.methods.map((method) => method.id));

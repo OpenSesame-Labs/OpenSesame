@@ -1,4 +1,5 @@
 /** Holds original Vite module delivery; no module exports are replaced. */
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -172,7 +173,7 @@ async function owner(): Promise<VaultStore> {
   expect(originalOperations.create).toBe(store.create);
   expect(originalOperations.saveItem).toBe(store.saveItem);
   stores.push(store);
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   await store.protection.ensureProtectionProjected();
   return store;
 }
@@ -223,7 +224,7 @@ describe("deferred protector management with real owner sessions", () => {
     });
     await delivery.enrollment.entered;
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     delivery.enrollment.release();
     await refused;
     expect(realm.header()).toBe(before);
@@ -296,7 +297,7 @@ describe("deferred protector management with real owner sessions", () => {
     await store.protection.rotateCompromisedRoot({ password: PASSWORD });
     expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);
@@ -340,7 +341,7 @@ describe("deferred protector management with real owner sessions", () => {
       expect(operation).rejects.toMatchObject({ code: "stale_operation" }),
     );
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     await Promise.all(refusals);
     expect(realm.header()).toBe(before);
     expect(realm.body()).toBe(beforeBody);

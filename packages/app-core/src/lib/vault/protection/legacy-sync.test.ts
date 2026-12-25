@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import { kvDelete } from "../../kv.js";
 import {
   BODY_PATH,
@@ -26,7 +27,7 @@ async function openStore(): Promise<VaultStore> {
     kvDelete(tombFileKey(PERSONAL_TOMB, path));
   }
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   await store.protection.ensureProtectionProjected();
   return store;
 }
@@ -80,7 +81,7 @@ describe("the manifest follows the header's own wraps", () => {
 
     store.lock();
     const again = new VaultStore();
-    await again.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(again, PASSWORD);
     const header = again.getSnapshot().header;
     expect(header?.protection?.records.map((record) => record.kind)).toEqual([
       "password",

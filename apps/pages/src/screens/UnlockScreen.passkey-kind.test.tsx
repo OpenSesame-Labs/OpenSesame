@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import * as webauthnPrf from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf.js";
 import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import {
   cleanup,
@@ -12,15 +13,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
-  chooseSealMethod,
   goLocalOnly,
   resetUnlockHarness,
   setupHolder,
+  stubPasskeyCreateHandshake,
   submitButton,
   v,
 } from "./unlock-screen-harness.js";
 
 beforeEach(resetUnlockHarness);
+
+function renderFirstRunSeal() {
+  const view = render(<UnlockScreen />);
+  goLocalOnly();
+  return view;
+}
 
 /**
  * Sealing a new vault names where its passkey lives: a PC that offers Windows
@@ -42,15 +49,10 @@ describe("UnlockScreen — first run, which authenticator", () => {
     v.host = { ok: true };
     // WebAuthn present with the capability probe still unanswered: the road
     // stays while PRF is unknown. Tests that need another answer re-stub.
-    vi.stubGlobal(
-      "PublicKeyCredential",
-      Object.assign(function PublicKeyCredential() {}, {
-        getClientCapabilities: async () => ({}),
-      }),
-    );
     for (const fn of Object.values(v.store)) fn.mockReset();
     v.store.createWithPasskey.mockResolvedValue(undefined);
     v.store.createWithPin.mockResolvedValue(undefined);
+    stubPasskeyCreateHandshake();
   });
 
   afterEach(() => {
@@ -59,8 +61,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
   });
 
   it("seals on this device unless a security key is chosen", async () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRunSeal();
     const kinds = screen.getByRole("tablist", { name: "Passkey on" });
     expect(kinds.querySelector("[aria-selected=true]")?.textContent).toBe(
       "This device",
@@ -72,6 +73,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
       { attachment: "platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "Security key" }));
@@ -87,15 +89,14 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
       { attachment: "cross-platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
     );
   });
 
-  it("asks which authenticator only while sealing with a passkey", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
+  it("draws no PIN seal tab on first run", () => {
+    renderFirstRunSeal();
     expect(screen.getByRole("tablist", { name: "Passkey on" })).toBeTruthy();
-    chooseSealMethod("PIN");
-    expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 
   function sealOnce() {
@@ -106,8 +107,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     v.store.createWithPasskey.mockRejectedValue(
       new PrfCeremonyError("prf_missing_output", "no PRF"),
     );
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRunSeal();
     sealOnce();
     // This device could not seal: the form is on Security key, ready to go again.
     await waitFor(() =>
@@ -122,35 +122,56 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(ids).not.toContain("unlock:error");
     const note = listNotices().find((n) => n.id === "unlock:authenticator");
     expect(note?.tone).toBe("info");
-    expect(note?.body).toMatch(/Use a security key/);
+    expect(note?.body).toMatch(/security key/i);
 
-    // The key cannot either: the form is on the PIN road.
+    // The key cannot either. Stay on it: this device already failed, and
+    // flipping back would loop the same two classes.
     sealOnce();
     await waitFor(() =>
-      expect(
-        screen.getByRole("tab", { name: "PIN" }).getAttribute("aria-selected"),
-      ).toBe("true"),
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(2),
     );
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
+    expect(
+      screen
+        .getByRole("tab", { name: "Security key" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
     expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
       { attachment: "cross-platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
     );
     expect(listNotices().map((entry) => entry.id)).not.toContain(
       "unlock:error",
     );
     expect(
       listNotices().find((n) => n.id === "unlock:authenticator")?.body,
-    ).toMatch(/Use a PIN or a password instead/);
+    ).toMatch(/neither/i);
+
+    sealOnce();
+    await waitFor(() =>
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(3),
+    );
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
+    expect(
+      screen
+        .getByRole("tab", { name: "Security key" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
+      expect.any(AbortSignal),
+      { attachment: "cross-platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
+    );
   });
 
-  it("clears the fallback notice when PIN cancels a pending security key", async () => {
+  it("clears the fallback notice when another attachment is chosen", async () => {
     v.store.createWithPasskey
       .mockRejectedValueOnce(
         new PrfCeremonyError("prf_missing_output", "no PRF"),
       )
       .mockImplementationOnce(() => new Promise(() => {}));
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRunSeal();
     sealOnce();
     await waitFor(() =>
       expect(
@@ -160,7 +181,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
       ).toBe("true"),
     );
     sealOnce();
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
+    fireEvent.click(screen.getByRole("tab", { name: "This device" }));
     expect(listNotices().map((entry) => entry.id)).not.toContain(
       "unlock:authenticator",
     );
@@ -170,8 +191,7 @@ describe("UnlockScreen — first run, which authenticator", () => {
     v.store.createWithPasskey.mockRejectedValue(
       new PrfCeremonyError("prf_missing_output", "no PRF"),
     );
-    const view = render(<UnlockScreen />);
-    goLocalOnly();
+    const view = renderFirstRunSeal();
     sealOnce();
     await waitFor(() =>
       expect(
@@ -195,32 +215,42 @@ describe("UnlockScreen — first run, which authenticator", () => {
   });
 
   it("does not offer a passkey where the browser has no PRF at all", async () => {
-    vi.stubGlobal(
-      "PublicKeyCredential",
-      Object.assign(function PublicKeyCredential() {}, {
-        getClientCapabilities: async () => ({ "extension:prf": false }),
-      }),
-    );
-    render(<UnlockScreen />);
-    goLocalOnly();
+    vi.unstubAllGlobals();
+    vi.spyOn(webauthnPrf, "webauthnPrfCapabilities").mockResolvedValue({
+      availability: {
+        implementation: "implemented",
+        runtime: "unavailable",
+        authorization: "not-required",
+        reasonCode: "prf_extension_unavailable",
+      },
+      details: {
+        credentialsApi: true,
+        publicKeyCredential: true,
+        hostOk: true,
+        extensionPrf: false,
+        usablePrfOutput: false,
+        prfExtensionAdvertised: false,
+      },
+    });
+    renderFirstRunSeal();
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );
-    expect(
-      screen.getByRole("tab", { name: "PIN" }).getAttribute("aria-selected"),
-    ).toBe("true");
-    expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();
+    // Host WebAuthn can be fine while the PRF probe says no. The seal stays shut.
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.click(submitButton());
+    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
+    stubPasskeyCreateHandshake();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 
   it("does not offer a passkey where WebAuthn is absent", async () => {
+    vi.unstubAllGlobals();
     vi.stubGlobal("PublicKeyCredential", undefined);
-    render(<UnlockScreen />);
-    goLocalOnly();
+    renderFirstRunSeal();
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );
-    expect(
-      screen.getByRole("tab", { name: "PIN" }).getAttribute("aria-selected"),
-    ).toBe("true");
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 });

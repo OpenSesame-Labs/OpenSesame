@@ -62,7 +62,10 @@ import {
   sealNewVaultWithPasskey,
   wrapVaultKeyWithCeremony,
 } from "./passkey-unlock-session.js";
-import type { PasskeyCreateOptions } from "./protection/adapters/webauthn-prf-ceremony.js";
+import type {
+  PasskeyCreateHandshake,
+  PasskeyCreateOptions,
+} from "./protection/adapters/webauthn-prf-ceremony.js";
 import { VaultProtectionBrowserService } from "./protection/browser-service.js";
 import { ProtectionError } from "./protection/errors.js";
 import { ProtectionSessionGuard } from "./protection/session-guard.js";
@@ -143,13 +146,20 @@ import {
   openTotpSecret,
   totpCodeMatches,
 } from "./unlock-methods.js";
+import {
+  adoptSealedHeader,
+  PasswordSealRefused,
+  type PasswordUnlockTestHost,
+  passwordSealLegacyAllowed,
+  refusePasswordUnseal,
+} from "./unlock-secret-guard.js";
 import { withBodyWriteLockOrBare } from "./vault-shared-locks.js";
 
 export { PREFS_CONFIG_PATH, PREFS_SOURCE_CONFIG_PATH } from "./prefs-io.js";
 /** Guest-beside-vault tomb — isolated, throwaway, never a project id. */
 export { GUEST_TOMB, deviceHoldsSealedVault, readTombHeader, sharesWrapRecord };
 
-import { PIN_MISS, unwrapPassword, unwrapPin } from "./primary-unwrap.js";
+import { PIN_MISS, unwrapPin } from "./primary-unwrap.js";
 import {
   ATTEMPTS_KEY,
   type VaultScope,
@@ -396,7 +406,7 @@ export class VaultStore {
         this.#scope = next;
       },
       assignHeader: (next) => {
-        this.#header = next;
+        this.#header = adoptSealedHeader(next, this.#scope.tomb);
       },
       assignBody: () => {
         this.#body = emptyBody();
@@ -463,7 +473,7 @@ export class VaultStore {
         this.#scope = next;
       },
       assignHeader: (next) => {
-        this.#header = next;
+        this.#header = adoptSealedHeader(next, this.#scope.tomb);
       },
       assignBody: (next) => {
         this.#body = next;
@@ -476,7 +486,8 @@ export class VaultStore {
     });
   }
 
-  #readHeader = (): VaultHeader | null => readTombHeader(this.#scope.tomb);
+  #readHeader = (): VaultHeader | null =>
+    adoptSealedHeader(readTombHeader(this.#scope.tomb), this.#scope.tomb);
 
   #persistPrefs(): void {
     if (!this.#vaultKey) return;
@@ -592,6 +603,7 @@ export class VaultStore {
   async createWithPasskey(
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    createHandshake?: PasskeyCreateHandshake,
   ): Promise<void> {
     this.#requireEmptyVault();
     const original = this.#protectionOperation();
@@ -606,6 +618,7 @@ export class VaultStore {
       },
       signal,
       options,
+      createHandshake,
     );
   }
 
@@ -843,20 +856,24 @@ export class VaultStore {
   }
 
   async unlock(password: string): Promise<void> {
-    this.#assertNotLockedOut();
-    const attempt = this.#unlockSession.begin();
-    if (await this.#retiredPasswordLogin(password)) return;
-    attempt.check();
-    if (!this.#header) throw new Error("There is no vault on this device yet.");
-    const record = () => {
-      attempt.check();
-      this.#recordFailedUnlock();
+    void password;
+    refusePasswordUnseal(this.#scope.tomb);
+    throw new PasswordSealRefused(this.#scope.tomb);
+  }
+
+  /** Wired by `password-unlock.test-support` only; not a product unlock path. */
+  passwordUnlockTestHost(): PasswordUnlockTestHost {
+    if (!passwordSealLegacyAllowed()) {
+      throw new PasswordSealRefused(this.#scope.tomb);
+    }
+    return {
+      assertNotLockedOut: () => this.#assertNotLockedOut(),
+      begin: () => this.#unlockSession.begin(),
+      retired: (secret) => this.#retiredPasswordLogin(secret),
+      header: () => this.#header,
+      recordFailedUnlock: () => this.#recordFailedUnlock(),
+      openWithRaw: (raw, miss, attempt) => this.#openWithRaw(raw, miss, attempt),
     };
-    await this.#openWithRaw(
-      await unwrapPassword(this.#header, password, record),
-      undefined,
-      attempt,
-    );
   }
 
   async unlockWithPin(pin: string): Promise<void> {

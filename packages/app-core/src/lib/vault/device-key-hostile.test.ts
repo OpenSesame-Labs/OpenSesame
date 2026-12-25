@@ -5,6 +5,10 @@
  * gains nothing: the vault keeps its principal unless its person asked for the
  * backup's identity and the vault had done nothing yet.
  */
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 
 /** @vitest-environment jsdom */
 import type { JsonObject } from "@opensesame/os-domain";
@@ -48,7 +52,8 @@ const principalOf = (on: Device) =>
   acting(on, async () => (await readDeviceIdentityKey(TOMB))?.principalId);
 
 /** The person comes back to the vault. */
-const reopen = (on: Device) => acting(on, () => on.store.unlock(PASSWORD));
+const reopen = (on: Device) =>
+  acting(on, () => unlockVaultWithPasswordForTests(on.store, PASSWORD));
 
 /**
  * The victim: a member vault, with content or without, that has connected, so
@@ -57,7 +62,7 @@ const reopen = (on: Device) => acting(on, () => on.store.unlock(PASSWORD));
 async function victim(withContent: boolean) {
   const on = device("victim");
   await acting(on, async () => {
-    await on.store.create(PASSWORD);
+    await createVaultWithPasswordForTests(on.store, PASSWORD);
     if (withContent) await on.store.saveItem(createItem("note", "Mine"));
     const { ensureDeviceIdentityKey } = await import(
       "../device-identity-key.js"
@@ -84,7 +89,7 @@ async function hostileBackup(claimed: string | undefined): Promise<Hostile> {
   const on = device("attacker");
   const theirs = await genuineRecord(1);
   const text = await acting(on, async () => {
-    await on.store.create(PASSWORD);
+    await createVaultWithPasswordForTests(on.store, PASSWORD);
     await bodyPortOf(on.store).mutate((body) => {
       body.deviceIdentityKey = deviceKeyField(theirs);
     });

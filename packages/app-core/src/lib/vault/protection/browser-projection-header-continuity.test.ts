@@ -1,4 +1,5 @@
 /** Genuine projection crypto completion holds; no owner or MAC verdict is supplied. */
+import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet, kvSet } from "../../kv.js";
@@ -93,7 +94,7 @@ async function unprojectedOwner() {
 async function reopen(password: string, item: vaultCore.VaultItem) {
   const fresh = new VaultStore();
   stores.push(fresh);
-  await fresh.unlock(password);
+  await unlockVaultWithPasswordForTests(fresh, password);
   expect(fresh.getSnapshot().status).toBe("unlocked");
   expect(
     fresh.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
@@ -129,7 +130,7 @@ it("refuses a delayed genuine projection after a same-Store password change, pre
   const { store, item } = await unprojectedOwner();
   const before = physical();
   const delivery = holdFirstSealCompletion();
-  const pending = track(store.unlock(PASSWORD));
+  const pending = track(unlockVaultWithPasswordForTests(store, PASSWORD));
   const refusal = expect(pending).rejects.toMatchObject({
     code: "stale_operation",
   });
@@ -155,7 +156,7 @@ it("refuses a delayed genuine projection after a same-Store password change, pre
 it("allows two queued genuine projections and preserves their authenticated idempotent header and real payload", async () => {
   const { store, item } = await unprojectedOwner();
   const delivery = holdFirstSealCompletion();
-  const first = track(store.unlock(PASSWORD));
+  const first = track(unlockVaultWithPasswordForTests(store, PASSWORD));
   await delivery.entered;
   const second = track(store.protection.ensureProtectionProjected());
   try {

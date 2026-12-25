@@ -3,6 +3,7 @@
  * one distinctive string per place an item keeps something, and a reader that
  * collects every surface the owner's key can open.
  */
+import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
 
 import {
   type Folder,
@@ -105,7 +106,7 @@ export function bodyOf(): VaultBody {
 
 /** An open vault holding everything the strings above stand for. */
 export async function seedVault(): Promise<Seeded> {
-  await vaultStore.create(PASSWORD);
+  await createVaultWithPasswordForTests(vaultStore, PASSWORD);
   const vault: Folder = await vaultStore.addFolder(S.folder);
   const bank = plainAccount(S.name, S.password, {
     username: S.username,

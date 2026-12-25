@@ -20,6 +20,7 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -41,7 +42,7 @@ beforeEach(clearVault);
 
 async function unlockedStore(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   return store;
 }
 
@@ -65,7 +66,7 @@ describe("a vault that loaded the retired sample data", () => {
     await store.flushPendingWrites();
     store.lock();
 
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     const after = store.getSnapshot();
     expect(outsideAccounts(after.items).map((item) => item.name)).toEqual([
       "Payroll",

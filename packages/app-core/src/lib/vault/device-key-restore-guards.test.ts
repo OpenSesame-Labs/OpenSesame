@@ -30,6 +30,7 @@ import {
 import { offlineBackupFile, sealedVaultText } from "./offline-backup-file.js";
 import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const OTHER_PASSWORD = "fourteen ungulate carriage nail";
@@ -109,7 +110,7 @@ describe("a vault another tab gave something to after the choice was made", () =
     // Tab B opens the same vault and writes: tab A still holds an empty body.
     const tabB = new VaultStore();
     tabB.rehydrate();
-    await tabB.unlock(OTHER_PASSWORD);
+    await unlockVaultWithPasswordForTests(tabB, OTHER_PASSWORD);
     await tabB.saveItem(createItem("note", "Written in tab B"));
     await settle(tabB);
     expect(tabA.getSnapshot().items).toHaveLength(0);
@@ -129,7 +130,7 @@ describe("a vault another tab gave something to after the choice was made", () =
     await settle(tabA);
     const next = new VaultStore();
     next.rehydrate();
-    await next.unlock(OTHER_PASSWORD);
+    await unlockVaultWithPasswordForTests(next, OTHER_PASSWORD);
     expect(next.getSnapshot().items.map((item) => item.name)).toEqual([
       "Written in tab B",
     ]);

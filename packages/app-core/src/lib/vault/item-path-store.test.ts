@@ -1,4 +1,5 @@
 import { createItem } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { expect, it } from "vitest";
 import { kvSeams } from "../kv.js";
 import { resolveItemPath } from "./item-path.js";
@@ -29,7 +30,7 @@ it("rolls back a staged folder on write failure and persists it with the item on
   await store.saveItem(item, resolved.folder);
   store.lock();
   const reopened = new VaultStore();
-  await reopened.unlock(password);
+  await unlockVaultWithPasswordForTests(reopened, password);
   expect(reopened.getSnapshot().folders).toEqual([resolved.folder]);
   expect(reopened.getSnapshot().items[0]).toMatchObject({
     name: "login",

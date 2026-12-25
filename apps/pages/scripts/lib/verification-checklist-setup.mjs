@@ -2,8 +2,8 @@
  * Front door, setup choices, and the no-account road into the vault.
  *
  * Default and Full commit and return. Minimal warns first and commits only
- * on "Use Minimal anyway". Custom opens the capabilities ceremony; Skip all
- * leaves it for the create page.
+ * on "Use Minimal anyway". Custom opens the capabilities ceremony. Skip all
+ * on the choice screen applies Default.
  */
 
 import { sealLocalOnly } from "./pages-journey.mjs";
@@ -33,7 +33,7 @@ export async function dismissGateOffers(page) {
 export async function openDoor(page, shot, record, href = `${ORIGIN}${BASE}`) {
   await page.goto(href, { waitUntil: "load" });
   await page
-    .getByRole("button", { name: "Create my vault", exact: true })
+    .getByRole("button", { name: "Set up your own", exact: true })
     .waitFor({ state: "visible", timeout: 60_000 });
   await shot("front-door");
   const skip = await page
@@ -52,7 +52,7 @@ export async function openDoor(page, shot, record, href = `${ORIGIN}${BASE}`) {
 }
 
 export async function captureChoices(page, shot, record) {
-  await visibleClick(page, "button", "Choose features first");
+  await visibleClick(page, "button", "Set up your own");
   await page
     .getByRole("button", { name: "Minimal", exact: true })
     .waitFor({ timeout: 15_000 });

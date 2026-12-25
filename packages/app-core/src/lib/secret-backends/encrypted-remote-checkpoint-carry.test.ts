@@ -1,4 +1,5 @@
 import type { CredentialItem } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, expect, it } from "vitest";
 import { readDeviceRows } from "../device-connector-records.js";
 import { kvForgetAll } from "../kv.js";
@@ -86,7 +87,7 @@ it("preserves the authenticated floor on rename, fences the previous key referen
   expect(f.requests.filter((row) => row.method === "PUT")).toHaveLength(puts);
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   await hydrateSecretBackendConnections();
   const cold = f.backend();
   const current = await cold.authenticate(f.config);

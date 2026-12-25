@@ -1,4 +1,5 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, expect, it } from "vitest";
 import { vaultStore } from "../vault/store.js";
 import {
@@ -214,7 +215,7 @@ it("actual owner lock and same-tomb unlock rejects the held response and all lat
   operations.push(rejected);
   await f.entered.promise;
   vaultStore.lock();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   f.release.resolve();
   await rejected;
   expect(session.signal?.aborted).toBe(true);

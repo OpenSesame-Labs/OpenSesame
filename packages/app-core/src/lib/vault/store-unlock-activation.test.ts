@@ -1,4 +1,5 @@
 import { createItem } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import * as vaultCore from "@opensesame/vault-core";
 import { expect, it, vi } from "vitest";
 import * as trustedUnlock from "../trusted-unlock.js";
@@ -48,7 +49,7 @@ it.each(["lease", "projection"] as const)(
     await held.started;
     try {
       store.cancelTotpChallenge();
-      await store.unlock(PASSWORD);
+      await unlockVaultWithPasswordForTests(store, PASSWORD);
       await store.confirmTotp(await code());
       held.release();
       await refused;

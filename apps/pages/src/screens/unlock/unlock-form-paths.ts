@@ -3,10 +3,6 @@ import type {
   PasskeyProbe,
   PasskeyProbeOptions,
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
-import type {
-  PasskeyAttachment,
-  PasskeyCreateOptions,
-} from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
 import { isPrfUnsupported } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import {
   type UnlockTabId,
@@ -14,6 +10,12 @@ import {
 } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { ProtectorUnlockInput } from "@opensesame/app-core/lib/vault/protection/unlock-protector-open.js";
 import type { SecondStepId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import {
+  type PasskeyAttachment,
+  type PasskeyCreateHandshake,
+  type PasskeyCreateOptions,
+  startPasskeyCreateHandshake,
+} from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
   completePasskeyDuressCode,
   unlockWithPasskeyAfterDuressGate,
@@ -32,6 +34,7 @@ type UnlockStore = Readonly<{
   createWithPasskey: (
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    createHandshake?: PasskeyCreateHandshake,
   ) => Promise<void>;
   createWithPin: (pin: string) => Promise<void>;
   createGuest: (options?: { resume?: boolean }) => Promise<void>;
@@ -59,33 +62,50 @@ export async function submitFirstRunUnlock(input: {
   store: UnlockStore;
   passkeyAbort: MutableRefObject<AbortController | null>;
   attachment?: PasskeyCreateOptions["attachment"];
+  passkeyHandshake?: PasskeyCreateHandshake;
   pin: string;
   confirm: string;
   setPin: (value: string) => void;
 }): Promise<void> {
-  if (input.activeMethod === "passkey") {
-    const controller = new AbortController();
+  if (input.activeMethod !== "passkey") {
+    throw new Error("Seal this vault with a passkey.");
+  }
+  // A handshake started in this click already owns passkeyAbort. Aborting
+  // that controller cancels credentials.create before createWithPasskey can
+  // finish it. Pass that same signal through; abort only after create fails.
+  const handed = input.passkeyHandshake;
+  let controller = handed ? input.passkeyAbort.current : null;
+  if (!controller) {
+    input.passkeyAbort.current?.abort();
+    controller = new AbortController();
     input.passkeyAbort.current = controller;
-    try {
-      await input.store.createWithPasskey(controller.signal, {
-        attachment: input.attachment,
-      });
-    } finally {
-      if (input.passkeyAbort.current === controller)
-        input.passkeyAbort.current = null;
+  }
+  let handshake = handed;
+  let createStarted = false;
+  try {
+    if (!handshake) {
+      // Still inside the tap: credentials.create runs before the first await.
+      handshake = startPasskeyCreateHandshake(
+        { attachment: input.attachment },
+        controller.signal,
+      );
     }
-    return;
+    createStarted = true;
+    await input.store.createWithPasskey(
+      controller.signal,
+      { attachment: input.attachment },
+      handshake,
+    );
+  } catch (caught) {
+    if (createStarted && handshake) {
+      void handshake.credential.catch(() => {});
+      controller.abort();
+    }
+    throw caught;
+  } finally {
+    if (input.passkeyAbort.current === controller)
+      input.passkeyAbort.current = null;
   }
-  // A password is the create page's (ADR 0232); this form seals with a key
-  // that belongs to the device.
-  if (input.activeMethod !== "pin") {
-    throw new Error("Choose a passkey or a PIN for this vault.");
-  }
-  if (input.pin !== input.confirm) {
-    throw new Error("The two entries do not match.");
-  }
-  await input.store.createWithPin(input.pin);
-  input.setPin("");
 }
 
 /**

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
 import { kvDelete } from "./kv.js";
 import {
   PERSONAL_PROJECT_ID,
@@ -25,7 +26,7 @@ async function personalWithTwoProjects() {
   rehydrateProjects();
   const store = new VaultStore();
   store.loadActiveProjectScope();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const work = await createProject("Work");
   await setActiveProject(work.id);
   await store.forkUnlockedIntoActiveScope();
@@ -41,13 +42,13 @@ describe("the list after unlock (ADR 0143)", () => {
     await setActiveProject(PERSONAL_PROJECT_ID);
     store.lock();
     store.loadActiveProjectScope();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     await hydrateProjectsFromVfs(PERSONAL_PROJECT_ID);
     const draft = await createProject("Draft");
     expect(listTombs()).toContain(draft.id);
     store.lock();
     store.loadActiveProjectScope();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     await hydrateProjectsFromVfs(PERSONAL_PROJECT_ID);
     expect(listProjects().map((p) => p.id)).toEqual([
       PERSONAL_PROJECT_ID,

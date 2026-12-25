@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@opensesame/agent-client": "*",
-    "@modelcontextprotocol/sdk": "1.32.3",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@opensesame/api-client": "*",
     "@opensesame/observability": "*",
     "@opensesame/os-domain": "*",
@@ -28,7 +28,7 @@
     "@opensesame/testing": "*",
     "@types/node": "26.6.12",
     "tsx": "4.23.16",
-    "typescript": "7.1.2",
+    "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "license": "MIT",

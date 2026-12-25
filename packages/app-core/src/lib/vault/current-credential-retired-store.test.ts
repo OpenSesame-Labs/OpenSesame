@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 /** Store mutation entry points must exclude retained hashes before publishing any current credential. */
 import { configureHost, host } from "../../host.js";
 import { kvFlush, kvForgetAll } from "../kv.js";
@@ -60,7 +61,7 @@ test("new creation cannot replace an existing locked owner vault", async () => {
 test("current password replacement cannot reuse a retained credential", async () => {
   const f = await fixture();
   try {
-    await f.store.unlock(OWNER_PASSWORD);
+    await unlockVaultWithPasswordForTests(f.store, OWNER_PASSWORD);
     const before = f.store.getSnapshot();
     await expect(
       f.store.changeMasterPassword(OWNER_PASSWORD, retired),
@@ -80,7 +81,7 @@ test("current password replacement cannot reuse a retained credential", async ()
 test("unlocked owner cannot enroll retained password or PIN as an ordinary alternate", async () => {
   const f = await fixture();
   try {
-    await f.store.unlock(OWNER_PASSWORD);
+    await unlockVaultWithPasswordForTests(f.store, OWNER_PASSWORD);
     expect(f.store.isGenuineSession()).toBe(true);
     const before = f.store.getSnapshot();
     await expect(f.store.enrollPassword(retired)).rejects.toThrow("retained");
