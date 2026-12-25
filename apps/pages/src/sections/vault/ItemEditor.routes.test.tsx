@@ -1,6 +1,10 @@
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
 import { switchCredentialPacksOn } from "@opensesame/app-core/lib/type-packs/credential-packs.test-support.js";
-import { createItem, typeExtension } from "@opensesame/vault-core";
+import {
+  createItem,
+  mintRootSecret,
+  typeExtension,
+} from "@opensesame/vault-core";
 /** @vitest-environment jsdom */
 import {
   cleanup,
@@ -163,6 +167,8 @@ describe("vault editor route types", () => {
   it("shows existing optional values without a command and keeps cleared fields editable", async () => {
     const login = createItem("account", "Saved account");
     if (login.kind !== "account") throw new Error("Wrong fixture");
+    const held = login.methods[0];
+    if (held?.type === "password") held.secret = mintRootSecret();
     const seed = "JBSWY3DPEHPK3PXP";
     login.methods = [
       ...login.methods,
@@ -361,9 +367,8 @@ describe("vault editor route types", () => {
     await userEvent.click(screen.getByRole("link", { name: "New card" }));
     expect(screen.queryByLabelText("Username")).toBeNull();
     expect(screen.getByLabelText("Cardholder")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toMatch(
-      /^Card /,
-    );
+    // A fresh card draft has no stored title. The account name does not carry over.
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("");
     expect(screen.queryByLabelText("Type")).toBeNull();
     await userEvent.click(screen.getByRole("link", { name: "New any type" }));
     expect(screen.getByLabelText("Type")).toBeTruthy();

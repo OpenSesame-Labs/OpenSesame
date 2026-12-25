@@ -91,6 +91,7 @@ describe("account editor: pepper (ADR 0174)", () => {
     const shown = input("Password").value;
     expect(shown.length).toBeGreaterThan(8);
     await userEvent.type(password.getByLabelText("Pepper goes"), "-3");
+    await userEvent.type(screen.getByLabelText("Name"), "Pepper");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     const method = passwordOf(saved());
@@ -107,6 +108,7 @@ describe("account editor: pepper (ADR 0174)", () => {
     const password = block("Password");
     await showOptions(password);
     await userEvent.type(password.getByLabelText("Pepper goes"), "0:");
+    await userEvent.type(screen.getByLabelText("Name"), "Whole");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(passwordOf(saved()).pepperAt).toBe("0:");
@@ -129,6 +131,7 @@ describe("account editor: pepper (ADR 0174)", () => {
     await userEvent.clear(at);
     await userEvent.type(at, "-2");
     expect(password.queryByRole("img")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Name"), "Position");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(passwordOf(saved()).pepperAt).toBe("-2");

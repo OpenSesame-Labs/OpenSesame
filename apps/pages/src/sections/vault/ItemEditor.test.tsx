@@ -28,7 +28,9 @@ const vault = vi.hoisted(
   (): VaultFixture => ({ current: { items: [], folders: [] } }),
 );
 const saveItem = vi.hoisted(() => vi.fn<(item: VaultItem) => Promise<void>>());
+
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -82,12 +84,83 @@ describe("ItemEditor", () => {
     vi.clearAllMocks();
   });
 
-  it("requires a name before saving", async () => {
+  it("requires a name or username before saving an account", async () => {
     renderEditor();
-    await userEvent.clear(screen.getByLabelText(/^Name$/i));
+    const name = screen.getByLabelText(/^Name$/i);
+    expect(name).toHaveProperty("value", "");
+    expect(name.getAttribute("placeholder")).toBe("Account name");
+    await userEvent.clear(name);
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    await expectInTray("Give this item a name");
+    await expectInTray("Enter a username or give this account a name");
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(/^Username \/ ID$/i),
+    );
     expect(saveItem).not.toHaveBeenCalled();
+  });
+
+  it("focuses the password when it was cleared", async () => {
+    renderEditor();
+    await userEvent.type(screen.getByLabelText(/^Name$/i), "Mail");
+    await userEvent.clear(screen.getByLabelText(/^Password$/i));
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await expectInTray("Enter a password or tap generate");
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Password$/i));
+    expect(saveItem).not.toHaveBeenCalled();
+  });
+
+  it("saves a derived name and normalizes the website when the title is left blank", async () => {
+    renderEditor();
+    const name = screen.getByLabelText(/^Name$/i);
+    await userEvent.type(screen.getByLabelText(/^Username \/ ID$/i), "ada");
+    await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
+    await userEvent.type(
+      screen.getByLabelText("Address 1"),
+      "HTTPS://www.Example.com/login",
+    );
+    expect(name.getAttribute("placeholder")).toBe("example.com/ada");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+    expect(savedItem()).toMatchObject({
+      kind: "account",
+      name: "example.com/ada",
+      username: "ada",
+      uris: [expect.objectContaining({ uri: "https://example.com/login" })],
+    });
+  });
+
+  it("keeps one password and does not offer a second", async () => {
+    const account = makeAccount({ id: "itm_two", name: "Two" });
+    account.methods = [
+      ...account.methods,
+      {
+        id: "extra-pass",
+        type: "password",
+        secret: "older-secret-value",
+        generator: { id: "manual" },
+        pepper: false,
+        changedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ];
+    vault.current = { items: [account], folders: [] };
+    renderEditor("/vault/itm_two/edit");
+    expect(screen.getAllByRole("group", { name: /Password/ })).toHaveLength(1);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add login method" }),
+    );
+    expect(
+      screen.getByRole("group", { name: "Login method type" }).textContent ??
+        "",
+    ).not.toContain("Password");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+    const saved = savedItem();
+    if (saved.kind !== "account") throw new Error("expected a saved account");
+    expect(
+      saved.methods.filter((method) => method.type === "password"),
+    ).toHaveLength(1);
+    expect(passwordOf(saved).id).toBe("itm_two:password");
+    expect(passwordOf(saved).secret).toBe("old-password");
   });
 
   it("creates a new account and navigates to its detail", async () => {
@@ -220,6 +293,7 @@ describe("ItemEditor", () => {
   });
   it("keeps a generated password unbound when no site was chosen", async () => {
     renderEditor();
+    await userEvent.type(screen.getByLabelText(/^Name$/i), "Loose");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(savedItem()).toMatchObject({
@@ -229,6 +303,7 @@ describe("ItemEditor", () => {
   });
   it("saves an all-domains wildcard only when explicitly chosen", async () => {
     renderEditor();
+    await userEvent.type(screen.getByLabelText(/^Name$/i), "Anywhere");
     await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
     await userEvent.type(screen.getByLabelText("Address 1"), "*");
     await userEvent.selectOptions(
@@ -244,6 +319,7 @@ describe("ItemEditor", () => {
   });
   it("adds an explicit all-domains wildcard and saves its removal", async () => {
     renderEditor();
+    await userEvent.type(screen.getByLabelText(/^Name$/i), "Anywhere");
     expect(screen.queryByLabelText("Address 1")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
     await userEvent.type(screen.getByLabelText("Address 1"), "*");

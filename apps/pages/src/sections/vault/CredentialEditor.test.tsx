@@ -12,6 +12,7 @@ import {
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { withPassword } from "./account.test-support.js";
 import {
   installEditorHarness,
   open,
@@ -29,7 +30,10 @@ function savedCredential(): CredentialItem {
   return item;
 }
 
-const billing: AccountItem = { ...createItem("account", "Billing") };
+const billing: AccountItem = withPassword(
+  createItem("account", "Billing"),
+  "billing-password-ok",
+);
 
 describe("an account can always take a credential", () => {
   installEditorHarness();
@@ -44,7 +48,6 @@ describe("an account can always take a credential", () => {
       screen.getByRole("group", { name: "Login method type" }),
     );
     expect(picker.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Password",
       "API key",
       "Token",
       "OAuth",

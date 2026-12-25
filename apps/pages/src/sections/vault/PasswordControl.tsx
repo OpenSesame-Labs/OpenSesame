@@ -22,6 +22,7 @@ import {
   regenerate,
   rotate,
   shownPassword,
+  switchGenerator,
 } from "./account-secrets.js";
 
 const GENERATED = new Set(["rules", "passphrase", "derived"]);
@@ -33,6 +34,13 @@ const EMPTY_PEPPER_FAILURE =
 function attemptGeneration(
   method: PasswordMethod,
 ): { made: PasswordMethod } | { error: string } {
+  // A new derived method keeps no root until one is asked for. The first
+  // generate mints it; later generates rotate the counter.
+  if (method.generator.id === "derived" && method.secret.trim() === "") {
+    const minted = switchGenerator(method, "derived");
+    if (shownPassword(minted)) return { made: minted };
+    return { error: GENERATION_FAILURE };
+  }
   const made =
     method.generator.id === "derived" ? rotate(method) : regenerate(method);
   if (made && shownPassword(made)) return { made };
