@@ -6,6 +6,7 @@
 import { allowPasswordSealForTests } from "./lib/vault/unlock-secret-guard.js";
 
 allowPasswordSealForTests();
+
 import { loadPack, packEntries } from "@opensesame/vault-item-types";
 import { afterEach } from "vitest";
 import { configureHost } from "./host.js";
