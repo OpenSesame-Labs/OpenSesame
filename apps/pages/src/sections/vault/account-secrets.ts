@@ -178,6 +178,39 @@ export type SettledAccountSave = {
 };
 
 /**
+ * The editor shows one password. A blank canonical slot is not that row when
+ * another method still has plaintext. Collapse keeps the blank slot, and a
+ * whitespace slot counts as plaintext, so the extra is retired and the secret
+ * on screen is not what gets sealed. Copy the visible method into the
+ * canonical id first. That secret stays live, so it is not retired. Other
+ * plaintext extras still collapse into history.
+ */
+function promoteVisiblePassword(account: AccountItem): AccountItem {
+  const shown = editorLivePassword(account);
+  if (!shown || shown.sealed || shown.generator.id === "sphinx") return account;
+  if (shown.secret.trim() === "") return account;
+  const canonicalId = `${account.id}:password`;
+  if (shown.id === canonicalId) return account;
+  const canonical = account.methods.find(
+    (method): method is PasswordMethod =>
+      method.type === "password" && method.id === canonicalId,
+  );
+  if (!canonical || canonical.sealed || canonical.generator.id === "sphinx") {
+    return account;
+  }
+  if (canonical.secret.trim() !== "") return account;
+  const promoted: PasswordMethod = { ...shown, id: canonicalId };
+  return {
+    ...account,
+    methods: account.methods.flatMap((method) => {
+      if (method.id === canonicalId) return [promoted];
+      if (method.id === shown.id) return [];
+      return [method];
+    }),
+  };
+}
+
+/**
  * The account as it is saved: one live password, `changedAt` moved when that
  * password changed, and the plaintext of any password methods that were
  * collapsed so history can record them.
@@ -186,7 +219,9 @@ export function settleForSave(
   account: AccountItem,
   existing: AccountItem | undefined,
 ): SettledAccountSave {
-  const collapsed = collapseAccountPasswordMethods(account);
+  const collapsed = collapseAccountPasswordMethods(
+    promoteVisiblePassword(account),
+  );
   return {
     account: {
       ...collapsed.account,
