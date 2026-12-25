@@ -30,10 +30,9 @@ export function AccountFields({
         <input
           id="username"
           ref={usernameGuide}
-          autoComplete="username"
+          autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
-          inputMode="email"
           maxLength={FIELD_LIMITS.line}
           placeholder="Enter username or email"
           value={draft.username}

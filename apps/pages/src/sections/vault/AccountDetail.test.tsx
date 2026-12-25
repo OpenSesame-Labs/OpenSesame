@@ -53,6 +53,7 @@ Object.assign(vaultHooksSeams, {
 afterAll(() => Object.assign(vaultHooksSeams, originalVaultHooksSeams));
 
 import { expectInTray } from "../../components/tray.test-support.js";
+import { AccountDetail } from "./AccountDetail.js";
 import { makeAccount } from "./account.test-support.js";
 import { bindAccountPasswordCore } from "./account-password-test-context.js";
 import {
@@ -406,6 +407,49 @@ describe("account detail", () => {
     );
     expect(within(older).getByText("extra-secret-value")).toBeTruthy();
     expect(within(main).getByText("canonical-secret-value")).toBeTruthy();
+  });
+
+  it("collapses older passwords when the account changes", async () => {
+    const olderAccount = (id: string) => {
+      const account = makeAccount({ id, username: "ada" });
+      account.methods = [
+        manualPassword("extra-pass", "extra-secret-value", account.createdAt),
+        manualPassword(
+          `${id}:password`,
+          "canonical-secret-value",
+          account.createdAt,
+        ),
+      ];
+      return account;
+    };
+    const first = olderAccount("itm_older_a");
+    const second = olderAccount("itm_older_b");
+    vault.current = { items: [first, second], folders: [] };
+    const ports = {
+      revealed: new Set<string>(),
+      toggle: () => {},
+      copied: null,
+      failed: null,
+      copy: async () => {},
+    };
+    const view = render(
+      <MemoryRouter>
+        <AccountDetail item={first} {...ports} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /Show older passwords/i }),
+    );
+    expect(screen.getByText("Password 1")).toBeTruthy();
+    view.rerender(
+      <MemoryRouter>
+        <AccountDetail item={second} {...ports} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("button", { name: /Show older passwords/i }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Password 1")).toBeNull();
   });
 
   it("converts a Sphinx password from its master input to the password it computed", async () => {
