@@ -780,10 +780,17 @@ async function shootFocusedField(
   dir,
   basename,
   phase,
-  { keepKeyboard = false } = {},
+  { keepKeyboard = false, frame = "field" } = {},
 ) {
   await field.click();
-  await field.scrollIntoViewIfNeeded();
+  if (frame === "licence") {
+    const countries = page.getByLabel(/Issuing country/);
+    await waitForAnyVisible(countries, PATIENCE);
+    const country = await firstVisible(countries);
+    await country.scrollIntoViewIfNeeded();
+  } else {
+    await field.scrollIntoViewIfNeeded();
+  }
   await page.waitForTimeout(phase === "after" ? 120 : 60);
   await clearOverlays(page, { escape: !keepKeyboard });
   await shoot(page, dir, basename);
@@ -800,15 +807,21 @@ async function shoot(page, dir, name) {
 async function captureFieldEvidence(page, dir, phase, slug, field, spec) {
   const plain = phase === "before";
   const prefix = `typed-${slug}`;
+  const frame = slug === "licence" ? "licence" : "field";
+  const shoot = (basename, opts) =>
+    shootFocusedField(page, field, dir, basename, phase, {
+      ...opts,
+      frame,
+    });
 
   await field.click();
   await field.fill("");
-  await shootFocusedField(page, field, dir, `${prefix}-empty`, phase);
+  await shoot(`${prefix}-empty`);
 
   await field.click();
   await field.fill("");
   await typeInto(field, spec.partial, { plain: false });
-  await shootFocusedField(page, field, dir, `${prefix}-mid-type`, phase);
+  await shoot(`${prefix}-mid-type`);
 
   await field.click();
   await field.fill("");
@@ -832,23 +845,31 @@ async function captureFieldEvidence(page, dir, phase, slug, field, spec) {
     await expectAutocompleteOff(field, spec.name);
     if (spec.inputMode) {
       await expectInputMode(field, spec.name, spec.inputMode);
-      await shootFocusedField(page, field, dir, `${prefix}-keyboard`, phase, {
-        keepKeyboard: true,
-      });
+      await shoot(`${prefix}-keyboard`, { keepKeyboard: true });
     }
   }
-  await shootFocusedField(page, field, dir, `${prefix}-formatted`, phase);
+  await shoot(`${prefix}-formatted`);
 
   if (!plain) {
     const before = await field.inputValue();
     await field.pressSequentially(spec.junk, { delay: 30 });
-    const after = await readStable(field);
+    let after = await readStable(field);
     if (after.includes(spec.junk) || after !== before) {
       throw new Error(
         `${spec.name} accepted junk ${JSON.stringify(spec.junk)}: ${after}`,
       );
     }
-    await shootFocusedField(page, field, dir, `${prefix}-reject`, phase);
+    if (slug === "licence") {
+      await field.press("End");
+      await field.pressSequentially("9", { delay: 30 });
+      after = await readStable(field);
+      if (after.length > before.length || after !== before) {
+        throw new Error(
+          `${spec.name} accepted extra length: before ${before} after ${after}`,
+        );
+      }
+    }
+    await shoot(`${prefix}-reject`);
   }
 }
 
@@ -885,6 +906,20 @@ async function captureFields(page, dir, phase) {
   const tag = await country.evaluate((element) => element.tagName);
   if (tag === "SELECT") await country.selectOption("US");
   else await country.fill("US");
+  if (phase === "after") {
+    const regionAdd = page.getByRole("button", {
+      name: "Add issuing state or province",
+      exact: true,
+    });
+    if (await visible(regionAdd)) {
+      await clickFirstVisible(regionAdd);
+      const region = await firstVisible(
+        page.getByLabel(/^Issuing state or province$/),
+      );
+      await region.waitFor(PATIENCE);
+      await region.fill("California");
+    }
+  }
   const licence = await revealField(
     page,
     "Add licence number",
