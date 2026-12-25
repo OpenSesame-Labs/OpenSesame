@@ -108,16 +108,25 @@ export function useUnlockIdleGuide({
   const { view, support } = useMaybeSupport();
   const popped = useRef(false);
   const route = view.route;
-  // Occupancy is a boolean. A new support snapshot with the same route and
-  // the same open/guide state must not restart the idle clock.
+  // Occupancy is read from the live controller and from this ref. It is not
+  // an effect dependency: `startGuide` sets `guideReserved` and then the
+  // running snapshot, and that re-render must not cancel the start it belongs
+  // to. A separate effect pauses the idle clock when something else occupies
+  // the screen.
   const occupied =
     view.open || view.guideReserved || guideSnapshotActive(view.guide);
+  const occupiedRef = useRef(occupied);
+  occupiedRef.current = occupied;
+  const seenOccupied = useRef(occupied);
+  const flight = useRef(false);
+  const arm = useRef<(() => void) | null>(null);
+  const clearArm = useRef<(() => void) | null>(null);
   const live = useRef({ enabled, busy, route });
   live.current = { enabled, busy, route };
 
   useEffect(() => {
     if (!support) return;
-    if (!enabled || busy || occupied) return;
+    if (!enabled || busy) return;
     if (sessionTutorialsPaused()) return;
     if (unlockIdleGuideSuppressedThisSession()) return;
     if (loadGuidance().tours.includes(GOAL_ID)) return;
@@ -130,7 +139,9 @@ export function useUnlockIdleGuide({
     let generation = 0;
 
     // Checked again after the engine loads. `guideReserved` is set by this
-    // start itself, so it is not a reason to drop the attempt.
+    // start itself, so it is not a reason to drop the attempt. `cancelled`
+    // is a real teardown (route, busy, enabled, unmount), not the reservation
+    // this start publishes.
     const stillWanted = () => {
       if (cancelled) return false;
       const now = live.current;
@@ -147,23 +158,38 @@ export function useUnlockIdleGuide({
     };
 
     const schedule = () => {
+      if (cancelled || flight.current) return;
       const token = ++generation;
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (cancelled || token !== generation || !stillWanted()) return;
         const current = support.view();
-        if (current.guideReserved) return;
+        if (current.guideReserved || guideSnapshotActive(current.guide)) {
+          return;
+        }
+        flight.current = true;
+        let pending: Promise<void>;
+        // Set only when the engine asks and the answer is yes. An early
+        // return (failed load, superseded start) resolves without asking
+        // and must not suppress the session.
+        let accepted = false;
+        try {
+          pending = support.startGuide(source, "authored", () => {
+            const ok = !cancelled && token === generation && stillWanted();
+            accepted = ok;
+            return ok;
+          });
+        } catch {
+          flight.current = false;
+          return;
+        }
         // Do not mark the session popped until the start is still wanted.
         // A pointer in this window used to suppress even when start rejected
-        // after navigation.
-        void support
-          .startGuide(
-            source,
-            "authored",
-            () => !cancelled && token === generation && stillWanted(),
-          )
+        // after navigation. Reservation flipping `occupied` is not that
+        // pointer: `cancelled` stays false for the life of this effect.
+        void pending
           .then(() => {
-            if (cancelled || token !== generation) {
+            if (!accepted || cancelled || token !== generation) {
               popped.current = false;
               return;
             }
@@ -177,28 +203,57 @@ export function useUnlockIdleGuide({
           })
           .catch(() => {
             if (token === generation) popped.current = false;
+          })
+          .finally(() => {
+            flight.current = false;
           });
       }, unlockIdleGuideDelayMs());
     };
 
     const onInteract = () => {
+      // The running idle guide, or any other occupancy, is not a fresh idle
+      // clock. Resetting here used to drop the in-flight start.
+      if (flight.current || occupiedRef.current) return;
       if (popped.current) suppressUnlockIdleGuideSession();
       schedule();
+    };
+
+    arm.current = () => {
+      if (cancelled || flight.current) return;
+      schedule();
+    };
+    clearArm.current = () => {
+      if (flight.current) return;
+      generation += 1;
+      clearTimeout(timer);
     };
 
     for (const type of ["pointerdown", "keydown", "touchstart"] as const) {
       window.addEventListener(type, onInteract, { passive: true });
     }
-    schedule();
+    if (!occupiedRef.current) schedule();
 
     return () => {
       cancelled = true;
       generation += 1;
       clearTimeout(timer);
+      arm.current = null;
+      clearArm.current = null;
       if (!unlockIdleGuideSuppressedThisSession()) popped.current = false;
       for (const type of ["pointerdown", "keydown", "touchstart"] as const) {
         window.removeEventListener(type, onInteract);
       }
     };
-  }, [busy, enabled, occupied, route, support]);
+    // `occupied` is tracked in `occupiedRef` and the effect below. Listing it
+    // here re-runs this cleanup when `startGuide` reserves the slot and
+    // aborts that start.
+  }, [busy, enabled, route, support]);
+
+  useEffect(() => {
+    if (seenOccupied.current === occupied) return;
+    seenOccupied.current = occupied;
+    if (flight.current) return;
+    if (occupied) clearArm.current?.();
+    else arm.current?.();
+  }, [occupied]);
 }
