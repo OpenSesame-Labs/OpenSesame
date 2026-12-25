@@ -1,0 +1,175 @@
+/**
+ * Postal codes for the address record, chosen by the country typed beside
+ * them. US, Canada, the UK, and the Netherlands have a shape; anything else
+ * stays uppercase.
+ */
+import {
+  contextValue,
+  digitsOnly,
+  maskedFormatter,
+  normalizeCountryCode,
+  statusValidation,
+  textAttributes,
+  validInput,
+} from "./generic.js";
+import type {
+  FieldFormatter,
+  FieldFormatterContext,
+  FieldInputAttributes,
+  FieldValidation,
+} from "./types.js";
+
+const UK_FULL = /^(?:GIR0AA|[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2})$/u;
+const UK_PARTIAL = /^[A-Z][A-Z0-9]{0,5}$/u;
+const CA_FULL = /^[A-Z]\d[A-Z]\d[A-Z]\d$/u;
+const CA_PARTIAL = /^[A-Z](?:\d(?:[A-Z](?:\d(?:[A-Z]?)?)?)?)?$/u;
+const NL_FULL = /^\d{4}[A-Z]{2}$/u;
+const NL_PARTIAL = /^\d{1,4}[A-Z]?$/u;
+
+function addressCountry(
+  context: FieldFormatterContext | undefined,
+  hint: string,
+): string {
+  const explicit = normalizeCountryCode(
+    contextValue(
+      context,
+      "country",
+      "postal.country",
+      "address.country",
+      "branchAddress.country",
+    ),
+  );
+  if (
+    explicit === "US" ||
+    explicit === "CA" ||
+    explicit === "GB" ||
+    explicit === "NL"
+  ) {
+    return explicit;
+  }
+  if (explicit) return explicit;
+  if (/^\d+$/u.test(hint)) return "US";
+  if (/^[A-Z]\d[A-Z]/u.test(hint)) return "CA";
+  if (/^\d{4}[A-Z]/u.test(hint)) return "NL";
+  if (/^[A-Z]/u.test(hint)) return "GB";
+  return "";
+}
+
+function canonicalPostal(
+  value: string,
+  context?: FieldFormatterContext,
+): string {
+  const rough = value.toUpperCase().replaceAll(/[^A-Z0-9]/gu, "");
+  const country = addressCountry(context, rough);
+  if (country === "US") return digitsOnly(value, 9);
+  if (country === "CA") return rough.slice(0, 6);
+  if (country === "NL") return rough.slice(0, 6);
+  if (country === "GB") return rough.slice(0, 7);
+  return rough.slice(0, 12);
+}
+
+function formatPostal(
+  canonical: string,
+  context?: FieldFormatterContext,
+): string {
+  const country = addressCountry(context, canonical);
+  if (country === "US") {
+    if (canonical.length <= 5) return canonical;
+    return `${canonical.slice(0, 5)}-${canonical.slice(5)}`;
+  }
+  if (country === "CA") {
+    if (canonical.length < 3) return canonical;
+    if (canonical.length === 3) return `${canonical} `;
+    return `${canonical.slice(0, 3)} ${canonical.slice(3)}`;
+  }
+  if (country === "NL") {
+    if (canonical.length < 4) return canonical;
+    if (canonical.length === 4) return `${canonical} `;
+    return `${canonical.slice(0, 4)} ${canonical.slice(4)}`;
+  }
+  if (country === "GB" && UK_FULL.test(canonical)) {
+    return `${canonical.slice(0, -3)} ${canonical.slice(-3)}`;
+  }
+  return canonical;
+}
+
+function patternOk(
+  canonical: string,
+  max: number,
+  full: RegExp,
+  partial: RegExp,
+  message: string,
+): FieldValidation {
+  if (full.test(canonical)) return validInput;
+  if (canonical.length < max && partial.test(canonical)) return validInput;
+  return statusValidation("invalid", message);
+}
+
+function validateUs(canonical: string): FieldValidation {
+  if (canonical.length <= 9) return validInput;
+  return statusValidation("invalid", "Enter a ZIP code.");
+}
+
+function validatePostal(
+  canonical: string,
+  context?: FieldFormatterContext,
+): FieldValidation {
+  if (canonical.length === 0) return validInput;
+  const country = addressCountry(context, canonical);
+  if (country === "US") return validateUs(canonical);
+  if (country === "CA") {
+    return patternOk(
+      canonical,
+      6,
+      CA_FULL,
+      CA_PARTIAL,
+      "Enter a Canadian postal code.",
+    );
+  }
+  if (country === "NL") {
+    return patternOk(
+      canonical,
+      6,
+      NL_FULL,
+      NL_PARTIAL,
+      "Enter a Dutch postal code.",
+    );
+  }
+  if (country === "GB") {
+    return patternOk(canonical, 7, UK_FULL, UK_PARTIAL, "Enter a UK postcode.");
+  }
+  return validInput;
+}
+
+function postalAttributes(
+  context?: FieldFormatterContext,
+): FieldInputAttributes {
+  const country = addressCountry(context, "");
+  if (country === "US") {
+    return {
+      inputMode: "numeric",
+      autoCapitalize: "off",
+      autoComplete: "postal-code",
+      enterKeyHint: "next",
+    };
+  }
+  return textAttributes("postal-code", { capitals: "characters" });
+}
+
+export const postalCodeFormatter: FieldFormatter = maskedFormatter({
+  canonicalize: canonicalPostal,
+  format: formatPostal,
+  validate: validatePostal,
+  inputAttributes: postalAttributes,
+});
+
+export const countryFormatter: FieldFormatter = maskedFormatter({
+  canonicalize: (value) => normalizeCountryCode(value),
+  format: (canonical) => canonical,
+  validate(canonical) {
+    if (canonical.length === 0 || canonical.length === 1) return validInput;
+    if (canonical.length === 2 || canonical.length === 3) return validInput;
+    return statusValidation("invalid", "Use a two-letter country code.");
+  },
+  inputAttributes: () => textAttributes("country", { capitals: "characters" }),
+});

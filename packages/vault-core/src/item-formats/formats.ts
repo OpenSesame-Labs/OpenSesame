@@ -4,12 +4,19 @@
  * these are platform algorithms, and a synthetic generator never contacts an
  * issuer or proves that a credential is live.
  */
-import { keccak_256 } from "@noble/hashes/sha3.js";
-import { isJsonObject, isString, overlapCast } from "@opensesame/os-domain";
+
 import type { JsonValue } from "@opensesame/os-domain";
+import { isJsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import type { FieldValues } from "@opensesame/vault-item-types";
+import {
+  abaCheckDigit,
+  abaValid,
+  ibanCheckDigits,
+  validIban,
+} from "../banking.js";
 import { b64urlToBytes, bytesToB64url } from "../bytes.js";
 import { cardChecksumValid, detectCardBrand } from "../card.js";
+import { checksumEvmAddress, validEvmAddress } from "../evm-address.js";
 import { inspectCertificateBundle } from "../openssl/x509.js";
 import { parseTotp } from "../totp.js";
 import { apiKeyFormats } from "./api-key-formats.js";
@@ -141,49 +148,9 @@ const cardFormat: ItemFormat = {
   canonical: (values) => trimToNull(text(values, "number")),
 };
 
-function mod97(value: string): number {
-  let remainder = 0;
-  for (const char of value) {
-    if (char >= "0" && char <= "9") {
-      remainder = (remainder * 10 + Number(char)) % 97;
-    } else {
-      const code = char.charCodeAt(0) - 55;
-      remainder = (remainder * 100 + code) % 97;
-    }
-  }
-  return remainder;
-}
-
-function ibanCheckDigits(country: string, bban: string): string {
-  const check = 98 - mod97(`${bban}${country}00`);
-  return String(check).padStart(2, "0");
-}
-
-function validIban(value: string): boolean {
-  return (
-    /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/u.test(value) &&
-    mod97(`${value.slice(4)}${value.slice(0, 4)}`) === 1
-  );
-}
-
-function abaValid(value: string): boolean {
-  if (!/^\d{9}$/u.test(value)) return false;
-  const weights = [3, 7, 1, 3, 7, 1, 3, 7];
-  const sum = weights.reduce(
-    (total, weight, index) => total + weight * Number(value.charAt(index)),
-    0,
-  );
-  return (10 - (sum % 10)) % 10 === Number(value.charAt(8));
-}
-
 function abaNumber(random: Random): string {
   const body = `01${random.digits(6)}`;
-  const weights = [3, 7, 1, 3, 7, 1, 3, 7];
-  const sum = weights.reduce(
-    (total, weight, index) => total + weight * Number(body.charAt(index)),
-    0,
-  );
-  return `${body}${(10 - (sum % 10)) % 10}`;
+  return `${body}${abaCheckDigit(body)}`;
 }
 
 const ibanFormat: ItemFormat = {
@@ -458,26 +425,6 @@ const vinFormat: ItemFormat = {
   canonical: (values) => trimToNull(text(values, "vin")),
 };
 
-function checksumAddress(lower: string): string {
-  const hash = hex(keccak_256(new TextEncoder().encode(lower)));
-  let out = "0x";
-  for (let index = 0; index < lower.length; index += 1) {
-    const char = lower.charAt(index);
-    out +=
-      /[a-f]/u.test(char) && Number.parseInt(hash.charAt(index), 16) >= 8
-        ? char.toUpperCase()
-        : char;
-  }
-  return out;
-}
-
-function evmAddress(value: string): boolean {
-  if (!/^0x[0-9a-fA-F]{40}$/u.test(value)) return false;
-  const body = value.slice(2);
-  if (body === body.toLowerCase() || body === body.toUpperCase()) return true;
-  return checksumAddress(body.toLowerCase()) === value;
-}
-
 const evmFormat: ItemFormat = {
   id: "evm-address",
   typeId: "crypto-wallet",
@@ -485,7 +432,7 @@ const evmFormat: ItemFormat = {
   specificity: 70,
   parse(value) {
     const address = value.trim();
-    return evmAddress(address)
+    return validEvmAddress(address)
       ? { addresses: [address], network: "ethereum" }
       : null;
   },
@@ -494,7 +441,7 @@ const evmFormat: ItemFormat = {
     return {
       walletName: "OpenSesame Test Wallet",
       network: "ethereum",
-      addresses: [checksumAddress(address.slice(2))],
+      addresses: [checksumEvmAddress(address)],
     };
   },
   canonical: (values) => textList(values, "addresses")[0] ?? null,

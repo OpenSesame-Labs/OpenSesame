@@ -18,7 +18,7 @@
   "totals": {
     "files": 434,
     "violations": 687,
-    "oversizedLines": 205140
+    "oversizedLines": 205087
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1357,7 +1357,7 @@
       "complexity": 1
     },
     "packages/vault-core/src/item-formats/formats.ts": {
-      "max-lines": 808
+      "max-lines": 755
     },
     "packages/vault-core/src/model.test.ts": {
       "max-lines": 416
