@@ -1,5 +1,5 @@
 import { overlapCast } from "@opensesame/os-domain";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createControlPlane } from "../create-app.js";
 import { base32Encode } from "../routes/mfa.js";
