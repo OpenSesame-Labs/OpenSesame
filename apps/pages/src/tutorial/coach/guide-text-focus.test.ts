@@ -240,6 +240,142 @@ describe("installGuideTextActivationFocus", () => {
   });
 });
 
+const POINT_INPUT_TIMEOUT_PROGRAM = {
+  version: GUIDE_LANG_VERSION,
+  goal: "vault.item.first",
+  instructions: [
+    {
+      kind: "focus",
+      target: "item.editor.name",
+      message: "Name it.",
+      side: "bottom",
+    },
+    {
+      kind: "focus",
+      target: "item.editor.username",
+      message: "Username.",
+      side: "bottom",
+    },
+    {
+      kind: "wait",
+      subject: "state",
+      predicate: "guide.text-ready.item.editor.username",
+      expected: true,
+      timeoutMs: 60000,
+    },
+    {
+      kind: "focus",
+      target: "item.editor.password",
+      message: "Password.",
+      side: "top",
+    },
+    {
+      kind: "wait",
+      subject: "target",
+      target: "item.copy-generated",
+      event: "appear",
+      timeoutMs: 60000,
+    },
+    {
+      kind: "focus",
+      target: "item.editor.save",
+      message: "Save.",
+      side: "top",
+    },
+    {
+      kind: "wait",
+      subject: "target",
+      target: "editor.generate-password",
+      event: "activate",
+      timeoutMs: 60000,
+    },
+    {
+      kind: "focus",
+      target: "item.editor.name",
+      message: "Name again.",
+      side: "bottom",
+    },
+    { kind: "success", message: "Saved." },
+  ],
+} as GuideProgram;
+
+describe("spotlight clicks on point, input, and timeout beats", () => {
+  it("does not focus the next field while that beat is still being edited", async () => {
+    const gate = fakeRuntime();
+    const pending = tourRunner(gate.runtime, AUTHORED_GUIDE_LIMITS).runGuide(
+      POINT_INPUT_TIMEOUT_PROGRAM,
+      "authored",
+    );
+    installGuideTextActivationFocus();
+    const name = document.createElement("input");
+    const username = document.createElement("input");
+    const password = document.createElement("input");
+    const save = document.createElement("input");
+    name.value = "Ada";
+    username.value = "ada";
+    password.value = "secret";
+    document.body.append(name, username, password, save);
+    const detachName = mountGuideTarget("item.editor.name", name);
+    const detachUsername = mountGuideTarget("item.editor.username", username);
+    const detachPassword = mountGuideTarget("item.editor.password", password);
+    const detachSave = mountGuideTarget("item.editor.save", save);
+    try {
+      const beats = planGuideSteps(POINT_INPUT_TIMEOUT_PROGRAM).beats;
+      const point = beats.find(
+        (beat) => beat.until === null && beat.target === "item.editor.name",
+      );
+      const input = beats.find(
+        (beat) =>
+          beat.until?.subject === "state" &&
+          beat.target === "item.editor.username",
+      );
+      const timeout = beats.find(
+        (beat) =>
+          beat.until?.subject === "target" &&
+          beat.until.event === "appear" &&
+          beat.target === "item.editor.password",
+      );
+      const activate = beats.find(
+        (beat) =>
+          beat.until?.subject === "target" &&
+          beat.until.event === "activate" &&
+          beat.target === "item.editor.save",
+      );
+      if (!point || !input || !timeout || !activate) throw new Error("fixture");
+
+      const stay = (
+        beatPresent: number,
+        field: HTMLElement,
+        next: HTMLElement,
+      ) => {
+        gate.publish(beatPresent, "item.editor.name");
+        field.focus();
+        field.click();
+        expect(document.activeElement).toBe(field);
+        expect(document.activeElement).not.toBe(next);
+      };
+      stay(point.present, name, username);
+      stay(input.present, username, password);
+      stay(timeout.present, password, save);
+
+      gate.publish(activate.present, "item.editor.save");
+      save.focus();
+      save.click();
+      expect(document.activeElement).toBe(save);
+      reportGuideActivation("editor.generate-password");
+      expect(document.activeElement).toBe(name);
+    } finally {
+      detachName();
+      detachUsername();
+      detachPassword();
+      detachSave();
+      gate.finish();
+    }
+    await pending;
+    await Promise.resolve();
+  });
+});
+
 const REPEATED_NAME_PROGRAM = {
   version: GUIDE_LANG_VERSION,
   goal: "vault.item.first",
