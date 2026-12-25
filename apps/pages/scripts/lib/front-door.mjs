@@ -46,15 +46,28 @@ async function finishDefaultSetup(page) {
   await passkeySealPage(page).waitFor({ state: "visible", timeout: 30000 });
 }
 
+/** Loopback dev host: accept the passkey host heal before the seal enables. */
+export async function acceptLoopbackPasskeyHost(page) {
+  const proceed = page.getByRole("button", {
+    name: "Continue on localhost",
+    exact: true,
+  });
+  if (await proceed.isVisible().catch(() => false)) await proceed.click();
+}
+
 /**
  * Reach the passkey seal from the front door. No-op when it is already visible.
  */
 export async function openDeviceKeyForm(page) {
   const seal = passkeySealPage(page);
-  if (await seal.isVisible().catch(() => false)) return;
+  if (await seal.isVisible().catch(() => false)) {
+    await acceptLoopbackPasskeyHost(page);
+    return;
+  }
   await dismissGateOffers(page);
   await doorSetup(page).click();
   await finishDefaultSetup(page);
+  await acceptLoopbackPasskeyHost(page);
 }
 
 /** A new vault asks about its recovery key first; put that off. */
@@ -91,6 +104,12 @@ export async function sealByKeyboard(page, tabTo) {
     exact: true,
   });
   await expect(seal).toBeVisible({ timeout: 30_000 });
+  const enabledBy = Date.now() + 30_000;
+  while (Date.now() < enabledBy) {
+    await acceptLoopbackPasskeyHost(page);
+    if (await seal.isEnabled().catch(() => false)) break;
+    await page.waitForTimeout(250);
+  }
   await expect(seal).toBeEnabled({ timeout: 30_000 });
   await tabTo(page, seal);
   await page.keyboard.press("Enter");
