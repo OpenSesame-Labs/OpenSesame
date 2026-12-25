@@ -22,12 +22,12 @@ export async function sealJoinerVault(input: {
 }): Promise<void> {
   let handshake: PasskeyCreateHandshake | undefined;
   const priorTomb = input.store.activeTomb();
-  let switched = false;
+  let createdTomb: string | undefined;
   try {
     handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
     if (input.vaultStatus === "locked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
-      switched = true;
+      createdTomb = input.store.activeTomb();
     }
     await input.store.createWithPasskey(
       input.signal,
@@ -37,9 +37,8 @@ export async function sealJoinerVault(input: {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
-    if (switched) {
-      const created = input.store.activeTomb();
-      await removeVault(created).catch(() => undefined);
+    if (createdTomb) {
+      await removeVault(createdTomb).catch(() => undefined);
       await switchVault(priorTomb).catch(() => undefined);
     }
     throw caught;
