@@ -308,9 +308,11 @@ async function generatePassword(page, step, check, first, label) {
   const password = page.getByLabel("Password", { exact: true }).first();
   const before = await password.inputValue();
   await generate.click();
-  // Recovery, including pepper-back, is on generate after this click.
-  // Save is the next beat; asserting it here is one beat early.
-  if (recovery) await step("editor.generate-password", steps.generate);
+  // Plain recovery already asserted generate above; pepper-back skipped that
+  // path and needs the coach once before save after this regeneration click.
+  if (recovery && process.env.TUTORIALS_PEPPER_BACK === "1") {
+    await step("editor.generate-password", steps.generate);
+  }
   await step("item.editor.save", saveStep);
   const generated = await password.inputValue();
   check(
