@@ -458,4 +458,31 @@ describe("the live join ask", () => {
       true,
     );
   });
+
+  it("shows recovery-owed copy when the open vault has an owner and the key is still owed", async () => {
+    joinDraft.sealBlocked = true;
+    joinDraft.failed = "Could not offer the recovery key";
+    Object.assign(vaultHooksSeams, {
+      useVault: () => ({
+        ...vaultStore.getSnapshot(),
+        status: "unlocked" as const,
+      }),
+    });
+    const view = render(<LiveJoinAskForm held={link} />);
+    await settleOwner();
+    const form = within(view.container);
+    expect(
+      form.getByRole("button", { name: "Offer recovery key" }),
+    ).toBeTruthy();
+    expect(
+      form.queryByRole("button", { name: "Record vault owner" }),
+    ).toBeNull();
+    expect(
+      form.getByText(/recovery key still has to be saved before you join/),
+    ).toBeTruthy();
+    expect(form.getByRole("button", { name: "Ask to join" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
 });

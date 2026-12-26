@@ -164,11 +164,11 @@ describe("sealJoinerVault rollback", () => {
   });
 
   it("does not remove the prior tomb when passkey create fails in place", async () => {
-    const lock = vi.fn();
+    const destroy = vi.fn();
     const store = {
       activeTomb: vi.fn().mockReturnValue("personal"),
       createWithPasskey: vi.fn().mockRejectedValue(new Error("passkey failed")),
-      lock,
+      destroy,
     };
     await expect(
       sealJoinerVault({
@@ -177,7 +177,7 @@ describe("sealJoinerVault rollback", () => {
         cleanedName: "Alex",
       }),
     ).rejects.toThrow("passkey failed");
-    expect(lock).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
     expect(removeVault).not.toHaveBeenCalled();
     expect(switchVault).not.toHaveBeenCalled();
   });
@@ -330,7 +330,7 @@ describe("sealJoinerVault rollback", () => {
         vaultStatus: "empty",
         cleanedName: "Alex",
       }),
-    ).rejects.toThrow("passkey failed; switch failed");
+    ).rejects.toThrow("passkey failed; remove failed; switch failed");
     expect(removeVault).toHaveBeenCalledWith("partial");
     expect(switchVault).toHaveBeenCalledWith("prior");
   });
