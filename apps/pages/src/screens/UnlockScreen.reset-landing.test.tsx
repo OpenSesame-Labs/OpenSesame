@@ -129,10 +129,10 @@ describe("the fresh document a reset left for", () => {
       "Offline worker: kept while offline",
     ]);
     expect(window.location.search).toBe("");
-    // First on the card: ahead of the form.
-    const password = screen.getByLabelText("Password");
+    // First on the card: ahead of the door's roads.
+    const road = screen.getByRole("button", { name: "Set up your own" });
     expect(
-      left.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING,
+      left.compareDocumentPosition(road) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {

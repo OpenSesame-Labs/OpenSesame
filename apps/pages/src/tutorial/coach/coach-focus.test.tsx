@@ -266,9 +266,12 @@ it("still advances when the step is satisfied and blur drops the Next click", ()
   field.addEventListener("blur", () => {
     next.remove();
   });
-  const proceeded = fireEvent.pointerDown(next, { button: 0 });
-  expect(proceeded).toBe(false);
-  if (proceeded && document.activeElement === field) field.blur();
+  // The press is cancelled so the step moves before any blur can drop it.
+  expect(fireEvent.pointerDown(next, { button: 0 })).toBe(false);
+  expect(nextStep).toHaveBeenCalledOnce();
+  // The blur still lands afterwards (a real browser focuses the button), and
+  // a click that survives it must not move a second step.
+  if (document.activeElement === field) field.blur();
   if (next.isConnected) fireEvent.click(next, { detail: 1 });
   expect(nextStep).toHaveBeenCalledOnce();
   unmount();

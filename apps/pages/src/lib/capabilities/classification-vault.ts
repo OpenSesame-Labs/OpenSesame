@@ -242,6 +242,9 @@ export const TUTORIAL_RULES = [
       "lazy-engine-agent",
       "refresh-engine",
       "tour-runner",
+      // The gate's support controller registry: the idle guide finds the
+      // controller whose route is the unlock ceremony.
+      "gate-support",
       "ui/",
       "__tests__/",
       "session",

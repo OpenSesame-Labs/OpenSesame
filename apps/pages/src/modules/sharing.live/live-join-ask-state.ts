@@ -8,32 +8,16 @@ import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import { joinLive } from "@opensesame/app-core/lib/live/session.js";
 import { readLocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
+import { offerRecoveryKey } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { checkWebauthnHost } from "@opensesame/app-core/lib/vault/unlock-methods.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
 import { usePasskeyRoad } from "../../screens/unlock/use-passkey-road.js";
 import { requestVaultEntry } from "./live-entry.js";
-import {
-  draftStillOpen,
-  joinDraft,
-  liveUiSeams,
-  useDraftField,
-} from "./live-hooks.js";
+import { draftStillOpen, joinDraft, liveUiSeams } from "./live-hooks.js";
+import { type AskFields, useAskDraft } from "./live-join-draft.js";
 import { liveTrustRefusal } from "./live-join-trust.js";
 import { sealJoinerVault } from "./live-join-vault-seal.js";
-
-/**
- * What the joiner typed. A passkey seals the vault, so these fields have no
- * password and no confirmation.
- */
-type AskFields = {
-  pasted: string;
-  code: string;
-  name: string;
-  note: string;
-  peerTrust: string;
-  useRoutes: boolean;
-};
 
 /**
  * Words for a thrown seal failure. jsdom's DOMException does not extend
@@ -45,81 +29,6 @@ function thrownWords(error: unknown, fallback: string): string {
     return error.message;
   }
   return fallback;
-}
-
-/** The in-memory join draft, with device-sealing fields kept only in this mount. */
-function useAskDraft() {
-  const [pasted, setPasted] = useDraftField("pasted");
-  const [code, setCode] = useDraftField("code");
-  const [name, setName] = useDraftField("name");
-  const [note, setNote] = useDraftField("note");
-  const [peerTrust, setPeerTrust] = useDraftField("peerTrust");
-  const [busy, setBusy] = useState(false);
-  const [sealBusy, setSealBusy] = useState(false);
-  const [failed, setFailed] = useDraftField("failed");
-  const [alarm, setAlarm] = useDraftField("alarm");
-  const [sealBlocked, setSealBlockedState] = useState(joinDraft.sealBlocked);
-  const setSealBlocked = useCallback((next: boolean) => {
-    joinDraft.sealBlocked = next;
-    setSealBlockedState(next);
-  }, []);
-  const [useRoutes, setRoutesState] = useState(joinDraft.useRoutes);
-  const setUseRoutes = (next: boolean) => {
-    joinDraft.useRoutes = next;
-    setRoutesState(next);
-  };
-  // A seal failure is not an ask the person can edit away. Clearing `failed`
-  // is not recovery. A later successful seal lifts the hold, and so does an
-  // open vault that already has an owner.
-  const clearAskError = () => {
-    if (joinDraft.sealBlocked) return;
-    setFailed("");
-  };
-  const fields: AskFields = {
-    pasted,
-    code,
-    name,
-    note,
-    peerTrust,
-    useRoutes,
-  };
-  return {
-    fields,
-    set: {
-      setPasted: (next: string) => {
-        setPasted(next);
-        clearAskError();
-      },
-      setCode: (next: string) => {
-        setCode(next);
-        clearAskError();
-      },
-      setName: (next: string) => {
-        setName(next);
-        clearAskError();
-      },
-      setNote: (next: string) => {
-        setNote(next);
-        clearAskError();
-      },
-      setPeerTrust: (next: string) => {
-        setPeerTrust(next);
-        setAlarm("");
-        clearAskError();
-      },
-      setUseRoutes,
-    },
-    busy,
-    sealBusy,
-    failed,
-    alarm,
-    sealBlocked,
-    setBusy,
-    setSealBusy,
-    setFailed,
-    setAlarm,
-    setSealBlocked,
-  };
 }
 
 export type VaultStatus = "empty" | "locked" | "unlocked";
@@ -299,6 +208,9 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     sealAbort.current?.abort();
     const controller = new AbortController();
     sealAbort.current = controller;
+    // Set once the owner record is in place. From there the vault is sealed
+    // and owned, whatever fails next; a rollback never follows it.
+    let committed = false;
     setSealBusy(true);
     setFailed("");
     try {
@@ -308,6 +220,11 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         vaultStatus === "unlocked" &&
         (await directoryOwner(store.activeTomb()))
       ) {
+        // The recovery key is the part an earlier attempt can have missed
+        // after the owner was stored, so it is offered again here. A throw
+        // takes the same failure path as a fresh seal's.
+        committed = true;
+        offerRecoveryKey();
         setSealBlocked(false);
         setSealGeneration((generation) => generation + 1);
         return;
@@ -317,36 +234,35 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         vaultStatus,
         cleanedName: cleaned,
         signal: controller.signal,
+        onCommitted: () => {
+          committed = true;
+        },
       });
       setSealBlocked(false);
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
-      const owned = await directoryOwner(store.activeTomb());
       const words = thrownWords(
         error,
         "This browser could not seal a vault with a passkey",
       );
-      const latchFailure = (message: string) => {
-        setSealBlocked(true);
-        setFailed(message);
-      };
       // Abort is not a finished seal, even when an owner was recorded.
       // An ownerless abort stays failed so Join cannot open on the way out.
       if (controller.signal.aborted) {
-        if (sealAbort.current === controller) latchFailure(words);
-        else if (!owned) setSealBlocked(true);
+        if (sealAbort.current === controller) {
+          setSealBlocked(true);
+          setFailed(words);
+        } else if (!committed) {
+          setSealBlocked(true);
+        }
         return;
       }
-      // A throw after the owner and the recovery offer must propagate.
-      // Do not clear the failure, lift the latch, or re-read the directory
-      // as if the seal completed.
-      if (owned) {
-        latchFailure(words);
-        throw error;
-      }
+      // Never rethrown: the only caller discards the promise. The failure is
+      // the form's to show, and a sealed, owned vault has the directory read
+      // that lets an owner lift the latch — so ask for it now.
       setSealBlocked(true);
       reportLiveOutcome("Live session", words);
       setFailed(words);
+      if (committed) setSealGeneration((generation) => generation + 1);
     } finally {
       sealInFlight.current = false;
       if (sealAbort.current === controller) {

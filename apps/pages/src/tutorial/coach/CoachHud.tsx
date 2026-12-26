@@ -48,9 +48,11 @@ import {
 } from "./use-coach-behavior.js";
 import { useCoachLayout } from "./use-coach-layout.js";
 
-installGuideTextActivationFocus();
-
 import { observeResize } from "./use-geometry.js";
+
+// After every import: the follower is installed once per page, before the
+// first card can take a press.
+installGuideTextActivationFocus();
 
 /** The notch's offset along the card edge, as the custom property coach.css reads. */
 function notchStyle(px: number): CSSProperties & { "--coach-notch": string } {

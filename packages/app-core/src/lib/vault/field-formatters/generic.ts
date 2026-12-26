@@ -92,19 +92,19 @@ export function contextValue(
 }
 
 /**
- * ISO 3166-1 alpha-2 when the text is a known name, alias, or alpha-3 code.
- * A longer name is never cut to its first two letters: that maps China to
- * CH (Switzerland) and Chile to CH.
+ * ISO 3166-1 alpha-2 when the text is a known name, alias, or alpha-2 or
+ * alpha-3 code. A longer name is never cut to its first two letters: that
+ * maps China to CH (Switzerland) and Chile to CH.
+ *
+ * Anything else is a name still being typed and stays exactly as typed.
+ * Upper-casing a short prefix rewrote the field on every keystroke ("Un"
+ * became "UN", "CHI" changed case again at "CHIL") before a longer name
+ * could be told apart from a code. Separators alone are nothing.
  */
 export function normalizeCountryCode(value: string): string {
   const known = countryCode(value);
   if (known) return known;
-  const letters = value.toUpperCase().replaceAll(/[^A-Z]/gu, "");
-  if (letters.length > 0 && letters.length <= 3) return letters;
-  // An unfinished name is not a code yet. Clearing it drops "United States"
-  // while the person is still typing.
-  if (letters.length > 3) return value;
-  return "";
+  return /[A-Z]/iu.test(value) ? value : "";
 }
 
 export function digitsOnly(value: string, max: number): string {

@@ -16,14 +16,27 @@
  *   VITE_BASE=/OpenSesame/ npm run build -w @opensesame/pages
  *   npm run verify:first-vault -w @opensesame/pages
  *
+ * A gate-only walk never gets an authenticator: it must see the passkey
+ * screen after create fails, and it must have seen that create fail. The
+ * request is aborted by the walk when the browser does not settle it, and
+ * the outcome is read back from the page; a browser without a credentials
+ * container is said in the PASS line, as is a walk that ran on Chromium
+ * because WebKit is not installed.
+ *
  * FIRST_VAULT_URL walks a deployed site instead of the local build.
  * FIRST_VAULT_OUT keeps screenshots.
+ * FIRST_VAULT_ONLY=webkit-iphone-seal walks just those, by name.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, devices, webkit } from "@playwright/test";
 import { stubPrfResults } from "./lib/auth-flow-harness.mjs";
+import {
+  assertNoPasswordCreate,
+  observeFailedCreate,
+  waitUntilSealReady,
+} from "./lib/first-vault-gate.mjs";
 import { serve } from "./lib/push-worker-harness.mjs";
 
 const dist = path.resolve(
@@ -42,13 +55,6 @@ if (out) fs.mkdirSync(out, { recursive: true });
 
 // Four walks share the machine, so a slow one is not a broken one.
 const PATIENCE = { timeout: 90_000 };
-// Chromium gate-only waits this long for credentials.create to fail.
-const GATE_REJECTION_MS = 15_000;
-// WebKit often never rejects credentials.create. Abort that request, then
-// give the failure UI a short window. A quiet abort still has to prove the
-// door stayed passkey-only. It is not a skip.
-const WEBKIT_GATE_ABORT_MS = 400;
-const WEBKIT_GATE_REJECTION_MS = 2_000;
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
 const WALKS = [
   { name: "desktop-default", workerDelay: 0, setup: "default" },
@@ -87,11 +93,14 @@ const VAULT_AUTHENTICATOR = {
   hasPrf: true,
 };
 
+const only = new Set(
+  (process.env.FIRST_VAULT_ONLY ?? "").split(",").filter(Boolean),
+);
+const walks = WALKS.filter((walk) => only.size === 0 || only.has(walk.name));
+
 const server = deployed ? null : await serve(dist, base, null);
 // WebAuthn RP id must be a DNS name — loopback IPs disable the passkey seal.
-const url =
-  deployed ??
-  `http://localhost:${server.address().port}${base}`;
+const url = deployed ?? `http://localhost:${server.address().port}${base}`;
 function launchBrowser(engine) {
   if (engine === "webkit") {
     return webkit.launch({
@@ -105,8 +114,8 @@ function launchBrowser(engine) {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
     proxy:
       deployed && process.env.HTTPS_PROXY
-          ? { server: process.env.HTTPS_PROXY }
-          : undefined,
+        ? { server: process.env.HTTPS_PROXY }
+        : undefined,
   });
 }
 
@@ -203,7 +212,10 @@ async function onPaper(page, key) {
   });
   await page.emulateMedia({ media: "screen" });
   const bare = (text) => text.replace(/\s/g, "");
-  const sentence = await page.locator(".recovery-offer > p").first().innerText();
+  const sentence = await page
+    .locator(".recovery-offer > p")
+    .first()
+    .innerText();
   assert.equal(bare(printed), bare(sentence + key), "paper has the key only");
 }
 
@@ -212,16 +224,14 @@ async function sealWithPasskey(page, walk) {
     name: "Create vault with passkey",
     exact: true,
   });
-  const hostReady = Date.now();
-  while (Date.now() - hostReady < PATIENCE.timeout) {
-    await acceptLoopbackPasskeyHost(page, walk);
-    if (await seal.isVisible().catch(() => false)) {
-      const disabled = await seal.isDisabled().catch(() => true);
-      if (!disabled) break;
-    }
-    await page.waitForTimeout(250);
-  }
   await seal.waitFor(PATIENCE);
+  await waitUntilSealReady(
+    page,
+    walk,
+    seal,
+    acceptLoopbackPasskeyHost,
+    PATIENCE,
+  );
   await noTour(page, "over the passkey seal");
   await shot(page, walk, "3-seal");
   // As slowly as a person, so a delayed worker lands before the ceremony.
@@ -262,9 +272,7 @@ async function proveRecoveryKey(page, walk, key) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
   await dismissTutorial(page);
-  await page
-    .getByRole("button", { name: "Forgotten how to unlock?" })
-    .click();
+  await page.getByRole("button", { name: "Forgotten how to unlock?" }).click();
   await shot(page, walk, "4b-forgotten");
   await page.getByRole("button", { name: "Use my recovery key" }).click();
   const field = page.getByRole("textbox", { name: "Recovery key" });
@@ -296,44 +304,6 @@ async function addVaultAuthenticator(context, page) {
   });
 }
 
-/** True once a gate-only create has failed and the seal can be tried again. */
-function passkeyCreateFailed() {
-  // Contains, same as the unit test's aria-label check. An exact
-  // attribute match misses a label that also carries a reason.
-  const button = document.querySelector(
-    'button[aria-label*="Create vault with passkey"]',
-  );
-  if (!(button instanceof HTMLButtonElement)) return false;
-  if (button.getAttribute("aria-busy") === "true") return false;
-  const said = document.querySelector(".unlock__said");
-  return (said?.textContent ?? "").trim().length > 0;
-}
-
-/**
- * WebKit gate-only: abort credentials.create quickly. The unlock form stays
- * quiet on AbortError, so the failure sentence may never appear. The walk
- * still checks that the door stayed passkey-only. Launch options are untouched.
- */
-async function armWebkitCreateAbort(page) {
-  await page.evaluate((abortMs) => {
-    const credentials = navigator.credentials;
-    if (!credentials) return;
-    const create = credentials.create.bind(credentials);
-    credentials.create = (options) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), abortMs);
-      const own = options?.signal;
-      const signal =
-        own && typeof AbortSignal.any === "function"
-          ? AbortSignal.any([own, controller.signal])
-          : controller.signal;
-      return Promise.resolve(create({ ...options, signal })).finally(() =>
-        clearTimeout(timer),
-      );
-    };
-  }, WEBKIT_GATE_ABORT_MS);
-}
-
 /** Playwright's missing-browser error. Anything else is a real failure. */
 function missingWebkitExecutable(error) {
   const message = error instanceof Error ? error.message : String(error);
@@ -342,6 +312,8 @@ function missingWebkitExecutable(error) {
 
 async function walkOnce(walk) {
   let engine = walk.engine ?? "chromium";
+  /** Said in the PASS line when the walk did not run on the engine it names. */
+  let note = "";
   let browser;
   let context;
   const errors = [];
@@ -350,17 +322,21 @@ async function walkOnce(walk) {
       browser = await launchBrowser(engine);
     } catch (launchError) {
       // Launch only. Assertion failures stay failures. A missing WebKit
-      // install is a skip of that engine, not a skip of the passkey gate.
+      // install is a skip of that engine, not a skip of the passkey gate: the
+      // gate then runs on Chromium, and the PASS line says so.
       if (
         walk.gateOnly &&
         engine === "webkit" &&
         missingWebkitExecutable(launchError)
       ) {
         const message =
-          launchError instanceof Error ? launchError.message : String(launchError);
+          launchError instanceof Error
+            ? launchError.message
+            : String(launchError);
         console.log(
-          `SKIP ${walk.name}: WebKit browser is not installed (${message}). Running the passkey gate on Chromium.`,
+          `SKIP ${walk.name}: WebKit browser is not installed (${message}). Running the passkey gate on Chromium instead.`,
         );
+        note = "(on Chromium; WebKit is not installed)";
         engine = "chromium";
         browser = await launchBrowser(engine);
       } else {
@@ -429,73 +405,21 @@ async function walkOnce(walk) {
         exact: true,
       });
       await seal.waitFor(PATIENCE);
-      const noPasswordCreate = async () => {
-        assert.equal(
-          await page.getByLabel("Type it again", { exact: true }).count(),
-          0,
-          "no repeat-password field on passkey seal",
-        );
-        assert.equal(
-          await page.getByLabel("Password", { exact: true }).count(),
-          0,
-          "passkey failure must not offer password vault create",
-        );
-        assert.equal(
-          await page.getByRole("heading", {
-            level: 1,
-            name: "Create your vault",
-          }).count(),
-          0,
-          "no legacy password create heading",
-        );
-      };
-      await dismissOffers(page);
-      await noPasswordCreate();
-      // Chromium rejects create with no authenticator. WebKit may never
-      // reject, so abort that request and do not sit on the 15s wait.
-      // The WebKit launch profile and missing-executable fallback stay.
-      if (engine === "webkit") await armWebkitCreateAbort(page);
-      await press(walk, seal);
-      if (engine === "webkit") {
-        const rejected = await page
-          .waitForFunction(passkeyCreateFailed, null, {
-            timeout: WEBKIT_GATE_REJECTION_MS,
-          })
-          .then(() => true)
-          .catch(() => false);
-        if (!rejected) {
-          // AbortError stays quiet, so the failure sentence may be absent.
-          // The door must still be the passkey seal. A skip would record
-          // success without checking it. A missing door fails the walk.
-          await noPasswordCreate();
-          assert.equal(
-            await page
-              .getByRole("button", {
-                name: "Create vault with passkey",
-                exact: true,
-              })
-              .count(),
-            1,
-            "aborted create must stay on the passkey seal",
-          );
-          assert.deepEqual(errors, [], "no page errors");
-          console.log(
-            `PASS ${walk.name}: passkey seal screen stays passkey-only after aborted create`,
-          );
-          return;
-        }
-      } else {
-        // Wait for the error and a retryable seal — not PATIENCE on the
-        // button, which is how a finished seal would look if it came back.
-        await page.waitForFunction(passkeyCreateFailed, null, {
-          timeout: GATE_REJECTION_MS,
-        });
-      }
-      await noPasswordCreate();
-      assert.deepEqual(errors, [], "no page errors");
-      console.log(
-        `PASS ${walk.name}: passkey seal screen stays passkey-only after failed create`,
+      // The loopback host must be accepted before the seal can be pressed at
+      // all, on this walk as on the ones that finish the seal.
+      await waitUntilSealReady(
+        page,
+        walk,
+        seal,
+        acceptLoopbackPasskeyHost,
+        PATIENCE,
       );
+      await dismissOffers(page);
+      await assertNoPasswordCreate(page);
+      console.log(
+        await observeFailedCreate({ page, engine, walk, press, seal, note }),
+      );
+      assert.deepEqual(errors, [], "no page errors");
       return;
     }
     const recoveryKey = await sealWithPasskey(page, walk);
@@ -534,7 +458,7 @@ async function walkOnce(walk) {
 }
 
 let hadFailure = false;
-for (const walk of WALKS) {
+for (const walk of walks) {
   const before = process.exitCode;
   await walkOnce(walk);
   if (process.exitCode && process.exitCode !== before) hadFailure = true;

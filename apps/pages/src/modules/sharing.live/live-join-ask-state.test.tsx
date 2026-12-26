@@ -82,14 +82,17 @@ describe("the live join ask", () => {
   });
 
   it("keeps join shut after a seal failure until a later seal succeeds", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
     sealJoinerVault.mockRejectedValueOnce(
       new Error("Could not record the owner"),
     );
     const { result, rerender } = renderHook(
-      ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
-        useAsk(link, status),
-      { initialProps: { status: "empty" as const } },
+      ({ status }: { status: "empty" | "unlocked" }) => useAsk(link, status),
+      {
+        initialProps: {
+          status: "empty",
+        } as { status: "empty" | "unlocked" },
+      },
     );
     await act(async () => {
       await result.current.sealOwnVault();
@@ -113,7 +116,7 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(false);
 
     sealJoinerVault.mockResolvedValueOnce(undefined);
-    readLocalDirectory.mockResolvedValue(ownerDirectory);
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
     rerender({ status: "empty" });
     await act(async () => {
       await result.current.sealOwnVault();
@@ -192,7 +195,7 @@ describe("the live join ask", () => {
   });
 
   it("does not join an unlocked vault left ownerless by a failed rollback", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     expect(result.current.ready).toBe(false);
     await settleOwner();
@@ -210,7 +213,7 @@ describe("the live join ask", () => {
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     await settleOwner();
     expect(result.current.ready).toBe(true);
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
     await act(async () => {
       await result.current.ask();
     });
@@ -234,7 +237,7 @@ describe("the live join ask", () => {
   });
 
   it("seals an unlocked vault that has no owner so the person can repair it", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     await settleOwner();
     expect(result.current.ready).toBe(false);
@@ -255,21 +258,8 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
-  it("propagates an owner recovery throw after the offer", async () => {
-    sealJoinerVault.mockRejectedValueOnce(new Error("offer failed"));
-    const { result } = renderHook(() => useAsk(link, "empty"));
-    await expect(
-      act(async () => {
-        await result.current.sealOwnVault();
-      }),
-    ).rejects.toThrow("offer failed");
-    expect(joinDraft.failed).toBe("offer failed");
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(result.current.ready).toBe(false);
-  });
-
   it("sets failed when a seal aborts before an owner exists", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
     sealJoinerVault.mockImplementationOnce(
       ({ signal }: { signal?: AbortSignal }) =>
         new Promise<void>((_resolve, reject) => {
@@ -303,7 +293,7 @@ describe("the live join ask", () => {
   });
 
   it("shows the passkey seal when an unlocked vault has no owner", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
     Object.assign(vaultHooksSeams, {
       useVault: () => ({
         ...vaultStore.getSnapshot(),

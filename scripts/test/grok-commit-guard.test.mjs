@@ -72,10 +72,10 @@ test("grok-commit-guard CLI rejects unsigned range in a temp repo", (t) => {
 
 const PASSWORD_SEAL_PATTERNS = [
   ["vaultStore.create(", /vaultStore\.create\(/],
-  [
-    "store.create(",
-    /(?:(?<![\w.])store|\.store|store)\??\.create\(/,
-  ],
+  // A store reached as a bare name or as a member. `vaultStore.create(` and
+  // `keystore.create(` are other identifiers: the first has its own pattern,
+  // and the second is not a vault store.
+  ["store.create(", /(?:(?<![\w.])store|\.store)\??\.create\(/],
   ["enrollPassword", /\benrollPassword\b/],
   ["changeMasterPassword", /\bchangeMasterPassword\b/],
   [
@@ -106,9 +106,10 @@ const PRE_SLICE_APP_CORE_PASSWORD_SEAL = [
 ];
 
 const PRE_SLICE_PAGES_PASSWORD_SEAL = [
-  "apps/pages/src/modules/sharing.live/live-join-ask-state.ts [store.create(]",
-  "apps/pages/src/screens/UnlockScreen.tsx [password-unlock-tab]",
+  // The returning vault's password field, which moved out of UnlockScreen.tsx
+  // into the form's field group when the first-run clamp was added.
   "apps/pages/src/screens/unlock/Notes.tsx [password-unlock-tab]",
+  "apps/pages/src/screens/unlock/UnlockFields.tsx [password-unlock-tab]",
   "apps/pages/src/screens/unlock/unlock-method-tabs.ts [password-unlock-tab]",
   "apps/pages/src/sections/settings/security/SecretKeyCard.tsx [enrollPassword]",
 ];
@@ -171,9 +172,24 @@ test("a production path is refused and a test or fixture path is allowed", (t) =
     join(dir, "src/vault/open.ts"),
     "async function open(store) { await store.create(password) }",
   );
+  // Reached through a member, and an optional chain.
+  writeFileSync(
+    join(dir, "src/vault/member.ts"),
+    "class Open { async run() { await this.store?.create(password) } }",
+  );
+  // A store that is part of another identifier is not `store`.
+  writeFileSync(
+    join(dir, "src/vault/keystore.ts"),
+    "keystore.create(password)",
+  );
+  writeFileSync(join(dir, "src/vault/ours.ts"), "ourStore.create(password)");
+  // The guard may not read one vaultStore call as a bare store call too.
+  writeFileSync(join(dir, "src/screens/Other.tsx"), "vaultStore.create(x)");
   assert.deepEqual(productionPasswordSealHits(dir), [
     "src/screens/Door.tsx [vaultStore.create(]",
+    "src/screens/Other.tsx [vaultStore.create(]",
     "src/screens/Unlock.tsx [password-unlock-tab]",
+    "src/vault/member.ts [store.create(]",
     "src/vault/open.ts [store.create(]",
   ]);
 });

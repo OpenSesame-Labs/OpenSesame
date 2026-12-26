@@ -109,7 +109,7 @@ async function prfOutputForNewCredential(
   }
   throw new PrfCeremonyError(
     "prf_missing_output",
-    "This authenticator did not return a WebAuthn PRF result, so it cannot seal a vault. Windows Hello often does not support PRF — choose a security key, or seal with a PIN.",
+    "This authenticator did not return a WebAuthn PRF result, so it cannot protect a vault. Windows Hello often does not support PRF — choose a security key, or this device’s passkey.",
   );
 }
 
@@ -132,7 +132,10 @@ function authenticatorSelectionFor(
   return selection;
 }
 
-function assertPasskeyCreatePreflight(signal: AbortSignal | undefined): string {
+function assertPasskeyCreatePreflight(
+  signal: AbortSignal | undefined,
+  rpId?: string,
+): string {
   if (signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError");
   }
@@ -147,7 +150,8 @@ function assertPasskeyCreatePreflight(signal: AbortSignal | undefined): string {
   } catch (error) {
     mapHostError(error);
   }
-  return webauthnRpId();
+  // An explicitly named RP id is the one the ceremony runs under.
+  return rpId ?? webauthnRpId();
 }
 
 function passkeyCreateRequest(
@@ -194,8 +198,7 @@ export function startPasskeyCreateHandshake(
   signal?: AbortSignal,
   rpId?: string,
 ): PasskeyCreateHandshake {
-  assertPasskeyCreatePreflight(signal);
-  const resolvedRpId = rpId ?? webauthnRpId();
+  const resolvedRpId = assertPasskeyCreatePreflight(signal, rpId);
   const prfSalt = randomBytes(32);
   const userId = randomBytes(16);
   let credential: Promise<Credential | null>;

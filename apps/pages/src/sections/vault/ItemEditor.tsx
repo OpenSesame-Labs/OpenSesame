@@ -131,18 +131,29 @@ function nameFieldBlank(item: VaultItem, explicit: boolean): boolean {
   return stored !== "" && derivedDisplayName(item) === stored;
 }
 
+type PathLeaf = {
+  /** What the path control starts from. */
+  readonly name: string;
+  /** A label is never split at a `/`: it is one title, not a folder and a leaf. */
+  readonly label: boolean;
+};
+
 /**
- * Leaf passed to the path control. A derived title such as `example.com/alice`
- * is a label, not a folder. The leaf is empty when save would write that same
- * title back. A note whose title matches its body preview keeps the stored
- * name: save would otherwise replace it with the non-secret note label.
+ * Leaf passed to the path control, and whether it is a label rather than a
+ * path. A derived title such as `example.com/alice` is a label, not a folder.
+ * The leaf is empty when save would write that same title back. A note whose
+ * title matches its body preview keeps the stored name, as a label the path
+ * control never splits: save would otherwise replace it with the non-secret
+ * note label, and a `/` in it would read as a folder and move the note.
  */
-function pathLeaf(item: VaultItem, explicit: boolean): string {
-  if (explicit) return item.name;
-  if (item.kind === "account") return "";
+function pathLeaf(item: VaultItem, explicit: boolean): PathLeaf {
+  if (explicit) return { name: item.name, label: false };
+  if (item.kind === "account") return { name: "", label: false };
   const stored = item.name.trim();
-  if (stored !== "" && resolveSaveName(item, false, "") === stored) return "";
-  return item.name;
+  if (stored !== "" && resolveSaveName(item, false, "") === stored) {
+    return { name: "", label: false };
+  }
+  return { name: item.name, label: stored !== "" };
 }
 
 function namePlaceholder(item: VaultItem): string | undefined {
@@ -257,13 +268,15 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     setDraft((current) =>
       current ? overlapCast({ ...current, ...changes }) : current,
     );
-  const pathName = draft === null ? "" : pathLeaf(draft, nameExplicit);
+  const leaf =
+    draft === null ? { name: "", label: false } : pathLeaf(draft, nameExplicit);
   const path = useEditorPath(
-    { name: pathName, folderId: draft?.folderId ?? null },
+    { name: leaf.name, folderId: draft?.folderId ?? null },
     folders,
     patch,
     setError,
     initial.kept?.folder,
+    leaf.label,
   );
   const selectedFolder = path.choices.find(
     (entry) => entry.id === draft?.folderId,
@@ -305,8 +318,11 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       folderId: folder?.id ?? null,
       notes: draft.notes,
     });
+    // A carried title keeps what it was. One the person never typed stays a
+    // label, so a `/` in it does not become a folder on the new type.
     setNameExplicit(
-      Boolean(carried?.trim()) &&
+      (name !== undefined || nameExplicit) &&
+        Boolean(carried?.trim()) &&
         !isGeneratedDraftName(carried ?? "", resolveTypeId(typeId)),
     );
     setError(null);

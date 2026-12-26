@@ -47,7 +47,7 @@ describe("starting a vault from a file at the front door", () => {
   it("offers it as a link beside the other ways to start", () => {
     render(<UnlockScreen />);
     expect(
-      screen.getByRole("button", { name: "Import passwords", exact: true }),
+      screen.getByRole("button", { name: "Import passwords" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
     expect(
@@ -97,7 +97,7 @@ describe("starting a vault from a file at the front door", () => {
       screen.getByRole("heading", { level: 1, name: "open-sesame" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Import passwords", exact: true }),
+      screen.getByRole("button", { name: "Import passwords" }),
     ).toBeTruthy();
   });
 });
@@ -127,13 +127,11 @@ describe("a file held for a vault", () => {
     };
     render(<UnlockScreen />);
     expect(
-      screen.queryByRole("button", { name: "Import passwords", exact: true }),
+      screen.queryByRole("button", { name: "Import passwords" }),
     ).toBeNull();
+    // A role query's name is already a whole-name match.
     expect(
-      screen.queryByRole("button", {
-        name: "Import passwords from a file",
-        exact: true,
-      }),
+      screen.queryByRole("button", { name: "Import passwords from a file" }),
     ).toBeNull();
   });
 

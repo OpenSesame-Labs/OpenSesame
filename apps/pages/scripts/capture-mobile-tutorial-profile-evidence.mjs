@@ -187,8 +187,6 @@ for (const walk of walks) {
   }
   built.add(walk.buildKey);
   delete process.env.TUTORIALS_KEYBOARD_VIEWPORT;
-  delete process.env.TUTORIALS_RECOVERY;
-  delete process.env.TUTORIALS_PEPPER_BACK;
   delete process.env.TUTORIALS_GENERATION_FAILURE;
 
   // The passkey road needs a DNS hostname: browsers refuse WebAuthn on a raw

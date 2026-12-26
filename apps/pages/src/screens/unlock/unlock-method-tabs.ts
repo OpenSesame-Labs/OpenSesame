@@ -40,14 +40,22 @@ export function unlockMethodTabs(input: {
   );
 }
 
-/** The tab a screen opens on: the preferred one when it is drawn at all. */
+/**
+ * The tab a screen opens on: the preferred one when it is drawn at all, and
+ * never a tab the screen does not draw. First run seals with a passkey only
+ * (ADR 0180), so where no passkey road is drawn there is nothing to open
+ * on: null, and the screen says why instead of selecting a method it
+ * cannot run.
+ */
 export function fallbackUnlockMethod(input: {
   firstRun: boolean;
   header: Header;
   passkeyOk: boolean;
   methods: readonly UnlockTabId[];
-}): UnlockTabId {
-  if (input.firstRun) return "passkey";
+}): UnlockTabId | null {
+  if (input.firstRun) {
+    return input.methods.includes("passkey") ? "passkey" : null;
+  }
   const preferred = preferredUnlockMethod(input.header);
   if (preferred && input.methods.includes(preferred)) return preferred;
   return input.methods[0] ?? preferred ?? "password";

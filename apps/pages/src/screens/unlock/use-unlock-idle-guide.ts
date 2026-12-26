@@ -121,6 +121,12 @@ export function useUnlockIdleGuide({
   const flight = useRef(false);
   const arm = useRef<(() => void) | null>(null);
   const clearArm = useRef<(() => void) | null>(null);
+  /**
+   * The current effect's `schedule`. A flight that outlives the effect that
+   * started it hands the screen back through this, because the effect that
+   * replaced it found the flight flag up and could not arm.
+   */
+  const reschedule = useRef<(() => void) | null>(null);
   const live = useRef({ enabled, busy, route });
   live.current = { enabled, busy, route };
 
@@ -182,7 +188,15 @@ export function useUnlockIdleGuide({
         // arm again; `stillWanted` carries that check.
         const settleFlight = () => {
           flight.current = false;
-          if (cancelled || !stillWanted()) return;
+          if (cancelled) {
+            // This effect was torn down mid-flight: busy, enabled, route or
+            // support changed while the engine loaded. The start belonged to
+            // it, but a screen that is still idle belongs to the effect that
+            // replaced it, and that one found the flag up and could not arm.
+            if (!occupiedRef.current) reschedule.current?.();
+            return;
+          }
+          if (!stillWanted()) return;
           schedule();
         };
         try {
@@ -238,6 +252,7 @@ export function useUnlockIdleGuide({
       if (cancelled || flight.current) return;
       schedule();
     };
+    reschedule.current = schedule;
     clearArm.current = () => {
       if (flight.current) return;
       generation += 1;
@@ -255,6 +270,7 @@ export function useUnlockIdleGuide({
       clearTimeout(timer);
       arm.current = null;
       clearArm.current = null;
+      reschedule.current = null;
       if (!unlockIdleGuideSuppressedThisSession()) popped.current = false;
       for (const type of ["pointerdown", "keydown", "touchstart"] as const) {
         window.removeEventListener(type, onInteract);

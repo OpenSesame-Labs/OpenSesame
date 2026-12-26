@@ -3,6 +3,7 @@
  * them. US, Canada, the UK, and the Netherlands have a shape; anything else
  * stays uppercase.
  */
+import { countryCode, isCountryNamePrefix } from "../countries.js";
 import {
   contextValue,
   digitsOnly,
@@ -188,9 +189,25 @@ export const countryFormatter: FieldFormatter = maskedFormatter({
   canonicalize: (value) => normalizeCountryCode(value),
   format: (canonical) => canonical,
   validate(canonical) {
-    if (canonical.length === 0 || canonical.length === 1) return validInput;
-    if (canonical.length === 2 || canonical.length === 3) return validInput;
-    return statusValidation("invalid", "Use a two-letter country code.");
+    // A resolved code, or a name still being typed that can still finish
+    // ("United St"), is accepted: clearing or refusing the unfinished name
+    // would stop the person mid-word. Only what no country starts with is
+    // refused.
+    if (
+      canonical === "" ||
+      countryCode(canonical) ||
+      isCountryNamePrefix(canonical)
+    ) {
+      return validInput;
+    }
+    return statusValidation(
+      "invalid",
+      "Finish the country name, or use its two-letter code.",
+    );
   },
+  // An unfinished name keeps its spaces and punctuation, and every one of
+  // its characters is a slot: the caret must count them as the display does,
+  // or it lands a letter past where the person typed.
+  isSignificant: () => true,
   inputAttributes: () => textAttributes("country", { capitals: "characters" }),
 });

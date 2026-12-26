@@ -1,42 +1,24 @@
 /**
  * The pieces of the tutorial card: the dim with its aperture, the meter, the
- * head and the foot. Each draws data the runtime already published and holds
- * no state of its own.
+ * head, and the messages. Each draws data the runtime already published and
+ * holds no state of its own. The foot, which takes the person's presses, is
+ * `CoachFoot`.
  */
 
 import { FIRST_VAULT_GATE_WALK_STEPS } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import { type CSSProperties, type ReactElement, useRef } from "react";
+import type { CSSProperties, ReactElement } from "react";
 import { IconKey } from "../../components/IconKey.js";
-import {
-  IconAlert,
-  IconCheck,
-  IconChevronLeft,
-  IconChevronRight,
-  IconRefresh,
-  IconSupport,
-  IconX,
-} from "../../components/Icons.js";
+import { IconCheck, IconSupport, IconX } from "../../components/Icons.js";
 import type { SupportController } from "../session.js";
-import { focusStepTextTarget } from "./guide-text-focus.js";
 import { type Box, type CoachPlacement, isTightViewport } from "./placement.js";
+
+export { Foot, canAdvanceStep } from "./CoachFoot.js";
 
 /** How far the aperture stands off the control it lights. */
 export const APERTURE_PAD = 6;
 
 export const CLOSING_TEXT = "Tutorial complete.";
-
-/**
- * Next and ArrowRight move only while the tour is waiting and, when this
- * walk requires the highlighted action, that action is already done.
- */
-export function canAdvanceStep(
-  ready: boolean,
-  requiredAction: boolean,
-  action: boolean,
-): boolean {
-  return ready && (!requiredAction || !action);
-}
 
 /** Describe a recovery control when the original action cannot yet succeed. */
 export function coachMessage(
@@ -212,151 +194,6 @@ export function Head({
         <IconX size={15} />
       </IconKey>
     </header>
-  );
-}
-
-function Cue({
-  missing,
-  action,
-}: {
-  missing: boolean;
-  action: boolean;
-}): ReactElement | null {
-  if (missing) {
-    return (
-      <>
-        <IconAlert size={14} />
-        not on screen
-      </>
-    );
-  }
-  if (!action) return null;
-  return (
-    <>
-      <span className="coach__pulse" aria-hidden="true" />
-      Complete this step
-    </>
-  );
-}
-
-export function Foot({
-  tour,
-  missing,
-  support,
-  primary,
-  firstVault,
-  canBack,
-  requiredAction,
-  ready,
-}: {
-  tour: GuideTourView;
-  missing: boolean;
-  support: SupportController;
-  primary: React.Ref<HTMLButtonElement>;
-  firstVault: boolean;
-  canBack: boolean;
-  requiredAction: boolean;
-  ready: boolean;
-}): ReactElement {
-  const closing = tour.kind === "close";
-  const canNext = canAdvanceStep(ready, requiredAction, tour.action);
-  // The press reads these after blur. A prefilled field becomes ready between
-  // pointerdown and click, and that commit can land in a later microtask.
-  const canNextNow = useRef(canNext);
-  const tourNow = useRef(tour);
-  const supportNow = useRef(support);
-  canNextNow.current = canNext;
-  tourNow.current = tour;
-  supportNow.current = support;
-  const advancedOnPointer = useRef(false);
-  const advance = (): void => {
-    if (advancedOnPointer.current || !canNextNow.current) return;
-    advancedOnPointer.current = true;
-    focusStepTextTarget(tourNow.current, 1);
-    supportNow.current.nextStep();
-  };
-  return (
-    <footer className="coach__foot">
-      <span className="coach__cue">
-        <Cue missing={missing} action={tour.action} />
-      </span>
-      <div className="coach__keys">
-        {closing ? (
-          <button
-            type="button"
-            className="coach__btn"
-            aria-label={firstVault ? "Replay steps" : "Replay"}
-            disabled={!ready}
-            onClick={() => support.replayGuide()}
-          >
-            <IconRefresh size={15} />
-            <span>{firstVault ? "Replay steps" : "Replay"}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="coach__btn coach__btn--back"
-            aria-label="Back"
-            disabled={!ready || !canBack}
-            onClick={() => {
-              if (!ready || !canBack) return;
-              focusStepTextTarget(tour, -1);
-              support.backStep();
-            }}
-          >
-            <IconChevronLeft size={15} />
-            <span>Back</span>
-          </button>
-        )}
-        <button
-          ref={primary}
-          type="button"
-          className="coach__btn coach__btn--go"
-          aria-disabled={!canNext ? true : undefined}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            advancedOnPointer.current = false;
-            if (!canNextNow.current) return;
-            // A filled field blurs on this press and re-renders the card
-            // before click, which drops nextStep once the step is satisfied.
-            // Cancel the press and advance here. A mouse click may not follow.
-            event.preventDefault();
-            advance();
-          }}
-          onClick={(event) => {
-            // Keyboard activation is a click with no pointer press.
-            if (event.detail === 0) {
-              advancedOnPointer.current = false;
-              advance();
-              return;
-            }
-            // pointerdown already moved a step that was ready. A prefilled
-            // field becomes ready on blur after that pointerdown, so this
-            // click is the same gesture and has to read canNext again.
-            if (advancedOnPointer.current) return;
-            if (canNextNow.current) {
-              advance();
-              return;
-            }
-            queueMicrotask(() => {
-              queueMicrotask(advance);
-            });
-          }}
-        >
-          {closing ? (
-            <>
-              Done
-              <IconCheck size={15} />
-            </>
-          ) : (
-            <>
-              Next
-              <IconChevronRight size={15} />
-            </>
-          )}
-        </button>
-      </div>
-    </footer>
   );
 }
 

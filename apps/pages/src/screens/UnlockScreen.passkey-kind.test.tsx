@@ -214,6 +214,28 @@ describe("UnlockScreen — first run, which authenticator", () => {
     );
   });
 
+  /** What a first run with no passkey road says, and how the action names it. */
+  function expectSealBlocked(road: RegExp): void {
+    const note = document.getElementById("unlock:seal-blocked");
+    expect(note?.textContent).toMatch(
+      /A new vault is protected by a passkey only\. This browser cannot create one /,
+    );
+    expect(note?.textContent).toMatch(road);
+    expect(note?.textContent).toMatch(
+      /no password or PIN can create it instead/,
+    );
+    // The action that cannot run stays, disabled, and says why.
+    const button = submitButton();
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-describedby")).toBe("unlock:seal-blocked");
+    expect(button.getAttribute("aria-label")).toBe("Create vault with passkey");
+    // Nothing pretends a method can be picked.
+    expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
+  }
+
   it("does not offer a passkey where the browser has no PRF at all", async () => {
     vi.unstubAllGlobals();
     vi.spyOn(webauthnPrf, "webauthnPrfCapabilities").mockResolvedValue({
@@ -236,8 +258,14 @@ describe("UnlockScreen — first run, which authenticator", () => {
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
     );
-    // Host WebAuthn can be fine while the PRF probe says no. The seal stays shut.
-    expect(submitButton().disabled).toBe(true);
+    // Host WebAuthn can be fine while the PRF probe says no. The seal stays
+    // shut, and says why and where the road is.
+    expectSealBlocked(/that can protect a vault/);
+    expect(
+      screen.getByText(
+        /Open this app in an up-to-date browser, or on another device/,
+      ),
+    ).toBeTruthy();
     fireEvent.click(submitButton());
     expect(v.store.createWithPasskey).not.toHaveBeenCalled();
     stubPasskeyCreateHandshake();
@@ -248,9 +276,23 @@ describe("UnlockScreen — first run, which authenticator", () => {
     vi.unstubAllGlobals();
     vi.stubGlobal("PublicKeyCredential", undefined);
     renderFirstRunSeal();
-    await waitFor(() =>
-      expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull(),
-    );
+    await waitFor(() => expectSealBlocked(/./));
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+  });
+
+  it("says where the road is when the origin cannot run a ceremony", async () => {
+    v.host = {
+      ok: false,
+      reason: "Passkeys need a secure context.",
+      fixUrl: "http://localhost:8787/OpenSesame/",
+    };
+    renderFirstRunSeal();
+    await waitFor(() => expectSealBlocked(/on this page/));
+    expect(screen.getByText(/Passkeys need a secure context/)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Continue on localhost" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/then create your vault/)).toBeTruthy();
+    expect(screen.queryByRole("tablist", { name: "Passkey on" })).toBeNull();
   });
 });

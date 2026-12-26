@@ -1,9 +1,8 @@
 /** The small standing parts of the unlock form: its notes, and a method’s glyph. */
 
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
-import { setGuideTextReady } from "@opensesame/app-core/tutorial/registry/state.js";
 import type { VaultHeader } from "@opensesame/vault-core";
-import { type Ref, useEffect } from "react";
+import type { Ref } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -18,6 +17,8 @@ import {
   turnsOnUsualFeatures,
 } from "../setup/apply-configuration.js";
 import { METHOD_LABEL, isCeremonyMethod } from "./labels.js";
+
+export { PinConfirmation } from "./PinConfirmation.js";
 
 /** A browser that keeps nothing across tabs. Said once, on the form, because it changes what is safe to store. */
 export function DurabilityNote({ durable }: { durable: boolean }) {
@@ -51,54 +52,6 @@ export function LockoutNote({
   );
 }
 
-/** Confirmation for a new device PIN. */
-export function PinConfirmation({
-  value,
-  onChange,
-  inputRef,
-  reveal,
-  disabled,
-  mismatch,
-  ready,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  inputRef: Ref<HTMLInputElement>;
-  reveal: boolean;
-  disabled: boolean;
-  mismatch: boolean;
-  ready: boolean;
-}) {
-  useEffect(() => {
-    setGuideTextReady("unlock.seal-pin-confirm", ready);
-    return () => setGuideTextReady("unlock.seal-pin-confirm", false);
-  }, [ready]);
-  return (
-    <div className="field">
-      <label htmlFor="confirm">Confirm PIN</label>
-      <input
-        id="confirm"
-        ref={inputRef}
-        type={reveal ? "text" : "password"}
-        inputMode="numeric"
-        autoComplete="new-password"
-        value={value}
-        aria-invalid={mismatch ? true : undefined}
-        aria-describedby={mismatch ? "confirm-pin-hint" : undefined}
-        data-guide-pin-ready={ready}
-        data-guide-text-ready={ready ? "true" : "false"}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {mismatch ? (
-        <p id="confirm-pin-hint" className="hint" aria-live="polite">
-          PINs do not match.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 /** Said where a vault is made, unless the person chose the features first. */
 export function UsualFeaturesNote() {
   return turnsOnUsualFeatures() ? (
@@ -117,7 +70,8 @@ export function FormNotes({
   durable,
 }: {
   firstRun: boolean;
-  activeMethod: UnlockTabId;
+  /** Null on a first run that has no passkey road to draw. */
+  activeMethod: UnlockTabId | null;
   header: VaultHeader | null;
   awaitingSecondStep: boolean;
   durable: boolean;
@@ -173,6 +127,7 @@ export function SealActions({
   goVerb,
   ceremony,
   showAction,
+  actionDescribedBy,
   ...notes
 }: Parameters<typeof FormNotes>[0] & {
   guideRef: Ref<HTMLDivElement> | undefined;
@@ -180,6 +135,8 @@ export function SealActions({
   error: string | null;
   /** Why the form changed by itself; an error outranks it. */
   aside: string | null;
+  /** The note that says why the action cannot be used yet. */
+  actionDescribedBy?: string | undefined;
   lockedFor: number;
   failedAttempts: number;
   disabled: boolean;
@@ -208,6 +165,7 @@ export function SealActions({
             disabled={disabled}
             aria-busy={busy}
             aria-label={goVerb}
+            aria-describedby={actionDescribedBy}
             title={goVerb}
           >
             {ceremony ? (
@@ -278,8 +236,18 @@ type Host = Readonly<{
   fixUrl?: string | null | undefined;
 }>;
 
-/** This origin cannot run a passkey ceremony: say why, and the road that fixes it. */
-export function PasskeyHostNote({ host }: { host: Host }) {
+/**
+ * This origin cannot run a passkey ceremony: say why, and the road that fixes
+ * it. A first-run seal says what the road leads to next in its own words.
+ */
+export function PasskeyHostNote({
+  host,
+  seals = false,
+}: {
+  host: Host;
+  /** The screen is making a vault, not opening one. */
+  seals?: boolean;
+}) {
   return (
     <output className="note note--warn">
       <span>
@@ -297,7 +265,8 @@ export function PasskeyHostNote({ host }: { host: Host }) {
             >
               Continue on localhost
             </button>{" "}
-            (same vault data), then unlock with passkey.
+            (same vault data), then{" "}
+            {seals ? "create your vault" : "unlock with passkey"}.
           </>
         ) : (
           <> Open this app on a DNS hostname, then try again.</>

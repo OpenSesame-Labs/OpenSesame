@@ -1,6 +1,10 @@
 import { resetGuideTourState } from "@opensesame/app-core/tutorial/registry/state.js";
 import type { GuideLimits, GuideProgram } from "@opensesame/guide-lang";
-import type { GuideOutcome, GuideRuntime } from "@opensesame/guide-runtime";
+import type {
+  GuideOutcome,
+  GuideRuntime,
+  GuideRuntimeSnapshot,
+} from "@opensesame/guide-runtime";
 import type { GuideOrigin } from "./engine.js";
 
 /**
@@ -16,29 +20,49 @@ type RunnerTour = {
   program: GuideProgram | null;
   /** Instruction index of the beat this runner is presenting, if it is. */
   presentIndex: number | null;
-  /** Orders two tours that are both on a beat. The later snapshot wins. */
-  shownAt: number;
+  /**
+   * Order of the latest start on this runner. Of the runners in flight, the
+   * latest start owns the screen: an older sibling's beat is never the cursor.
+   */
+  startedAt: number;
+  /**
+   * The latest start has published no snapshot yet. It owns the screen with
+   * no beat to show, so nothing is aimed anywhere until its beat arrives. A
+   * first snapshot without a tour (a start that was refused, or went idle)
+   * ends that and yields to a sibling that is presenting.
+   */
+  awaiting: boolean;
 };
 
 const runners = new Set<RunnerTour>();
-let shownClock = 0;
+let startClock = 0;
 
-/** The runner whose beat is on screen, or the one that has started and not yet published. */
+/**
+ * The runner whose tour is on screen: the latest start among those presenting
+ * a beat or still waiting to publish their first snapshot. The order of the
+ * Set never decides between two.
+ */
 function runnerOnScreen(): RunnerTour | null {
-  let newest: RunnerTour | null = null;
-  let armed: RunnerTour | null = null;
+  let onScreen: RunnerTour | null = null;
   for (const runner of runners) {
     if (runner.program === null) continue;
-    armed = runner;
-    if (runner.presentIndex === null) continue;
-    if (newest === null || runner.shownAt >= newest.shownAt) newest = runner;
+    if (runner.presentIndex === null && !runner.awaiting) continue;
+    if (onScreen === null || runner.startedAt > onScreen.startedAt) {
+      onScreen = runner;
+    }
   }
-  return newest ?? armed;
+  return onScreen;
 }
 
-/** The program the tour on screen is walking, so Next can focus the following field. */
+/**
+ * The program the tour on screen is walking, so Next can focus the following
+ * field. Null until that tour's own beat is published: a start still on its
+ * way must not aim a press at its sibling's steps.
+ */
 export function runningTourProgram(): GuideProgram | null {
-  return runnerOnScreen()?.program ?? null;
+  const runner = runnerOnScreen();
+  if (runner === null || runner.presentIndex === null) return null;
+  return runner.program;
 }
 
 /**
@@ -47,6 +71,45 @@ export function runningTourProgram(): GuideProgram | null {
  */
 export function runningTourPresentIndex(): number | null {
   return runnerOnScreen()?.presentIndex ?? null;
+}
+
+/** Which of a runtime's snapshots may move one runner's cursor. */
+type Acceptance = {
+  /** Snapshots below this runId belong to a start() the runner already replaced. */
+  minRunId: number;
+  /** The runId whose beat is on screen, once a snapshot with a tour was accepted. */
+  acceptedRunId: number | null;
+  /** The run, by the runner's own count, that owns `acceptedRunId`. */
+  acceptedGeneration: number;
+};
+
+function acceptSnapshot(
+  tour: RunnerTour,
+  acceptance: Acceptance,
+  snapshot: GuideRuntimeSnapshot,
+  generation: number,
+): void {
+  // A stale start() still publishes its own done snapshot, with an older
+  // runId. That must not null the cursor of the run now showing.
+  if (snapshot.runId < acceptance.minRunId) return;
+  // The latest start has published. With a tour it presents its beat;
+  // without one it is not on screen and yields to a presenting sibling.
+  tour.awaiting = false;
+  if (!snapshot.tour) {
+    if (
+      acceptance.acceptedRunId === null ||
+      snapshot.runId !== acceptance.acceptedRunId ||
+      acceptance.acceptedGeneration !== generation
+    ) {
+      return;
+    }
+    tour.presentIndex = null;
+    return;
+  }
+  acceptance.acceptedRunId = snapshot.runId;
+  acceptance.acceptedGeneration = generation;
+  acceptance.minRunId = Math.max(acceptance.minRunId, snapshot.runId);
+  tour.presentIndex = snapshot.index;
 }
 
 /**
@@ -62,45 +125,25 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
   const tour: RunnerTour = {
     program: null,
     presentIndex: null,
-    shownAt: 0,
+    startedAt: 0,
+    awaiting: false,
   };
   let runs = 0;
   let generation = 0;
   let unsubscribe: (() => void) | null = null;
-  /** Snapshots below this runId belong to a start() this runner already replaced. */
-  let minRunId = 0;
-  /** The runId whose beat is on screen, once a snapshot with a tour was accepted. */
-  let acceptedRunId: number | null = null;
-  /** `generation` of the run that owns `acceptedRunId`. */
-  let acceptedGeneration = 0;
+  const acceptance: Acceptance = {
+    minRunId: 0,
+    acceptedRunId: null,
+    acceptedGeneration: 0,
+  };
 
   const retain = (): void => {
     runs += 1;
     if (runs !== 1) return;
     runners.add(tour);
     unsubscribe = runtime.subscribe({
-      onSnapshot(snapshot) {
-        // A stale start() still publishes its own done snapshot, with an
-        // older runId. That must not null the cursor of the run now showing.
-        if (snapshot.runId < minRunId) return;
-        if (!snapshot.tour) {
-          if (
-            acceptedRunId === null ||
-            snapshot.runId !== acceptedRunId ||
-            acceptedGeneration !== generation
-          ) {
-            return;
-          }
-          tour.presentIndex = null;
-          return;
-        }
-        acceptedRunId = snapshot.runId;
-        acceptedGeneration = generation;
-        minRunId = Math.max(minRunId, snapshot.runId);
-        tour.presentIndex = snapshot.index;
-        shownClock += 1;
-        tour.shownAt = shownClock;
-      },
+      onSnapshot: (snapshot) =>
+        acceptSnapshot(tour, acceptance, snapshot, generation),
     });
   };
 
@@ -110,6 +153,7 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
     if (run === generation) {
       tour.program = null;
       tour.presentIndex = null;
+      tour.awaiting = false;
     }
     runs -= 1;
     if (runs > 0) return;
@@ -129,10 +173,14 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
       const run = ++generation;
       tour.program = program;
       tour.presentIndex = null;
+      tour.awaiting = true;
+      tour.startedAt = ++startClock;
       // The next snapshot that may move the cursor is this start's. Anything
       // already published under the run we adopted is the one being replaced.
-      if (acceptedRunId !== null) minRunId = acceptedRunId + 1;
-      acceptedGeneration = generation;
+      if (acceptance.acceptedRunId !== null) {
+        acceptance.minRunId = acceptance.acceptedRunId + 1;
+      }
+      acceptance.acceptedGeneration = generation;
       let outcome: Promise<GuideOutcome>;
       try {
         outcome = runtime.start(

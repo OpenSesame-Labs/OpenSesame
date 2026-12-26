@@ -1,16 +1,11 @@
 /** @vitest-environment jsdom */
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
-import {
-  MAX_PIN_LENGTH,
-  MIN_PIN_LENGTH,
-} from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { inTray } from "../components/tray.test-support.js";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
-  chooseSealMethod,
   goLocalOnly,
   resetUnlockHarness,
   setupHolder,
@@ -24,7 +19,8 @@ beforeEach(resetUnlockHarness);
 afterEach(cleanup);
 
 describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
-  it("binds the first-vault guide to the PIN controls a person can use", () => {
+  /** A first run that reached the seal, setup answered. */
+  function firstRunSeal() {
     setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
@@ -38,26 +34,33 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     v.host = { ok: true };
     render(<UnlockScreen />);
     goLocalOnly();
-    const pinTab = screen.getByRole("tab", { name: "PIN" });
-    expect(pinTab.getAttribute("data-guide-targets")).toContain(
-      "unlock.seal-pin",
+  }
+
+  it("binds the first-vault guide to the passkey seal, and offers no other road", () => {
+    firstRunSeal();
+    // A new vault is sealed with a passkey only (ADR 0180): the guide has
+    // the tab, the kind of authenticator, and the seal action to point at.
+    const passkeyTab = screen.getByRole("tab", { name: "Passkey" });
+    expect(passkeyTab.getAttribute("data-guide-targets")).toContain(
+      "unlock.passkey",
     );
     expect(
-      pinTab.closest('[data-guide-targets~="unlock.methods"]'),
+      passkeyTab.closest('[data-guide-targets~="unlock.methods"]'),
     ).not.toBeNull();
-    chooseSealMethod("PIN");
-    expect(
-      screen.getByLabelText("Device PIN").getAttribute("data-guide-targets"),
-    ).toContain("unlock.seal-pin-entry");
-    expect(
-      screen.getByLabelText("Confirm PIN").getAttribute("data-guide-targets"),
-    ).toContain("unlock.seal-pin-confirm");
     expect(submitButton().getAttribute("data-guide-targets")).toContain(
       "unlock.seal",
     );
+    expect(
+      document.querySelector('[data-guide-targets~="unlock.seal-actions"]'),
+    ).not.toBeNull();
+    for (const gone of ["PIN", "Password"]) {
+      expect(screen.queryByRole("tab", { name: gone })).toBeNull();
+    }
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
   });
 
-  it("names the PIN format problem live beside the field on first run", () => {
+  it("says why a blocked first run is blocked in the page, and sends nothing to the tray", () => {
     setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
@@ -68,80 +71,27 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
       awaitingSecondStep: false,
     };
     v.methods = ["password"];
-    v.host = { ok: true };
+    // The host check has a road; the note still says the seal is passkey-only.
+    v.host = { ok: false, reason: "Passkeys need a secure context." };
     render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    const pin = screen.getByLabelText("Device PIN");
-    expect(pin.getAttribute("title")).toBe(
-      `${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} characters, no spaces. Do not use the same character throughout or a sequence of digits.`,
+    const note = screen.getByText(/A new vault is protected by a passkey only/);
+    expect(note.closest("output")?.className).toBe("note note--warn");
+    expect(note.textContent).toMatch(
+      /no password or PIN can create it instead/,
     );
-    expect(pin.hasAttribute("aria-describedby")).toBe(false);
-    fireEvent.change(pin, {
-      target: { value: "12345678" },
-    });
-    const hint = screen.getByText(/sequential run of digits/);
-    expect(hint.className).toBe("hint");
-    expect(pin.getAttribute("aria-describedby")).toBe(hint.id);
-    expect(inTray("sequential run of digits")).toBe(false);
-    expect(statusNotices()).toEqual([]);
-    expect(
-      screen.getByLabelText("Device PIN").getAttribute("aria-invalid"),
-    ).toBe("true");
-    expect(
-      document.querySelector('[role="alert"]:not(.visually-hidden)'),
-    ).toBeNull();
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "12345678" },
-    });
+    expect(screen.getByText(/Passkeys need a secure context/)).toBeTruthy();
     expect(submitButton().disabled).toBe(true);
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
-    fireEvent.change(pin, { target: { value: "48291037" } });
-    expect(pin.hasAttribute("aria-describedby")).toBe(false);
-    expect(screen.queryByText(/sequential run of digits/)).toBeNull();
-    // Leaving the field takes the guidance with it; nothing is left behind.
-    chooseSealMethod("Passkey");
-    expect(screen.queryByText(/sequential run of digits/)).toBeNull();
+    expect(submitButton().getAttribute("aria-describedby")).toBe(
+      "unlock:seal-blocked",
+    );
+    expect(inTray("A new vault is protected by a passkey only")).toBe(false);
     expect(statusNotices()).toEqual([]);
-  });
-
-  it("reports only whether each PIN step is ready", () => {
-    setupHolder.current = ANSWERED;
-    v.state = {
-      status: "empty",
-      header: null,
-      lockedOutUntil: null,
-      failedAttempts: 0,
-      durable: true,
-      awaitingSecondStep: false,
-    };
-    v.methods = ["password"];
-    v.host = { ok: true };
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    const pin = screen.getByLabelText("Device PIN");
-    const confirm = screen.getByLabelText("Confirm PIN");
-    const ready = (input: HTMLElement) =>
-      input.getAttribute("data-guide-pin-ready");
-    expect(ready(pin)).toBe("false");
-    expect(ready(confirm)).toBe("false");
-    fireEvent.change(pin, { target: { value: "12345678" } });
-    expect(ready(pin)).toBe("false");
-    fireEvent.change(pin, { target: { value: "48291037" } });
-    expect(ready(pin)).toBe("true");
-    expect(ready(confirm)).toBe("false");
-    fireEvent.change(confirm, { target: { value: "48291038" } });
-    expect(ready(confirm)).toBe("false");
-    expect(confirm.getAttribute("aria-invalid")).toBe("true");
-    const hint = screen.getByText("PINs do not match.");
-    expect(confirm.getAttribute("aria-describedby")).toBe(hint.id);
-    fireEvent.change(confirm, { target: { value: "48291037" } });
-    expect(ready(confirm)).toBe("true");
-    expect(confirm.hasAttribute("aria-invalid")).toBe(false);
-    expect(screen.queryByText("PINs do not match.")).toBeNull();
-    fireEvent.change(pin, { target: { value: "48291038" } });
-    expect(ready(confirm)).toBe("false");
+    // No control pretends a password or PIN could make the vault.
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
+    fireEvent.click(submitButton());
+    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
+    expect(v.store.createWithPin).not.toHaveBeenCalled();
   });
 
   it("says so in the page when a vault has an authenticator code but no key", () => {

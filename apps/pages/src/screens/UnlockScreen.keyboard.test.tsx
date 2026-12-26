@@ -64,13 +64,19 @@ describe("UnlockScreen — where the keyboard lands", () => {
     );
   });
 
-  it("lands on the PIN once a device key is chosen on a host with no passkey", () => {
+  it("lands on the reason when a first run has no passkey road", () => {
+    // No PIN or password stands in (ADR 0180). With nothing to type and the
+    // action disabled, the sentence that says why is where the keyboard goes.
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
     render(<UnlockScreen />);
     goLocalOnly();
-    expect(document.activeElement).toBe(screen.getByLabelText("Device PIN"));
+    expect(document.activeElement).toBe(
+      document.getElementById("unlock:seal-blocked"),
+    );
+    expect(submitButton().disabled).toBe(true);
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
   });
 
   it("lands on the seal button when the seal form opens on passkey", () => {

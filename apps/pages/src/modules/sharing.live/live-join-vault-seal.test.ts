@@ -288,6 +288,65 @@ describe("sealJoinerVault rollback", () => {
     expect(removeVault).not.toHaveBeenCalled();
   });
 
+  it("reports the owner committed before the recovery key is offered", async () => {
+    const order: string[] = [];
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("new-shell"),
+      createWithPasskey: vi.fn().mockResolvedValue(undefined),
+    };
+    ensureOwnerPerson.mockImplementationOnce(async () => {
+      order.push("owner");
+    });
+    offerRecoveryKey.mockImplementationOnce(() => {
+      order.push("offer");
+    });
+    await sealJoinerVault({
+      store: store as never,
+      vaultStatus: "empty",
+      cleanedName: "Alex",
+      onCommitted: () => {
+        order.push("committed");
+      },
+    });
+    expect(order).toEqual(["owner", "committed", "offer"]);
+  });
+
+  it("reports the owner committed on an unlocked repair too", async () => {
+    const committed = vi.fn();
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn(),
+    };
+    await sealJoinerVault({
+      store: store as never,
+      vaultStatus: "unlocked",
+      cleanedName: "Alex",
+      onCommitted: committed,
+    });
+    expect(committed).toHaveBeenCalledOnce();
+    expect(offerRecoveryKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reports the owner committed when it could not be recorded", async () => {
+    ensureOwnerPerson.mockRejectedValueOnce(new Error("directory failed"));
+    const committed = vi.fn();
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn().mockResolvedValue(undefined),
+      destroy: vi.fn().mockResolvedValue(undefined),
+    };
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "empty",
+        cleanedName: "Alex",
+        onCommitted: committed,
+      }),
+    ).rejects.toThrow("directory failed");
+    expect(committed).not.toHaveBeenCalled();
+    expect(offerRecoveryKey).not.toHaveBeenCalled();
+  });
+
   it("switches back when removeVault throws and keeps a switch failure", async () => {
     const store = {
       activeTomb: vi

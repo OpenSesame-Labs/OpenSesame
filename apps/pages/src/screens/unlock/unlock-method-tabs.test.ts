@@ -13,9 +13,46 @@ describe("the tabs a first run seals with (ADR 0180)", () => {
   });
 
   it("draws no seal tab where the browser cannot make a passkey", () => {
+    const tabs = unlockMethodTabs({
+      firstRun: true,
+      header: null,
+      passkeyOk: false,
+    });
+    expect(tabs).toEqual([]);
+  });
+
+  it("opens on no method at all where the browser cannot make a passkey", () => {
+    // Clamped to what is drawn: never a passkey tab the screen does not
+    // have, and never a password or PIN that first run does not offer.
+    const tabs = unlockMethodTabs({
+      firstRun: true,
+      header: null,
+      passkeyOk: false,
+    });
     expect(
-      unlockMethodTabs({ firstRun: true, header: null, passkeyOk: false }),
-    ).toEqual([]);
+      fallbackUnlockMethod({
+        firstRun: true,
+        header: null,
+        passkeyOk: false,
+        methods: tabs,
+      }),
+    ).toBeNull();
+  });
+
+  it("opens on a tab that is drawn when the preferred one is not", () => {
+    const tabs = unlockMethodTabs({
+      firstRun: false,
+      header: header({ passkey: true }),
+      passkeyOk: true,
+    });
+    expect(
+      fallbackUnlockMethod({
+        firstRun: false,
+        header: header({ passkey: true }),
+        passkeyOk: true,
+        methods: tabs,
+      }),
+    ).toBe("passkey");
   });
 
   it("opens on the passkey when it can be made", () => {

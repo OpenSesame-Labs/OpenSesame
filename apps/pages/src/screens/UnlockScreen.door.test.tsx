@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -48,7 +49,9 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     fresh();
     render(<UnlockScreen />);
 
-    expect(screen.getByRole("button", { name: "Set up your own" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Set up your own" }),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Try it without saving" }),
@@ -114,7 +117,9 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     render(<UnlockScreen />);
     fireEvent.click(screen.getByRole("button", { name: "Set up your own" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.getByRole("button", { name: "Set up your own" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Set up your own" }),
+    ).toBeTruthy();
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
@@ -122,8 +127,13 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     fresh();
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
+    // The method tabs are the Passkey tab alone. The keys beside it choose
+    // which authenticator holds the new passkey; they are not a second road.
+    const methods = screen.getByRole("tablist", { name: "Unlock method" });
     expect(
-      screen.getAllByRole("tab").map((tab) => tab.textContent?.trim()),
+      within(methods)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent?.trim()),
     ).toEqual(["Passkey"]);
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByLabelText("Device PIN")).toBeNull();
@@ -275,7 +285,9 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     // runs in the browser, `verify:live-join`).
     expect(screen.getByRole("img", { name: "Opening…" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.getByRole("button", { name: "Set up your own" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Set up your own" }),
+    ).toBeTruthy();
     expect(completeSetup).not.toHaveBeenCalled();
   });
 

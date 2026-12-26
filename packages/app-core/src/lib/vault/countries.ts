@@ -619,3 +619,24 @@ export function countryCode(value: string): string | undefined {
   if (letters.length === 3) return ALPHA3_TO_ALPHA2.get(letters);
   return undefined;
 }
+
+/** Every name a person may finish typing, with case, accents and punctuation folded away. */
+const NAME_STARTS: readonly string[] = [
+  ...COUNTRIES.map((country) => foldCountryKey(country.name)),
+  ...Object.keys(COUNTRY_ALIASES),
+].flatMap((name) => [name, name.replaceAll(" ", "")] as const);
+
+/**
+ * True when `value` is the start of a known English name or a common alias,
+ * so it can still finish into a country. Spacing is ignored on both sides:
+ * `UnitedSt`, `united st` and `United-St` all start `United States`. `Xx`
+ * matches nothing and never will.
+ */
+export function isCountryNamePrefix(value: string): boolean {
+  const folded = foldCountryKey(value);
+  if (!folded) return false;
+  const compact = folded.replaceAll(" ", "");
+  return NAME_STARTS.some(
+    (start) => start.startsWith(folded) || start.startsWith(compact),
+  );
+}

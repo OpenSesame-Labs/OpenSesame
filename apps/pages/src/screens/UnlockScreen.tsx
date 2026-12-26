@@ -16,8 +16,6 @@ import { loadSetup } from "@opensesame/app-core/lib/setup.js";
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { SentCode } from "@opensesame/app-core/lib/vault/remote-code.js";
 import {
-  MAX_PIN_LENGTH,
-  MIN_PIN_LENGTH,
   type SecondStepId,
   checkWebauthnHost,
   listSecondSteps,
@@ -39,7 +37,6 @@ import {
   useState,
 } from "react";
 import { useFileWaitingForVault } from "../bindings/pending-import.js";
-import { IconEye, IconEyeOff } from "../components/Icons.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
 import { attachGuideTextReady } from "../tutorial/registry/guide-text-ready.js";
@@ -60,16 +57,15 @@ import {
 import {
   MethodTabs,
   NoPrimaryNote,
-  PinConfirmation,
   SealActions,
   SignInConfigurationNote,
   UnlockSteps,
 } from "./unlock/Notes.js";
-import { PasskeyChoice } from "./unlock/PasskeyChoice.js";
-import { ProtectorField } from "./unlock/ProtectorField.js";
+import { SEAL_BLOCKED_ID, SealBlockedNote } from "./unlock/SealBlockedNote.js";
 import { SecondStepFields } from "./unlock/SecondStepFields.js";
 import { SignInPanel } from "./unlock/SignInPanel.js";
 import { TrustedUnlockGate } from "./unlock/TrustedUnlockGate.js";
+import { UnlockFields } from "./unlock/UnlockFields.js";
 import { UnlockFoot } from "./unlock/UnlockFoot.js";
 import { UnlockStage } from "./unlock/UnlockStage.js";
 import { UnlockUserMenu } from "./unlock/UnlockUserMenu.js";
@@ -257,20 +253,32 @@ function UnlockForm({
     passkeyOk,
     methods,
   });
+  // Only ever a method this screen draws: the chosen tab while it is drawn,
+  // else the fallback — null on a first run with no passkey road, which then
+  // has no control that can make a vault and says why (ADR 0180).
   const activeMethod =
     method && methods.includes(method) ? method : fallbackMethod;
+  const sealBlocked = firstRun && activeMethod === null;
+  const ceremonyMethod =
+    activeMethod !== null && isCeremonyMethod(activeMethod);
   const showMethodTabs =
     !awaitingSecondStep &&
     !awaitingPasskeyDuressCode &&
     !noPrimary &&
     methods.length > 0;
   // A field is drawn only for a method this vault actually enrolled — the
-  // fallback resolves to "password" with no wraps, and that could only fail.
+  // fallback can name one with no wrap, and that could only fail.
   // The duress code reuses the PIN field after a passkey unlock.
   const showsPrimaryField =
-    !awaitingSecondStep && methods.includes(activeMethod);
+    !awaitingSecondStep &&
+    activeMethod !== null &&
+    methods.includes(activeMethod);
   const keyed = showMethodTabs && showsPrimaryField;
-  useUnlockRoute(signInStage, showSignIn, keyed ? activeMethod : "");
+  useUnlockRoute(
+    signInStage,
+    showSignIn,
+    keyed && activeMethod ? activeMethod : "",
+  );
   const showsPinField =
     !awaitingSecondStep &&
     (awaitingPasskeyDuressCode ||
@@ -324,7 +332,7 @@ function UnlockForm({
     awaitingSecondStep,
     awaitingPasskeyDuressCode,
     guestKeyless,
-    activeMethod,
+    activeMethod: activeMethod ?? "",
     status,
     totpRef,
     pinRef,
@@ -386,6 +394,9 @@ function UnlockForm({
   }, [awaitingSecondStep, activeSecondStep, recoveryMode, store, setBusy]);
 
   async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    // No road is drawn, so nothing can run; the action is disabled anyway.
+    if (activeMethod === null) return;
     await submitUnlockForm({
       event,
       busy,
@@ -478,11 +489,9 @@ function UnlockForm({
   );
   const pinProblem =
     activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
-  const createBlocked = firstRun
-    ? activeMethod !== "passkey" || !passkeyHost.ok || !passkeyOk
-    : isCeremonyMethod(activeMethod)
-      ? !passkeyHost.ok
-      : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
+  // Exactly when no passkey road is drawn: the host cannot run a ceremony,
+  // or the browser cannot make a passkey.
+  const createBlocked = sealBlocked;
 
   let unlockBlocked = true;
   if (guestKeyless) unlockBlocked = false;
@@ -492,8 +501,8 @@ function UnlockForm({
       ? recovery.replace(/[^a-z0-9]/gi, "").length < 8
       : totp.replace(/\s/g, "").length < 6;
   else if (awaitingPasskeyDuressCode) unlockBlocked = pin.length < 4;
-  else if (isCeremonyMethod(activeMethod)) unlockBlocked = !passkeyHost.ok;
-  else if (isTypedProtector(activeMethod))
+  else if (ceremonyMethod) unlockBlocked = !passkeyHost.ok;
+  else if (activeMethod !== null && isTypedProtector(activeMethod))
     unlockBlocked = protectorSecret.trim().length === 0;
   else if (activeMethod === "pin") unlockBlocked = pin.length < 4;
   else unlockBlocked = !password;
@@ -506,7 +515,8 @@ function UnlockForm({
     awaitingSecondStep,
     awaitingPasskeyDuressCode,
     guestUnlock,
-    activeMethod,
+    // A first run with no road still names the action it cannot run.
+    activeMethod: activeMethod ?? "passkey",
   });
 
   if (trustedUnlock) {
@@ -619,11 +629,15 @@ function UnlockForm({
 
           {noPrimary ? <NoPrimaryNote /> : null}
 
+          {sealBlocked ? (
+            <SealBlockedNote host={passkeyHost} passkeyOk={passkeyOk} />
+          ) : null}
+
           {showMethodTabs ? (
             <MethodTabs
               listRef={methodsRef}
               methods={methods}
-              active={activeMethod}
+              active={activeMethod ?? "passkey"}
               disabled={lockedFor > 0}
               tabRef={(id) =>
                 id === "passkey"
@@ -683,107 +697,44 @@ function UnlockForm({
             />
           ) : null}
 
-          {(firstRun || !awaitingSecondStep) &&
-          isCeremonyMethod(activeMethod) ? (
-            <PasskeyChoice
-              host={passkeyHost}
-              seals={firstRun && activeMethod === "passkey"}
-              value={attachment}
-              onPick={ceremony.pickAttachment}
-            />
-          ) : null}
-
-          {showsPinField ? (
-            <div className="field">
-              <label htmlFor="unlock-pin">
-                {awaitingPasskeyDuressCode
-                  ? "Code"
-                  : firstRun
-                    ? "Device PIN"
-                    : "PIN"}
-              </label>
-              <input
-                id="unlock-pin"
-                ref={bindPinField}
-                type={reveal ? "text" : "password"}
-                inputMode="numeric"
-                autoComplete={firstRun ? "new-password" : "one-time-code"}
-                value={pin}
-                title={
-                  firstRun
-                    ? `${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} characters, no spaces. Do not use the same character throughout or a sequence of digits.`
-                    : undefined
-                }
-                aria-invalid={pinProblem ? true : undefined}
-                aria-describedby={pinProblem ? "unlock-pin-hint" : undefined}
-                data-guide-pin-ready={
-                  sealPin ? pinProblems.length === 0 : undefined
-                }
-                {...(sealPin
-                  ? {
-                      "data-guide-text-ready": pinEntryReady ? "true" : "false",
-                    }
-                  : {})}
-                disabled={busy || lockedFor > 0}
-                onChange={(event) => setPin(event.target.value)}
-              />
-              {pinProblem ? (
-                <p id="unlock-pin-hint" className="hint" aria-live="polite">
-                  {pinProblem}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-
-          {showsPrimaryField &&
-          (activeMethod === "recovery" || activeMethod === "age") ? (
-            <ProtectorField
-              method={activeMethod}
-              value={protectorSecret}
-              reveal={reveal}
-              disabled={busy || lockedFor > 0}
-              inputRef={bindProtectorField}
-              onValue={setProtectorSecret}
-              onReveal={() => setReveal((value) => !value)}
-            />
-          ) : null}
-
-          {showsPrimaryField && !firstRun && activeMethod === "password" && (
-            <div className="field">
-              <label htmlFor="master">Password</label>
-              <div className="unlock__reveal">
-                <input
-                  id="master"
-                  ref={bindPasswordField}
-                  type={reveal ? "text" : "password"}
-                  autoComplete="current-password"
-                  value={password}
-                  disabled={busy || lockedFor > 0}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setReveal((value) => !value)}
-                  aria-label={reveal ? "Hide password" : "Show password"}
-                >
-                  {reveal ? <IconEyeOff size={18} /> : <IconEye size={18} />}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {firstRun && activeMethod === "pin" ? (
-            <PinConfirmation
-              value={confirm}
-              onChange={setConfirm}
-              inputRef={sealPinConfirmRef}
-              reveal={reveal}
-              disabled={busy}
-              mismatch={confirm.length > 0 && pin !== confirm}
-              ready={pinProblems.length === 0 && pin === confirm}
-            />
-          ) : null}
+          <UnlockFields
+            activeMethod={activeMethod ?? "passkey"}
+            passkey={{
+              shown: ceremonyMethod && (firstRun || !awaitingSecondStep),
+              seals: firstRun,
+              host: passkeyHost,
+              attachment,
+              onPick: ceremony.pickAttachment,
+            }}
+            pin={{
+              shown: showsPinField,
+              sealing: sealPin,
+              awaitingPasskeyDuressCode,
+              value: pin,
+              problem: pinProblem,
+              policyMet: pinProblems.length === 0,
+              confirm,
+              busy,
+              lockedFor,
+              bind: bindPinField,
+              confirmRef: sealPinConfirmRef,
+              onValue: setPin,
+              onConfirm: setConfirm,
+            }}
+            typed={{
+              shown: showsPrimaryField,
+              firstRun,
+              protector: protectorSecret,
+              password,
+              disabled: busy || lockedFor > 0,
+              bindProtector: bindProtectorField,
+              bindPassword: bindPasswordField,
+              onProtector: setProtectorSecret,
+              onPassword: setPassword,
+            }}
+            reveal={reveal}
+            onReveal={() => setReveal((value) => !value)}
+          />
 
           <SealActions
             guideRef={firstRun ? sealActionsRef : undefined}
@@ -799,13 +750,14 @@ function UnlockForm({
             durable={durable}
             error={error}
             aside={ceremony.aside}
+            actionDescribedBy={sealBlocked ? SEAL_BLOCKED_ID : undefined}
             lockedFor={lockedFor}
             failedAttempts={failedAttempts}
             disabled={disabled}
             busy={busy}
             goVerb={goVerb}
             ceremony={
-              isCeremonyMethod(activeMethod) &&
+              ceremonyMethod &&
               !awaitingSecondStep &&
               !awaitingPasskeyDuressCode
             }

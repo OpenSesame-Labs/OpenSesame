@@ -1,70 +1,51 @@
 import { describe, expect, it } from "vitest";
 import {
-  RECOVERY_PASSWORD_OFFSET,
   TRIMMED_PASSWORD_OFFSET,
-  enterPepperRecovery,
-  pepperRecoveryOrdinal,
-  recoveryBeats,
   trimmedPasswordOrdinal,
+  trimmedPasswordTotal,
 } from "./tutorial-password-walk.mjs";
 
-describe("trimmed password walk ordinals", () => {
-  it("keeps copy on the shortened walk and gives recovery no colliding beats", () => {
+describe("the first-password walk's ordinals", () => {
+  it("counts name, username, password, save and copy from vault.create", () => {
     const first = 5;
-    const reserved = [
-      trimmedPasswordOrdinal(first, "password"),
-      trimmedPasswordOrdinal(first, "save"),
-      trimmedPasswordOrdinal(first, "copy"),
-    ];
-    expect(reserved).toEqual([first + 3, first + 4, first + 5]);
-    expect(new Set(reserved).size).toBe(reserved.length);
-    expect(trimmedPasswordOrdinal(first, "copy")).toBe(
-      first + TRIMMED_PASSWORD_OFFSET.copy,
+    expect(TRIMMED_PASSWORD_OFFSET).toEqual({
+      create: 0,
+      name: 1,
+      username: 2,
+      password: 3,
+      save: 4,
+      copy: 5,
+    });
+    const beats = Object.keys(TRIMMED_PASSWORD_OFFSET).map((beat) =>
+      trimmedPasswordOrdinal(first, beat),
     );
-    expect(recoveryBeats({})).toEqual([]);
-    const inserted = recoveryBeats({ TUTORIALS_RECOVERY: "1" });
-    expect(inserted.map((beat) => beat.id)).toEqual([
-      "password-options",
-      "pepper",
-      "password",
-      "editor.generate-password",
-      "save",
-      "copy",
+    expect(beats).toEqual([
+      first,
+      first + 1,
+      first + 2,
+      first + 3,
+      first + 4,
+      first + 5,
     ]);
-    const offsets = inserted.map((beat) => beat.offset);
-    expect(offsets).toEqual([3, 4, 5, 6, 7, 8]);
-    expect(new Set(offsets).size).toBe(offsets.length);
-    // Two beats are inserted before password, so it moves by +2 from the
-    // trimmed password slot and stays ahead of save and copy.
-    expect(inserted.find((beat) => beat.id === "password")?.offset).toBe(
-      TRIMMED_PASSWORD_OFFSET.password + 2,
+    // Generate shares the password beat: it is that step's activation.
+    expect(trimmedPasswordOrdinal(first, "password")).toBeLessThan(
+      trimmedPasswordOrdinal(first, "save"),
     );
-    for (let index = 1; index < offsets.length; index += 1) {
-      expect(offsets[index]).toBeGreaterThan(offsets[index - 1] ?? -1);
-    }
-    const sentinel = pepperRecoveryOrdinal(first);
-    expect(sentinel).not.toBe(trimmedPasswordOrdinal(first, "copy"));
-    expect(reserved).not.toContain(sentinel);
-    // copy+1 is offset 6, the generate beat. Empty-pepper waits must not
-    // land on a beat generatePassword already consumed.
-    expect(sentinel).not.toBe(first + RECOVERY_PASSWORD_OFFSET.generate);
-    expect(sentinel).not.toBe(first + 6);
-    expect(offsets.map((offset) => first + offset)).not.toContain(sentinel);
-    expect(sentinel).not.toBe(first + RECOVERY_PASSWORD_OFFSET.detail);
-    expect(sentinel).toBeGreaterThan(first + RECOVERY_PASSWORD_OFFSET.copy);
   });
 
-  it("opens empty-pepper recovery when that repair is requested", () => {
-    expect(enterPepperRecovery({})).toBe(false);
-    expect(enterPepperRecovery({ TUTORIALS_RECOVERY: "1" })).toBe(false);
-    expect(enterPepperRecovery({ TUTORIALS_PEPPER_AFTER_GENERATE: "1" })).toBe(
-      true,
+  it("refuses a beat the walk does not have", () => {
+    expect(() => trimmedPasswordOrdinal(2, "passwordOptions")).toThrow(
+      /unknown trimmed password beat/,
     );
-    expect(
-      enterPepperRecovery({
-        TUTORIALS_RECOVERY: "1",
-        TUTORIALS_PEPPER_AFTER_GENERATE: "1",
-      }),
-    ).toBe(true);
+    expect(() => trimmedPasswordOrdinal(2, "generate")).toThrow(
+      /unknown trimmed password beat/,
+    );
+  });
+
+  it("reads the meter's length from the walk's last beat", () => {
+    // The first item's offer is step 1 and `vault.create` is step 2, so the
+    // walk is seven steps: the number the checker used to carry by hand.
+    expect(trimmedPasswordTotal(2)).toBe(7);
+    expect(trimmedPasswordTotal(2)).toBe(trimmedPasswordOrdinal(2, "copy"));
   });
 });

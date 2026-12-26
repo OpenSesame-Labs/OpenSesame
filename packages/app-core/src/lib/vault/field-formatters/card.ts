@@ -19,17 +19,11 @@ import {
 } from "./generic.js";
 import type { FieldFormatter, FieldFormatterContext } from "./types.js";
 
-function brandFor(
-  digits: string,
-  context?: FieldFormatterContext,
-): CardBrand | null {
-  const named = cardBrandByName(contextValue(context, "brand"));
-  if (named) return named;
-  if (!digits) return null;
-  return CARD_BRANDS.find((brand) => brand.matches(digits)) ?? null;
-}
-
-/** BIN wins while digits are present so a stale sibling brand cannot cap the PAN. */
+/**
+ * The brand the number itself names while it has digits, so a stale sibling
+ * brand cannot cap the PAN or choose the security code's length. Only an
+ * empty number defers to the brand typed beside it.
+ */
 function brandForNumberDigits(
   digits: string,
   context?: FieldFormatterContext,
@@ -145,8 +139,15 @@ export const cardExpYearFormatter: FieldFormatter = maskedFormatter({
   inputAttributes: () => numericAttributes("cc-exp-year"),
 });
 
+/**
+ * The security code's length follows the card the PAN says it is. The sibling
+ * brand only decides while the PAN is empty or too short to know: a stale
+ * brand must not slice a Visa code to Amex's three digits, or let an Amex
+ * code run to four.
+ */
 function codeLength(context?: FieldFormatterContext): number | null {
-  const brand = brandFor(cardDigits(contextValue(context, "number")), context);
+  const digits = cardDigits(contextValue(context, "number"));
+  const brand = brandForNumberDigits(digits, context);
   return brand?.securityCodeLength ?? null;
 }
 

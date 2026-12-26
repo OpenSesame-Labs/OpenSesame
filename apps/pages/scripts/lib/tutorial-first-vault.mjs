@@ -11,15 +11,11 @@ import {
   tutorialStepChecker,
 } from "./tutorial-measure.mjs";
 import { readShellHandoff } from "./tutorial-page.mjs";
-import { trimmedPasswordOrdinal } from "./tutorial-password-walk.mjs";
 import {
-  choosePepper,
-  passwordWalkOrdinals,
-  preparePepperStep,
-  recoverEmptyGeneration,
-  revisitPepper,
-  saveAndCopyPassword,
-} from "./tutorial-pepper.mjs";
+  trimmedPasswordOrdinal,
+  trimmedPasswordTotal,
+} from "./tutorial-password-walk.mjs";
+import { saveAndCopyPassword } from "./tutorial-save-copy.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
 
 /** The create page's steps, then the shell's: a password made and copied. */
@@ -148,15 +144,13 @@ async function makePassword(page, step, check, phone, label) {
   await passwordSteps(page, pathStep, check, first + 1, label, phone);
 }
 
+/**
+ * The walk the guide has: name, username, password, save, copy. It does not
+ * open password options or pepper, because the guide has no beat for them.
+ */
 async function passwordSteps(page, step, check, first, label, phone) {
   await openNewAccount(page, step, check, first, label, phone);
   await enterUsername(page, step, check, first, label, phone);
-  // Trimmed walk stays on name, username, password, save, copy. Recovery
-  // opens password options and pepper only when TUTORIALS_RECOVERY=1, on
-  // recovery ordinals that stay clear of those beats. Pepper-after-generate
-  // is not a beat of this walk.
-  if (process.env.TUTORIALS_RECOVERY === "1")
-    await configurePassword(page, step, check, first, label, phone);
   const generated = await generatePassword(page, step, check, first, label);
   await saveAndCopyPassword(page, step, check, first, label, generated);
 }
@@ -210,46 +204,14 @@ async function enterUsername(page, step, check, first, label, phone) {
   await page
     .getByLabel("Username / ID", { exact: true })
     .fill("me@example.com");
-  // Trimmed walk: advance to the password beat. Recovery opens password options
-  // before password via `configurePassword` instead of this Next click.
-  if (process.env.TUTORIALS_RECOVERY !== "1") {
-    await page.locator(".coach__btn--go").click();
-  }
-}
-
-/** Legacy pepper/options recovery checks; not part of the default beginner walk. */
-async function configurePassword(page, step, check, first, label, phone) {
-  const steps = passwordWalkOrdinals(first);
-  await page.getByRole("button", { name: "Password options" }).first().click();
-  await step("editor.password-options", steps.passwordOptions);
-  check(
-    (await page.locator(".coach__btn--go").getAttribute("aria-disabled")) !==
-      "true",
-    `${label}: options opened early are recognized`,
-  );
-  check(
-    (await page.locator(".coach__text").innerText()).includes(
-      "Password options are open. Select Next.",
-    ),
-    `${label}: instructions acknowledge open password options`,
-  );
-  await page.locator(".coach__btn--go").click();
-  await preparePepperStep(page, step, check, first, label);
-  await choosePepper(page, check, label, phone);
+  // Arrive at the password beat. Typing alone does not move the coach: its
+  // step waits for the person's Next.
   await page.locator(".coach__btn--go").click();
 }
 
 async function generatePassword(page, step, check, first, label) {
-  const recovery = process.env.TUTORIALS_RECOVERY === "1";
-  const steps = passwordWalkOrdinals(first);
-  // Typing or Generate completes this step. Generate is not its own index
-  // on the trimmed walk; recovery gives it a shifted beat of its own.
-  const passwordStep = recovery
-    ? steps.password
-    : trimmedPasswordOrdinal(first, "password");
-  const saveStep = recovery
-    ? steps.save
-    : trimmedPasswordOrdinal(first, "save");
+  // Typing or Generate completes this step. Generate is not its own index.
+  const passwordStep = trimmedPasswordOrdinal(first, "password");
   const generate = page
     .getByRole("button", { name: "Generate another password" })
     .first();
@@ -262,14 +224,7 @@ async function generatePassword(page, step, check, first, label) {
       await option.uncheck();
     }
     await generate.click();
-    if (recovery) {
-      await step("item.editor.password", passwordStep);
-    } else {
-      await step(
-        "item.editor.password",
-        trimmedPasswordOrdinal(first, "password"),
-      );
-    }
+    await step("item.editor.password", passwordStep);
     const [errorBox, buttonBox] = await Promise.all([
       page
         .getByRole("img", { name: /Could not generate a password/ })
@@ -284,29 +239,10 @@ async function generatePassword(page, step, check, first, label) {
     );
     await page.getByLabel("Capital letters", { exact: true }).check();
   }
-  // Pepper-back only exists after configurePassword, which runs when
-  // TUTORIALS_RECOVERY=1. The trimmed walk never opens pepper options.
-  // Capture the password before that detour: revisitPepper generates on
-  // the way onto the generate beat, except an empty pepper position.
   const password = page.getByLabel("Password", { exact: true }).first();
   const before = await password.inputValue();
-  const pepperBack = recovery && process.env.TUTORIALS_PEPPER_BACK === "1";
-  const emptyPepper = process.env.TUTORIALS_PEPPER_POSITION === "empty";
-  if (pepperBack) {
-    await revisitPepper(page, step, check, first, label);
-  }
-  await recoverEmptyGeneration(page, step, check, first, label, generate);
-  const landedOnGenerate = pepperBack && !emptyPepper;
-  if (!landedOnGenerate) {
-    await generate.click();
-  }
-  if (recovery) {
-    if (!landedOnGenerate) {
-      await step("editor.generate-password", steps.generate);
-    }
-    await page.locator(".coach__btn--go").click();
-  }
-  await step("item.editor.save", saveStep);
+  await generate.click();
+  await step("item.editor.save", trimmedPasswordOrdinal(first, "save"));
   const generated = await password.inputValue();
   check(
     generated.length > 0 && generated !== before,
@@ -340,18 +276,21 @@ export async function firstItemPass({
     await page.waitForURL(/\?f=note/);
   }
   await startTutorial(page, "vault.item.first");
+  // The offer's step comes first; `vault.create` is the second. The length
+  // is that step's copy beat, read from the walk's own table.
+  const create = 2;
   const step = tutorialStepChecker(
     page,
     check,
     phone,
-    7,
+    trimmedPasswordTotal(create),
     "first item",
     readStep,
     { out, width, keepShots },
   );
   await step("", 1);
   await page.locator(".coach__btn--go").click();
-  await passwordSteps(page, step, check, 2, "first item", phone);
+  await passwordSteps(page, step, check, create, "first item", phone);
 }
 
 /** A separate vault keeps this action-based walk from changing other tours. */

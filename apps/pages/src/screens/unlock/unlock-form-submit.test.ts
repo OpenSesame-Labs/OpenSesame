@@ -89,7 +89,7 @@ function input(createWithPasskey: ReturnType<typeof vi.fn>) {
       store: overlapCast({
         createWithPasskey,
         createWithPin: vi.fn(),
-      }),
+      }) as Parameters<typeof submitUnlockForm>[0]["store"],
       passkeyAbort,
       attachment: "platform" as const,
       onSealUnsupported: vi.fn(),

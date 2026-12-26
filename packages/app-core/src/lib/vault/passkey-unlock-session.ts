@@ -3,6 +3,7 @@
  * so the store line budget only falls (ADR 0093).
  */
 
+import { ownBytes } from "@opensesame/os-domain";
 import {
   type PasskeyUnlockRecord,
   type VaultHeader,
@@ -25,10 +26,23 @@ import {
   unwrapVaultKeyWithPrf,
   wrapVaultKeyWithPrf,
 } from "./unlock-methods.js";
-import { ownBytes } from "@opensesame/os-domain";
 
 /** What a wrong passkey says, and what a held device repeats for a right one. */
 const PASSKEY_MISS = "That passkey did not unlock the vault.";
+
+/** Swapped by tests; the browser wiring is the default. */
+export const passkeyUnlockSessionSeams = { mintVaultKey };
+
+/** The key minted beside a first-run ceremony: where it is, and how it ended. */
+type Mint = {
+  /** The raw key once it lands while the seal is still live. */
+  raw: Uint8Array | null;
+  /** Why the mint failed, when it did. */
+  failure: Error | null;
+  settled: boolean;
+  /** Set once nothing will persist: a late mint is wiped on arrival. */
+  abandoned: boolean;
+};
 
 export type PasskeyUnlockSessionHost = Readonly<{
   header: () => VaultHeader | null;
@@ -56,6 +70,12 @@ export function wrapVaultKeyWithCeremony(
 /**
  * First-run seal under a passkey PRF wrap — no master password required. A
  * refused or cancelled ceremony persists nothing and zeroes the minted key.
+ *
+ * The key is minted beside the ceremony so the prompt does not wait on it.
+ * Its rejection is observed from the first turn, so a mint that fails while
+ * the person is still at the prompt is not an unhandled rejection, and a mint
+ * that lands after the seal has failed has its raw key wiped the moment it
+ * lands. A cancel never waits for it.
  */
 export async function sealNewVaultWithPasskey(
   persist: (
@@ -70,7 +90,32 @@ export async function sealNewVaultWithPasskey(
   const aborted = () =>
     new DOMException("The operation was aborted.", "AbortError");
   if (signal?.aborted) throw aborted();
-  const minted = mintVaultKey();
+  /**
+   * The mint's state, read after awaits and written from its own handlers.
+   * One object, so nothing here is narrowed to what it was at the start.
+   */
+  const mint: Mint = {
+    raw: null,
+    failure: null,
+    settled: false,
+    abandoned: false,
+  };
+  const minted = passkeyUnlockSessionSeams.mintVaultKey().then(
+    (key) => {
+      mint.settled = true;
+      if (mint.abandoned) key.rawVaultKey.fill(0);
+      else mint.raw = key.rawVaultKey;
+      return key;
+    },
+    (error) => {
+      mint.settled = true;
+      mint.failure = error instanceof Error ? error : new Error(String(error));
+      throw error;
+    },
+  );
+  // A sink from the start: `await minted` below rethrows inside the try, and
+  // a ceremony that fails first must not leave the mint's rejection unobserved.
+  void minted.catch(() => {});
   try {
     const ceremony = createHandshake
       ? await finishPasskeyCreateHandshake(createHandshake, signal)
@@ -85,10 +130,42 @@ export async function sealNewVaultWithPasskey(
     };
     await persist(header, vaultKey, rawVaultKey);
   } catch (error) {
-    const settled = await minted.catch(() => null);
-    settled?.rawVaultKey.fill(0);
+    mint.abandoned = true;
+    mint.raw?.fill(0);
+    // A ceremony can fail before the mint settles. Unless this is a cancel —
+    // which must not wait — hear the mint out, so a second failure is not
+    // dropped for being the later one.
+    const cancelled =
+      error instanceof DOMException && error.name === "AbortError";
+    if (!mint.settled && !cancelled) await minted.catch(() => {});
+    const failure = mint.failure;
+    // Both failed. A key that cannot be minted is why no vault can be made
+    // here, whatever the ceremony did, so that is the failure to report and
+    // the ceremony's own rides as its cause.
+    if (failure !== null && failure !== error) {
+      throw withCause(
+        failure,
+        error instanceof Error ? error : new Error(String(error)),
+      );
+    }
     throw error;
   }
+}
+
+/** `error`, carrying `cause` when it had none, so no failure is dropped. */
+function withCause(error: Error, cause: Error): Error {
+  if ("cause" in error) return error;
+  try {
+    Object.defineProperty(error, "cause", {
+      value: cause,
+      configurable: true,
+      writable: true,
+      enumerable: false,
+    });
+  } catch {
+    // A failure that cannot carry one is reported as it is.
+  }
+  return error;
 }
 
 /**

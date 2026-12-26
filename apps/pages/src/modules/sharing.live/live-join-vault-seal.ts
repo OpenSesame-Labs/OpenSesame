@@ -70,17 +70,25 @@ async function rollbackPartialSeal(
   }
 }
 
-/** Seals the joiner's own vault with a passkey before a live ask (ADR 0180). */
+/**
+ * Seals the joiner's own vault with a passkey before a live ask (ADR 0180).
+ *
+ * `onCommitted` runs once the owner record is in place and nothing after it
+ * may undo the seal. A caller that then fails knows the vault is sealed and
+ * owned, without reading back whichever tomb a rollback restored.
+ */
 export async function sealJoinerVault(input: {
   store: VaultStore;
   vaultStatus: VaultStatus;
   cleanedName: string;
   signal?: AbortSignal;
+  onCommitted?: () => void;
 }): Promise<void> {
   // The passkey vault is already open. createWithPasskey only seals an empty
   // device, so the repair is the missing owner record.
   if (input.vaultStatus === "unlocked") {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
+    input.onCommitted?.();
     offerRecoveryKey();
     return;
   }
@@ -96,6 +104,7 @@ export async function sealJoinerVault(input: {
     await input.store.createWithPasskey(input.signal, PLATFORM, handshake);
     passkeySealed = true;
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
+    input.onCommitted?.();
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
     // sealNewVault can switch tombs and then throw. createWithPasskey can

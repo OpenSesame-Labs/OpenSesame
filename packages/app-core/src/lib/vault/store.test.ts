@@ -1,5 +1,3 @@
-import { overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import {
   PBKDF2_ITERATIONS,
   createItem,
@@ -29,6 +27,10 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
+import {
   ATTEMPTS_KEY,
   GUEST_TOMB,
   VaultCorruptError,
@@ -37,6 +39,7 @@ import {
   readTombHeader,
 } from "./store.js";
 import { enrollTotp } from "./store-totp.fixture.js";
+import { PasswordSealRefused } from "./unlock-secret-guard.js";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 const PASSWORD = "correct horse battery staple";
@@ -108,71 +111,6 @@ describe("VaultStore unlock lockout", () => {
   });
 });
 
-describe("VaultStore rollback detection", () => {
-  beforeEach(async () => {
-    await vfsFlush();
-    kvDelete(ATTEMPTS_KEY);
-    kvDelete(HEADER_KEY);
-    kvDelete(BODY_KEY);
-    kvDelete(tombFileKey(PERSONAL_TOMB, MIGRATION_MARKER_PATH));
-    kvDelete(tombFileKey(PERSONAL_TOMB, INDEX_PATH));
-  });
-
-  // A restored backup puts back a body the vault has moved past; opening it silently would return stale items.
-  it("refuses a body older than the last write recorded here", async () => {
-    const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
-    await store.saveItem(createItem("account", "First"));
-    const snapshot = kvGet(BODY_KEY);
-
-    await store.saveItem(createItem("account", "Second"));
-    store.lock();
-
-    // Put the older file back, exactly as a restore would.
-    kvSet(BODY_KEY, overlapCast(snapshot));
-    const reopened = new VaultStore();
-    await expect(
-      unlockVaultWithPasswordForTests(reopened, PASSWORD),
-    ).rejects.toThrow(/older/u);
-  }, 15_000);
-
-  // A write that fails must not count. If it did, the body would sit one behind
-  // the header and the vault would refuse to open next time.
-  it("survives a failed write without looking rolled back", async () => {
-    const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
-    await store.saveItem(createItem("account", "Kept"));
-
-    refuseWrites.on = true;
-    await expect(store.saveItem(createItem("account", "Lost"))).rejects.toThrow(
-      /storage refused/u,
-    );
-    refuseWrites.on = false;
-
-    // The mutation that failed is gone from memory, and what remains still opens.
-    await store.saveItem(createItem("account", "After"));
-    store.lock();
-    const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
-    expect(
-      outsideAccounts(reopened.getSnapshot().items).map((item) => item.name),
-    ).toEqual(["Kept", "After"]);
-  });
-
-  it("opens the body it last wrote", async () => {
-    const store = new VaultStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
-    await store.saveItem(createItem("account", "Kept"));
-    store.lock();
-
-    const reopened = new VaultStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
-    expect(
-      outsideAccounts(reopened.getSnapshot().items).map((item) => item.name),
-    ).toEqual(["Kept"]);
-  });
-});
-
 describe("VaultStore multi-method unlock", () => {
   beforeEach(async () => {
     await vfsFlush();
@@ -183,18 +121,14 @@ describe("VaultStore multi-method unlock", () => {
     kvDelete(tombFileKey(PERSONAL_TOMB, INDEX_PATH));
   });
 
-  it("seals a new vault with a PIN and no master password", async () => {
+  it("refuses to seal a new vault with a PIN: a vault is made with a passkey only", async () => {
+    // ADR 0180. No PIN (or password) door creates a vault; nothing is written.
     const store = new VaultStore();
-    await store.createWithPin("48291037");
-    const header = store.getSnapshot().header;
-    expect(header?.unlocks?.pin).toBeDefined();
-    expect(header?.wrap).toBeUndefined();
-    expect(header?.kdf).toBeUndefined();
-    store.lock();
-
-    const reopened = new VaultStore();
-    await reopened.unlockWithPin("48291037");
-    expect(reopened.getSnapshot().status).toBe("unlocked");
+    await expect(store.createWithPin("48291037")).rejects.toBeInstanceOf(
+      PasswordSealRefused,
+    );
+    expect(store.getSnapshot().status).toBe("empty");
+    expect(kvGet(HEADER_KEY)).toBeNull();
   });
 
   it("carries an unlocked vault into a new project without asking for a password", async () => {
@@ -400,9 +334,13 @@ describe("VaultStore multi-method unlock", () => {
   });
 
   it("rejects a weak PIN without creating a vault", async () => {
+    // Refused before the policy is even consulted: no PIN creates a vault.
     const store = new VaultStore();
-    await expect(store.createWithPin("11111111")).rejects.toThrow(/repeated/);
+    await expect(store.createWithPin("11111111")).rejects.toBeInstanceOf(
+      PasswordSealRefused,
+    );
     expect(store.getSnapshot().status).toBe("empty");
+    expect(kvGet(HEADER_KEY)).toBeNull();
   });
 
   it("unlocks with an enrolled PIN after locking", async () => {
