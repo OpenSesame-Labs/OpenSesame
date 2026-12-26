@@ -63,15 +63,31 @@ export function webkitPasskeyMocks() {
       : encoded.slice().buffer;
   }
 
-  function prfSalt(options) {
+  function prfSalt(options, rawId) {
     const prf = options?.publicKey?.extensions?.prf;
     if (prf?.eval?.first) return prf.eval.first;
     const byCredential = prf?.evalByCredential;
     if (byCredential && typeof byCredential === "object") {
+      if (rawId) {
+        const named = byCredential[b64url(rawId)];
+        if (named?.first) return named.first;
+      }
       const values = Object.values(byCredential);
       if (values[0]?.first) return values[0].first;
     }
     return null;
+  }
+
+  // PRF is per credential. SHA-256(salt) alone would unwrap a different
+  // passkey that was given the same salt.
+  async function prfOutput(salt, rawId) {
+    if (!salt) return crypto.getRandomValues(new Uint8Array(32)).buffer;
+    const saltBytes = viewOf(salt);
+    const idBytes = viewOf(rawId);
+    const mixed = new Uint8Array(saltBytes.byteLength + idBytes.byteLength);
+    mixed.set(saltBytes, 0);
+    mixed.set(idBytes, saltBytes.byteLength);
+    return crypto.subtle.digest("SHA-256", mixed);
   }
 
   function blankCredential() {
@@ -135,11 +151,9 @@ export function webkitPasskeyMocks() {
     if (currentPasskeyMode() === "cancel") {
       throw new DOMException("cancelled", "NotAllowedError");
     }
-    const salt = prfSalt(options);
-    const prfOut = salt
-      ? await crypto.subtle.digest("SHA-256", salt)
-      : crypto.getRandomValues(new Uint8Array(32)).buffer;
     const rawId = crypto.getRandomValues(new Uint8Array(32)).buffer;
+    const salt = prfSalt(options, rawId);
+    const prfOut = await prfOutput(salt, rawId);
     const credential = makeCredential(
       rawId,
       { prf: { results: { first: prfOut } } },
@@ -155,15 +169,13 @@ export function webkitPasskeyMocks() {
     if (currentPasskeyMode() === "cancel") {
       throw new DOMException("cancelled", "NotAllowedError");
     }
-    const salt = prfSalt(options);
-    const prfOut = salt
-      ? await crypto.subtle.digest("SHA-256", salt)
-      : crypto.getRandomValues(new Uint8Array(32)).buffer;
     const allowed = options?.publicKey?.allowCredentials?.[0]?.id;
     const rawId = allowed
       ? copyBuffer(allowed)
       : (globalThis.__lastPasskeyRawId ??
         crypto.getRandomValues(new Uint8Array(32)).buffer);
+    const salt = prfSalt(options, rawId);
+    const prfOut = await prfOutput(salt, rawId);
     return makeCredential(
       rawId,
       { prf: { results: { first: prfOut } } },
