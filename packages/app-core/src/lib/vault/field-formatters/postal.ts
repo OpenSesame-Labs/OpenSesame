@@ -20,6 +20,13 @@ import type {
 } from "./types.js";
 
 const UK_FULL = /^(?:GIR0AA|[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2})$/u;
+/** Prefixes of A99AA / AA99AA, where the extra outward character is absent. */
+const UK_PARTIAL_A = /^[A-Z]{1,2}\d(?:\d(?:[A-Z](?:[A-Z])?)?)?$/u;
+/**
+ * Prefixes of A9A9AA / A999AA / AA9A9AA / AA999AA. Kept apart from
+ * `UK_PARTIAL_A` so A99A (a prefix of A99AA) is not read as a broken A9A form.
+ */
+const UK_PARTIAL_B = /^[A-Z]{1,2}\d(?:[A-Z\d](?:\d(?:[A-Z](?:[A-Z])?)?)?)?$/u;
 const CA_FULL = /^[A-Z]\d[A-Z]\d[A-Z]\d$/u;
 const CA_PARTIAL = /^[A-Z](?:\d(?:[A-Z](?:\d(?:[A-Z]?)?)?)?)?$/u;
 const NL_FULL = /^\d{4}[A-Z]{2}$/u;
@@ -30,7 +37,7 @@ function ukPartialOk(canonical: string): boolean {
   if (canonical.length > 6) return false;
   if (canonical.startsWith("GIR")) return "GIR0AA".startsWith(canonical);
   if (!/\d/u.test(canonical)) return canonical.length <= 2;
-  return /^[A-Z]{1,2}\d(?:[A-Z\d]?\d?)?$/u.test(canonical);
+  return UK_PARTIAL_A.test(canonical) || UK_PARTIAL_B.test(canonical);
 }
 
 function addressCountry(

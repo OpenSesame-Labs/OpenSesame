@@ -101,6 +101,9 @@ export function normalizeCountryCode(value: string): string {
   if (known) return known;
   const letters = value.toUpperCase().replaceAll(/[^A-Z]/gu, "");
   if (letters.length > 0 && letters.length <= 3) return letters;
+  // An unfinished name is not a code yet. Clearing it drops "United States"
+  // while the person is still typing.
+  if (letters.length > 3) return value;
   return "";
 }
 

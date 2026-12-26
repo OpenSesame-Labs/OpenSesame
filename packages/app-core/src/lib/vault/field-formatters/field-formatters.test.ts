@@ -303,6 +303,14 @@ describe("driving licence numbers", () => {
     expect(license.validate("a123-4567", usCa).ok).toBe(true);
     expect(license.validate("12345678", usCa).ok).toBe(false);
     expect(license.validate("A123", usCa).ok).toBe(true);
+    const virginia = {
+      values: { issuingCountry: "US", issuingRegion: "Virginia" },
+    };
+    expect(license.validate("A12345678", virginia).ok).toBe(true);
+    expect(license.validate("123456789", virginia).ok).toBe(true);
+    expect(license.validate("A1234567", virginia).ok).toBe(true);
+    expect(license.validate("12345678", virginia).ok).toBe(true);
+    expect(license.validate("1234567890", virginia).ok).toBe(false);
     expect(
       license.validate("12345678", {
         values: { issuingCountry: "US", issuingRegion: "Texas" },
@@ -342,6 +350,9 @@ describe("passport and identity numbers", () => {
     expect(country.canonicalize("gbr")).toBe("GB");
     expect(country.validate("U").ok).toBe(true);
     expect(country.validate("US").ok).toBe(true);
+    expect(country.canonicalize("United")).toBe("United");
+    expect(country.formatDisplay("United St")).toBe("United St");
+    expect(normalizeCountryCode("United States")).toBe("US");
     expect(normalizeCountryCode("China")).toBe("CN");
     expect(normalizeCountryCode("CH")).toBe("CH");
     expect(normalizeCountryCode("Switzerland")).toBe("CH");
@@ -397,6 +408,13 @@ describe("postal codes", () => {
 
     expect(postal.formatDisplay("sw1a1aa", addressGb)).toBe("SW1A 1AA");
     expect(postal.validate("SW1A 1AA", addressGb).ok).toBe(true);
+    expect(postal.validate("SW1A0A", addressGb).ok).toBe(true);
+    expect(postal.validate("EC1A1B", addressGb).ok).toBe(true);
+    expect(postal.validate("AA9A9A", addressGb).ok).toBe(true);
+    expect(postal.validate("AA999A", addressGb).ok).toBe(true);
+    expect(postal.validate("A999A", addressGb).ok).toBe(true);
+    expect(postal.validate("A99A", addressGb).ok).toBe(true);
+    expect(postal.validate("A9AA", addressGb).ok).toBe(false);
     expect(postal.validate("94107", addressGb).ok).toBe(false);
     expect(postal.validate("ABCDEF", addressGb).ok).toBe(false);
     expect(postal.validate("123A", addressNl).ok).toBe(false);

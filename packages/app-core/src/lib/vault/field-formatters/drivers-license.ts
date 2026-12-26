@@ -166,7 +166,7 @@ export const usDriverLicenseRules: readonly UsDriverLicenseRule[] = [
     "virginia",
     12,
     "[A-Z]\\d{8,11}|\\d{9}",
-    "[A-Z]\\d{0,7}|\\d{1,8}|\\d{10}",
+    "[A-Z]\\d{0,7}|\\d{1,8}",
   ),
   state("WA", "washington", 12, "[A-Z][A-Z0-9*]{11}", "[A-Z][A-Z0-9*]{0,10}"),
   state(
