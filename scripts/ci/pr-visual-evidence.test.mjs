@@ -148,11 +148,15 @@ test("the manually dispatched workflow keeps PR execution away from credentials"
     materialize.env.PR_VISUAL_HEAD_SHA,
     "${{ steps.resolve.outputs.head_sha }}",
   );
-  const tokenSteps = steps.filter((step) => step.env?.GH_TOKEN);
+  const tokenSteps = steps.filter(
+    (step) => step.env?.GH_TOKEN || step.env?.GITHUB_TOKEN,
+  );
   assert.deepEqual(
     tokenSteps.map((step) => step.name),
     [
       "Resolve a current same-repository PR",
+      "Fetch the exact PR head for pin comparison",
+      "Materialize the exact PR head after trusted setup",
       "Recheck both PR revisions before retaining evidence",
     ],
   );
@@ -166,6 +170,29 @@ test("the manually dispatched workflow keeps PR execution away from credentials"
   );
   assert.equal(install["working-directory"], "base");
   assert.match(install.run, /npm ci --ignore-scripts/u);
+});
+
+test("pin comparison uses a fetch-only GitHub credential helper", () => {
+  const file = path.resolve(
+    here,
+    "../../.github/workflows/pr-visual-evidence.yml",
+  );
+  const steps = parse(readFileSync(file, "utf8")).jobs.evidence.steps;
+  const pins = steps.findIndex(
+    (step) => step.name === "Require matching dependency and native pins",
+  );
+  const fetch = steps[pins - 1];
+  assert.deepEqual(fetch.env, {
+    GH_TOKEN: "${{ github.token }}",
+    PR_VISUAL_HEAD_SHA: "${{ steps.resolve.outputs.head_sha }}",
+  });
+  assert.equal(
+    fetch.run.trim(),
+    "git -C base -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' " +
+      'fetch --no-tags --depth=1 origin "$PR_VISUAL_HEAD_SHA"',
+  );
+  assert.match(steps[pins].run, /config --local --get-regexp .*extraheader/u);
+  assert.doesNotMatch(steps[pins].run, /\bfetch\b/u);
 });
 
 test("the workflow uses the trusted runtime and a constrained artifact path", (t) => {
