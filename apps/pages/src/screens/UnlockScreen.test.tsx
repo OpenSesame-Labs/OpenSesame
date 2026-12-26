@@ -1,3 +1,4 @@
+import { storeAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { sessionStore } from "@opensesame/app-core/ports.js";
 /** @vitest-environment jsdom */
@@ -20,7 +21,6 @@ import {
   catalogSettled,
   continueAsGuest,
   endSession,
-  goFirstRunSignIn,
   goLocalOnly,
   identifierInput,
   listFederatedProviders,
@@ -44,13 +44,12 @@ beforeEach(resetUnlockHarness);
 
 /** First run, on the sign-in panel a configured provider adds. */
 function renderSignIn(): void {
+  storeAuthOutcome({ kind: "attach" });
   render(<UnlockScreen />);
-  goFirstRunSignIn();
 }
 
 describe("UnlockScreen — first run", () => {
   beforeEach(() => {
-    setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
       header: null,
@@ -70,9 +69,13 @@ describe("UnlockScreen — first run", () => {
 
   afterEach(cleanup);
 
+  describe("passkey-only seal", () => {
+    beforeEach(() => {
+      setupHolder.current = ANSWERED;
+    });
+
   it("seals with a passkey without asking for a master password", async () => {
     render(<UnlockScreen />);
-    goLocalOnly();
     expect(
       screen.getByRole("heading", { name: "Use a passkey" }),
     ).toBeTruthy();
@@ -97,7 +100,6 @@ describe("UnlockScreen — first run", () => {
       fixUrl: "http://localhost:5180/",
     };
     render(<UnlockScreen />);
-    goLocalOnly();
     expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
@@ -128,6 +130,7 @@ describe("UnlockScreen — first run", () => {
     expect(submitButton().disabled).toBe(false);
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
+  });
 
   it("offers one no-account road, the local seal, on first run", () => {
     renderSignIn();
@@ -139,8 +142,8 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("drops the guest link on the local-only road and beside an existing vault", () => {
+    setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
-    goLocalOnly();
     expect(
       screen.queryByRole("button", {
         name: "Try it without saving",
