@@ -111,6 +111,9 @@ export async function submitUnlockForm(input: {
             { attachment: input.attachment },
             controller.signal,
           );
+          // Same turn as create(). makeVault can reject before its first
+          // await, and the ceremony promise must already have a sink.
+          void passkeyHandshake.credential.catch(() => {});
         }
         await makeVault(
           () =>

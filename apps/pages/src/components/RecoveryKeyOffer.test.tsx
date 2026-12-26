@@ -5,7 +5,6 @@ import "fake-indexeddb/auto";
 import {
   offerRecoveryKey,
   recoveryKeyOffered,
-  recoveryQuestionOpen,
   settleRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
@@ -18,12 +17,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { vaultHooksSeams } from "../lib/vault/hooks.js";
+import { enterGate } from "../tutorial/gate-presence.js";
 import {
   RecoveryKeyOffer,
   recoveryKeyOfferDependencies,
 } from "./RecoveryKeyOffer.js";
-import { vaultHooksSeams } from "../lib/vault/hooks.js";
-import { enterGate } from "../tutorial/gate-presence.js";
 
 const KEY = "AAAA-BBBB-CCCC-DDDD";
 const originalHooks = { ...vaultHooksSeams };
@@ -56,7 +55,7 @@ describe("the recovery key sheet", () => {
       ...snapshot,
       status: "unlocked",
     });
-    let rows = ["password"];
+    let rows = ["passkey"];
     protection.listProtectors
       .mockReset()
       .mockImplementation(() => rows.map((protectorId) => ({ protectorId })));
