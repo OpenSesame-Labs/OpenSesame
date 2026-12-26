@@ -73,7 +73,7 @@ describe("UnlockScreen — first run", () => {
       setupHolder.current = ANSWERED;
     });
 
-  it("seals with a passkey without asking for a master password", async () => {
+    it("seals with a passkey without asking for a master password", async () => {
     render(<UnlockScreen />);
     expect(
       screen.getByRole("heading", { name: "Use a passkey" }),
@@ -90,9 +90,9 @@ describe("UnlockScreen — first run", () => {
       expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
     );
     expect(v.store.create).not.toHaveBeenCalled();
-  });
+    });
 
-  it("draws no seal tab when WebAuthn cannot run", () => {
+    it("draws no seal tab when WebAuthn cannot run", () => {
     v.host = {
       ok: false,
       reason: "Passkeys need a DNS hostname.",
@@ -103,9 +103,9 @@ describe("UnlockScreen — first run", () => {
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
-  });
+    });
 
-  it("never offers a master password or PIN to seal a new vault", () => {
+    it("never offers a master password or PIN to seal a new vault", () => {
     render(<UnlockScreen />);
     expect(
       screen.getByRole("heading", { name: "Use a passkey" }),
@@ -114,9 +114,9 @@ describe("UnlockScreen — first run", () => {
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
-  });
+    });
 
-  it("shows passkey create failures inline and keeps retry available", async () => {
+    it("shows passkey create failures inline and keeps retry available", async () => {
     v.store.createWithPasskey.mockRejectedValue(
       new Error("storage quota exceeded"),
     );
@@ -128,7 +128,7 @@ describe("UnlockScreen — first run", () => {
     await expectSaidOnForm("storage quota exceeded");
     expect(submitButton().disabled).toBe(false);
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-  });
+    });
   });
 
   it("offers one no-account road, the local seal, on first run", () => {

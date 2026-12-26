@@ -90,12 +90,36 @@ export async function sealByKeyboard(page, tabTo) {
   await expect(sheet).toHaveCount(0);
 }
 
-/** Turn the sign-in features on, then add Google on setup's Identity tab. */
+/** Opens Custom setup, enables operator identity providers, adds Shoo, reaches passkey seal. */
 export async function addGoogleInSetup(page) {
   await doorSetup(page).click();
   await page.getByRole("button", { name: "Custom", exact: true }).click();
+  await page
+    .getByRole("tab", { name: "capabilities" })
+    .waitFor({ state: "visible", timeout: 20_000 });
+  await page
+    .getByRole("button", { name: /Customize this installation/ })
+    .click();
+  await page.getByRole("button", { name: /^Custom$/ }).click();
+  const federation = page
+    .locator(".capcard__pick", { hasText: "Operator identity providers" })
+    .first();
+  await federation.waitFor({ state: "visible", timeout: 15_000 });
+  if ((await federation.getAttribute("aria-pressed")) !== "true") {
+    await federation.click();
+  }
+  await page.getByRole("button", { name: /Save on this device/ }).click();
+  await page.waitForTimeout(1200);
+  const alternatives = page.locator(".caprev__conflict .preset__opt");
+  while ((await alternatives.count()) > 0) {
+    await alternatives.first().click();
+    await page.waitForTimeout(500);
+  }
+  const apply = page.getByTestId("capability-apply");
+  if (!(await apply.isDisabled())) await apply.click();
+  await page.waitForTimeout(2000);
   await page.getByRole("tab", { name: "identity", exact: true }).click();
   await page.getByRole("button", { name: /through Shoo/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();
-  await passkeySealPage(page).waitFor({ timeout: 20000 });
+  await passkeySealPage(page).waitFor({ timeout: 20_000 });
 }
