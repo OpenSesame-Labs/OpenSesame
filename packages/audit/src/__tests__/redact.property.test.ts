@@ -4,7 +4,7 @@ import {
   isNumber,
   isString,
 } from "@opensesame/os-domain";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   AUDIT_METADATA_ALLOWLIST,

@@ -5,7 +5,7 @@ import {
   isKnownGuideRoute,
 } from "@opensesame/app-core/tutorial/registry/routes.js";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { stubSupportController } from "./support-controller.test-support.js";

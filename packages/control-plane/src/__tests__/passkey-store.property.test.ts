@@ -1,6 +1,6 @@
 import type { PasskeyCredential } from "@opensesame/auth-upstream";
 import { createMemoryPasskeyCredentialStore } from "@opensesame/auth-upstream";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, it } from "vitest";
 
 type Owner = "alice" | "bob";
