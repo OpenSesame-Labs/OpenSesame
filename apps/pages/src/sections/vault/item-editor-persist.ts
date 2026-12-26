@@ -164,10 +164,18 @@ export function editorSaveIssue(
   return null;
 }
 
-/** @deprecated Use `editorSaveIssue` for focus-aware validation. */
-export function editorDraftError(draft: VaultItem): string | null {
-  const issue = editorSaveIssue(draft, {});
-  return issue?.message ?? null;
+/**
+ * @deprecated Use `editorSaveIssue` for focus-aware validation.
+ *
+ * Forwards `accountNameExplicit` and `typedName` the way save does. Omitted,
+ * both stay at `editorSaveIssue`'s defaults. A null result means the draft
+ * can be saved; it does not mean `draft.name` is the name that will be sealed.
+ */
+export function editorDraftError(
+  draft: VaultItem,
+  input: { accountNameExplicit?: boolean; typedName?: string } = {},
+): string | null {
+  return editorSaveIssue(draft, input)?.message ?? null;
 }
 
 /** The commit's verb: what pressing it does now, for this draft. */

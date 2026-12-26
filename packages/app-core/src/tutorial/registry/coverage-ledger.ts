@@ -24,4 +24,6 @@ export const COVERAGE_EXEMPT = {
     "this marker is present only while Password options are open; the first-password walk never opens them, and no tour waits on the open state",
   "target:editor.pepper-options":
     "pepper stays at the product default during the first-password walk, and no tour points at the pepper choice, so Next cannot be promised to reach it",
+  "target:editor.generate-password":
+    "the first-password walk finishes from the password field when it is left or a password is generated, and no tour points at the generate key, so Next cannot be promised to land on it",
 } as const satisfies Readonly<Record<string, string>>;

@@ -50,8 +50,9 @@ it("walks the create page and nothing else before the vault opens", () => {
   ]);
   expect(guide).toContain('wait state "vault.unlocked" is=true');
   expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "item.editor.password"');
-  // Next stays gated (`tour.action`) until this activation. Typing and
-  // generating both report the target from the password control.
+  // Next stays gated (`tour.action`) until the password is left or generated.
+  // The generate key is not the wait: its activation used to fire on the
+  // first character and move focus before the rest of the password was typed.
   expect(FIRST_VAULT_SHELL_GUIDE).toContain(
     'wait state "guide.text-ready.item.editor.name" is=true',
   );
@@ -59,12 +60,14 @@ it("walks the create page and nothing else before the vault opens", () => {
     'wait state "guide.text-ready.item.editor.username" is=true',
   );
   expect(FIRST_ITEM_GUIDE).not.toContain("Select Next when you are done");
-  expect(FIRST_VAULT_SHELL_GUIDE).toContain(
-    'wait target "editor.generate-password" event=activate',
-  );
-  expect(FIRST_ITEM_GUIDE).toContain(
-    'wait target "editor.generate-password" event=activate',
-  );
+  for (const guide of [
+    FIRST_VAULT_SHELL_GUIDE,
+    FIRST_ITEM_GUIDE,
+    FIRST_VAULT_PACK_GUIDE,
+  ]) {
+    expect(guide).toContain('wait state "editor.password.committed" is=true');
+    expect(guide).not.toContain('wait target "editor.generate-password"');
+  }
   expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "item.copy-generated"');
 });
 

@@ -36,6 +36,7 @@ import {
   declareGuidePredicate,
   guideTextReadyPredicate,
   isKnownGuidePredicate,
+  readEditorPasswordCommitted,
   readGuideTextReady,
 } from "./state.js";
 import { isMountedGuideTarget } from "./targets.js";
@@ -352,6 +353,12 @@ export const GUIDE_PREDICATES: readonly GuidePredicateDescriptor[] = [
     description:
       "Settings › Integrations draws the voice and inference picks under AI. The on-device model contributes that panel, so the picks are absent while it is unapproved.",
     read: () => supportModelPicks(),
+  },
+  {
+    id: "editor.password.committed",
+    description:
+      "The password field was left with a value, or a password was generated.",
+    read: readEditorPasswordCommitted,
   },
   ...[
     "item.editor.name",
