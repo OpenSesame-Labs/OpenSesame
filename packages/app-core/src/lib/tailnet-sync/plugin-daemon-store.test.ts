@@ -23,7 +23,7 @@ import {
   pluginPairingRevision,
   subscribePluginPairing,
 } from "./plugin-daemon-store.js";
-import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
+import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
   type PluginDaemonPairing,
   readPluginDaemonConfig,
 } from "./plugin-pairing.js";

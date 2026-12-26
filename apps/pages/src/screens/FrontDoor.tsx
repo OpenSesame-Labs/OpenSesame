@@ -47,7 +47,7 @@ import {
   useGuestStart,
 } from "./unlock/GuestRoad.js";
 import { useIdleDial } from "./unlock/IdleDial.js";
-import { ImportRoadButton } from "./unlock/ImportRoad.js";
+import { ImportRoadButton, PendingImportNote } from "./unlock/ImportRoad.js";
 import { PendingLinkBanner } from "./unlock/PendingLinkBanner.js";
 import { ReleaseNotes } from "./unlock/ReleaseNotes.js";
 import "./unlock.css";
@@ -123,6 +123,7 @@ export function FrontDoor({ onOpenSetup, onOpenJoin }: FrontDoorProps) {
             (AGENTS.md §5). */}
         <GuestSkip busy={busy} onGuest={onGuest} />
         <PendingLinkBanner />
+        <PendingImportNote />
         <GateNoticeSeat />
         <GuestFailureAction
           message={guestFailed}

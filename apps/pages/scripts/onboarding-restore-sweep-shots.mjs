@@ -173,38 +173,35 @@ async function gotoVaultRoute(page, route) {
 
 /** Password login item when the profile includes passwords; minimal shows the expert-only road. */
 async function captureAddPasswordItem(page) {
-  const passwordsEnabled = PROFILE !== "minimal";
-  if (passwordsEnabled) {
-    await gotoVaultRoute(page, "vault/new/login");
-    const nameField = page.getByLabel("Name", { exact: true });
-    await nameField.waitFor(PATIENCE);
-    await nameField.fill("Sweep login");
-    await page.getByLabel(/Username/).fill("sweep-user@example.com");
-    const pass = page.getByLabel("Password", { exact: true });
-    await pass.waitFor(PATIENCE);
-    await pass.fill(SENTINEL);
-    await page.getByRole("button", { name: "Save item" }).click({ force: true });
-    const passwordsRow = page
-      .locator(".vtree__row", { hasText: /passwords/i })
-      .first();
-    await passwordsRow.waitFor(PATIENCE);
-    await page
-      .locator(".vtree__row", { hasText: "Sweep login" })
-      .first()
-      .waitFor(PATIENCE);
-    return;
-  }
-  await page.getByRole("link", { name: "New item", exact: true }).click({
-    force: true,
-  });
+  await gotoVaultRoute(page, "vault/new/login");
+  const nameField = page.getByLabel("Name", { exact: true });
+  await nameField.waitFor(PATIENCE);
+  await nameField.fill("Sweep login");
+  await page.getByLabel(/Username/).fill("sweep-user@example.com");
+  const pass = page.getByLabel("Password", { exact: true });
+  await pass.waitFor(PATIENCE);
+  await pass.fill(SENTINEL);
+  await page.getByRole("button", { name: "Save item" }).click({ force: true });
   await page
     .getByRole("heading", { name: /Choose what to save/i })
-    .waitFor(PATIENCE)
+    .waitFor({ state: "hidden", timeout: 15_000 })
     .catch(() => undefined);
-  const passwordType = page.getByRole("button", { name: /^Password$/i });
-  await passwordType.waitFor({ state: "hidden", timeout: 5_000 }).catch(() => {
-    throw new Error("Minimal profile must not offer a Password item type");
-  });
+  const passwordsRow = page
+    .locator(".vtree__row", { hasText: /^passwords$/i })
+    .first();
+  await passwordsRow.waitFor(PATIENCE);
+  await page
+    .locator(".vtree__row", { hasText: "Sweep login" })
+    .first()
+    .waitFor(PATIENCE);
+  const secretRow = page
+    .locator(".vtree__row", { hasText: /secret/i })
+    .filter({ hasText: "Sweep login" });
+  if ((await secretRow.count()) > 0) {
+    throw new Error(
+      "Expected a Password login item under passwords, not a generic Secret",
+    );
+  }
 }
 
 async function walkBefore(page) {

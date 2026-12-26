@@ -14,7 +14,7 @@ import {
   pendingLegacyTotp,
   pendingTotp,
 } from "./store-unlock-races.fixture.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 installUnlockRacesFixture();
 

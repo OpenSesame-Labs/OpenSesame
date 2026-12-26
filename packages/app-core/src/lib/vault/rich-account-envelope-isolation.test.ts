@@ -22,7 +22,7 @@ import { makeOpfs } from "../duress/wipe/fake-opfs.test-support.js";
 import { kvForgetAll } from "../kv.js";
 import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
 import { VaultStore } from "./store.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const PASSWORD = "same password for both independent customers";
 const OPRF_KEY = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=";

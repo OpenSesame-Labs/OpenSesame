@@ -11,6 +11,7 @@ import { wrapVaultKeyWithPin } from "./unlock-methods.js";
 import {
   assertNewPassword,
   assertNewPin,
+  passwordSealLegacyAllowed,
   refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
 
@@ -87,7 +88,7 @@ export function createStoreCredentialApi(host: CredentialHost) {
   return {
     ...creation(host),
     async enrollPassword(password: string) {
-      refusePasswordUnseal(host.tomb());
+      if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
       const header = host.unlockedHeader();
       const raw = host.raw();
       await withCurrentCredentialRetiredGuard(
@@ -117,7 +118,7 @@ export function createStoreCredentialApi(host: CredentialHost) {
       );
     },
     async changeMasterPassword(current: string, next: string, hint?: string) {
-      refusePasswordUnseal(host.tomb());
+      if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
       host.allowMutation();
       if (!host.header()) throw new Error("There is no vault to re-key.");
       const header = host.unlockedHeader();

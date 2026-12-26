@@ -26,7 +26,7 @@ import {
   versionedPath,
 } from "./vault-on-files.support.js";
 import { tamperCases } from "./vault-on-files-tamper.conformance.js";
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 function layoutCases(inProcess: InProcess): void {
   it("keeps each secret in a file of its own, named for it and its folder", () =>

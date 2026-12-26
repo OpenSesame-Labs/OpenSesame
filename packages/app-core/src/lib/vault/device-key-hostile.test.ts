@@ -5,7 +5,7 @@
  * gains nothing: the vault keeps its principal unless its person asked for the
  * backup's identity and the vault had done nothing yet.
  */
-import { createVaultWithPasswordForTests } from "./../password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 /** @vitest-environment jsdom */
 import type { JsonObject } from "@opensesame/os-domain";

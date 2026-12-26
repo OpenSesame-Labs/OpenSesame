@@ -1,7 +1,11 @@
-import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
+import {
   importVaultKey,
   unwrapRawVaultKeyFromPassword,
 } from "@opensesame/vault-core";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { kvDelete } from "./kv.js";
