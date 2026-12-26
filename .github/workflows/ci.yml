@@ -249,6 +249,7 @@ jobs:
             /tsconfig.base.json
             /.env.schema
             /.dockerignore
+            /.gitignore
       - name: Select affected packages
         id: affected
         env:
