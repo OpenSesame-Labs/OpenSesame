@@ -3,7 +3,7 @@ import {
   forgetSessionAnswers,
   guidanceSeams,
 } from "@opensesame/app-core/lib/guidance.js";
-import { act, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SupportContext } from "../../tutorial/support-context.js";
 import { stubSupportController } from "../../tutorial/support-controller.test-support.js";
@@ -35,6 +35,7 @@ describe("useUnlockIdleGuide", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
     Object.assign(guidanceSeams, original);
     delete (globalThis as { __UNLOCK_IDLE_GUIDE_MS?: number })
@@ -203,6 +204,96 @@ describe("useUnlockIdleGuide", () => {
     );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("cancels a pending idle timer when the effect cleans up", () => {
+    const { support, started } = stubSupportController("/unlock/form");
+    const view = render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(8_000);
+    });
+    view.unmount();
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(started).toHaveLength(0);
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("does not suppress when an interaction meets a rejected start", async () => {
+    const { support } = stubSupportController("/unlock/form");
+    let rejectStart: (error: Error) => void = () => {};
+    support.startGuide = () =>
+      new Promise((_, reject) => {
+        rejectStart = reject;
+      });
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+    await act(async () => {
+      rejectStart(new Error("engine down"));
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("does not suppress when startGuide rejects after the route changes", async () => {
+    const { support, set } = stubSupportController("/unlock/form");
+    let rejectStart: (error: Error) => void = () => {};
+    support.startGuide = () =>
+      new Promise((_, reject) => {
+        rejectStart = reject;
+      });
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    act(() => {
+      set({ route: "/vault" });
+    });
+    await act(async () => {
+      rejectStart(new Error("navigated"));
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("does not suppress when startGuide fulfills after the route changes", async () => {
+    const { support, set } = stubSupportController("/unlock/form");
+    let resolveStart = () => {};
+    support.startGuide = () =>
+      new Promise<void>((resolve) => {
+        resolveStart = resolve;
+      });
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    act(() => {
+      set({ route: "/vault" });
+    });
+    await act(async () => {
+      resolveStart();
     });
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
   });

@@ -11,7 +11,10 @@ import {
   tutorialStepChecker,
 } from "./tutorial-measure.mjs";
 import { readShellHandoff } from "./tutorial-page.mjs";
-import { trimmedPasswordOrdinal } from "./tutorial-password-walk.mjs";
+import {
+  enterPepperRecovery,
+  trimmedPasswordOrdinal,
+} from "./tutorial-password-walk.mjs";
 import {
   recoverEmptyGeneration,
   revisitPepper,
@@ -148,10 +151,20 @@ async function makePassword(page, step, check, phone, label) {
 async function passwordSteps(page, step, check, first, label, phone) {
   await openNewAccount(page, step, check, first, label, phone);
   await enterUsername(page, step, check, first, label, phone);
-  // The trimmed guide has no password-options or pepper beat. Recovery used
-  // to assert those at the same ordinals as password, save, and copy.
+  // Trimmed ordinals: name, username, password, save, copy. configurePassword
+  // (TUTORIALS_RECOVERY) used to open password options and pepper on the
+  // password, save, and copy beats. Those steps are gone, so this walk does
+  // not enter them — including when recovery or pepper-after-generate is set.
   const generated = await generatePassword(page, step, check, first, label);
-  await saveAndCopyPassword(page, step, check, first, label, generated);
+  await saveAndCopyPassword(
+    page,
+    step,
+    check,
+    first,
+    label,
+    generated,
+    enterPepperRecovery(),
+  );
 }
 
 async function openNewAccount(page, step, check, first, label, phone) {

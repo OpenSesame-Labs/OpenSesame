@@ -43,3 +43,10 @@ it("does not turn a bare star into a URL before the match rule is set", async ()
   const address = await blurAddress("*");
   expect(address).toHaveProperty("value", "*");
 });
+
+it("marks address rows so the pending height stays off custom fields", () => {
+  render(<Editor initial={newUri("https://example.com")} />);
+  const row = screen.getByLabelText("Address 1").closest(".editor__uri");
+  expect(row?.classList.contains("editor__uri--address")).toBe(true);
+  expect(row?.classList.contains("editor__uri--pending")).toBe(false);
+});

@@ -1364,18 +1364,18 @@
     font-size: max(1rem, var(--field-min));
   }
 
-  /* One touch line until the narrow rule below stacks the row. */
-  .editor__uri:not(.editor__uri--cred),
-  .editor__uri--pending {
+  /* One touch line until the narrow rule below stacks a new address.
+     Custom fields share `.editor__uri` and do not take this height. */
+  .editor__uri--address.editor__uri--pending {
     min-height: 2.75rem;
   }
 }
 
-/* A phone stacks the address and its qualifier. Reserve both lines, plus
-   the row's gap, so the caret does not grow the row as it lands. */
+/* A phone stacks a new address and its qualifier. Reserve both lines, plus
+   the row's gap, only while that address row is pending, so the caret does
+   not grow it as it lands. Custom fields are not address rows. */
 @media (max-width: 900px) {
-  .editor__uri:not(.editor__uri--cred),
-  .editor__uri--pending {
+  .editor__uri--address.editor__uri--pending {
     min-height: calc(2.75rem + 0.35rem + 2.75rem);
   }
 }

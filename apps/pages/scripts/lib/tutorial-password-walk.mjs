@@ -35,3 +35,26 @@ export function recoveryBeats(env = process.env) {
   if (env.TUTORIALS_RECOVERY === "1") return [];
   return [];
 }
+
+/**
+ * Empty-pepper waits (`item.edit`, pepper options, save) are not the trimmed
+ * copy beat. `item.copy-generated` stays at `copy`. Sharing that index let
+ * recovery satisfy the copy wait.
+ */
+export function pepperRecoveryOrdinal(first) {
+  return trimmedPasswordOrdinal(first, "copy") + 1;
+}
+
+/**
+ * The trimmed walk does not enter pepper recovery.
+ *
+ * `TUTORIALS_RECOVERY=1` used to run `configurePassword` (password options
+ * and pepper) on the password, save, and copy ordinals. Those steps were
+ * removed. `TUTORIALS_PEPPER_AFTER_GENERATE=1` is that same recovery path.
+ * Neither runs while the walk uses trimmed ordinals.
+ */
+export function enterPepperRecovery(env = process.env) {
+  if (env.TUTORIALS_RECOVERY === "1") return false;
+  if (env.TUTORIALS_PEPPER_AFTER_GENERATE === "1") return false;
+  return false;
+}

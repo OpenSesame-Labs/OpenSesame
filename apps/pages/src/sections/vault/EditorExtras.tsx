@@ -36,11 +36,17 @@ export function useLandOnAdded() {
     added: (id: string) => {
       waiting.current = id;
     },
-    /** Reserve the new row's height for the commit that mounts it. */
-    rowClass: (id: string) =>
-      waiting.current === id
-        ? "editor__uri editor__uri--pending"
-        : "editor__uri",
+    /**
+     * Reserve the new row's height for the commit that mounts it.
+     * Address rows take `editor__uri--address` so the stacked min-height
+     * stays off custom fields, which share `editor__uri`.
+     */
+    rowClass: (id: string, kind?: "address") => {
+      const classes = ["editor__uri"];
+      if (kind === "address") classes.push("editor__uri--address");
+      if (waiting.current === id) classes.push("editor__uri--pending");
+      return classes.join(" ");
+    },
     on: (id: string) => (node: HTMLInputElement | null) => {
       if (node === null) {
         fields.current.delete(id);

@@ -114,7 +114,7 @@ export function AccountWebsites({
       </span>
       {uris.map((uri, index) => (
         <div key={uri.id}>
-          <div className={landing.rowClass(uri.id)}>
+          <div className={landing.rowClass(uri.id, "address")}>
             <input
               ref={landing.on(uri.id)}
               value={uri.uri}
