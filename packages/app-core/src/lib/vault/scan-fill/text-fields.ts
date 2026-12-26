@@ -42,20 +42,20 @@ function digitsOf(run: string): string {
 
 type Pan = Readonly<{ number: string; brand: string; line: number }>;
 
-// Lengths cards are issued in, most common first, for a run that reads on
-// into the next field.
-const PAN_LENGTHS = [16, 15, 19, 14, 13, 17, 18, 12];
-
+/**
+ * The card number in a run, tried whole and then cut back one printed group
+ * at a time, so a run that reads on into the next field ("… 4242 12") still
+ * gives its number. A number is never cut inside a printed group.
+ */
 function panFrom(
-  digits: string,
+  run: string,
 ): Readonly<{ number: string; brand: string }> | null {
-  for (const candidate of [
-    digits,
-    ...PAN_LENGTHS.filter((length) => length < digits.length).map((length) =>
-      digits.slice(0, length),
-    ),
-  ]) {
-    const match = parseItemFormat("card", candidate);
+  const groups = run.split(/[ -]/u);
+  for (let count = groups.length; count > 0; count -= 1) {
+    const match = parseItemFormat(
+      "card",
+      digitsOf(groups.slice(0, count).join("")),
+    );
     const number = match?.values.number;
     const brand = match?.values.brand;
     if (isString(number) && isString(brand)) return { number, brand };
@@ -70,7 +70,7 @@ function findPan(lines: readonly string[]): Pan | null {
     for (const run of undated.match(
       /[0-9OQDIl|](?:[ -]?[0-9OQDIl|]){11,18}/gu,
     ) ?? []) {
-      const pan = panFrom(digitsOf(run));
+      const pan = panFrom(run);
       if (pan) return { ...pan, line };
     }
   }

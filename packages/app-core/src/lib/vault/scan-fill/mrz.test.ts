@@ -233,6 +233,14 @@ describe("printed text", () => {
     });
   });
 
+  it("cuts a run back only at a printed group", () => {
+    expect(cardFieldsFromText("4242 4242 4242 4242 12")?.number).toBe(
+      "4242424242424242",
+    );
+    // A misread digit must not leave a shorter number that passes Luhn.
+    expect(cardFieldsFromText("4222 2222 2222 2333")).toBeNull();
+  });
+
   it("fills nothing from a number that fails its check", () => {
     expect(cardFieldsFromText("4242 4242 4242 4243\nJANE PUBLIC")).toBeNull();
     expect(cardFieldsFromText("no card here")).toBeNull();
