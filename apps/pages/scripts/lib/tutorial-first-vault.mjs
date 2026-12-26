@@ -286,17 +286,24 @@ async function generatePassword(page, step, check, first, label) {
   }
   // Pepper-back only exists after configurePassword, which runs when
   // TUTORIALS_RECOVERY=1. The trimmed walk never opens pepper options.
-  // revisitPepper would then wait on editor.generate-password at the save
-  // ordinal, before item.editor.save.
-  if (recovery && process.env.TUTORIALS_PEPPER_BACK === "1") {
+  // Capture the password before that detour: revisitPepper generates on
+  // the way onto the generate beat, except an empty pepper position.
+  const password = page.getByLabel("Password", { exact: true }).first();
+  const before = await password.inputValue();
+  const pepperBack = recovery && process.env.TUTORIALS_PEPPER_BACK === "1";
+  const emptyPepper = process.env.TUTORIALS_PEPPER_POSITION === "empty";
+  if (pepperBack) {
     await revisitPepper(page, step, check, first, label);
   }
   await recoverEmptyGeneration(page, step, check, first, label, generate);
-  const password = page.getByLabel("Password", { exact: true }).first();
-  const before = await password.inputValue();
-  await generate.click();
+  const landedOnGenerate = pepperBack && !emptyPepper;
+  if (!landedOnGenerate) {
+    await generate.click();
+  }
   if (recovery) {
-    await step("editor.generate-password", steps.generate);
+    if (!landedOnGenerate) {
+      await step("editor.generate-password", steps.generate);
+    }
     await page.locator(".coach__btn--go").click();
   }
   await step("item.editor.save", saveStep);

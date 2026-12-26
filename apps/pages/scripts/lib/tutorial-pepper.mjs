@@ -164,6 +164,16 @@ export async function revisitPepper(page, step, check, first, label) {
   );
   if (enabled) await position.fill(previousPosition);
   await next.click();
+  // Next from pepper returns to the password beat. Generate is the beat
+  // after that, so click through before the caller waits on it. An empty
+  // pepper position retargets generate onto pepper; leave that to
+  // recoverEmptyGeneration.
+  await step("item.editor.password", steps.password);
+  if (process.env.TUTORIALS_PEPPER_POSITION === "empty") return;
+  await page
+    .getByRole("button", { name: "Generate another password" })
+    .first()
+    .click();
   await step("editor.generate-password", steps.generation);
 }
 
