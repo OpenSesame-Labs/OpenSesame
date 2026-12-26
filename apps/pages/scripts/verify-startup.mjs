@@ -333,7 +333,7 @@ try {
     );
     for (const road of [
       "Choose features first",
-      "Use a passkey or PIN instead",
+      "Use a passkey instead",
       "Join a session",
       "Import passwords from a file",
       "Try it without saving",

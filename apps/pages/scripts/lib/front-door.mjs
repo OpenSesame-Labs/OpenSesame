@@ -5,7 +5,7 @@
 import { expect } from "@playwright/test";
 
 /** The link that leaves for the passkey-or-PIN form. */
-const DEVICE_KEY = "Use a passkey or PIN instead";
+const DEVICE_KEY = "Use a passkey instead";
 
 /** The create page's heading, which is up exactly while the page is. */
 export function createPage(page) {
@@ -79,7 +79,7 @@ export async function sealByKeyboard(page, tabTo, pin = "48291037") {
   await tabTo(
     page,
     page.getByRole("button", {
-      name: "Use a passkey or PIN instead",
+      name: "Use a passkey instead",
       exact: true,
     }),
   );

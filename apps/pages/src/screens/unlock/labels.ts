@@ -68,11 +68,7 @@ const UNLOCK_VERB = {
 /** Sentence for the unlock `.go` key — lives in aria-label / title, not on the face. */
 export function unlockGoVerb(input: GoVerbInput): string {
   if (input.busy) return busyVerb(input);
-  if (input.firstRun) {
-    if (input.activeMethod === "passkey") return "Create vault with passkey";
-    if (input.activeMethod === "pin") return "Create vault with PIN";
-    return "Create my vault";
-  }
+  if (input.firstRun) return "Create vault with passkey";
   if (input.awaitingSecondStep) return "Confirm code";
   if (input.awaitingPasskeyDuressCode || input.guestUnlock) return "Unlock";
   return UNLOCK_VERB[input.activeMethod];
@@ -86,7 +82,7 @@ export function unlockTitle(input: {
   awaitingSecondStep: boolean;
 }): string {
   if (input.signIn || input.signInStage) return "Sign in";
-  if (input.firstRun) return "Use a passkey or PIN";
+  if (input.firstRun) return "Use a passkey";
   if (input.awaitingSecondStep) return "Confirm it’s you";
   return "Unlock";
 }
