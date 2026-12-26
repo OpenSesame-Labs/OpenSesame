@@ -184,6 +184,7 @@ export function SetupScreen({
       .then((result) => {
         if (result === "applied") {
           configurationCommitted.current = true;
+          committing.current = false;
           finish([]);
         } else {
           committing.current = false;
