@@ -126,7 +126,8 @@ export const PROOF_CHECKOUT_PLAN = Object.freeze({
       history: AFFECTED_GRAPH_HISTORY,
     }),
     Object.freeze({
-      paths: SPARSE_WORKSPACE_BUILD,
+      // Turbo reads ignore rules when hashing workspace inputs.
+      paths: Object.freeze([...SPARSE_WORKSPACE_BUILD, "/.gitignore"]),
       history: AFFECTED_GRAPH_HISTORY,
     }),
     Object.freeze({

@@ -177,5 +177,7 @@ describe("sparse shallow checkout (proof workflows)", () => {
       .split("\n  typescript-build:\n")[1]
       .split("\n  rust-build:\n")[0];
     expect(typescriptBuild).not.toContain(TRUNK_INVENTORY_COMMAND);
+    const [checkout] = checkoutBlocks(typescriptBuild);
+    expect(sparsePaths(checkout.block)).toContain("/.gitignore");
   });
 });
