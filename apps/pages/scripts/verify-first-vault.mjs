@@ -296,8 +296,30 @@ async function addVaultAuthenticator(context, page) {
   });
 }
 
-/** True once a gate-only create has failed and the seal can be tried again. */
-function passkeyCreateFailed() {
+/** `.unlock__said` next to the passkey seal, not a leftover elsewhere. */
+function passkeySealSaid() {
+  const button = document.querySelector(
+    'button[aria-label*="Create vault with passkey"]',
+  );
+  const root =
+    button instanceof Element
+      ? button.closest(".unlock__seal-actions") ||
+        button.closest("form") ||
+        document
+      : document;
+  return (root.querySelector(".unlock__said")?.textContent ?? "").trim();
+}
+
+/**
+ * True once this click's create has failed and the seal can be tried again.
+ * `priorSaid` is the seal's line from immediately before the click. A stale
+ * `.unlock__said` — on this form or left elsewhere — must not pass the gate
+ * in the frames before this attempt paints its own failure.
+ *
+ * Self-contained: Playwright serializes this function into the page, so it
+ * cannot call `passkeySealSaid`. Keep the root lookup in step with that helper.
+ */
+function passkeyCreateFailed(priorSaid) {
   // Contains, same as the unit test's aria-label check. An exact
   // attribute match misses a label that also carries a reason.
   const button = document.querySelector(
@@ -305,8 +327,14 @@ function passkeyCreateFailed() {
   );
   if (!(button instanceof HTMLButtonElement)) return false;
   if (button.getAttribute("aria-busy") === "true") return false;
-  const said = document.querySelector(".unlock__said");
-  return (said?.textContent ?? "").trim().length > 0;
+  if (typeof priorSaid !== "string") return false;
+  const root =
+    button.closest(".unlock__seal-actions") ||
+    button.closest("form") ||
+    document;
+  const said = (root.querySelector(".unlock__said")?.textContent ?? "").trim();
+  if (!said) return false;
+  return said !== priorSaid;
 }
 
 /**
@@ -319,14 +347,35 @@ async function armWebkitCreateAbort(page) {
     const credentials = navigator.credentials;
     if (!credentials) return;
     const create = credentials.create.bind(credentials);
+    // The page's create signal still has to abort the request when
+    // AbortSignal.any is missing. A timer-only signal would ignore it.
+    const combine = (pageSignal, timerSignal) => {
+      if (typeof AbortSignal.any === "function") {
+        return AbortSignal.any([pageSignal, timerSignal]);
+      }
+      const merged = new AbortController();
+      const follow = (signal) => {
+        if (signal.aborted) {
+          if (!merged.signal.aborted) merged.abort(signal.reason);
+          return;
+        }
+        signal.addEventListener(
+          "abort",
+          () => {
+            if (!merged.signal.aborted) merged.abort(signal.reason);
+          },
+          { once: true },
+        );
+      };
+      follow(pageSignal);
+      follow(timerSignal);
+      return merged.signal;
+    };
     credentials.create = (options) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), abortMs);
       const own = options?.signal;
-      const signal =
-        own && typeof AbortSignal.any === "function"
-          ? AbortSignal.any([own, controller.signal])
-          : controller.signal;
+      const signal = own ? combine(own, controller.signal) : controller.signal;
       return Promise.resolve(create({ ...options, signal })).finally(() =>
         clearTimeout(timer),
       );
@@ -470,10 +519,11 @@ async function walkOnce(walk) {
       // Chromium rejects create with no authenticator. WebKit may never
       // reject, so abort that request. A missing failure line fails the walk.
       if (engine === "webkit") await armWebkitCreateAbort(page);
+      const saidBeforeCreate = await page.evaluate(passkeySealSaid);
       await press(walk, seal);
       if (engine === "webkit") {
         const rejected = await page
-          .waitForFunction(passkeyCreateFailed, null, {
+          .waitForFunction(passkeyCreateFailed, saidBeforeCreate, {
             timeout: WEBKIT_GATE_REJECTION_MS,
           })
           .then(() => true)
@@ -482,14 +532,14 @@ async function walkOnce(walk) {
           // Same failure-line check the Chromium gate uses. A create that
           // started and then aborted still has to show the line. If it
           // stays absent, this wait fails the walk.
-          await page.waitForFunction(passkeyCreateFailed, null, {
+          await page.waitForFunction(passkeyCreateFailed, saidBeforeCreate, {
             timeout: GATE_REJECTION_MS,
           });
         }
       } else {
         // Wait for the error and a retryable seal — not PATIENCE on the
         // button, which is how a finished seal would look if it came back.
-        await page.waitForFunction(passkeyCreateFailed, null, {
+        await page.waitForFunction(passkeyCreateFailed, saidBeforeCreate, {
           timeout: GATE_REJECTION_MS,
         });
       }
