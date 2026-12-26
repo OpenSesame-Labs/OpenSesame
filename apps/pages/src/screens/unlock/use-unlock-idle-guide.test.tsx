@@ -93,4 +93,80 @@ describe("useUnlockIdleGuide", () => {
     });
     expect(started).toHaveLength(0);
   });
+
+  it("does not restart the idle clock when the support snapshot updates", () => {
+    const { support, started, set } = stubSupportController("/unlock/form");
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(8_000);
+    });
+    act(() => {
+      set({ ready: true, thinking: false });
+    });
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(started).toHaveLength(1);
+  });
+
+  it("re-checks the live view when the idle timer fires", () => {
+    const { support, started } = stubSupportController("/unlock/form");
+    const read = support.view;
+    let hide = false;
+    let hidden: ReturnType<typeof read> | null = null;
+    support.view = () => {
+      const current = read();
+      if (!hide) return current;
+      hidden ??= {
+        ...current,
+        guide: {
+          status: "running",
+          goal: "vault.lock",
+          index: 1,
+          total: 1,
+          runId: 1,
+          message: "Done.",
+          error: null,
+          tour: null,
+        },
+      };
+      return hidden;
+    };
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(8_000);
+    });
+    hide = true;
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(started).toHaveLength(0);
+  });
+
+  it("does not start after the route leaves the unlock ceremony", () => {
+    const { support, started, set } = stubSupportController("/unlock/form");
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(8_000);
+    });
+    act(() => {
+      set({ route: "/vault" });
+    });
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(started).toHaveLength(0);
+  });
 });

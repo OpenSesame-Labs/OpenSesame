@@ -94,6 +94,10 @@ function useMaybeSupport(): {
   return { support, view };
 }
 
+function unlockRoute(route: string): boolean {
+  return route === "/unlock/form" || route === "/unlock/passkey";
+}
+
 export function useUnlockIdleGuide({
   enabled,
   busy,
@@ -103,18 +107,21 @@ export function useUnlockIdleGuide({
 }) {
   const { view, support } = useMaybeSupport();
   const popped = useRef(false);
+  const route = view.route;
+  // Occupancy is a boolean. A new support snapshot with the same route and
+  // the same open/guide state must not restart the idle clock.
+  const occupied =
+    view.open || view.guideReserved || guideSnapshotActive(view.guide);
+  const live = useRef({ enabled, busy });
+  live.current = { enabled, busy };
 
   useEffect(() => {
     if (!support) return;
-    if (!enabled || busy) return;
+    if (!enabled || busy || occupied) return;
     if (sessionTutorialsPaused()) return;
-    if (view.open) return;
-    if (view.guideReserved) return;
-    if (guideSnapshotActive(view.guide)) return;
     if (unlockIdleGuideSuppressedThisSession()) return;
     if (loadGuidance().tours.includes(GOAL_ID)) return;
-    const route = view.route;
-    if (route !== "/unlock/form" && route !== "/unlock/passkey") return;
+    if (!unlockRoute(route)) return;
     const source = idleGuideSource();
     if (!source) return;
 
@@ -123,12 +130,17 @@ export function useUnlockIdleGuide({
     const schedule = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
+        const now = live.current;
+        if (!now.enabled || now.busy) return;
         const current = support.view();
         if (
+          !unlockRoute(current.route) ||
           current.open ||
           current.guideReserved ||
           guideSnapshotActive(current.guide) ||
-          unlockIdleGuideSuppressedThisSession()
+          unlockIdleGuideSuppressedThisSession() ||
+          sessionTutorialsPaused() ||
+          loadGuidance().tours.includes(GOAL_ID)
         ) {
           return;
         }
@@ -154,5 +166,5 @@ export function useUnlockIdleGuide({
         window.removeEventListener(type, onInteract);
       }
     };
-  }, [busy, enabled, support, view]);
+  }, [busy, enabled, occupied, route, support]);
 }
