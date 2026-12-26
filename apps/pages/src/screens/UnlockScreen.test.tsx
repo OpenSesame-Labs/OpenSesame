@@ -116,6 +116,12 @@ describe("UnlockScreen — first run", () => {
     expect(screen.queryByLabelText(/password/i)).toBeNull();
     });
 
+    it("warns first when this browser cannot keep a vault", () => {
+      v.state = { ...v.state, durable: false };
+      render(<UnlockScreen />);
+      expect(screen.getByText(/won’t keep your vault/)).toBeTruthy();
+    });
+
     it("shows passkey create failures inline and keeps retry available", async () => {
     v.store.createWithPasskey.mockRejectedValue(
       new Error("storage quota exceeded"),

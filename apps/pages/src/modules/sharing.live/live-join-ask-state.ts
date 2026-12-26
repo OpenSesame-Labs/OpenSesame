@@ -119,6 +119,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
   const sealAbort = useRef<AbortController | null>(null);
+  const sealInFlight = useRef(false);
   useEffect(
     () => () => {
       sealAbort.current?.abort();
@@ -129,6 +130,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const { link, ready, normalized, cleanedName } = readiness;
 
   async function sealOwnVault(): Promise<void> {
+    if (sealInFlight.current) return;
     if (vaultStatus === "unlocked") return;
     if (!passkeyOk) {
       setFailed("This browser cannot create a passkey vault.");
@@ -139,6 +141,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       setFailed("Enter your name before creating a vault.");
       return;
     }
+    sealInFlight.current = true;
     sealAbort.current?.abort();
     const controller = new AbortController();
     sealAbort.current = controller;
@@ -160,6 +163,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       reportLiveOutcome("Live session", words);
       setFailed(words);
     } finally {
+      sealInFlight.current = false;
       if (sealAbort.current === controller) {
         sealAbort.current = null;
         setSealBusy(false);
