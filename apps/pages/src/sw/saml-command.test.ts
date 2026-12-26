@@ -1,6 +1,6 @@
 import { SamlPostCommandSchema } from "@opensesame/app-core/browser/saml/post-wire.js";
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parseSamlPostCommand } from "./saml-command.generated.js";
 

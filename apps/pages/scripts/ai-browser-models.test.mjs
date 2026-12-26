@@ -36,6 +36,10 @@ function admitted() {
       input.gatewayPath,
       { importers: [input.sdkPath, input.sdkSharedPath], dynamicImporters: [] },
     ],
+    [
+      input.gatewayProviderPath,
+      { importers: [input.gatewayPath], dynamicImporters: [] },
+    ],
     [input.facadePath, { importers: [], dynamicImporters: [input.callerPath] }],
     [input.callerPath, { importers: [], dynamicImporters: [] }],
   ]);
@@ -53,6 +57,7 @@ it.each([
   "sdkSource",
   "sdkSharedSource",
   "gatewaySource",
+  "gatewayEntrySource",
   "facadeSource",
   "callerSource",
 ])("fails closed when reviewed %s bytes change", (name) => {
@@ -74,6 +79,7 @@ it.each([
   [input.sdkPath, "/unreviewed/direct-sdk.ts"],
   [input.sdkSharedPath, input.facadePath],
   [input.gatewayPath, input.facadePath],
+  [input.gatewayProviderPath, input.facadePath],
   [input.facadePath, "/unreviewed/other-consumer.ts"],
 ])("rejects a new importer of %s", (path, importer) => {
   const records = admitted();
@@ -105,6 +111,16 @@ it("rejects entry-point bypass, another SDK copy and an orphan gateway", () => {
     assertAiBrowserGraph(
       graph(
         new Map([[input.gatewayPath, { importers: [], dynamicImporters: [] }]]),
+      ),
+      input,
+    ),
+  ).toThrow("without the reviewed SDK");
+  expect(() =>
+    assertAiBrowserGraph(
+      graph(
+        new Map([
+          [input.gatewayProviderPath, { importers: [], dynamicImporters: [] }],
+        ]),
       ),
       input,
     ),
@@ -157,7 +173,7 @@ async function bundleOfficialSdk(changed) {
         transform(source, id) {
           if (!changed) return null;
           if (id === input.sdkSharedPath) return transformAiBrowserSdk(source);
-          if (id === input.gatewayPath)
+          if (id === input.gatewayProviderPath)
             return transformAiBrowserGateway(source);
           return null;
         },
@@ -227,15 +243,15 @@ async function failure(promise) {
 }
 
 it("the compiled gateway retains exactly official errors and no network provider", () => {
-  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 55854);
+  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input, 52818);
   expect(() => assertOutput(compiled)).not.toThrow();
   const chunk = Object.values(compiled)[0];
   const wrongExports = {
     ...chunk,
     modules: {
       ...chunk.modules,
-      [input.gatewayPath]: {
-        ...chunk.modules[input.gatewayPath],
+      [input.gatewayProviderPath]: {
+        ...chunk.modules[input.gatewayProviderPath],
         renderedExports: ["GatewayError", "gateway"],
       },
     },
@@ -247,8 +263,8 @@ it("the compiled gateway retains exactly official errors and no network provider
     ...chunk,
     modules: {
       ...chunk.modules,
-      [input.gatewayPath]: {
-        ...chunk.modules[input.gatewayPath],
+      [input.gatewayProviderPath]: {
+        ...chunk.modules[input.gatewayProviderPath],
         renderedLength: 165774,
       },
     },
