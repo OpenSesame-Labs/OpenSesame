@@ -38,10 +38,10 @@ it("shares the certificate parser and ASN.1 registry with WebAuthn", () => {
   const workspaceSchema = realpathSync(
     workspace.resolve("@peculiar/asn1-schema"),
   );
-  expect(version(workspace, "@peculiar/asn1-schema")).toBe("3.1.1");
+  expect(version(workspace, "@peculiar/asn1-schema")).toBe("3.1.0");
 
   const coreSchema = realpathSync(core.resolve("@peculiar/asn1-schema"));
-  expect(version(core, "@peculiar/asn1-schema")).toBe("3.1.1");
+  expect(version(core, "@peculiar/asn1-schema")).toBe("3.1.0");
   expect(workspaceSchema).toBe(coreSchema);
 
   expect(version(core, "@peculiar/x509")).toBe("3.1.0");
@@ -58,7 +58,7 @@ it("shares the certificate parser and ASN.1 registry with WebAuthn", () => {
   const coreDigest = x509ImplementationDigest(core);
   expect(version(simplewebauthn, "@peculiar/x509")).toBe("3.1.0");
   expect(x509ImplementationDigest(simplewebauthn)).toBe(coreDigest);
-  expect(version(simplewebauthn, "@peculiar/asn1-schema")).toBe("3.1.1");
+  expect(version(simplewebauthn, "@peculiar/asn1-schema")).toBe("3.1.0");
   expect(version(simplewebauthn, "asn1js")).toBe("4.1.0");
   expect(version(core, "asn1js")).toBe("4.1.0");
 
@@ -79,7 +79,7 @@ it("shares the certificate parser and ASN.1 registry with WebAuthn", () => {
     expect(realpathSync(workspace.resolve(name)), name).toBe(
       realpathSync(core.resolve(name)),
     );
-    expect(version(coreOwner, "@peculiar/asn1-schema"), name).toBe("3.1.1");
+    expect(version(coreOwner, "@peculiar/asn1-schema"), name).toBe("3.1.0");
     expect(version(coreOwner, "asn1js"), name).toBe("4.1.0");
     expect(
       realpathSync(workspaceOwner.resolve("@peculiar/asn1-schema")),

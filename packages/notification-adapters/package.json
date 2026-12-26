@@ -27,10 +27,10 @@
   "devDependencies": {
     "@types/jws": "3.2.11",
     "@types/node": "26.6.12",
-    "http_ece": "1.2.3",
+    "http_ece": "1.2.2",
     "jws": "4.0.1",
     "tsx": "4.23.16",
-    "typescript": "7.1.2",
+    "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "license": "MIT",

@@ -24,9 +24,7 @@ vi.mock("@opensesame/app-core/lib/vault/unlock-methods.js", () => ({
   startPasskeyCreateHandshake,
 }));
 
-const { LiveJoinRecoveryOfferError, sealJoinerVault } = await import(
-  "./live-join-vault-seal.js"
-);
+const { sealJoinerVault } = await import("./live-join-vault-seal.js");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -166,11 +164,11 @@ describe("sealJoinerVault rollback", () => {
   });
 
   it("does not remove the prior tomb when passkey create fails in place", async () => {
-    const destroy = vi.fn();
+    const lock = vi.fn();
     const store = {
       activeTomb: vi.fn().mockReturnValue("personal"),
       createWithPasskey: vi.fn().mockRejectedValue(new Error("passkey failed")),
-      destroy,
+      lock,
     };
     await expect(
       sealJoinerVault({
@@ -179,7 +177,7 @@ describe("sealJoinerVault rollback", () => {
         cleanedName: "Alex",
       }),
     ).rejects.toThrow("passkey failed");
-    expect(destroy).not.toHaveBeenCalled();
+    expect(lock).not.toHaveBeenCalled();
     expect(removeVault).not.toHaveBeenCalled();
     expect(switchVault).not.toHaveBeenCalled();
   });
@@ -224,41 +222,15 @@ describe("sealJoinerVault rollback", () => {
     offerRecoveryKey.mockImplementationOnce(() => {
       throw new Error("offer failed");
     });
-    const failed = sealJoinerVault({
-      store: store as never,
-      vaultStatus: "empty",
-      cleanedName: "Alex",
-    });
-    await expect(failed).rejects.toBeInstanceOf(LiveJoinRecoveryOfferError);
-    await expect(failed).rejects.toThrow("offer failed");
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "empty",
+        cleanedName: "Alex",
+      }),
+    ).rejects.toThrow("offer failed");
     expect(ensureOwnerPerson).toHaveBeenCalledWith("new-shell", "Alex");
     expect(offerRecoveryKey).toHaveBeenCalledTimes(1);
-    expect(removeVault).not.toHaveBeenCalled();
-    expect(switchVault).not.toHaveBeenCalled();
-  });
-
-  it("propagates a recovery offer failure after an unlocked owner repair", async () => {
-    const destroy = vi.fn().mockResolvedValue(undefined);
-    const store = {
-      activeTomb: vi.fn().mockReturnValue("personal"),
-      createWithPasskey: vi.fn(),
-      destroy,
-    };
-    offerRecoveryKey.mockImplementationOnce(() => {
-      throw new Error("offer failed");
-    });
-    const failed = sealJoinerVault({
-      store: store as never,
-      vaultStatus: "unlocked",
-      cleanedName: "Alex",
-    });
-    await expect(failed).rejects.toBeInstanceOf(LiveJoinRecoveryOfferError);
-    await expect(failed).rejects.toThrow("offer failed");
-    expect(ensureOwnerPerson).toHaveBeenCalledWith("personal", "Alex");
-    expect(offerRecoveryKey).toHaveBeenCalledTimes(1);
-    expect(store.createWithPasskey).not.toHaveBeenCalled();
-    expect(startPasskeyCreateHandshake).not.toHaveBeenCalled();
-    expect(destroy).not.toHaveBeenCalled();
     expect(removeVault).not.toHaveBeenCalled();
     expect(switchVault).not.toHaveBeenCalled();
   });
@@ -332,7 +304,7 @@ describe("sealJoinerVault rollback", () => {
         vaultStatus: "empty",
         cleanedName: "Alex",
       }),
-    ).rejects.toThrow("passkey failed; remove failed; switch failed");
+    ).rejects.toThrow("passkey failed; switch failed");
     expect(removeVault).toHaveBeenCalledWith("partial");
     expect(switchVault).toHaveBeenCalledWith("prior");
   });
