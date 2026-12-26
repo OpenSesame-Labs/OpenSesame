@@ -237,6 +237,12 @@ describe("printed text", () => {
     expect(cardFieldsFromText("4242 4242 4242 4242 12")?.number).toBe(
       "4242424242424242",
     );
+    expect(cardFieldsFromText("CARD NO 4242 4242 4242 4242")?.number).toBe(
+      "4242424242424242",
+    );
+    expect(cardFieldsFromText("CARD 4242 4242 4242 4242")?.number).toBe(
+      "4242424242424242",
+    );
     // A misread digit must not leave a shorter number that passes Luhn.
     expect(cardFieldsFromText("4222 2222 2222 2333")).toBeNull();
   });
@@ -269,6 +275,9 @@ describe("printed text", () => {
     expect(
       bankFieldsFromText("IBAN: GB82 WEST 1234 5698 7654 32 USD")?.iban,
     ).toBe("GB82WEST12345698765432");
+    expect(
+      bankFieldsFromText("Account No. 1234 **** **** 5678\nBIC: NWBKGB2L"),
+    ).toEqual({ swift: "NWBKGB2L" });
     expect(bankFieldsFromText("Specimen Bank\nAccount No. 123456780")).toEqual({
       bank: "Specimen Bank",
       accountNumber: "123456780",

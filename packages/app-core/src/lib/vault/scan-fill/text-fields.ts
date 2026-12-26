@@ -68,7 +68,8 @@ function findPan(lines: readonly string[]): Pan | null {
     // A date on the number's line ("… 4242 12/28") is not part of it.
     const undated = text.replaceAll(/(?<!\d)\d{1,2}\/\d{2,4}(?!\d)/gu, " ");
     for (const run of undated.match(
-      /[0-9OQDIl|](?:[ -]?[0-9OQDIl|]){11,18}/gu,
+      // Not joined to a word before it: the O of "NO" is not a zero.
+      /(?<![A-Za-z0-9])[0-9OQDIl|](?:[ -]?[0-9OQDIl|]){11,18}/gu,
     ) ?? []) {
       const pan = panFrom(run);
       if (pan) return { ...pan, line };
@@ -193,11 +194,13 @@ function findRouting(text: string, account: string): string {
   return "";
 }
 
+/** A labelled account number; a masked one ("1234 **** 5678") fills nothing. */
 function findAccountNumber(text: string): string {
   const match =
-    /\b(?:ACCOUNT|ACCT|A\/C)(?: ?(?:NO|NUMBER|#))?\.? ?[:#]? ?(\d[\d -]{2,20}\d)\b/u.exec(
+    /\b(?:ACCOUNT|ACCT|A\/C)(?: ?(?:NO|NUMBER|#))?\.? ?[:#]? ?(\d[\d -]{2,20}\d)\b(.*)$/mu.exec(
       text.toUpperCase(),
     );
+  if (/^[ -]*[*X•·]/u.test(match?.[2] ?? "")) return "";
   const digits = (match?.[1] ?? "").replaceAll(/\D/gu, "");
   return digits.length >= 4 && digits.length <= 17 ? digits : "";
 }
