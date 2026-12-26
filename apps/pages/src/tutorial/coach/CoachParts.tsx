@@ -7,7 +7,7 @@
 import { FIRST_VAULT_GATE_WALK_STEPS } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
 import { readGuideTextReady } from "@opensesame/app-core/tutorial/registry/state.js";
 import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
-import type { GuideTourView } from "@opensesame/guide-runtime";
+import { type GuideTourView, planGuideSteps } from "@opensesame/guide-runtime";
 import {
   type CSSProperties,
   type ReactElement,
@@ -25,6 +25,7 @@ import {
   IconX,
 } from "../../components/Icons.js";
 import type { SupportController } from "../session.js";
+import { runningTourPresentIndex, runningTourProgram } from "../tour-runner.js";
 import { focusStepTextTarget } from "./guide-text-focus.js";
 import { type Box, type CoachPlacement, isTightViewport } from "./placement.js";
 
@@ -64,6 +65,34 @@ function guideTextReadyNow(target: string | null): boolean {
     resolveGuideTargetElement(target)?.getAttribute("data-guide-text-ready") ===
     "true"
   );
+}
+
+/**
+ * The beat on screen ends when its field publishes `guide.text-ready`.
+ * Blur opening that gate is the step, so Next may move in the same gesture.
+ * The password step waits on `editor.password.committed` instead: text-ready
+ * on blur must not call `nextStep` or focus the following field.
+ * With no live cursor, that password target is the same exception.
+ */
+function presentingBeatWaitsForGuideText(tour: GuideTourView): boolean {
+  const program = runningTourProgram();
+  const cursor = runningTourPresentIndex();
+  if (!program || cursor === null) {
+    return tour.target !== "item.editor.password";
+  }
+  const beats = planGuideSteps(program).beats;
+  const beat =
+    beats.find((item) => item.present === cursor) ??
+    beats.find((item) => cursor >= item.start && cursor < item.end);
+  const until = beat?.until;
+  if (
+    until?.subject === "state" &&
+    until.predicate.startsWith("guide.text-ready.")
+  ) {
+    return true;
+  }
+  if (until) return false;
+  return tour.target !== "item.editor.password";
 }
 
 /** Describe a recovery control when the original action cannot yet succeed. */
@@ -306,13 +335,21 @@ export function Foot({
   textGateClosedNow.current = guideTextGateClosed(tour.target);
   const advancedOnPointer = useRef(false);
   const textReadyFrame = useRef(0);
+  // Sampled on pointerdown, before blur. A prefilled password is not
+  // guide-text-ready yet; the blur of this press must not finish the step.
+  const textReadyBeforeGesture = useRef(false);
   useEffect(() => () => cancelAnimationFrame(textReadyFrame.current), []);
+  const blurTextReadyMayAdvance = (): boolean => {
+    if (!tourNow.current.action || textReadyBeforeGesture.current) return true;
+    return presentingBeatWaitsForGuideText(tourNow.current);
+  };
   const canAdvanceNow = (): boolean =>
     canNextNow.current ||
     (readyNow.current &&
       requiredNow.current &&
       textGateClosedNow.current &&
-      guideTextReadyNow(tourNow.current.target));
+      guideTextReadyNow(tourNow.current.target) &&
+      blurTextReadyMayAdvance());
   const advance = (): boolean => {
     if (advancedOnPointer.current || !canAdvanceNow()) return false;
     advancedOnPointer.current = true;
@@ -323,6 +360,7 @@ export function Foot({
     return true;
   };
   const advanceAfterTextReady = (): void => {
+    if (advancedOnPointer.current || !blurTextReadyMayAdvance()) return;
     cancelAnimationFrame(textReadyFrame.current);
     textReadyFrame.current = requestAnimationFrame(() => {
       textReadyFrame.current = 0;
@@ -370,6 +408,9 @@ export function Foot({
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             advancedOnPointer.current = false;
+            textReadyBeforeGesture.current = guideTextReadyNow(
+              tourNow.current.target,
+            );
             if (!canNextNow.current) return;
             // A filled field blurs on this press and re-renders the card
             // before click, which drops nextStep once the step is satisfied.
@@ -381,13 +422,18 @@ export function Foot({
             // Keyboard activation is a click with no pointer press.
             if (event.detail === 0) {
               advancedOnPointer.current = false;
+              textReadyBeforeGesture.current = guideTextReadyNow(
+                tourNow.current.target,
+              );
               advance();
               return;
             }
             // pointerdown already moved a step that was ready. A prefilled
-            // field becomes ready on blur after that pointerdown, so this
-            // click is the same gesture and reads the predicate, not the
-            // commit `useGuideTextReadyStep` has not made yet.
+            // name field becomes ready on blur after that pointerdown, so
+            // this click is the same gesture and reads the predicate, not
+            // the commit `useGuideTextReadyStep` has not made yet. A password
+            // step whose action is still open was not ready before the press
+            // and must stay put.
             if (advancedOnPointer.current) return;
             if (advance()) return;
             advanceAfterTextReady();

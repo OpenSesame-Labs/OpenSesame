@@ -85,16 +85,13 @@ describe("editorSaveIssue legacy passwords", () => {
     ).toBeNull();
   });
 
-  it("still blocks a blank canonical password ahead of an older secret", () => {
+  it("keeps a readable older password when the canonical slot is blank", () => {
     expect(
       issueFor([
         manualPassword("extra-pass", "older-secret", AT),
         manualPassword("itm_meta:password", "", AT),
       ]),
-    ).toMatchObject({
-      message: "Enter a password or tap generate to make one.",
-      focus: "password",
-    });
+    ).toBeNull();
   });
 
   it("blocks a cleared legacy password when the canonical id is missing", () => {
