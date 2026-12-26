@@ -4,14 +4,14 @@
  *
  * It used to be a choice of roads, and the vault was four screens behind the
  * first of them. A first-time tester never got there. So the page is the form
- * itself: a password, the same again, one button. Everything else a person
- * may have come for is a quiet link under it — the guest road (AGENTS.md §5,
- * governed only by the operator's "Allow guests" switch), a file to import, a
- * session to join, a passkey or PIN instead of a password, the setup choices,
- * and sign-in where a provider has been configured. Nothing is put in front
- * of the form (ADR 0090).
+ * itself: a passkey and one button. Everything else a person may have come
+ * for is a quiet link under it — the guest road (AGENTS.md §5, governed only
+ * by the operator's "Allow guests" switch), a file to import, a session to
+ * join, the setup choices, and sign-in where a provider has been configured.
+ * The vault is sealed with the passkey on this form. A separate device-key
+ * road is not offered. Nothing is put in front of the form (ADR 0090).
  *
- * The keyboard lands in the password field.
+ * The keyboard lands on Create my vault.
  */
 
 import { clearAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
@@ -55,8 +55,6 @@ interface FrontDoorProps {
   onOpenSetup: (join?: boolean) => void;
   /** Join a session: a live one browser to browser (ADR 0150), or a Host's. */
   onOpenJoin: () => void;
-  /** Seal the vault with a passkey or a PIN instead of a password. */
-  onUseDeviceKey: () => void;
   /** Sign in first. Absent where no provider is configured. */
   onSignIn?: (() => void) | undefined;
 }
@@ -97,19 +95,18 @@ function GuestFailureAction({
 export function FrontDoor({
   onOpenSetup,
   onOpenJoin,
-  onUseDeviceKey,
   onSignIn,
 }: FrontDoorProps) {
   useSupportRoute("/unlock/door");
   const setupRef = useGuideTarget<HTMLButtonElement>("unlock.setup");
-  const passwordRef = useRef<HTMLInputElement | null>(null);
+  const createRef = useRef<HTMLButtonElement | null>(null);
   const { paneRef, cardRef, notesRef, dial } = useIdleDial();
   const { pending: guestBusy, failure: guestFailed } = useGuestStart();
   const [creating, setCreating] = useState(false);
 
-  // The screen owns its landing: the field the page is about.
+  // The screen owns its landing: the button the page is about.
   useEffect(() => {
-    landFocus(passwordRef.current);
+    landFocus(createRef.current);
   }, []);
 
   function onGuest(): void {
@@ -134,8 +131,8 @@ export function FrontDoor({
             Create your vault
           </h1>
           <p className="door__lede">
-            Choose a password. It locks everything you keep here. You don’t need
-            an account or an email.
+            A passkey locks everything you keep here. You don’t need an account
+            or an email.
           </p>
         </header>
 
@@ -146,7 +143,7 @@ export function FrontDoor({
         <PendingImportNote />
 
         <CreateVaultForm
-          passwordRef={passwordRef}
+          createRef={createRef}
           disabled={guestBusy}
           onBusy={setCreating}
         />
@@ -159,13 +156,6 @@ export function FrontDoor({
           <GuestSkip busy={guestBusy} onGuest={onGuest} />
           <ImportRoadButton />
           <JoinRoadButton variant="foot" onOpen={onOpenJoin} />
-          <button
-            type="button"
-            className="unlock__switch"
-            onClick={onUseDeviceKey}
-          >
-            Use a passkey or PIN instead
-          </button>
           {onSignIn ? (
             <button type="button" className="unlock__switch" onClick={onSignIn}>
               Sign in instead

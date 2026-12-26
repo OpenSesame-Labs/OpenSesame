@@ -24,12 +24,15 @@ export function PasskeyChoice({
   seals,
   value,
   onPick,
+  kindRef,
 }: {
   host: Host;
   /** A first-run seal is being made on the Passkey tab. */
   seals: boolean;
   value: PasskeyAttachment;
   onPick: (kind: PasskeyAttachment) => void;
+  /** The create page mounts its walk on these two choices. */
+  kindRef?: (kind: PasskeyAttachment, element: HTMLButtonElement | null) => void;
 }) {
   if (!host.ok) return <PasskeyHostNote host={host} />;
   if (!seals) return null;
@@ -38,6 +41,7 @@ export function PasskeyChoice({
       {PASSKEY_KINDS.map(({ id, label }) => (
         <button
           key={id}
+          ref={(element) => kindRef?.(id, element)}
           type="button"
           role="tab"
           aria-selected={value === id}

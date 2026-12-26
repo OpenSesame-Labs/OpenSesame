@@ -70,7 +70,7 @@ export function unlockGoVerb(input: GoVerbInput): string {
   if (input.busy) return busyVerb(input);
   if (input.firstRun) {
     if (input.activeMethod === "passkey") return "Create vault with passkey";
-    if (input.activeMethod === "pin") return "Create vault with PIN";
+    // A PIN or password never names the seal button.
     return "Create my vault";
   }
   if (input.awaitingSecondStep) return "Confirm code";
@@ -85,7 +85,7 @@ export function unlockTitle(input: {
   awaitingSecondStep: boolean;
 }): string {
   if (input.signIn) return "Sign in";
-  if (input.firstRun) return "Use a passkey or PIN";
+  if (input.firstRun) return "Seal with a passkey";
   if (input.awaitingSecondStep) return "Confirm it’s you";
   return "Unlock";
 }

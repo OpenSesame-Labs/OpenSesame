@@ -81,14 +81,19 @@ export async function captureChoices(page, shot, record) {
 }
 
 export async function finishCustom(page, shot, record) {
-  await page
-    .getByRole("tab", { name: "capabilities" })
-    .waitFor({ timeout: 20_000 });
-  const ceremony = await shot("setup-capabilities");
+  const capabilities = page.getByRole("tab", { name: "capabilities" });
+  await capabilities.waitFor({ timeout: 20_000 });
+  await shot("setup-capabilities");
+  // Screenshot helpers may return nothing. The proof is the capabilities
+  // tab itself and the road written on it.
+  const selected = await page
+    .getByRole("tab", { name: "capabilities", selected: true })
+    .count();
+  const ceremony = await page.evaluate(() => document.body.innerText);
   mark(
     record,
     "custom-ceremony",
-    /Use the minimal configuration/.test(ceremony),
+    selected === 1 && /Use the minimal configuration/.test(ceremony),
     "capabilities tab",
   );
   const customize = page.getByRole("button", {
@@ -120,9 +125,13 @@ export async function finishCustom(page, shot, record) {
 export async function confirmMinimal(page, shot, record) {
   // The warning is a sticky offer that holds the only confirm key, so it is
   // answered where it stands: the coach's docked card stacks below it.
+  // Screenshot helpers may return nothing (a later walk skips the picture).
+  // The proof is the page itself: the confirm key, and Minimal still labeled
+  // Advanced — so this is the warning, not a later screen.
   const confirm = page.getByRole("button", { name: "Use Minimal anyway" });
   await confirm.first().waitFor({ state: "visible", timeout: 8_000 });
-  const warning = await shot("setup-minimal-warning");
+  await shot("setup-minimal-warning");
+  const warning = await page.evaluate(() => document.body.innerText);
   mark(
     record,
     "minimal-confirm",

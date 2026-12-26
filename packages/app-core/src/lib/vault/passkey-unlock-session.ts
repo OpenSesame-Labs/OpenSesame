@@ -10,7 +10,11 @@ import {
   importVaultKey,
   mintVaultKey,
 } from "@opensesame/vault-core";
-import type { PasskeyCreateOptions } from "./protection/adapters/webauthn-prf-ceremony.js";
+import {
+  type BegunPasskeyCreate,
+  type PasskeyCreateOptions,
+  finishPasskeyCreateCeremony,
+} from "./protection/adapters/webauthn-prf-ceremony.js";
 import { protectorToUnlockRecord } from "./protection/adapters/webauthn-prf-ops.js";
 import { capsuleRecordsFor } from "./protection/unlock-protector-methods.js";
 import {
@@ -61,27 +65,42 @@ export async function sealNewVaultWithPasskey(
   ) => Promise<void>,
   signal?: AbortSignal,
   options?: PasskeyCreateOptions,
+  begun?: BegunPasskeyCreate,
 ): Promise<void> {
   const aborted = () =>
     new DOMException("The operation was aborted.", "AbortError");
   if (signal?.aborted) throw aborted();
-  const { vaultKey, rawVaultKey } = await mintVaultKey();
+  // The prompt is already in flight when the tap passed `begun`. Otherwise
+  // start it before minting. Awaiting mintVaultKey first drops WebKit's user
+  // activation, and Safari then reports the create as cancelled.
+  const ceremonyTask = begun
+    ? finishPasskeyCreateCeremony(begun)
+    : createPasskeyUnlockCeremony(undefined, signal, options);
+  const mintedTask = mintVaultKey();
+  let rawVaultKey: Uint8Array | null = null;
   try {
-    const ceremony = await createPasskeyUnlockCeremony(
-      undefined,
-      signal,
-      options,
-    );
+    const ceremony = await ceremonyTask;
     if (signal?.aborted) throw aborted();
+    const minted = await mintedTask;
+    rawVaultKey = minted.rawVaultKey;
     const record = await wrapVaultKeyWithCeremony(rawVaultKey, ceremony);
     const header: VaultHeader = {
       v: 1,
       createdAt: new Date().toISOString(),
       unlocks: { passkey: record },
     };
-    await persist(header, vaultKey, rawVaultKey);
+    // A kind switch aborts during wrap. Persist only if this attempt is
+    // still current; otherwise the seal would commit and the form would
+    // have to skip the recovery offer.
+    if (signal?.aborted) throw aborted();
+    await persist(header, minted.vaultKey, rawVaultKey);
+    rawVaultKey = null;
   } catch (error) {
-    rawVaultKey.fill(0);
+    if (rawVaultKey) rawVaultKey.fill(0);
+    else {
+      const minted = await mintedTask.catch(() => null);
+      minted?.rawVaultKey.fill(0);
+    }
     throw error;
   }
 }

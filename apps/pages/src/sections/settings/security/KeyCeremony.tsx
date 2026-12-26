@@ -157,9 +157,10 @@ export function KeyCard({
     );
   }
 
+  if (kind !== "pin") return null;
   return (
     <SecretKeyCard
-      kind={kind}
+      kind="pin"
       view={view}
       busy={busy}
       run={run}
@@ -181,7 +182,8 @@ function removeName(kind: KeyKind): string {
  * A key's whole sheet body: its card, then the other keys as alternatives
  * that expand the same card in place — "Use a passkey instead" while adding,
  * "Add a passkey" while changing or removing (the road the last-key rule
- * points at). Never a second dialect of form.
+ * points at). Never a second dialect of form. A password or PIN does not
+ * seal the vault header.
  */
 export function KeyCeremony({
   kind,
@@ -202,7 +204,7 @@ export function KeyCeremony({
   onDone: () => void;
   reason?: "authenticator";
 }) {
-  const others = (["password", "passkey", "pin"] as const).filter(
+  const others = (["passkey"] as const).filter(
     (id) => id !== kind && !enrolled.includes(id),
   );
   const alts: CeremonyAlt[] = [];

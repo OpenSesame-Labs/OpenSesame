@@ -1,10 +1,10 @@
 /**
  * `opensesame-id vault verify <file>` and `vault ls <file>` (ADR 0133 §5):
- * open a sealed vault export or offline backup with its master password,
- * through the same read path the Pages PWA uses, and print what may be shown
- * — the tomb, whether the body is bound to it, its revision, and each item's
- * name, kind and path. No field value is ever printed. The password is read
- * from a terminal only.
+ * open a sealed vault export or offline backup with that file's own
+ * password, through the same read path the Pages PWA uses, and print what
+ * may be shown — the tomb, whether the body is bound to it, its revision,
+ * and each item's name, kind and path. No field value is ever printed.
+ * The file password is not a vault seal. It is read from a terminal only.
  */
 import { readFile } from "node:fs/promises";
 import { configureHost } from "@opensesame/app-core/host.js";
@@ -26,7 +26,7 @@ type VaultCommand = Extract<
 >;
 
 export interface VaultDependencies {
-  /** Read the master password; the default reads the terminal only. */
+  /** Read the backup file's password; the default reads the terminal only. */
   readPassword?: (prompt: string) => Promise<string>;
 }
 
@@ -38,7 +38,7 @@ function describe(opened: OpenedVaultFile): string {
 }
 
 function refusal(error: Error): string {
-  if (error instanceof WrongPasswordError) return "Wrong master password.";
+  if (error instanceof WrongPasswordError) return "Wrong backup password.";
   if (error instanceof VaultCorruptError)
     return `Not a readable vault file: ${scrubText(error.message)}`;
   return scrubText(error.message);
@@ -51,7 +51,7 @@ export async function runVaultCommand(
   configureHost(createNodeHost());
   const text = await readFile(command.file, "utf8");
   const readPassword = deps?.readPassword ?? readPasswordFromTty;
-  const password = await readPassword("Master password: ");
+  const password = await readPassword("Backup password: ");
   let opened: OpenedVaultFile;
   try {
     opened = await openVaultFile(text, password);

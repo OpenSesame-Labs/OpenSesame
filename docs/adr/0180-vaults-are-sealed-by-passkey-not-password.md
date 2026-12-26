@@ -1,10 +1,11 @@
 # ADR 0180 — A new vault is sealed by a passkey, never a master password
 
-- **Status:** Accepted — implemented in Pages, including vault-key rotation; the CLI and Node host still use typed passwords (see Consequences)
+- **Status:** Accepted — amended 2026-12-25. A password or a PIN never creates, seals, or opens a vault header. A legacy vault whose only seal is a password or a PIN is not unlocked; recreate it with a passkey. That destroys the vault on this device.
 - **Date:** 2026-10-06
 - **Deciders:** OpenSesame maintainers
 - **Amended by:** [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md)
-  (§1: a strong password may seal a new vault, and is what the first page asks for)
+  (the first screen is still one page). ADR 0232 §2's password seal is
+  withdrawn: a password does not unlock a vault.
 - **Supplements:** ADR 0091 ([account exits and the unlock ceremony](0091-account-exits-and-unlock-ceremony.md)),
   ADR 0158 ([Settings rows act or are absent](0158-settings-rows-act-or-are-absent.md))
 
@@ -19,61 +20,52 @@ take the other road: the only way in is a passkey.
 
 ## Decision
 
-1. **The Pages app never creates a master password.** First-run sealing
-   (`unlockMethodTabs`) offers a passkey, or a PIN where the browser cannot
-   make one — no Password tab, no strength meter, no unlock reminder, no
-   confirm field. `submitFirstRunUnlock` refuses any method but those two.
-2. **Settings › Security never adds or changes one.** The Password row is
-   drawn only on a vault that already holds a password wrap, and its one
-   action is Remove (ADR 0158: a row acts or is absent). `SecretKeyCard` is
-   the PIN card; there is no password card and no "Use a password instead"
-   alternative in any key sheet. The tutorial "Change the master password"
-   and its `settings.master-password` target are gone.
-3. **An existing vault still opens.** A header that already carries a
-   password wrap keeps its Password tab at unlock, exactly as before — the
-   header on disk says which challenges the vault enrolled, and removing the
-   tab would strand data that has no recovery. The person is moved off it
-   from Settings: add a passkey, then Remove the password (refused while it
-   is the last key, as ever).
-4. **The storage primitives stay.** `VaultStore.create(password)`,
-   `unlock(password)`, `enrollPassword` and `changeMasterPassword` remain in
-   `@opensesame/app-core` because the CLI (`opensesame-id`, no WebAuthn), the
-   Node host, the offline-backup reader and the test fixtures need a typed
-   key. No Pages screen calls the three that create or change one.
-5. **Vault-key rotation never creates a password.** A vault that holds one
-   proves it and keeps it, as before. Any other vault is re-keyed under a
-   new passkey (the wrap is made, and the prompt answered, before any key
-   changes), or under a new PIN where WebAuthn cannot run
-   (`rotateCompromisedRoot({ passkey: true } | { pin })`). A password
-   offered to a vault that holds none, or a passkey to one that does, is
-   refused.
-6. **The PIN stays, deliberately.** A passkey needs a secure hostname and a
-   WebAuthn PRF authenticator, and the browser cannot tell which until the
-   ceremony runs, so a vault with no typed road would strand people on
-   authenticators without PRF. The PIN is a device-local key that never
-   syncs, and the duress code shares its field. It is the explicit fallback,
-   not a peer of the passkey; if a future browser reports PRF support before
-   the ceremony, the PIN tab should be drawn only when that says no.
+1. **Nothing in the product creates or opens a vault with a password.**
+   First-run sealing is a passkey. There is no Password tab, no strength
+   meter, no unlock reminder, and no confirm field. The client CLI does not
+   ask for a master password to create or open the device vault.
+2. **Settings › Security never adds or changes one.** There is no password
+   card and no "Use a password instead" alternative. The tutorial "Change
+   the master password" and its `settings.master-password` target are gone.
+3. **A password never opens a vault.** A header whose only seal is a
+   password wrap is refused. The vault is recreated with a passkey, and
+   that destroys the vault on this device. A passkey enrolled beside that
+   wrap still opens the vault; the password wrap itself is not an unlock.
+   A password saved on an item inside a vault is a different fact and stays.
+4. **Test fixtures are the only password wrap.** `VaultStore.create`,
+   `unlock`, `enrollPassword` and `changeMasterPassword` throw unless the
+   test allowance is on. The CLI refuses before it would call them. A backup
+   file may still ask for that file's own password (`vault verify`, `vault
+   ls`, `vault import`); that prompt is not a vault seal.
+5. **Vault-key rotation never creates a password.** A vault is re-keyed
+   under a new passkey (the wrap is made, and the prompt answered, before
+   any key changes). A password offered as the new seal is refused. A vault
+   that already carries a password wrap is not unlocked with it.
+6. **A PIN does not seal or open the header.** A host that cannot complete
+   a passkey shows how to fix the host, or how to delete the vault. It does
+   not offer a PIN wrap. A legacy vault whose only seal is a password or a
+   PIN is recreated with a passkey, and that destroys the vault on this
+   device. A code typed after a passkey (duress) is not a header wrap. A PIN
+   record stored beside a passkey is auxiliary metadata: it is not an unlock
+   tab, and it does not open the vault.
 
 ## Consequences
 
-- **A PIN does not leave the device.** The tailnet-sync snapshot carries the
-  password wrap and passkey PRF wraps but deliberately not the PIN wrap
-  (`tailnet-sync/snapshot.ts`). With the password gone, a vault that should
-  open on a second device needs a passkey; a PIN-only vault stays on its
-  device. This is the existing rule, now with one fewer portable road.
+- **A PIN wrap is not an unlock.** A vault whose only seal is a PIN is
+  recreated with a passkey, and that destroys the vault on this device.
+  The tailnet-sync snapshot still omits a PIN wrap
+  (`tailnet-sync/snapshot.ts`). A passkey is what opens the vault on a
+  second device.
 - **A fix found on the way.** Rotating the key re-sealed only the body, so a
   vault with any other sealed file (the tomb index at least) failed to unlock
   after a rotation. `rekeyTomb` now re-seals every file first, all-or-nothing.
-- **`verify:tailnet-sync` seeds its first device through the store.** Its
-  second device must adopt a vault from a wrap that travels: a PIN never does,
-  a password can no longer be made by a screen, and Chromium's virtual
-  authenticator does not carry a credential's PRF secret across devices
-  (`WebAuthn.getCredentials` omits it; probed). So device A's vault is sealed
-  under a master password by `fixtures/vault-seed.ts` (the way
-  `fixtures/local-iam.ts` seeds), and both devices unlock it from the screen.
-- **Still typed passwords:** the CLI (`opensesame-id`, no WebAuthn), the Node
-  host, `opensesame vault verify` and the test fixtures. No Pages screen calls
-  `VaultStore.create`, `enrollPassword` or `changeMasterPassword`.
-- Browser journeys that sealed a vault with a password (`verify:*`) seal
-  with a PIN instead.
+- **A test fixture may still seal a password wrap.** `verify:tailnet-sync`
+  can seed a device through the store, behind the test allowance. That is
+  not a product unlock: the product refuses the header, and a person
+  recreates the vault with a passkey. A PIN never travels.
+- **No password unlock, including the CLI.** `opensesame-id` does not create
+  or open the device vault with a password. A legacy password-wrapped vault
+  is recreated with a passkey. `vault verify` and `vault ls` still read the
+  backup file's own password, which is not a vault seal. Test fixtures may
+  seal a password wrap only behind the test allowance.
+- Browser journeys do not seal a vault with a password.

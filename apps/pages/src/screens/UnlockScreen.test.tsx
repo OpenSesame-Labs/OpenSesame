@@ -1,4 +1,6 @@
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
+import { webauthnHostSeams } from "@opensesame/app-core/lib/vault/webauthn-host.js";
 import { sessionStore } from "@opensesame/app-core/ports.js";
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
@@ -18,16 +20,14 @@ import {
   UPSTREAM,
   beginSignIn,
   catalogSettled,
-  chooseSealMethod,
   continueAsGuest,
   endSession,
   goFirstRunSignIn,
-  goLocalOnly,
+  installPasskeyCreateStub,
   identifierInput,
   listFederatedProviders,
   lookupOrgByDomain,
   lookupOrgTenant,
-  masterInput,
   openSignIn,
   passkeySettled,
   requestEmailMagicLink,
@@ -38,6 +38,7 @@ import {
   submitIdentifier,
   upstreamHolder,
   userMenuTrigger,
+  recoveryProtectorHeader,
   v,
 } from "./unlock-screen-harness.js";
 
@@ -71,148 +72,68 @@ describe("UnlockScreen — first run", () => {
 
   afterEach(cleanup);
 
-  it("seals with a passkey without asking for a master password", async () => {
+  it("seals with a passkey without asking for a master password", () => {
     render(<UnlockScreen />);
-    goLocalOnly();
     expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
+      screen.getByRole("heading", { name: "Create your vault" }),
     ).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Create my vault" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Seal with a passkey" }),
+    ).toBeNull();
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(submitButton().getAttribute("aria-label")).toContain(
-      "Create vault with passkey",
-    );
+    expect(screen.queryByLabelText("Password")).toBeNull();
     expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-    );
     expect(v.store.create).not.toHaveBeenCalled();
   });
 
-  it("seals with a PIN without asking for a master password", async () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(submitButton().getAttribute("aria-label")).toContain(
-      "Create vault with PIN",
-    );
-    expect(submitButton().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPin).toHaveBeenCalledWith("48291037"),
-    );
-    expect(v.store.create).not.toHaveBeenCalled();
-  });
-
-  it("hides passkey and falls back to a PIN when WebAuthn cannot run", () => {
+  it("draws no PIN seal when WebAuthn cannot run", () => {
     v.host = {
       ok: false,
       reason: "Passkeys need a DNS hostname.",
       fixUrl: "http://localhost:5180/",
     };
     render(<UnlockScreen />);
-    goLocalOnly();
-    expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
-    // A password is never offered to seal a new vault (ADR 0180).
-    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByLabelText(/password/i)).toBeNull();
-  });
-
-  it("switching methods cancels a pending first-run passkey seal", async () => {
-    v.store.createWithPasskey.mockImplementation(
-      (signal?: AbortSignal) =>
-        new Promise((_, reject) => {
-          signal?.addEventListener("abort", () =>
-            reject(
-              new DOMException("The operation was aborted.", "AbortError"),
-            ),
-          );
-        }),
-    );
-    render(<UnlockScreen />);
-    goLocalOnly();
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
-    await waitFor(() =>
-      expect(
-        overlapCast<unknown, HTMLInputElement>(
-          screen.getByLabelText("Device PIN"),
-        ).disabled,
-      ).toBe(false),
-    );
-    expect(listNotices().filter((n) => n.kind === "status")).toEqual([]);
-    expect(v.store.create).not.toHaveBeenCalled();
-  });
-
-  it("never offers a master password to seal a new vault", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
     expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByLabelText(/password/i)).toBeNull();
+    expect(screen.queryByLabelText(/^Password$/)).toBeNull();
   });
 
-  it("keeps the PIN seal disabled until the PIN and its twin line up", () => {
+  it("does not offer a password beside the passkey create", () => {
     render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291038" },
-    });
-    expect(submitButton().disabled).toBe(true);
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByLabelText("Type it again")).toBeNull();
+    expect(screen.queryByLabelText(/Master password/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Use a password instead" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
   });
 
-  it("shows create failures inline", async () => {
-    v.store.createWithPin.mockRejectedValue(
-      new Error("storage quota exceeded"),
-    );
+  it("never offers a master password or PIN to seal a new vault", () => {
     render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.click(submitButton());
-    await expectSaidOnForm("storage quota exceeded");
-  });
-
-  it("offers the no-key road on first run as the local seal", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
-    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("heading", { name: "Create your vault" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+    expect(screen.queryByLabelText(/^Password$/)).toBeNull();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
   });
 
   it("offers one no-account road, the local seal, on first run", () => {
@@ -224,14 +145,16 @@ describe("UnlockScreen — first run", () => {
     noButton("Skip to the guest vault");
   });
 
-  it("drops the guest link on the local-only road and beside an existing vault", () => {
+  it("keeps one guest road on the create page, and none beside an existing vault", () => {
     render(<UnlockScreen />);
-    goLocalOnly();
     expect(
-      screen.queryByRole("button", {
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
+    expect(
+      screen.getAllByRole("button", {
         name: "Try it without saving",
       }),
-    ).toBeNull();
+    ).toHaveLength(1);
     cleanup();
     v.state.status = "locked";
     render(<UnlockScreen />);
@@ -655,11 +578,13 @@ describe("UnlockScreen — password unlock", () => {
       durable: true,
       awaitingSecondStep: false,
     };
-    v.methods = ["password"];
-    v.preferred = "password";
+    v.methods = ["passkey"];
+    v.preferred = "passkey";
     v.host = { ok: true };
     for (const fn of Object.values(v.store)) fn.mockReset();
     v.store.unlock.mockResolvedValue(undefined);
+    v.store.unlockWithPasskey.mockResolvedValue(undefined);
+    v.store.recreateWithPasskey.mockResolvedValue(undefined);
   });
 
   afterEach(cleanup);
@@ -739,15 +664,165 @@ describe("UnlockScreen — password unlock", () => {
     expect(github.className).toContain("signin__provider--github");
   });
 
-  it("shows the stored reminder and exactly the challenges this vault enrolled", () => {
+  it("shows the passkey this vault can open, and no password tab", () => {
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { name: "Unlock" })).toBeTruthy();
-    // Only what the header on disk says is enrolled: a PIN tab for a vault
-    // with no PIN was a challenge that could only fail.
-    expect(screen.getByRole("tab", { name: "Password" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-    expect(screen.getByText(/my usual place/)).toBeTruthy();
+    expect(screen.queryByText(/my usual place/)).toBeNull();
+  });
+
+  it("draws no password tab when a password wrap is the only method", async () => {
+    installPasskeyCreateStub();
+    v.methods = ["password"];
+    v.preferred = "password";
+    render(<UnlockScreen />);
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByLabelText("Master password")).toBeNull();
+    expect(screen.queryByText(/nothing here can open it/)).toBeNull();
+    expect(
+      screen.getByText(
+        "Sealed with a password or PIN. Replacing it destroys this vault on this device.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/OpenSesame now seals/i)).toBeNull();
+    expect(screen.queryByText(/old password or PIN cannot open/i)).toBeNull();
+    const go = submitButton();
+    expect(go.disabled).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace vault with passkey" }),
+    );
+    expect(go.getAttribute("aria-label")).toMatch(/passkey/i);
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    await waitFor(() =>
+      expect(v.store.recreateWithPasskey).toHaveBeenCalledTimes(1),
+    );
+    expect(v.store.destroy).not.toHaveBeenCalled();
+    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
+    expect(v.store.unlockWithPasskey).not.toHaveBeenCalled();
+    expect(v.store.unlock).not.toHaveBeenCalled();
+  });
+
+  it("surfaces WebAuthn host failure in the tray for a password-only vault", () => {
+    v.methods = ["password"];
+    v.preferred = "password";
+    v.host = {
+      ok: false,
+      reason: "Passkeys need a DNS hostname.",
+      fixUrl: "http://localhost:5180/",
+    };
+    render(<UnlockScreen />);
+    expect(
+      screen.getByText(/Replacing it destroys this vault on this device/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/only after this device can run/i)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Replace vault with passkey" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Continue on localhost" }),
+    ).toBeTruthy();
+    expect(submitButton().disabled).toBe(true);
+    expect(listNotices().some((n) => n.id === "unlock:passkey-host")).toBe(true);
+  });
+
+  it("offers delete when a password-only vault has no passkey host to move to", () => {
+    v.methods = ["password"];
+    v.preferred = "password";
+    v.host = {
+      ok: false,
+      reason: "Passkeys need a DNS hostname.",
+      fixUrl: null,
+    };
+    render(<UnlockScreen />);
+    expect(
+      screen.queryByRole("button", { name: "Replace vault with passkey" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete this vault" }));
+    expect(v.store.destroy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete vault" }));
+    expect(v.store.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the passkey-host notice when each host check is a new object", async () => {
+    v.methods = ["password"];
+    v.preferred = "password";
+    v.host = {
+      ok: false,
+      reason: "Passkeys need a DNS hostname.",
+      fixUrl: "http://localhost:5180/",
+    };
+    const check = webauthnHostSeams.checkWebauthnHost;
+    webauthnHostSeams.checkWebauthnHost = () => ({
+      ok: v.host.ok,
+      hostname: "10.0.0.8",
+      fixUrl: v.host.fixUrl ?? null,
+      reason: v.host.reason ?? "",
+    });
+    try {
+      const view = render(<UnlockScreen />);
+      await waitFor(() => {
+        expect(
+          listNotices().filter((notice) => notice.id === "unlock:passkey-host"),
+        ).toHaveLength(1);
+      });
+      const settled = listNotices().find(
+        (notice) => notice.id === "unlock:passkey-host",
+      );
+      view.rerender(<UnlockScreen />);
+      view.rerender(<UnlockScreen />);
+      expect(
+        listNotices().find((notice) => notice.id === "unlock:passkey-host"),
+      ).toBe(settled);
+    } finally {
+      webauthnHostSeams.checkWebauthnHost = check;
+    }
+  });
+
+  it("stays on the create page instead of a device-key seal", () => {
+    setupHolder.current = ANSWERED;
+    v.state = {
+      status: "empty",
+      header: null,
+      lockedOutUntil: null,
+      failedAttempts: 0,
+      durable: true,
+      awaitingSecondStep: false,
+    };
+    v.methods = ["passkey"];
+    render(<UnlockScreen />);
+    expect(
+      screen.getByRole("heading", { name: "Create your vault" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back to start" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+  });
+
+  it("keeps the legacy vault when passkey recreate is dismissed", async () => {
+    installPasskeyCreateStub();
+    v.store.recreateWithPasskey.mockRejectedValue(
+      new PrfCeremonyError(
+        "canceled",
+        "Passkey was cancelled or timed out. Try again.",
+      ),
+    );
+    v.methods = ["password"];
+    v.preferred = "password";
+    render(<UnlockScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace vault with passkey" }),
+    );
+    fireEvent.click(submitButton());
+    await waitFor(() =>
+      expect(v.store.recreateWithPasskey).toHaveBeenCalledTimes(1),
+    );
+    expect(v.store.destroy).not.toHaveBeenCalled();
   });
 
   it("announces the authenticator step before the key when this vault enrolled one", () => {
@@ -815,42 +890,6 @@ describe("UnlockScreen — password unlock", () => {
     expect(beginSignIn).toHaveBeenCalledWith(UPSTREAM, {});
   });
 
-  it("unlocks with the typed password and clears the field", async () => {
-    render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    const master = masterInput();
-    expect(submitButton().disabled).toBe(true);
-    fireEvent.change(master, { target: { value: "open sesame" } });
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.unlock).toHaveBeenCalledWith("open sesame"),
-    );
-    await waitFor(() => expect(master.value).toBe(""));
-  });
-
-  it("shows unlock failures and clears the field", async () => {
-    v.store.unlock.mockRejectedValue(new Error("wrong password"));
-    render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    const master = masterInput();
-    fireEvent.change(master, { target: { value: "nope" } });
-    fireEvent.click(submitButton());
-    await expectSaidOnForm("wrong password");
-    expect(master.value).toBe("");
-  });
-
-  it("translates WebAuthn-flavoured errors into remediation text", async () => {
-    v.store.unlock.mockRejectedValue(
-      new Error("SecurityError: invalid domain"),
-    );
-    render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    fireEvent.change(masterInput(), { target: { value: "nope" } });
-    fireEvent.click(submitButton());
-    await expectSaidOnForm("webauthn: SecurityError: invalid domain");
-  });
-
   it("points at localhost when passkeys cannot work on this host", () => {
     v.methods = ["passkey", "password"];
     v.preferred = "passkey";
@@ -903,14 +942,14 @@ describe("UnlockScreen — password unlock", () => {
     expect(submitButton().disabled).toBe(true);
     // Method switching is frozen for the countdown too. The user menu stays
     // live so you can still sign in as somebody else.
-    for (const name of ["Passkey", "PIN", "Password"]) {
-      const tab = screen.getByRole("tab", { name });
-      expect(overlapCast<unknown, HTMLButtonElement>(tab).disabled).toBe(true);
-    }
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+    const tab = screen.getByRole("tab", { name: "Passkey" });
+    expect(overlapCast<unknown, HTMLButtonElement>(tab).disabled).toBe(true);
   });
 });
 
-describe("UnlockScreen — PIN unlock", () => {
+describe("UnlockScreen — PIN is not an unlock method", () => {
   beforeEach(() => {
     v.state = {
       status: "locked",
@@ -920,45 +959,50 @@ describe("UnlockScreen — PIN unlock", () => {
       durable: true,
       awaitingSecondStep: false,
     };
-    v.methods = ["password", "pin"];
-    v.preferred = "password";
+    v.methods = ["passkey", "pin"];
+    v.preferred = "pin";
     v.host = { ok: true };
     for (const fn of Object.values(v.store)) fn.mockReset();
     v.store.unlockWithPin.mockResolvedValue(undefined);
+    v.store.unlockWithPasskey.mockResolvedValue(undefined);
+    v.store.recreateWithPasskey.mockResolvedValue(undefined);
   });
 
   afterEach(cleanup);
 
-  it("switches to the PIN tab and unlocks with the PIN", async () => {
+  it("keeps a passkey road and does not unlock with the PIN", async () => {
     render(<UnlockScreen />);
-    const tab = screen.getByRole("tab", { name: "PIN" });
-    expect(tab.getAttribute("aria-selected")).toBe("false");
-    fireEvent.click(tab);
-    expect(tab.getAttribute("aria-selected")).toBe("true");
-
-    const pin = overlapCast<unknown, HTMLInputElement>(
-      screen.getByLabelText("PIN"),
-    );
-    fireEvent.change(pin, { target: { value: "123" } });
-    expect(submitButton().disabled).toBe(true);
-    fireEvent.change(pin, { target: { value: "12345678" } });
-    expect(submitButton().disabled).toBe(false);
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByLabelText("PIN")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
     fireEvent.click(submitButton());
     await waitFor(() =>
-      expect(v.store.unlockWithPin).toHaveBeenCalledWith("12345678"),
+      expect(v.store.unlockWithPasskey).toHaveBeenCalledTimes(1),
     );
-    await waitFor(() => expect(pin.value).toBe(""));
+    expect(v.store.unlockWithPin).not.toHaveBeenCalled();
+    expect(v.store.unlock).not.toHaveBeenCalled();
   });
 
-  it("shows PIN failures", async () => {
-    v.store.unlockWithPin.mockRejectedValue(new Error("bad PIN"));
+  it("replaces a PIN-only vault with a passkey and does not unseal the PIN", async () => {
+    installPasskeyCreateStub();
+    v.methods = ["pin"];
+    v.preferred = "pin";
     render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
-    fireEvent.change(screen.getByLabelText("PIN"), {
-      target: { value: "12345678" },
-    });
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByLabelText("PIN")).toBeNull();
+    expect(
+      screen.getByText(/Replacing it destroys this vault on this device/),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace vault with passkey" }),
+    );
     fireEvent.click(submitButton());
-    await expectSaidOnForm("bad PIN");
+    await waitFor(() =>
+      expect(v.store.recreateWithPasskey).toHaveBeenCalledTimes(1),
+    );
+    expect(v.store.unlockWithPin).not.toHaveBeenCalled();
+    expect(v.store.unlock).not.toHaveBeenCalled();
+    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
   });
 });
 
@@ -972,7 +1016,8 @@ describe("UnlockScreen — passkey unlock", () => {
       durable: true,
       awaitingSecondStep: false,
     };
-    v.methods = ["passkey", "password"];
+    v.state.header = recoveryProtectorHeader;
+    v.methods = ["passkey"];
     v.preferred = "passkey";
     v.host = { ok: true };
     for (const fn of Object.values(v.store)) fn.mockReset();
@@ -1065,20 +1110,20 @@ describe("UnlockScreen — passkey unlock", () => {
     await waitFor(() =>
       expect(v.store.unlockWithPasskey).toHaveBeenCalledTimes(1),
     );
-    // The prompt is pending ("blocking") — the Password tab must still be live.
-    const passwordTab = overlapCast<unknown, HTMLButtonElement>(
-      screen.getByRole("tab", {
-        name: /Password/,
-      }),
+    // The prompt is pending ("blocking") — another enrolled road stays live.
+    const recoveryTab = overlapCast<unknown, HTMLButtonElement>(
+      screen.getByRole("tab", { name: "Recovery key" }),
     );
-    expect(passwordTab.disabled).toBe(false);
-    fireEvent.click(passwordTab);
-    // The ceremony was aborted, no error surfaced, and the password form works.
-    await waitFor(() => expect(masterInput().disabled).toBe(false));
+    expect(recoveryTab.disabled).toBe(false);
+    fireEvent.click(recoveryTab);
+    // The ceremony was aborted, no error surfaced, and the other road works.
+    const recovery = screen.getByLabelText("Recovery key");
+    await waitFor(() => expect(recovery).toHaveProperty("disabled", false));
     expect(listNotices().filter((n) => n.kind === "status")).toEqual([]);
-    expect(submitButton().getAttribute("aria-label")).toContain("Unlock");
-    fireEvent.change(masterInput(), { target: { value: "hunter2" } });
+    expect(submitButton().getAttribute("aria-label")).toContain("recovery");
+    fireEvent.change(recovery, { target: { value: "abcd-efgh" } });
     expect(submitButton().disabled).toBe(false);
+    expect(v.store.unlockWithPin).not.toHaveBeenCalled();
   });
 
   it("a cancelled passkey prompt never surfaces as an error", async () => {
@@ -1097,8 +1142,13 @@ describe("UnlockScreen — passkey unlock", () => {
     await waitFor(() =>
       expect(v.store.unlockWithPasskey).toHaveBeenCalledTimes(1),
     );
-    fireEvent.click(screen.getByRole("tab", { name: /Password/ }));
-    await waitFor(() => expect(masterInput().disabled).toBe(false));
+    fireEvent.click(screen.getByRole("tab", { name: "Recovery key" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Recovery key")).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     expect(screen.queryByText(/^webauthn:/)).toBeNull();
   });
 });
@@ -1113,8 +1163,8 @@ describe("UnlockScreen — TOTP step-up", () => {
       durable: true,
       awaitingSecondStep: true,
     };
-    v.methods = ["password"];
-    v.preferred = "password";
+    v.methods = ["passkey"];
+    v.preferred = "passkey";
     v.host = { ok: true };
     for (const fn of Object.values(v.store)) fn.mockReset();
     v.store.confirmTotp.mockResolvedValue(undefined);

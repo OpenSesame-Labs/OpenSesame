@@ -1,6 +1,16 @@
 /** @vitest-environment jsdom */
 
-import { reloadIsHeld } from "@opensesame/app-core/lib/dirty-edit.js";
+import {
+  anyDirtyEdit,
+  reloadIsHeld,
+  resetDirtyEdits,
+} from "@opensesame/app-core/lib/dirty-edit.js";
+import {
+  PASSWORD_SEAL_REFUSED_DETAIL,
+  PASSWORD_SEAL_REFUSED_SUMMARY,
+  PasswordSealRefused,
+} from "@opensesame/app-core/lib/vault/password-seal-refusal.js";
+import type { PasskeyCreateOptions } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
 import { createRef } from "react";
 import {
   VAULT_ELSEWHERE,
@@ -8,6 +18,7 @@ import {
 } from "../setup/apply-configuration.js";
 import { CreateVaultForm, createVaultDependencies } from "./CreateVaultForm.js";
 import "fake-indexeddb/auto";
+import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import {
   offerRecoveryKey,
   recoveryKeyOffered,
@@ -34,34 +45,52 @@ import { GoToMyVault, goToMyVaultDependencies } from "../unlock/Notes.js";
 
 const original = { ...createVaultDependencies };
 const originalMaking = { ...makeVaultDependencies };
-const create = vi.fn<(password: string) => Promise<void>>();
+const createWithPasskey =
+  vi.fn<
+    (
+      signal?: AbortSignal,
+      options?: PasskeyCreateOptions,
+      begun?: { pending: Promise<Credential | null> },
+    ) => Promise<void>
+  >();
+const credentialCreate = vi.fn(() => Promise.resolve(null));
+
+const passkeyHandle = () =>
+  expect.objectContaining({ pending: expect.any(Promise) });
 const offerKey = vi.fn();
 const applyDefaults = vi.fn<() => Promise<"applied">>();
 const completeSetup = vi.fn();
 const reload = vi.fn();
 
-const GOOD = "copper lantern meadow";
-
-function type(password: string, confirm = password): void {
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: password },
-  });
-  fireEvent.change(screen.getByLabelText("Type it again"), {
-    target: { value: confirm },
-  });
-}
-
 const press = () =>
   fireEvent.click(screen.getByRole("button", { name: "Create my vault" }));
 
+function renderForm(): void {
+  render(
+    <CreateVaultForm
+      createRef={createRef()}
+      disabled={false}
+      onBusy={vi.fn()}
+    />,
+  );
+}
+
 describe("the create form", () => {
   beforeEach(() => {
-    create.mockReset().mockResolvedValue(undefined);
+    createWithPasskey.mockReset().mockResolvedValue(undefined);
+    credentialCreate
+      .mockReset()
+      .mockImplementation(() => Promise.resolve(null));
+    vi.stubGlobal("PublicKeyCredential", class PublicKeyCredential {});
+    Object.defineProperty(globalThis.navigator, "credentials", {
+      configurable: true,
+      value: { create: credentialCreate },
+    });
     applyDefaults.mockReset().mockResolvedValue("applied");
     completeSetup.mockReset().mockResolvedValue(undefined);
     offerKey.mockReset();
     reload.mockReset();
-    Object.assign(createVaultDependencies, { create });
+    Object.assign(createVaultDependencies, { createWithPasskey });
     Object.assign(goToMyVaultDependencies, { reload });
     Object.assign(makeVaultDependencies, {
       applyDefaults,
@@ -69,17 +98,12 @@ describe("the create form", () => {
       offerRecoveryKey: offerKey,
       loadSetup: () => null,
     });
-    render(
-      <CreateVaultForm
-        passwordRef={createRef()}
-        disabled={false}
-        onBusy={vi.fn()}
-      />,
-    );
+    renderForm();
   });
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     Object.assign(createVaultDependencies, original);
     Object.assign(makeVaultDependencies, originalMaking);
   });
@@ -90,28 +114,37 @@ describe("the create form", () => {
     const { useVault } = vaultHooksSeams;
     const state = { ...vaultStore.getSnapshot(), durable: false };
     Object.assign(vaultHooksSeams, { useVault: () => state });
-    render(
-      <CreateVaultForm
-        passwordRef={createRef()}
-        disabled={false}
-        onBusy={vi.fn()}
-      />,
-    );
+    renderForm();
     Object.assign(vaultHooksSeams, { useVault });
     const warning = screen.getByText(/won’t keep your vault/);
     expect(
-      warning.compareDocumentPosition(screen.getByLabelText("Password")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      warning.compareDocumentPosition(
+        screen.getByRole("button", { name: "Create my vault" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
-  it("makes the vault with the usual features, then offers the recovery key", async () => {
-    type(GOOD);
+  it("makes the vault with a passkey, then the usual features and the recovery key", async () => {
     press();
     await waitFor(() => expect(offerKey).toHaveBeenCalledTimes(1));
-    expect(create).toHaveBeenCalledExactlyOnceWith(GOOD);
+    expect(createWithPasskey).toHaveBeenCalledExactlyOnceWith(
+      expect.any(AbortSignal),
+      { attachment: "platform" },
+      passkeyHandle(),
+    );
     expect(applyDefaults).toHaveBeenCalledTimes(1);
     expect(completeSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it("seals with a security key when that choice is selected", async () => {
+    fireEvent.click(screen.getByRole("tab", { name: "Security key" }));
+    press();
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalled());
+    expect(createWithPasskey).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      { attachment: "cross-platform" },
+      passkeyHandle(),
+    );
   });
 
   it("keeps the features a person already chose", async () => {
@@ -122,9 +155,8 @@ describe("the create form", () => {
       skipped: [],
       joined: false,
     });
-    type(GOOD);
     press();
-    await waitFor(() => expect(create).toHaveBeenCalled());
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalled());
     expect(applyDefaults).not.toHaveBeenCalled();
   });
 
@@ -134,55 +166,165 @@ describe("the create form", () => {
   ])("still makes the vault when the usual features %s", async (_, apply) => {
     applyDefaults.mockImplementationOnce(apply);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    type(GOOD);
     press();
     await act(() => vi.advanceTimersByTimeAsync(8000));
     vi.useRealTimers();
-    expect(create).toHaveBeenCalledExactlyOnceWith(GOOD);
+    expect(createWithPasskey).toHaveBeenCalledExactlyOnceWith(
+      expect.any(AbortSignal),
+      { attachment: "platform" },
+      passkeyHandle(),
+    );
   });
 
-  it.each([
-    ["nothing typed", "", "", "Password", /at least 12 characters/],
-    ["a short one", "sunny", "sunny", "Password", /at least 12 characters/],
-    [
-      "one that is easy to guess",
-      "aaaaaaaaaaaaaa",
-      "aaaaaaaaaaaaaa",
-      "Password",
-      /too easy to guess/,
-    ],
-    ["two that differ", GOOD, `${GOOD}s`, "Type it again", /match|same/i],
-  ])(
-    "says what is wrong beside the field for %s",
-    (_what, password, confirm, field, words) => {
-      type(password, confirm);
-      press();
-      expect(create).not.toHaveBeenCalled();
-      const input = screen.getByLabelText(field);
-      expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(document.activeElement).toBe(input);
-      const said = document.getElementById(
-        input.getAttribute("aria-describedby") ?? "",
-      );
-      expect(said?.textContent).toMatch(words);
-    },
-  );
-
-  it("keeps what was typed and says why when the vault cannot be made", async () => {
-    create.mockRejectedValueOnce(new Error("Storage is full"));
-    type(GOOD);
+  it("starts credentials.create in the same turn as the press", () => {
+    const order: string[] = [];
+    credentialCreate.mockImplementation(() => {
+      order.push("credentials.create");
+      return Promise.resolve(null);
+    });
+    createWithPasskey.mockImplementation(async () => {
+      order.push("createWithPasskey");
+      await Promise.resolve();
+      order.push("after-await");
+    });
     press();
-    await waitFor(() =>
-      expect(screen.getAllByText(/Storage is full/).length).toBeGreaterThan(0),
+    expect(order[0]).toBe("credentials.create");
+    expect(order.indexOf("credentials.create")).toBeLessThan(
+      order.indexOf("createWithPasskey"),
     );
-    expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe(
-      GOOD,
-    );
+  });
+
+  it("says why when the vault cannot be made", async () => {
+    clearNotices();
+    createWithPasskey.mockRejectedValueOnce(new Error("Storage is full"));
+    press();
+    await waitFor(() => {
+      expect(
+        listNotices().find((entry) => entry.id === "create-vault")?.body,
+      ).toMatch(/Storage is full/);
+    });
+    expect(document.querySelector(".door__problem")).toBeNull();
+    expect(screen.queryByText("Storage is full")).toBeNull();
     expect(offerKey).not.toHaveBeenCalled();
     const button = screen.getByRole("button", { name: "Create my vault" });
     expect(button.hasAttribute("disabled")).toBe(false);
-    // The fields went quiet and lost the caret; it is on the way to try again.
     expect(document.activeElement).toBe(button);
+  });
+
+  it("puts a password refusal in the tray and not on the form", async () => {
+    clearNotices();
+    createWithPasskey.mockRejectedValueOnce(new PasswordSealRefused());
+    press();
+    await waitFor(() => {
+      const notice = listNotices().find(
+        (entry) => entry.id === "vault:password-seal-refused",
+      );
+      expect(notice?.body).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
+    });
+    expect(screen.queryByText(PASSWORD_SEAL_REFUSED_SUMMARY)).toBeNull();
+    expect(screen.queryByText(PASSWORD_SEAL_REFUSED_DETAIL)).toBeNull();
+    expect(document.querySelector(".door__problem")).toBeNull();
+    expect(
+      listNotices().find((entry) => entry.id === "create-vault"),
+    ).toBeUndefined();
+    expect(offerKey).not.toHaveBeenCalled();
+  });
+
+  it("clears the tray failure when the next attempt starts", async () => {
+    clearNotices();
+    createWithPasskey.mockRejectedValueOnce(new Error("Storage is full"));
+    press();
+    await waitFor(() => {
+      expect(
+        listNotices().find((entry) => entry.id === "create-vault")?.body,
+      ).toMatch(/Storage is full/);
+    });
+    let release: () => void = () => {};
+    createWithPasskey.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    press();
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalledTimes(2));
+    expect(
+      listNotices().find((entry) => entry.id === "create-vault"),
+    ).toBeUndefined();
+    await act(async () => {
+      release();
+    });
+  });
+
+  it("clears a password-seal refusal when the next attempt starts", async () => {
+    clearNotices();
+    createWithPasskey.mockRejectedValueOnce(new PasswordSealRefused());
+    press();
+    await waitFor(() => {
+      expect(
+        listNotices().some(
+          (entry) => entry.id === "vault:password-seal-refused",
+        ),
+      ).toBe(true);
+    });
+    let release: () => void = () => {};
+    createWithPasskey.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    press();
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalledTimes(2));
+    expect(
+      listNotices().find((entry) => entry.id === "vault:password-seal-refused"),
+    ).toBeUndefined();
+    expect(
+      listNotices().find((entry) => entry.id === "create-vault"),
+    ).toBeUndefined();
+    await act(async () => {
+      release();
+    });
+    await waitFor(() => expect(offerKey).toHaveBeenCalledTimes(1));
+    expect(
+      listNotices().find((entry) => entry.id === "vault:password-seal-refused"),
+    ).toBeUndefined();
+  });
+
+  it("clears the tray failure when the next attempt refuses a password seal", async () => {
+    clearNotices();
+    createWithPasskey.mockRejectedValueOnce(new Error("Storage is full"));
+    press();
+    await waitFor(() => {
+      expect(listNotices().some((entry) => entry.id === "create-vault")).toBe(
+        true,
+      );
+    });
+    createWithPasskey.mockRejectedValueOnce(new PasswordSealRefused());
+    press();
+    await waitFor(() => {
+      expect(
+        listNotices().find(
+          (entry) => entry.id === "vault:password-seal-refused",
+        )?.body,
+      ).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
+    });
+    expect(
+      listNotices().find((entry) => entry.id === "create-vault"),
+    ).toBeUndefined();
+    expect(offerKey).not.toHaveBeenCalled();
+  });
+
+  it("holds an app update before the passkey ceremony starts", async () => {
+    resetDirtyEdits();
+    let heldAtCreate = false;
+    createWithPasskey.mockImplementationOnce(() => {
+      heldAtCreate = anyDirtyEdit();
+      return Promise.resolve();
+    });
+    press();
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalled());
+    expect(heldAtCreate).toBe(true);
   });
 
   it("holds an app update until the recovery offer has taken over", async () => {
@@ -190,7 +332,6 @@ describe("the create form", () => {
     offerKey.mockImplementation(() => {
       heldAtOffer = reloadIsHeld();
     });
-    type(GOOD);
     press();
     await waitFor(() => expect(offerKey).toHaveBeenCalled());
     expect(heldAtOffer).toBe(true);
@@ -198,18 +339,22 @@ describe("the create form", () => {
   });
 
   it("points at the vault another tab made", async () => {
-    create.mockRejectedValueOnce(
+    clearNotices();
+    createWithPasskey.mockRejectedValueOnce(
       new Error(
         "A vault already exists in this scope. Unlock it before continuing.",
       ),
     );
-    type(GOOD);
     press();
+    await waitFor(() => {
+      expect(
+        listNotices().find((entry) => entry.id === "create-vault")?.body,
+      ).toBe(VAULT_ELSEWHERE);
+    });
+    expect(screen.queryByText(VAULT_ELSEWHERE)).toBeNull();
+    expect(document.querySelector(".door__problem")).toBeNull();
     fireEvent.click(
       await screen.findByRole("button", { name: "Go to my vault" }),
-    );
-    expect(screen.getAllByText(/already made a vault/).length).toBeGreaterThan(
-      0,
     );
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -225,24 +370,88 @@ describe("the create form", () => {
   });
 
   it("makes one vault for two quick presses", async () => {
-    type(GOOD);
     const button = screen.getByRole("button", { name: "Create my vault" });
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(offerKey).toHaveBeenCalled());
-    expect(create).toHaveBeenCalledTimes(1);
+    expect(createWithPasskey).toHaveBeenCalledTimes(1);
   });
 
-  it("shows both passwords at once, and hides them again", () => {
-    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
-    expect(screen.getByLabelText("Password").getAttribute("type")).toBe("text");
-    expect(screen.getByLabelText("Type it again").getAttribute("type")).toBe(
-      "text",
+  it("cancels an in-flight ceremony when the authenticator kind changes", async () => {
+    let captured: AbortSignal | undefined;
+    createWithPasskey.mockImplementation((signal) => {
+      captured = signal;
+      return new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => {
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    });
+    clearNotices();
+    fireEvent.click(screen.getByRole("button", { name: "Create my vault" }));
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalled());
+    expect(captured?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: "Security key" }));
+    await waitFor(() => expect(captured?.aborted).toBe(true));
+    expect(document.querySelector(".door__problem")).toBeNull();
+    expect(
+      listNotices().find((entry) => entry.id === "create-vault"),
+    ).toBeUndefined();
+    expect(screen.queryByText(/aborted/i)).toBeNull();
+    createWithPasskey.mockResolvedValue(undefined);
+    const retry = await screen.findByRole("button", {
+      name: "Create my vault",
+    });
+    fireEvent.click(retry);
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalledTimes(2));
+  });
+
+  it("offers recovery when a kind switch loses to a create that already fulfilled", async () => {
+    let fulfill: (() => void) | undefined;
+    createWithPasskey.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          fulfill = resolve;
+        }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
-    expect(screen.getByLabelText("Password").getAttribute("type")).toBe(
-      "password",
-    );
+    resetDirtyEdits();
+    press();
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("tab", { name: "Security key" }));
+    await act(async () => {
+      fulfill?.();
+      await Promise.resolve();
+    });
+    // Fulfillment means the seal committed. The recovery offer still runs,
+    // and the form is not left busy over an idle door.
+    await waitFor(() => expect(offerKey).toHaveBeenCalledTimes(1));
+    const retry = await screen.findByRole("button", {
+      name: "Create my vault",
+    });
+    expect(retry.getAttribute("aria-busy")).not.toBe("true");
+    expect(reloadIsHeld()).toBe(false);
+    createWithPasskey.mockResolvedValue(undefined);
+    fireEvent.click(retry);
+    await waitFor(() => expect(createWithPasskey).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(offerKey).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps the create-page walk on the passkey choices and the button", () => {
+    expect(
+      screen
+        .getByRole("tab", { name: "This device" })
+        .getAttribute("data-guide-targets"),
+    ).toContain("unlock.create-password");
+    expect(
+      screen
+        .getByRole("tab", { name: "Security key" })
+        .getAttribute("data-guide-targets"),
+    ).toContain("unlock.create-confirm");
+    expect(
+      screen
+        .getByRole("button", { name: "Create my vault" })
+        .getAttribute("data-guide-targets"),
+    ).toContain("unlock.create");
   });
 });
 

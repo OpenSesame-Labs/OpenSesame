@@ -19,10 +19,22 @@ MODEL="$("$ROOT/scripts/dev/grok-resolve-model.sh")"
 touch -- "$STDERR"
 printf '[start %s] chunk log=%s prompt=%s\n' "$(date -Iseconds)" "$LOG" "$PROMPT_FILE" | tee -a "$LOG"
 
+approve=(--always-approve)
+deny_tools=()
+if [[ "${GROK_CHUNK_READONLY:-}" == "1" ]]; then
+  # Council reviews: repo-mutating tools denied; verdict lands in assistant text.
+  approve=(--always-approve)
+  deny_tools=(
+    --disallowed-tools
+    run_terminal_command,read_file,search_replace,list_dir,grep,web_search,web_fetch,image_gen,image_edit,image_to_video,reference_to_video,write,use_tool,search_tool,workflow,spawn_subagent,kill_command_or_subagent,get_command_or_subagent_output,todo_write,scheduler_create,scheduler_delete,scheduler_list,monitor,enter_plan_mode,exit_plan_mode,ask_user_question,send_feedback
+  )
+fi
+
 setsid "$ROOT/scripts/dev/grok-headless.sh" \
   --debug-file "$DEBUG" \
   -m "$MODEL" \
-  --always-approve \
+  "${approve[@]}" \
+  "${deny_tools[@]}" \
   --prompt-file "$PROMPT_FILE" \
   >>"$LOG" 2> >(tee -a "$STDERR" >&2) </dev/null &
 CHILD=$!
@@ -90,6 +102,19 @@ EXIT=$?
 set -e
 if [[ -n "$reason" ]]; then
   EXIT=124
+fi
+VERDICT_PY="/cursor/stores/bot/sweep/council/lib/extract-grok-council-verdict.py"
+LOG_DIR="$(dirname "$LOG")"
+LOG_BASE="$(basename "$LOG" .log)"
+if [[ -f "$VERDICT_PY" ]]; then
+  for clash in "$LOG_DIR"/"${LOG_BASE}"*.conflict.log; do
+    [[ -f "$clash" ]] || continue
+    verdict=$(python3 "$VERDICT_PY" "$clash" 2>/dev/null || true)
+    if [[ -n "$verdict" ]]; then
+      printf '\n[conflict-export %s]\n%s\n' "$(date -Iseconds)" "$verdict" >>"$LOG"
+      break
+    fi
+  done
 fi
 printf '[end %s] exit=%s bytes=%s\n' "$(date -Iseconds)" "$EXIT" "$(wc -c <"$LOG")" | tee -a "$LOG"
 trap - EXIT

@@ -8,7 +8,6 @@ import {
   passwordMethod,
   producePassword,
 } from "@opensesame/vault-core";
-import { readPasswordFromTty } from "./tty-password.js";
 import { createAvailableCliVaultHost } from "./vault-host.js";
 import { ensureVault } from "./vault-items.js";
 import { useVaultKv } from "./vault-kv.js";
@@ -44,13 +43,7 @@ export async function openResetVault(
   );
   vaultStore.lock();
   vaultStore.rehydrate();
-  await ensureVault(
-    vaultStore,
-    {
-      readPassword: deps.readPassword ?? readPasswordFromTty,
-    },
-    false,
-  );
+  await ensureVault(vaultStore);
   const item = activeItems([...vaultStore.getSnapshot().items]).find(
     (candidate) => candidate.id === itemId,
   );

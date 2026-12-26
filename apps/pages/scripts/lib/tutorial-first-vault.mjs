@@ -1,8 +1,8 @@
 /** Walk the first-vault tutorial by doing what it asks, including the copy. */
 
 import { unlink } from "node:fs/promises";
+import { addTutorialAuthenticator } from "./auth-flow-passkey.mjs";
 import { createPage, remindMeLater } from "./front-door.mjs";
-import { checkZoomViewport } from "./tutorial-interact.mjs";
 import { checkKeyboardViewport } from "./tutorial-keyboard-viewport.mjs";
 import { checkLateSealScroll } from "./tutorial-late-seal-scroll.mjs";
 import {
@@ -19,10 +19,9 @@ import {
 } from "./tutorial-pepper.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
 
-/** The create page's steps, then the shell's: a password made and copied. */
+/** The create page's steps, then the shell's: an account password made and copied. */
 const CREATE_STEPS = 3;
 const TOTAL_STEPS = 11;
-const PASSWORD = "copper lantern meadow";
 
 export async function runFirstVaultPass({ newPage, width, ...options }) {
   const { page, context } = await newPage(width);
@@ -73,7 +72,7 @@ async function firstVaultPass({
     readStep,
     { out, width, keepShots },
   );
-  await createVault(page, step, check, phone, label);
+  await createVault(page, context, step, check, phone, label);
   await makePassword(page, step, check, phone, label);
 }
 
@@ -98,29 +97,12 @@ async function askForTheTour(page, check, label) {
   await startTutorial(page, "gate.front-door");
 }
 
-async function createVault(page, step, check, phone, label) {
+async function createVault(page, context, step, check, phone, label) {
+  await addTutorialAuthenticator(context, page, true);
   const next = page.locator(".coach__btn--go");
-  const password = page.getByLabel("Password", { exact: true });
-  const again = page.getByLabel("Type it again", { exact: true });
   await step("unlock.create-password", 1);
-  if (phone && page.viewportSize().width <= 390)
-    await checkZoomViewport(page, check);
-  await password.fill(PASSWORD);
-  if (phone && process.env.TUTORIALS_KEYBOARD_VIEWPORT === "1")
-    await checkKeyboardViewport(page, check, label, {
-      fieldLabel: "Password",
-      target: "unlock.create-password",
-      shot: "password-keyboard",
-    });
   await next.click();
   await step("unlock.create-confirm", 2);
-  await again.fill(PASSWORD);
-  if (phone && process.env.TUTORIALS_KEYBOARD_VIEWPORT === "1")
-    await checkKeyboardViewport(page, check, label, {
-      fieldLabel: "Type it again",
-      target: "unlock.create-confirm",
-      shot: "confirm-keyboard",
-    });
   await next.click();
   await step("unlock.create", CREATE_STEPS);
   if (phone && page.viewportSize().width <= 320)

@@ -2,7 +2,8 @@
 
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { VaultHeader } from "@opensesame/vault-core";
-import type { Ref } from "react";
+import { type Ref, useState } from "react";
+import { DeleteVaultSheet } from "../../components/DeleteVaultSheet.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -121,8 +122,7 @@ export function FormNotes({
       {firstRun ? (
         <>
           <p className="door__note">
-            We can’t reset this for you. Only this{" "}
-            {activeMethod === "passkey" ? "passkey" : "PIN"} opens your vault.
+            We can’t reset this for you. Only this passkey opens your vault.
             Next, you can save a recovery key.
           </p>
           <UsualFeaturesNote />
@@ -261,16 +261,83 @@ export function NoPrimaryNote() {
   );
 }
 
+type Host = Readonly<{
+  reason?: string | undefined;
+  fixUrl?: string | null | undefined;
+}>;
+
+/**
+ * A locked password or PIN wrap cannot be opened. Replace destroys that
+ * vault on this device and seals a new one with a passkey. One lede, not
+ * an explainer: the button is the act. When this host cannot run a passkey,
+ * the lede is not a dead end: the host road, or delete, is on the note.
+ */
+export function LegacyPasswordRecreateNote({
+  confirmed,
+  onConfirm,
+  disabled,
+  passkeyOk,
+  host,
+  onDelete,
+}: {
+  confirmed: boolean;
+  onConfirm: () => void;
+  disabled: boolean;
+  passkeyOk: boolean;
+  host?: Host;
+  onDelete?: () => void;
+}) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  return (
+    <div className="legacy-recreate">
+      <p className="door__lede legacy-recreate__line">
+        Sealed with a password or PIN. Replacing it destroys this vault on
+        this device.
+      </p>
+      {passkeyOk && !confirmed ? (
+        <button
+          type="button"
+          className="plain-key"
+          disabled={disabled}
+          onClick={onConfirm}
+        >
+          Replace vault with passkey
+        </button>
+      ) : null}
+      {!passkeyOk && host ? <PasskeyHostNote host={host} /> : null}
+      {!passkeyOk && !host?.fixUrl && onDelete ? (
+        <>
+          <button
+            type="button"
+            className="unlock__switch"
+            disabled={disabled}
+            onClick={() => setConfirmingDelete(true)}
+          >
+            Delete this vault
+          </button>
+          {confirmingDelete ? (
+            <DeleteVaultSheet
+              label="This vault"
+              busy={disabled}
+              locked
+              onDelete={() => {
+                setConfirmingDelete(false);
+                onDelete();
+              }}
+              onClose={() => setConfirmingDelete(false)}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 /** The glyph on an unlock method's tab: a key for a ceremony, a lock for a PIN. */
 function MethodIcon({ id }: { id: UnlockTabId }) {
   if (isCeremonyMethod(id)) return <IconPasskey size={16} />;
   return id === "pin" ? <IconLock size={16} /> : <IconShield size={16} />;
 }
-
-type Host = Readonly<{
-  reason?: string | undefined;
-  fixUrl?: string | null | undefined;
-}>;
 
 /** This origin cannot run a passkey ceremony: say why, and the road that fixes it. */
 export function PasskeyHostNote({ host }: { host: Host }) {

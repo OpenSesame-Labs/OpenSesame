@@ -1,7 +1,3 @@
-import {
-  MIN_MASTER_PASSWORD_LENGTH,
-  masterPasswordProblem,
-} from "@opensesame/app-core/lib/vault/prefs.js";
 import { pinPolicyProblems } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { type FormEvent, useState } from "react";
 import { CeremonyShell } from "../../../components/CeremonyShell.js";
@@ -11,7 +7,7 @@ import { useVaultStore } from "../../../lib/vault/hooks.js";
 import { type KeyView, keyIcon } from "./key-kinds.js";
 import type { Run } from "./run.js";
 
-/** The two keys a person makes up and types: how each is said, checked and kept. */
+/** The key a person makes up and types: how it is said, checked and kept. */
 const TYPED = {
   pin: {
     name: "PIN · this device",
@@ -22,16 +18,6 @@ const TYPED = {
       add: "PIN unlock enrolled. You can unlock with this PIN next time.",
       change:
         "PIN changed. The vault key is unchanged, so no item was re-encrypted.",
-    },
-  },
-  password: {
-    name: "Password · this vault",
-    noun: "password",
-    again: { add: "Type it again", change: "Type it again" },
-    problems: masterPasswordProblem,
-    done: {
-      add: "Password added. You can unlock with it next time.",
-      change: "Password changed. Use the new one next time you unlock.",
     },
   },
 } as const;
@@ -46,9 +32,7 @@ function useTypedForm(kind: TypedKind) {
   const strongEnough = first.length > 0 && problem === null;
   const matches = second.length > 0 && first === second;
   async function save() {
-    await (kind === "pin"
-      ? store.enrollPin(first)
-      : store.enrollPassword(first));
+    await store.enrollPin(first);
     setFirst("");
     setSecond("");
   }
@@ -84,9 +68,9 @@ function facts(authenticator: boolean) {
 }
 
 /**
- * The one card a typed key is set or changed in: a PIN, or the vault's password
- * (ADR 0232). Changing one asks for no old value: the vault is already open,
- * and a person who came in by their recovery key does not know it.
+ * The one card a typed key is set or changed in: a PIN. Changing it asks for
+ * no old value: the vault is already open, and a person who came in by their
+ * recovery key does not know it.
  */
 export function SecretKeyCard({
   kind,
@@ -166,12 +150,6 @@ export function SecretKeyCard({
             ) : null
           }
         />
-        {kind === "password" ? (
-          <p className="hint" aria-live="polite">
-            {form.problem ??
-              `${MIN_MASTER_PASSWORD_LENGTH} characters or more. Three or four words together work well.`}
-          </p>
-        ) : null}
       </CeremonyShell>
     </form>
   );

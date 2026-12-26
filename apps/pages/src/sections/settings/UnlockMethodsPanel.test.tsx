@@ -16,7 +16,6 @@ import {
   guestHeader,
   identityApi,
   installUnlockSeams,
-  listAvailableUnlockMethods,
   passwordOnlyHeader,
   pinAndPasswordHeader,
   row,
@@ -73,12 +72,8 @@ describe("UnlockMethodsPanel", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(document.querySelectorAll("input")).toHaveLength(0);
     expect(row("Passkey").getByRole("button", { name: "Add" })).toBeTruthy();
-    expect(row("PIN").getByRole("button", { name: "Add" })).toBeTruthy();
-    expect(
-      row("Password").getByRole("button", { name: "Change" }),
-    ).toBeTruthy();
-    // State is a glyph whose sentence is its accessible name, never a pill.
-    expect(row("Password").getByRole("img", { name: "Enrolled" })).toBeTruthy();
+    expect(screen.queryByText("PIN", { selector: ".sw__name" })).toBeNull();
+    expect(screen.queryByText("Password", { selector: ".sw__name" })).toBeNull();
     const authenticator = row("Authenticator app").getByRole("button", {
       name: "Add",
     });
@@ -100,73 +95,40 @@ describe("UnlockMethodsPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("adds a PIN through the sheet: matching entries, then the row reports it", async () => {
+  it("does not offer a PIN that seals or opens the vault", () => {
     render(<UnlockMethodsPanel />);
-    await userEvent.click(row("PIN").getByRole("button", { name: "Add" }));
-    const dialog = sheet();
-    expect(dialog.getByRole("heading", { name: "PIN" })).toBeTruthy();
-    const set = dialog.getByRole("button", { name: "Set PIN" });
-    expect(set).toHaveProperty("disabled", true);
-    await userEvent.type(dialog.getByLabelText("PIN"), "48291037");
-    await userEvent.type(dialog.getByLabelText("Confirm PIN"), "4829103");
-    expect(dialog.getByRole("img", { name: "Does not match" })).toBeTruthy();
-    expect(dialog.getByRole("button", { name: "Set PIN" })).toHaveProperty(
-      "disabled",
-      true,
-    );
-    await userEvent.type(dialog.getByLabelText("Confirm PIN"), "7");
-    expect(dialog.getByRole("img", { name: "Matches" })).toBeTruthy();
-    await userEvent.click(dialog.getByRole("button", { name: "Set PIN" }));
-    await waitFor(() =>
-      expect(store.enrollPin).toHaveBeenCalledWith("48291037"),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByText(/PIN unlock enrolled/)).toBeTruthy();
-  });
-
-  it("names the PIN rule live and keeps the button disabled until it holds", async () => {
-    render(<UnlockMethodsPanel />);
-    await userEvent.click(row("PIN").getByRole("button", { name: "Add" }));
-    const dialog = sheet();
-    await userEvent.type(dialog.getByLabelText("PIN"), "11111111");
-    expect(dialog.getByRole("img", { name: /repeated/i })).toBeTruthy();
-    await userEvent.type(dialog.getByLabelText("Confirm PIN"), "11111111");
-    expect(dialog.getByRole("button", { name: "Set PIN" })).toHaveProperty(
-      "disabled",
-      true,
-    );
+    expect(screen.queryByText("PIN", { selector: ".sw__name" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set PIN" })).toBeNull();
     expect(store.enrollPin).not.toHaveBeenCalled();
   });
 
-  it("offers the other keys as alternatives inside the same sheet, never a second form", async () => {
+  it("offers the passkey sheet as one form and never a password or PIN wrap", async () => {
     render(<UnlockMethodsPanel />);
-    await userEvent.click(row("PIN").getByRole("button", { name: "Add" }));
+    await userEvent.click(row("Passkey").getByRole("button", { name: "Add" }));
     const dialog = sheet();
-    expect(dialog.getAllByRole("form")).toHaveLength(1);
-    await userEvent.click(
-      dialog.getByRole("button", { name: "Use a passkey instead" }),
-    );
+    expect(dialog.queryByRole("form")).toBeNull();
+    expect(dialog.getByRole("button", { name: "Create passkey" })).toBeTruthy();
+    expect(
+      dialog.queryByRole("button", { name: "Use a password instead" }),
+    ).toBeNull();
+    expect(
+      dialog.queryByRole("button", { name: "Use a PIN instead" }),
+    ).toBeNull();
     await userEvent.click(
       dialog.getByRole("button", { name: "Create passkey" }),
     );
     await waitFor(() => expect(store.enrollPasskey).toHaveBeenCalled());
-    expect(
-      dialog.queryByRole("button", { name: "Use a password instead" }),
-    ).toBeNull();
+    expect(store.enrollPin).not.toHaveBeenCalled();
   });
 
-  it("removes a key once another exists, after the confirmation", async () => {
+  it("does not offer to change a PIN into the remaining wrap", () => {
     pinAndPasswordHeader();
     render(<UnlockMethodsPanel />);
-    await userEvent.click(row("PIN").getByRole("button", { name: "Change" }));
-    const dialog = sheet();
-    await userEvent.click(
-      dialog.getByRole("button", { name: "Remove this PIN" }),
-    );
-    expect(dialog.getByText(/unlock with the password only/)).toBeTruthy();
-    await userEvent.click(dialog.getByRole("button", { name: "Remove PIN" }));
-    await waitFor(() => expect(store.removePin).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText("PIN", { selector: ".sw__name" })).toBeNull();
+    expect(screen.queryByText("Password", { selector: ".sw__name" })).toBeNull();
+    expect(row("Passkey").getByRole("button", { name: "Add" })).toBeTruthy();
+    expect(store.removePin).not.toHaveBeenCalled();
+    expect(store.enrollPin).not.toHaveBeenCalled();
   });
 
   it("turns the passkey card attentive on a raw IP and offers the localhost road", async () => {
@@ -250,7 +212,7 @@ describe("UnlockMethodsPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("walks a keyless vault through the key first, in the same card the PIN sheet uses", async () => {
+  it("walks a keyless vault to a passkey, not a PIN wrap", async () => {
     guestHeader();
     checkWebauthnHost.mockReturnValue({
       ok: false,
@@ -258,26 +220,18 @@ describe("UnlockMethodsPanel", () => {
       reason: "no",
       fixUrl: null,
     });
-    store.enrollPin.mockImplementation(async () => {
-      vault.current = { header: { unlocks: { pin: {} } } };
-      listAvailableUnlockMethods.mockReturnValue(["pin"]);
-    });
-    const view = render(<UnlockMethodsPanel />);
+    render(<UnlockMethodsPanel />);
     expect(screen.getByText(/You are a guest/)).toBeTruthy();
     await userEvent.click(
       row("Authenticator app").getByRole("button", { name: "Add" }),
     );
     const dialog = sheet();
     expect(dialog.getByText("1 · Key")).toBeTruthy();
-    expect(dialog.getByText("3 · Confirm")).toBeTruthy();
+    expect(dialog.getByText("Passkeys need a hostname")).toBeTruthy();
+    expect(dialog.queryByLabelText("PIN")).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Set PIN" })).toBeNull();
+    expect(store.enrollPin).not.toHaveBeenCalled();
     expect(store.beginTotpEnrollment).not.toHaveBeenCalled();
-    await userEvent.type(dialog.getByLabelText("PIN"), "48291037");
-    await userEvent.type(dialog.getByLabelText("Confirm PIN"), "48291037");
-    await userEvent.click(dialog.getByRole("button", { name: "Set PIN" }));
-    await waitFor(() => expect(store.enrollPin).toHaveBeenCalled());
-    view.rerender(<UnlockMethodsPanel />);
-    await waitFor(() => expect(store.beginTotpEnrollment).toHaveBeenCalled());
-    expect(await sheet().findByTestId("qr")).toBeTruthy();
   });
 
   it("drops an enrollment when the sheet closes before a code matched", async () => {

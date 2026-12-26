@@ -50,21 +50,22 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "unlock.seal-pin",
-    description: "Chooses PIN when sealing a new vault.",
+    description: "Legacy PIN choice. A new vault is not sealed with a PIN.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,
   },
   {
     id: "unlock.seal-pin-entry",
-    description: "The device PIN field for a new vault.",
+    description: "Legacy device PIN field. A new vault is not sealed with a PIN.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,
   },
   {
     id: "unlock.seal-pin-confirm",
-    description: "The PIN confirmation field for a new vault.",
+    description:
+      "Legacy PIN confirmation. A new vault is not sealed with a PIN.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,
@@ -92,7 +93,7 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "unlock.seal-actions",
-    description: "The action that seals a new vault with a passkey or PIN.",
+    description: "The action that seals a new vault with a passkey.",
     role: "surface",
     routes: ["/unlock"],
     capabilityId: null,

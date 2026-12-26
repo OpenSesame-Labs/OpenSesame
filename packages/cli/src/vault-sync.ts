@@ -2,10 +2,10 @@
  * `opensesame-id vault sync [--pair <code>]` — tailnet vault sync from a
  * terminal (ADR 0144), the same pass the Pages app runs:
  *
- *   - no vault here and a code: the vault is set up from the drive, then
- *     opened with its master password from the terminal;
- *   - a vault here: it is opened, merged with the drive's copy, and the
- *     drive replaced when it lacks something this device holds.
+ *   - no vault here and a code: the vault is set up from the drive, and
+ *     stays locked;
+ *   - a vault here: it is merged only when this process already has it
+ *     open. A password does not open it.
  *
  * A code given once is sealed in the vault, so a later `vault sync` needs
  * none. Nothing printed names an item or a value: only what moved.
@@ -25,10 +25,10 @@ import {
   type DrivePairing,
   parsePairingCode,
 } from "@opensesame/app-core/lib/tailnet-sync/pairing.js";
+import { PasswordSealRefused } from "@opensesame/app-core/lib/vault/password-seal-refusal.js";
 import { defaultStateDir } from "@opensesame/app-core/node/host.js";
 import { emit } from "./output.js";
 import type { ParsedCommand } from "./parse.js";
-import { readPasswordFromTty } from "./tty-password.js";
 import { createAvailableCliVaultHost } from "./vault-host.js";
 import { useVaultKv } from "./vault-kv.js";
 
@@ -36,7 +36,6 @@ type SyncCommand = Extract<ParsedCommand, { name: "vault-sync" }>;
 
 export interface VaultSyncDependencies {
   stateDir?: string;
-  readPassword?: (prompt: string) => Promise<string>;
   transport?: DriveTransport;
 }
 
@@ -60,7 +59,6 @@ export async function syncVault(
   deps: VaultSyncDependencies = {},
 ): Promise<VaultSyncResult> {
   const stateDir = deps.stateDir ?? defaultStateDir();
-  const readPassword = deps.readPassword ?? readPasswordFromTty;
   const transport = deps.transport ?? defaultTransport;
   const given = pairingFrom(command.code);
   await useVaultKv(stateDir);
@@ -87,7 +85,9 @@ export async function syncVault(
     adopted = (await adoptSnapshot(snapshot)) === "adopted";
     vaultStore.rehydrate();
   }
-  await vaultStore.unlock(await readPassword("Master password: "));
+  if (vaultStore.getSnapshot().status !== "unlocked") {
+    throw new PasswordSealRefused();
+  }
   const tomb = vaultStore.activeTomb();
   const pairing = given ?? (await readDriveConfig(tomb));
   if (!pairing) {

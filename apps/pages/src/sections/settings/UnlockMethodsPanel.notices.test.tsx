@@ -41,7 +41,7 @@ describe("UnlockMethodsPanel outcomes", () => {
       fixUrl: null,
     });
     for (const fn of Object.values(store)) fn.mockReset();
-    store.enrollPin.mockResolvedValue(undefined);
+    store.enrollPasskey.mockResolvedValue(undefined);
     clearNotices();
     window.history.replaceState(null, "", "/settings");
   });
@@ -51,13 +51,11 @@ describe("UnlockMethodsPanel outcomes", () => {
     vi.clearAllMocks();
   });
 
-  async function setPin() {
+  async function addPasskey() {
     render(<UnlockMethodsPanel />);
-    await userEvent.click(row("PIN").getByRole("button", { name: "Add" }));
+    await userEvent.click(row("Passkey").getByRole("button", { name: "Add" }));
     const dialog = sheet();
-    await userEvent.type(dialog.getByLabelText("PIN"), "48291037");
-    await userEvent.type(dialog.getByLabelText("Confirm PIN"), "48291037");
-    await userEvent.click(dialog.getByRole("button", { name: "Set PIN" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Create passkey" }));
   }
 
   it("states, beside the keys it governs, that identity recovery never unwraps the vault (J-RECOVERY), and says nothing else under the heading", () => {
@@ -70,18 +68,16 @@ describe("UnlockMethodsPanel outcomes", () => {
   });
 
   it("announces a success and draws no box: the row's mark is the state", async () => {
-    await setPin();
+    await addPasskey();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // A box that outlived the header it described once claimed a PIN that
-    // was gone.
-    const said = await screen.findByText(/PIN unlock enrolled/);
+    const said = await screen.findByText(/Passkey unlock enrolled/);
     expect(said.closest("output")?.className).toContain("visually-hidden");
     expect(document.querySelector(".note")).toBeNull();
   });
 
   it("reports a failed enrollment as a tray notice, not a box in the page", async () => {
-    store.enrollPin.mockRejectedValueOnce(new Error("The device refused."));
-    await setPin();
+    store.enrollPasskey.mockRejectedValueOnce(new Error("The device refused."));
+    await addPasskey();
     await waitFor(() =>
       expect(
         listNotices().find((notice) => notice.id === "unlock-methods")?.body,

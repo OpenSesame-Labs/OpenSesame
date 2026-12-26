@@ -11,10 +11,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
-  goLocalOnly,
   resetUnlockHarness,
   setupHolder,
   submitButton,
+  recoveryProtectorHeader,
   v,
 } from "./unlock-screen-harness.js";
 
@@ -27,13 +27,13 @@ describe("UnlockScreen — where the keyboard lands", () => {
   beforeEach(() => {
     v.state = {
       status: "locked",
-      header: null,
+      header: recoveryProtectorHeader,
       lockedOutUntil: null,
       failedAttempts: 0,
       durable: true,
       awaitingSecondStep: false,
     };
-    v.methods = ["passkey", "pin", "password"];
+    v.methods = ["passkey"];
     v.preferred = "passkey";
     v.host = { ok: true };
     for (const fn of Object.values(v.store)) fn.mockReset();
@@ -50,10 +50,8 @@ describe("UnlockScreen — where the keyboard lands", () => {
     // into its field — no click in the field first.
     render(<UnlockScreen />);
     expect(document.activeElement).toBe(submitButton());
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("PIN"));
+    fireEvent.click(screen.getByRole("tab", { name: "Recovery key" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Recovery key"));
   });
 
   it("lands on the code mid-MFA", () => {
@@ -64,22 +62,30 @@ describe("UnlockScreen — where the keyboard lands", () => {
     );
   });
 
-  it("lands on the PIN once a device key is chosen on a host with no passkey", () => {
+  it("does not offer a PIN when this host cannot run a passkey", () => {
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
     render(<UnlockScreen />);
-    goLocalOnly();
-    expect(document.activeElement).toBe(screen.getByLabelText("Device PIN"));
+    expect(
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
+    expect(screen.queryByLabelText("Confirm PIN")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create vault with PIN" }),
+    ).toBeNull();
   });
 
-  it("lands on the seal button when the seal form opens on passkey", () => {
+  it("lands on Create my vault when the create page opens", () => {
     // Passkey has nothing to type, so the button is the first answer.
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
-    goLocalOnly();
-    expect(document.activeElement).toBe(submitButton());
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Create my vault" }),
+    );
   });
 
   it("lands on the method tabs when this host cannot do passkeys", () => {
@@ -91,11 +97,11 @@ describe("UnlockScreen — where the keyboard lands", () => {
   });
 
   it("hands the caret back to the field when unlock is refused", async () => {
-    v.store.unlock.mockRejectedValue(new Error("wrong"));
+    v.store.unlockWithProtector.mockRejectedValue(new Error("wrong"));
     render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    const field = screen.getByLabelText("Password");
-    fireEvent.change(field, { target: { value: "nope" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Recovery key" }));
+    const field = screen.getByLabelText("Recovery key");
+    fireEvent.change(field, { target: { value: "abcd-efgh" } });
     fireEvent.click(submitButton());
     await waitFor(() =>
       expect(listNotices().some((n) => n.kind === "status")).toBe(true),

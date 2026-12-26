@@ -61,7 +61,7 @@ export async function adoptSnapshot(
   const header = portableHeader(snapshot.header, snapshot.rev);
   if (!adoptable(header)) {
     throw new Error(
-      "That vault opens only with a PIN, which never leaves its device. Add a master password or passkey there first.",
+      "That vault opens only with a PIN, which never leaves its device. Add a passkey there first.",
     );
   }
   // What is on disk, not only what this tab has read: a project's tomb may

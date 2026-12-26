@@ -1,4 +1,4 @@
-/** Shared PIN-seal and chrome helpers for experience Playwright walks. */
+/** Shared vault-open and chrome helpers for experience Playwright walks. */
 
 import { expect } from "@playwright/test";
 import "./expect-timeout.mjs";
@@ -11,9 +11,8 @@ import {
 import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { openSessionMenu, openSessionSection } from "./session-section.mjs";
 /**
- * The key every walk seals its vault with. A password makes a vault on the
- * create page (`verify-first-vault.mjs` walks that); a PIN is the quicker key
- * to type again at every unlock.
+ * Digits a returning fixture may type. The first-run door does not seal with
+ * them: `sealLocalOnly` refuses a PIN tab and uses the passkey create button.
  */
 export const PIN = "48291037";
 /** What a person joining a live session gives the vault they make there. */
@@ -36,20 +35,33 @@ export async function waitOpen(page) {
   });
 }
 
-/** Seal a first vault with a PIN, from the create page or the form itself. */
+/**
+ * Seal a first vault from the passkey-only create door. A PIN tab or a PIN
+ * seal button is a failure: this does not click either, so the walk cannot
+ * reach `createWithPin`.
+ */
 export async function sealLocalOnly(page) {
   await openDeviceKeyForm(page);
-  await page.getByRole("tab", { name: "PIN" }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
+  const pinTab = page.getByRole("tab", { name: "PIN", exact: true });
+  if ((await pinTab.count()) > 0) {
+    throw new Error("A PIN tab cannot seal a passkey-only vault.");
+  }
+  const pinSeal = page.getByRole("button", {
+    name: /^(Create vault|Seal) with PIN$/,
+  });
+  if ((await pinSeal.count()) > 0) {
+    throw new Error("A PIN button cannot seal a passkey-only vault.");
+  }
+  const { addTutorialAuthenticator } = await import("./auth-flow-passkey.mjs");
+  await addTutorialAuthenticator(page.context(), page, true);
   await page
-    .getByRole("button", { name: /^(Create vault|Seal) with PIN$/ })
+    .getByRole("button", { name: "Create my vault", exact: true })
     .click();
   await waitOpen(page);
   await remindMeLater(page);
 }
 
-/** First-run PIN seal, under the name most walks know it by. */
+/** First-run seal, under the name most walks know it by. It uses a passkey. */
 export const sealWithPin = sealLocalOnly;
 
 export async function unlockWithPin(page) {

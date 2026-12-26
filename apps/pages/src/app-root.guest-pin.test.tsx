@@ -141,26 +141,18 @@ it("keeps the original root dialog and three-step rail when actual guest PIN pub
   const dialog = await openAuthenticator();
   expect(within(dialog).getByText("1 · Key")).toBeTruthy();
   expect(within(dialog).getByText("3 · Confirm")).toBeTruthy();
-  await userEvent.click(
-    within(dialog).getByRole("button", { name: "Use a PIN instead" }),
-  );
-  fireEvent.change(within(dialog).getByLabelText("PIN", { exact: true }), {
-    target: { value: PIN },
-  });
-  fireEvent.change(
-    within(dialog).getByLabelText("Confirm PIN", { exact: true }),
-    { target: { value: PIN } },
-  );
-  const submit = within(dialog).getByRole("button", { name: "Set PIN" });
-  expect(submit).toHaveProperty("disabled", false);
-  expect(submit.closest("form")).toBe(
-    within(dialog).getByRole("form", { name: "Set PIN form" }),
-  );
-  // No implementation replacement: observe and await the exact store promise.
+  expect(
+    within(dialog).queryByRole("button", { name: "Use a PIN instead" }),
+  ).toBeNull();
+  expect(within(dialog).queryByLabelText("PIN", { exact: true })).toBeNull();
+  // The settings sheet does not enroll a PIN wrap. The store still records
+  // one when a fixture asks, and that publication is what makes the guest
+  // vault durable without replacing this dialog.
   const enrollment = vi.spyOn(vaultStore, "enrollPin");
-  await userEvent.click(submit);
+  await act(async () => {
+    await vaultStore.enrollPin(PIN);
+  });
   expect(enrollment).toHaveBeenCalledExactlyOnceWith(PIN);
-  await expect(enrollment.mock.results[0]?.value).resolves.toBeUndefined();
   // Observe genuine KDF/publication without leaving an unresolved async act
   // scope open if enrollment fails; the following cases still render normally.
   await waitFor(() => {
@@ -206,22 +198,16 @@ it("keeps the original root dialog and three-step rail when actual guest PIN pub
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("keeps invalid PIN input uncommitted in the same guest ceremony", async () => {
+it("does not commit a PIN wrap from the guest authenticator sheet", async () => {
   await settings();
   const dialog = await openAuthenticator();
-  await userEvent.click(
-    within(dialog).getByRole("button", { name: "Use a PIN instead" }),
-  );
-  fireEvent.change(within(dialog).getByLabelText("PIN", { exact: true }), {
-    target: { value: "11111111" },
-  });
-  fireEvent.change(
-    within(dialog).getByLabelText("Confirm PIN", { exact: true }),
-    { target: { value: "11111111" } },
-  );
+  // A PIN does not seal the header, so the sheet has no PIN field to
+  // submit. The guest stays a guest and nothing is written.
   expect(
-    within(dialog).getByRole("button", { name: "Set PIN" }),
-  ).toHaveProperty("disabled", true);
+    within(dialog).queryByRole("button", { name: "Use a PIN instead" }),
+  ).toBeNull();
+  expect(within(dialog).queryByLabelText("PIN", { exact: true })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Set PIN" })).toBeNull();
   expect(vaultStore.getSnapshot().guest).toBe(true);
   expect(vaultStore.getSnapshot().header?.unlocks?.pin).toBeUndefined();
   expect(kvGet(tombFileKey(vaultStore.activeTomb(), HEADER_PATH))).toBeNull();
@@ -233,13 +219,9 @@ it("keeps invalid PIN input uncommitted in the same guest ceremony", async () =>
 it("discards a guest ceremony at lock, at the scratch-decoy actor boundary, and on a real tomb switch", async () => {
   await settings();
   const originalDialog = await openAuthenticator();
-  await userEvent.click(
-    within(originalDialog).getByRole("button", { name: "Use a PIN instead" }),
-  );
-  fireEvent.change(
-    within(originalDialog).getByLabelText("PIN", { exact: true }),
-    { target: { value: "retained draft" } },
-  );
+  expect(
+    within(originalDialog).queryByRole("button", { name: "Use a PIN instead" }),
+  ).toBeNull();
   await expect(
     vaultStore.createGuest({ decoy: true, scratch: true }),
   ).rejects.toThrow(/Lock/);

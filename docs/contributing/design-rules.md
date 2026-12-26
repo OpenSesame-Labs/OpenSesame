@@ -110,7 +110,7 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   screen. On a device with no vault that screen is the **create page**
   (`screens/FrontDoor.tsx`, `screens/door/CreateVaultForm.tsx`,
   [ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)): a
-  password typed twice and one key, **Create my vault**. Every other way to
+  passkey and one key, **Create my vault**. Every other way to
   start is a link under it: **Try it without saving** (the guest vault),
   **Import passwords** ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md):
   a backup or a `.env` file is held, unread, in `lib/vault/pending-import.ts`
@@ -264,22 +264,23 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   `UnlockScreen.test.tsx`, and `store.test.ts` asserting guest exists and
   stays isolated are load-bearing
   and must not be deleted or inverted.
-- **A new vault is sealed with a strong password, or with a passkey or a PIN**
-  ([ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md), amending
-  [ADR 0180](../adr/0180-vaults-are-sealed-by-passkey-not-password.md)).
-  The create page takes a password of at least 12 characters that passes the
-  strength estimate (`masterPasswordProblem` in `lib/vault/prefs.ts`) and says
-  what to do instead when it refuses one. A recovery key is offered once the
-  vault is open; nothing asks a person to accept that a vault cannot be
-  recovered. Settings › Security still offers Remove only for a password
-  (ADR 0180 §2).
+- **A vault header is sealed and opened with a passkey, never a password or a PIN**
+  ([ADR 0180](../adr/0180-vaults-are-sealed-by-passkey-not-password.md),
+  [ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)).
+  A password or a PIN never seals or unseals the header. A legacy vault
+  whose only seal is a password or a PIN is recreated with a passkey, and
+  that destroys the vault on this device. A password stored on an item
+  inside the vault is allowed. The create page is still one page and one
+  key (`verify:first-vault`). A recovery key is offered once the vault is
+  open.
 - A device knows two things and the unlock screen states both: **who** is
   signed in (the Identity session plus the upstream assertion federation saved)
-  and **which key** opens the vault (the passkey/PIN/password wraps in the
-  plaintext header, plus the manifest's verified recovery key, age key, age
-  passkey and passkey capsule — never a cloud KMS record, whose credential is
-  sealed in the vault, ADR 0152 — then the authenticator gate if enrolled). The
-  unlock tabs are exactly the enrolled methods, never a uniform three; an enrolled
+  and **which key** opens the vault (the passkey, plus the manifest's verified
+  recovery key, age key, age passkey and passkey capsule — never a password
+  or PIN wrap, never a cloud KMS record, whose credential is sealed in the
+  vault, ADR 0152 — then the authenticator gate if enrolled). The
+  unlock tabs are the enrolled methods that open the header, never a password
+  or PIN wrap and never a uniform three; an enrolled
   authenticator code is announced as step 2 before step 1 is taken. Sign out
   is one operation in `packages/app-core/src/lib/session-exit.ts` (forget the
   assertion, revoke Identity, lock, note it for the sign-in panel); "switch

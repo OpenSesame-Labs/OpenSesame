@@ -487,6 +487,28 @@
   gap: 0.85rem;
 }
 
+/* Legacy recreate: one short lede, then the act. A phone must not let the
+   sticky brand or the notes pane sit on either. */
+.legacy-recreate {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.25rem;
+  position: relative;
+  z-index: 2;
+  margin: 0;
+}
+
+.legacy-recreate__line {
+  margin: 0;
+}
+
+.legacy-recreate .plain-key {
+  position: static;
+  margin: 0;
+  flex: none;
+}
+
 @media (max-width: 560px) {
   .unlock--lock-v5:not(.door) .unlock__seal-actions {
     gap: 1.25rem;
@@ -763,6 +785,17 @@
     z-index: 1;
     top: max(0.25rem, env(safe-area-inset-top, 0px));
     background: var(--canvas);
+  }
+
+  /* The recreate line and its button stay in normal flow. A sticky brand
+     would cover the line while the button stayed put. */
+  .unlock--lock-v5:not(.door):has(.legacy-recreate) .unlock__brand,
+  .unlock--lock-v5:not(.door):has(.legacy-recreate) .unlock__notes {
+    position: static;
+  }
+
+  .unlock--lock-v5:not(.door):has(.legacy-recreate) .unlock__card {
+    padding-bottom: 1rem;
   }
 }
 

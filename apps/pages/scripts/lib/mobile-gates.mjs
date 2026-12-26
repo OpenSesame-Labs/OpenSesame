@@ -32,7 +32,6 @@ export async function doorRoads(page, stop, harness) {
   for (const name of [
     "Create my vault",
     "Choose features first",
-    "Use a passkey or PIN instead",
     "Join a session",
     "Import passwords from a file",
     "Try it without saving",
@@ -40,6 +39,21 @@ export async function doorRoads(page, stop, harness) {
     harness.check(
       (await page.getByRole("button", { name }).count()) > 0,
       `${stop("front-door")}: "${name}" is offered`,
+    );
+  }
+  for (const [name, label] of [
+    [
+      "Use a passkey instead",
+      "no device-key road on the passkey create door",
+    ],
+    [
+      "Use a passkey or PIN instead",
+      "no passkey-or-PIN road on the passkey-only create door",
+    ],
+  ]) {
+    harness.check(
+      (await page.getByRole("button", { name, exact: true }).count()) === 0,
+      `${stop("front-door")}: ${label}`,
     );
   }
 }

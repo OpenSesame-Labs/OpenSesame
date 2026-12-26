@@ -40,9 +40,10 @@ Commands:
                                 --runtime <adapter-file> --model <id>]
                                Durable reset; pepper is read from the terminal only
   vault verify <file>          Open a vault export or offline backup
-                               (master password from the terminal only)
+                               (the file's password from the terminal only)
   vault ls <file>              List that file: path and kind, never values
   vault new <kind> --name <n>  Create an account, secret, note, or card
+                               in a vault opened with a passkey
   vault list                   List the local vault: id, kind, and name
   vault canary pairing|inspect|enroll|remove|export
                                --receiver <loopback-url> --service-id <id> --origin <url> --port <port>; enroll requires --label <label> --artifact-kind mcp-config|connection-reference --owner-consent; optional --retention-days 1..90, --out <new-file>

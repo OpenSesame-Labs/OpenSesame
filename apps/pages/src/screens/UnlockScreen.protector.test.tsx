@@ -121,12 +121,7 @@ describe("UnlockScreen — tabs for enrolled protectors", () => {
   it("draws exactly the enrolled methods: the header's wraps and the manifest's usable capsules", () => {
     lockedWith("recovery", "age", "agePasskey", "aws", "untestedAge");
     render(<UnlockScreen />);
-    expect(tabNames()).toEqual([
-      "Password",
-      "Age passkey",
-      "Age key",
-      "Recovery key",
-    ]);
+    expect(tabNames()).toEqual(["Age passkey", "Age key", "Recovery key"]);
   });
 
   it("draws no protector tab when the manifest enrolled none the screen can use", () => {
@@ -140,7 +135,7 @@ describe("UnlockScreen — tabs for enrolled protectors", () => {
   it("draws nothing beyond the wraps for a header with no manifest", () => {
     v.state = { ...v.state, status: "locked", header: null };
     render(<UnlockScreen />);
-    expect(tabNames()).toEqual(["Password"]);
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("offers a passkey capsule through the Passkey tab", async () => {
@@ -148,7 +143,7 @@ describe("UnlockScreen — tabs for enrolled protectors", () => {
     lockedWith("passkeyCapsule");
     v.store.unlockWithPasskey.mockResolvedValue(undefined);
     render(<UnlockScreen />);
-    expect(tabNames()).toEqual(["Password", "Passkey"]);
+    expect(tabNames()).toEqual(["Passkey"]);
     fireEvent.click(screen.getByRole("tab", { name: "Passkey" }));
     fireEvent.click(submitButton());
     await waitFor(() =>
@@ -256,18 +251,14 @@ describe("UnlockScreen — recovery key", () => {
     expect(field("Recovery key").type).toBe("password");
   });
 
-  it("hides a revealed password when the person moves to a key tab", () => {
+  it("hides a revealed key when the person moves to another key tab", () => {
     lockedWith("recovery", "age");
     render(<UnlockScreen />);
-    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
-    expect(field("Password").type).toBe("text");
     fireEvent.click(screen.getByRole("tab", { name: "Recovery key" }));
-    expect(field("Recovery key").type).toBe("password");
     fireEvent.click(screen.getByRole("button", { name: "Show recovery key" }));
+    expect(field("Recovery key").type).toBe("text");
     fireEvent.click(screen.getByRole("tab", { name: "Age key" }));
     expect(field("Age key").type).toBe("password");
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    expect(field("Password").type).toBe("password");
   });
 
   it("drops what was typed when the person moves to another tab", () => {
@@ -341,6 +332,11 @@ describe("UnlockScreen — age key and age passkey", () => {
 
   it("answers a forgotten password with the recovery key, before deleting", () => {
     lockedWith("recovery");
+    // Opening on the recovery tab does not move the caret; start on the passkey
+    // so choosing the recovery key is a method change the form can focus.
+    // Recovery stays in the set. Preferring the passkey must not drop it.
+    v.methods = ["passkey"];
+    v.preferred = "passkey";
     render(<UnlockScreen />);
     fireEvent.click(
       screen.getByRole("button", { name: "Forgotten how to unlock?" }),

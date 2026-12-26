@@ -97,7 +97,7 @@ describe("the gate tutorials", () => {
     }
   });
 
-  it("describes the PIN already selected on the typed unlock form", () => {
+  it("seals a new vault with a passkey and never tells the person to select PIN", () => {
     const known = vi
       .spyOn(state, "isKnownGuidePredicate")
       .mockReturnValue(true);
@@ -106,10 +106,19 @@ describe("the gate tutorials", () => {
       const goal = GATE_GOALS.find((item) => item.id === "gate.unlock");
       expect(goal).toBeDefined();
       read.mockReturnValue(false);
-      expect(goal?.guide).toContain("Select PIN, then select Next.");
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-entry"');
-      expect(goal?.guide).toContain('focus "unlock.seal-pin-confirm"');
+      expect(goal?.guide).toContain(
+        "A passkey seals this vault. A PIN cannot create it.",
+      );
+      expect(goal?.guide).toContain("Passkey is selected. Select Next.");
       expect(goal?.guide).toContain('focus "unlock.seal"');
+      expect(goal?.guide).toContain(
+        "Select Create vault with passkey to create the vault.",
+      );
+      expect(goal?.guide).toContain('focus "unlock.seal-actions"');
+      expect(goal?.guide).toContain("Select Create vault with passkey");
+      expect(goal?.guide).not.toContain("Select PIN");
+      expect(goal?.guide).not.toContain("Create vault with PIN");
+      expect(goal?.guide).not.toContain("unlock.seal-pin-entry");
       read.mockReturnValue(true);
       expect(goal?.guide).toContain(
         "Keep the selected method for this walkthrough.",
@@ -133,9 +142,8 @@ describe("the gate tutorials", () => {
       expect(goal).toBeDefined();
       read.mockReturnValue(false);
       expect(goal?.guide).toContain('focus "unlock.seal-actions"');
-      expect(goal?.guide).toContain(
-        "If it does not work, select PIN, or Use a password instead.",
-      );
+      expect(goal?.guide).toContain("Select Create vault with passkey");
+      expect(goal?.guide).not.toContain("select PIN");
       expect(goal?.guide).toContain('wait state "vault.unlocked" is=true');
       read.mockReturnValue(true);
       expect(goal?.guide).toContain('focus "unlock.submit"');

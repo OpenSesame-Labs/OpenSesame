@@ -1,11 +1,10 @@
 // The first screen of a device with no vault, for the browser walks (ADR
-// 0232): one form that makes a vault from a password, and links under it for
-// every other start — guest, import, join, a passkey or PIN, choosing features.
+// 0232): one form that makes a vault from a passkey, and links under it for
+// every other start — guest, import, join, choosing features. The door does
+// not offer a device-key road. It does not open a password-wrapped create.
+// The first-run seal is the passkey on this page, not a PIN.
 
 import { expect } from "@playwright/test";
-
-/** The link that leaves for the passkey-or-PIN form. */
-const DEVICE_KEY = "Use a passkey or PIN instead";
 
 /** The create page's heading, which is up exactly while the page is. */
 export function createPage(page) {
@@ -29,22 +28,23 @@ export function doorSetup(page) {
 }
 
 /**
- * Leave the create page for the form that seals with a passkey or a PIN. A
- * no-op where that form is already up.
+ * The create page is already the passkey seal. There is no device-key link
+ * to leave it, and the page is not a password wrap.
  */
 export async function openDeviceKeyForm(page) {
-  const leave = page.getByRole("button", { name: DEVICE_KEY, exact: true });
-  // Known by its way back, not its title: one gate walks the release before
-  // this one with the same helper, and a title may differ between the two.
-  const seal = page.getByRole("button", {
-    name: "Use a password instead",
-    exact: true,
-  });
+  const create = createPage(page);
   // A newly opened page can reach network idle before React paints the door.
-  await leave.or(seal).first().waitFor({ state: "visible", timeout: 30000 });
-  if ((await seal.count()) > 0) return;
-  await leave.click();
-  await seal.waitFor({ timeout: 15000 });
+  await create.waitFor({ state: "visible", timeout: 30000 });
+  await expect(
+    page.getByRole("button", { name: "Use a passkey instead", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Type it again", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "Use a password instead", exact: true }),
+  ).toHaveCount(0);
 }
 
 /** A new vault asks about its recovery key first; put that off. */
@@ -70,39 +70,30 @@ export async function tapIntoGuestVault(page) {
   await page.waitForTimeout(1100);
 }
 
-/**
- * From the create page, whose first field holds the keyboard on arrival, to
- * the open vault with its recovery key put off. Focus is then the vault's own.
- */
-export async function sealByKeyboard(page, tabTo, pin = "48291037") {
-  await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
-  await tabTo(
-    page,
-    page.getByRole("button", {
-      name: "Use a passkey or PIN instead",
-      exact: true,
-    }),
-  );
-  await page.keyboard.press("Enter");
-  await tabTo(page, page.getByRole("tab", { name: "PIN", exact: true }));
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText(pin);
-  await tabTo(page, page.getByLabel("Confirm PIN", { exact: true }));
-  await page.keyboard.insertText(pin);
-  const seal = page.getByRole("button", {
-    name: "Create vault with PIN",
+/** Keyboard walk of the passkey-only create door (ADR 0232). */
+export async function sealPasskeyByKeyboard(page, tabTo) {
+  const { addTutorialAuthenticator } = await import("./auth-flow-passkey.mjs");
+  await addTutorialAuthenticator(page.context(), page, true);
+  await createPage(page).waitFor({ state: "visible", timeout: 30_000 });
+  const door = page.getByRole("button", {
+    name: "Create my vault",
     exact: true,
   });
-  await expect(seal).toBeEnabled();
-  await tabTo(page, seal);
+  await tabTo(page, door);
   await page.keyboard.press("Enter");
-  const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
-  await expect(sheet).toBeVisible({ timeout: 30_000 });
-  await expect(sheet.locator(":focus")).toHaveCount(1);
-  await tabTo(page, sheet.getByRole("button", { name: "Remind me later" }));
-  await page.keyboard.press("Enter");
-  await expect(sheet).toHaveCount(0);
+  await remindMeLater(page);
+}
+
+/**
+ * Keyboard walk of the passkey-only create door. A PIN tab is not a seal:
+ * this never focuses it, never types a PIN, and never presses a PIN button.
+ */
+export async function sealByKeyboard(page, tabTo, _pin = "48291037") {
+  const pinTab = page.getByRole("tab", { name: "PIN", exact: true });
+  if ((await pinTab.count()) > 0) {
+    throw new Error("A PIN tab cannot seal a passkey-only vault.");
+  }
+  return sealPasskeyByKeyboard(page, tabTo);
 }
 
 /** Turn the sign-in features on, then add Google on setup's Identity tab. */

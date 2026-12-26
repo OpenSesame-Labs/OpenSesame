@@ -1,14 +1,10 @@
 /** The parts of the first-vault walkthrough share one title and goal. */
 
-/**
- * The create page, walked: a password, the same again, one button. Two short
- * lines each, all a 320px phone has room for above its keyboard; the page
- * itself says what makes a good password.
- */
+/** The create page, walked: this device, a security key, one button. */
 const CREATE_STEPS = [
-  'focus "unlock.create-password" "Type a password you will remember." side=bottom',
-  'focus "unlock.create-confirm" "Type it once more." side=bottom',
-  'focus "unlock.create" "Select Create my vault." side=top',
+  'focus "unlock.create-password" "This device’s passkey seals the vault. Select Next." side=bottom',
+  'focus "unlock.create-confirm" "A security key can seal it instead. Select Next." side=bottom',
+  'focus "unlock.create" "Select Create my vault, then approve the passkey prompt." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 
@@ -25,17 +21,12 @@ export function firstVaultGateGuide(): string {
   );
 }
 
-/** Seal with a PIN instead: the device-key form's own fields. */
-export const FIRST_VAULT_PIN_STEPS = [
-  'focus "unlock.seal-pin-entry" "Enter a PIN of 8 or more characters." side=top',
-  'focus "unlock.seal-pin-confirm" "Enter the same PIN again." side=top',
-  'focus "unlock.seal" "Select Create vault with PIN to create the vault." side=top',
-  'wait state "vault.unlocked" is=true timeout=60000',
-] as const;
-
-/** Seal with a passkey: one ceremony, so its step holds until it is done. */
+/**
+ * Seal with a passkey. A PIN is not a fallback: the step holds until the
+ * ceremony finishes, and it never tells the person to select PIN.
+ */
 export const FIRST_VAULT_PASSKEY_STEPS = [
-  'focus "unlock.seal-actions" "Select Create vault with passkey, then approve the prompt. If it does not work, select PIN, or Use a password instead." side=right',
+  'focus "unlock.seal-actions" "Select Create vault with passkey, then approve the prompt." side=right',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 

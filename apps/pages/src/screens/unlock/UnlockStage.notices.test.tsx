@@ -93,7 +93,6 @@ describe("the lock-v5 screens own their notification region", () => {
           <FrontDoor
             onOpenSetup={() => undefined}
             onOpenJoin={() => undefined}
-            onUseDeviceKey={() => undefined}
           />
         </Notices>
       </MemoryRouter>,

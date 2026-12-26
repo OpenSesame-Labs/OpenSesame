@@ -1,11 +1,8 @@
 /** @vitest-environment jsdom */
 /**
- * The guest tomb's unlock screen (ADR 0091, AGENTS.md §5): a guest may enroll
- * a PIN and an authenticator code, so the guest tomb is isolated, not keyless.
- * Its locked screen shows exactly the challenges its header enrolled and the
- * guest road beside them — neither is suppressed because "this one is the
- * guest tomb". Suppressing them both locked the guest out of their own vault
- * behind an inert Unlock button and dropped a load-bearing guest entry.
+ * The guest tomb's unlock screen (ADR 0091): a password or PIN wrap does not
+ * open the header. A guest vault sealed that way is replaced with a passkey.
+ * A guest tomb with no key still opens by guest entry.
  */
 import {
   cleanup,
@@ -17,6 +14,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
+  installPasskeyCreateStub,
   resetUnlockHarness,
   resumeGuestSession,
   submitButton,
@@ -44,28 +42,32 @@ describe("UnlockScreen — the guest tomb's own gate", () => {
     v.store.unlockWithPin.mockResolvedValue(undefined);
   });
 
-  it("opens with the gate it enrolled, guest still on offer", async () => {
+  it("replaces a PIN-sealed guest vault with a passkey", async () => {
+    installPasskeyCreateStub();
+    v.store.recreateWithPasskey.mockResolvedValue(undefined);
     render(<UnlockScreen />);
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-    expect(screen.getByText("1 · Key")).toBeTruthy();
-    expect(screen.getByText("2 · Authenticator code")).toBeTruthy();
-    expect(screen.getByLabelText("PIN")).toBeTruthy();
+    expect(screen.queryByLabelText("PIN")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Skip to the guest vault" }),
+      screen.getByText(/Replacing it destroys this vault on this device/),
     ).toBeTruthy();
-
-    // The key it enrolled is the road in — not a guest resume that would walk
-    // straight past the gate the guest asked for.
-    fireEvent.change(screen.getByLabelText("PIN"), {
-      target: { value: "246810" },
-    });
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.unlockWithPin).toHaveBeenCalledWith("246810"),
-    );
+    const go = submitButton();
+    expect(go.disabled).toBe(true);
+    expect(v.store.recreateWithPasskey).not.toHaveBeenCalled();
+    expect(v.store.unlockWithPin).not.toHaveBeenCalled();
     expect(resumeGuestSession).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace vault with passkey" }),
+    );
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    await waitFor(() =>
+      expect(v.store.recreateWithPasskey).toHaveBeenCalledTimes(1),
+    );
+    expect(v.store.unlockWithPin).not.toHaveBeenCalled();
+    expect(resumeGuestSession).not.toHaveBeenCalled();
+    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
   });
 
   it("still takes the guest road when there is no key at all", async () => {

@@ -26,11 +26,12 @@ import { identityHookSeams } from "../bindings/identity.js";
 import { expectInTray } from "../components/tray.test-support.js";
 
 /**
- * The front door (ADR 0232): one form that makes a vault from a password, and
+ * The front door (ADR 0232): one form that makes a vault from a passkey, and
  * a link for every other start. No sign-in: a device with no vault has nothing
- * to sign in to. Its contract is the arrival — what is on the screen, in which
- * order, and where the keyboard lands — because the links only open screens
- * other suites cover. The form's own contract is `CreateVaultForm.test.tsx`.
+ * to sign in to. The device-key road is not on this page. Its contract is the
+ * arrival — what is on the screen, in which order, and where the keyboard
+ * lands — because the links only open screens other suites cover. The form's
+ * own contract is `CreateVaultForm.test.tsx`.
  */
 
 const state = { identityApi: "" };
@@ -70,7 +71,6 @@ function renderDoor(overrides: Partial<Parameters<typeof FrontDoor>[0]> = {}) {
   const props = {
     onOpenSetup: vi.fn(),
     onOpenJoin: vi.fn(),
-    onUseDeviceKey: vi.fn(),
     ...overrides,
   };
   render(<FrontDoor {...props} />);
@@ -121,12 +121,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the front door", () => {
-  it("asks for a password and has one main button", () => {
+  it("asks for a passkey and has one main button", () => {
     renderDoor();
     expect(
       screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
     expect(document.querySelector(".wordmark .wordmark__slots")).toBeTruthy();
+    expect(
+      screen.getByText(/A passkey locks everything you keep here/),
+    ).toBeTruthy();
     expect(
       screen.getByText(/You don’t need an account or an email/),
     ).toBeTruthy();
@@ -143,20 +146,25 @@ describe("the front door", () => {
       "Try it without saving",
       "Import passwords from a file",
       "Join a session",
-      "Use a passkey or PIN instead",
       "Choose features first",
     ].map((name) => names.indexOf(name));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    for (const name of ["Continue with Google", "Sign in instead"])
+    for (const name of [
+      "Continue with Google",
+      "Sign in instead",
+      "Use a passkey instead",
+    ])
       expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
   });
 
-  it("lands the keyboard on the password, even where an Identity API exists", () => {
+  it("lands the keyboard on Create my vault, even where an Identity API exists", () => {
     state.identityApi = "https://id.example.com";
     renderDoor();
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Create my vault" }),
+    );
   });
 
   it("opens each other way to start", () => {
@@ -165,7 +173,6 @@ describe("the front door", () => {
     for (const [name, opened] of [
       ["Choose features first", props.onOpenSetup],
       ["Join a session", props.onOpenJoin],
-      ["Use a passkey or PIN instead", props.onUseDeviceKey],
       ["Sign in instead", onSignIn],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name }));

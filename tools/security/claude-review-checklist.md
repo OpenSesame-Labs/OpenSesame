@@ -132,6 +132,10 @@ hold — do not just restate the item back as a finding.
     `docs/security/security-boundaries.md` (item 5) and
     `docs/security/threat-model.md` ("Malicious WASM").
 
+## 7b. Vault sealing (standing policy)
+
+26b. Pages, the client CLI, and onboarding must not add or restore a password, PIN, passphrase, or master-password path that **creates or unseals** a vault. Creating a vault and opening one are the same rule: both require a passkey (WebAuthn/FIDO2 with PRF). A legacy password-wrapped header is refused; that vault is recreated with a passkey. Password **items** inside a vault remain allowed. A backup file may ask for its own file password; that prompt is not a vault seal. Any diff that wires `vaultStore.create(`, `vaultStore.unlock(`, `store.create(`, `store.unlock(`, `createWithPin`, or `enrollPassword` into `apps/pages` or `packages/cli` production code (outside tests and fixtures) must be `REQUEST_CHANGES`. See `AGENTS.md` §5 and ADR 0180.
+
 ## 8. Quota / rate bounds
 
 25. Any new resource a principal can create through an API (organizations, OAuth

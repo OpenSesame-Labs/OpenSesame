@@ -23,8 +23,10 @@ CLI, `opensesame` in [`apps/cli`](../../apps/cli).
   and [`@opensesame/mcp-client`](../mcp-client), each loaded only when asked for.
 - The session file is refused if anyone but its owner can read or write it
   (a POSIX mode check; it is skipped on Windows).
-- `vault verify` and `vault ls` read the master password from a terminal
-  only, and never print a field value.
+- `vault verify` and `vault ls` read the backup file's own password from a
+  terminal only, and never print a field value. That password opens the
+  file. It does not create or open the device vault. A password cannot
+  seal or unseal the vault; recreate a legacy vault with a passkey.
 - `--json` output redacts secrets.
 
 ## Surface
@@ -38,9 +40,9 @@ CLI, `opensesame` in [`apps/cli`](../../apps/cli).
 | `agent init --anonymous [--name <name>]` | Register an anonymous agent |
 | `host health [--host <url>]`, `host discover [--host <url>]` | Host API health and discovery |
 | `vault verify <file>`, `vault ls <file>` | Open a vault export or offline backup; lists `account` items (a legacy `login` file lists as `account`) by name and path, never a method secret |
-| `vault list`, `vault new <account\|secret\|note\|card> --name <n>`, `vault set\|edit <item>` | List the local vault (id, kind, name); create an item (`login` is accepted as `account`); change `--name`, `--username` or `--secret`. An account's password is typed here as a stored (`manual`) method; typing one over a method keeps where its pepper goes |
+| `vault list`, `vault new <account\|secret\|note\|card> --name <n>`, `vault set\|edit <item>` | List the local vault (id, kind, name); create an item (`login` is accepted as `account`); change `--name`, `--username` or `--secret`. The vault itself opens with a passkey, not a password. An account's password is typed here as a stored (`manual`) method; typing one over a method keeps where its pepper goes |
 | `vault copy <item> [--field secret\|rest\|username]` | Copy through the one password facade (ADR 0174): the whole password, or what comes before a pepper slot; `--field rest` copies what follows it. A pepper is never asked for or stored. A password an earlier version sealed under a pepper (`legacy_password`) is converted in the vault app |
-| `vault import <file>`, `vault export [--out <file>]`, `vault share <item>`, `vault sync [--pair <code>]` | Merge or write a sealed export of the local vault; share a secret once (link and code); sync with a tailnet drive (ADR 0144) |
+| `vault import <file>`, `vault export [--out <file>]`, `vault share <item>`, `vault sync [--pair <code>]` | Merge or write a sealed export of the local vault (the file's own password, not a vault seal); share a secret once (link and code); sync with a tailnet drive (ADR 0144). Sync does not open the vault with a password |
 | `session [<link>] list`, `session [<link>] invoke <connection> <operation> [--input key=value]...` | Join a host's live session as a **device** (ADR 0196), get the host's approval, then list the connections it granted or use one through the host's tab; see [Live sessions](#live-sessions-as-a-device) |
 | `mcp host\|client` | Serve the host- or client-facing MCP tools on stdio (`OPENSESAME_MCP_TRANSPORT=http` for the host server's loopback HTTP); see [`mcp-host`](../mcp-host) and [`mcp-client`](../mcp-client) |
 
@@ -90,7 +92,7 @@ clear message. Each allowed reveal writes a value-free receipt to stderr. Prefer
 `--env NAME=op://…` or `os://…` (1Password-style references), or `env run`, for
 scripts — the same `run` wrapper pattern as `op run`, `infisical run`, and
 `doppler run`. An `os://vault/item/field` reference resolves against this
-device's OpenSesame vault (unlocked on the terminal); `--mount NAME=<ref>`
+device's OpenSesame vault when that vault is already open with a passkey; `--mount NAME=<ref>`
 instead writes the secret to a private temp file for the child's lifetime,
 sets `NAME` to its path, and removes it when the child exits. Injected
 values are masked wherever the child prints them. `env resolve` is retired — it wrote plaintext at rest — in favor of `env run`. The broker lane

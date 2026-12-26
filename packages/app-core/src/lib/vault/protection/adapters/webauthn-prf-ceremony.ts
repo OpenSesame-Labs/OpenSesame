@@ -109,7 +109,7 @@ async function prfOutputForNewCredential(
   }
   throw new PrfCeremonyError(
     "prf_missing_output",
-    "This authenticator did not return a WebAuthn PRF result, so it cannot seal a vault. Windows Hello often does not support PRF — choose a security key, or seal with a PIN.",
+    "This authenticator did not return a WebAuthn PRF result, so it cannot seal a vault. Windows Hello often does not support PRF — choose a security key, or try again.",
   );
 }
 
@@ -132,11 +132,64 @@ function authenticatorSelectionFor(
   return selection;
 }
 
-export async function createPasskeyUnlockCeremonyDefault(
+/** A `credentials.create` call already started in the tap's turn. */
+export type BegunPasskeyCreate = {
+  /** In flight. `finishPasskeyCreateCeremony` awaits it; do not await it here. */
+  pending: Promise<Credential | null>;
+  prfSalt: Uint8Array;
+  userId: Uint8Array;
+  rpId: string;
+  signal: AbortSignal | undefined;
+};
+
+/**
+ * Options for one create. Built synchronously: `rp.id` is this page's
+ * hostname (never a raw IP), a platform key may be resident so iCloud
+ * Keychain can keep it, a security key is not asked to spend a resident
+ * slot, PRF `eval.first` asks for the vault key in this same create, and
+ * `timeout` is finite so a dismissed sheet rejects.
+ */
+function passkeyCreationOptions(
+  rpId: string,
+  userId: Uint8Array,
+  prfSalt: Uint8Array,
+  attachment: PasskeyAttachment | undefined,
+  signal: AbortSignal | undefined,
+): CredentialCreationOptions {
+  return {
+    publicKey: {
+      challenge: asBufferSource(randomBytes(32)),
+      rp: { id: rpId, name: "OpenSesame" },
+      user: {
+        id: asBufferSource(userId),
+        name: "vault-unlock",
+        displayName: "OpenSesame vault unlock",
+      },
+      pubKeyCredParams: [
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 },
+      ],
+      authenticatorSelection: authenticatorSelectionFor(attachment),
+      timeout: 120_000,
+      extensions: {
+        prf: { eval: { first: asBufferSource(prfSalt) } },
+      },
+    },
+    ...(signal ? { signal } : undefined),
+  };
+}
+
+/**
+ * Start `credentials.create` in this turn. WebKit drops the tap's user
+ * activation at the first await, then reports NotAllowedError ("cancelled
+ * or timed out"). Call this from the submit handler before any await, and
+ * pass the handle to `finishPasskeyCreateCeremony`.
+ */
+export function beginPasskeyCreateCeremony(
   rpId: string = webauthnRpId(),
   signal?: AbortSignal,
   options: PasskeyCreateOptions = {},
-): Promise<PasskeyCeremony> {
+): BegunPasskeyCreate {
   if (signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError");
   }
@@ -154,29 +207,22 @@ export async function createPasskeyUnlockCeremonyDefault(
   // Unpredictable per-credential PRF input (WebAuthn L3). Not a fixed domain string.
   const prfSalt = randomBytes(32);
   const userId = randomBytes(16);
+  const pending = requireCredentials().create(
+    passkeyCreationOptions(rpId, userId, prfSalt, options.attachment, signal),
+  );
+  // Finish may never run if a later check throws. The rejection must not
+  // surface as an unhandled rejection; awaiting `pending` still throws.
+  void pending.catch(() => {});
+  return { pending, prfSalt, userId, rpId, signal };
+}
+
+/** Await the create started in the tap, then read its PRF output. */
+export async function finishPasskeyCreateCeremony(
+  begun: BegunPasskeyCreate,
+): Promise<PasskeyCeremony> {
   let result: Credential | null;
   try {
-    result = await requireCredentials().create({
-      publicKey: {
-        challenge: asBufferSource(randomBytes(32)),
-        rp: { id: rpId, name: "OpenSesame" },
-        user: {
-          id: asBufferSource(userId),
-          name: "vault-unlock",
-          displayName: "OpenSesame vault unlock",
-        },
-        pubKeyCredParams: [
-          { type: "public-key", alg: -7 },
-          { type: "public-key", alg: -257 },
-        ],
-        authenticatorSelection: authenticatorSelectionFor(options.attachment),
-        timeout: 120_000,
-        extensions: {
-          prf: { eval: { first: asBufferSource(prfSalt) } },
-        },
-      },
-      ...(signal ? { signal } : undefined),
-    });
+    result = await begun.pending;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw error;
@@ -196,15 +242,33 @@ export async function createPasskeyUnlockCeremonyDefault(
     );
   }
   const credential = result;
-  const createAssert: CeremonyClientDataAssert = { rpId, expectCreate: true };
+  const createAssert: CeremonyClientDataAssert = {
+    rpId: begun.rpId,
+    expectCreate: true,
+  };
   assertCeremonyClientData(credential, createAssert);
   const prfOutput = await prfOutputForNewCredential(
     credential,
-    prfSalt,
-    rpId,
-    signal,
+    begun.prfSalt,
+    begun.rpId,
+    begun.signal,
   );
-  return { credential, prfOutput, prfSalt, userId };
+  return {
+    credential,
+    prfOutput,
+    prfSalt: begun.prfSalt,
+    userId: begun.userId,
+  };
+}
+
+export async function createPasskeyUnlockCeremonyDefault(
+  rpId: string = webauthnRpId(),
+  signal?: AbortSignal,
+  options: PasskeyCreateOptions = {},
+): Promise<PasskeyCeremony> {
+  return finishPasskeyCreateCeremony(
+    beginPasskeyCreateCeremony(rpId, signal, options),
+  );
 }
 
 function assertCeremonyRecords(

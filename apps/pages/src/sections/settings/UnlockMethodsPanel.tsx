@@ -14,8 +14,6 @@ import {
 } from "@opensesame/app-core/lib/notices.js";
 import { RemoteCodeError } from "@opensesame/app-core/lib/vault/remote-code.js";
 import {
-  MAX_PIN_LENGTH,
-  MIN_PIN_LENGTH,
   type UnlockMethodId,
   type WebauthnHostCheck,
   checkWebauthnHost,
@@ -45,8 +43,6 @@ import {
 } from "./security/MethodSheet.js";
 import type { Run } from "./security/run.js";
 
-const PIN_WORDS = `${MIN_PIN_LENGTH} to ${MAX_PIN_LENGTH} letters or numbers`;
-
 const ENROLL_PASSKEY_PARAM = "enroll-passkey";
 const NOTICE_ID = "unlock-methods";
 
@@ -54,9 +50,10 @@ const NOTICE_ID = "unlock-methods";
  * Settings › Security. Three lists — the keys that open this vault, the
  * second steps asked after one, and the recovery codes — each a row of
  * read-only state with exactly one action. No row holds an input: every
- * form lives in the one sheet a row's action opens, so the PIN form exists
- * once, and the authenticator ceremony on a keyless vault reuses it as its
- * step 1 rather than drawing a second one (docs/design/canvases/auth-flow, ADR 0091).
+ * form lives in the one sheet a row's action opens. A PIN does not seal
+ * or open the vault header (ADR 0180). The authenticator ceremony on a
+ * keyless vault reuses that sheet as its step 1 rather than drawing a
+ * second one (docs/design/canvases/auth-flow, ADR 0091).
  */
 export function UnlockMethodsPanel() {
   const { header, guest, decoy } = useVault();
@@ -82,7 +79,6 @@ export function UnlockMethodsPanel() {
   const secondStepRef = useGuideTarget<HTMLButtonElement>(
     "settings.second-step",
   );
-  const passwordRef = useGuideTarget<HTMLButtonElement>("settings.password");
   const recoveryRef = useGuideTarget<HTMLButtonElement>("settings.recovery");
 
   useEffect(() => {
@@ -141,7 +137,6 @@ export function UnlockMethodsPanel() {
 
   const keyRow = (kind: KeyKind, sub: string, enrolledSub: string) => {
     const on = enrolled.includes(kind);
-    const target = kind === "password" ? passwordRef : undefined;
     return (
       <MethodRow
         kind={kind}
@@ -152,7 +147,6 @@ export function UnlockMethodsPanel() {
         action={
           on ? (
             <IconKey
-              keyRef={target}
               label={kind === "passkey" ? "Remove" : "Change"}
               small
               disabled={busy}
@@ -166,7 +160,6 @@ export function UnlockMethodsPanel() {
             </IconKey>
           ) : (
             <IconKey
-              keyRef={target}
               label="Add"
               small
               disabled={busy}
@@ -206,27 +199,15 @@ export function UnlockMethodsPanel() {
             // against the first row (DESIGN.md: no in-page note box).
             <p
               className="hint"
-              title={`Until this vault has a key it is not kept on this device. Start with a ${webauthnHost.ok ? "passkey" : "PIN"}.`}
+              title="Until this vault has a key it is not kept on this device. Start with a passkey."
             >
               You are a guest.
             </p>
           ) : null}
           {keyRow(
-            "password",
-            "Words you choose. Works on any device that has this vault.",
-            header?.hint
-              ? "The reminder you saved shows at unlock."
-              : "The words you type to unlock.",
-          )}
-          {keyRow(
             "passkey",
             "Face, fingerprint or the device PIN, through this browser.",
             `This browser, ${webauthnHost.hostname}. Face, fingerprint or the device PIN.`,
-          )}
-          {keyRow(
-            "pin",
-            `${PIN_WORDS}, held on this device.`,
-            `${PIN_WORDS}, held on this device.`,
           )}
         </div>
       </section>
@@ -280,7 +261,7 @@ export function UnlockMethodsPanel() {
       {guest && !decoy && enrolled.length === 0 ? (
         <GuestAfterKeyRows
           busy={busy}
-          onAddKey={open(webauthnHost.ok ? "passkey" : "pin", "add")}
+          onAddKey={open("passkey", "add")}
         />
       ) : null}
 

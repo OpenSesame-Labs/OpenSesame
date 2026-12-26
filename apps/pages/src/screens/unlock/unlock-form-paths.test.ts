@@ -2,13 +2,13 @@ import type { PasskeyCreateOptions } from "@opensesame/app-core/lib/vault/protec
 import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import { overlapCast } from "@opensesame/os-domain";
 import type { MutableRefObject } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   stepPastUnsupported,
   submitFirstRunUnlock,
 } from "./unlock-form-paths.js";
 
-/** The two ways a new vault is sealed, and nothing else (ADR 0180). */
+/** A new vault is sealed with a passkey, and nothing else. */
 function setup() {
   const store = {
     createWithPasskey: vi.fn(
@@ -24,7 +24,50 @@ function setup() {
 }
 
 describe("sealing a new vault from the first-run form", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The passkey path calls credentials.create before the store. */
+  function allowCreate(): ReturnType<typeof vi.fn> {
+    const create = vi.fn(() => Promise.resolve(null));
+    vi.stubGlobal("PublicKeyCredential", class PublicKeyCredential {});
+    vi.stubGlobal("navigator", { credentials: { create } });
+    return create;
+  }
+
+  it("starts credentials.create in the same turn as submit", async () => {
+    const order: string[] = [];
+    const create = allowCreate();
+    create.mockImplementation(() => {
+      order.push("credentials.create");
+      return Promise.resolve(null);
+    });
+    const { store, passkeyAbort, setPin } = setup();
+    store.createWithPasskey.mockImplementation(async () => {
+      order.push("createWithPasskey");
+      await Promise.resolve();
+      order.push("after-await");
+    });
+    const pending = submitFirstRunUnlock({
+      activeMethod: "passkey",
+      store: overlap(store),
+      passkeyAbort,
+      pin: "",
+      confirm: "",
+      setPin,
+    });
+    expect(order).toEqual(["credentials.create", "createWithPasskey"]);
+    await pending;
+    expect(order).toEqual([
+      "credentials.create",
+      "createWithPasskey",
+      "after-await",
+    ]);
+  });
+
   it("seals with a passkey and lets go of the abort handle afterwards", async () => {
+    allowCreate();
     const { store, passkeyAbort, setPin } = setup();
     let during: AbortController | null = null;
     store.createWithPasskey.mockImplementation(async () => {
@@ -45,6 +88,7 @@ describe("sealing a new vault from the first-run form", () => {
   });
 
   it("names the kind of authenticator the person chose", async () => {
+    allowCreate();
     const { store, passkeyAbort, setPin } = setup();
     await submitFirstRunUnlock({
       activeMethod: "passkey",
@@ -58,40 +102,11 @@ describe("sealing a new vault from the first-run form", () => {
     expect(store.createWithPasskey).toHaveBeenCalledWith(
       expect.any(AbortSignal),
       { attachment: "cross-platform" },
+      expect.objectContaining({ pending: expect.any(Promise) }),
     );
   });
 
-  it("seals with a PIN once both entries match, and forgets the PIN", async () => {
-    const { store, passkeyAbort, setPin } = setup();
-    await submitFirstRunUnlock({
-      activeMethod: "pin",
-      store: overlap(store),
-      passkeyAbort,
-      pin: "48291037",
-      confirm: "48291037",
-      setPin,
-    });
-    expect(store.createWithPin).toHaveBeenCalledWith("48291037");
-    expect(setPin).toHaveBeenCalledWith("");
-  });
-
-  it("refuses a PIN whose two entries differ, and seals nothing", async () => {
-    const { store, passkeyAbort, setPin } = setup();
-    await expect(
-      submitFirstRunUnlock({
-        activeMethod: "pin",
-        store: overlap(store),
-        passkeyAbort,
-        pin: "48291037",
-        confirm: "48291038",
-        setPin,
-      }),
-    ).rejects.toThrow("The two entries do not match.");
-    expect(store.createWithPin).not.toHaveBeenCalled();
-    expect(setPin).not.toHaveBeenCalled();
-  });
-
-  it.each(["password", "recovery", "age", "agePasskey"] as const)(
+  it.each(["pin", "password", "recovery", "age", "agePasskey"] as const)(
     "refuses to seal a new vault with %s",
     async (activeMethod) => {
       const { store, passkeyAbort, setPin } = setup();
@@ -104,7 +119,7 @@ describe("sealing a new vault from the first-run form", () => {
           confirm: "48291037",
           setPin,
         }),
-      ).rejects.toThrow("Choose a passkey or a PIN for this vault.");
+      ).rejects.toThrow("Choose a passkey for this vault.");
       expect(store.createWithPasskey).not.toHaveBeenCalled();
       expect(store.createWithPin).not.toHaveBeenCalled();
     },
@@ -126,6 +141,39 @@ describe("stepping past an authenticator that cannot seal", () => {
       stepPastUnsupported(
         {
           firstRun: true,
+          activeMethod: "passkey",
+          attachment: "platform",
+          onSealUnsupported,
+        },
+        unsupported,
+      ),
+    ).toBe(true);
+    expect(onSealUnsupported).toHaveBeenCalledWith("platform");
+  });
+
+  it("offers the other authenticator when a security key cannot seal", () => {
+    const onSealUnsupported = vi.fn();
+    expect(
+      stepPastUnsupported(
+        {
+          firstRun: true,
+          activeMethod: "passkey",
+          attachment: "cross-platform",
+          onSealUnsupported,
+        },
+        unsupported,
+      ),
+    ).toBe(true);
+    expect(onSealUnsupported).toHaveBeenCalledWith("cross-platform");
+  });
+
+  it("offers a security key when a legacy recreate cannot seal on this device", () => {
+    const onSealUnsupported = vi.fn();
+    expect(
+      stepPastUnsupported(
+        {
+          firstRun: false,
+          legacyPasswordRecreate: true,
           activeMethod: "passkey",
           attachment: "platform",
           onSealUnsupported,

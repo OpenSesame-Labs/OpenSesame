@@ -7,8 +7,7 @@
  * unless that ends inside an open vault that opens again after a reload. It
  * runs as a person's browser does: guided tours on (`navigator.webdriver`
  * turns them off for every other gate), and with the service worker arriving
- * while they are typing, because a first visit that reloads itself throws
- * their password away.
+ * while they seal, because a first visit that reloads itself drops the ceremony.
  *
  *   VITE_BASE=/OpenSesame/ npm run build -w @opensesame/pages
  *   npm run verify:first-vault -w @opensesame/pages
@@ -20,6 +19,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, devices } from "@playwright/test";
+import { addTutorialAuthenticator } from "./lib/auth-flow-passkey.mjs";
 import { serve } from "./lib/push-worker-harness.mjs";
 
 const dist = path.resolve(
@@ -38,14 +38,15 @@ if (out) fs.mkdirSync(out, { recursive: true });
 
 // Four walks share the machine, so a slow one is not a broken one.
 const PATIENCE = { timeout: 90_000 };
-const PASSWORD = "copper lantern meadow";
-const NEXT = "velvet harbour thistle";
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
 const WALKS = [
   { name: "desktop", workerDelay: 0 },
-  { name: "desktop-slow-worker", workerDelay: 2500 },
-  { name: "phone", device: devices["iPhone 13"], workerDelay: 1200 },
-  { name: "small-phone", device: SMALL, workerDelay: 400 },
+  // The worker is held until the seal is in flight, then lands during it.
+  // The beat stays under a virtual authenticator's makeVault: 40–80ms used
+  // to finish the ceremony before the arrival was recorded.
+  { name: "desktop-slow-worker", workerDelay: 10 },
+  { name: "phone", device: devices["iPhone 13"], workerDelay: 8 },
+  { name: "small-phone", device: SMALL, workerDelay: 5 },
 ];
 
 const server = deployed ? null : await serve(dist, base, null);
@@ -81,25 +82,8 @@ const mainButtons = (page) =>
 const noTour = async (page, when) =>
   assert.equal(await page.locator(".coach").count(), 0, `no tour ${when}`);
 
-/** Press the button with nothing typed, then with a word that is too short. */
-async function makeMistakes(page, press) {
-  const said = page.locator(".door__problem").first();
-  await press();
-  await said.waitFor({ timeout: 5000 });
-  const password = page.getByLabel("Password", { exact: true });
-  await password.fill("sunny");
-  await press();
-  await said.waitFor({ timeout: 5000 });
-  assert.ok(
-    await said.evaluate((node) => {
-      const box = node.getBoundingClientRect();
-      return box.top >= 0 && box.bottom <= innerHeight;
-    }),
-    "the reason is on the screen, beside the field it is about",
-  );
-}
-
-async function create(page, walk) {
+async function create(page, context, walk) {
+  await addTutorialAuthenticator(context, page, true);
   await page
     .getByRole("heading", { level: 1, name: "Create your vault" })
     .waitFor(PATIENCE);
@@ -108,20 +92,30 @@ async function create(page, walk) {
   assert.deepEqual(await mainButtons(page), ["Create my vault"]);
   await shot(page, walk, "1-create");
   const button = page.getByRole("button", { name: "Create my vault" });
-  const press = () => (walk.device ? button.tap() : button.click());
-  await makeMistakes(page, press);
-  await shot(page, walk, "2-too-short");
+  // Click now. A delayed worker is waiting for this ceremony, not the other way around.
+  await (walk.device ? button.tap() : button.click());
+  if (walk.workerDelay > 0) await assertNoReloadDuringCeremony(page);
+}
 
-  const password = page.getByLabel("Password", { exact: true });
-  const again = page.getByLabel("Type it again", { exact: true });
-  await password.fill("");
-  // As slowly as a person, so a delayed worker lands in the middle of it.
-  await password.pressSequentially(PASSWORD, { delay: 110 });
-  assert.equal(await password.inputValue(), PASSWORD, "typing is not lost");
-  await again.pressSequentially(PASSWORD, { delay: 60 });
-  await page.waitForTimeout(800);
-  assert.equal(await again.inputValue(), PASSWORD, "typing is not lost");
-  await press();
+/** The worker's arrival during the seal must not reload the page. */
+async function assertNoReloadDuringCeremony(page) {
+  await page.waitForFunction(() => globalThis.__swArrived === true, null, {
+    timeout: 30_000,
+  });
+  assert.equal(
+    await page.evaluate(() => globalThis.__swDuringCeremony),
+    true,
+    "the worker arrives during the ceremony",
+  );
+  await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(500);
+  assert.equal(
+    await page.evaluate(() => Number(sessionStorage.getItem("__loads"))),
+    1,
+    "a reload during the ceremony is held",
+  );
 }
 
 /** Printed, the page is the sheet's first sentence and the key, nothing else. */
@@ -168,23 +162,21 @@ const vaultOpen = (page) =>
     .first()
     .waitFor(PATIENCE);
 
-/** The vault is really kept: the password opens it on the next visit. */
-async function comeBack(page, walk, password = PASSWORD) {
+/** The vault is really kept: the passkey opens it on the next visit. */
+async function comeBack(page, walk) {
   await page.reload({ waitUntil: "domcontentloaded" });
-  const field = page.getByLabel(/password/i).first();
-  await field.waitFor(PATIENCE);
+  const button = page.getByRole("button", { name: "Unlock with passkey" });
+  await button.waitFor(PATIENCE);
   await shot(page, walk, "5-coming-back");
   await page.waitForTimeout(1500);
   await noTour(page, "over the unlock page");
-  await field.fill(password);
-  await field.press("Enter");
+  await (walk.device ? button.tap() : button.click());
   await vaultOpen(page);
 }
 
 /**
- * They forget the password. The question that says so leads to the key they
- * wrote down, not to deleting; then Settings takes a new password, and that
- * one opens the vault.
+ * They need the key they wrote down. The question that says so leads to that
+ * key, not to deleting.
  */
 async function forgetThePassword(page, walk, key) {
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -195,30 +187,6 @@ async function forgetThePassword(page, walk, key) {
   await field.fill(key.replace(/\s/g, ""));
   await field.press("Enter");
   await vaultOpen(page);
-
-  await page.goto(new URL("settings/security", url).href, {
-    waitUntil: "domcontentloaded",
-  });
-  await page.getByRole("tab", { name: "Recovery key" }).click();
-  await field.fill(key.replace(/\s/g, ""));
-  await field.press("Enter");
-  await vaultOpen(page);
-  const tour = page.getByRole("button", { name: "Exit tutorial" });
-  await tour.waitFor({ timeout: 8_000 }).then(
-    () => tour.click(),
-    () => {},
-  );
-  const row = page
-    .locator("#unlock-methods .sw", { hasText: /^Password/ })
-    .first();
-  await row.getByRole("button", { name: "Change" }).click();
-  const sheet = page.getByRole("dialog", { name: "Password" });
-  await sheet.getByLabel("New password").fill(NEXT);
-  await sheet.getByLabel("Type it again").fill(NEXT);
-  await shot(page, walk, "7-change");
-  await sheet.getByRole("button", { name: "Change password" }).click();
-  await sheet.waitFor({ state: "detached", timeout: 30_000 });
-  await comeBack(page, walk, NEXT);
 }
 
 async function walkOnce(walk) {
@@ -237,18 +205,46 @@ async function walkOnce(walk) {
         String(Number(sessionStorage.getItem(key)) + 1),
       );
     });
-    // Registration waits, in the page: a worker script bypasses routing.
+    // Registration waits until the seal is in flight, then a short beat.
+    // A worker script bypasses routing, so the delay lives in the page.
     await context.addInitScript((delay) => {
       const { register } = ServiceWorkerContainer.prototype;
+      // One wait for every register call. A second call must not slip
+      // through while the first is still polling for the seal.
+      let gate = null;
+      const waitForCeremony = () => {
+        gate ??= (async () => {
+          const start = Date.now();
+          // Authenticator setup and the shot run before the click. A 20s
+          // poll used to give up, register early, and miss the ceremony.
+          while (
+            !document.querySelector('[aria-busy="true"]') &&
+            Date.now() - start < 90_000
+          ) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          // Record while the seal is still busy. Waiting out `delay` first
+          // let makeVault finish, so the flag was false.
+          globalThis.__swDuringCeremony = Boolean(
+            document.querySelector('[aria-busy="true"]'),
+          );
+          if (globalThis.__swDuringCeremony) {
+            await new Promise((resolve) => setTimeout(resolve, delay));
+          }
+        })();
+        return gate;
+      };
       ServiceWorkerContainer.prototype.register = async function (...args) {
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        return register.apply(this, args);
+        if (delay > 0) await waitForCeremony();
+        const result = await register.apply(this, args);
+        globalThis.__swArrived = true;
+        return result;
       };
     }, walk.workerDelay);
     const page = await context.newPage();
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(url, { waitUntil: "domcontentloaded" });
-    await create(page, walk);
+    await create(page, context, walk);
     const key = await keepTheRecoveryKey(page, walk);
     assert.ok(key.replace(/\s/g, "").length >= 32, "a recovery key was shown");
     await vaultOpen(page);

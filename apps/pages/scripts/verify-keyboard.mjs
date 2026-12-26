@@ -64,8 +64,11 @@ async function savedVaultUnlock(width) {
   await intoTheList(page, width);
   await expect(create).toBeFocused();
   await page.reload({ waitUntil: "networkidle" });
-  await expect(page.getByLabel("PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText(pin);
+  const unlock = page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
+  await tabTo(page, unlock);
   await page.keyboard.press("Enter");
   // PIN decryption remounts the vault asynchronously, as the initial seal does.
   // Wait for that semantic readiness without moving focus or extending its check.
@@ -94,16 +97,18 @@ try {
     const { page, context } = await harness.newPage(browser);
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    // The create page lands on its first field. Tab walks the form, then the
+    // The create page lands on its main action. Tab walks the door, then the
     // links to every other start, in the order they are read (ADR 0232).
-    await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+    const createVault = page.getByRole("button", {
+      name: "Create my vault",
+      exact: true,
+    });
+    await expect(createVault).toBeFocused();
     const guest = page.getByRole("button", {
       name: "Try it without saving",
       exact: true,
     });
     for (const stop of [
-      page.getByLabel("Type it again", { exact: true }),
-      page.getByRole("button", { name: "Create my vault", exact: true }),
       page.getByRole("button", {
         name: "Import passwords from a file",
         exact: true,

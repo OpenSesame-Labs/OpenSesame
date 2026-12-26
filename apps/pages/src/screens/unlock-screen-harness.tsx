@@ -2,6 +2,7 @@ import {
   type SignInMethods,
   settingsSeams,
 } from "@opensesame/app-core/lib/settings.js";
+import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { UnlockMethodId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 /**
  * The seams every UnlockScreen suite shares: the vault store's state and
@@ -51,6 +52,7 @@ export type TestHostCheck = {
 export type StoreMethod =
   | "create"
   | "createWithPasskey"
+  | "recreateWithPasskey"
   | "createWithPin"
   | "unlock"
   | "unlockWithPin"
@@ -66,11 +68,32 @@ export type StoreMethod =
 
 export type TestHarness = {
   state: TestVaultState;
-  methods: UnlockMethodId[];
-  preferred: UnlockMethodId;
+  methods: UnlockTabId[];
+  preferred: UnlockTabId;
   host: TestHostCheck;
   store: Record<StoreMethod, ReturnType<typeof vi.fn>>;
 };
+
+/** Manifest protector so recovery-key tabs appear without mocking listProtectorUnlockTabs. */
+export const recoveryProtectorHeader = {
+  protection: {
+    schemaVersion: 1,
+    vaultId: "v",
+    rootKeyId: "r",
+    rootEpoch: 0,
+    revision: 1,
+    purpose: "human-vault-root",
+    records: [
+      {
+        kind: "recovery-key",
+        protectorId: "recovery_a",
+        wrap: { ivB64: "aXY=", ctB64: "Y3Q=" },
+        fingerprintB64: "ZnA=",
+        proofStatus: "verified",
+      },
+    ],
+  },
+} satisfies TestVaultState["header"];
 
 export const v = ((): TestHarness => {
   const state: TestVaultState = {
@@ -82,8 +105,8 @@ export const v = ((): TestHarness => {
     durable: true,
     awaitingSecondStep: false,
   };
-  const methods: UnlockMethodId[] = ["password"];
-  const preferred: UnlockMethodId = "password";
+  const methods: UnlockTabId[] = ["password"];
+  const preferred: UnlockTabId = "password";
   const host: TestHostCheck = { ok: true };
   return {
     state,
@@ -93,6 +116,7 @@ export const v = ((): TestHarness => {
     store: {
       create: vi.fn(),
       createWithPasskey: vi.fn(),
+      recreateWithPasskey: vi.fn(),
       createWithPin: vi.fn(),
       unlock: vi.fn(),
       unlockWithPin: vi.fn(),
@@ -120,8 +144,12 @@ import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-method
 import { webauthnHostSeams } from "@opensesame/app-core/lib/vault/webauthn-host.js";
 export const originalUnlockMethodsSeams = { ...unlockMethodsSeams };
 Object.assign(unlockMethodsSeams, {
-  listAvailableUnlockMethods: () => v.methods,
-  preferredUnlockMethod: () => v.preferred,
+  listAvailableUnlockMethods: (): UnlockMethodId[] =>
+    v.methods.filter(
+      (method): method is UnlockMethodId =>
+        method === "password" || method === "passkey" || method === "pin",
+    ),
+  preferredUnlockMethod: (): UnlockTabId | null => v.preferred,
 });
 Object.assign(webauthnHostSeams, {
   checkWebauthnHost: () => v.host,
@@ -272,11 +300,30 @@ export function chooseSealMethod(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** First run lands on the create page; a passkey or a PIN is a link on it. */
-export function goLocalOnly(): void {
-  fireEvent.click(
-    screen.getByRole("button", { name: "Use a passkey or PIN instead" }),
+/**
+ * A first-run passkey submit calls `credentials.create` in the tap, before
+ * the store. Tests that press that button need this or the ceremony throws
+ * before `createWithPasskey`.
+ */
+export function installPasskeyCreateStub(): ReturnType<typeof vi.fn> {
+  const create = vi.fn(() => Promise.resolve(null));
+  vi.stubGlobal(
+    "PublicKeyCredential",
+    Object.assign(function PublicKeyCredential() {}, {
+      getClientCapabilities: async () => ({}),
+    }),
   );
+  const credentials = { create, get: vi.fn(() => Promise.resolve(null)) };
+  const nav = globalThis.navigator;
+  if (nav) {
+    Object.defineProperty(nav, "credentials", {
+      configurable: true,
+      value: credentials,
+    });
+  } else {
+    vi.stubGlobal("navigator", { credentials });
+  }
+  return create;
 }
 
 /** First run, signing in: a link on the create page where a provider exists. */

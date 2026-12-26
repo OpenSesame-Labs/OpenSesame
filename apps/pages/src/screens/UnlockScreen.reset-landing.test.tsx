@@ -130,9 +130,9 @@ describe("the fresh document a reset left for", () => {
     ]);
     expect(window.location.search).toBe("");
     // First on the card: ahead of the form.
-    const password = screen.getByLabelText("Password");
+    const create = screen.getByRole("button", { name: "Create my vault" });
     expect(
-      left.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING,
+      left.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {

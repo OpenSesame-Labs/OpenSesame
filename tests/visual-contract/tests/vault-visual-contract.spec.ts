@@ -93,7 +93,7 @@ async function openFrontDoor(page: Page): Promise<void> {
 async function openLocalOnlySeal(page: Page): Promise<void> {
   await openFrontDoor(page);
   await page
-    .getByRole("button", { name: "Use a passkey or PIN instead" })
+    .getByRole("button", { name: "Use a passkey instead" })
     .click();
   await expect(
     page.getByRole("tab", { name: "Password", exact: true }),

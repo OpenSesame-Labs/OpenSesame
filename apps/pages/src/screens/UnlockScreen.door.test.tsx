@@ -16,7 +16,6 @@ import {
   ANSWERED,
   completeSetup,
   goFirstRunSignIn,
-  goLocalOnly,
   identityBaseHolder,
   resetUnlockHarness,
   setupHolder,
@@ -76,7 +75,9 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
     expect(screen.queryByText("This device is empty")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Unlock" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Create my vault" }),
+    );
   });
 
   it("still opens on the create page once the ceremony has been answered", () => {
@@ -132,16 +133,29 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
-  it("walks to a passkey or PIN and to sign-in, and back to the password from each", () => {
+  it("walks to a passkey and to sign-in, and back from sign-in", () => {
     fresh();
     render(<UnlockScreen />);
     const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
-    goLocalOnly();
-    expect(heading()).toBe("Use a passkey or PIN");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Use a password instead" }),
-    );
     expect(heading()).toBe("Create your vault");
+    // The create page is the passkey. It is not a PIN or a password wrap,
+    // and it does not offer a separate device-key road.
+    expect(
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create vault with PIN" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Use a password instead" }),
+    ).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByLabelText("Type it again")).toBeNull();
+    expect(screen.queryByLabelText(/Master password/)).toBeNull();
+    cleanup();
+    fresh();
+    render(<UnlockScreen />);
     goFirstRunSignIn();
     expect(heading()).toBe("Sign in");
     fireEvent.click(
@@ -177,6 +191,9 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
       durable: true,
       awaitingSecondStep: false,
     };
+    // A password wrap is not an unlock tab, so the sealed vault opens with a passkey.
+    v.methods = ["passkey"];
+    v.preferred = "passkey";
     render(<UnlockScreen />);
     expect(userMenuTrigger()).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Unlock" })).toBeNull();

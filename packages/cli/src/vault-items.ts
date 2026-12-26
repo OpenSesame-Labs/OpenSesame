@@ -3,6 +3,9 @@
  * new, list, import, export, edit/set, copy, and share. A secret value is
  * read from the terminal and never printed. Copy puts it on the clipboard.
  * Share prints the one-time link, not the value.
+ *
+ * The device vault is not created or opened with a password. An item's own
+ * secret, and an export file's own password, are separate.
  */
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { configureHost } from "@opensesame/app-core/host.js";
@@ -25,6 +28,7 @@ import { readPasswordFromTty } from "./tty-password.js";
 import { writeClipboard } from "./vault-clipboard.js";
 import { createAvailableCliVaultHost } from "./vault-host.js";
 import { useVaultKv } from "./vault-kv.js";
+import { ensureVault } from "./vault-unlock.js";
 
 type ItemCommand = Extract<
   ParsedCommand,
@@ -57,8 +61,6 @@ export interface VaultItemDependencies {
   }) => Promise<ShareResult>;
 }
 
-const MASTER = "Master password: ";
-const MASTER_AGAIN = "Master password again: ";
 const SECRET = "Secret value: ";
 const NEW_SECRET = "New value: ";
 const EXPORT_PASSWORD = "Export password: ";
@@ -77,25 +79,7 @@ async function openStore(deps: VaultItemDependencies): Promise<Store> {
   return vaultStore;
 }
 
-export async function ensureVault(
-  store: Store,
-  deps: VaultItemDependencies,
-  createIfEmpty: boolean,
-): Promise<void> {
-  const readPassword = deps.readPassword ?? readPasswordFromTty;
-  if (store.getSnapshot().status === "empty") {
-    if (!createIfEmpty) {
-      throw new Error("There is no vault yet. Create an item with vault new.");
-    }
-    const password = await readPassword(MASTER);
-    const again = await readPassword(MASTER_AGAIN);
-    if (password !== again)
-      throw new Error("The master passwords did not match.");
-    await store.create(password);
-    return;
-  }
-  await store.unlock(await readPassword(MASTER));
-}
+export { ensureVault } from "./vault-unlock.js";
 
 function findItem(items: readonly VaultItem[], query: string): VaultItem {
   const live = activeItems([...items]);
@@ -306,7 +290,9 @@ export async function runVaultItems(
   const given = deps ?? {};
   const store = await openStore(given);
   try {
-    await ensureVault(store, given, command.name === "vault-new");
+    await ensureVault(store, {
+      createIfEmpty: command.name === "vault-new",
+    });
     switch (command.name) {
       case "vault-new":
         return await runNew(command, store, given);

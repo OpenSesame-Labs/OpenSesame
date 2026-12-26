@@ -350,15 +350,20 @@ describe("describeWebauthnError mapping", () => {
     expect(describeWebauthnError("not an error")).toBe(
       "Passkey ceremony failed.",
     );
-    expect(
-      describeWebauthnError(new DOMException("cancelled", "NotAllowedError")),
-    ).toMatch(/cancelled or timed out/);
+    const cancelled = describeWebauthnError(
+      new DOMException("cancelled", "NotAllowedError"),
+    );
+    expect(cancelled).toMatch(/cancelled or timed out/);
+    expect(cancelled).toBe("Passkey was cancelled or timed out. Try again.");
+    expect(cancelled).not.toMatch(/another method|PIN|password/i);
     expect(
       describeWebauthnError(new DOMException("dup", "InvalidStateError")),
     ).toMatch(/already exist/);
-    expect(
-      describeWebauthnError(new DOMException("nope", "NotSupportedError")),
-    ).toMatch(/does not support/);
+    const unsupported = describeWebauthnError(
+      new DOMException("nope", "NotSupportedError"),
+    );
+    expect(unsupported).toMatch(/does not support/);
+    expect(unsupported).not.toMatch(/PIN|password/i);
     expect(
       describeWebauthnError(
         new Error(

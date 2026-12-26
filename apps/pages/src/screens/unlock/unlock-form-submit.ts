@@ -3,12 +3,15 @@ import type {
   PasskeyProbeOptions,
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
 import type {
+  BegunPasskeyCreate,
   PasskeyAttachment,
   PasskeyCreateOptions,
 } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { ProtectorUnlockInput } from "@opensesame/app-core/lib/vault/protection/unlock-protector-open.js";
 import type { SecondStepId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { acceptPasswordSealRefusal } from "@opensesame/app-core/lib/vault/password-seal-notice.js";
+import { PasswordSealRefused } from "@opensesame/app-core/lib/vault/password-seal-refusal.js";
 import type { FormEvent, MutableRefObject } from "react";
 import { withUnlockCeremony } from "../../lib/unlock-ceremony-arm.js";
 import { makeVault } from "../setup/apply-configuration.js";
@@ -24,9 +27,16 @@ import { applyUnlockSubmitFailure } from "./unlock-submit-errors.js";
 import type { PendingFocus } from "./use-refocus-after-failure.js";
 
 type UnlockStore = Readonly<{
+  destroy: () => Promise<void>;
   createWithPasskey: (
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    begun?: BegunPasskeyCreate,
+  ) => Promise<void>;
+  recreateWithPasskey: (
+    signal?: AbortSignal,
+    options?: PasskeyCreateOptions,
+    begun?: BegunPasskeyCreate,
   ) => Promise<void>;
   createWithPin: (pin: string) => Promise<void>;
   createGuest: (options?: { resume?: boolean }) => Promise<void>;
@@ -55,6 +65,8 @@ export async function submitUnlockForm(input: {
   setBusy: (busy: boolean) => void;
   setError: (message: string | null) => void;
   firstRun: boolean;
+  /** Password-only header on a returning vault: destroy and seal with passkey. */
+  legacyPasswordRecreate: boolean;
   /** The guest tomb with no enrolled key: guest entry itself opens it. */
   guestKeyless: boolean;
   awaitingSecondStep: boolean;
@@ -70,20 +82,18 @@ export async function submitUnlockForm(input: {
   onSealUnsupported: (kind: PasskeyAttachment) => void;
   pin: string;
   confirm: string;
-  password: string;
   protectorSecret: string;
   recovery: string;
   totp: string;
   setPin: (value: string) => void;
   setConfirm: (value: string) => void;
-  setPassword: (value: string) => void;
   setProtectorSecret: (value: string) => void;
   setRecovery: (value: string) => void;
   setTotp: (value: string) => void;
   pinRef: MutableRefObject<HTMLInputElement | null>;
-  passwordRef: MutableRefObject<HTMLInputElement | null>;
   protectorRef: MutableRefObject<HTMLInputElement | null>;
   totpRef: MutableRefObject<HTMLInputElement | null>;
+  goRef: MutableRefObject<HTMLButtonElement | null>;
   pendingFocus: PendingFocus;
 }): Promise<void> {
   input.event.preventDefault();
@@ -91,9 +101,19 @@ export async function submitUnlockForm(input: {
   input.setError(null);
   input.setBusy(true);
   try {
-    if (input.firstRun) {
+    if (
+      (input.firstRun || input.legacyPasswordRecreate) &&
+      input.activeMethod !== "passkey"
+    ) {
+      throw new Error("Choose a passkey for this vault.");
+    }
+    if (input.firstRun || input.legacyPasswordRecreate) {
       await makeVault(
-        () => submitFirstRunUnlock(input),
+        () =>
+          submitFirstRunUnlock({
+            ...input,
+            legacyPasswordRecreate: input.legacyPasswordRecreate,
+          }),
         input.activeMethod === "passkey",
       );
     } else if (input.awaitingPasskeyDuressCode) {
@@ -118,19 +138,23 @@ export async function submitUnlockForm(input: {
     input.setConfirm("");
   } catch (caught) {
     if (stepPastUnsupported(input, caught)) return;
+    if (caught instanceof PasswordSealRefused) {
+      acceptPasswordSealRefusal(caught);
+      input.setError(caught.detail);
+      return;
+    }
     applyUnlockSubmitFailure({
       caught,
       awaitingSecondStep: input.awaitingSecondStep,
       activeMethod: input.activeMethod,
       setError: input.setError,
-      setPassword: input.setPassword,
       setProtectorSecret: input.setProtectorSecret,
       setPin: input.setPin,
       setTotp: input.setTotp,
       totpRef: input.totpRef,
       pinRef: input.pinRef,
-      passwordRef: input.passwordRef,
       protectorRef: input.protectorRef,
+      goRef: input.goRef,
       pendingFocus: input.pendingFocus,
     });
   } finally {

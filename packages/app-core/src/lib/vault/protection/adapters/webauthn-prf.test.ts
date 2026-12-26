@@ -17,6 +17,10 @@ import {
   withPasskeyUnlock,
   wrapVaultKeyWithPrf,
 } from "../../unlock-methods.js";
+import {
+  beginPasskeyCreateCeremony,
+  finishPasskeyCreateCeremony,
+} from "./webauthn-prf-ceremony.js";
 import { protectorFromPrfMaterial } from "./webauthn-prf-ops.js";
 import {
   type PrfCeremonyErrorCode,
@@ -268,6 +272,45 @@ describe("PRF ceremony cancel and multi-cred selection", () => {
       residentKey: "preferred",
       userVerification: "required",
     });
+  });
+
+  it("starts credentials.create in the same turn as begin, before finish awaits", async () => {
+    const order: string[] = [];
+    const created = ownBytes(randomBytes(16)).buffer;
+    const prfOutput: ArrayBuffer = ownBytes(randomBytes(32)).buffer;
+    let seen: CredentialCreationOptions | undefined;
+    stubCredentials({
+      create: (options) => {
+        order.push("credentials.create");
+        seen = options;
+        return Promise.resolve(
+          new TestPublicKeyCredential(
+            created,
+            { prf: { results: { first: prfOutput } } },
+            "webauthn.create",
+          ),
+        );
+      },
+    });
+    const begun = beginPasskeyCreateCeremony(undefined, undefined, {
+      attachment: "platform",
+    });
+    order.push("before-finish");
+    expect(order).toEqual(["credentials.create", "before-finish"]);
+    expect(seen?.publicKey?.rp).toEqual({ id: "localhost", name: "OpenSesame" });
+    expect(seen?.publicKey?.timeout).toBe(120_000);
+    expect(seen?.publicKey?.authenticatorSelection).toMatchObject({
+      authenticatorAttachment: "platform",
+      residentKey: "preferred",
+      userVerification: "required",
+    });
+    const extensions: { prf?: { eval?: { first?: Uint8Array } } } = overlapCast(
+      seen?.publicKey?.extensions ?? {},
+    );
+    expect(extensions.prf?.eval?.first).toBeInstanceOf(Uint8Array);
+    const ceremony = await finishPasskeyCreateCeremony(begun);
+    expect(ceremony.prfOutput).toBe(prfOutput);
+    expect(order[0]).toBe("credentials.create");
   });
 
   it("types cancellation from NotAllowedError (KP-23)", async () => {

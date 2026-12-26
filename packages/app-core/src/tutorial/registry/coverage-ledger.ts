@@ -18,4 +18,10 @@ export const COVERAGE_EXEMPT = {
 
   "target:identity.org-signin":
     "sits in the Organizations tab, which a URL query selects, so a guide cannot navigate there; it also needs an owner with a session on a remote Identity API, so it cannot be reached with Next alone",
+  "target:unlock.seal-pin":
+    "a first-run vault is sealed with a passkey only, so a tour must not point at a PIN choice that would seal",
+  "target:unlock.seal-pin-entry":
+    "a first-run vault is sealed with a passkey only, so a tour must not ask for a device PIN",
+  "target:unlock.seal-pin-confirm":
+    "a first-run vault is sealed with a passkey only, so a tour must not ask to confirm a PIN",
 } as const satisfies Readonly<Record<string, string>>;

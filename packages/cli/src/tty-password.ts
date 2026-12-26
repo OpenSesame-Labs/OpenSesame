@@ -1,14 +1,14 @@
 /**
- * Read a password from the controlling terminal without echoing it. Nothing
+ * Read a secret from the controlling terminal without echoing it. Nothing
  * else is accepted — not a pipe, not an argument, not an environment
- * variable — so a master password never lands in shell history, `ps`, or a
- * file another process can read.
+ * variable — so the secret never lands in shell history, `ps`, or a file
+ * another process can read.
  */
 import type { ReadStream } from "node:tty";
 
 export class NoTerminalError extends Error {
   constructor() {
-    super("reads the master password from a terminal only");
+    super("reads a secret from a terminal only");
     this.name = "NoTerminalError";
   }
 }

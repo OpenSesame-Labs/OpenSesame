@@ -9,14 +9,13 @@ export function applyUnlockSubmitFailure(input: {
   awaitingSecondStep: boolean;
   activeMethod: UnlockTabId;
   setError: (message: string | null) => void;
-  setPassword: (value: string) => void;
   setProtectorSecret: (value: string) => void;
   setPin: (value: string) => void;
   setTotp: (value: string) => void;
   totpRef: MutableRefObject<HTMLInputElement | null>;
   pinRef: MutableRefObject<HTMLInputElement | null>;
-  passwordRef: MutableRefObject<HTMLInputElement | null>;
   protectorRef: MutableRefObject<HTMLInputElement | null>;
+  goRef: MutableRefObject<HTMLButtonElement | null>;
   pendingFocus: PendingFocus;
 }): void {
   if (
@@ -38,7 +37,6 @@ export function applyUnlockSubmitFailure(input: {
           ? input.caught.message
           : "Unlock failed.",
   );
-  input.setPassword("");
   input.setProtectorSecret("");
   input.setPin("");
   input.setTotp("");
@@ -49,5 +47,5 @@ export function applyUnlockSubmitFailure(input: {
       ? input.pinRef
       : input.activeMethod === "recovery" || input.activeMethod === "age"
         ? input.protectorRef
-        : input.passwordRef;
+        : input.goRef;
 }

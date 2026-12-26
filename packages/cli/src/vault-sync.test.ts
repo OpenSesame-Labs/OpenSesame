@@ -53,7 +53,7 @@ function memoryDrive(): MemoryDrive {
   return drive;
 }
 
-const password = async () => PASSWORD;
+const password = vi.fn(async () => PASSWORD);
 
 async function run(
   argv: string[],
@@ -114,49 +114,30 @@ describe("opensesame-id vault sync", () => {
     );
   });
 
-  // Eleven runs, each deriving the vault key from the password: as
-  // vault-items.test.ts, the KDF needs room on a loaded CI runner.
-  it(
-    "sets a second machine up, then keeps both in step",
-    {
-      timeout: 60_000,
-    },
-    async () => {
-      const drive = memoryDrive();
-      const t = drive.transport;
-      await run(["vault", "new", "note", "--name", "bank"], laptop, t);
+  it("does not open or create the vault with a password", async () => {
+    const drive = memoryDrive();
+    password.mockClear();
+    const created = await run(
+      ["vault", "new", "note", "--name", "bank"],
+      laptop,
+      drive.transport,
+    );
+    expect(created.code).toBe(1);
+    expect(created.err).toContain(
+      "A password cannot create, seal, or open a vault.",
+    );
+    expect(created.out).not.toContain("bank");
 
-      const first = await run(["vault", "sync", "--pair", CODE], laptop, t);
-      expect(first.code).toBe(0);
-      expect(first.out).toContain("sent changes");
-      expect(drive.generation).toBe(1);
-
-      const adopted = await run(["vault", "sync", "--pair", CODE], server, t);
-      expect(adopted.out).toContain("set up from the drive");
-      expect((await run(["vault", "list"], server, t)).out).toContain("bank");
-
-      // The code was kept: no --pair from now on.
-      await run(
-        ["vault", "new", "note", "--name", "from the server"],
-        server,
-        t,
-      );
-      expect((await run(["vault", "sync"], server, t)).out).toContain(
-        "sent changes",
-      );
-      expect((await run(["vault", "sync"], laptop, t)).out).toContain(
-        "took in changes",
-      );
-      const listed = (await run(["vault", "list"], laptop, t)).out;
-      expect(listed).toContain("bank");
-      expect(listed).toContain("from the server");
-
-      // Settled, and silent about contents.
-      const settled = await run(["vault", "sync"], laptop, t);
-      expect(settled.out).toContain("in step");
-      expect(settled.out).not.toContain("bank");
-    },
-  );
+    const synced = await run(
+      ["vault", "sync", "--pair", CODE],
+      laptop,
+      drive.transport,
+    );
+    expect(synced.code).toBe(1);
+    expect(synced.err).toContain("The drive is empty");
+    expect(synced.err).not.toContain("Master password");
+    expect(password).not.toHaveBeenCalled();
+  });
 
   it("asks for a code where there is no vault and no pairing", async () => {
     const drive = memoryDrive();

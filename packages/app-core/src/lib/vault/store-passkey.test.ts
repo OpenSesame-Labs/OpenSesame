@@ -89,6 +89,21 @@ beforeEach(async () => {
 });
 
 describe("VaultStore passkey unlock", () => {
+  it("replaces a password wrap after the passkey ceremony succeeds", async () => {
+    const store = new VaultStore();
+    await store.create(PASSWORD);
+    store.lock();
+    const locked = new VaultStore();
+    locked.rehydrate();
+    await locked.recreateWithPasskey();
+    expect(locked.getSnapshot().header?.unlocks?.passkey).toBeDefined();
+    expect(locked.getSnapshot().header?.wrap).toBeUndefined();
+    locked.lock();
+    const reopened = new VaultStore();
+    await reopened.unlockWithPasskey();
+    expect(reopened.getSnapshot().status).toBe("unlocked");
+  });
+
   it("seals a new vault with a passkey and no master password", async () => {
     const store = new VaultStore();
     await store.createWithPasskey();

@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
-  goLocalOnly,
   resetUnlockHarness,
   setupHolder,
   v,
@@ -102,13 +101,15 @@ describe("starting a vault from a file at the front door", () => {
 });
 
 describe("a file held for a vault", () => {
-  it("is still held on the passkey-or-PIN form, and can be removed there", () => {
+  it("is still held on the create page, and can be removed there", () => {
     render(<UnlockScreen />);
     choose(env());
-    goLocalOnly();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Use a passkey or PIN",
+      "Create your vault",
     );
+    expect(
+      screen.queryByRole("button", { name: "Use a passkey instead" }),
+    ).toBeNull();
     expect(screen.getByText("app.env")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
     expect(peekPendingImport()).toBeNull();

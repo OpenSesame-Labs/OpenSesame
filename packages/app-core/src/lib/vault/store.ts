@@ -62,7 +62,10 @@ import {
   sealNewVaultWithPasskey,
   wrapVaultKeyWithCeremony,
 } from "./passkey-unlock-session.js";
-import type { PasskeyCreateOptions } from "./protection/adapters/webauthn-prf-ceremony.js";
+import type {
+  BegunPasskeyCreate,
+  PasskeyCreateOptions,
+} from "./protection/adapters/webauthn-prf-ceremony.js";
 import { VaultProtectionBrowserService } from "./protection/browser-service.js";
 import { ProtectionError } from "./protection/errors.js";
 import { ProtectionSessionGuard } from "./protection/session-guard.js";
@@ -588,10 +591,15 @@ export class VaultStore {
 
   create = this.#credentialApi.create;
 
-  /** First-run seal under a passkey PRF wrap — no master password required. */
+  /**
+   * First-run seal under a passkey PRF wrap — no master password. `begun`
+   * is the create the tap already started; minting the vault key waits
+   * until that prompt is in flight.
+   */
   async createWithPasskey(
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    begun?: BegunPasskeyCreate,
   ): Promise<void> {
     this.#requireEmptyVault();
     const original = this.#protectionOperation();
@@ -606,6 +614,32 @@ export class VaultStore {
       },
       signal,
       options,
+      begun,
+    );
+  }
+
+  /**
+   * Replace a legacy password-wrapped vault after the passkey ceremony
+   * succeeds. A dismissed or failed ceremony leaves the old vault on disk.
+   */
+  async recreateWithPasskey(
+    signal?: AbortSignal,
+    options?: PasskeyCreateOptions,
+    begun?: BegunPasskeyCreate,
+  ): Promise<void> {
+    await sealNewVaultWithPasskey(
+      async (header, key, raw) => {
+        await this.destroy();
+        const creation = this.#protectionOperation();
+        return withNewVaultScopeGuard(
+          creation.scope.tomb,
+          creation.context,
+          (check) => this.#persistNewVault(header, key, raw, check),
+        );
+      },
+      signal,
+      options,
+      begun,
     );
   }
 

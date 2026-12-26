@@ -247,7 +247,7 @@ describe("opensesame-id vault verify / ls over the golden vectors", () => {
     );
     expect(code).toBe(1);
     expect(out).toBe("");
-    expect(err).toContain("Wrong master password.");
+    expect(err).toContain("Wrong backup password.");
   });
 
   it("refuses a file that is not a vault", async () => {

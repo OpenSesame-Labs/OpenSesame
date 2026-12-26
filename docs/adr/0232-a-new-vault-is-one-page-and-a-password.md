@@ -1,10 +1,11 @@
-# ADR 0232 — A new vault is one page and a password
+# ADR 0232 — A new vault is one page and a passkey
 
-- **Status:** Accepted
+- **Status:** Accepted — amended 2026-12-25. The first screen is still one page. A passkey seals the vault. A password or a PIN never unlocks the header. A legacy password- or PIN-only vault is recreated with a passkey, and that destroys the vault on this device.
 - **Date:** 2026-12-23
 - **Deciders:** OpenSesame maintainers
-- **Amends:** [ADR 0180](0180-vaults-are-sealed-by-passkey-not-password.md) §1
-  (a password may seal a new vault),
+- **Amends:** [ADR 0180](0180-vaults-are-sealed-by-passkey-not-password.md)
+  (the first screen is one page; the password seal this ADR briefly allowed
+  is withdrawn),
   [ADR 0150](0150-live-sessions-browser-to-browser.md) §1 and
   [ADR 0115](0115-front-door-and-connector-directory.md) §1 (the front door's
   roads), [ADR 0154](0154-setup-configuration-choice.md) (setup is a link, not
@@ -43,21 +44,23 @@ itself as automated, and such a browser is never given the automatic tour.
 ## Decision
 
 1. **A device with no vault opens on one page that makes one.** "Create your
-   vault", a password typed twice, one key. The page says no account or email
-   is needed. Every other way to start is a link under it: try it without
-   saving (the guest vault), import a file, join a session, use a passkey or a
-   PIN instead, sign in instead (only where a provider is set up), choose
-   features first. An answered setup record no longer changes this page.
-2. **A password may seal a new vault.** It is the one secret this person
-   already understood. It must have at least 12 characters and pass the
-   existing strength estimate; the refusal says what to do instead. A passkey
-   and a PIN remain, one link away, and Settings recommends adding one. ADR
-   0180's reasons still hold (a password can be reused and phished), so the
-   strength rule is not optional and nothing shorter is accepted.
+   vault", a passkey, one key. The page says no account or email is needed.
+   Every other way to start is a link under it: try it without saving (the
+   guest vault), import a file, join a session, sign in instead (only where a
+   provider is set up), choose features first. An answered setup record no
+   longer changes this page.
+2. **A password or a PIN never seals or unlocks a vault header.** Not on
+   the first page, not in Settings, and not in the client CLI. A header
+   whose only seal is a password or a PIN is not unlocked; it is recreated
+   with a passkey, and that destroys the vault on this device. A passkey
+   enrolled beside a legacy wrap still opens the vault. The password or PIN
+   wrap itself is not an unlock. A password stored on an item inside the
+   vault is not a vault seal. ADR 0180's reasons stand: a password can be
+   reused, phished, and attacked offline.
 3. **Setup's default is applied without asking.** Making a vault turns on the
-   Default configuration (ADR 0154), whether a password, a passkey or a PIN
-   seals it, unless the person chose features first. The page says so beside
-   the key, and Settings changes any of them.
+   Default configuration (ADR 0154) when a passkey seals it, unless the
+   person chose features first. The page says so beside the key, and Settings
+   changes any of them.
 4. **No sign-in provider is on until a person adds one.** The compiled-in
    broker stays in the build (other sites' "Sign in with OpenSesame" uses it)
    but `defaultSignInMethods()` no longer offers it. A control that would have
@@ -93,17 +96,18 @@ itself as automated, and such a browser is never given the automatic tour.
 `npm run verify:first-vault` walks the page as such a person would: tutorials
 on, the browser not declaring itself automated, a service worker that arrives
 late, mistakes first, on a desktop and two phones. It fails unless a vault
-opens, and opens again with the same password and with the recovery key.
+opens, and opens again with the passkey and with the recovery key.
 
 ## Consequences
 
-- A vault sealed with a password can be opened on a second device, which a PIN
-  vault cannot. An exported header can be attacked offline, which is why the
-  strength rule stands.
-- Settings › Security adds, changes and removes a password, replacing ADR
-  0180 §2. A change does not ask for the old one: the vault is already open, a
-  PIN never asked either, and somebody who came in by their recovery key does
-  not know it. Whoever holds an open vault can already read all of it.
+- A password- or PIN-only vault is not opened, on this device or another.
+  Recreate it with a passkey. That destroys the vault on this device. A
+  passkey beside a legacy wrap still opens it. An old exported header whose
+  only seal is a password or PIN wrap is refused as a vault seal. A backup
+  file may still ask for that file's own password; that prompt does not
+  create or open the device vault.
+- Settings › Security does not add, change, or remove a master password.
+  There is nothing to remove: a password never unlocks the vault.
 - "Forgotten how to unlock?" offers the recovery key first, where the vault
   has one, and deleting only after it.
 - A deployment that relied on Google through the broker being on must add it
@@ -112,8 +116,8 @@ opens, and opens again with the same password and with the recovery key.
   it down; one that never did loses the button, and its vault still opens.
 - The first visit cannot use `SharedArrayBuffer`. Nothing on the create page
   needs it.
-- Somebody joining a live session makes their vault with a password too, not
-  the PIN and tick box of [ADR 0136](0136-join-a-session-restored.md).
+- Somebody joining a live session makes their vault with a passkey, not a
+  password and not the tick box of [ADR 0136](0136-join-a-session-restored.md).
 - Giving consent is worded for the same reason a first visit is. The review of
   a feature says in sentences what it turns on, reaches and may ask for, with
   every declared claim one press below it, and its key says **Turn on**. A
@@ -123,8 +127,8 @@ opens, and opens again with the same password and with the recovery key.
 
 - **Three short steps instead of one page.** Each step is simpler, but there
   are three chances to stop, and the report was about steps that led nowhere.
-- **A passkey first.** Safer against phishing, but the prompt belongs to the
-  operating system, fails on authenticators without PRF, and was one of the
-  words the tester did not know.
+- **A password first.** It was tried, because the tester expected one. It is
+  withdrawn: a password can be reused, phished, and attacked offline, and a
+  legacy vault is recreated with a passkey instead of unlocked.
 - **Keep the broker on and explain it.** The explanation is longer than the
   form, and it is about somebody else's product.

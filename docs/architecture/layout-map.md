@@ -108,7 +108,7 @@ Do not add new top-level directories or loose root files — find the group.
 | `packages/os-domain` | Domain models — must not import Better Auth/oidc-provider/Hono/Drizzle/React |
 | `packages/database` | Drizzle schema + migrations |
 | `packages/api-client` | Host API TS client |
-| `packages/cli` | Client CLI, binary `opensesame-id` — includes `vault verify <file>` / `vault ls <file>` over an export or offline backup (master password from the terminal only; names and paths, never values) |
+| `packages/cli` | Client CLI, binary `opensesame-id` — includes `vault verify <file>` / `vault ls <file>` over an export or offline backup (the file's own password from the terminal only; names and paths, never values). A password does not create or open the device vault |
 | `packages/auth-upstream` / `oauth-provider` / `claims` / `device-auth` | Identity-plane building blocks |
 | `packages/policy` / `audit` / `contracts` | Authorization policy, audit trail, shared contracts |
 | `packages/ceremony-kit` | UI-independent ceremony logic — canonical interaction URLs, the interaction client, display-safe summaries (ADR 0086) |

@@ -18,7 +18,6 @@ export function useUnlockFormFocus(args: {
   status: string;
   totpRef: RefObject<HTMLInputElement | null>;
   pinRef: RefObject<HTMLInputElement | null>;
-  passwordRef: RefObject<HTMLInputElement | null>;
   protectorRef: RefObject<HTMLInputElement | null>;
   goRef: RefObject<HTMLButtonElement | null>;
   formRef: RefObject<HTMLFormElement | null>;
@@ -35,7 +34,6 @@ export function useUnlockFormFocus(args: {
     status,
     totpRef,
     pinRef,
-    passwordRef,
     protectorRef,
     goRef,
     formRef,
@@ -54,7 +52,7 @@ export function useUnlockFormFocus(args: {
     } else if (activeMethod === "pin") landFocus(pinRef.current);
     else if (activeMethod === "recovery" || activeMethod === "age")
       landFocus(protectorRef.current);
-    else landFocus(passwordRef.current);
+    else landFocus(goRef.current);
   }, [
     activeMethod,
     awaitingSecondStep,

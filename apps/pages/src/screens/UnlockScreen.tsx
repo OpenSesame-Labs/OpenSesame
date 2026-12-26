@@ -8,7 +8,7 @@ import {
 } from "@opensesame/app-core/lib/duress/store/decoy-scratch.js";
 import { isGuestVaultId } from "@opensesame/app-core/lib/guest-vault-id.js";
 import { currentSession } from "@opensesame/app-core/lib/identity.js";
-import { dismissNotice } from "@opensesame/app-core/lib/notices.js";
+import { dismissNotice, setStatusNotice } from "@opensesame/app-core/lib/notices.js";
 import { PERSONAL_PROJECT_ID } from "@opensesame/app-core/lib/projects.js";
 import type { FederatedProviderSummary } from "@opensesame/app-core/lib/providers.js";
 import { noWayIn } from "@opensesame/app-core/lib/settings.js";
@@ -16,12 +16,10 @@ import { loadSetup } from "@opensesame/app-core/lib/setup.js";
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { SentCode } from "@opensesame/app-core/lib/vault/remote-code.js";
 import {
-  MAX_PIN_LENGTH,
-  MIN_PIN_LENGTH,
   type SecondStepId,
   checkWebauthnHost,
+  formatWebauthnHostError,
   listSecondSteps,
-  pinPolicyProblems,
 } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
   type DeviceVault,
@@ -31,7 +29,6 @@ import {
 } from "@opensesame/app-core/lib/vaults.js";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useFileWaitingForVault } from "../bindings/pending-import.js";
-import { IconEye, IconEyeOff } from "../components/Icons.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
 import { GuideTarget } from "../tutorial/registry/react.jsx";
@@ -50,8 +47,8 @@ import {
 } from "./unlock/labels.js";
 import {
   MethodTabs,
+  LegacyPasswordRecreateNote,
   NoPrimaryNote,
-  PinConfirmation,
   SealActions,
   SignInConfigurationNote,
   UnlockSteps,
@@ -68,6 +65,8 @@ import { useUnlockFormFocus } from "./unlock/unlock-form-focus.js";
 import { submitUnlockForm } from "./unlock/unlock-form-submit.js";
 import {
   fallbackUnlockMethod,
+  resolveActiveUnlockMethod,
+  passwordWrapOnly,
   unlockMethodTabs,
 } from "./unlock/unlock-method-tabs.js";
 import { useFederatedProviders } from "./unlock/use-federated-providers.js";
@@ -93,10 +92,11 @@ export const unlockScreenDependencies = {
 type SetupCeremony = { step?: SetupStep; join?: boolean };
 
 /**
- * How a device with no vault gets one: the create page, or one of the two
- * roads a person can choose on it instead.
+ * How a device with no vault gets one: the create page, or sign-in where a
+ * provider is configured. The create page seals with a passkey. A device-key
+ * road is not offered on first run.
  */
-type FirstRunRoad = "create" | "signin" | "device-key";
+type FirstRunRoad = "create" | "signin";
 
 /**
  * A device with no vault opens on the page that makes one (ADR 0232); nothing
@@ -153,7 +153,6 @@ export function UnlockScreen() {
       <FrontDoor
         onOpenSetup={(join) => setCeremony({ step: undefined, join })}
         onOpenJoin={join.open}
-        onUseDeviceKey={() => setRoad("device-key")}
         onSignIn={
           startsFromFile || unlockScreenDependencies.noWayIn()
             ? undefined
@@ -196,9 +195,6 @@ function UnlockForm({
     setupRef,
     methodsRef,
     sealRef,
-    sealPinRef,
-    sealPinEntryRef,
-    sealPinConfirmRef,
     sealActionsRef,
   } = useUnlockTargets();
   const {
@@ -224,7 +220,19 @@ function UnlockForm({
           .listDeviceVaults()
           .find((vault) => vault.id === activeTomb)?.label ?? activeTomb)
       : null;
-  const passkeyHost = checkWebauthnHost();
+  // `checkWebauthnHost()` returns a new object every call. The notice effect
+  // dismisses on a dependency change, so an unchanged host must stay the same
+  // value or the tray row is removed and posted again on every render.
+  const probedHost = checkWebauthnHost();
+  const passkeyHost = useMemo(
+    () => ({
+      ok: probedHost.ok,
+      hostname: probedHost.hostname,
+      fixUrl: probedHost.fixUrl,
+      reason: probedHost.reason,
+    }),
+    [probedHost.ok, probedHost.hostname, probedHost.fixUrl, probedHost.reason],
+  );
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
   const signInStage = firstRun && signInFirst;
   // A returning vault shows the key ceremony; sign-in lives in the user menu. Mid-MFA the code field is the screen.
@@ -239,11 +247,37 @@ function UnlockForm({
     () => unlockMethodTabs({ firstRun, header, passkeyOk }),
     [firstRun, header, passkeyOk],
   );
+  // A password wrap is not a tab. The vault is opened with a passkey (or a
+  // recovery key, when that tab is still in `methods`), not left blocked.
+  const passwordOnly = passwordWrapOnly({ firstRun, header, methods });
+  useEffect(() => {
+    if (!passwordOnly || passkeyHost.ok) return;
+    const body = formatWebauthnHostError(passkeyHost);
+    setStatusNotice({
+      id: "unlock:passkey-host",
+      tone: "warn",
+      title: "Passkey",
+      body,
+    });
+    return () => dismissNotice("unlock:passkey-host");
+  }, [passwordOnly, passkeyHost]);
+  const legacyPasswordRecreate = passwordOnly && passkeyOk;
+  const [legacyRecreateConfirmed, setLegacyRecreateConfirmed] =
+    useState(false);
+  const legacyRecreateScope = `${activeTomb}:${header?.protection?.vaultId ?? "none"}:${passwordOnly}`;
+  useEffect(() => {
+    setLegacyRecreateConfirmed(false);
+  }, [legacyRecreateScope]);
+  const passkeySealRun = firstRun || (legacyPasswordRecreate && legacyRecreateConfirmed);
   // A guest tomb with no key at all: guest entry itself is the road in.
-  const guestKeyless = guestUnlock && methods.length === 0;
+  // A password or PIN wrap is not "no key": it is replaced with a passkey,
+  // not skipped by guest entry.
+  const guestKeyless = guestUnlock && methods.length === 0 && !passwordOnly;
   // An authenticator code but no key it could follow: nothing here can open
-  // this vault, so say so rather than draw tabs that all fail.
-  const noPrimary = !firstRun && !guestUnlock && methods.length === 0;
+  // this vault, so say so rather than draw tabs that all fail. A password
+  // wrap steers to a passkey when WebAuthn can run.
+  const noPrimary =
+    !firstRun && !guestUnlock && !passwordOnly && methods.length === 0;
   // Enrolled second steps use the same tab vocabulary as keys.
   const secondSteps = firstRun ? [] : listSecondSteps(header);
   const hasTotpStep = !firstRun && !noPrimary && secondSteps.length > 0;
@@ -256,26 +290,30 @@ function UnlockForm({
     passkeyOk,
     methods,
   });
-  const activeMethod =
+  const pickedMethod =
     method && methods.includes(method) ? method : fallbackMethod;
+  const activeMethod = resolveActiveUnlockMethod({
+    passwordOnly,
+    pickedMethod,
+    methods,
+  });
   const showMethodTabs =
     !awaitingSecondStep &&
     !awaitingPasskeyDuressCode &&
     !noPrimary &&
     methods.length > 0;
-  // A field is drawn only for a method this vault actually enrolled — the
-  // fallback resolves to "password" with no wraps, and that could only fail.
-  // The duress code reuses the PIN field after a passkey unlock.
+  // A field is drawn only for a method this vault can open. A password wrap
+  // is not one of them. The duress code reuses the PIN field after a passkey.
   const showsPrimaryField =
     !awaitingSecondStep && methods.includes(activeMethod);
   const keyed = showMethodTabs && showsPrimaryField;
   useUnlockRoute(signInStage, showSignIn, keyed ? activeMethod : "");
   const showsPinField =
+    !firstRun &&
     !awaitingSecondStep &&
     (awaitingPasskeyDuressCode ||
       (showsPrimaryField && activeMethod === "pin"));
 
-  const [password, setPassword] = useState("");
   const [protectorSecret, setProtectorSecret] = useState("");
   const [pin, setPin] = useState("");
   const [totp, setTotp] = useState("");
@@ -296,7 +334,6 @@ function UnlockForm({
   const [busy, setBusy] = useUnlockBusy();
   const [error, setError] = useState<string | null>(null);
   const [showReset, setShowReset] = useState(false);
-  const passwordRef = useRef<HTMLInputElement>(null);
   const pinRef = useRef<HTMLInputElement>(null);
   const protectorRef = useRef<HTMLInputElement>(null);
   const totpRef = useRef<HTMLInputElement>(null);
@@ -309,7 +346,6 @@ function UnlockForm({
     setAwaitingPasskeyDuressCode,
     setBusy,
     setError,
-    setMethod,
   );
   const { passkeyAbort, cancelPasskeyCeremony, attachment } = ceremony;
 
@@ -326,7 +362,6 @@ function UnlockForm({
     status,
     totpRef,
     pinRef,
-    passwordRef,
     protectorRef,
     goRef,
     formRef,
@@ -372,12 +407,23 @@ function UnlockForm({
   }, [awaitingSecondStep, activeSecondStep, recoveryMode, store, setBusy]);
 
   async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    // A disabled control still receives a synthetic submit. PIN and an
+    // unconfirmed legacy wrap must not run.
+    if (disabled) return;
+    // A first-run seal is passkey-only. A PIN tab or a tutorial step must
+    // not submit, even when the control is somehow enabled.
+    if ((firstRun || legacyPasswordRecreate) && activeMethod !== "passkey") {
+      setError("Choose a passkey for this vault.");
+      return;
+    }
     await submitUnlockForm({
       event,
       busy,
       setBusy,
       setError,
       firstRun,
+      legacyPasswordRecreate,
       guestKeyless,
       awaitingSecondStep,
       awaitingPasskeyDuressCode,
@@ -391,25 +437,24 @@ function UnlockForm({
       onSealUnsupported: ceremony.sealUnsupported,
       pin,
       confirm,
-      password,
       protectorSecret,
       recovery,
       totp,
       setPin,
       setConfirm,
-      setPassword,
       setProtectorSecret,
       setRecovery,
       setTotp,
       pinRef,
-      passwordRef,
       protectorRef,
       totpRef,
+      goRef,
       pendingFocus,
     });
   }
 
   function pickMethod(id: UnlockTabId): void {
+    if (firstRun && id !== "passkey") return;
     cancelPasskeyCeremony();
     // The fallback notice steers toward one tab; picking any other ends that.
     dismissNotice("unlock:authenticator");
@@ -420,33 +465,41 @@ function UnlockForm({
     setReveal(false); // one toggle serves every field
   }
 
-  const pinProblems =
-    firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
-  const pinProblem =
-    activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
-  const createBlocked = isCeremonyMethod(activeMethod)
-    ? !passkeyHost.ok
-    : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
+  // A PIN or password never seals the header. Only a passkey ceremony
+  // can enable this button on a seal run.
+  const createBlocked =
+    passkeySealRun &&
+    (!isCeremonyMethod(activeMethod) || !passkeyHost.ok || !passkeyOk);
 
   let unlockBlocked = true;
   if (guestKeyless) unlockBlocked = false;
+  else if (legacyPasswordRecreate && !legacyRecreateConfirmed) unlockBlocked = true;
+  else if (passwordOnly && !passkeyHost.ok) unlockBlocked = true;
   else if (noPrimary) unlockBlocked = true;
   else if (awaitingSecondStep)
     unlockBlocked = recoveryMode
       ? recovery.replace(/[^a-z0-9]/gi, "").length < 8
       : totp.replace(/\s/g, "").length < 6;
   else if (awaitingPasskeyDuressCode) unlockBlocked = pin.length < 4;
-  else if (isCeremonyMethod(activeMethod)) unlockBlocked = !passkeyHost.ok;
+  else if (isCeremonyMethod(activeMethod))
+    unlockBlocked = !passkeyHost.ok || !methods.includes(activeMethod);
   else if (isTypedProtector(activeMethod))
     unlockBlocked = protectorSecret.trim().length === 0;
-  else if (activeMethod === "pin") unlockBlocked = pin.length < 4;
-  else unlockBlocked = !password;
+  // A PIN wrap never opens the header. Length must not enable Unlock.
+  else if (activeMethod === "pin") unlockBlocked = true;
+  // Passkey and recovery are roads above. What remains is a password wrap,
+  // which never enables this button.
+  else
+    unlockBlocked =
+      !isCeremonyMethod(activeMethod) && !isTypedProtector(activeMethod);
 
   const disabled =
-    busy || lockedFor > 0 || (firstRun ? createBlocked : unlockBlocked);
+    busy ||
+    lockedFor > 0 ||
+    (passkeySealRun ? Boolean(createBlocked) : unlockBlocked);
   const goVerb = unlockGoVerb({
     busy,
-    firstRun,
+    firstRun: passkeySealRun,
     awaitingSecondStep,
     awaitingPasskeyDuressCode,
     guestUnlock,
@@ -473,7 +526,7 @@ function UnlockForm({
         <h1 className="unlock__title">
           {unlockTitle({
             signIn: signInStage || showSignIn,
-            firstRun,
+            firstRun: passkeySealRun,
             awaitingSecondStep,
           })}
         </h1>
@@ -561,6 +614,25 @@ function UnlockForm({
           ) : null}
 
           {noPrimary ? <NoPrimaryNote /> : null}
+          {passwordOnly ? (
+            <LegacyPasswordRecreateNote
+              confirmed={legacyRecreateConfirmed}
+              disabled={busy}
+              passkeyOk={passkeyOk}
+              host={passkeyHost}
+              onDelete={() => {
+                setBusy(true);
+                void Promise.resolve(store.destroy()).finally(() =>
+                  setBusy(false),
+                );
+              }}
+              onConfirm={() => {
+                setLegacyRecreateConfirmed(true);
+                setMethod("passkey");
+                setError(null);
+              }}
+            />
+          ) : null}
 
           {showMethodTabs ? (
             <MethodTabs
@@ -568,13 +640,7 @@ function UnlockForm({
               methods={methods}
               active={activeMethod}
               disabled={lockedFor > 0}
-              tabRef={(id) =>
-                id === "passkey"
-                  ? passkeyRef
-                  : firstRun && id === "pin"
-                    ? sealPinRef
-                    : undefined
-              }
+              tabRef={(id) => (id === "passkey" ? passkeyRef : undefined)}
               onPick={pickMethod}
             />
           ) : null}
@@ -627,10 +693,11 @@ function UnlockForm({
           ) : null}
 
           {(firstRun || !awaitingSecondStep) &&
-          isCeremonyMethod(activeMethod) ? (
+          isCeremonyMethod(activeMethod) &&
+          !(passwordOnly && !passkeyHost.ok) ? (
             <PasskeyChoice
               host={passkeyHost}
-              seals={firstRun && activeMethod === "passkey"}
+              seals={passkeySealRun && activeMethod === "passkey"}
               value={attachment}
               onPick={ceremony.pickAttachment}
             />
@@ -639,45 +706,21 @@ function UnlockForm({
           {showsPinField ? (
             <div className="field">
               <label htmlFor="unlock-pin">
-                {awaitingPasskeyDuressCode
-                  ? "Code"
-                  : firstRun
-                    ? "Device PIN"
-                    : "PIN"}
+                {awaitingPasskeyDuressCode ? "Code" : "PIN"}
               </label>
               <input
                 id="unlock-pin"
                 ref={(element) => {
                   pinRef.current = element;
                   secretRef(element);
-                  sealPinEntryRef(
-                    firstRun && activeMethod === "pin" ? element : null,
-                  );
                 }}
                 type={reveal ? "text" : "password"}
                 inputMode="numeric"
-                autoComplete={firstRun ? "new-password" : "one-time-code"}
+                autoComplete="one-time-code"
                 value={pin}
-                title={
-                  firstRun
-                    ? `${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} characters, no spaces. Do not use the same character throughout or a sequence of digits.`
-                    : undefined
-                }
-                aria-invalid={pinProblem ? true : undefined}
-                aria-describedby={pinProblem ? "unlock-pin-hint" : undefined}
-                data-guide-pin-ready={
-                  firstRun && activeMethod === "pin"
-                    ? pinProblems.length === 0
-                    : undefined
-                }
                 disabled={busy || lockedFor > 0}
                 onChange={(e) => setPin(e.target.value)}
               />
-              {pinProblem ? (
-                <p id="unlock-pin-hint" className="hint" aria-live="polite">
-                  {pinProblem}
-                </p>
-              ) : null}
             </div>
           ) : null}
 
@@ -694,46 +737,6 @@ function UnlockForm({
               }}
               onValue={setProtectorSecret}
               onReveal={() => setReveal((value) => !value)}
-            />
-          ) : null}
-
-          {showsPrimaryField && activeMethod === "password" && (
-            <div className="field">
-              <label htmlFor="master">Password</label>
-              <div className="unlock__reveal">
-                <input
-                  id="master"
-                  ref={(element) => {
-                    passwordRef.current = element;
-                    secretRef(element);
-                  }}
-                  type={reveal ? "text" : "password"}
-                  autoComplete="current-password"
-                  value={password}
-                  disabled={busy || lockedFor > 0}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setReveal((value) => !value)}
-                  aria-label={reveal ? "Hide password" : "Show password"}
-                >
-                  {reveal ? <IconEyeOff size={18} /> : <IconEye size={18} />}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {firstRun && activeMethod === "pin" ? (
-            <PinConfirmation
-              value={confirm}
-              onChange={setConfirm}
-              inputRef={sealPinConfirmRef}
-              reveal={reveal}
-              disabled={busy}
-              mismatch={confirm.length > 0 && pin !== confirm}
-              ready={pinProblems.length === 0 && pin === confirm}
             />
           ) : null}
 
@@ -768,13 +771,13 @@ function UnlockForm({
 
       <UnlockFoot
         firstRun={firstRun}
-        offerPassword={firstRun && !signInStage}
+        offerBackToStart={firstRun && !signInStage}
+        onBackToStart={onCreate}
         showSignIn={showSignIn}
         showReset={showReset}
         guestKeyless={guestKeyless}
         busy={busy}
         setError={setError}
-        onUsePassword={onCreate}
         onShowReset={setShowReset}
         canRecover={methods.includes("recovery") && showMethodTabs}
         onUseRecovery={() => pickMethod("recovery")}

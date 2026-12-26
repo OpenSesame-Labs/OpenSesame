@@ -6,7 +6,7 @@ import {
   stubPrfResults,
 } from "./auth-flow-harness.mjs";
 import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { PIN, waitOpen } from "./pages-journey.mjs";
+import { waitOpen } from "./pages-journey.mjs";
 import { expect } from "./patient-expect.mjs";
 import { AUTHENTICATOR } from "./quorum-browser-rig.mjs";
 import {
@@ -54,7 +54,19 @@ async function startStandalonePasskey(page, env) {
   return step;
 }
 
-/** The standalone guide follows PIN fields without claiming it sealed the vault. */
+/**
+ * The passkey-only create door keeps "Create your vault". An unlock seal
+ * (a legacy wrap being replaced) uses "Seal with a passkey". Unit tests
+ * require the seal heading to be absent on the create door, so a walk must
+ * accept whichever heading this screen actually draws.
+ */
+function sealHeading(page) {
+  return page
+    .getByRole("heading", { name: "Create your vault", exact: true })
+    .or(page.getByRole("heading", { name: "Seal with a passkey", exact: true }));
+}
+
+/** The standalone guide leaves before a passkey seals, and offers no PIN. */
 export async function walkStandalonePinFallback(page, env) {
   await startStandalonePasskey(page, env);
   await addTutorialAuthenticator(page.context(), page, false);
@@ -65,26 +77,20 @@ export async function walkStandalonePinFallback(page, env) {
     label: "passkey guide",
     keepShots: process.env.TUTORIALS_SHOTS === "1",
   });
-  await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector('[role="tab"][aria-selected="true"]')
-        ?.textContent?.trim() === "PIN",
+  // A password or PIN never seals the header. The guide has no PIN fields
+  // to fill; leaving now keeps the vault unopened.
+  env.check(
+    (await page.getByRole("tab", { name: "PIN", exact: true }).count()) === 0,
+    "passkey guide: no PIN seal",
   );
-  // The three-beat passkey program holds its seal decision on
-  // `vault.unlocked` and authors no PIN beats, so fill the fields a person
-  // would fill without waiting for tour steps that never come.
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  // Escape belongs to the PIN field while the caret is in it, so leave by the
-  // card's own exit.
+  env.check(
+    (await page.getByLabel("Device PIN", { exact: true }).count()) === 0,
+    "passkey guide: no device PIN field",
+  );
   await page.getByRole("button", { name: "Exit tutorial" }).click();
   await page.locator(".coach").waitFor({ state: "detached" });
   env.check(
-    await page
-      .getByRole("heading", { name: "Use a passkey or PIN" })
-      .isVisible(),
+    await sealHeading(page).first().isVisible(),
     "passkey guide: exiting before sealing leaves the vault unopened",
   );
 }
@@ -115,9 +121,7 @@ export async function verifyStandalonePasskeySuccess(env) {
 async function reachSealScreen(page, ORIGIN, BASE) {
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await openDeviceKeyForm(page);
-  await page
-    .getByRole("heading", { name: "Use a passkey or PIN" })
-    .waitFor({ timeout: 15000 });
+  await sealHeading(page).first().waitFor({ timeout: 15000 });
 }
 
 async function unlockWithPasskey(page, check, snap, stepName) {
@@ -224,10 +228,8 @@ async function passkeyNoPrfJourney(
     "the tray sheet stays closed — the caret keeps its field",
   );
   check(
-    (await page
-      .getByRole("heading", { name: "Use a passkey or PIN" })
-      .count()) === 1,
-    "still on Use a passkey or PIN",
+    (await sealHeading(page).count()) === 1,
+    "still on the passkey seal",
   );
   check(
     /cannot protect a vault/.test(

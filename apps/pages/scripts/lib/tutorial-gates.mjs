@@ -27,7 +27,6 @@ import {
   openDeviceKeyForm,
   remindMeLater,
 } from "./front-door.mjs";
-import { PIN } from "./pages-journey.mjs";
 import { listTutorials, readStep, startTutorial } from "./tutorial-walk.mjs";
 import { hasUsableFocus } from "./tutorial-walker.mjs";
 
@@ -262,19 +261,34 @@ async function setupGate(env, page, walkHere) {
   await page.getByRole("button", { name: "Skip all" }).first().click();
 }
 
-/** The passkey-or-PIN form: each method, then a vault made. */
+/** The passkey-only form. A PIN tab is not clicked and cannot seal. */
 async function sealGate(page, walkHere) {
   await openDeviceKeyForm(page);
-  const passkey = page.getByRole("tab", { name: "Passkey", exact: true });
-  if ((await passkey.count()) > 0) {
-    await passkey.click();
-    await walkHere("seal passkey", ["gate.unlock.passkey"]);
+  const pinTab = page.getByRole("tab", { name: "PIN", exact: true });
+  if ((await pinTab.count()) > 0) {
+    throw new Error("A PIN tab cannot seal a passkey-only vault.");
   }
-  await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await walkHere("seal PIN", ["gate.unlock"]);
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Create vault with PIN" }).click();
+  const pinSeal = page.getByRole("button", {
+    name: "Create vault with PIN",
+    exact: true,
+  });
+  if ((await pinSeal.count()) > 0) {
+    throw new Error("A PIN button cannot seal a passkey-only vault.");
+  }
+  const passkey = page.getByRole("tab", { name: "Passkey", exact: true });
+  if ((await passkey.count()) > 0) await passkey.click();
+  const ids = (await listTutorials(page)).map((row) => row.id);
+  if (ids.includes("gate.unlock.passkey")) {
+    await walkHere("seal passkey", ["gate.unlock.passkey"]);
+  } else if (ids.includes("gate.unlock")) {
+    await walkHere("seal form", ["gate.unlock"]);
+  }
+  const { addTutorialAuthenticator } = await import("./auth-flow-passkey.mjs");
+  await addTutorialAuthenticator(page.context(), page, true);
+  const create = page.getByRole("button", {
+    name: /^(Create my vault|Create vault with passkey)$/,
+  });
+  await create.first().click();
   await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
@@ -293,7 +307,9 @@ export async function gatePass(env) {
     await sealGate(page, walkHere);
     // Unlock: the vault just sealed, on a fresh load, which locks it.
     await page.goto(`${origin}${base}vault`, { waitUntil: "domcontentloaded" });
-    await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 20000 });
+    await page
+      .getByRole("button", { name: "Unlock with passkey", exact: true })
+      .waitFor({ timeout: 20000 });
     await walkHere("unlock", ["gate.unlock", "gate.unlock.account"]);
     if (env.helpers.wants("gate.unlock.passkey"))
       await verifyStandalonePasskeySuccess(env);

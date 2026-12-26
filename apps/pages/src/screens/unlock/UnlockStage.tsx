@@ -71,6 +71,7 @@ export function UnlockStage({
         <CipherWordmark
           ref={cipherHeroRef}
           includeMark
+          static
           className="unlock__hero-wordmark"
           size={hero.size}
         />

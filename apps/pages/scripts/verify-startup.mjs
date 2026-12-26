@@ -333,7 +333,6 @@ try {
     );
     for (const road of [
       "Choose features first",
-      "Use a passkey or PIN instead",
       "Join a session",
       "Import passwords from a file",
       "Try it without saving",
@@ -346,6 +345,16 @@ try {
         await page.getByRole("button", { name: road }).count(),
         1,
         road,
+      );
+    }
+    for (const road of [
+      "Use a passkey instead",
+      "Use a passkey or PIN instead",
+    ]) {
+      assert.equal(
+        await page.getByRole("button", { name: road, exact: true }).count(),
+        0,
+        `the passkey-only create door does not offer "${road}"`,
       );
     }
     await screenshot(page, `${name}-front-door`);

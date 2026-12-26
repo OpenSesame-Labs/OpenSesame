@@ -3,9 +3,11 @@ import type {
   PasskeyProbe,
   PasskeyProbeOptions,
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
-import type {
-  PasskeyAttachment,
-  PasskeyCreateOptions,
+import {
+  type BegunPasskeyCreate,
+  type PasskeyAttachment,
+  type PasskeyCreateOptions,
+  beginPasskeyCreateCeremony,
 } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
 import { isPrfUnsupported } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import {
@@ -18,8 +20,6 @@ import {
   completePasskeyDuressCode,
   unlockWithPasskeyAfterDuressGate,
 } from "@opensesame/app-core/screens/unlock/unlock-passkey-duress.js";
-import { unlockWithPasswordAfterDuressGate } from "@opensesame/app-core/screens/unlock/unlock-password-duress.js";
-import { unlockWithPinAfterDuressGate } from "@opensesame/app-core/screens/unlock/unlock-pin-duress.js";
 import { unlockWithProtectorAfterDuressGate } from "@opensesame/app-core/screens/unlock/unlock-protector-duress.js";
 import { unlockSecondStepAfterDuressGate } from "@opensesame/app-core/screens/unlock/unlock-second-step-duress.js";
 import type { MutableRefObject } from "react";
@@ -32,8 +32,13 @@ type UnlockStore = Readonly<{
   createWithPasskey: (
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
+    begun?: BegunPasskeyCreate,
   ) => Promise<void>;
-  createWithPin: (pin: string) => Promise<void>;
+  recreateWithPasskey: (
+    signal?: AbortSignal,
+    options?: PasskeyCreateOptions,
+    begun?: BegunPasskeyCreate,
+  ) => Promise<void>;
   createGuest: (options?: { resume?: boolean }) => Promise<void>;
   cancelTotpChallenge: () => void;
   redeemRecoveryCode: (code: string) => Promise<void>;
@@ -62,46 +67,51 @@ export async function submitFirstRunUnlock(input: {
   pin: string;
   confirm: string;
   setPin: (value: string) => void;
+  legacyPasswordRecreate?: boolean;
 }): Promise<void> {
-  if (input.activeMethod === "passkey") {
-    const controller = new AbortController();
-    input.passkeyAbort.current = controller;
-    try {
-      await input.store.createWithPasskey(controller.signal, {
-        attachment: input.attachment,
-      });
-    } finally {
-      if (input.passkeyAbort.current === controller)
-        input.passkeyAbort.current = null;
-    }
-    return;
+  // A password or PIN never seals a vault header. Refuse before any store
+  // call so a PIN tab, a keyboard path, or a tutorial step cannot reach
+  // `createWithPin`.
+  if (input.activeMethod !== "passkey") {
+    throw new Error("Choose a passkey for this vault.");
   }
-  // A password is the create page's (ADR 0232); this form seals with a key
-  // that belongs to the device.
-  if (input.activeMethod !== "pin") {
-    throw new Error("Choose a passkey or a PIN for this vault.");
+  const controller = new AbortController();
+  input.passkeyAbort.current = controller;
+  try {
+    // Same turn as the tap. An await before this is a cancelled create on
+    // iPhone Safari.
+    const begun = beginPasskeyCreateCeremony(undefined, controller.signal, {
+      attachment: input.attachment,
+    });
+    const seal = input.legacyPasswordRecreate
+      ? input.store.recreateWithPasskey.bind(input.store)
+      : input.store.createWithPasskey.bind(input.store);
+    await seal(controller.signal, { attachment: input.attachment }, begun);
+  } finally {
+    if (input.passkeyAbort.current === controller)
+      input.passkeyAbort.current = null;
   }
-  if (input.pin !== input.confirm) {
-    throw new Error("The two entries do not match.");
-  }
-  await input.store.createWithPin(input.pin);
-  input.setPin("");
 }
 
 /**
- * A passkey seal that an authenticator cannot answer is stepped past, not
- * reported: the form moves to the next road and says so in the tray.
+ * A passkey that cannot answer PRF steps to the other authenticator kind.
+ * That covers a first-run seal and a legacy recreate. A security key that
+ * cannot seal steps back to this device, not to a PIN: the vault header
+ * has no PIN fallback.
  */
 export function stepPastUnsupported<Thrown>(
   input: {
     firstRun: boolean;
+    /** Replacing a password or PIN wrap with a passkey is a seal, too. */
+    legacyPasswordRecreate?: boolean;
     activeMethod: UnlockTabId;
     attachment: PasskeyAttachment;
     onSealUnsupported: (kind: PasskeyAttachment) => void;
   },
   caught: Thrown,
 ): boolean {
-  if (!input.firstRun || input.activeMethod !== "passkey") return false;
+  const sealing = input.firstRun || input.legacyPasswordRecreate === true;
+  if (!sealing || input.activeMethod !== "passkey") return false;
   if (!isPrfUnsupported(caught)) return false;
   input.onSealUnsupported(input.attachment);
   return true;
@@ -177,11 +187,9 @@ export async function submitPrimaryMethodUnlock(input: {
   store: UnlockStore;
   passkeyAbort: MutableRefObject<AbortController | null>;
   pin: string;
-  password: string;
   protectorSecret: string;
   setPin: (value: string) => void;
   setConfirm: (value: string) => void;
-  setPassword: (value: string) => void;
   setProtectorSecret: (value: string) => void;
 }): Promise<"duress_stop" | "needs_duress_code" | "done"> {
   if (isProtectorUnlockMethod(input.activeMethod)) {
@@ -208,27 +216,9 @@ export async function submitPrimaryMethodUnlock(input: {
         input.passkeyAbort.current = null;
     }
   }
-  if (input.activeMethod === "pin") {
-    const pinOutcome = await withUnlockCeremony(() =>
-      unlockWithPinAfterDuressGate(input.store, input.pin),
-    );
-    input.setPin("");
-    input.setConfirm("");
-    if (pinOutcome === "duress_session") {
-      cancelUnlockCeremony();
-      return "duress_stop";
-    }
-    return "done";
-  }
-  const passwordOutcome = await withUnlockCeremony(() =>
-    unlockWithPasswordAfterDuressGate(input.store, input.password),
-  );
-  input.setPassword("");
-  if (passwordOutcome === "duress_session") {
-    cancelUnlockCeremony();
-    return "duress_stop";
-  }
-  return "done";
+  // A password or PIN wrap does not open the header. Duress codes use
+  // `submitPasskeyDuressCode`, not this road.
+  throw new Error("Choose a passkey for this vault.");
 }
 
 export async function submitPasskeyDuressCode(input: {
