@@ -103,6 +103,11 @@ async function assertNoReloadDuringCeremony(page) {
     timeout: 30_000,
   });
   assert.equal(
+    await page.evaluate(() => globalThis.__sealClicked),
+    true,
+    "the ceremony window opened on the seal click, not a pre-click busy flash",
+  );
+  assert.equal(
     await page.evaluate(() => globalThis.__swDuringCeremony),
     true,
     "the worker arrives during the ceremony",
@@ -209,6 +214,20 @@ async function walkOnce(walk) {
     // A worker script bypasses routing, so the delay lives in the page.
     await context.addInitScript((delay) => {
       const { register } = ServiceWorkerContainer.prototype;
+      // The gate opens on the seal's own click. A busy flash before the
+      // click (page load, a notice) must not release registration ahead of
+      // the ceremony and false-pass the during-ceremony check.
+      globalThis.__sealClicked = false;
+      document.addEventListener(
+        "click",
+        (event) => {
+          const button = event.target?.closest?.("button");
+          if (button && button.textContent?.trim() === "Create my vault") {
+            globalThis.__sealClicked = true;
+          }
+        },
+        true,
+      );
       // One wait for every register call. A second call must not slip
       // through while the first is still polling for the seal.
       let gate = null;
@@ -217,14 +236,21 @@ async function walkOnce(walk) {
           const start = Date.now();
           // Authenticator setup and the shot run before the click. A 20s
           // poll used to give up, register early, and miss the ceremony.
-          // Latch the sighting in this turn. A later sample in a gap used
-          // to clear the flag and skip `delay`, so register ran before
-          // the real seal. The hold below is that sustained window.
+          // The busy also has to hold one beat after the click: a single
+          // sample used to latch on a pre-click flash or a busy gap and
+          // skip `delay`, so register ran before the real seal. The hold
+          // below is that sustained window.
           let seenBusy = false;
           while (Date.now() - start < 90_000) {
-            if (document.querySelector('[aria-busy="true"]')) {
-              seenBusy = true;
-              break;
+            if (
+              globalThis.__sealClicked &&
+              document.querySelector('[aria-busy="true"]')
+            ) {
+              await new Promise((resolve) => setTimeout(resolve, 120));
+              if (document.querySelector('[aria-busy="true"]')) {
+                seenBusy = true;
+                break;
+              }
             }
             await new Promise((resolve) => setTimeout(resolve, 20));
           }

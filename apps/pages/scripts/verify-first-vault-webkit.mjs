@@ -70,8 +70,7 @@ const WALKS = [
 const server = deployed ? null : await serve(dist, base, null);
 // A raw IP is not a WebAuthn relying party. localhost is. The shim expects
 // this walk's hostname, which is localhost when the page is served here.
-const url =
-  deployed ?? `http://localhost:${server.address().port}${base}`;
+const url = deployed ?? `http://localhost:${server.address().port}${base}`;
 const expectedRpId = new URL(url).hostname;
 
 /** Reject create the way a dismissed Safari sheet does, and record the tap. */
@@ -109,7 +108,8 @@ function cancelShim() {
     globalThis.__passkeyCreate = {
       calls: (globalThis.__passkeyCreate?.calls ?? 0) + 1,
       userActivation: navigator.userActivation?.isActive === true,
-      hasUserActivation: typeof navigator.userActivation?.isActive === "boolean",
+      hasUserActivation:
+        typeof navigator.userActivation?.isActive === "boolean",
       rpId: options?.publicKey?.rp?.id ?? null,
       timeout: options?.publicKey?.timeout ?? null,
       residentKey: selection.residentKey ?? null,
@@ -128,7 +128,10 @@ function cancelShim() {
       return new Promise((_resolve, deny) => {
         const started = Date.now();
         const tick = () => {
-          if (globalThis.__swArrived === true || Date.now() - started > 15_000) {
+          if (
+            globalThis.__swArrived === true ||
+            Date.now() - started > 15_000
+          ) {
             deny(
               new DOMException(
                 "The operation either timed out or was not allowed.",
@@ -166,7 +169,9 @@ async function armCancel(context, page) {
   try {
     const cdp = await context.newCDPSession(page);
     await cdp.send("WebAuthn.enable", { enableUI: false });
-    console.log("cdp: WebAuthn.enable (no virtual authenticator, so create cancels)");
+    console.log(
+      "cdp: WebAuthn.enable (no virtual authenticator, so create cancels)",
+    );
     return "cdp";
   } catch (error) {
     console.log(`cdp unavailable (${error.message}); cancelling via page shim`);
@@ -235,6 +240,20 @@ async function assertNoPassword(page, where) {
 function delayWorkerRegistration(delay) {
   globalThis.__swHoldCreate = true;
   const { register } = ServiceWorkerContainer.prototype;
+  // The gate opens on the seal's own click. A busy flash before the click
+  // (page load, a notice) must not release registration ahead of the
+  // ceremony and false-pass the during-ceremony check.
+  globalThis.__sealClicked = false;
+  document.addEventListener(
+    "click",
+    (event) => {
+      const button = event.target?.closest?.("button");
+      if (button && button.textContent?.trim() === "Create my vault") {
+        globalThis.__sealClicked = true;
+      }
+    },
+    true,
+  );
   // One wait for every register call. A second call must not slip
   // through while the first is still polling for the seal.
   let gate = null;
@@ -243,14 +262,21 @@ function delayWorkerRegistration(delay) {
       const start = Date.now();
       // Authenticator setup and the shot run before the click. A 20s
       // poll used to give up, register early, and miss the ceremony.
-      // Latch the sighting in this turn. A later sample in a gap used
-      // to clear the flag and skip `delay`, so register ran before
-      // the real seal. The hold below is that sustained window.
+      // The busy also has to hold one beat after the click: a single
+      // sample used to latch on a pre-click flash or a busy gap and
+      // skip `delay`, so register ran before the real seal. The hold
+      // below is that sustained window.
       let seenBusy = false;
       while (Date.now() - start < 90_000) {
-        if (document.querySelector('[aria-busy="true"]')) {
-          seenBusy = true;
-          break;
+        if (
+          globalThis.__sealClicked &&
+          document.querySelector('[aria-busy="true"]')
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
+          if (document.querySelector('[aria-busy="true"]')) {
+            seenBusy = true;
+            break;
+          }
         }
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
@@ -317,7 +343,8 @@ async function walkOnce(walk) {
       probe.style.width = "44px";
       probe.style.height = "44px";
       probe.addEventListener("click", () => {
-        globalThis.__activationProbe = navigator.userActivation?.isActive === true;
+        globalThis.__activationProbe =
+          navigator.userActivation?.isActive === true;
       });
       document.body.appendChild(probe);
     });
@@ -328,14 +355,18 @@ async function walkOnce(walk) {
     const tapActivates = await page.evaluate(
       () => globalThis.__activationProbe === true,
     );
-    await page.locator("#activation-probe").evaluate((element) => element.remove());
+    await page
+      .locator("#activation-probe")
+      .evaluate((element) => element.remove());
     const button = page.getByRole("button", { name: "Create my vault" });
     await (walk.context.hasTouch || walk.context.isMobile
       ? button.tap()
       : button.click());
     // Ceremony failures live in the notifications tray, not on the form.
     await page
-      .locator('.notice-corner [data-notice-id="create-vault"]', { hasText: RETRY })
+      .locator('.notice-corner [data-notice-id="create-vault"]', {
+        hasText: RETRY,
+      })
       .waitFor({ timeout: 20_000 });
     assert.equal(
       await page.locator(".door__problem", { hasText: RETRY }).count(),
@@ -377,6 +408,11 @@ async function walkOnce(walk) {
       await page.waitForFunction(() => globalThis.__swArrived === true, null, {
         timeout: 30_000,
       });
+      assert.equal(
+        await page.evaluate(() => globalThis.__sealClicked),
+        true,
+        "the ceremony window opened on the seal click, not a pre-click busy flash",
+      );
       assert.equal(
         await page.evaluate(() => globalThis.__swDuringCeremony),
         true,
@@ -423,7 +459,9 @@ async function walkOnce(walk) {
       }))
       .catch(() => null);
     console.error(`FAIL ${walk.name}: ${error.message}`);
-    console.error(`boot: ${boot || "(no status)"} opfs: ${JSON.stringify(opfs)}`);
+    console.error(
+      `boot: ${boot || "(no status)"} opfs: ${JSON.stringify(opfs)}`,
+    );
     if (consoleErrors.length > 0) {
       console.error(`console: ${consoleErrors.slice(-8).join(" | ")}`);
     }

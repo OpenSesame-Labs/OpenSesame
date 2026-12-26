@@ -20,10 +20,15 @@ import { vaultHooksSeams } from "../../../lib/vault/hooks.js";
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, { useVaultStore: () => store });
 
-import { SecretKeyCard } from "./SecretKeyCard.js";
+import { PinSealRefused, SecretKeyCard } from "./SecretKeyCard.js";
 
+const failures: unknown[] = [];
 const run = vi.fn(async (action: () => Promise<void>) => {
-  await action();
+  try {
+    await action();
+  } catch (caught) {
+    failures.push(caught);
+  }
 });
 
 function button(name: string) {
@@ -31,11 +36,13 @@ function button(name: string) {
 }
 
 /**
- * A PIN is set and changed in this card and nowhere else (AGENTS.md: never a
- * second PIN form). There is no password card (ADR 0180).
+ * A PIN never seals the vault header (ADR 0180): the one card that could
+ * enroll one refuses, however a caller reaches it. There is no password
+ * card.
  */
 describe("SecretKeyCard — the PIN", () => {
   beforeEach(() => {
+    failures.length = 0;
     for (const fn of Object.values(store)) fn.mockReset();
     run.mockClear();
   });
@@ -44,7 +51,7 @@ describe("SecretKeyCard — the PIN", () => {
     cleanup();
   });
 
-  it("sets a PIN once both entries match", async () => {
+  it("refuses to seal the vault header with a PIN", async () => {
     const onDone = vi.fn();
     render(
       <SecretKeyCard
@@ -59,10 +66,30 @@ describe("SecretKeyCard — the PIN", () => {
     await userEvent.type(screen.getByLabelText("PIN"), "48271639");
     await userEvent.type(screen.getByLabelText("Confirm PIN"), "48271639");
     await userEvent.click(button("Set PIN"));
-    await waitFor(() =>
-      expect(store.enrollPin).toHaveBeenCalledWith("48271639"),
+    await waitFor(() => expect(failures).toHaveLength(1));
+    expect(failures[0]).toBeInstanceOf(PinSealRefused);
+    expect(store.enrollPin).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("refuses to re-wrap a legacy PIN", async () => {
+    const onDone = vi.fn();
+    render(
+      <SecretKeyCard
+        kind="pin"
+        view="change"
+        busy={false}
+        run={run}
+        onDone={onDone}
+      />,
     );
-    expect(onDone).toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("New PIN"), "48271639");
+    await userEvent.type(screen.getByLabelText("Confirm new PIN"), "48271639");
+    await userEvent.click(button("Change PIN"));
+    await waitFor(() => expect(failures).toHaveLength(1));
+    expect(failures[0]).toBeInstanceOf(PinSealRefused);
+    expect(store.enrollPin).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it("holds a PIN that does not match back", async () => {
@@ -81,7 +108,7 @@ describe("SecretKeyCard — the PIN", () => {
     expect(store.enrollPin).not.toHaveBeenCalled();
   });
 
-  it("changes a PIN without asking for a current one, and offers no password", () => {
+  it("asks for no current value and offers no password", () => {
     render(
       <SecretKeyCard
         kind="pin"

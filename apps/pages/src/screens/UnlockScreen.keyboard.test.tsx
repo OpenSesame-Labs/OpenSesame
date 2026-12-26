@@ -11,10 +11,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
   ANSWERED,
+  recoveryProtectorHeader,
   resetUnlockHarness,
   setupHolder,
   submitButton,
-  recoveryProtectorHeader,
   v,
 } from "./unlock-screen-harness.js";
 
@@ -63,7 +63,12 @@ describe("UnlockScreen — where the keyboard lands", () => {
   });
 
   it("does not offer a PIN when this host cannot run a passkey", () => {
+    // A first-run device has no header yet and nothing enrolled; the shared
+    // beforeEach's returning-vault state does not describe this case.
     v.state.status = "empty";
+    v.state.header = null;
+    v.methods = ["password"];
+    v.preferred = "password";
     setupHolder.current = ANSWERED;
     v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
     render(<UnlockScreen />);

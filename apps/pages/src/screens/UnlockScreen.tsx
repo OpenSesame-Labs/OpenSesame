@@ -8,12 +8,18 @@ import {
 } from "@opensesame/app-core/lib/duress/store/decoy-scratch.js";
 import { isGuestVaultId } from "@opensesame/app-core/lib/guest-vault-id.js";
 import { currentSession } from "@opensesame/app-core/lib/identity.js";
-import { dismissNotice, setStatusNotice } from "@opensesame/app-core/lib/notices.js";
+import {
+  dismissNotice,
+  setStatusNotice,
+} from "@opensesame/app-core/lib/notices.js";
 import { PERSONAL_PROJECT_ID } from "@opensesame/app-core/lib/projects.js";
 import type { FederatedProviderSummary } from "@opensesame/app-core/lib/providers.js";
 import { noWayIn } from "@opensesame/app-core/lib/settings.js";
 import { loadSetup } from "@opensesame/app-core/lib/setup.js";
-import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
+import {
+  type UnlockTabId,
+  isProtectorUnlockMethod,
+} from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { SentCode } from "@opensesame/app-core/lib/vault/remote-code.js";
 import {
   type SecondStepId,
@@ -46,8 +52,8 @@ import {
   unlockTitle,
 } from "./unlock/labels.js";
 import {
-  MethodTabs,
   LegacyPasswordRecreateNote,
+  MethodTabs,
   NoPrimaryNote,
   SealActions,
   SignInConfigurationNote,
@@ -65,8 +71,8 @@ import { useUnlockFormFocus } from "./unlock/unlock-form-focus.js";
 import { submitUnlockForm } from "./unlock/unlock-form-submit.js";
 import {
   fallbackUnlockMethod,
-  resolveActiveUnlockMethod,
   passwordWrapOnly,
+  resolveActiveUnlockMethod,
   unlockMethodTabs,
 } from "./unlock/unlock-method-tabs.js";
 import { useFederatedProviders } from "./unlock/use-federated-providers.js";
@@ -262,13 +268,13 @@ function UnlockForm({
     return () => dismissNotice("unlock:passkey-host");
   }, [passwordOnly, passkeyHost]);
   const legacyPasswordRecreate = passwordOnly && passkeyOk;
-  const [legacyRecreateConfirmed, setLegacyRecreateConfirmed] =
-    useState(false);
+  const [legacyRecreateConfirmed, setLegacyRecreateConfirmed] = useState(false);
   const legacyRecreateScope = `${activeTomb}:${header?.protection?.vaultId ?? "none"}:${passwordOnly}`;
   useEffect(() => {
     setLegacyRecreateConfirmed(false);
   }, [legacyRecreateScope]);
-  const passkeySealRun = firstRun || (legacyPasswordRecreate && legacyRecreateConfirmed);
+  const passkeySealRun =
+    firstRun || (legacyPasswordRecreate && legacyRecreateConfirmed);
   // A guest tomb with no key at all: guest entry itself is the road in.
   // A password or PIN wrap is not "no key": it is replaced with a passkey,
   // not skipped by guest entry.
@@ -412,8 +418,14 @@ function UnlockForm({
     // unconfirmed legacy wrap must not run.
     if (disabled) return;
     // A first-run seal is passkey-only. A PIN tab or a tutorial step must
-    // not submit, even when the control is somehow enabled.
-    if ((firstRun || legacyPasswordRecreate) && activeMethod !== "passkey") {
+    // not submit, even when the control is somehow enabled. A protector the
+    // header enrolled (a recovery key) opens the vault: it is a road, not a
+    // seal, and is never blocked by the recreate flag.
+    if (
+      (firstRun || legacyPasswordRecreate) &&
+      activeMethod !== "passkey" &&
+      !isProtectorUnlockMethod(activeMethod)
+    ) {
       setError("Choose a passkey for this vault.");
       return;
     }
@@ -473,7 +485,8 @@ function UnlockForm({
 
   let unlockBlocked = true;
   if (guestKeyless) unlockBlocked = false;
-  else if (legacyPasswordRecreate && !legacyRecreateConfirmed) unlockBlocked = true;
+  else if (legacyPasswordRecreate && !legacyRecreateConfirmed)
+    unlockBlocked = true;
   else if (passwordOnly && !passkeyHost.ok) unlockBlocked = true;
   else if (noPrimary) unlockBlocked = true;
   else if (awaitingSecondStep)
@@ -500,6 +513,7 @@ function UnlockForm({
   const goVerb = unlockGoVerb({
     busy,
     firstRun: passkeySealRun,
+    legacyRecreate: legacyPasswordRecreate,
     awaitingSecondStep,
     awaitingPasskeyDuressCode,
     guestUnlock,
@@ -527,6 +541,7 @@ function UnlockForm({
           {unlockTitle({
             signIn: signInStage || showSignIn,
             firstRun: passkeySealRun,
+            legacyRecreate: legacyPasswordRecreate,
             awaitingSecondStep,
           })}
         </h1>

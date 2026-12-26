@@ -1,5 +1,6 @@
 import {
   type UnlockTabId,
+  capsuleRecordsFor,
   listProtectorUnlockTabs,
 } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import {
@@ -59,7 +60,8 @@ export function unlockMethodTabs(input: {
  * Tabs omit those wraps, so the screen would otherwise look keyless. The
  * road in is a new passkey seal. A passkey enrolled beside a PIN record is
  * not this case: the PIN is auxiliary and the passkey still opens the vault.
- * A recovery key or other drawn road stays on `methods`.
+ * A recovery key recorded in the header is an opener too: replacing the wrap
+ * would destroy a vault a road here can open.
  */
 export function passwordWrapOnly(input: {
   firstRun: boolean;
@@ -69,6 +71,7 @@ export function passwordWrapOnly(input: {
   if (input.firstRun) return false;
   const enrolled = listAvailableUnlockMethods(input.header);
   if (enrolled.includes("passkey")) return false;
+  if (capsuleRecordsFor(input.header, "recovery").length > 0) return false;
   if (input.methods.some((tab) => !isLegacyUnlockTab(tab))) return false;
   return enrolled.includes("password") || enrolled.includes("pin");
 }

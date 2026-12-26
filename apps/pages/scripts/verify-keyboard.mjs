@@ -58,8 +58,7 @@ async function savedVaultUnlock(width) {
   const { page, context } = await harness.newPage(browser);
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  const pin = "48291037";
-  await sealByKeyboard(page, tabTo, pin);
+  await sealByKeyboard(page, tabTo);
   const create = page.getByRole("link", { name: "New item", exact: true });
   await intoTheList(page, width);
   await expect(create).toBeFocused();
@@ -70,8 +69,9 @@ async function savedVaultUnlock(width) {
   });
   await tabTo(page, unlock);
   await page.keyboard.press("Enter");
-  // PIN decryption remounts the vault asynchronously, as the initial seal does.
-  // Wait for that semantic readiness without moving focus or extending its check.
+  // The passkey ceremony remounts the vault asynchronously, as the initial
+  // seal does. Wait for that semantic readiness without moving focus or
+  // extending its check.
   await expect(page.locator(".vault")).toBeVisible({ timeout: 30_000 });
   // The reload kept the address, which is already the list.
   await expect(create).toBeFocused();

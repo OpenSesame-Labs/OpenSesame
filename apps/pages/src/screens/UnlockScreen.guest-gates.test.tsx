@@ -14,6 +14,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UnlockScreen } from "./UnlockScreen.js";
 import {
+  confirmLegacyRecreate,
   installPasskeyCreateStub,
   resetUnlockHarness,
   resumeGuestSession,
@@ -57,9 +58,7 @@ describe("UnlockScreen — the guest tomb's own gate", () => {
     expect(v.store.recreateWithPasskey).not.toHaveBeenCalled();
     expect(v.store.unlockWithPin).not.toHaveBeenCalled();
     expect(resumeGuestSession).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Replace vault with passkey" }),
-    );
+    confirmLegacyRecreate();
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
     await waitFor(() =>

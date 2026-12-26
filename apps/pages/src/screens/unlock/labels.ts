@@ -37,6 +37,8 @@ export const RESEND_COOLDOWN_MS = 30_000;
 type GoVerbInput = {
   busy: boolean;
   firstRun: boolean;
+  /** Replacing a legacy password/PIN wrap: the submit destroys this vault. */
+  legacyRecreate?: boolean;
   awaitingSecondStep: boolean;
   awaitingPasskeyDuressCode: boolean;
   guestUnlock: boolean;
@@ -68,6 +70,9 @@ const UNLOCK_VERB = {
 /** Sentence for the unlock `.go` key — lives in aria-label / title, not on the face. */
 export function unlockGoVerb(input: GoVerbInput): string {
   if (input.busy) return busyVerb(input);
+  // A legacy wrap is not opened: it is replaced, which destroys this vault
+  // on this device. The button names that, never a generic Unlock.
+  if (input.legacyRecreate) return "Replace vault with passkey";
   if (input.firstRun) {
     if (input.activeMethod === "passkey") return "Create vault with passkey";
     // A PIN or password never names the seal button.
@@ -82,9 +87,12 @@ export function unlockGoVerb(input: GoVerbInput): string {
 export function unlockTitle(input: {
   signIn: boolean;
   firstRun: boolean;
+  /** Replacing a legacy password/PIN wrap: the submit destroys this vault. */
+  legacyRecreate?: boolean;
   awaitingSecondStep: boolean;
 }): string {
   if (input.signIn) return "Sign in";
+  if (input.legacyRecreate) return "Replace with a passkey";
   if (input.firstRun) return "Seal with a passkey";
   if (input.awaitingSecondStep) return "Confirm it’s you";
   return "Unlock";

@@ -57,13 +57,22 @@ export function KeyCard({
   reason?: "authenticator";
 }) {
   const store = useVaultStore();
-  const lastKey = view === "remove" && enrolled.length < 2;
-  const others = enrolled.filter((id) => id !== kind);
+  // A password or PIN wrap never opens the header (ADR 0180), so it is not a
+  // remaining opener: removing the passkey is disabled when only such a wrap
+  // would be left, or nothing at all.
+  const openers = enrolled.filter((id) => id !== "password" && id !== "pin");
+  const lastKey = view === "remove" && !openers.some((id) => id !== kind);
+  const others = openers.filter((id) => id !== kind);
+  const legacyLeft = enrolled.some(
+    (id) => id !== kind && (id === "password" || id === "pin"),
+  );
   const noun = KEY_NOUN[kind];
 
   if (view === "remove") {
     const after = lastKey
-      ? "nothing opens this vault"
+      ? legacyLeft
+        ? "a password or PIN wrap cannot open this vault"
+        : "nothing opens this vault"
       : `unlock with the ${others.map((id) => KEY_NOUN[id]).join(" or ")} only`;
     return (
       <CeremonyShell
@@ -86,7 +95,13 @@ export function KeyCard({
             }, `${KEY_TITLE[kind]} unlock removed.`),
         }}
       >
-        {lastKey ? <p className="hint">Your only key.</p> : null}
+        {lastKey ? (
+          <p className="hint">
+            {legacyLeft
+              ? "A password or PIN wrap cannot open this vault. Keep this key."
+              : "Your only key."}
+          </p>
+        ) : null}
       </CeremonyShell>
     );
   }

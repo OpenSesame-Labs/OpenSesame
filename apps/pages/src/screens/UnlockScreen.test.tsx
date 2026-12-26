@@ -20,16 +20,18 @@ import {
   UPSTREAM,
   beginSignIn,
   catalogSettled,
+  confirmLegacyRecreate,
   continueAsGuest,
   endSession,
   goFirstRunSignIn,
-  installPasskeyCreateStub,
   identifierInput,
+  installPasskeyCreateStub,
   listFederatedProviders,
   lookupOrgByDomain,
   lookupOrgTenant,
   openSignIn,
   passkeySettled,
+  recoveryProtectorHeader,
   requestEmailMagicLink,
   resetUnlockHarness,
   sessionHolder,
@@ -38,7 +40,6 @@ import {
   submitIdentifier,
   upstreamHolder,
   userMenuTrigger,
-  recoveryProtectorHeader,
   v,
 } from "./unlock-screen-harness.js";
 
@@ -691,9 +692,7 @@ describe("UnlockScreen — password unlock", () => {
     expect(screen.queryByText(/old password or PIN cannot open/i)).toBeNull();
     const go = submitButton();
     expect(go.disabled).toBe(true);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Replace vault with passkey" }),
-    );
+    confirmLegacyRecreate();
     expect(go.getAttribute("aria-label")).toMatch(/passkey/i);
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
@@ -726,7 +725,9 @@ describe("UnlockScreen — password unlock", () => {
       screen.getByRole("button", { name: "Continue on localhost" }),
     ).toBeTruthy();
     expect(submitButton().disabled).toBe(true);
-    expect(listNotices().some((n) => n.id === "unlock:passkey-host")).toBe(true);
+    expect(listNotices().some((n) => n.id === "unlock:passkey-host")).toBe(
+      true,
+    );
   });
 
   it("offers delete when a password-only vault has no passkey host to move to", () => {
@@ -815,9 +816,7 @@ describe("UnlockScreen — password unlock", () => {
     v.methods = ["password"];
     v.preferred = "password";
     render(<UnlockScreen />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Replace vault with passkey" }),
-    );
+    confirmLegacyRecreate();
     fireEvent.click(submitButton());
     await waitFor(() =>
       expect(v.store.recreateWithPasskey).toHaveBeenCalledTimes(1),
@@ -993,9 +992,7 @@ describe("UnlockScreen — PIN is not an unlock method", () => {
     expect(
       screen.getByText(/Replacing it destroys this vault on this device/),
     ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Replace vault with passkey" }),
-    );
+    confirmLegacyRecreate();
     fireEvent.click(submitButton());
     await waitFor(() =>
       expect(v.store.recreateWithPasskey).toHaveBeenCalledTimes(1),

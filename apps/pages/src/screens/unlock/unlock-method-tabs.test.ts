@@ -74,6 +74,38 @@ describe("the tabs a vault that already exists opens with", () => {
     ).toBe(true);
   });
 
+  it("counts a recovery key in the header as an opener, not a recreate-only vault", () => {
+    const withRecovery = {
+      ...header({ password: true }),
+      protection: {
+        schemaVersion: 1 as const,
+        vaultId: "v",
+        rootKeyId: "r",
+        rootEpoch: 0,
+        revision: 1,
+        purpose: "human-vault-root" as const,
+        records: [
+          {
+            kind: "recovery-key",
+            protectorId: "recovery_a",
+            wrap: { ivB64: "aXY=", ctB64: "Y3Q=" },
+            fingerprintB64: "ZnA=",
+            proofStatus: "verified",
+          } as const,
+        ],
+      },
+    };
+    // Even with no tabs drawn, a recovery key opens this vault: replacing
+    // the wrap would destroy a vault a road here can open.
+    expect(
+      passwordWrapOnly({
+        firstRun: false,
+        header: withRecovery,
+        methods: [],
+      }),
+    ).toBe(false);
+  });
+
   it("keeps a recovery or passkey road when a password wrap sits beside it", () => {
     const passkey = unlockMethodTabs({
       firstRun: false,

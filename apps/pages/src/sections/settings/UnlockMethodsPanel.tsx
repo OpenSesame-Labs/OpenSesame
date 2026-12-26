@@ -42,6 +42,7 @@ import {
   type SheetRequest,
 } from "./security/MethodSheet.js";
 import type { Run } from "./security/run.js";
+import { PinSealRefused } from "./security/SecretKeyCard.js";
 
 const ENROLL_PASSKEY_PARAM = "enroll-passkey";
 const NOTICE_ID = "unlock-methods";
@@ -103,7 +104,8 @@ export function UnlockMethodsPanel() {
         title: "Unlock methods",
         body:
           caught instanceof RemoteCodeError ||
-          caught instanceof AccountFactorError
+          caught instanceof AccountFactorError ||
+          caught instanceof PinSealRefused
             ? caught.message
             : describeWebauthnError(
                 caught instanceof Error ? caught : "Unknown WebAuthn error",
@@ -259,10 +261,7 @@ export function UnlockMethodsPanel() {
           key yet: Add opens the key sheet, the same road the page's first
           line points at. Never in a decoy, which is also a guest. */}
       {guest && !decoy && enrolled.length === 0 ? (
-        <GuestAfterKeyRows
-          busy={busy}
-          onAddKey={open("passkey", "add")}
-        />
+        <GuestAfterKeyRows busy={busy} onAddKey={open("passkey", "add")} />
       ) : null}
 
       {hasRecovery ? (

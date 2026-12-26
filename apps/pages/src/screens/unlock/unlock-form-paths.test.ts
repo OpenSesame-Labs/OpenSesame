@@ -14,6 +14,9 @@ function setup() {
     createWithPasskey: vi.fn(
       async (_signal?: AbortSignal, _options?: PasskeyCreateOptions) => {},
     ),
+    recreateWithPasskey: vi.fn(
+      async (_signal?: AbortSignal, _options?: PasskeyCreateOptions) => {},
+    ),
     createWithPin: vi.fn(async (_pin: string) => {}),
   };
   const passkeyAbort: MutableRefObject<AbortController | null> = {
@@ -106,6 +109,53 @@ describe("sealing a new vault from the first-run form", () => {
     );
   });
 
+  it("recreates a legacy password-wrapped vault with a passkey, never a create", async () => {
+    allowCreate();
+    const { store, passkeyAbort, setPin } = setup();
+    await submitFirstRunUnlock({
+      activeMethod: "passkey",
+      store: overlap(store),
+      passkeyAbort,
+      pin: "",
+      confirm: "",
+      setPin,
+      legacyPasswordRecreate: true,
+    });
+    expect(store.recreateWithPasskey).toHaveBeenCalledTimes(1);
+    expect(store.recreateWithPasskey).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      { attachment: undefined },
+      expect.objectContaining({ pending: expect.any(Promise) }),
+    );
+    expect(store.createWithPasskey).not.toHaveBeenCalled();
+    expect(store.createWithPin).not.toHaveBeenCalled();
+  });
+
+  it("aborts the ceremony when a legacy recreate fails", async () => {
+    allowCreate();
+    const { store, passkeyAbort, setPin } = setup();
+    let seen: AbortSignal | undefined;
+    store.recreateWithPasskey.mockImplementation(
+      async (signal?: AbortSignal) => {
+        seen = signal;
+        throw new Error("The vault could not be saved.");
+      },
+    );
+    await expect(
+      submitFirstRunUnlock({
+        activeMethod: "passkey",
+        store: overlap(store),
+        passkeyAbort,
+        pin: "",
+        confirm: "",
+        setPin,
+        legacyPasswordRecreate: true,
+      }),
+    ).rejects.toThrow("The vault could not be saved.");
+    expect(seen?.aborted).toBe(true);
+    expect(passkeyAbort.current).toBeNull();
+  });
+
   it.each(["pin", "password", "recovery", "age", "agePasskey"] as const)(
     "refuses to seal a new vault with %s",
     async (activeMethod) => {
@@ -182,6 +232,24 @@ describe("stepping past an authenticator that cannot seal", () => {
       ),
     ).toBe(true);
     expect(onSealUnsupported).toHaveBeenCalledWith("platform");
+  });
+
+  it("reports instead of stepping past when the recreate already destroyed the vault", () => {
+    const onSealUnsupported = vi.fn();
+    expect(
+      stepPastUnsupported(
+        {
+          firstRun: false,
+          legacyPasswordRecreate: true,
+          activeMethod: "passkey",
+          attachment: "platform",
+          onSealUnsupported,
+          vaultDestroyed: true,
+        },
+        unsupported,
+      ),
+    ).toBe(false);
+    expect(onSealUnsupported).not.toHaveBeenCalled();
   });
 
   it("leaves every other failure, and every other form, to be reported", () => {

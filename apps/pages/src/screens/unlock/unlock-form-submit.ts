@@ -2,16 +2,17 @@ import type {
   PasskeyProbe,
   PasskeyProbeOptions,
 } from "@opensesame/app-core/lib/vault/passkey-unlock-session.js";
+import { acceptPasswordSealRefusal } from "@opensesame/app-core/lib/vault/password-seal-notice.js";
+import { PasswordSealRefused } from "@opensesame/app-core/lib/vault/password-seal-refusal.js";
 import type {
   BegunPasskeyCreate,
   PasskeyAttachment,
   PasskeyCreateOptions,
 } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
+import { isProtectorUnlockMethod } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { ProtectorUnlockInput } from "@opensesame/app-core/lib/vault/protection/unlock-protector-open.js";
 import type { SecondStepId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
-import { acceptPasswordSealRefusal } from "@opensesame/app-core/lib/vault/password-seal-notice.js";
-import { PasswordSealRefused } from "@opensesame/app-core/lib/vault/password-seal-refusal.js";
 import type { FormEvent, MutableRefObject } from "react";
 import { withUnlockCeremony } from "../../lib/unlock-ceremony-arm.js";
 import { makeVault } from "../setup/apply-configuration.js";
@@ -57,7 +58,20 @@ type UnlockStore = Readonly<{
     root: ArrayBuffer,
     input: Pick<ProtectorUnlockInput, "method">,
   ) => Promise<void>;
+  /** The real store's snapshot; mocks omit it. */
+  getSnapshot?: () => { header?: unknown };
 }>;
+
+/** A failed recreate can already have destroyed the vault: no header, nothing to reseal. */
+function vaultDestroyedAfterRecreate(input: {
+  store: UnlockStore;
+  legacyPasswordRecreate: boolean;
+}): boolean {
+  if (!input.legacyPasswordRecreate) return false;
+  const snapshot = input.store.getSnapshot?.();
+  if (!snapshot) return false;
+  return snapshot.header == null;
+}
 
 export async function submitUnlockForm(input: {
   event: FormEvent;
@@ -101,13 +115,21 @@ export async function submitUnlockForm(input: {
   input.setError(null);
   input.setBusy(true);
   try {
+    // A recovery key or other protector the header enrolled opens the vault:
+    // it is a road, not a seal, and is allowed before the passkey-only rule.
     if (
       (input.firstRun || input.legacyPasswordRecreate) &&
-      input.activeMethod !== "passkey"
+      input.activeMethod !== "passkey" &&
+      !isProtectorUnlockMethod(input.activeMethod)
     ) {
       throw new Error("Choose a passkey for this vault.");
     }
-    if (input.firstRun || input.legacyPasswordRecreate) {
+    // The seal runs only on the passkey that confirmed the recreate; a
+    // protector method takes the ordinary open road below.
+    if (
+      input.firstRun ||
+      (input.legacyPasswordRecreate && input.activeMethod === "passkey")
+    ) {
       await makeVault(
         () =>
           submitFirstRunUnlock({
@@ -137,7 +159,13 @@ export async function submitUnlockForm(input: {
     }
     input.setConfirm("");
   } catch (caught) {
-    if (stepPastUnsupported(input, caught)) return;
+    if (
+      stepPastUnsupported(
+        { ...input, vaultDestroyed: vaultDestroyedAfterRecreate(input) },
+        caught,
+      )
+    )
+      return;
     if (caught instanceof PasswordSealRefused) {
       acceptPasswordSealRefusal(caught);
       input.setError(caught.detail);

@@ -58,15 +58,16 @@ export function usePasskeyCeremony(
   );
   /**
    * An authenticator that cannot answer PRF cannot seal a vault. This device
-   * steps to a security key. A security key steps to this device, or the
-   * person tries another key. A PIN is not a fallback for the vault header.
+   * steps to a security key. A security key keeps its tab: "try another
+   * security key" is one press from there, and this device's passkey stays
+   * a pick away. A PIN is not a fallback for the vault header.
    */
   const sealUnsupported = useCallback((kind: PasskeyAttachment) => {
     const onDevice = kind === "platform";
-    setAttachment(onDevice ? "cross-platform" : "platform");
+    if (onDevice) setAttachment("cross-platform");
     const why = onDevice
       ? "This device’s passkey cannot protect a vault. Use a security key, or try again."
-      : "That security key cannot protect a vault. Use this device’s passkey, or try another security key.";
+      : "That security key cannot protect a vault. Try another security key, or use this device’s passkey.";
     setAside(why);
     setStatusNotice({
       id: "unlock:authenticator",

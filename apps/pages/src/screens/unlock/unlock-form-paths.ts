@@ -87,6 +87,12 @@ export async function submitFirstRunUnlock(input: {
       ? input.store.recreateWithPasskey.bind(input.store)
       : input.store.createWithPasskey.bind(input.store);
     await seal(controller.signal, { attachment: input.attachment }, begun);
+  } catch (caught) {
+    // A failed or cancelled seal can leave the create prompt in flight
+    // (a recreate may already have destroyed the vault). Drop the prompt
+    // so a retry starts clean.
+    controller.abort();
+    throw caught;
   } finally {
     if (input.passkeyAbort.current === controller)
       input.passkeyAbort.current = null;
@@ -107,11 +113,18 @@ export function stepPastUnsupported<Thrown>(
     activeMethod: UnlockTabId;
     attachment: PasskeyAttachment;
     onSealUnsupported: (kind: PasskeyAttachment) => void;
+    /**
+     * The recreate already destroyed the vault: a PRF failure now is not a
+     * "try the other kind" — there is no vault left to reseal, so the error
+     * is reported instead of stepping past it.
+     */
+    vaultDestroyed?: boolean;
   },
   caught: Thrown,
 ): boolean {
   const sealing = input.firstRun || input.legacyPasswordRecreate === true;
   if (!sealing || input.activeMethod !== "passkey") return false;
+  if (input.vaultDestroyed === true) return false;
   if (!isPrfUnsupported(caught)) return false;
   input.onSealUnsupported(input.attachment);
   return true;

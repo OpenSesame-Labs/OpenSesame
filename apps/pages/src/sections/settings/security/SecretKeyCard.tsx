@@ -3,9 +3,20 @@ import { type FormEvent, useState } from "react";
 import { CeremonyShell } from "../../../components/CeremonyShell.js";
 import { FieldShell } from "../../../components/FieldShell.js";
 import { StatusMark } from "../../../components/StatusMark.js";
-import { useVaultStore } from "../../../lib/vault/hooks.js";
 import { type KeyView, keyIcon } from "./key-kinds.js";
 import type { Run } from "./run.js";
+
+/**
+ * ADR 0180: a PIN never seals the vault header, so enrolling one is refused
+ * even where a caller still reaches this card. The panel shows the message
+ * as a tray notice.
+ */
+export class PinSealRefused extends Error {
+  constructor() {
+    super("A PIN cannot seal a vault. Use a passkey.");
+    this.name = "PinSealRefused";
+  }
+}
 
 /** The key a person makes up and types: how it is said, checked and kept. */
 const TYPED = {
@@ -25,16 +36,15 @@ const TYPED = {
 export type TypedKind = keyof typeof TYPED;
 
 function useTypedForm(kind: TypedKind) {
-  const store = useVaultStore();
   const [first, setFirst] = useState("");
   const [second, setSecond] = useState("");
   const problem = first.length > 0 ? TYPED[kind].problems(first) : null;
   const strongEnough = first.length > 0 && problem === null;
   const matches = second.length > 0 && first === second;
   async function save() {
-    await store.enrollPin(first);
-    setFirst("");
-    setSecond("");
+    // ADR 0180: a typed PIN never wraps the vault header. Refuse before any
+    // store call so no path through this card can seal with one.
+    throw new PinSealRefused();
   }
   return {
     first,

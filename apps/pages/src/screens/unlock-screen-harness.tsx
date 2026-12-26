@@ -301,9 +301,27 @@ export function chooseSealMethod(name: string): void {
 }
 
 /**
+ * The legacy-recreate note's confirm button. Once confirmed, the armed go
+ * control carries the same words, so tests scope this click to the note.
+ */
+export function confirmLegacyRecreate(): void {
+  const note = document.querySelector(".legacy-recreate");
+  if (!(note instanceof HTMLElement)) {
+    throw new Error("legacy recreate note not found");
+  }
+  fireEvent.click(
+    within(note).getByRole("button", { name: "Replace vault with passkey" }),
+  );
+}
+
+let restoreCredentials: (() => void) | null = null;
+
+/**
  * A first-run passkey submit calls `credentials.create` in the tap, before
  * the store. Tests that press that button need this or the ceremony throws
- * before `createWithPasskey`.
+ * before `createWithPasskey`. `resetUnlockHarness` pairs it with
+ * `restoreWebauthnStub` so one test's navigator write never leaks into the
+ * next test.
  */
 export function installPasskeyCreateStub(): ReturnType<typeof vi.fn> {
   const create = vi.fn(() => Promise.resolve(null));
@@ -316,14 +334,28 @@ export function installPasskeyCreateStub(): ReturnType<typeof vi.fn> {
   const credentials = { create, get: vi.fn(() => Promise.resolve(null)) };
   const nav = globalThis.navigator;
   if (nav) {
+    const original = Object.getOwnPropertyDescriptor(nav, "credentials");
     Object.defineProperty(nav, "credentials", {
       configurable: true,
       value: credentials,
     });
+    restoreCredentials = () => {
+      if (original) Object.defineProperty(nav, "credentials", original);
+      else delete (nav as { credentials?: unknown }).credentials;
+    };
   } else {
     vi.stubGlobal("navigator", { credentials });
+    restoreCredentials = () => {
+      vi.unstubAllGlobals();
+    };
   }
   return create;
+}
+
+/** Undo `installPasskeyCreateStub`'s navigator write; vi owns the global stub. */
+export function restoreWebauthnStub(): void {
+  restoreCredentials?.();
+  restoreCredentials = null;
 }
 
 /** First run, signing in: a link on the create page where a provider exists. */
@@ -389,6 +421,7 @@ function ensureMemoryLocalStorage(): void {
 
 export function resetUnlockHarness(): void {
   unlockCeremonyStore.reset();
+  restoreWebauthnStub();
   // A sign-out or a switch leaves a one-shot note for the next unlock screen;
   // one test's note must never open another's sign-in panel.
   ensureMemoryLocalStorage();
