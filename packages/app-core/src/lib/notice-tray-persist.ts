@@ -11,7 +11,7 @@ import {
   readString,
 } from "@opensesame/os-domain";
 import { maybeLocalStore } from "../ports.js";
-import { atRestReady } from "./at-rest/key.js";
+import { atRestKeyNow, atRestReady } from "./at-rest/key.js";
 import type { Notice } from "./notices.js";
 import {
   installNoticePersistence,
@@ -145,12 +145,68 @@ function mergePersisted(items: PersistedTrayNotice[]): Notice[] {
   }));
 }
 
+/** What a row says, the same however it was built or read back. */
+function contentOf(row: PersistedTrayNotice): string {
+  return JSON.stringify([
+    row.tone ?? "err",
+    row.title,
+    row.body,
+    row.ceremony || null,
+    row.ceremonyLabel || null,
+    row.retryLabel || null,
+    row.open?.to || null,
+    row.open?.label || null,
+    row.createdAt,
+  ]);
+}
+
+/**
+ * Each row this tab last knew to be stored, and what it said. Tabs share one
+ * history and each holds its own tray, so a tab saves only what changed in it:
+ * a row another tab raised or reworded is kept as stored, a row another tab
+ * dismissed is not put back, and an id this tab uses again for a new outcome
+ * is saved whatever became of the old one.
+ */
+let known = new Map<string, string>();
+
+function save(live: readonly Notice[]): void {
+  const mine = live
+    .map((notice) => persistable(notice))
+    .filter((notice): notice is PersistedTrayNotice => notice !== null);
+  const changed = mine.filter((row) => known.get(row.id) !== contentOf(row));
+  const changedIds = new Set(changed.map(({ id }) => id));
+  const mineIds = new Set(mine.map(({ id }) => id));
+  const kept = readRaw().filter(
+    (row) =>
+      !changedIds.has(row.id) &&
+      (mineIds.has(row.id) || known.get(row.id) !== contentOf(row)),
+  );
+  const next = [...kept, ...changed];
+  next.sort(
+    (left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt),
+  );
+  known = new Map(mine.map((row) => [row.id, contentOf(row)]));
+  writeRaw(next);
+}
+
 export function installTrayNoticePersistence(): void {
+  known = new Map();
+  let waiting: readonly Notice[] | null = null;
   installNoticePersistence((live) => {
-    const persisted = live
-      .map((notice) => persistable(notice))
-      .filter((notice): notice is PersistedTrayNotice => notice !== null);
-    writeRaw(persisted);
+    if (atRestKeyNow()) {
+      save(live);
+      return;
+    }
+    // What is stored cannot be read before the key is, and what cannot be
+    // read must not be written over: the newest tray waits for the key.
+    const scheduled = waiting !== null;
+    waiting = live;
+    if (scheduled) return;
+    void atRestReady().then(() => {
+      const latest = waiting;
+      waiting = null;
+      if (latest) save(latest);
+    });
   });
 }
 
@@ -158,5 +214,6 @@ export async function restoreTrayNoticeHistory(): Promise<void> {
   await atRestReady();
   const persisted = readRaw();
   if (persisted.length === 0) return;
+  for (const row of persisted) known.set(row.id, contentOf(row));
   restorePersistedTrayNotices(mergePersisted(persisted));
 }

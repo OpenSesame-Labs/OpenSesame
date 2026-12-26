@@ -85,7 +85,7 @@ impl HeldPrivateRead {
     }
 
     /// Open a bounded legacy file through retained no-reparse handles without
-    /// requiring its inherited ACL to match OpenSesame's current private ACL.
+    /// requiring its inherited ACL to match `OpenSesame`'s current private ACL.
     /// Hard links, aliases, conflicting writers and non-local files still fail.
     ///
     /// # Errors

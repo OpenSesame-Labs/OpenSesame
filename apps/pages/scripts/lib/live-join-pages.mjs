@@ -19,7 +19,7 @@ import {
   peerStates,
   probeChannels,
 } from "./live-join-walk.mjs";
-import { cutWhileLeaving, released } from "./live-sockets.mjs";
+import { cutWhileLeaving, released, watchSockets } from "./live-sockets.mjs";
 
 function watchCrash(page, engine, record) {
   page.on(
@@ -63,18 +63,13 @@ export function livePages({ harness, origin, dist, out, passthrough, named }) {
       dist: from,
       passthrough,
     });
-    const sockets = [];
-    const held = [];
     const leaving = new Set();
     await allowFor(engine, made.context, made.page, at);
     await made.context.addInitScript(WATCH_RTC);
     await made.context.addInitScript(COPY_WATCH);
     for (const [script, arg] of init)
       await made.context.addInitScript(script, arg);
-    made.page.on("websocket", (socket) => {
-      sockets.push(socket.url());
-      held.push(socket);
-    });
+    const { sockets, held } = watchSockets(made, leaving);
     // A crashed page answers nothing, and the wait that was on it reads as a
     // control that never appeared: say it crashed, where, and in what engine.
     watchCrash(made.page, engine, harness.record);

@@ -118,6 +118,26 @@ node --test scripts/security/patched-dependencies.test.mjs  # tests 11, pass 11,
 
 **Trunk CI at head `07d8db6d` (PR #2859 check runs).** All green: CI — Workflow inventory SUCCESS, Affected build graph SUCCESS, Build affected TypeScript graph SUCCESS, TypeScript SUCCESS, Bundle budgets SUCCESS, Rust SKIPPED (the affected-graph reporter found no Rust in this diff); Dependency review SUCCESS; CI advisory (Format and anti-slop) SUCCESS; Grok signed commits SUCCESS (signature plus agent attribution). PR state OPEN / MERGEABLE.
 
+## Addendum, 2026-12-26: hardware attestation left out of the browser build
+
+`webauthn-browser-entry.mjs` still pins and reads the whole closure, and now
+replaces some of it at build time (`webAuthnBrowserReplacements`): the
+android-key, android-safetynet, apple, fido-u2f and tpm verifiers, metadata
+lookup, and the vendor root certificates. This removes about 75 KiB the page
+never ran.
+
+- Every ceremony the page verifies itself asks for attestation `none`, so the
+  browser removes a hardware attestation before the page sees one. A format that
+  arrives anyway is refused, not accepted: each replacement verifier throws.
+- `none` and `packed` keep the upstream verifiers. With no anchors, the upstream
+  certificate path check returns `true`; the replacement does the same and throws
+  if an anchor is ever given.
+- Challenge, origin, RP ID, user presence, user verification, counter and
+  signature checks are untouched. The Identity API uses the full package.
+- Evidence: `webauthn-browser-entry.test.mjs` and `verify:local-iam` (a bound
+  passkey approves and denies at 1280 and 390 px in the built app). No formal
+  model covers attestation format handling, before or after.
+
 ## Limits
 
 This is a dependency-slice review: it covers the manifest/lockfile diff, SWA call-site API fit, browser-entry pins, and the exposure-matrix binding. It does not re-review upstream SWA 14 verification internals (origin/RP-ID binding, attestation parsing) beyond the type-level and test evidence above, and it is not a full `npm run verify` run.

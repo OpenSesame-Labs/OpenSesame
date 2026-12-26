@@ -317,6 +317,9 @@ with tempfile.TemporaryDirectory(prefix="formal-target-drift-") as temporary:
         coverage_name = "spec/formal/" + suite + "/coverage.json"
         coverage = json.loads((root / coverage_name).read_text())
         names = [entry["path"] for entry in coverage["sources"] + coverage["optional_sources"]]
+        # A blobless clone, as CI makes, holds a past file only once it is asked for.
+        for blob in filter(None, (entry.get(key) for entry in coverage["sources"] for key in ("base_blob", "reviewed_blob"))):
+            git_out("-C", str(root), "cat-file", "-s", blob)
         names += [coverage["reviewed_attestation"]] if "reviewed_attestation" in coverage else []
         names += ["Cargo.toml", "Cargo.lock", coverage_name, "spec/formal/" + suite + "/check-drift.py", "scripts/security/cargo-lock-projection.py",
                   "scripts/security/cargo-workspace-projection.py", "scripts/security/cargo-workspace-multipackage.py", "scripts/security/formal_coverage_drift.py",
@@ -332,16 +335,15 @@ with tempfile.TemporaryDirectory(prefix="formal-target-drift-") as temporary:
         git_out("-C", str(target), "update-ref", "refs/remotes/origin/main", main)
         file = target / manifest
         original = file.read_text()
+        before = after = None
         if mode == "helper-source":
             file.write_text(original + '\nimport os\nopen(os.environ["CARGO_MARKER"], "w").write("executed")\n')
-            before = after = None
         elif mode == "helper-pyc":
             cache = pathlib.Path(importlib.util.cache_from_source(str(file)))
             cache.parent.mkdir(parents=True, exist_ok=True)
             payload = compile('import os\nopen(os.environ["CARGO_MARKER"], "w").write("executed")\n', str(file), "exec")
             stat = file.stat()
             cache.write_bytes(importlib._bootstrap_external._code_to_timestamp_pyc(payload, int(stat.st_mtime), stat.st_size))
-            before = after = None
         elif mode == "bin":
             before, after = 'path = "conformance.rs"', 'path = "other.rs"'
         elif mode == "lib":
@@ -354,8 +356,6 @@ with tempfile.TemporaryDirectory(prefix="formal-target-drift-") as temporary:
             before, after = None, '\n[[test]]\nname = "' + mode.split(":", 1)[1] + '"\npath = "tests/other.rs"\n'
         elif mode == "inactive":
             before, after = None, '\n[[test]]\nname = "unrelated_inactive"\npath = "tests/unrelated.rs"\n'
-        else:
-            before = after = None
         if after is not None:
             if before is None: changed = original + after
             else:

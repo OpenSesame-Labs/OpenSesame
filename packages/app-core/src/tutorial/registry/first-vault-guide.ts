@@ -1,9 +1,13 @@
 /** The parts of the first-vault walkthrough share one title and goal. */
 
-/** The create page, walked: a password, the same again, one button. */
+/**
+ * The create page, walked: a password, the same again, one button. Two short
+ * lines each, all a 320px phone has room for above its keyboard; the page
+ * itself says what makes a good password.
+ */
 const CREATE_STEPS = [
-  'focus "unlock.create-password" "Type a password you will remember. Three or four words together work well. Then select Next." side=bottom',
-  'focus "unlock.create-confirm" "Type the same password again, then select Next." side=bottom',
+  'focus "unlock.create-password" "Type a password you will remember." side=bottom',
+  'focus "unlock.create-confirm" "Type it once more." side=bottom',
   'focus "unlock.create" "Select Create my vault." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;

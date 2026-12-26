@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * The PWA Web App Manifest. Kept out of `vite.config.ts` so the build config
  * stays under the structural line budget and the install surface is reviewable
@@ -94,4 +96,33 @@ export const pwaManifest = {
       ],
     },
   },
+};
+
+type WorkerEntry = { url: string; revision: string | null };
+
+/**
+ * What the worker is told about its release. It reads the shell's revision and
+ * the names of the hashed scripts (`src/sw/core.ts`), and takes everything else
+ * from the capability graph. The other files stand behind one digest, so a
+ * change to any of them still makes a new worker.
+ */
+export function workerManifest(entries: readonly WorkerEntry[]) {
+  const others: string[] = [];
+  const kept: (WorkerEntry | string)[] = [];
+  for (const { url, revision } of entries) {
+    if (url === "index.html") kept.push({ url, revision });
+    else if (/^assets\/.+\.js$/.test(url)) kept.push(url);
+    else others.push(`${url} ${revision}`);
+  }
+  const revision = createHash("sha256")
+    .update(others.sort().join("\n"))
+    .digest("hex")
+    .slice(0, 32);
+  return { manifest: [...kept, { url: "others", revision }] };
+}
+
+export const pwaInjectManifest = {
+  globPatterns: ["**/*.{js,wasm,gz,css,html,svg,png,ico,webp,woff2,json}"],
+  maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+  manifestTransforms: [workerManifest],
 };

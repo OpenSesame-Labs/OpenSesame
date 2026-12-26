@@ -101,6 +101,15 @@ function nextRevealTime(
   return now >= next && revealTarget(element, box) ? now + 250 : next;
 }
 
+/** A viewport that loses more than this at once lost it to a keyboard. */
+const KEYBOARD_HEIGHT = 120;
+
+/** The visible height as it would be without pinch zoom. */
+const unzoomedHeight = (): number =>
+  window.visualViewport
+    ? window.visualViewport.height * window.visualViewport.scale
+    : window.innerHeight;
+
 /**
  * The live rectangle of whatever `resolve` returns, one frame behind at most.
  *
@@ -128,7 +137,17 @@ export function useLiveRect(
     let manuallyScrolled = false;
     let viewportRetryAvailable = true;
     const viewport = window.visualViewport;
+    let openHeight = unzoomedHeight();
     const refit = (): void => {
+      const height = unzoomedHeight();
+      // Where a person scrolled to says nothing about the room left once the
+      // keyboard opens over the field they are typing in.
+      if (
+        openHeight - height > KEYBOARD_HEIGHT &&
+        latest.current.resolve()?.contains(document.activeElement)
+      )
+        manuallyScrolled = false;
+      openHeight = height;
       if (manuallyScrolled) return;
       nextReveal = 0;
       viewportRetryAvailable = true;

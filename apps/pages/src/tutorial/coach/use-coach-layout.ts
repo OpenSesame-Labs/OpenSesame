@@ -19,6 +19,7 @@ import {
   SHORT_VIEWPORT_HEIGHT,
   type Size,
   clearOfDock,
+  isTightViewport,
   phoneCardHeightLimit,
   placeCoach,
 } from "./placement.js";
@@ -138,12 +139,7 @@ function targetForPlacement(
     offsetTop: number;
   },
 ): Box | null {
-  if (
-    rect === null ||
-    viewport.width >= NARROW_VIEWPORT_WIDTH ||
-    viewport.height >= SHORT_VIEWPORT_HEIGHT
-  )
-    return paddedRect;
+  if (rect === null || !isTightViewport(viewport)) return paddedRect;
   return {
     ...rect,
     left: rect.left - viewport.offsetLeft,

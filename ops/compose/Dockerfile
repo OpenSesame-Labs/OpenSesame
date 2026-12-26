@@ -34,13 +34,21 @@ RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
 COPY --from=planner /src/recipe.json recipe.json
+# The recipe holds workspace members only. Cargo.toml patches two crates to
+# vendored copies, which are not members. keepass uses the workspace's own time
+# crate, which is empty while cooking, so keepass is emptied too: cook builds
+# what it depends on, and `cargo clean` drops the empty build of it.
+COPY patches/vendor/sqlx-sqlite-0.9.1 patches/vendor/sqlx-sqlite-0.9.1
+COPY patches/vendor/keepass-0.17.0 patches/vendor/keepass-0.17.0
+RUN : > patches/vendor/keepass-0.17.0/src/lib.rs
 # Optional bridges, off unless asked for, on the local `runtime` target, e.g.
 # `docker build --target runtime --build-arg OPENSESAME_FEATURES=bitwarden-compat` (ADR 0148).
 ARG OPENSESAME_FEATURES=""
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
   --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
   --mount=type=cache,target=/src/target,sharing=locked \
-  cargo chef cook --release --recipe-path recipe.json -p opensesame-cli --features "${OPENSESAME_FEATURES}" --target x86_64-unknown-linux-musl
+  cargo chef cook --release --recipe-path recipe.json -p opensesame-cli --features "${OPENSESAME_FEATURES}" --target x86_64-unknown-linux-musl \
+  && cargo clean --release -p keepass --target x86_64-unknown-linux-musl
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
   --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \

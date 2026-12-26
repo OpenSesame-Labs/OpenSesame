@@ -15,6 +15,8 @@ struct SnapshotScratch {
     #[cfg(windows)]
     _private_guard:
         opensesame_human_vault::root_protection::windows_private_files::PrivateDirectory,
+    /// Windows reads `private_dir`; this only keeps its parent until the drop.
+    #[cfg_attr(windows, expect(dead_code, reason = "held for its drop"))]
     directory: tempfile::TempDir,
     #[cfg(windows)]
     private_dir: PathBuf,
