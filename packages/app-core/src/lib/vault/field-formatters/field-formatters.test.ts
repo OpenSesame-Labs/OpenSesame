@@ -226,6 +226,8 @@ describe("bank account formatters", () => {
     expect(routing.validate("0210-0002-1").ok).toBe(true);
     expect(routing.validate("021000022").ok).toBe(false);
     expect(routing.validate("021").ok).toBe(true);
+    const canada = { values: { "branchAddress.country": "CA" } };
+    expect(routing.validate("000300003", canada).ok).toBe(true);
     expect(edit(routing, "021")).toEqual({
       value: "021 ",
       selectionStart: 4,

@@ -84,7 +84,8 @@ function canonicalPostal(
   context?: FieldFormatterContext,
 ): string {
   const rough = value.toUpperCase().replaceAll(/[^A-Z0-9]/gu, "");
-  const country = addressCountry(context, rough);
+  // Only the address's own country may cut a code; a guess only groups it.
+  const country = explicitCountry(context);
   if (country === "US") return digitsOnly(value, 9);
   if (country === "CA") return rough.slice(0, 6);
   if (country === "NL") return rough.slice(0, 6);

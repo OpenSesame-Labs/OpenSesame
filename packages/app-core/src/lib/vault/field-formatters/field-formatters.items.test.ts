@@ -242,6 +242,11 @@ describe("no guessed or stale context rejects a value", () => {
     };
     expect(id.formatDisplay("000123456", card)).toBe("000123456");
     expect(id.validate("000123456", card).ok).toBe(true);
+    const de = {
+      values: { issuingCountry: "DE", documentKind: "Taxpayer ID" },
+    };
+    expect(id.canonicalize("12345678901", de)).toBe("12345678901");
+    expect(postal.canonicalize("C1425ABC")).toBe("C1425ABC");
   });
 });
 

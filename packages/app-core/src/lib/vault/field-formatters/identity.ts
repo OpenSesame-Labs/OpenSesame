@@ -117,14 +117,16 @@ function documentKind(context?: FieldFormatterContext): string {
   return contextValue(context, "documentKind").toLowerCase();
 }
 
+const SSN_KIND = /ssn|social security|itin|taxpayer/u;
+
+/** A US SSN or ITIN: never for a document another country issued. */
 function ssnMode(value: string, context?: FieldFormatterContext): boolean {
   const kind = documentKind(context);
-  if (/ssn|social security|itin|taxpayer/u.test(kind)) return true;
+  const country = normalizeCountryCode(contextValue(context, "issuingCountry"));
+  if (country !== "" && country !== "US") return false;
+  if (SSN_KIND.test(kind)) return true;
   // Another named kind (a resident card) is never read as an SSN.
-  if (kind !== "") return false;
-  if (normalizeCountryCode(contextValue(context, "issuingCountry")) !== "US") {
-    return false;
-  }
+  if (kind !== "" || country !== "US") return false;
   const compact = value.replaceAll(/[\s-]/gu, "");
   return compact.length > 0 && /^\d+$/u.test(compact);
 }
@@ -185,25 +187,12 @@ function canonicalIdentity(
 export const identityDocumentNumberFormatter: FieldFormatter = maskedFormatter({
   canonicalize: canonicalIdentity,
   format(canonical, context) {
-    const kind = documentKind(context);
-    const country = normalizeCountryCode(
-      contextValue(context, "issuingCountry"),
-    );
-    const ssn =
-      /ssn|social security|itin|taxpayer/u.test(kind) ||
-      (country === "US" && kind === "" && /^\d+$/u.test(canonical));
-    return ssn ? formatSsn(canonical) : canonical;
+    return ssnMode(canonical, context) ? formatSsn(canonical) : canonical;
   },
   validate(canonical, context) {
-    const kind = documentKind(context);
-    const country = normalizeCountryCode(
-      contextValue(context, "issuingCountry"),
-    );
-    const ssn =
-      /ssn|social security|itin|taxpayer/u.test(kind) ||
-      (country === "US" && kind === "" && /^\d*$/u.test(canonical));
-    if (ssn) return validateSsn(canonical, kind);
-    if (canonical.length === 0 || canonical.length < 4) return validInput;
+    if (ssnMode(canonical, context)) {
+      return validateSsn(canonical, documentKind(context));
+    }
     return validInput;
   },
   inputAttributes: () => textAttributes("off", { capitals: "characters" }),

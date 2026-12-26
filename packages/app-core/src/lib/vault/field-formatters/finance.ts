@@ -10,9 +10,11 @@ import {
   validIban,
 } from "@opensesame/vault-core";
 import {
+  contextValue,
   digitsOnly,
   groupEvery,
   maskedFormatter,
+  normalizeCountryCode,
   numericAttributes,
   statusValidation,
   textAttributes,
@@ -152,9 +154,15 @@ export const ibanFormatter: FieldFormatter = maskedFormatter({
 export const routingNumberFormatter: FieldFormatter = maskedFormatter({
   canonicalize: (value) => digitsOnly(value, 9),
   format: (digits) => groupEvery(digits, 3, " ", 9, digits.length < 9),
-  validate(digits) {
+  validate(digits, context) {
     if (digits.length === 0 || digits.length < 9) return validInput;
-    if (abaValid(digits)) return validInput;
+    // The ABA check is the US scheme; a branch abroad has its own.
+    const country = normalizeCountryCode(
+      contextValue(context, "branchAddress.country", "country"),
+    );
+    if (abaValid(digits) || (country !== "" && country !== "US")) {
+      return validInput;
+    }
     return statusValidation(
       "invalid",
       "The routing number check digit doesn't match.",
