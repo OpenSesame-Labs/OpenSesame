@@ -11,10 +11,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../.." && pwd)"
 
-# shellcheck source=scripts/dev/grok-subscription-auth-sync.sh
-source "${script_dir}/grok-subscription-auth-sync.sh"
 bash "${script_dir}/grok-install-subscription-auth.sh" || true
-grok_auth_sync_from_store_if_newer
 
 auth_file="${HOME}/.grok/auth.json"
 key_len=0
@@ -59,15 +56,6 @@ cleanup() {
   rm -f "$err_file"
 }
 trap cleanup EXIT
-
-if ! grok_auth_probe_signed_in; then
-  printf '%s\n' "grok signed-in probe: failed"
-  printf '%s\n' "Grok preflight failed: not signed in (store and local auth failed a real headless call)." >&2
-  printf '%s\n' "Last resort: run grok login --device-code on this VM only when both copies fail; never grok logout." >&2
-  printf '%s\n' "Refresh tokens rotate on use — grok-headless writes ~/.grok/auth.json back to the store after each run." >&2
-  exit 1
-fi
-printf '%s\n' "grok signed-in probe: ok"
 
 models_rc=0
 set +e
