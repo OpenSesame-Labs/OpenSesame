@@ -122,30 +122,45 @@ function namePlaceholder(item: VaultItem): string | undefined {
   return derived;
 }
 
+/** The control `focus` names. Typed and environment ids are not the title. */
+function editorField(
+  form: HTMLFormElement,
+  focus: EditorSaveFocus,
+): HTMLElement | null {
+  if (focus === "username") return form.querySelector<HTMLElement>("#username");
+  if (focus === "password") {
+    // The unlock screen and the importer also have password inputs. The
+    // editor's own field is the one inside this form.
+    return form.querySelector<HTMLInputElement>(
+      "input[autocomplete='new-password'], input[type='password']",
+    );
+  }
+  if (focus === "name") {
+    return form.querySelector<HTMLInputElement>("input.editor__name");
+  }
+  const suffix = `-${focus}`;
+  let suffixed: HTMLElement | null = null;
+  for (const node of form.querySelectorAll<HTMLElement>(
+    "input, textarea, select",
+  )) {
+    if (node.id === focus) return node;
+    if (
+      suffixed === null &&
+      node.id.length > suffix.length &&
+      node.id.endsWith(suffix)
+    ) {
+      suffixed = node;
+    }
+  }
+  return suffixed;
+}
+
 function focusEditorField(
   form: HTMLFormElement | null,
   focus?: EditorSaveFocus,
 ): void {
-  if (!form) return;
-  if (focus === "username") {
-    focusFieldWithoutJitter(form.querySelector<HTMLElement>("#username"));
-    return;
-  }
-  if (focus === "password") {
-    // The unlock screen and the importer also have password inputs. The
-    // editor's own field is the one inside this form.
-    focusFieldWithoutJitter(
-      form.querySelector<HTMLInputElement>(
-        "input[autocomplete='new-password'], input[type='password']",
-      ),
-    );
-    return;
-  }
-  if (focus === "name") {
-    focusFieldWithoutJitter(
-      form.querySelector<HTMLInputElement>("input.editor__name"),
-    );
-  }
+  if (!form || !focus) return;
+  focusFieldWithoutJitter(editorField(form, focus));
 }
 
 function EditorForm({ mode, renew }: EditorFormProps) {

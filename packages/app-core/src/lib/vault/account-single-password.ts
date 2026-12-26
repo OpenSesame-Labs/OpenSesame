@@ -67,13 +67,19 @@ export function collapseAccountPasswordMethods(
   };
 }
 
-/** Replace the live password method, never append a second one. */
+/**
+ * Replace the readable password, never append a second one.
+ * Sealed, Sphinx, pepper, and blank methods stay on the account: collapse
+ * keeps them because history cannot store their secret.
+ */
 export function replaceAccountPasswordMethod(
   account: AccountItem,
   next: PasswordMethod,
 ): AccountItem {
-  const without = account.methods.filter(
-    (method) => method.type !== "password",
-  );
-  return { ...account, methods: [...without, next] };
+  const kept = account.methods.filter((method) => {
+    if (method.type !== "password") return true;
+    if (method.id === next.id) return false;
+    return plaintextPassword(method) === "";
+  });
+  return { ...account, methods: [...kept, next] };
 }

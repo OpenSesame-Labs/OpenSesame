@@ -1,4 +1,5 @@
 import * as generators from "@opensesame/app-core/lib/vault/generators/index.js";
+import * as newDraft from "@opensesame/app-core/lib/vault/new-draft.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seedDraft } from "./seed-draft.js";
 
@@ -64,5 +65,33 @@ describe("seedDraft", () => {
     );
     expect(refused.error).toBe("Could not prepare a password for this item.");
     expect(mint).toHaveBeenCalledTimes(1);
+  });
+
+  it("still returns a draft when seeding throws for another reason", () => {
+    vi.spyOn(newDraft, "prefillNewDraft").mockImplementation(() => {
+      throw new Error("vault unavailable");
+    });
+    const seeded = seedDraft(
+      "new",
+      undefined,
+      "account",
+      new URLSearchParams("name=Bank"),
+    );
+    expect(seeded.item?.kind).toBe("account");
+    expect(seeded.item && "name" in seeded.item ? seeded.item.name : "").toBe(
+      "",
+    );
+    expect(seeded.error).toBe("vault unavailable");
+  });
+
+  it("falls back to a creatable kind when the requested kind cannot be built", () => {
+    const seeded = seedDraft(
+      "new",
+      undefined,
+      "not-a-real-kind",
+      new URLSearchParams(),
+    );
+    expect(seeded.item).not.toBeNull();
+    expect(seeded.error).toMatch(/Unknown vault item type/);
   });
 });

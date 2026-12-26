@@ -13,6 +13,7 @@ import {
   type GuideTourView,
   planGuideSteps,
 } from "@opensesame/guide-runtime";
+import { focusFieldWithoutJitter } from "../../sections/vault/focus-field-without-jitter.js";
 import { runningTourPresentIndex, runningTourProgram } from "../tour-runner.js";
 
 type TextControl = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
@@ -72,7 +73,9 @@ export function focusGuideTextTarget(id: string | null | undefined): boolean {
   if (!id) return false;
   const target = resolveGuideTargetElement(id as GuideTargetId);
   if (!isGuideTextControl(target)) return false;
-  target.focus();
+  // Same gesture as the tour step, so iOS still opens the keyboard. The vault
+  // helper focuses without the second scroll that fights WebKit.
+  focusFieldWithoutJitter(target);
   selectAll(target);
   return target.ownerDocument.activeElement === target;
 }

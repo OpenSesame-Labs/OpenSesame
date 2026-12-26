@@ -103,4 +103,57 @@ describe("account single password", () => {
     const replaced = replaceAccountPasswordMethod(account, next);
     expect(methodsOfType(replaced, "password")).toEqual([next]);
   });
+
+  it("keeps sealed, Sphinx, pepper, and blank methods when replacing", () => {
+    const account = createItem("account", "Site");
+    if (account.kind !== "account") throw new Error("fixture");
+    const sealed: PasswordMethod = {
+      ...manualPassword(`${account.id}:sealed`, "", account.createdAt),
+      pepper: true,
+      sealed: {
+        v: 2,
+        kdf: { alg: "PBKDF2-SHA256", saltB64: "AA", iterations: 1 },
+        seal: { ivB64: "AA", ctB64: "AA" },
+      },
+    };
+    const sphinx: PasswordMethod = {
+      id: `${account.id}:sphinx`,
+      type: "password",
+      generator: {
+        id: "sphinx",
+        rules: { ...DEFAULT_RULES },
+        realm: "bank.example",
+        counter: 0,
+        oprfKeyB64: "AAAA",
+      },
+      pepper: true,
+      secret: "",
+      changedAt: account.createdAt,
+    };
+    const blank = manualPassword(`${account.id}:blank`, "", account.createdAt);
+    const peppered: PasswordMethod = {
+      ...manualPassword(
+        `${account.id}:pepper`,
+        "abcdefghij",
+        account.createdAt,
+      ),
+      pepper: true,
+      pepperAt: "3",
+    };
+    const plain = manualPassword(
+      `${account.id}:plain`,
+      "two",
+      account.createdAt,
+    );
+    const next = manualPassword(
+      `${account.id}:password`,
+      "new",
+      account.createdAt,
+    );
+    account.methods = [sealed, sphinx, blank, peppered, plain];
+    const replaced = replaceAccountPasswordMethod(account, next);
+    expect(
+      methodsOfType(replaced, "password").map((method) => method.id),
+    ).toEqual([sealed.id, sphinx.id, blank.id, peppered.id, next.id]);
+  });
 });

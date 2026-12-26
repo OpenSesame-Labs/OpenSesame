@@ -59,8 +59,10 @@ export function useGuideTextTarget<E extends Field>(
     (element: E | null) => {
       release.current?.();
       release.current = null;
-      guide(element);
+      // Subscribers arm their attribute observer from this notification. The
+      // flag has to be on the node already, or a later false → true is missed.
       if (element) release.current = attachGuideTextReady(id, element);
+      guide(element);
     },
     [guide, id],
   );
