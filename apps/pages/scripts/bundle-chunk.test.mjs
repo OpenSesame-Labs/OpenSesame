@@ -161,7 +161,7 @@ test("the text reader's WebAssembly ships as its own hashed file", () => {
   );
   const files = [];
   const context = { emitFile: (file) => `ref${files.push(file)}` };
-  const { load } = ocrCore();
+  const { load, generateBundle } = ocrCore();
   assert.equal(load.call(context, core), null);
   assert.equal(
     load.call(context, `${core}?url`),
@@ -176,6 +176,19 @@ test("the text reader's WebAssembly ships as its own hashed file", () => {
   const name = wasm.fileName.slice("assets/".length);
   assert.equal(script.source.split(`"${name}"`).length, 3);
   assert.ok(!script.source.includes('"tesseract-core-simd-lstm.wasm"'));
+
+  // Offline copies follow these lists, so the script's owner names both files.
+  const owner = { importedAssets: new Set(["assets/core.js"]) };
+  const other = { importedAssets: new Set(["assets/other.js"]) };
+  const bundled = { getFileName: () => "assets/core.js" };
+  const bundle = { a: { viteMetadata: owner }, b: { viteMetadata: other } };
+  generateBundle.handler.call(bundled, {}, bundle);
+  assert.deepEqual(
+    [...owner.importedAssets],
+    ["assets/core.js", wasm.fileName],
+  );
+  assert.deepEqual([...other.importedAssets], ["assets/other.js"]);
+  assert.throws(() => generateBundle.handler.call(bundled, {}, {}));
 });
 
 test("packages, capability modules and checked file names stay put", () => {

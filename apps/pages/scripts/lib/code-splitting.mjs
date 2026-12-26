@@ -115,9 +115,12 @@ const CORE_URL = new RegExp(`/tesseract\\.js-core/${CORE}\\.wasm\\.js\\?url$`);
  * the WebAssembly as text inside 3.9 MB of JavaScript. The package also ships
  * the two apart, so the build writes those instead. The script looks for its
  * WebAssembly by name, beside the worker that loads it (`assets/`), so that
- * name takes the file's hash here.
+ * name takes the file's hash here. Nothing else names the WebAssembly, so each
+ * chunk that names the script is also given it: that is how the service worker
+ * learns to keep it for use offline.
  */
 export function ocrCore() {
+  let core;
   return {
     name: "opensesame-tesseract-core",
     apply: "build",
@@ -142,7 +145,21 @@ export function ocrCore() {
         name: `${CORE}.js`,
         source: parts.join(JSON.stringify(file)),
       });
+      core = { script, wasm: `assets/${file}` };
       return `export default "__VITE_ASSET__${script}__"`;
+    },
+    generateBundle: {
+      order: "pre",
+      handler(_options, bundle) {
+        if (!core) return;
+        const script = this.getFileName(core.script);
+        const owners = Object.values(bundle)
+          .map((output) => output.viteMetadata?.importedAssets)
+          .filter((assets) => assets?.has(script));
+        if (owners.length === 0)
+          throw new Error("No chunk names Tesseract's core");
+        for (const assets of owners) assets.add(core.wasm);
+      },
     },
   };
 }
