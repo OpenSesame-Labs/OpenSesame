@@ -5,6 +5,11 @@
  * an owner still lifts a missing-owner hold. A real recovery error stays
  * latched. An empty device matches `locked`: the directory is read only
  * while the vault is unlocked.
+ *
+ * A seal already running is the other close. `clearJoinDraft` keeps the
+ * latch, then the form unmounts and aborts the attempt. An owned vault
+ * must still show the recovery sheet on the next visit. Join stays shut
+ * until that offer finishes.
  */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
@@ -188,5 +193,137 @@ describe("the join draft latch", () => {
       sealBlocked: joinDraft.sealBlocked,
       failed: joinDraft.failed,
     }).toEqual(expectedLatch(row));
+  });
+});
+
+type SealClose = "clear-then-abort" | "abort-then-clear" | "abort";
+
+const inflightRows: ReadonlyArray<{ title: string; close: SealClose }> = [
+  {
+    close: "clear-then-abort",
+    title:
+      "owned vault, recovery latch, seal running: clearJoinDraft then abort keeps the sheet",
+  },
+  {
+    close: "abort-then-clear",
+    title:
+      "owned vault, recovery latch, seal running: abort then clearJoinDraft keeps the sheet",
+  },
+  {
+    close: "abort",
+    title: "owned vault, recovery latch, seal running: abort keeps the sheet",
+  },
+];
+
+/**
+ * The seal hangs until the form's controller aborts. Unmounting the hook
+ * is that abort. `clearJoinDraft` itself does not abort.
+ */
+function hangSealUntilAbort(): Promise<void> {
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  sealJoinerVault.mockImplementationOnce((input: { signal?: AbortSignal }) => {
+    markStarted();
+    return new Promise((_resolve, reject) => {
+      const fail = () => reject(new Error("aborted"));
+      const signal = input?.signal;
+      if (!signal || signal.aborted) {
+        fail();
+        return;
+      }
+      signal.addEventListener("abort", fail, { once: true });
+    });
+  });
+  return started;
+}
+
+async function closeInFlightSeal(
+  close: SealClose,
+  unmount: () => void,
+  pending: Promise<void>,
+): Promise<void> {
+  if (close === "clear-then-abort") {
+    act(() => {
+      clearJoinDraft();
+    });
+  }
+  unmount();
+  await act(async () => {
+    await pending;
+  });
+  if (close === "abort-then-clear") {
+    act(() => {
+      clearJoinDraft();
+    });
+  }
+}
+
+describe("an in-flight seal aborted while the form closes", () => {
+  it.each(inflightRows)("$title", async ({ close }) => {
+    joinDraft.sealBlocked = true;
+    joinDraft.failed = RECOVERY_FAILED;
+    joinDraft.name = "  Alex  ";
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    const started = hangSealUntilAbort();
+    const { result, unmount } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(result.current.ready).toBe(false);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = result.current.sealOwnVault();
+      await started;
+    });
+    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
+    // Re-entering the offer must not blank the sheet before the attempt ends.
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+
+    await closeInFlightSeal(close, unmount, pending);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+
+    joinDraft.name = "  Alex  ";
+    const next = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: false,
+      sealBlocked: true,
+      failed: RECOVERY_FAILED,
+    });
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await next.result.current.sealOwnVault();
+    });
+    await settleOwner();
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: true,
+      sealBlocked: false,
+      failed: "",
+    });
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).toHaveBeenCalledTimes(1);
   });
 });
