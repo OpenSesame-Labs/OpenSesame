@@ -21,6 +21,10 @@
  * record lands and the offer throws, still has to leave that failure.
  * A blank sheet plus an owner is not a finished offer. An abort before
  * any owner lands stays a missing-owner hold.
+ *
+ * A directory read that throws is not an ownerless vault. An aborted
+ * offer that already has words must stay latched when that read fails,
+ * or the next visit that finds an owner opens Join.
  */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
@@ -285,6 +289,33 @@ function throwOfferAfterOwner(): { failed: string; sealBlocked: boolean } {
     throw new Error(RECOVERY_FAILED);
   });
   return during;
+}
+
+/**
+ * The offer rejects when the form aborts, and the directory read in the
+ * catch rejects too. The owner is visible only on the next visit.
+ */
+function hangOfferThenDirectoryReadRejects(): Promise<void> {
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  sealJoinerVault.mockImplementationOnce((input: { signal?: AbortSignal }) => {
+    markStarted();
+    return new Promise((_resolve, reject) => {
+      const fail = () => {
+        readLocalDirectory.mockRejectedValueOnce(new Error("unreadable"));
+        reject(new Error(RECOVERY_FAILED));
+      };
+      const signal = input?.signal;
+      if (!signal || signal.aborted) {
+        fail();
+        return;
+      }
+      signal.addEventListener("abort", fail, { once: true });
+    });
+  });
+  return started;
 }
 
 /** Same owner landing, but the offer rejects only once the form aborts. */
@@ -601,5 +632,65 @@ describe("a first seal aborts after the offer writes an owner", () => {
       await next.result.current.ask();
     });
     expect(joinLive).not.toHaveBeenCalled();
+  });
+
+  it("aborts after the offer fails while the directory read rejects", async () => {
+    joinDraft.sealBlocked = false;
+    joinDraft.failed = "";
+    joinDraft.name = "  Alex  ";
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
+    const started = hangOfferThenDirectoryReadRejects();
+    const { result, unmount } = renderHook(() => useAsk(link, "empty"));
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = result.current.sealOwnVault();
+      await started;
+    });
+    expect(joinDraft.sealBlocked).toBe(false);
+    expect(joinDraft.failed).toBe("");
+
+    unmount();
+    await act(async () => {
+      await pending;
+    });
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+
+    joinDraft.name = "  Alex  ";
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    const next = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: false,
+      sealBlocked: true,
+      failed: RECOVERY_FAILED,
+    });
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await next.result.current.sealOwnVault();
+    });
+    await settleOwner();
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: true,
+      sealBlocked: false,
+      failed: "",
+    });
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).toHaveBeenCalledTimes(1);
   });
 });
