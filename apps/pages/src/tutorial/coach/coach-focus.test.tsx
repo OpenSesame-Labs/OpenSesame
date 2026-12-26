@@ -5,6 +5,7 @@ import type { GuideTourView } from "@opensesame/guide-runtime";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   waitFor,
@@ -214,7 +215,7 @@ it("does not move an action step when Next is pressed", () => {
       primary={{ current: null }}
       firstVault={false}
       canBack
-      requiredAction
+      requiredAction={true}
       ready
     />,
   );
@@ -223,6 +224,52 @@ it("does not move an action step when Next is pressed", () => {
   next?.click();
   expect(nextStep).not.toHaveBeenCalled();
   unmount();
+});
+
+it("still advances when the step is satisfied and blur drops the Next click", () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const field = document.createElement("input");
+  field.value = "Ada";
+  document.body.append(field);
+  field.focus();
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  const { unmount } = render(
+    <Foot
+      tour={tour}
+      missing={false}
+      support={support}
+      primary={{ current: null }}
+      firstVault={false}
+      canBack
+      requiredAction={true}
+      ready
+    />,
+  );
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  if (!next) throw new Error("fixture");
+  expect(next.getAttribute("aria-disabled")).toBeNull();
+  field.addEventListener("blur", () => {
+    next.remove();
+  });
+  const proceeded = fireEvent.pointerDown(next, { button: 0 });
+  expect(proceeded).toBe(false);
+  if (proceeded && document.activeElement === field) field.blur();
+  if (next.isConnected) fireEvent.click(next, { detail: 1 });
+  expect(nextStep).toHaveBeenCalledOnce();
+  unmount();
+  field.remove();
 });
 
 it("focuses the current text target from the coach effect", () => {

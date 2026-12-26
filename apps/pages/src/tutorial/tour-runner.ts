@@ -67,6 +67,12 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
   let runs = 0;
   let generation = 0;
   let unsubscribe: (() => void) | null = null;
+  /** Snapshots below this runId belong to a start() this runner already replaced. */
+  let minRunId = 0;
+  /** The runId whose beat is on screen, once a snapshot with a tour was accepted. */
+  let acceptedRunId: number | null = null;
+  /** `generation` of the run that owns `acceptedRunId`. */
+  let acceptedGeneration = 0;
 
   const retain = (): void => {
     runs += 1;
@@ -74,10 +80,23 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
     runners.add(tour);
     unsubscribe = runtime.subscribe({
       onSnapshot(snapshot) {
+        // A stale start() still publishes its own done snapshot, with an
+        // older runId. That must not null the cursor of the run now showing.
+        if (snapshot.runId < minRunId) return;
         if (!snapshot.tour) {
+          if (
+            acceptedRunId === null ||
+            snapshot.runId !== acceptedRunId ||
+            acceptedGeneration !== generation
+          ) {
+            return;
+          }
           tour.presentIndex = null;
           return;
         }
+        acceptedRunId = snapshot.runId;
+        acceptedGeneration = generation;
+        minRunId = Math.max(minRunId, snapshot.runId);
         tour.presentIndex = snapshot.index;
         shownClock += 1;
         tour.shownAt = shownClock;
@@ -110,6 +129,10 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
       const run = ++generation;
       tour.program = program;
       tour.presentIndex = null;
+      // The next snapshot that may move the cursor is this start's. Anything
+      // already published under the run we adopted is the one being replaced.
+      if (acceptedRunId !== null) minRunId = acceptedRunId + 1;
+      acceptedGeneration = generation;
       let outcome: Promise<GuideOutcome>;
       try {
         outcome = runtime.start(

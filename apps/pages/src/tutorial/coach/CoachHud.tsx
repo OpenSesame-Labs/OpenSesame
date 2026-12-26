@@ -29,11 +29,13 @@ import {
   Head,
   Meter,
   Ring,
+  canAdvanceStep,
   coachMessage,
   counterOf,
   firstVaultTourProgress,
   viewportDockStyle,
 } from "./CoachParts.js";
+import { installGuideTextActivationFocus } from "./guide-text-focus.js";
 import type { placeCoach } from "./placement.js";
 import {
   canReturn,
@@ -44,10 +46,10 @@ import {
   useFirstVaultPinStep,
   useGuideTextReadyStep,
 } from "./use-coach-behavior.js";
-import { installGuideTextActivationFocus } from "./guide-text-focus.js";
 import { useCoachLayout } from "./use-coach-layout.js";
 
 installGuideTextActivationFocus();
+
 import { observeResize } from "./use-geometry.js";
 
 /** The notch's offset along the card edge, as the custom property coach.css reads. */
@@ -224,7 +226,11 @@ function CoachCard({
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       data-facing={facing}
-      onKeyDown={cardKeys(support, ready && canBack, ready && !tour.action)}
+      onKeyDown={cardKeys(
+        support,
+        ready && canBack,
+        canAdvanceStep(ready, requiredAction, tour.action),
+      )}
     >
       {facing !== undefined ? (
         <span
