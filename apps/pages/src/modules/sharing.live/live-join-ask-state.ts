@@ -137,6 +137,8 @@ export const MISSING_OWNER =
 /**
  * The recovery sheet is still owed. An owner in the directory is not that
  * offer. A missing-owner sentence, or no words at all, is not either.
+ * The join-draft matrix uses the same split: an owner lifts a missing-owner
+ * hold, and a blank failure is not a debt.
  */
 function recoveryOwed(): boolean {
   return (
@@ -144,6 +146,20 @@ function recoveryOwed(): boolean {
     joinDraft.failed.length > 0 &&
     joinDraft.failed !== MISSING_OWNER
   );
+}
+
+/**
+ * A seal or offer failure the owner effect will keep. Empty words and the
+ * missing-owner sentence are not that debt, so they must not be what an
+ * aborted offer leaves behind once an owner record exists.
+ */
+function sealFailureWords(error: unknown): string {
+  const fallback = "This browser could not seal a vault with a passkey";
+  const words =
+    error instanceof Error && error.message.length > 0
+      ? error.message
+      : fallback;
+  return words === MISSING_OWNER ? fallback : words;
 }
 
 async function directoryOwner(tomb: string): Promise<boolean> {
@@ -313,10 +329,11 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     const controller = new AbortController();
     sealAbort.current = controller;
     setSealBusy(true);
-    // Re-entering to offer the key must keep the sheet's words. Closing
-    // the form aborts this attempt. Blank words plus an owner read as no
-    // debt, and the next visit opens Join without the recovery sheet.
-    if (!recoveryOwed()) setFailed("");
+    // Success is the only path that clears a latch's words. recoveryOwed()
+    // is false for a missing-owner hold, and blanking that sentence here
+    // makes the abort catch see no debt once ensureOwnerPerson has landed.
+    const heldLatch = joinDraft.sealBlocked;
+    if (!heldLatch) setFailed("");
     try {
       // An open vault that already has an owner is sealed. One that does not
       // (a failed seal whose rollback did not finish) can still record the owner.
@@ -341,29 +358,31 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       setFailed("");
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
+      // The offer did not finish. An unlocked repair writes the owner and
+      // then offers the recovery key. The offer throwing leaves an owner.
+      // A locked-device rollback can land on a prior tomb that already has
+      // an owner, and offerRecoveryKey can throw after an empty-device
+      // seal. The directory can look owned while the vault is still locked
+      // or empty. That is not success: clearing failed and bumping the
+      // seal generation would open Join and skip the recovery sheet.
+      const words = sealFailureWords(error);
       if (controller.signal.aborted) {
-        // Closing the form aborts the attempt. An owner is not the
-        // recovery offer. The same debt the owner effect keeps must stay
-        // latched, words and all.
-        if (!recoveryOwed()) {
-          const owned = await directoryOwner(store.activeTomb());
-          setSealBlocked(!owned);
+        // Closing the form aborts the attempt. A recovery debt already on
+        // the sheet stays, words and all. A missing-owner hold is not that
+        // debt. If this attempt wrote an owner and the offer died, the
+        // thrown words become the debt. Otherwise the catch sees a blank
+        // sentence plus an owner and the next visit opens Join.
+        if (recoveryOwed()) return;
+        const owned = await directoryOwner(store.activeTomb());
+        if (heldLatch && owned) {
+          setSealBlocked(true);
+          reportLiveOutcome("Live session", words);
+          setFailed(words);
+          return;
         }
+        setSealBlocked(!owned);
         return;
       }
-      // A cancelled seal is handled above. Any other throw is unfinished.
-      // An unlocked repair writes the owner and then offers the recovery
-      // key. The offer throwing leaves an owner. A locked-device rollback
-      // can land on a prior tomb that already has an owner, and
-      // offerRecoveryKey can throw after an empty-device seal. The
-      // directory can look owned while the vault is still locked or empty.
-      // That is not success: clearing failed and bumping the seal
-      // generation would open Join and skip the recovery sheet. The latch
-      // stays up so a retry can offer the key.
-      const words =
-        error instanceof Error
-          ? error.message
-          : "This browser could not seal a vault with a passkey";
       setSealBlocked(true);
       reportLiveOutcome("Live session", words);
       setFailed(words);
