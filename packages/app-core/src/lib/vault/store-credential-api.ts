@@ -7,9 +7,12 @@ import {
 import { withCurrentCredentialRetiredGuard } from "./current-credential-retired-guard.js";
 import { headerWithNewPassword, headerWithPassword } from "./master-wrap.js";
 import { assertNewVaultScopeEmpty } from "./new-vault-scope-guard.js";
-import { refusePasswordUnseal } from "./unlock-secret-guard.js";
 import { wrapVaultKeyWithPin } from "./unlock-methods.js";
-import { assertNewPassword, assertNewPin } from "./unlock-secret-guard.js";
+import {
+  assertNewPassword,
+  assertNewPin,
+  refusePasswordUnseal,
+} from "./unlock-secret-guard.js";
 
 type CredentialHost = Readonly<{
   context: () => () => void;
