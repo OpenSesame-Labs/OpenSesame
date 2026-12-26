@@ -29,10 +29,16 @@
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
 import * as localDirectory from "@opensesame/app-core/lib/local-directory.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { sessionStore } from "@opensesame/app-core/ports.js";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
-import { MISSING_OWNER, useAsk } from "./live-join-ask-state.js";
+import {
+  MISSING_OWNER,
+  liveJoinRecoveryDebtKey,
+  useAsk,
+} from "./live-join-ask-state.js";
 
 const sealJoinerVault = vi.hoisted(() => vi.fn());
 
@@ -163,11 +169,16 @@ async function settleOwner(): Promise<void> {
 const readLocalDirectory = vi.spyOn(localDirectory, "readLocalDirectory");
 const joinLive = vi.spyOn(liveSession, "joinLive");
 
+function forgetStoredRecoveryDebt(): void {
+  sessionStore().removeItem(liveJoinRecoveryDebtKey(vaultStore.activeTomb()));
+}
+
 beforeEach(() => {
   sealJoinerVault.mockReset();
   joinLive.mockReset();
   joinLive.mockResolvedValue(undefined as never);
   readLocalDirectory.mockReset();
+  forgetStoredRecoveryDebt();
   joinDraft.sealBlocked = false;
   joinDraft.failed = "";
   clearJoinDraft();
@@ -176,6 +187,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  forgetStoredRecoveryDebt();
   joinDraft.sealBlocked = false;
   joinDraft.failed = "";
   clearJoinDraft();
@@ -692,5 +704,31 @@ describe("a first seal aborts after the offer writes an owner", () => {
       await next.result.current.ask();
     });
     expect(joinLive).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a reload keeps the recovery debt", () => {
+  it("sets storage, clears the draft, and remounts with the latch shut", async () => {
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    sessionStore().setItem(
+      liveJoinRecoveryDebtKey(vaultStore.activeTomb()),
+      RECOVERY_FAILED,
+    );
+    clearJoinDraft();
+    // The typed name is not the latch. Put it back so `ready` follows the
+    // stored debt rather than an empty name.
+    joinDraft.name = "  Alex  ";
+
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+
+    expect(result.current.ready).toBe(false);
+    expect(result.current.sealBlocked).toBe(true);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+    await act(async () => {
+      await result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
   });
 });
