@@ -117,15 +117,18 @@ describe("UnlockScreen — first run, which authenticator", () => {
     expect(note?.tone).toBe("info");
     expect(note?.body).toMatch(/security key/i);
 
-    // The key cannot either: the form switches back to this device for retry.
+    // The key cannot either. Stay on it: this device already failed, and
+    // flipping back would loop the same two classes.
     sealOnce();
     await waitFor(() =>
-      expect(
-        screen
-          .getByRole("tab", { name: "This device" })
-          .getAttribute("aria-selected"),
-      ).toBe("true"),
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(2),
     );
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
+    expect(
+      screen
+        .getByRole("tab", { name: "Security key" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
     expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
       { attachment: "cross-platform" },
@@ -136,7 +139,23 @@ describe("UnlockScreen — first run, which authenticator", () => {
     );
     expect(
       listNotices().find((n) => n.id === "unlock:authenticator")?.body,
-    ).toMatch(/Switch to this device/);
+    ).toMatch(/neither/i);
+
+    sealOnce();
+    await waitFor(() =>
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(3),
+    );
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
+    expect(
+      screen
+        .getByRole("tab", { name: "Security key" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(v.store.createWithPasskey).toHaveBeenLastCalledWith(
+      expect.any(AbortSignal),
+      { attachment: "cross-platform" },
+      expect.objectContaining({ credential: expect.any(Promise) }),
+    );
   });
 
   it("clears the fallback notice when another attachment is chosen", async () => {
