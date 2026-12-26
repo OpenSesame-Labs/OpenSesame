@@ -92,9 +92,11 @@ export async function submitUnlockForm(input: {
   input.event.preventDefault();
   if (input.busy) return;
   let passkeyHandshake: PasskeyCreateHandshake | undefined;
+  let passkeyController: AbortController | null = null;
   if (input.firstRun && input.activeMethod === "passkey") {
     input.passkeyAbort.current?.abort();
     const controller = new AbortController();
+    passkeyController = controller;
     input.passkeyAbort.current = controller;
     try {
       passkeyHandshake = startPasskeyCreateHandshake(
@@ -152,8 +154,12 @@ export async function submitUnlockForm(input: {
     input.setConfirm("");
   } catch (caught) {
     if (passkeyHandshake) {
-      input.passkeyAbort.current?.abort();
-      input.passkeyAbort.current = null;
+      passkeyController?.abort();
+      if (
+        passkeyController &&
+        input.passkeyAbort.current === passkeyController
+      )
+        input.passkeyAbort.current = null;
     }
     if (stepPastUnsupported(input, caught)) return;
     applyUnlockSubmitFailure({

@@ -67,13 +67,16 @@ export async function submitFirstRunUnlock(input: {
   setPin: (value: string) => void;
 }): Promise<void> {
   if (input.activeMethod === "passkey") {
-  const controller = input.passkeyAbort.current;
+    const controller = input.passkeyAbort.current;
     try {
       await input.store.createWithPasskey(
         controller?.signal,
         { attachment: input.attachment },
         input.passkeyHandshake,
       );
+    } catch (caught) {
+      controller?.abort();
+      throw caught;
     } finally {
       if (controller && input.passkeyAbort.current === controller)
         input.passkeyAbort.current = null;
