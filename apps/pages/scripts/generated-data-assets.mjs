@@ -358,7 +358,7 @@ const generatedModules = Object.freeze([
   tutorialDataModule(
     "environments-goal",
     "7325048ac06583fe9ace6e53de91a1ceb615b3d5d136af0df4b4fda3fb6e8bb3",
-    ["ENVIRONMENTS_GOAL"],
+    ["ENVIRONMENTS_GOAL", "SCAN_FILL_GOAL"],
   ),
   tutorialDataModule(
     "health-goal",
