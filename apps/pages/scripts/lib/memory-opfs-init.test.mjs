@@ -223,6 +223,33 @@ describe("memoryOpfs", () => {
     expect(await readText(root, "note")).toBe("");
   });
 
+  it("rejects a negative or non-finite offset without wiping the file", async () => {
+    useIndexedDb();
+    const manager = installManager(() =>
+      Promise.reject(new DOMException("UnknownError", "UnknownError")),
+    );
+    const root = await manager.getDirectory();
+    const handle = await root.getFileHandle("note", { create: true });
+    const writer = await handle.createWritable();
+    await writer.write("abcdef");
+
+    await expect(writer.truncate(-1)).rejects.toThrow(TypeError);
+    await expect(writer.truncate(-1n)).rejects.toThrow(TypeError);
+    await expect(writer.truncate(Number.NaN)).rejects.toThrow(TypeError);
+    await expect(writer.truncate(Number.POSITIVE_INFINITY)).rejects.toThrow(
+      TypeError,
+    );
+    await expect(
+      writer.write({ type: "write", position: -1, data: "Z" }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      writer.write({ type: "write", position: -2n, data: "Z" }),
+    ).rejects.toThrow(TypeError);
+
+    await writer.close();
+    expect(await readText(root, "note")).toBe("abcdef");
+  });
+
   it("uses a native directory that appears after memory mode latched", async () => {
     useIndexedDb();
     const late = storageOnPrototype();

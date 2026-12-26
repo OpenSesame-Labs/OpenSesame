@@ -14,8 +14,10 @@
  * `keepExistingData`, the same write overlays at the cursor and keeps the
  * tail. A seek, a truncate, or a positioned write keeps the other bytes,
  * so chunked writes do not collapse to the last chunk. Offsets are
- * unsigned long long values (number or bigint). Zero is the start of the
- * file: a positioned write there overwrites that byte and keeps the tail.
+ * unsigned long long values (number or bigint): zero and positive integers
+ * only. A negative, non-finite, or non-integer offset throws. Zero is the
+ * start of the file: a positioned write there overwrites that byte and keeps
+ * the tail.
  *
  * Native OPFS survives a navigation. The memory directory does not, so when
  * the native call throws, file bytes and directory names are stored in
@@ -91,20 +93,29 @@ export function memoryOpfs() {
 
   /**
    * `FileSystemWritable` offsets are unsigned long long: a number or a bigint.
-   * Requiring a number and `> 0` turns every bigint into 0, so the write
-   * overwrites the start of the file. Compare a bigint with `0n` and return
-   * the integer index. Zero stays zero.
+   * Zero and positive integers are indexes. A negative bigint used to share
+   * the `<= 0n` path with zero and become 0, and a negative or non-finite
+   * number did the same, so `truncate(-1)` wiped the file and a bad seek
+   * overwrote the start. Those values throw. A positive bigint converts with
+   * `Number`; only a value above `MAX_SAFE_INTEGER` clamps.
    */
   function byteOffset(value) {
     if (typeof value === "bigint") {
-      if (value <= 0n) return 0;
+      if (value < 0n) {
+        throw new TypeError("offset is negative");
+      }
       const max = BigInt(Number.MAX_SAFE_INTEGER);
       return value > max ? Number.MAX_SAFE_INTEGER : Number(value);
     }
-    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-      return Math.trunc(value);
+    if (
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      Number.isInteger(value) &&
+      value >= 0
+    ) {
+      return value === 0 ? 0 : value;
     }
-    return 0;
+    throw new TypeError("offset is not an unsigned integer");
   }
 
   const byPath = new Map();
