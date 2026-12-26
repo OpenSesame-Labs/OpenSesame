@@ -44,6 +44,14 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_VISUAL_NUMBER" > "$RUNNER_TEMP/pr-visual-pull.json"
           gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$PR_VISUAL_DEFAULT_BRANCH" > "$RUNNER_TEMP/pr-visual-branch.json"
           node base/scripts/ci/pr-visual-ref.mjs "$RUNNER_TEMP/pr-visual-pull.json" "$RUNNER_TEMP/pr-visual-branch.json"
+      - name: Fetch the exact PR head for pin comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_VISUAL_HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+        run: >-
+          git -C base -c credential.helper=
+          -c 'credential.https://github.com.helper=!gh auth git-credential'
+          fetch --no-tags --depth=1 origin "$PR_VISUAL_HEAD_SHA"
       - name: Require matching dependency and native pins
         env:
           PR_VISUAL_HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
@@ -52,7 +60,6 @@ jobs:
           if git -C base config --local --get-regexp 'http\..*\.extraheader' > /dev/null; then
             echo "base checkout unexpectedly persisted credentials" >&2; exit 1
           fi
-          git -C base fetch --no-tags --depth=1 origin "$PR_VISUAL_HEAD_SHA"
           if ! git -C base diff --quiet "$PR_VISUAL_BASE_SHA" "$PR_VISUAL_HEAD_SHA" -- \
             package.json package-lock.json npm-shrinkwrap.json .npmrc \
             ':(glob)**/package.json' ':(glob)**/.npmrc' mise.toml mise.lock \
