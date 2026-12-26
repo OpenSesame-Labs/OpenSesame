@@ -73,3 +73,15 @@ export function leavesOnClose(context, held, leaving) {
     return close(...args);
   };
 }
+
+/** The sockets a page opens from here on: every url named, and each one held. */
+export function watchSockets({ page, context }, leaving) {
+  const sockets = [];
+  const held = [];
+  page.on("websocket", (socket) => {
+    sockets.push(socket.url());
+    held.push(socket);
+  });
+  leavesOnClose(context, held, leaving);
+  return { sockets, held };
+}
