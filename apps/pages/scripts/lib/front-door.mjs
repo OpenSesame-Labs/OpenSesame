@@ -94,11 +94,11 @@ export async function tapIntoGuestVault(page) {
 }
 
 /**
- * From the passkey seal, whose primary action holds the keyboard on arrival,
- * open the vault with a passkey and put off the recovery key offer.
+ * The "Use a passkey" heading can show while "Create vault with passkey" is
+ * still disabled on loopback. Accept the host check, then wait until the
+ * button enables. The other passkey seal flows wait the same way.
  */
-export async function sealByKeyboard(page, tabTo) {
-  await openDeviceKeyForm(page);
+async function waitForPasskeySealEnabled(page) {
   const seal = page.getByRole("button", {
     name: "Create vault with passkey",
     exact: true,
@@ -111,6 +111,16 @@ export async function sealByKeyboard(page, tabTo) {
     await page.waitForTimeout(250);
   }
   await expect(seal).toBeEnabled({ timeout: 30_000 });
+  return seal;
+}
+
+/**
+ * From the passkey seal, whose primary action holds the keyboard on arrival,
+ * open the vault with a passkey and put off the recovery key offer.
+ */
+export async function sealByKeyboard(page, tabTo) {
+  await openDeviceKeyForm(page);
+  const seal = await waitForPasskeySealEnabled(page);
   await tabTo(page, seal);
   await page.keyboard.press("Enter");
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
@@ -169,4 +179,5 @@ export async function addGoogleInSetup(page) {
   await page.getByRole("button", { name: /through Shoo/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();
   await passkeySealPage(page).waitFor({ timeout: 20_000 });
+  await waitForPasskeySealEnabled(page);
 }

@@ -142,4 +142,34 @@ describe("webkit passkey mocks", () => {
       await prfBytes(saltDefault, got.rawId),
     );
   });
+
+  it("does not borrow another credential's salt when this rawId has none", async () => {
+    const nav = installMocks();
+    const saltOther = new Uint8Array([6, 6, 6, 6]);
+    const created = await nav.credentials.create({
+      publicKey: {
+        challenge: new Uint8Array([1]),
+        rp: { id: "localhost" },
+      },
+    });
+    const got = await nav.credentials.get({
+      publicKey: {
+        challenge: new Uint8Array([1]),
+        rpId: "localhost",
+        allowCredentials: [{ type: "public-key", id: created.rawId }],
+        extensions: {
+          prf: {
+            evalByCredential: {
+              [b64url(new Uint8Array([9, 9, 9, 9]))]: { first: saltOther },
+            },
+          },
+        },
+      },
+    });
+    const actual = new Uint8Array(
+      got.getClientExtensionResults().prf.results.first,
+    );
+    assert.equal(actual.byteLength, 32);
+    assert.notDeepEqual(actual, await prfBytes(saltOther, got.rawId));
+  });
 });
