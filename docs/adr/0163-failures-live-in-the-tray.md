@@ -56,7 +56,9 @@ open.
    tray history belongs to the browser, and each tab holds its own tray
    (`notice-tray-persist.ts`). A save keeps the rows another tab raised and does
    not put back a row another tab dismissed, so dismissing a notice in one tab
-   never erases one that only the other has shown. (Amended 2026-12-26.)
+   never erases one that only the other has shown. A new outcome that reuses an
+   id is a change, and is saved even where the old one was dismissed. (Amended
+   2026-12-26.)
 
 ## Modal ceremonies
 

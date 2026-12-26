@@ -104,4 +104,32 @@ describe("notice tray persistence", () => {
     expect(listNotices()).toHaveLength(2);
     expect(await reload()).toEqual(["later"]);
   });
+
+  it("saves a new outcome under an id another tab dismissed", async () => {
+    configureHost(createTestHost());
+    await atRestReady();
+    installTrayNoticePersistence();
+    setStatusNotice(row("reused"));
+    maybeLocalStore()?.removeItem("opensesame.tray-history");
+    setStatusNotice({ ...row("reused"), tone: "err", body: "It failed." });
+    expect(await reload()).toEqual(["reused"]);
+    expect(listNotices()[0]?.body).toBe("It failed.");
+  });
+
+  it("keeps the newer wording another tab gave a shared row", async () => {
+    configureHost(createTestHost());
+    await atRestReady();
+    installTrayNoticePersistence();
+    setStatusNotice(row("reused"));
+    const stored = maybeLocalStore()?.getItem("opensesame.tray-history") ?? "";
+    maybeLocalStore()?.setItem(
+      "opensesame.tray-history",
+      stored.replace("reused body.", "Another tab's failure."),
+    );
+    // Neither an unrelated save nor dismissing the old copy loses it.
+    appendStatusNotice(row("later"));
+    dismissNotice("reused");
+    expect(await reload()).toEqual(["reused", "later"]);
+    expect(listNotices()[0]?.body).toBe("Another tab's failure.");
+  });
 });

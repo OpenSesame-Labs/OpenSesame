@@ -145,34 +145,52 @@ function mergePersisted(items: PersistedTrayNotice[]): Notice[] {
   }));
 }
 
+/** What a row says, the same however it was built or read back. */
+function contentOf(row: PersistedTrayNotice): string {
+  return JSON.stringify([
+    row.tone ?? "err",
+    row.title,
+    row.body,
+    row.ceremony || null,
+    row.ceremonyLabel || null,
+    row.retryLabel || null,
+    row.open?.to || null,
+    row.open?.label || null,
+    row.createdAt,
+  ]);
+}
+
 /**
- * The rows this tab last knew to be stored. Tabs share one history and each
- * holds its own tray, so a tab saves only what changed in it: a row it has
- * never held was raised in another tab and is kept, and a row it held that
- * has gone was dismissed in another tab and is not put back.
+ * Each row this tab last knew to be stored, and what it said. Tabs share one
+ * history and each holds its own tray, so a tab saves only what changed in it:
+ * a row another tab raised or reworded is kept as stored, a row another tab
+ * dismissed is not put back, and an id this tab uses again for a new outcome
+ * is saved whatever became of the old one.
  */
-let known = new Set<string>();
+let known = new Map<string, string>();
 
 function save(live: readonly Notice[]): void {
   const mine = live
     .map((notice) => persistable(notice))
     .filter((notice): notice is PersistedTrayNotice => notice !== null);
+  const changed = mine.filter((row) => known.get(row.id) !== contentOf(row));
+  const changedIds = new Set(changed.map(({ id }) => id));
   const mineIds = new Set(mine.map(({ id }) => id));
-  const stored = readRaw();
-  const storedIds = new Set(stored.map(({ id }) => id));
-  const next = [
-    ...stored.filter(({ id }) => !known.has(id) && !mineIds.has(id)),
-    ...mine.filter(({ id }) => !known.has(id) || storedIds.has(id)),
-  ];
+  const kept = readRaw().filter(
+    (row) =>
+      !changedIds.has(row.id) &&
+      (mineIds.has(row.id) || known.get(row.id) !== contentOf(row)),
+  );
+  const next = [...kept, ...changed];
   next.sort(
     (left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt),
   );
-  known = mineIds;
+  known = new Map(mine.map((row) => [row.id, contentOf(row)]));
   writeRaw(next);
 }
 
 export function installTrayNoticePersistence(): void {
-  known = new Set();
+  known = new Map();
   let waiting: readonly Notice[] | null = null;
   installNoticePersistence((live) => {
     if (atRestKeyNow()) {
@@ -196,6 +214,6 @@ export async function restoreTrayNoticeHistory(): Promise<void> {
   await atRestReady();
   const persisted = readRaw();
   if (persisted.length === 0) return;
-  for (const { id } of persisted) known.add(id);
+  for (const row of persisted) known.set(row.id, contentOf(row));
   restorePersistedTrayNotices(mergePersisted(persisted));
 }

@@ -36,14 +36,15 @@ function vitestOptions(test) {
  * Only a package whose `test:postgres` is its whole suite is shown the
  * database: those tests each make and drop a database of their own. Any other
  * package's tests expect a private in-memory store and would all share the one
- * server, one that names a single Postgres test file among them.
+ * server. One that names single Postgres test files is among them: CI runs those
+ * files by that script, in the steps next to the unit tests.
  */
 function testEnvironment(scripts) {
   const postgres = scripts["test:postgres"] ?? "";
   if (postgres.includes("vitest run") && !postgres.includes(".test."))
-    return { env: process.env, options: [] };
+    return process.env;
   const { DATABASE_URL, OPENSESAME_CLAIM_PEPPER, ...env } = process.env;
-  return { env, options: [] };
+  return env;
 }
 
 const packages = [];
@@ -60,11 +61,10 @@ for (const directory of candidates) {
   const test = manifest.scripts?.test;
   if (test === undefined || test === "") continue;
   if (test.includes?.("vitest run") === true) {
-    const { env, options } = testEnvironment(manifest.scripts);
     packages.push({
       directory,
-      env,
-      options: [...vitestOptions(test), ...options],
+      env: testEnvironment(manifest.scripts),
+      options: vitestOptions(test),
     });
   } else {
     unmeasured.push({ directory, test });
