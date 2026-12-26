@@ -134,6 +134,18 @@ function directoryHasOwner(directory: {
 export const MISSING_OWNER =
   "This vault has no owner. Create it with a passkey before joining.";
 
+/**
+ * The recovery sheet is still owed. An owner in the directory is not that
+ * offer. A missing-owner sentence, or no words at all, is not either.
+ */
+function recoveryOwed(): boolean {
+  return (
+    joinDraft.sealBlocked &&
+    joinDraft.failed.length > 0 &&
+    joinDraft.failed !== MISSING_OWNER
+  );
+}
+
 async function directoryOwner(tomb: string): Promise<boolean> {
   try {
     return directoryHasOwner(await readLocalDirectory(tomb));
@@ -243,11 +255,7 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
           // Join and skip that sheet. Only a real offer or seal error is
           // that sheet. A missing-owner sentence, or no words at all, is
           // not a recovery debt.
-          const recoveryOwed =
-            joinDraft.sealBlocked &&
-            joinDraft.failed.length > 0 &&
-            joinDraft.failed !== MISSING_OWNER;
-          if (!recoveryOwed) {
+          if (!recoveryOwed()) {
             setSealBlocked(false);
             if (joinDraft.failed === MISSING_OWNER) note("");
           }
@@ -305,7 +313,10 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     const controller = new AbortController();
     sealAbort.current = controller;
     setSealBusy(true);
-    setFailed("");
+    // Re-entering to offer the key must keep the sheet's words. Closing
+    // the form aborts this attempt. Blank words plus an owner read as no
+    // debt, and the next visit opens Join without the recovery sheet.
+    if (!recoveryOwed()) setFailed("");
     try {
       // An open vault that already has an owner is sealed. One that does not
       // (a failed seal whose rollback did not finish) can still record the owner.
@@ -327,11 +338,17 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         signal: controller.signal,
       });
       setSealBlocked(false);
+      setFailed("");
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
       if (controller.signal.aborted) {
-        const owned = await directoryOwner(store.activeTomb());
-        setSealBlocked(!owned);
+        // Closing the form aborts the attempt. An owner is not the
+        // recovery offer. The same debt the owner effect keeps must stay
+        // latched, words and all.
+        if (!recoveryOwed()) {
+          const owned = await directoryOwner(store.activeTomb());
+          setSealBlocked(!owned);
+        }
         return;
       }
       // A cancelled seal is handled above. Any other throw is unfinished.
