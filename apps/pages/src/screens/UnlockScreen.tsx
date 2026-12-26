@@ -79,6 +79,7 @@ import {
   useUnlockTargets,
 } from "./unlock/use-unlock-gate.js";
 import { useUnlockLockV5 } from "./unlock/use-unlock-lock-v5.js";
+import { useUnlockIdleGuide } from "./unlock/use-unlock-idle-guide.js";
 import { VaultsScreen } from "./VaultsScreen.js";
 import "./unlock.css";
 
@@ -322,6 +323,18 @@ function UnlockForm({
     protectorRef,
     goRef,
     formRef,
+  });
+
+  useUnlockIdleGuide({
+    enabled:
+      returning &&
+      !showSignIn &&
+      !signInStage &&
+      !awaitingSecondStep &&
+      !guestKeyless &&
+      !noPrimary &&
+      showMethodTabs,
+    busy: busy || lockedFor > 0,
   });
 
   const resendIn = useCountdown(
