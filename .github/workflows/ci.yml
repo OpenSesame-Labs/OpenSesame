@@ -300,6 +300,16 @@ jobs:
         with:
           path: ~/.local/share/mise
           key: mise-v2-${{ runner.os }}-seed-main-node-${{ hashFiles('mise.toml', 'mise.lock') }}
+      # A primary hit can outlive its independently evicted fallback.
+      - name: Check for the npm main seed
+        id: npm-seed
+        if: env.MAIN_CACHE_SEED == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          lookup-only: true
+          path: .npm-cache
+          key: npm-download-v2-${{ runner.os }}-seed-main-${{ hashFiles('package-lock.json') }}
       - name: Restore npm download cache
         id: npm-cache
         if: env.TRUSTED_CACHE_SAVE == 'true'
@@ -319,7 +329,7 @@ jobs:
           path: .npm-cache
           key: npm-download-v2-${{ runner.os }}-lock-${{ hashFiles('package-lock.json') }}
       - name: Save npm main seed
-        if: env.MAIN_CACHE_SEED == 'true'
+        if: env.MAIN_CACHE_SEED == 'true' && steps.npm-seed.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
