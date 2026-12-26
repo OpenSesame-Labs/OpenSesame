@@ -343,13 +343,6 @@ jobs:
           CACHE_PRIMARY_KEY: ${{ steps.npm-cache.outputs.cache-primary-key }}
           MAIN_SEED_PREFIX: npm-download-v2-${{ runner.os }}-seed-main-
         run: node scripts/lib/ci-cache-seed.mjs
-      - name: Resolve the Turborepo comparison ref
-        id: turbo_base
-        env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_BASE_REF: ${{ github.base_ref }}
-          BASE_SHA: ${{ needs.changes.outputs.base_sha }}
-        run: node scripts/lib/ci-turbo-base.mjs
       - name: Prepare the local Turborepo cache key
         id: turbo_local_meta
         env:
@@ -382,7 +375,6 @@ jobs:
         env:
           BASE_SHA: ${{ needs.changes.outputs.base_sha }}
           HEAD_SHA: ${{ needs.changes.outputs.head_sha }}
-          TURBO_COMPARISON_REF: ${{ steps.turbo_base.outputs.turbo_comparison_ref }}
           VITE_BASE: /OpenSesame/
         run: node scripts/lib/ci-affected-builds.mjs run-ts
 

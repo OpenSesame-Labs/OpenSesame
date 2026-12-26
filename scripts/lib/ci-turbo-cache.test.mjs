@@ -117,9 +117,9 @@ describe("ci.yml remote cache wiring", () => {
       "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository",
     );
     expect(ci).toContain("node scripts/lib/ci-turbo-cache.mjs");
-    expect(ci).toContain("node scripts/lib/ci-turbo-base.mjs");
+    expect(ci).not.toContain("node scripts/lib/ci-turbo-base.mjs");
     expect(ci).toContain("node scripts/lib/ci-turbo-local-cache.mjs");
-    expect(ci).toContain("TURBO_COMPARISON_REF:");
+    expect(ci).not.toContain("TURBO_COMPARISON_REF:");
   });
 });
 

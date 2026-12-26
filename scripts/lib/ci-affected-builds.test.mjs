@@ -46,14 +46,18 @@ test("builds changed packages and transitive consumers, leaving unrelated work o
     "--filter=service",
     "--filter=shared",
   ]);
-  const scoped = buildCommand("packages", plan, {
-    turboComparisonRef: "origin/main",
-  });
-  assert.deepEqual(scoped.args.slice(-3), [
-    "--filter=app...[origin/main]",
-    "--filter=service...[origin/main]",
-    "--filter=shared...[origin/main]",
-  ]);
+});
+
+test("a Pages push keeps its planned build even when origin/main has advanced", () => {
+  const nodes = loadPackageNodes(repoRootFromHere());
+  const plan = planBuildPackages(
+    ["apps/pages/src/components/record-workspace-state.ts"],
+    nodes,
+  );
+  assert.equal(plan.scope, "packages");
+  const { args } = buildCommand("packages", plan);
+  assert.ok(args.includes("--filter=@opensesame/pages"));
+  assert.ok(args.every((arg) => !arg.includes("...[")));
 });
 
 test("CD-only paths do not select trunk TypeScript builds", () => {
@@ -209,25 +213,6 @@ test("shared compiler, dependency and embedded-spec inputs compile the whole gra
     command: "npm",
     args: ["exec", "--", "turbo", "run", "build", "--concurrency=4"],
   });
-  assert.deepEqual(
-    buildCommand(
-      "packages",
-      { scope: "all", packages: [] },
-      { turboComparisonRef: "origin/main" },
-    ),
-    {
-      command: "npm",
-      args: [
-        "exec",
-        "--",
-        "turbo",
-        "run",
-        "build",
-        "--concurrency=4",
-        "--filter=...[origin/main]",
-      ],
-    },
-  );
 });
 
 test("workspace builds do not hide a separate no-emit typecheck", () => {
