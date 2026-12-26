@@ -1,4 +1,6 @@
-import "@opensesame/app-core/lib/vault/password-seal-test-install.js";
+import { allowPasswordSealForTests } from "@opensesame/app-core/lib/vault/unlock-secret-guard.js";
+
+allowPasswordSealForTests();
 import { browserPorts } from "@opensesame/app-core/browser/host.js";
 import { composeHost, configureHost } from "@opensesame/app-core/host.js";
 import { installWipeGuard } from "@opensesame/app-core/lib/duress/wipe/test-guard.js";

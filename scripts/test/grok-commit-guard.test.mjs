@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { assertCommitSignedByGrok } from "../dev/grok-commit-guard.mjs";
@@ -60,4 +68,87 @@ test("grok-commit-guard CLI rejects unsigned range in a temp repo", (t) => {
   );
   assert.notEqual(guard.status, 0);
   assert.match(guard.stderr + guard.stdout, /refuses unsigned/);
+});
+
+const PASSWORD_SEAL_PATTERNS = [
+  ["vaultStore.create(", /vaultStore\.create\(/],
+  ["enrollPassword", /\benrollPassword\b/],
+  ["changeMasterPassword", /\bchangeMasterPassword\b/],
+  ["password-unlock-tab", /activeMethod === "password"|\?\? "password"/],
+  ["allowPasswordSealForTests", /\ballowPasswordSealForTests\b/],
+  ["unlock-secret-guard", /unlock-secret-guard/],
+];
+
+const PRE_SLICE_PAGES_PASSWORD_SEAL = [
+  "apps/pages/src/screens/UnlockScreen.tsx [password-unlock-tab]",
+  "apps/pages/src/screens/door/CreateVaultForm.tsx [vaultStore.create(]",
+  "apps/pages/src/screens/unlock/Notes.tsx [password-unlock-tab]",
+  "apps/pages/src/screens/unlock/unlock-method-tabs.ts [password-unlock-tab]",
+  "apps/pages/src/sections/settings/security/SecretKeyCard.tsx [enrollPassword]",
+];
+
+function isTestOrFixture(rel) {
+  const path = rel.split(sep).join("/");
+  return (
+    path.includes(".test.") ||
+    path.includes(".fixture.") ||
+    path.includes("/fixtures/") ||
+    path.includes("/__tests__/") ||
+    path.includes("test-support") ||
+    path.includes("test-setup")
+  );
+}
+
+function walkPasswordSealDir(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walkPasswordSealDir(path, out);
+    else if (/\.(?:ts|tsx|js|jsx|mjs)$/.test(name)) out.push(path);
+  }
+  return out;
+}
+
+function productionPasswordSealHits(dir, from = dir) {
+  const hits = [];
+  for (const file of walkPasswordSealDir(dir)) {
+    const rel = relative(from, file).split(sep).join("/");
+    if (isTestOrFixture(rel)) continue;
+    const text = readFileSync(file, "utf8");
+    for (const [id, pattern] of PASSWORD_SEAL_PATTERNS) {
+      if (pattern.test(text)) hits.push(`${rel} [${id}]`);
+    }
+  }
+  return hits.sort();
+}
+
+test("a production path is refused and a test or fixture path is allowed", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "passkey-seal-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = {
+    "src/screens/Door.tsx": "vaultStore.create(password)",
+    "src/screens/Door.test.tsx": "vaultStore.create(password)",
+    "src/fixtures/seed.ts": "enrollPassword(password)",
+    "src/host/test-setup.ts": "allowPasswordSealForTests()",
+    "src/screens/Unlock.tsx": 'activeMethod === "password"',
+    "src/sections/Item.tsx": 'type="password"',
+  };
+  for (const [rel, text] of Object.entries(files)) {
+    const path = join(dir, rel);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+  assert.deepEqual(productionPasswordSealHits(dir), [
+    "src/screens/Door.tsx [vaultStore.create(]",
+    "src/screens/Unlock.tsx [password-unlock-tab]",
+  ]);
+});
+
+test("pages production password-seal hits are only the pre-slice door", () => {
+  for (const hit of PRE_SLICE_PAGES_PASSWORD_SEAL) {
+    assert.equal(isTestOrFixture(hit), false, hit);
+  }
+  assert.deepEqual(
+    productionPasswordSealHits(join(root, "apps/pages/src"), root),
+    PRE_SLICE_PAGES_PASSWORD_SEAL,
+  );
 });
