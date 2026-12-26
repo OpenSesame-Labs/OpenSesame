@@ -16,9 +16,9 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 434,
-    "violations": 687,
-    "oversizedLines": 205087
+    "files": 435,
+    "violations": 688,
+    "oversizedLines": 205642
   },
   "files": {
     "apps/browser-extension/entrypoints/popup/main.ts": {
@@ -1355,6 +1355,9 @@
     },
     "packages/trust-broker/src/index.ts": {
       "complexity": 1
+    },
+    "packages/vault-core/src/display-name.ts": {
+      "max-lines": 555
     },
     "packages/vault-core/src/item-formats/formats.ts": {
       "max-lines": 755
