@@ -132,9 +132,7 @@ function authenticatorSelectionFor(
   return selection;
 }
 
-function assertPasskeyCreatePreflight(
-  signal: AbortSignal | undefined,
-): string {
+function assertPasskeyCreatePreflight(signal: AbortSignal | undefined): string {
   if (signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError");
   }
@@ -200,9 +198,14 @@ export function startPasskeyCreateHandshake(
   const resolvedRpId = rpId ?? webauthnRpId();
   const prfSalt = randomBytes(32);
   const userId = randomBytes(16);
-  const credential = requireCredentials().create(
-    passkeyCreateRequest(resolvedRpId, prfSalt, userId, options, signal),
-  );
+  let credential: Promise<Credential | null>;
+  try {
+    credential = requireCredentials().create(
+      passkeyCreateRequest(resolvedRpId, prfSalt, userId, options, signal),
+    );
+  } catch (error) {
+    mapPasskeyCreateFailure(error);
+  }
   return { rpId: resolvedRpId, prfSalt, userId, credential };
 }
 
