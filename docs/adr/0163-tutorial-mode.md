@@ -89,7 +89,8 @@ leaves the card for the page, and the card owns only the keys that belong to
 a tour — Escape exits (except from a text field, where it is the field's own
 way out, and except while an open sheet, drawer, menu or status bubble should
 take it first; from the card itself it always exits), and the arrow keys step
-it while the caret is in the card. A pane with nothing to close does not
+it while the caret is in the card, so the shell's own keymap leaves Left and
+Right alone there. A pane with nothing to close does not
 consume Escape while a tour is live. Focus moves to the card when a tour
 starts — unless the person is typing in a page text field and did not start
 the tour from the Support sheet (an agent-started tour never takes a caret) —
