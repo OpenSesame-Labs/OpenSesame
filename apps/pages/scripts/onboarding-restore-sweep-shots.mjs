@@ -144,6 +144,11 @@ async function sealPasswordDoor(page) {
   await page.getByLabel("Type it again", { exact: true }).fill(PASSWORD);
   await shot(page, "vault-create");
   await page.getByRole("button", { name: "Create my vault" }).click();
+  const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
+  if (await sheet.isVisible().catch(() => false)) {
+    await sheet.getByRole("button", { name: "Remind me later" }).click();
+    await sheet.waitFor({ state: "detached", timeout: 10_000 });
+  }
 }
 
 async function walkAfter(page) {

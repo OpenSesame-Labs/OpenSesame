@@ -260,7 +260,7 @@ function UnlockForm({
   const showsPrimaryField =
     !awaitingSecondStep && methods.includes(activeMethod);
   const keyed = showMethodTabs && showsPrimaryField;
-  useUnlockRoute(false, showSignIn, keyed ? activeMethod : "");
+  useUnlockRoute(signInStage, showSignIn, keyed ? activeMethod : "");
   const showsPinField =
     !awaitingSecondStep &&
     (awaitingPasskeyDuressCode ||
@@ -307,7 +307,7 @@ function UnlockForm({
   const formGated = lockedFor > 0;
   const pendingFocus = useUnlockFormFocus({
     busy,
-    signInStage: false,
+    signInStage,
     showSignIn,
     formGated,
     awaitingSecondStep,

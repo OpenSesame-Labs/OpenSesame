@@ -30,7 +30,7 @@ import {
   formatPluginPairingCode,
   readPluginDaemonConfig,
 } from "./plugin-pairing.js";
-import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const PAGES = "https://opensesame-labs.github.io";
