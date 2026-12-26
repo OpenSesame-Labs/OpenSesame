@@ -295,10 +295,11 @@ export function goLocalOnly(): void {
   setupHolder.current = ANSWERED;
   const held = peekPendingImport();
   if (!held) {
-    // Setup is answered with nothing pending: nudge a paint so UnlockScreen
-    // re-reads loadSetup() and mounts the seal.
+    // Setup is answered with nothing pending. discardPendingImport does not
+    // notify on an empty record, so the screen would never re-read loadSetup().
+    // completeSetup writes the answered record inside act and repaints the seal.
     act(() => {
-      discardPendingImport();
+      void completeSetup();
     });
     return;
   }
