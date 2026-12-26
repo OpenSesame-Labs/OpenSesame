@@ -25,7 +25,7 @@ export async function sealJoinerVault(input: {
   let createdTomb: string | undefined;
   try {
     handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
-    if (input.vaultStatus === "locked") {
+    if (input.vaultStatus !== "unlocked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
       createdTomb = input.store.activeTomb();
     }
@@ -37,9 +37,11 @@ export async function sealJoinerVault(input: {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
-    if (createdTomb) {
+    if (createdTomb && !input.signal?.aborted) {
       await removeVault(createdTomb).catch(() => undefined);
-      await switchVault(priorTomb).catch(() => undefined);
+      if (input.vaultStatus === "locked") {
+        await switchVault(priorTomb).catch(() => undefined);
+      }
     }
     throw caught;
   }
