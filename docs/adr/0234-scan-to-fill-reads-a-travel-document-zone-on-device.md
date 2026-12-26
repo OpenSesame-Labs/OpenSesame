@@ -70,8 +70,10 @@ that carry data there failed to parse; the composite now covers it, as ICAO
   defaults point 3 replaces, and the model cache point 3 turns off.
 - **`tesseract.js-core` 7.0.0.** Apache-2.0, from the same maintainers, and
   the version `tesseract.js` 7.0.0 requires (the package's `latest` tag still
-  names 6.1.2). One file ships: `tesseract-core-simd-lstm.wasm.js`, about
-  3.8 MiB with its WebAssembly inline. Browsers without WebAssembly SIMD
+  names 6.1.2). Two files ship: a script of about 90 KiB and its WebAssembly,
+  about 2.7 MiB. The package's one-file form carries that WebAssembly as text
+  in 3.8 MiB of JavaScript, so the build (`ocrCore` in `code-splitting.mjs`)
+  writes the two apart instead. Browsers without WebAssembly SIMD
   cannot run it and get the key's "could not start" sentence.
 - **`@tesseract.js-data/eng` 1.0.0.** MIT. One file ships:
   `4.0.0_best_int/eng.traineddata.gz`, about 2.8 MiB.
@@ -85,8 +87,8 @@ that carry data there failed to parse; the composite now covers it, as ICAO
 ## Consequences
 
 - A person can fill a passport or ID card from one photo, offline, after
-  about 6.7 MiB of recognizer files load the first time a zone is read.
-- The full profiles carry one more lazy chunk and three static files; the
+  about 5.7 MiB of recognizer files load the first time a zone is read.
+- The full profiles carry one more lazy chunk and four static files; the
   hardened profiles exclude the capability and are unchanged.
 - Recognition on a phone takes seconds. The key says *Reading…* and keeps
   focus while it runs.

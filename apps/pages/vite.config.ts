@@ -15,7 +15,7 @@ import { generatedDataAssets } from "./scripts/generated-data-assets.mjs";
 import { githubAppRelayPlugin } from "./scripts/github-app-relay-plugin.mjs";
 import { impeccableDevHtml } from "./scripts/impeccable-dev.mjs";
 import { kdbxNativeDOM } from "./scripts/kdbx-native-dom-plugin.mjs";
-import { outputFileNames } from "./scripts/lib/code-splitting.mjs";
+import { ocrCore, outputFileNames } from "./scripts/lib/code-splitting.mjs";
 import { dependencyRoot } from "./scripts/lib/dependency-root.mjs";
 import { writePrivateSnapshot } from "./scripts/lib/private-files.mjs";
 import { mcpBrowserValidator } from "./scripts/mcp-browser-validator.mjs";
@@ -319,6 +319,7 @@ export default defineConfig({
     sharedWorkerGraph(),
     tailscaleWasmAssets(),
     onePasswordWasmAssets(),
+    ocrCore(),
     {
       // The Identity API's auto-admitted origin client returns brokered legs
       // to `<origin>/opensesame/callback` (ADR 0050's canonical path), which

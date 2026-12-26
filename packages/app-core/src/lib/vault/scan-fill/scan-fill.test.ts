@@ -1,17 +1,21 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { prepareZXingModule, writeBarcode } from "zxing-wasm/writer";
 import {
   aamvaCandidatesFromText,
   mapAamvaFields,
   parseAamva,
 } from "./aamva.js";
-import {
-  decodePdf417FromImage,
-  readImageHeaderSize,
-  wasmUrlLeavesOrigin,
-} from "./barcode.js";
+import { decodePdf417FromImage, readImageHeaderSize } from "./barcode.js";
 
 const require = createRequire(import.meta.url);
 
@@ -77,6 +81,20 @@ beforeAll(async () => {
     overrides: { wasmBinary: arrayBufferOf(wasm) },
     fireImmediately: true,
   });
+});
+
+const readerWasm = require.resolve("zxing-wasm/reader/zxing_reader.wasm");
+
+/** This origin, holding the one file the reader asks for. */
+const origin = vi.fn(async (url: string, _init?: RequestInit) =>
+  url.endsWith("/zxing_reader.wasm")
+    ? new Response(arrayBufferOf(readFileSync(readerWasm)))
+    : new Response(null, { status: 404 }),
+);
+
+beforeEach(() => {
+  origin.mockClear();
+  vi.stubGlobal("fetch", origin);
 });
 
 afterEach(() => {
@@ -276,31 +294,19 @@ describe("parseAamva", () => {
 });
 
 describe("decodePdf417FromImage", () => {
-  it("refuses wasm URLs that leave the origin", () => {
-    expect(wasmUrlLeavesOrigin("https://cdn.example/reader.wasm")).toBe(true);
-    expect(wasmUrlLeavesOrigin("HTTP://cdn.example/reader.wasm")).toBe(true);
-    expect(wasmUrlLeavesOrigin("file:///tmp/reader.wasm")).toBe(true);
-    expect(wasmUrlLeavesOrigin("data:application/wasm,AA==")).toBe(true);
-    expect(wasmUrlLeavesOrigin("javascript:alert(1)")).toBe(true);
-    expect(wasmUrlLeavesOrigin("//cdn.example/reader.wasm")).toBe(true);
-    expect(wasmUrlLeavesOrigin("\\\\cdn.example\\reader.wasm")).toBe(true);
-    expect(wasmUrlLeavesOrigin("ht tp://cdn.example/reader.wasm")).toBe(true);
-    expect(wasmUrlLeavesOrigin("/@fs/tmp/reader.wasm")).toBe(false);
-    expect(wasmUrlLeavesOrigin("/scan-fill/reader.wasm")).toBe(false);
-  });
-
   it("does not load the reader from a CDN", () => {
     const source = readFileSync(require.resolve("./barcode.ts"), "utf8");
     expect(source).not.toContain("jsdelivr");
     expect(source).not.toContain("fastly");
   });
 
-  it("round-trips a synthetic barcode without fetching", async () => {
-    const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
+  it("round-trips a synthetic barcode with the reader from this origin", async () => {
     const image = await pdf417Png(specimen);
     await expect(decodePdf417FromImage(image)).resolves.toBe(specimen);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(origin).toHaveBeenCalledOnce();
+    const [url, init] = origin.mock.calls[0] ?? [];
+    expect(String(url)).toMatch(/^\//u);
+    expect(init).toEqual({ redirect: "manual" });
     expect(aamvaCandidatesFromText(specimen)?.[0]).toEqual({
       fieldId: "licenseNumber",
       value: "T12345678",
@@ -334,19 +340,11 @@ describe("decodePdf417FromImage", () => {
   it("does not decode a PNG whose header exceeds the pixel cap", async () => {
     const bytes = new Uint8Array(24);
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    bytes[12] = 0x49;
-    bytes[13] = 0x48;
-    bytes[14] = 0x44;
-    bytes[15] = 0x52;
+    bytes.set([0x49, 0x48, 0x44, 0x52], 12);
     const edge = 20_000;
-    bytes[16] = (edge >>> 24) & 0xff;
-    bytes[17] = (edge >>> 16) & 0xff;
-    bytes[18] = (edge >>> 8) & 0xff;
-    bytes[19] = edge & 0xff;
-    bytes[20] = (edge >>> 24) & 0xff;
-    bytes[21] = (edge >>> 16) & 0xff;
-    bytes[22] = (edge >>> 8) & 0xff;
-    bytes[23] = edge & 0xff;
+    const header = new DataView(bytes.buffer);
+    header.setUint32(16, edge);
+    header.setUint32(20, edge);
     let decoded = 0;
     vi.stubGlobal("document", {
       createElement() {

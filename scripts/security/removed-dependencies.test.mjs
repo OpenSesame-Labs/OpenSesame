@@ -282,14 +282,17 @@ test3(
   },
   async () => {
     // Storybook 11 reads props on the server with its `typescript` peer, and
-    // turns docgen off when that peer is TypeScript 7.0, which has no API.
+    // turns docgen off when that peer is TypeScript 7.0, which has no API. The
+    // root compiler is a separate, exact pin that moves on its own.
     const presetPath = createRequire2(
       join2(root2, "apps/pages/package.json"),
     ).resolve("@storybook/react/preset");
     const compiler = createRequire2(presetPath)("typescript");
     assert3.ok(compiler.JsxEmit);
     assert3.match(compiler.version, /^6\./);
-    assert3.equal(require2("typescript").version, "7.0.2");
+    const rootCompiler = require2("typescript").version;
+    assert3.equal(rootCompiler, lock.packages[""].devDependencies.typescript);
+    assert3.match(rootCompiler, /^7\./);
     // The builder docgen packages and their patches went with Storybook 10.
     for (const name of [
       "@joshwooding/vite-plugin-react-docgen-typescript",

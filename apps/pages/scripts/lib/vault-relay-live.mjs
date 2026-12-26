@@ -35,7 +35,9 @@ function relayCommand(root, listenAddr) {
   const args = ["host", "run", "--profile", "relay", "--listen", listenAddr];
   const named = process.env.OPENSESAME_RELAY_BIN;
   if (named) return { cmd: named, args };
-  const built = path.join(root, "target/debug/opensesame");
+  // Where cargo put it: CI builds into CARGO_TARGET_DIR, not `target/`.
+  const target = path.resolve(root, process.env.CARGO_TARGET_DIR ?? "target");
+  const built = path.join(target, "debug/opensesame");
   if (existsSync(built)) return { cmd: built, args };
   return {
     cmd: "cargo",

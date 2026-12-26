@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { fillCard, newItemDraft } from "../new-draft.js";
+import { wasmUrlLeavesOrigin } from "./barcode.js";
 import {
   isMrzType,
   modelFolder,
@@ -172,6 +173,19 @@ describe("readMrz", () => {
       readMrz(new Blob(["not an image"]), "passport"),
     ).resolves.toBeNull();
     expect(started).toBe(0);
+  });
+
+  it("refuses wasm URLs that leave the origin", () => {
+    expect(wasmUrlLeavesOrigin("https://cdn.example/reader.wasm")).toBe(true);
+    expect(wasmUrlLeavesOrigin("HTTP://cdn.example/reader.wasm")).toBe(true);
+    expect(wasmUrlLeavesOrigin("file:///tmp/reader.wasm")).toBe(true);
+    expect(wasmUrlLeavesOrigin("data:application/wasm,AA==")).toBe(true);
+    expect(wasmUrlLeavesOrigin("javascript:alert(1)")).toBe(true);
+    expect(wasmUrlLeavesOrigin("//cdn.example/reader.wasm")).toBe(true);
+    expect(wasmUrlLeavesOrigin("\\\\cdn.example\\reader.wasm")).toBe(true);
+    expect(wasmUrlLeavesOrigin("ht tp://cdn.example/reader.wasm")).toBe(true);
+    expect(wasmUrlLeavesOrigin("/@fs/tmp/reader.wasm")).toBe(false);
+    expect(wasmUrlLeavesOrigin("/scan-fill/reader.wasm")).toBe(false);
   });
 
   it("fetches the model only from a folder of this app", () => {

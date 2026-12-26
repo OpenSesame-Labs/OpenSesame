@@ -158,6 +158,22 @@ mod tests {
     }
 
     #[test]
+    fn slash_separated_names_round_trip_at_every_depth() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("store");
+        std::fs::create_dir(&root).unwrap();
+        for name in ["state", "a/state", "a/b/state"] {
+            let rel = Path::new(name);
+            confined_atomic_write(&root, rel, b"first").unwrap();
+            confined_atomic_write(&root, rel, name.as_bytes()).unwrap();
+            assert_eq!(
+                crate::path::confined_read(&root, rel).unwrap(),
+                name.as_bytes()
+            );
+        }
+    }
+
+    #[test]
     fn atomic_replacement_rejects_parent_traversal() {
         let parent = tempfile::tempdir().unwrap();
         let root = parent.path().join("store");
