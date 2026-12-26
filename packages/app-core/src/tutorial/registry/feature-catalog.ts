@@ -83,7 +83,7 @@ export const FEATURE_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "feature.scan-fill",
     description:
-      "Turn on filling a new licence, passport or ID card from a photo of it.",
+      "Turn on filling a new identity document, card or bank account from a photo of it.",
     role: "surface",
     routes: ["/settings/features"],
     capabilityId: null,

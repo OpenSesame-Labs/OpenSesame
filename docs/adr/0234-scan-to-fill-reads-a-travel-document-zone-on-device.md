@@ -92,3 +92,15 @@ that carry data there failed to parse; the composite now covers it, as ICAO
   focus while it runs.
 - Field guesses from the rest of a document's text (issuing authority, place
   of birth) are a later slice and are not read here.
+
+## Amendment: printed card and bank text (2026-12-26)
+
+The same recognizer, with no alphabet limit, now reads the printed text on
+the front of a payment card and on a bank statement or cheque. No new
+dependency is added. Every number is checked before it fills: a card
+number must pass its Luhn check and name a brand, an IBAN and an ABA
+routing number must pass their checksums, and a security code fills only
+when it is labelled and has the brand's length. Names (cardholder, bank,
+account holder) are guesses the person checks before saving, and a bank's
+name alone fills nothing. As before, the photo is read on the device and
+is neither uploaded nor stored.

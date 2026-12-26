@@ -337,3 +337,23 @@ export function nameForPickedFile(
     (replaced !== "" && current === replaced);
   return unclaimed && picked !== current ? picked : undefined;
 }
+
+// A card is a native item: its fields sit on the item, not in `values`.
+const CARD_FIELDS: ReadonlySet<string> = new Set([
+  "cardholder",
+  "brand",
+  "number",
+  "expMonth",
+  "expYear",
+  "code",
+]);
+
+/** Puts a filled value, such as one read from a photo, on a card draft. */
+export function fillCard(
+  card: Extract<VaultItem, { kind: "card" }>,
+  fieldId: string,
+  value: FieldValue,
+): VaultItem {
+  if (!CARD_FIELDS.has(fieldId) || !isString(value)) return card;
+  return { ...card, [fieldId]: value };
+}

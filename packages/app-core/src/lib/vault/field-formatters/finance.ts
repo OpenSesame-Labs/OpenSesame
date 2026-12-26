@@ -114,6 +114,11 @@ const IBAN_LENGTHS: ReadonlyMap<string, number> = new Map(
   }),
 );
 
+/** The IBAN length a country issues, or undefined for one not listed. */
+export function ibanLength(country: string): number | undefined {
+  return IBAN_LENGTHS.get(country);
+}
+
 function ibanMax(soFar: string): number {
   if (soFar.length < 2) return 34;
   return IBAN_LENGTHS.get(soFar.slice(0, 2)) ?? 34;

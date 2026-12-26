@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { fillCard, newItemDraft } from "../new-draft.js";
 import {
   isMrzType,
   modelFolder,
@@ -7,6 +8,12 @@ import {
   mrzSeams,
   readMrz,
 } from "./mrz.js";
+import {
+  bankFieldsFromText,
+  cardFieldsFromText,
+  isTextType,
+  readTextFields,
+} from "./text-fields.js";
 
 // ICAO 9303 specimens (Utopia, a country that does not exist): not a person.
 const TD3 = [
@@ -139,9 +146,9 @@ function png(width: number, height: number): Blob {
 describe("readMrz", () => {
   it("recognizes the photo, ends the worker and fills from the text", async () => {
     const calls: string[] = [];
-    mrzSeams.start = async () => ({
+    mrzSeams.start = async (alphabet) => ({
       read: async () => {
-        calls.push("read");
+        calls.push(alphabet?.endsWith("<") ? "read" : "read-any");
         return TD3.join("\n");
       },
       end: async () => {
@@ -181,5 +188,136 @@ describe("readMrz", () => {
     expect(source).not.toMatch(/jsdelivr|unpkg|https?:\/\//u);
     expect(source).toMatch(/workerBlobURL: false/u);
     expect(source).toMatch(/cacheMethod: "none"/u);
+  });
+});
+
+describe("printed text", () => {
+  // Test numbers that card networks and banks publish: not anyone's.
+  it("fills a card from its front, taking the later of two dates", () => {
+    const text =
+      "WORLD BANK\nPLATINUM\n4242 4242 4242 4242\nVALID FROM 01/22 THRU 12/28\nJANE Q PUBLIC\nVISA";
+    expect(cardFieldsFromText(text)).toEqual({
+      number: "4242424242424242",
+      brand: "Visa",
+      expMonth: "12",
+      expYear: "2028",
+      cardholder: "JANE Q PUBLIC",
+    });
+    // As read from a photo: the brand mark on the name's line.
+    expect(
+      cardFieldsFromText("4242 4242 4242 4242\nJANE Q PUBLIC VISA")?.cardholder,
+    ).toBe("JANE Q PUBLIC");
+  });
+
+  it("repairs letters read in a number, and reads a labelled code", () => {
+    const fields = cardFieldsFromText(
+      "3782 82246 31OOO5\nCID 1234\nMEMBER SINCE 19\nJ SMITH-JONES",
+    );
+    expect(fields).toEqual({
+      number: "378282246310005",
+      brand: "American Express",
+      cardholder: "J SMITH-JONES",
+      code: "1234",
+    });
+    expect(cardFieldsFromText("4242 4242 4242 4242\nCVV 1234")?.code).toBe(
+      undefined,
+    );
+  });
+
+  it("reads a number with the expiry on its line", () => {
+    expect(cardFieldsFromText("4242 4242 4242 4242 12/28")).toEqual({
+      number: "4242424242424242",
+      brand: "Visa",
+      expMonth: "12",
+      expYear: "2028",
+    });
+  });
+
+  it("cuts a run back only at a printed group", () => {
+    expect(cardFieldsFromText("4242 4242 4242 4242 12")?.number).toBe(
+      "4242424242424242",
+    );
+    expect(cardFieldsFromText("CARD NO 4242 4242 4242 4242")?.number).toBe(
+      "4242424242424242",
+    );
+    expect(cardFieldsFromText("CARD 4242 4242 4242 4242")?.number).toBe(
+      "4242424242424242",
+    );
+    // A misread digit must not leave a shorter number that passes Luhn.
+    expect(cardFieldsFromText("4222 2222 2222 2333")).toBeNull();
+  });
+
+  it("fills nothing from a number that fails its check", () => {
+    expect(cardFieldsFromText("4242 4242 4242 4243\nJANE PUBLIC")).toBeNull();
+    expect(cardFieldsFromText("no card here")).toBeNull();
+  });
+
+  it("reads checked bank numbers and labelled ones", () => {
+    const text =
+      "Specimen Bank plc\nAccount statement, December 2026\nAccount holder: Jane Public\nIBAN: GB82 WEST 1234 5698 7654 32\nBIC: NWBKGB2L\nRouting number 011000015\nAccount No. 0001 2345 6789";
+    expect(bankFieldsFromText(text)).toEqual({
+      bank: "Specimen Bank plc",
+      accountHolder: { first: "Jane", last: "Public" },
+      iban: "GB82WEST12345698765432",
+      routingNumber: "011000015",
+      accountNumber: "000123456789",
+      swift: "NWBKGB2L",
+    });
+    expect(bankFieldsFromText("IBAN GB82 WEST 1234 5698 7654 33")).toBeNull();
+    expect(bankFieldsFromText("Call 123456789 for help")).toBeNull();
+    expect(bankFieldsFromText("World Bank\nAccount holder: Jane")).toBeNull();
+    // An IBAN with more on its line, and a labelled account that would pass
+    // a routing number's check, keep their meaning.
+    expect(
+      bankFieldsFromText("IBAN: GB82 WEST 1234 5698 7654 32 GBP BIC: NWBKGB2L"),
+    ).toEqual({ iban: "GB82WEST12345698765432", swift: "NWBKGB2L" });
+    // "…32USD" passes mod 97 too; a GB IBAN is 22 characters.
+    expect(
+      bankFieldsFromText("IBAN: GB82 WEST 1234 5698 7654 32 USD")?.iban,
+    ).toBe("GB82WEST12345698765432");
+    expect(
+      bankFieldsFromText("Account No. 1234 **** **** 5678\nBIC: NWBKGB2L"),
+    ).toEqual({ swift: "NWBKGB2L" });
+    expect(
+      bankFieldsFromText("Account No. 1234 5678 9012 3456 7890\nBIC: NWBKGB2L"),
+    ).toEqual({ swift: "NWBKGB2L" });
+    expect(bankFieldsFromText("Account No. 12345678AB\nBIC: NWBKGB2L")).toEqual(
+      { swift: "NWBKGB2L" },
+    );
+    expect(bankFieldsFromText("Specimen Bank\nAccount No. 123456780")).toEqual({
+      bank: "Specimen Bank",
+      accountNumber: "123456780",
+    });
+  });
+
+  it("reads a picture with no alphabet limit", async () => {
+    const asked: (string | null)[] = [];
+    mrzSeams.start = async (alphabet) => {
+      asked.push(alphabet);
+      return {
+        read: async () => "4242 4242 4242 4242",
+        end: async () => undefined,
+      };
+    };
+    expect(isTextType("card")).toBe(true);
+    expect(isTextType("passport")).toBe(false);
+    await expect(readTextFields(png(800, 500), "card")).resolves.toEqual({
+      number: "4242424242424242",
+      brand: "Visa",
+    });
+    expect(asked).toEqual([null]);
+  });
+});
+
+describe("fillCard", () => {
+  it("puts a read value on the card's own field and ignores the rest", () => {
+    const card = newItemDraft("card");
+    if (card.kind !== "card") throw new Error("expected a card draft");
+    expect(fillCard(card, "number", "4242424242424242")).toMatchObject({
+      number: "4242424242424242",
+    });
+    expect(fillCard(card, "expMonth", "12")).toMatchObject({ expMonth: "12" });
+    expect(fillCard(card, "name", "Taken over")).toBe(card);
+    expect(fillCard(card, "id", "other")).toBe(card);
   });
 });

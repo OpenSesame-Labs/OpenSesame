@@ -1,7 +1,8 @@
 /**
- * Scan to fill for travel documents: the machine-readable zone (MRZ) of a
- * passport (ICAO 9303 TD3) or an identity card (TD1), read from a photo on
- * this device.
+ * Scan to fill's on-device text recognition, and what it reads first: the
+ * machine-readable zone (MRZ) of a passport (ICAO 9303 TD3) or an identity
+ * card (TD1). `text-fields.ts` reads cards and bank details from the same
+ * recognizer.
  *
  * Recognition is Tesseract compiled to WebAssembly (`tesseract.js`). Its
  * worker script, its core and its English model are files bundled with this
@@ -248,7 +249,8 @@ export function modelFolder(url: string): string | null {
   return url.slice(0, -MODEL_FILE.length);
 }
 
-async function startRecognizer(): Promise<Recognizer> {
+/** A worker for one read; `alphabet` limits what it may recognize. */
+async function startRecognizer(alphabet: string | null): Promise<Recognizer> {
   const langPath = modelFolder(modelUrl);
   if (langPath === null || [workerUrl, coreUrl].some(wasmUrlLeavesOrigin)) {
     throw new Error("scan-fill: recognizer files must come from this app");
@@ -277,7 +279,8 @@ async function startRecognizer(): Promise<Recognizer> {
     }),
     failed,
   ]);
-  await worker.setParameters({ tessedit_char_whitelist: ALPHABET });
+  if (alphabet)
+    await worker.setParameters({ tessedit_char_whitelist: alphabet });
   return {
     read: async (image) => (await worker.recognize(image)).data.text,
     end: async () => {
@@ -290,6 +293,24 @@ async function startRecognizer(): Promise<Recognizer> {
 export const mrzSeams = { start: startRecognizer };
 
 /**
+ * The text in a photo, recognized on this device, or null when the picture
+ * is empty or not proved within the pixel cap. Throws when the recognizer
+ * cannot start.
+ */
+export async function recognizeText(
+  picture: Blob,
+  alphabet: string | null,
+): Promise<string | null> {
+  if (picture.size === 0 || !(await provenWithinLimit(picture))) return null;
+  const worker = await mrzSeams.start(alphabet);
+  try {
+    return await worker.read(await scaled(picture));
+  } finally {
+    await worker.end();
+  }
+}
+
+/**
  * Field values from a photo of a travel document, or null when the photo
  * holds no zone this can read. Throws when the recognizer cannot start.
  */
@@ -297,11 +318,6 @@ export async function readMrz(
   picture: Blob,
   type: MrzType,
 ): Promise<FieldValues | null> {
-  if (picture.size === 0 || !(await provenWithinLimit(picture))) return null;
-  const worker = await mrzSeams.start();
-  try {
-    return mrzFieldsFromText(await worker.read(await scaled(picture)), type);
-  } finally {
-    await worker.end();
-  }
+  const text = await recognizeText(picture, ALPHABET);
+  return text === null ? null : mrzFieldsFromText(text, type);
 }

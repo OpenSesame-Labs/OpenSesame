@@ -1,5 +1,5 @@
 import type { VaultItem } from "@opensesame/vault-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { plainAccount } from "../account.test-support.js";
 import { type CommandPorts, executeCommand } from "./execute.js";
 
@@ -45,5 +45,22 @@ describe("executeCommand copy_field for an account with no password", () => {
     );
     expect(rest.ok).toBe(false);
     expect(copied).toEqual(["X-Api-Key: ak_9"]);
+  });
+});
+
+describe("executeCommand › search", () => {
+  it("lists everything, narrowed to the query, so a phone lands on a list", async () => {
+    const navigate = vi.fn();
+    const outcome = await executeCommand(
+      { action: "search", query: "git hub" },
+      {
+        navigate,
+        copy: vi.fn(),
+        items: () => [],
+        vaultLocked: () => false,
+      },
+    );
+    expect(navigate).toHaveBeenCalledWith("/vault?f=all&q=git%20hub");
+    expect(outcome).toEqual({ ok: true, message: "Searching for “git hub”" });
   });
 });
