@@ -46,58 +46,50 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     };
   }
 
-  it("opens on the create page on a fresh device, with guest one press away and no sign-in", () => {
-    // A device with no vault has nothing to sign in to (ADR 0232), and the
-    // guest road stays one press away (AGENTS.md §5).
+  it("opens on the front door on a fresh device, with guest one press away and no sign-in", () => {
     fresh();
     render(<UnlockScreen />);
 
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Create my vault" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Set up your own" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
     expect(
-      screen.getByRole("button", {
-        name: "Try it without saving",
-      }),
+      screen.getByRole("button", { name: "Try it without saving" }),
     ).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByLabelText("Type it again")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create my vault" }),
+    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Continue with Google" }),
     ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Continue as guest" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Use without an account" }),
-    ).toBeNull();
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
-    expect(screen.queryByText("This device is empty")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Unlock" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Set up your own" }),
+    );
   });
 
-  it("still opens on the create page once the ceremony has been answered", () => {
+  it("opens on the passkey seal once setup is answered", () => {
     fresh();
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Create your vault",
+      "Use a passkey or PIN",
     );
+    expect(
+      screen.getByRole("button", { name: "Create vault with passkey" }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Deployment setup" }),
     ).toBeNull();
-    expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
   });
 
-  it("reaches deployment setup from the create page and hands back to it", () => {
+  it("reaches deployment setup from the front door and hands back to the passkey seal", () => {
     fresh();
     render(<UnlockScreen />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Choose features first" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Set up your own" }));
     // The choice comes first (ADR 0154). Custom opens the ceremony, whose
     // one fixed tab asks what this installation may load before anything
     // optional is configured (ADR 0130).
@@ -114,7 +106,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
 
     return waitFor(() =>
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-        "Create your vault",
+        "Use a passkey or PIN",
       ),
     );
   });
@@ -122,32 +114,26 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   it("backs out of setup without recording anything", () => {
     fresh();
     render(<UnlockScreen />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Choose features first" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Set up your own" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Set up your own" })).toBeTruthy();
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
-  it("walks to a passkey or PIN and to sign-in, and back to the password from each", () => {
+  it("never draws a password vault-create form on the passkey seal", () => {
     fresh();
+    setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
-    const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
-    goLocalOnly();
-    expect(heading()).toBe("Use a passkey or PIN");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Use a password instead" }),
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Use a passkey or PIN",
     );
-    expect(heading()).toBe("Create your vault");
-    goFirstRunSignIn();
-    expect(heading()).toBe("Sign in");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Use without an account" }),
-    );
-    expect(heading()).toBe("Create your vault");
+    expect(screen.queryByLabelText("Type it again")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create my vault" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Use a password instead" }),
+    ).toBeNull();
   });
 
   it("offers no sign-in where no provider is set up", () => {
@@ -280,9 +266,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     // runs in the browser, `verify:live-join`).
     expect(screen.getByRole("img", { name: "Opening…" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Set up your own" })).toBeTruthy();
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
@@ -361,7 +345,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Create your vault",
+      "Use a passkey or PIN",
     );
   });
 });

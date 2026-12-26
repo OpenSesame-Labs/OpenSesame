@@ -22,7 +22,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { chromium, devices } from "@playwright/test";
+import { chromium, devices, webkit } from "@playwright/test";
 import { serve } from "./lib/push-worker-harness.mjs";
 
 const dist = path.resolve(
@@ -52,6 +52,14 @@ const WALKS = [
     setup: "default",
   },
   { name: "small-phone-skip", device: SMALL, workerDelay: 400, setup: "skip" },
+  {
+    name: "webkit-iphone-seal",
+    engine: "webkit",
+    device: devices["iPhone 13"],
+    workerDelay: 0,
+    setup: "default",
+    gateOnly: true,
+  },
 ];
 
 /**
@@ -73,13 +81,23 @@ const VAULT_AUTHENTICATOR = {
 
 const server = deployed ? null : await serve(dist, base, null);
 const url = deployed ?? `http://localhost:${server.address().port}${base}`;
-const browser = await chromium.launch({
-  executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
-  proxy:
-    deployed && process.env.HTTPS_PROXY
-      ? { server: process.env.HTTPS_PROXY }
-      : undefined,
-});
+function launchBrowser(engine) {
+  if (engine === "webkit") {
+    return webkit.launch({
+      proxy:
+        deployed && process.env.HTTPS_PROXY
+          ? { server: process.env.HTTPS_PROXY }
+          : undefined,
+    });
+  }
+  return chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+    proxy:
+      deployed && process.env.HTTPS_PROXY
+          ? { server: process.env.HTTPS_PROXY }
+          : undefined,
+  });
+}
 
 async function shot(page, walk, name) {
   if (out)
@@ -210,6 +228,8 @@ async function addVaultAuthenticator(context, page) {
 }
 
 async function walkOnce(walk) {
+  const engine = walk.engine ?? "chromium";
+  const browser = launchBrowser(engine);
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     ...walk.device,
@@ -234,10 +254,40 @@ async function walkOnce(walk) {
       };
     }, walk.workerDelay);
     const page = await context.newPage();
-    await addVaultAuthenticator(context, page);
+    if (engine === "chromium") await addVaultAuthenticator(context, page);
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await chooseSetup(page, walk);
+    if (walk.gateOnly) {
+      const seal = page.getByRole("button", {
+        name: "Create vault with passkey",
+        exact: true,
+      });
+      await seal.waitFor(PATIENCE);
+      assert.equal(
+        await page.getByLabel("Type it again", { exact: true }).count(),
+        0,
+        "no password vault-create form on webkit",
+      );
+      assert.equal(
+        await page.getByRole("heading", {
+          level: 1,
+          name: "Create your vault",
+        }).count(),
+        0,
+        "no legacy password create heading",
+      );
+      await press(walk, seal);
+      assert.equal(
+        await page.getByLabel("Password", { exact: true }).count(),
+        0,
+        "passkey failure must not offer password vault create",
+      );
+      console.log(
+        `PASS ${walk.name}: webkit passkey seal screen stays passkey-only`,
+      );
+      return;
+    }
     const recoveryKey = await sealWithPasskey(page, walk);
     await vaultOpen(page);
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
@@ -267,12 +317,12 @@ async function walkOnce(walk) {
     process.exitCode = 1;
   } finally {
     await context.close();
+    await browser.close();
   }
 }
 
 try {
   await Promise.all(WALKS.map(walkOnce));
 } finally {
-  await browser.close();
   server?.close();
 }

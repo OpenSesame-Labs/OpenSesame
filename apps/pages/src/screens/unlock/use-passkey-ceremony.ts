@@ -64,24 +64,20 @@ export function usePasskeyCeremony(
    * can work — a security key after this device, a PIN after a key — and the
    * form and the tray say why with a plain line, not an error.
    */
-  const sealUnsupported = useCallback(
-    (kind: PasskeyAttachment) => {
-      const onDevice = kind === "platform";
-      if (onDevice) setAttachment("cross-platform");
-      else setMethod("pin");
-      const why = onDevice
-        ? "This device’s passkey cannot protect a vault. Use a security key, a PIN or a password instead."
-        : "That security key cannot protect a vault. Use a PIN or a password instead.";
-      setAside(why);
-      setStatusNotice({
-        id: "unlock:authenticator",
-        tone: "info",
-        title: "Passkey",
-        body: why,
-      });
-    },
-    [setMethod],
-  );
+  const sealUnsupported = useCallback((kind: PasskeyAttachment) => {
+    const onDevice = kind === "platform";
+    if (onDevice) setAttachment("cross-platform");
+    const why = onDevice
+      ? "This device’s passkey cannot protect a vault. Try a security key, or use Create vault with passkey again."
+      : "That security key cannot protect a vault. Try your device passkey instead.";
+    setAside(why);
+    setStatusNotice({
+      id: "unlock:authenticator",
+      tone: "info",
+      title: "Passkey",
+      body: why,
+    });
+  }, []);
   return {
     passkeyAbort,
     cancelPasskeyCeremony,
