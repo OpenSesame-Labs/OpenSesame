@@ -191,6 +191,7 @@ export async function runPasswordUnlockForTests(
   password: string,
   host: PasswordUnlockTestHost,
 ): Promise<void> {
+  if (!passwordSealLegacyAllowed()) refusePasswordUnseal();
   host.assertNotLockedOut();
   const attempt = host.begin();
   if (await host.retired(password)) return;
@@ -202,7 +203,7 @@ export async function runPasswordUnlockForTests(
     host.recordFailedUnlock();
   };
   await host.openWithRaw(
-    await unwrapPassword(header, password, record),
+    await unwrapPassword(gateHeader(header), password, record),
     undefined,
     attempt,
   );
