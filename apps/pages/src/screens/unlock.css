@@ -761,7 +761,12 @@
   :where(.unlock--lock-v5:not(.door)) .unlock__brand {
     position: sticky;
     z-index: 1;
-    top: max(0.25rem, env(safe-area-inset-top, 0px));
+    /* Sticky counts from inside the pane's padding. Take off the band the
+       hero reserves there, or the row pins on top of the form. */
+    top: calc(
+      max(0.25rem, env(safe-area-inset-top, 0px)) -
+      var(--unlock-hero-band, 2rem)
+    );
     background: var(--canvas);
   }
 }

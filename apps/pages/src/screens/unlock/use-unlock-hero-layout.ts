@@ -19,6 +19,22 @@ export type UnlockHeroBox = {
   size: number;
 };
 
+/**
+ * Reserve the hero's band above the card, or give it back. The pane's sticky
+ * brand tools are offset from inside this padding, so they are told its height
+ * too (`--unlock-hero-band`): without it they pin that far down the screen, on
+ * top of the form, instead of at its edge.
+ */
+function reserveBand(pane: HTMLElement, height: number | null): void {
+  if (height === null) {
+    pane.style.paddingTop = "";
+    pane.style.removeProperty("--unlock-hero-band");
+    return;
+  }
+  pane.style.paddingTop = `${height}px`;
+  pane.style.setProperty("--unlock-hero-band", `${height}px`);
+}
+
 function observeHeroLayout(
   pane: HTMLElement,
   card: HTMLElement,
@@ -78,7 +94,7 @@ export function useUnlockHeroLayout(
 
       if (narrow) {
         // Reserve a band above the card for the hero (prototype paddingTop).
-        pane.style.paddingTop = `${NARROW_BASE_PAD_TOP + height + gap}px`;
+        reserveBand(pane, NARROW_BASE_PAD_TOP + height + gap);
         const pr2 = pane.getBoundingClientRect();
         cr = card.getBoundingClientRect();
         cardX = cr.left - pr2.left;
@@ -89,7 +105,7 @@ export function useUnlockHeroLayout(
         return;
       }
 
-      pane.style.paddingTop = "";
+      reserveBand(pane, null);
       const cardY = cr.top - pr.top;
       const left = cardX;
       const top = Math.max(
@@ -102,13 +118,13 @@ export function useUnlockHeroLayout(
     place();
     if (globalThis.ResizeObserver === undefined) {
       return () => {
-        pane.style.paddingTop = "";
+        reserveBand(pane, null);
       };
     }
     const stop = observeHeroLayout(pane, card, notesRef.current, place);
     return () => {
       stop();
-      pane.style.paddingTop = "";
+      reserveBand(pane, null);
     };
   }, [paneRef, cardRef, notesRef]);
 

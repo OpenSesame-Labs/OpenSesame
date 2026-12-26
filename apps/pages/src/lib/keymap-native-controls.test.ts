@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
-import { createKeymapHandler } from "./keymap.js";
+import { createKeymapHandler, registerRailKeymap } from "./keymap.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -99,3 +99,44 @@ it("does not steal focus out of a modal for the command chord", () => {
   expect(document.activeElement).toBe(cancel);
   expect(chord.defaultPrevented).toBe(false);
 });
+
+it.each(["ArrowLeft", "ArrowRight"])(
+  "leaves %s on a tour's card to the tour, and takes it back beside the card",
+  (key) => {
+    document.body.innerHTML =
+      '<button id="page">Generate</button><div class="coach"><section class="coach__card"><button id="next">Next</button></section></div>';
+    const moved = vi.fn();
+    const release = registerRailKeymap({
+      next: vi.fn(),
+      previous: vi.fn(),
+      first: vi.fn(),
+      last: vi.fn(),
+      activate: vi.fn(),
+      enter: moved,
+      parent: moved,
+      focus: moved,
+    });
+    const handler = createKeymapHandler({
+      navigate: vi.fn(),
+      showHelp: vi.fn(),
+    });
+    const press = (id: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      window.addEventListener("keydown", handler, {
+        capture: true,
+        once: true,
+      });
+      document.getElementById(id)?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press("next")).toBe(false);
+    expect(moved).not.toHaveBeenCalled();
+    expect(press("page")).toBe(true);
+    expect(moved).toHaveBeenCalled();
+    release();
+  },
+);
