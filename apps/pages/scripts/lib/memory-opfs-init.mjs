@@ -25,6 +25,10 @@
  * before `getDirectory` returns it. Nothing is written there when native
  * OPFS succeeds. After a native root has been returned, a later throw keeps
  * that root. The empty memory directory must not stand in for native bytes.
+ * If `removeEntry`'s IndexedDB delete fails, the in-memory name is put back
+ * and `gone` is cleared, so a retry can delete it. A native directory that
+ * appears after fallback bytes were stored does not replace the memory root
+ * until that IndexedDB snapshot is cleared or migrated.
  */
 export function memoryOpfs() {
   const encoder = new TextEncoder();
@@ -285,6 +289,30 @@ export function memoryOpfs() {
     return rows;
   }
 
+  function snapshotRecord(held) {
+    if (held?.kind === "directory" && typeof held.captureTree === "function") {
+      return held.captureTree();
+    }
+    const path = held?.path;
+    return {
+      kind: "file",
+      gone: Boolean(held?.gone),
+      listed: Boolean(path) && byPath.get(path) === held,
+    };
+  }
+
+  function restoreRecord(held, snap) {
+    if (!held || !snap) return;
+    if (snap.kind === "directory" && typeof held.restoreTree === "function") {
+      held.restoreTree(snap);
+      return;
+    }
+    held.gone = snap.gone;
+    if (!held.path) return;
+    if (snap.listed) byPath.set(held.path, held);
+    else if (byPath.get(held.path) === held) byPath.delete(held.path);
+  }
+
   function makeFile(name, entry) {
     const handle = {
       kind: "file",
@@ -455,6 +483,12 @@ export function memoryOpfs() {
         const childPath = dirPath ? `${dirPath}/${entryName}` : entryName;
         const held = entries.get(entryName);
         if (!held) throw new DOMException("gone", "NotFoundError");
+        // Snapshot first. forgetPath marks records gone before IndexedDB
+        // confirms the delete. A rejected delete must put this tree back;
+        // otherwise retry throws NotFoundError and the next document hydrates
+        // bytes the delete never removed.
+        const priorHandle = files.get(entryName) ?? null;
+        const snap = snapshotRecord(held);
         // Mark every file and directory record gone before dropping the name,
         // so a writable opened earlier cannot close back into this path, and
         // a removed directory cannot create or write child files.
@@ -463,7 +497,42 @@ export function memoryOpfs() {
         if (typeof held.markGone === "function") held.markGone();
         entries.delete(entryName);
         files.delete(entryName);
-        if (!hydrating) await forgetPath(childPath);
+        if (hydrating) return;
+        try {
+          await forgetPath(childPath);
+        } catch (error) {
+          restoreRecord(held, snap);
+          entries.set(entryName, held);
+          if (priorHandle) files.set(entryName, priorHandle);
+          throw error;
+        }
+      },
+      captureTree() {
+        return {
+          kind: "directory",
+          gone: dir.gone,
+          listed: Boolean(dirPath) && dirByPath.get(dirPath) === dir,
+          children: [...entries].map(([entryName, child]) => ({
+            entryName,
+            held: child,
+            handle: files.get(entryName) ?? null,
+            snap: snapshotRecord(child),
+          })),
+        };
+      },
+      restoreTree(snap) {
+        dir.gone = Boolean(snap?.gone);
+        if (dirPath) {
+          if (snap?.listed) dirByPath.set(dirPath, dir);
+          else if (dirByPath.get(dirPath) === dir) dirByPath.delete(dirPath);
+        }
+        entries.clear();
+        files.clear();
+        for (const child of snap?.children ?? []) {
+          entries.set(child.entryName, child.held);
+          if (child.handle) files.set(child.entryName, child.handle);
+          restoreRecord(child.held, child.snap);
+        }
       },
       markGone() {
         dir.gone = true;
@@ -556,6 +625,9 @@ export function memoryOpfs() {
    * Memory mode sticks only when native has never returned a root. After that
    * root exists, a later throw returns it again. Falling through to the empty
    * memory directory would drop native bytes. A throw is not a migration.
+   * Fallback bytes already stored in this root or in IndexedDB stay here until
+   * that snapshot is cleared or migrated. A fresh native root must not hide
+   * them for the rest of the session.
    */
   let nativeRoot = null;
   let directoryMode = null;
@@ -563,6 +635,21 @@ export function memoryOpfs() {
   let nativeFailed = false;
   function noteNativeError(error) {
     globalThis.__opfsNativeError = `${error?.name ?? "Error"}: ${error?.message ?? error}`;
+  }
+  async function fallbackSnapshotHeld() {
+    if (byPath.size > 0 || dirByPath.size > 0) return true;
+    try {
+      const rows = await storedRows();
+      for (const [key] of rows) {
+        const id = String(key);
+        if (id.startsWith("f:") || id.startsWith("d:")) return true;
+      }
+    } catch {
+      // Unreadable snapshot: stay on the memory root. Swapping would drop
+      // bytes this call could not prove were absent.
+      return true;
+    }
+    return false;
   }
   async function getDirectory() {
     if (nativeRoot) {
@@ -579,8 +666,10 @@ export function memoryOpfs() {
     }
     if (directoryMode === "memory") {
       // Memory latched because storage was missing, and the real method
-      // arrived later. Try it once. A throw is sticky: do not swap roots.
-      if (native && !nativeFailed && !nativeRoot) {
+      // arrived later. An empty snapshot can move to that native root. A
+      // throw is sticky: do not swap roots. Fallback rows stay on this root.
+      const nativeReady = Boolean(native) && !nativeFailed && !nativeRoot;
+      if (nativeReady && !(await fallbackSnapshotHeld())) {
         try {
           nativeRoot = await native();
           directoryMode = "native";

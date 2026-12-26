@@ -26,7 +26,7 @@
     "facadeDelegate": "return sdkGenerateObject(options);",
     "callerModel": "model: createPromptLanguageModel({ api }),"
   },
-  "gatewayErrorRenderedBytes": 55854,
+  "gatewayErrorRenderedBytes": 55848,
   "forbiddenRuntimeFragments": [
     "https://ai-gateway.vercel.sh/v4/ai",
     "ai-gateway-protocol-version",

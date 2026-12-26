@@ -18,6 +18,7 @@ import {
   transformAiBrowserSdk,
   validateAiBrowserInputs,
 } from "./ai-browser-models.mjs";
+import pins from "./ai-browser-sdk.json" with { type: "json" };
 
 const root = existsSync(resolve(process.cwd(), "pnpm-workspace.yaml"))
   ? process.cwd()
@@ -227,7 +228,8 @@ async function failure(promise) {
 }
 
 it("the compiled gateway retains exactly official errors and no network provider", () => {
-  const assertOutput = (bundle) => assertAiBrowserOutput(bundle, input);
+  const assertOutput = (bundle) =>
+    assertAiBrowserOutput(bundle, input, pins.gatewayErrorRenderedBytes);
   expect(() => assertOutput(compiled)).not.toThrow();
   const chunk = Object.values(compiled)[0];
   const wrongExports = {

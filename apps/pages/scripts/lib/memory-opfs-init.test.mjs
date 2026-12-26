@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 
 import { IDBFactory } from "fake-indexeddb";
+import FDBObjectStore from "fake-indexeddb/lib/FDBObjectStore";
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryOpfs } from "./memory-opfs-init.mjs";
 
@@ -93,6 +94,56 @@ function idbKeys() {
       };
     };
   });
+}
+
+function idbText(path) {
+  return new Promise((resolve, reject) => {
+    const request = globalThis.indexedDB.open("__opfsFallback", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("files", "readonly");
+      const getRequest = tx.objectStore("files").get(`f:${path}`);
+      getRequest.onerror = () => reject(getRequest.error);
+      getRequest.onsuccess = () => {
+        const value = getRequest.result;
+        resolve(value ? new TextDecoder().decode(value) : undefined);
+        db.close();
+      };
+    };
+  });
+}
+
+// forgetPath scans keys on a readwrite transaction before it deletes them.
+// Abort that scan once so the delete rejects with the rows still stored.
+function failNextReadwriteKeyScan() {
+  const original = FDBObjectStore.prototype.getAllKeys;
+  let armed = true;
+  FDBObjectStore.prototype.getAllKeys = function getAllKeys(...args) {
+    const request = original.apply(this, args);
+    if (armed && this.transaction?.mode === "readwrite") {
+      armed = false;
+      FDBObjectStore.prototype.getAllKeys = original;
+      this.transaction.abort();
+    }
+    return request;
+  };
+  return () => {
+    if (FDBObjectStore.prototype.getAllKeys !== original) {
+      FDBObjectStore.prototype.getAllKeys = original;
+    }
+  };
+}
+
+function reopenMemory() {
+  delete globalThis.__opfsFallbackInstalled;
+  delete globalThis.__opfsMode;
+  delete globalThis.__opfsNativeError;
+  delete globalThis.__opfsHydrated;
+  delete globalThis.__opfsPersistError;
+  return installManager(() =>
+    Promise.reject(new DOMException("UnknownError", "UnknownError")),
+  );
 }
 
 describe("memoryOpfs", () => {
@@ -270,6 +321,38 @@ describe("memoryOpfs", () => {
     expect(memory).not.toBe(nativeRoot);
   });
 
+  it("keeps fallback bytes when native getDirectory appears after memory writes", async () => {
+    useIndexedDb();
+    const late = storageOnPrototype();
+    memoryOpfs();
+    const memory = await late.nav.storage.getDirectory();
+    expect(globalThis.__opfsMode).toBe("memory");
+    const handle = await memory.getFileHandle("note", { create: true });
+    const writer = await handle.createWritable();
+    await writer.write("kept");
+    await writer.close();
+    expect(await idbKeys()).toContain("f:note");
+
+    const nativeRoot = { kind: "directory", id: "arrived" };
+    let nativeCalls = 0;
+    const manager = late.manager(() => {
+      nativeCalls += 1;
+      return Promise.resolve(nativeRoot);
+    });
+    late.expose(manager);
+    const still = await late.nav.storage.getDirectory();
+    expect(still).toBe(memory);
+    expect(globalThis.__opfsMode).toBe("memory");
+    expect(nativeCalls).toBe(0);
+    expect(await readText(still, "note")).toBe("kept");
+
+    await still.removeEntry("note");
+    expect(await idbKeys()).not.toContain("f:note");
+    await expect(late.nav.storage.getDirectory()).resolves.toBe(nativeRoot);
+    expect(nativeCalls).toBe(1);
+    expect(globalThis.__opfsMode).toBe("native");
+  });
+
   it("does not resurrect a file key when close races removeEntry", async () => {
     useIndexedDb();
     const manager = installManager(() =>
@@ -340,5 +423,59 @@ describe("memoryOpfs", () => {
     expect(
       keys.filter((key) => key.startsWith("f:") || key.startsWith("d:")),
     ).toEqual([]);
+  });
+
+  it("retries removeEntry when IndexedDB delete fails and does not hydrate those bytes", async () => {
+    useIndexedDb();
+    const manager = installManager(() =>
+      Promise.reject(new DOMException("UnknownError", "UnknownError")),
+    );
+    const root = await manager.getDirectory();
+    const folder = await root.getDirectoryHandle("folder", { create: true });
+    const handle = await folder.getFileHandle("note", { create: true });
+    const seeded = await handle.createWritable();
+    await seeded.write("kept");
+    await seeded.close();
+    expect(await idbText("folder/note")).toBe("kept");
+
+    const restoreScan = failNextReadwriteKeyScan();
+    try {
+      await expect(root.removeEntry("folder")).rejects.toMatchObject({
+        name: "AbortError",
+      });
+    } finally {
+      restoreScan();
+    }
+
+    expect(await readText(folder, "note")).toBe("kept");
+    const found = await root.getDirectoryHandle("folder");
+    expect(await readText(found, "note")).toBe("kept");
+    expect(await idbKeys()).toEqual(
+      expect.arrayContaining(["d:folder", "f:folder/note"]),
+    );
+
+    const rewritten = await handle.createWritable();
+    await rewritten.write("kept-2");
+    await rewritten.close();
+    expect(await idbText("folder/note")).toBe("kept-2");
+
+    await root.removeEntry("folder");
+    await expect(root.getDirectoryHandle("folder")).rejects.toMatchObject({
+      name: "NotFoundError",
+    });
+    const keys = await idbKeys();
+    expect(
+      keys.filter((key) => key.startsWith("f:") || key.startsWith("d:")),
+    ).toEqual([]);
+
+    const next = reopenMemory();
+    const nextRoot = await next.getDirectory();
+    expect(globalThis.__opfsHydrated).toBe(0);
+    await expect(nextRoot.getDirectoryHandle("folder")).rejects.toMatchObject({
+      name: "NotFoundError",
+    });
+    await expect(nextRoot.getFileHandle("note")).rejects.toMatchObject({
+      name: "NotFoundError",
+    });
   });
 });
