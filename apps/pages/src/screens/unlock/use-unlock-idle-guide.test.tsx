@@ -10,6 +10,7 @@ import { stubSupportController } from "../../tutorial/support-controller.test-su
 import {
   clearUnlockIdleGuideSuppressionForTests,
   unlockIdleGuideDelayMs,
+  unlockIdleGuideSuppressedThisSession,
   useUnlockIdleGuide,
 } from "./use-unlock-idle-guide.js";
 
@@ -168,5 +169,41 @@ describe("useUnlockIdleGuide", () => {
       vi.advanceTimersByTime(2_000);
     });
     expect(started).toHaveLength(0);
+  });
+
+  it("suppresses the session only after the idle guide starts", async () => {
+    const { support } = stubSupportController("/unlock/form");
+    let resolveStart = () => {};
+    support.startGuide = () =>
+      new Promise((resolve) => {
+        resolveStart = resolve;
+      });
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+    await act(async () => {
+      resolveStart();
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(true);
+  });
+
+  it("does not suppress the session when starting the idle guide rejects", async () => {
+    const { support } = stubSupportController("/unlock/form");
+    support.startGuide = () => Promise.reject(new Error("engine down"));
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
   });
 });

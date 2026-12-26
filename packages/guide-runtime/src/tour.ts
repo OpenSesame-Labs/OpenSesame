@@ -344,6 +344,7 @@ async function holdBeat(
       if (
         raced.kind === "observed" &&
         textReadyWait(until) &&
+        until !== null &&
         alreadyHolds(ports, until, mountedCounts)
       ) {
         continue;
