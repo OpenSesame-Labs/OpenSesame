@@ -292,7 +292,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     try {
       // An open vault that already has an owner is sealed. One that does not
       // (a failed seal whose rollback did not finish) can still record the owner.
-      if (vaultStatus === "unlocked" && (await directoryOwner(store.activeTomb()))) {
+      // A raised latch on an owned vault means the recovery offer after that
+      // repair threw, so the seal runs again and the sheet is not skipped.
+      if (
+        vaultStatus === "unlocked" &&
+        (await directoryOwner(store.activeTomb())) &&
+        !joinDraft.sealBlocked
+      ) {
         setSealBlocked(false);
         setSealGeneration((generation) => generation + 1);
         return;
@@ -314,12 +320,17 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       // Abort still counts. A cancelled seal can leave the passkey vault
       // without an owner, and Join must not open on the way out.
       const owned = await directoryOwner(store.activeTomb());
-      setSealBlocked(!owned);
       const words =
         error instanceof Error
           ? error.message
           : "This browser could not seal a vault with a passkey";
-      if (!owned) {
+      // An unlocked repair writes the owner and then offers the recovery
+      // key. The offer throwing leaves an owner. That is not success:
+      // clearing failed and bumping the seal generation would open Join
+      // and skip the recovery sheet. The latch stays up so a retry can
+      // offer the key.
+      if (!owned || vaultStatus === "unlocked") {
+        setSealBlocked(true);
         reportLiveOutcome("Live session", words);
         setFailed(words);
       } else {
