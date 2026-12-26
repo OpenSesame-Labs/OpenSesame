@@ -76,6 +76,7 @@ condition = "AND"
 paths = [
   '''^apps/browser-extension/runner/vault\.ts$''',
   '''^apps/pages/src/screens/UnlockScreen\.tsx$''',
+  '''^apps/pages/src/screens/door/CreateVaultForm\.tsx$''',
   '''^apps/pages/src/screens/unlock/labels\.ts$''',
   '''^apps/pages/src/sections/connections/secret-backends/SecretBackendItemFields\.tsx$''',
   '''^apps/pages/src/sections/settings/VaultKeyProtectionCeremonies\.tsx$''',

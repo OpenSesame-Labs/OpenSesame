@@ -35,9 +35,9 @@
     "path": "crates/connection-broker/src/egress_client.rs",
     "rule": "generic-credential-uri",
     "line": 100,
-    "fileSha256": "daf6efab32d89a6ad49e12ff1394415cba02d55ea2361cb31fd2c24d09738a80",
+    "fileSha256": "5dc5e4f05c377afc15ebc384e3609090f94c854c3cf22c8392a62279b19e607d",
     "matchSha256": "e1c598757b157407778cce75df520a43e5535b77a065a1075c6b90f33a15b8ec",
-    "reason": "credentialed_egress_requires_https_except_loopback asserts that a URL carrying synthetic userinfo (user:pass@) is refused before any credentialed egress; the userinfo is a test literal, not a credential. Exact source Git blob 61ae0f0198e3f0ab4e6107efaf72e127c02c0458."
+    "reason": "credentialed_egress_requires_https_except_loopback asserts that a URL carrying synthetic userinfo (user:pass@) is refused before any credentialed egress; the userinfo is a test literal, not a credential. Exact source Git blob 09008df4bd5087c9be55683e93a74298c48c6dec."
   },
   {
     "path": "crates/env-spec/tests/support/mod.rs",
