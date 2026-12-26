@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Build the Full install-profile dist for CD promotion (capability-profiles/full.json).
- * Typecheck and trunk compile already ran in required main CI (TypeScript job).
+ * The screenshot proof waits for both this build and required main CI.
  *
  *   node scripts/ci/pwa-full-profile-dist-build.mjs
  */
