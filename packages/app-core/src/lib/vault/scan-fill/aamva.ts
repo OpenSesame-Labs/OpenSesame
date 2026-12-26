@@ -341,7 +341,9 @@ function fieldsFrom(
 ): FieldValues | null {
   const issuer = ISSUER_BY_IIN.get(iin);
   const country = countryCode(elements.get("DCG")) ?? issuer?.country ?? "";
-  const region = jurisdictionCode(elements.get("DAJ")) || issuer?.region || "";
+  // The IIN names the issuing jurisdiction; DAJ is the holder's address state.
+  const region = issuer?.region ?? "";
+  const addressState = jurisdictionCode(elements.get("DAJ"));
   const licenseNumber = blank(elements.get("DAQ"));
   const fullName = personName(elements);
   if (!licenseNumber && !fullName) return null;
@@ -355,7 +357,7 @@ function fieldsFrom(
     ["categories", categoriesOf(elements.get("DCA"))],
     ["restrictions", blank(elements.get("DCB"))],
     ["fullName", fullName],
-    ["address", addressOf(elements, region, country)],
+    ["address", addressOf(elements, addressState, country)],
   ];
   const values: Record<string, FieldValue> = {};
   for (const [fieldId, value] of read) {

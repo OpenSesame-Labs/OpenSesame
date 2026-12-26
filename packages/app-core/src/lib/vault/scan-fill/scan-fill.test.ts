@@ -165,6 +165,23 @@ describe("parseAamva", () => {
     });
   });
 
+  it("takes the issuing state from the IIN, not the holder's address", () => {
+    const payload = aamvaPayload(
+      [
+        ["DAQ", "T12345678"],
+        ["DCS", "PUBLIC"],
+        ["DAC", "JANE"],
+        ["DAG", "1 BAY ROAD"],
+        ["DAI", "ANNAPOLIS"],
+        ["DAJ", "MD"],
+      ],
+      { iin: "636000" },
+    );
+    const values = parseAamva(payload);
+    expect(values?.issuingRegion).toBe("VA");
+    expect(values?.address).toMatchObject({ city: "ANNAPOLIS", state: "MD" });
+  });
+
   it("does not invent a country or an address for an unknown IIN", () => {
     const payload = aamvaPayload(
       [
@@ -224,7 +241,6 @@ describe("parseAamva", () => {
       address: {
         street1: "1 QUEEN STREET",
         city: "OTTAWA",
-        state: "ON",
         postalCode: "K1A 0B1",
         country: "CA",
       },

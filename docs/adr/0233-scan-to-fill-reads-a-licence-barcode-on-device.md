@@ -48,8 +48,9 @@ first slice, and the one dependency it adds.
 4. **The parser is ours and small.** AAMVA payloads are plain text with a
    fixed header; `lib/vault/scan-fill/aamva.ts` reads the DL or ID subfile,
    falls back to scanning for the elements when a directory offset is wrong,
-   maps the elements to the driving-licence pack's fields, and fills the
-   issuer from the issuer identification number when the card omits it.
+   maps the elements to the driving-licence pack's fields, and takes the
+   issuing jurisdiction from the issuer identification number (DAJ is the
+   holder's address state, which can differ).
    Impossible dates are dropped rather than guessed.
 5. **Large frames are refused.** A PNG or JPEG whose header declares more than
    16 million pixels is not decoded, and an image whose size cannot be proved
