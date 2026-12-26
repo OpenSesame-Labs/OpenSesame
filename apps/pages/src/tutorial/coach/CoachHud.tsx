@@ -29,6 +29,7 @@ import {
   Head,
   Meter,
   Ring,
+  canReturn,
   coachMessage,
   counterOf,
   firstVaultTourProgress,
@@ -36,7 +37,6 @@ import {
 } from "./CoachParts.js";
 import type { placeCoach } from "./placement.js";
 import {
-  canReturn,
   cardKeys,
   firstVaultPinFeedback,
   useCoachFocus,

@@ -221,6 +221,10 @@ async function passwordOptionsPass({
       "true",
     `${label}: Next cannot skip opening Password options`,
   );
+  check(
+    await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
+    `${label}: Back cannot return to the hidden New item`,
+  );
   await page
     .locator('[data-guide-targets~="editor.password-options"]:visible')
     .first()
