@@ -17,7 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { Aedes } from "aedes";
-import { WebSocketServer, createWebSocketStream } from "ws";
+import { WebSocket, WebSocketServer, createWebSocketStream } from "ws";
 
 export function freePort(host = "127.0.0.1") {
   return new Promise((resolve, reject) => {
@@ -36,7 +36,7 @@ export function freePort(host = "127.0.0.1") {
  * hidden by a hang. So the clients are cut first.
  */
 function closeSockets(wss) {
-  for (const client of wss.clients) client.terminate();
+  for (const client of wss.clients) WebSocket.prototype.terminate.call(client);
   return new Promise((resolve) => wss.close(() => resolve()));
 }
 
@@ -133,7 +133,15 @@ export async function ownerSettled(
   }
 }
 
-/** An MQTT 3.1.1/5 broker (aedes) behind a WebSocket listener. */
+/**
+ * An MQTT 3.1.1/5 broker (aedes) behind a WebSocket listener.
+ *
+ * aedes destroys a client's stream once it hears DISCONNECT, and a `ws`
+ * stream destroyed drops the TCP connection under the closing handshake the
+ * client just began. A broker of one's own answers that handshake; here the
+ * drop raced it, and Firefox reported the page's ordinary goodbye as an
+ * interrupted connection. So a destroyed stream closes its socket instead.
+ */
 export async function startMqttBroker() {
   const port = await freePort();
   const broker = await Aedes.createBroker();
@@ -142,7 +150,10 @@ export async function startMqttBroker() {
     if (client) frames.push(String(packet.payload));
   });
   const wss = new WebSocketServer({ host: "127.0.0.1", port });
-  wss.on("connection", (ws) => broker.handle(createWebSocketStream(ws)));
+  wss.on("connection", (ws) => {
+    ws.terminate = () => ws.close();
+    broker.handle(createWebSocketStream(ws));
+  });
   return {
     kind: "mqtt",
     url: `ws://127.0.0.1:${port}`,

@@ -41,7 +41,7 @@ first slice, and the one dependency it adds.
 3. **The barcode reader is `zxing-wasm`**, the ZXing C++ reader compiled to
    WebAssembly. It is imported only when a picture is read and lives in the
    capability's own chunk (`scan-fill-barcode`). Its WebAssembly is the copy
-   bundled with this build (or, under Node, the installed package). The
+   bundled with this build. The
    library's default is to fetch it from a public CDN; we hand it the bytes
    instead, so its `locateFile` is never asked, and a test fails if the source
    names a CDN. A URL that would leave the origin is refused before any fetch.
@@ -85,5 +85,5 @@ first slice, and the one dependency it adds.
   network guard should rely on the Content Security Policy and same-origin
   assets rather than patching globals.
 - Other surfaces (the Client CLI and MCP servers) do not scan yet. The parser
-  and reader run under Node, so they can be reached there when a surface
-  takes pictures.
+  runs under Node as it is; the reader needs its WebAssembly served from the
+  page's own origin, so such a surface has to supply those bytes.

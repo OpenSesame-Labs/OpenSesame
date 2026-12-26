@@ -212,15 +212,15 @@ mod confined_windows {
             .file_name()
             .map(Path::new)
             .ok_or_else(|| StoreError::InvalidPath("missing file name".into()))?;
-        let absolute_root = ordinary_absolute(root)?;
-        let parent = absolute_root.join(rel.parent().unwrap_or_else(|| Path::new("")));
+        // Not `join`: the opener refuses a trailing separator or a `/`.
+        let mut parent = ordinary_absolute(root)?;
+        parent.extend(rel.parent().into_iter().flat_map(Path::components));
         let directory = if create {
             PrivateDirectory::create_confined_directories(&parent)
         } else {
             PrivateDirectory::open_confined(&parent)
-        }
-        .map_err(StoreError::Io)?;
-        Ok((directory, name))
+        };
+        Ok((directory.map_err(StoreError::Io)?, name))
     }
     pub fn write(root: &Path, rel: &Path, bytes: &[u8]) -> Result<(), StoreError> {
         let (directory, name) = parent_and_name(root, rel, true)?;
