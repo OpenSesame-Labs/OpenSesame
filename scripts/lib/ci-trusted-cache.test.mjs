@@ -118,7 +118,22 @@ function assertInstallRestoresAndSavesWhenTrusted(chunks, at, label) {
   assert.equal(save.includes("path: node_modules"), false, label);
   const seed = chunks[at + 2] ?? "";
   const log = chunks[at + 3] ?? "";
-  assert.ok(seed.includes("if: env.MAIN_CACHE_SEED == 'true'\n"), label);
+  const probe = chunks[at - 2] ?? "";
+  assert.ok(probe.includes("id: npm-seed\n"), label);
+  assert.ok(probe.includes("if: env.MAIN_CACHE_SEED == 'true'\n"), label);
+  assert.ok(probe.includes("lookup-only: true"), label);
+  assert.ok(probe.includes("path: .npm-cache"), label);
+  assert.equal(
+    probe.match(/key: (.+)/)?.[1],
+    seed.match(/key: (.+)/)?.[1],
+    label,
+  );
+  assert.ok(
+    seed.includes(
+      "if: env.MAIN_CACHE_SEED == 'true' && steps.npm-seed.outputs.cache-hit != 'true'\n",
+    ),
+    label,
+  );
   assert.ok(
     seed.includes(
       `key: ${npmSeedPrefix}\${{ hashFiles('package-lock.json') }}`,
