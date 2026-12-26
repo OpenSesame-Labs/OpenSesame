@@ -195,15 +195,17 @@ function findRouting(text: string, account: string): string {
 }
 
 /**
- * A labelled account number, read whole: a masked one ("1234 **** 5678") or
- * one too long for an account number fills nothing, never a prefix of it.
+ * A labelled account number, read whole: a masked one ("1234 **** 5678"),
+ * one with letters, or one too long fills nothing, never a prefix of it.
  */
 function findAccountNumber(text: string): string {
   const match =
     /\b(?:ACCOUNT|ACCT|A\/C)(?: ?(?:NO|NUMBER|#))?\.? ?[:#]? ?(\d(?:[ -]?\d)*)(.*)$/mu.exec(
       text.toUpperCase(),
     );
-  if (/^[ -]*[*X•·]/u.test(match?.[2] ?? "")) return "";
+  // A run that goes on into a mask or into letters ("12345678AB") is not
+  // read whole here, so it fills nothing rather than its digits.
+  if (/^(?:[ -]*[*X•·]|[A-Z])/u.test(match?.[2] ?? "")) return "";
   const digits = (match?.[1] ?? "").replaceAll(/\D/gu, "");
   return digits.length >= 4 && digits.length <= 17 ? digits : "";
 }

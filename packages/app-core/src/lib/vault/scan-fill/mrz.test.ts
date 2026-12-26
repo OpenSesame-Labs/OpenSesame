@@ -281,6 +281,9 @@ describe("printed text", () => {
     expect(
       bankFieldsFromText("Account No. 1234 5678 9012 3456 7890\nBIC: NWBKGB2L"),
     ).toEqual({ swift: "NWBKGB2L" });
+    expect(bankFieldsFromText("Account No. 12345678AB\nBIC: NWBKGB2L")).toEqual(
+      { swift: "NWBKGB2L" },
+    );
     expect(bankFieldsFromText("Specimen Bank\nAccount No. 123456780")).toEqual({
       bank: "Specimen Bank",
       accountNumber: "123456780",
