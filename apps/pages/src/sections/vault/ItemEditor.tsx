@@ -295,11 +295,15 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     // A name the previous type generated belongs to that type, so it is
     // replaced with this type's own; a name the person typed is theirs and
     // travels with the draft.
+    // A blanked title is display-only: draft.name still holds the derived
+    // host/user string. Carrying that string and marking it explicit lets
+    // the path control treat `example.com/ada` as a folder.
     const carried =
       name ??
-      (isGeneratedDraftName(draft.name, itemTypeId(draft))
-        ? undefined
-        : draft.name);
+      (nameExplicit &&
+      !isGeneratedDraftName(draft.name, itemTypeId(draft))
+        ? draft.name
+        : undefined);
     setDraft({
       ...newItemDraft(typeId, carried),
       folderId: folder?.id ?? null,
@@ -455,8 +459,20 @@ function EditorForm({ mode, renew }: EditorFormProps) {
             typeId={draftTypeId}
             website={draft.kind === "account" ? draft.uris[0]?.uri : undefined}
             onApply={(labels) => {
-              if (labels.name.trim()) setNameExplicit(true);
-              patch({ name: labels.name });
+              const trimmed = labels.name.trim();
+              const derived =
+                draft.kind === "account"
+                  ? (deriveAccountDisplayName({
+                      ...draft,
+                      username: labels.username || draft.username,
+                    }) ?? "")
+                  : "";
+              // A suggestion that repeats the derived title is still a label,
+              // not a folder path the person typed.
+              setNameExplicit(trimmed !== "" && trimmed !== derived);
+              patch({
+                name: trimmed !== "" && trimmed !== derived ? labels.name : "",
+              });
               if (draft.kind === "account" || draft.kind === "passkey")
                 patch({ username: labels.username });
               if (draft.kind === "typed" && acceptsDraftUsername(draftTypeId))

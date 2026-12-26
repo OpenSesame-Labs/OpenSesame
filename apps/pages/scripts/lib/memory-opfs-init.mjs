@@ -183,23 +183,35 @@ export function memoryOpfs() {
     return pending;
   }
 
+  function pathIsLive(path) {
+    const file = byPath.get(path);
+    if (file && !file.gone) return true;
+    const dir = dirByPath.get(path);
+    if (dir && !dir.gone) return true;
+    return false;
+  }
+
   async function rememberFile(path, bytes) {
-    if (hydrating || !path) return;
+    if (hydrating || !path) return false;
     // close() checks entry.gone, then waits on IndexedDB. removeEntry can
     // mark the file gone and forgetPath can delete its rows during that
     // wait. A put afterwards would resurrect the deleted bytes. Check
-    // before the transaction and again after openDb, before put.
+    // before the transaction and again after openDb, before put. A false
+    // return means the write did not land, so close must not resolve.
     const current = byPath.get(path);
-    if (!current || current.gone) return;
+    if (!current || current.gone) return false;
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
     const db = await openDb();
     const still = byPath.get(path);
-    if (still !== current || still.gone) return;
+    if (still !== current || still.gone) return false;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
     tx.objectStore(STORE).put(copy, `f:${path}`);
     await done;
+    const after = byPath.get(path);
+    if (after !== current || after.gone) return false;
+    return true;
   }
 
   /**
@@ -252,8 +264,14 @@ export function memoryOpfs() {
             const prefix = `${path}/`;
             for (const key of request.result) {
               const id = String(key);
+              if (!id.startsWith("f:") && !id.startsWith("d:")) continue;
               const rest = id.slice(2);
-              if (rest === path || rest.startsWith(prefix)) store.delete(key);
+              if (rest !== path && !rest.startsWith(prefix)) continue;
+              // A create that overlapped this delete now owns the path.
+              // Deleting its key would drop bytes the next document hydrates
+              // as missing.
+              if (pathIsLive(rest)) continue;
+              store.delete(key);
             }
           };
           request.onerror = () =>
@@ -409,9 +427,17 @@ export function memoryOpfs() {
           },
           close() {
             return enqueue(async () => {
-              if (aborted || entry.gone) return;
+              if (aborted) return;
+              // A delete that overlapped this close marked the entry gone.
+              // Resolving here would report success while discarding the write.
+              if (entry.gone) {
+                throw new DOMException("gone", "NotFoundError");
+              }
               entry.bytes = next;
-              await rememberFile(entry.path, entry.bytes);
+              const kept = await rememberFile(entry.path, entry.bytes);
+              if (!kept || entry.gone) {
+                throw new DOMException("gone", "NotFoundError");
+              }
             });
           },
           abort() {

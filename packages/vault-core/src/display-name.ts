@@ -397,6 +397,10 @@ function connectionPieces(
   if (websiteReference(trimmed)) {
     const service = websiteHostForName(trimmed);
     const label = pathTail(trimmed);
+    // `://` with no hostname (a label plus a URL, an empty-host DSN, or
+    // `user:password` and no host) must not be copied into the derived name.
+    // resolveSaveName seals that string into item.name.
+    if (service === "" && trimmed.includes("://")) return null;
     if (service === "") return { service: label || trimmed, label: "" };
     if (label === "" || label.toLowerCase() === service) {
       return { service, label: "" };
@@ -516,7 +520,9 @@ function fieldText(
   }
   if (field.type === "url") {
     const text = flatScalar(value);
-    return websiteHostForName(text) || text;
+    const host = websiteHostForName(text);
+    if (text.includes("://")) return host;
+    return host || text;
   }
   if (field.type === "blob") return blobFileName(value);
   if (FIELD_TYPES[field.type].concealed) return "";

@@ -92,6 +92,7 @@ function input(createWithPasskey: ReturnType<typeof vi.fn>) {
       }),
       passkeyAbort,
       attachment: "platform" as const,
+      passkeyOk: true,
       onSealUnsupported: vi.fn(),
       pin: "",
       confirm: "",

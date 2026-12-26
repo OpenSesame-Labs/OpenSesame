@@ -512,7 +512,9 @@ describe("memoryOpfs", () => {
     };
     try {
       raceArmed = true;
-      await writer.close();
+      await expect(writer.close()).rejects.toMatchObject({
+        name: "NotFoundError",
+      });
       expect(removal).toBeDefined();
       await removal;
     } finally {
@@ -538,7 +540,9 @@ describe("memoryOpfs", () => {
     const writer = await handle.createWritable();
     await writer.write("later");
     await root.removeEntry("folder");
-    await writer.close();
+    await expect(writer.close()).rejects.toMatchObject({
+      name: "NotFoundError",
+    });
     await expect(
       folder.getFileHandle("child", { create: true }),
     ).rejects.toMatchObject({ name: "NotFoundError" });

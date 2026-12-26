@@ -368,44 +368,23 @@ export async function persistEditorDraft(
       },
       input,
     );
+    // Record retired passwords before the write that drops them. A full disk
+    // fails the history write first, and the item on disk still holds the
+    // extras. Writing the collapsed item first can succeed, then lose the
+    // secrets when both the history write and the restore write fail.
+    if (prepared.retirement) {
+      await retireAccountPasswords(
+        prepared.retirement.tomb,
+        prepared.next.id,
+        prepared.retirement.passwords,
+      );
+    }
     await saveWithCredentials(
       input.writer,
       input.items,
       prepared.next,
       location.folder,
     );
-    if (prepared.retirement) {
-      try {
-        await retireAccountPasswords(
-          prepared.retirement.tomb,
-          prepared.next.id,
-          prepared.retirement.passwords,
-        );
-      } catch (error) {
-        // The vault write already dropped the extra methods. Put them back
-        // before the editor reports failure, or the secrets are gone and
-        // history has no record of them.
-        try {
-          await saveWithCredentials(
-            input.writer,
-            input.items,
-            prepared.retirement.restore,
-            location.folder,
-          );
-        } catch (restoreError) {
-          const history =
-            error instanceof Error
-              ? error.message
-              : "Could not record the previous password.";
-          const restore =
-            restoreError instanceof Error
-              ? restoreError.message
-              : "Could not restore the saved item.";
-          throw new Error(`${history} ${restore}`);
-        }
-        throw error;
-      }
-    }
     if (prepared.deliveryId) {
       await acknowledgeCertificateDelivery(prepared.deliveryId);
       input.clearDelivery();

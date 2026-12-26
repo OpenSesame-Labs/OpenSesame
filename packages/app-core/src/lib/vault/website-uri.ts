@@ -23,7 +23,13 @@ export function normalizeWebsiteUri(raw: string): string {
   const port = url.port && !defaultPort ? `:${url.port}` : "";
   const path =
     url.pathname === "/" && !url.search && !url.hash ? "" : url.pathname;
-  return `${scheme}//${host}${port}${path}${url.search}${url.hash}`;
+  // Basic-auth material is part of the sealed address. Dropping userinfo
+  // would lose the secret the person typed.
+  const userinfo =
+    url.username.length > 0
+      ? `${url.username}${url.password.length > 0 ? `:${url.password}` : ""}@`
+      : "";
+  return `${scheme}//${userinfo}${host}${port}${path}${url.search}${url.hash}`;
 }
 
 export function normalizeAccountWebsites<T extends { uri: string }>(
@@ -34,6 +40,23 @@ export function normalizeAccountWebsites<T extends { uri: string }>(
     uri: normalizeWebsiteUri(entry.uri),
   }));
 }
+
+/**
+ * Labels that begin a multi-part public suffix (`co.uk`, `com.au`). Stripping
+ * `www.` in front of one of these leaves the suffix itself (`www.co.uk` →
+ * `co.uk`). A two-label host such as `www.com` is the site, not a prefix.
+ */
+const SUFFIX_LABEL = new Set([
+  "ac",
+  "co",
+  "com",
+  "edu",
+  "gob",
+  "gov",
+  "net",
+  "nic",
+  "org",
+]);
 
 /**
  * Host for the sealed URL. `URL.hostname` sometimes omits the brackets an
@@ -47,7 +70,18 @@ function sealHost(hostname: string): string {
       ? hostname.slice(1, -1)
       : hostname;
   if (bare.includes(":")) return `[${bare.toLowerCase()}]`;
-  return bare.replace(/^www\./i, "").toLowerCase();
+  const lower = bare.toLowerCase();
+  const labels = lower.split(".");
+  const tail = labels[1];
+  if (
+    labels.length >= 3 &&
+    labels[0] === "www" &&
+    tail !== undefined &&
+    !SUFFIX_LABEL.has(tail)
+  ) {
+    return labels.slice(1).join(".");
+  }
+  return lower;
 }
 
 /** Schemes a website field must not rewrite into `https://`. */
@@ -86,15 +120,23 @@ function httpUrl(value: string): URL | null {
   }
 }
 
+function schemeName(value: string): string {
+  return /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(value)?.[1] ?? "";
+}
+
 /** A bare host needs `https://`. An absolute non-web scheme does not. */
 function prefixHttps(value: string): boolean {
   if (value.includes("://")) return false;
+  // `tel:443` matches host:port. Refuse that scheme before the port check,
+  // or prefixing https rewrites it into an https URL.
+  if (NON_WEB_SCHEME.test(schemeName(value))) return false;
   if (isHostPort(value) || isUserInfo(value)) return true;
   return !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value);
 }
 
-/** `example.com:8080` or `localhost:3000/path`, not `https:example.com`. */
+/** `example.com:8080` or `localhost:3000/path`, not `https:example.com` or `tel:443`. */
 function isHostPort(value: string): boolean {
+  if (NON_WEB_SCHEME.test(schemeName(value))) return false;
   return /^[^:/?#]+:\d+(?:[/?#]|$)/.test(value);
 }
 

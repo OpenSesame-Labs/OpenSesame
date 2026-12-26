@@ -87,6 +87,7 @@ export function PasswordMethodEditor({
         field={
           <PasswordControl
             method={method}
+            accountId={account.id}
             onEdit={onEdit}
             options={{
               open,

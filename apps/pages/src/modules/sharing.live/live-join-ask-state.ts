@@ -233,8 +233,15 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         if (!live) return;
         const owned = directoryHasOwner(directory);
         if (owned) {
-          setSealBlocked(false);
-          if (joinDraft.failed === MISSING_OWNER) note("");
+          // An owner is not a finished seal. offerRecoveryKey throws after
+          // the owner exists; that failure must stay latched so Join does
+          // not open when the name field is edited.
+          const sealFailure =
+            joinDraft.failed.length > 0 && joinDraft.failed !== MISSING_OWNER;
+          if (!sealFailure) {
+            setSealBlocked(false);
+            if (joinDraft.failed === MISSING_OWNER) note("");
+          }
         } else {
           setSealBlocked(true);
           if (joinDraft.failed.length === 0) note(MISSING_OWNER);
@@ -306,27 +313,18 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       setSealBlocked(false);
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
-      if (controller.signal.aborted) {
-        const owned = await directoryOwner(store.activeTomb());
-        setSealBlocked(!owned);
-        return;
-      }
-      // Abort still counts. A cancelled seal can leave the passkey vault
-      // without an owner, and Join must not open on the way out.
-      const owned = await directoryOwner(store.activeTomb());
-      setSealBlocked(!owned);
       const words =
         error instanceof Error
           ? error.message
           : "This browser could not seal a vault with a passkey";
-      if (!owned) {
-        reportLiveOutcome("Live session", words);
-        setFailed(words);
-      } else {
-        setFailed("");
-        setSealBlocked(false);
-        setSealGeneration((generation) => generation + 1);
-      }
+      // Directory lookup must not replace the seal error. destroy and
+      // switchVault failures are already on `error`; returning before
+      // setFailed dropped them, including when the signal was aborted.
+      // An owner record is not success: offerRecoveryKey throws after the
+      // owner exists, and Join must not open on that failure.
+      setSealBlocked(true);
+      reportLiveOutcome("Live session", words);
+      setFailed(words);
     } finally {
       sealInFlight.current = false;
       if (sealAbort.current === controller) {

@@ -258,7 +258,11 @@ function UnlockForm({
     methods,
   });
   const activeMethod =
-    method && methods.includes(method) ? method : fallbackMethod;
+    method && methods.includes(method)
+      ? method
+      : fallbackMethod && methods.includes(fallbackMethod)
+        ? fallbackMethod
+        : (methods[0] ?? "passkey");
   const showMethodTabs =
     !awaitingSecondStep &&
     !awaitingPasskeyDuressCode &&
@@ -403,6 +407,7 @@ function UnlockForm({
       store,
       passkeyAbort,
       attachment,
+      passkeyOk,
       onSealUnsupported: ceremony.sealUnsupported,
       pin,
       confirm,

@@ -96,6 +96,7 @@ export async function submitFirstRunUnlock(input: {
       { attachment: input.attachment },
       handshake,
     );
+    void handshake.credential.catch(() => {});
   } catch (caught) {
     if (createStarted && handshake) {
       void handshake.credential.catch(() => {});

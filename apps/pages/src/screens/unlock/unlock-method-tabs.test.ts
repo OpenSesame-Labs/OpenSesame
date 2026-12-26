@@ -33,6 +33,23 @@ describe("the tabs a first run seals with (ADR 0180)", () => {
       }),
     ).toBe("passkey");
   });
+
+  it("does not select a passkey seal the browser cannot make", () => {
+    const tabs = unlockMethodTabs({
+      firstRun: true,
+      header: null,
+      passkeyOk: false,
+    });
+    expect(tabs).toEqual([]);
+    expect(
+      fallbackUnlockMethod({
+        firstRun: true,
+        header: null,
+        passkeyOk: false,
+        methods: tabs,
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("the tabs a vault that already exists opens with", () => {

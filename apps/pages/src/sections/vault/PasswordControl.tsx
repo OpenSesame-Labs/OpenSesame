@@ -3,13 +3,7 @@ import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import { setEditorPasswordCommitted } from "@opensesame/app-core/tutorial/registry/state.js";
 import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { PasswordMethod } from "@opensesame/vault-core";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -74,9 +68,12 @@ export function PasswordControl({
   method,
   onEdit,
   options,
+  accountId = "",
 }: {
   method: PasswordMethod;
   onEdit: (next: PasswordMethod) => void;
+  /** Changes when the editor opens another item without unmounting this field. */
+  accountId?: string;
   /** The key that opens the generator's options, and whether they are open. */
   options: { open: boolean; controls: string; onToggle: () => void };
 }) {
@@ -105,8 +102,12 @@ export function PasswordControl({
     const field = passwordField.current;
     if (field && field.value === shown) refreshGuideTextReady(field);
   }, [shown]);
-  // A later visit must not find the password step already finished.
-  useEffect(() => () => setEditorPasswordCommitted(false), []);
+  // The editor form is reused. Unmount is not the only time the next account
+  // opens, and a cleared secret must not stay committed until blur.
+  useLayoutEffect(() => {
+    setEditorPasswordCommitted(false);
+    return () => setEditorPasswordCommitted(false);
+  }, [accountId]);
   const commitPassword = (value: string) => {
     setEditorPasswordCommitted(value.trim() !== "");
   };
@@ -131,7 +132,9 @@ export function PasswordControl({
         placeholder="Enter a password or tap generate"
         value={shown}
         onChange={(event) => {
-          onEdit(holdValue(method, event.target.value));
+          const value = event.target.value;
+          onEdit(holdValue(method, value));
+          if (value.trim() === "") setEditorPasswordCommitted(false);
         }}
         onBlur={(event) => {
           // Leaving the field finishes the step. A keystroke must not: that

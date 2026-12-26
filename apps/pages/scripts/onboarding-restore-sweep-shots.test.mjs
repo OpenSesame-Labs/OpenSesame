@@ -8,12 +8,13 @@ const source = readFileSync(
 );
 
 describe("onboarding restore sweep shots", () => {
-  it("installs OPFS for every WebKit walk and passkey mocks for the after seal", () => {
+  it("installs OPFS for every WebKit walk and passkey mocks when sealing", () => {
     assert.match(
       source,
       /if \(webkitDevice\) \{\s*await context\.addInitScript\(memoryOpfs\);\s*if \(webkitPasskeySeal\) await context\.addInitScript\(webkitPasskeyMocks\);\s*\}/,
     );
-    assert.match(
+    assert.match(source, /const webkitPasskeySeal = webkitDevice;/);
+    assert.doesNotMatch(
       source,
       /const webkitPasskeySeal = webkitDevice && PHASE === "after"/,
     );

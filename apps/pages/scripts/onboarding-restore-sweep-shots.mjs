@@ -94,7 +94,10 @@ if (DEVICE !== "chromium" && !WEBKIT_DEVICE_NAME[DEVICE]) {
 }
 const webkitDevice = DEVICE !== "chromium";
 const liveUrl = process.env.SWEEP_LIVE_URL?.trim() ?? "";
-const webkitPasskeySeal = webkitDevice && PHASE === "after";
+// Before-phase WebKit still calls sealPasskey when the master-password field
+// is gone. That branch has no CDP WebAuthn, so the mock has to be installed
+// before the seal, not only when PHASE is after.
+const webkitPasskeySeal = webkitDevice;
 if (!liveUrl && !fs.existsSync(path.join(dist, "index.html"))) {
   console.error(`missing build at ${dist}`);
   process.exit(2);
@@ -417,14 +420,14 @@ const served = liveUrl
   : await serveLoopbackDist({ dist, base, host: "localhost" });
 const url = liveUrl || served.href;
 const closeServer = () => (served ? served.close() : Promise.resolve());
-const browser = webkitDevice
-  ? await webkit.launch()
-  : await chromium.launch({
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    });
-
 try {
+  const browser = webkitDevice
+    ? await webkit.launch()
+    : await chromium.launch({
+        executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"],
+      });
+  try {
   const deviceContext =
     DEVICE === "iphone"
       ? { ...devices["iPhone 13"] }
@@ -482,10 +485,12 @@ try {
     }
   }
   console.log(`OK ${PHASE}/${PROFILE}/${DEVICE} → ${outDir}`);
-} catch (error) {
-  console.error(`FAIL ${PHASE}/${PROFILE}/${DEVICE}: ${error.message}`);
-  process.exitCode = 1;
+  } catch (error) {
+    console.error(`FAIL ${PHASE}/${PROFILE}/${DEVICE}: ${error.message}`);
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
 } finally {
-  await browser.close();
   await closeServer();
 }

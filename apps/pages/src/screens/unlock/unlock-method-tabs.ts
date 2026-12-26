@@ -46,8 +46,15 @@ export function fallbackUnlockMethod(input: {
   header: Header;
   passkeyOk: boolean;
   methods: readonly UnlockTabId[];
-}): UnlockTabId {
-  if (input.firstRun) return "passkey";
+}): UnlockTabId | null {
+  if (input.firstRun) {
+    // A browser that cannot make a passkey draws no seal tab. Returning
+    // "passkey" anyway sits outside `methods`, and submit treats that id
+    // as a ceremony.
+    return input.passkeyOk && input.methods.includes("passkey")
+      ? "passkey"
+      : null;
+  }
   const preferred = preferredUnlockMethod(input.header);
   if (preferred && input.methods.includes(preferred)) return preferred;
   return input.methods[0] ?? preferred ?? "password";

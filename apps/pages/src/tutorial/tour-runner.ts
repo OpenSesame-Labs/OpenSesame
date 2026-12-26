@@ -132,8 +132,12 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
       tour.presentIndex = null;
       // The next snapshot that may move the cursor is this start's. Anything
       // already published under the run we adopted is the one being replaced.
-      if (acceptedRunId !== null) minRunId = acceptedRunId + 1;
-      acceptedGeneration = generation;
+      // Floor at this run even when nothing has been accepted yet. A replaced
+      // start() would otherwise publish presentIndex, then its done snapshot
+      // would clear that cursor, because acceptedGeneration was already the
+      // new generation. This runtime's runId counts start() calls the same way.
+      minRunId = Math.max(minRunId, run);
+      acceptedGeneration = 0;
       let outcome: Promise<GuideOutcome>;
       try {
         outcome = runtime.start(
@@ -154,7 +158,12 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
     nextStep: () => runtime.next(),
     backStep: () => runtime.back(),
     restartGuide: () => {
-      if (runners.size <= 1) resetGuideTourState();
+      // An idle engine must not clear the other engine's shared tour state
+      // while that engine is the only registered runner. A registered engine
+      // still clears, including when a sibling is also registered, so a
+      // restart does not keep a committed password. An idle engine with no
+      // runner at all is starting its own tour over.
+      if (runners.has(tour) || runners.size === 0) resetGuideTourState();
       runtime.restart();
     },
   };

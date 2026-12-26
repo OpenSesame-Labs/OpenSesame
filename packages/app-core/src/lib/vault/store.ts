@@ -150,6 +150,7 @@ import {
   adoptSealedHeader,
   PasswordSealRefused,
   type PasswordUnlockTestHost,
+  gateHeader,
   passwordSealLegacyAllowed,
   refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
@@ -159,7 +160,7 @@ export { PREFS_CONFIG_PATH, PREFS_SOURCE_CONFIG_PATH } from "./prefs-io.js";
 /** Guest-beside-vault tomb — isolated, throwaway, never a project id. */
 export { GUEST_TOMB, deviceHoldsSealedVault, readTombHeader, sharesWrapRecord };
 
-import { PIN_MISS, unwrapPin } from "./primary-unwrap.js";
+import { PIN_MISS, unwrapPassword, unwrapPin } from "./primary-unwrap.js";
 import {
   ATTEMPTS_KEY,
   type VaultScope,
@@ -856,9 +857,28 @@ export class VaultStore {
   }
 
   async unlock(password: string): Promise<void> {
-    void password;
+    // Product code throws here. When the test allowance lets this return,
+    // retired-login, lockout, and unwrap still run. Dropping the password
+    // and throwing again skipped all three.
     refusePasswordUnseal(this.#scope.tomb);
-    throw new PasswordSealRefused(this.#scope.tomb);
+    this.#assertNotLockedOut();
+    const attempt = this.#unlockSession.begin();
+    if (await this.#retiredPasswordLogin(password)) return;
+    attempt.check();
+    if (!this.#header) throw new Error("There is no vault on this device yet.");
+    const record = () => {
+      attempt.check();
+      this.#recordFailedUnlock();
+    };
+    await this.#openWithRaw(
+      await unwrapPassword(
+        gateHeader(this.#header, this.#scope.tomb),
+        password,
+        record,
+      ),
+      undefined,
+      attempt,
+    );
   }
 
   /** Wired by `password-unlock.test-support` only; not a product unlock path. */

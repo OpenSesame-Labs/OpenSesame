@@ -182,11 +182,18 @@ describe("focusFieldWithoutJitter", () => {
     );
     const scroll = vi.fn();
     input.scrollIntoView = scroll;
+    const scrollBy = vi.fn();
+    Object.defineProperty(window, "scrollBy", {
+      configurable: true,
+      value: scrollBy,
+    });
     focusFieldWithoutJitter(input);
     await new Promise((resolve) => {
       requestAnimationFrame(() => resolve(undefined));
     });
-    expect(scroll).toHaveBeenCalledTimes(1);
+    // nearest would no-op: the field is inside the window and the pane.
+    expect(scroll).not.toHaveBeenCalled();
+    expect(scrollBy).toHaveBeenCalled();
   });
 
   it("leaves a field inside the pane and clear of the status line", async () => {

@@ -278,10 +278,9 @@ describe("password seal refusal", () => {
     expect(PASSWORD_SEAL_REFUSED_DETAIL).not.toMatch(/pin/i);
     const refused = new PasswordSealRefused("personal");
     expect(refused.message).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
-    expect(refused.statusNotice().body).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
-    expect(refused.statusNotice().body).not.toContain(
-      PASSWORD_SEAL_REFUSED_DETAIL,
-    );
+    expect(refused.statusNotice().body).toContain(PASSWORD_SEAL_REFUSED_SUMMARY);
+    expect(refused.statusNotice().body).toContain(PASSWORD_SEAL_REFUSED_DETAIL);
+    expect(refused.statusNotice().body).not.toMatch(/pin/i);
   });
 
   it("refuses a password-wrapped header and keeps every other record", () => {
@@ -308,7 +307,8 @@ describe("password seal refusal", () => {
     const notice = listNotices().find(
       (item) => item.id === "vault:password-seal-refused",
     );
-    expect(notice?.body).toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
+    expect(notice?.body).toContain(PASSWORD_SEAL_REFUSED_SUMMARY);
+    expect(notice?.body).toContain(PASSWORD_SEAL_REFUSED_DETAIL);
     expect(notice?.body).not.toMatch(/pin/i);
     expect(() =>
       runVaultOpen(() => {

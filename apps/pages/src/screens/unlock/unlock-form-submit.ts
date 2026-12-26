@@ -71,6 +71,8 @@ export async function submitUnlockForm(input: {
   passkeyAbort: MutableRefObject<AbortController | null>;
   /** The kind of authenticator a first-run passkey seal asks for. */
   attachment: PasskeyAttachment;
+  /** False when this browser cannot create a passkey. Submit must not start one. */
+  passkeyOk: boolean;
   onSealUnsupported: (kind: PasskeyAttachment) => void;
   pin: string;
   confirm: string;
@@ -99,7 +101,11 @@ export async function submitUnlockForm(input: {
     input.setBusy(true);
     try {
       if (input.firstRun) {
-        const passkeySeal = input.activeMethod === "passkey";
+        const passkeySeal =
+          input.activeMethod === "passkey" && input.passkeyOk;
+        if (input.activeMethod === "passkey" && !input.passkeyOk) {
+          throw new Error("This browser cannot create a passkey vault.");
+        }
         if (passkeySeal) {
           // Click turn, before makeVault awaits. A passkey seal defers its
           // feature setup until after the ceremony, so credentials.create
@@ -119,6 +125,11 @@ export async function submitUnlockForm(input: {
             ),
           passkeySeal,
         );
+        // The ceremony promise can still reject after create resolves.
+        // Catch it here, and drop the controller so the next submit does
+        // not abort a finished seal.
+        if (passkeyHandshake) void passkeyHandshake.credential.catch(() => {});
+        input.passkeyAbort.current = null;
       } else if (input.awaitingPasskeyDuressCode) {
         const outcome = await submitPasskeyDuressCode(input);
         if (outcome === "duress_stop") return;

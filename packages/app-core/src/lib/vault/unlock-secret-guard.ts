@@ -66,7 +66,8 @@ export type PasswordSealStatusNotice = Readonly<{
   id: "vault:password-seal-refused";
   tone: "err";
   title: "Vault";
-  body: typeof PASSWORD_SEAL_REFUSED_SUMMARY;
+  /** Summary plus the passkey detail, so a password-only vault is not stuck with the summary alone. */
+  body: string;
 }>;
 
 type MaybeWrapped = { kdf?: unknown; wrap?: unknown } | null;
@@ -107,7 +108,7 @@ export class PasswordSealRefused extends Error {
       id: "vault:password-seal-refused",
       tone: "err",
       title: "Vault",
-      body: this.summary,
+      body: `${this.summary} ${this.detail}`,
     };
   }
 }

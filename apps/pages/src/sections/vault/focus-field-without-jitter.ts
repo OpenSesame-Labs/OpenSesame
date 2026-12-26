@@ -20,37 +20,66 @@ export function focusFieldWithoutJitter(
   reveal.add(node);
   view.requestAnimationFrame(() => {
     reveal.delete(node);
-    if (!node.isConnected || !outsideViewport(node)) return;
+    if (!node.isConnected) return;
+    const reason = outsideReason(node);
+    if (reason === null) return;
+    // nearest does not move a box the window and the detail pane already
+    // contain. The caret stays under the status line. Nudge by the overlap.
+    if (reason === "statusline") {
+      nudgeAboveStatusline(node);
+      return;
+    }
     node.scrollIntoView({ block: "nearest", behavior: "instant" });
   });
 }
 
-function outsideViewport(node: HTMLElement): boolean {
+function outsideReason(
+  node: HTMLElement,
+): "viewport" | "detail" | "statusline" | null {
   const box = node.getBoundingClientRect();
-  if (box.width <= 0 || box.height <= 0) return false;
+  if (box.width <= 0 || box.height <= 0) return null;
   const view = node.ownerDocument.defaultView;
-  if (view === null) return false;
+  if (view === null) return null;
   const height = view.innerHeight;
   const width = view.innerWidth;
-  if (height <= 0 || width <= 0) return false;
+  if (height <= 0 || width <= 0) return null;
   if (box.top < 0 || box.left < 0 || box.bottom > height || box.right > width) {
-    return true;
+    return "viewport";
   }
   const detail = node.closest(".vault__detail");
   if (
     detail instanceof HTMLElement &&
     outsideFrame(box, detail.getBoundingClientRect())
   ) {
-    return true;
+    return "detail";
   }
   const status = node.ownerDocument.querySelector(".statusline");
   if (
     status instanceof HTMLElement &&
     coveredBy(box, status.getBoundingClientRect())
   ) {
-    return true;
+    return "statusline";
   }
-  return false;
+  return null;
+}
+
+/** Move the field up by however much the status line covers. */
+function nudgeAboveStatusline(node: HTMLElement): void {
+  const status = node.ownerDocument.querySelector(".statusline");
+  if (!(status instanceof HTMLElement)) return;
+  const bar = status.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+  const delta = box.bottom - bar.top;
+  if (delta <= 0) return;
+  const detail = node.closest(".vault__detail");
+  if (detail instanceof HTMLElement) detail.scrollTop += delta;
+  const after = node.getBoundingClientRect();
+  if (after.bottom <= bar.top) return;
+  node.ownerDocument.defaultView?.scrollBy({
+    top: after.bottom - bar.top,
+    left: 0,
+    behavior: "instant",
+  });
 }
 
 /** True when `box` sticks out of a scrollport. A zero-size frame is ignored. */
