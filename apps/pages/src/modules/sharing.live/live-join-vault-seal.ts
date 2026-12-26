@@ -24,7 +24,7 @@ export async function sealJoinerVault(input: {
   let createdTomb: string | undefined;
   let handshake: PasskeyCreateHandshake | undefined;
   try {
-    if (input.vaultStatus !== "unlocked") {
+    if (input.vaultStatus === "locked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
       createdTomb = input.store.activeTomb();
     }
