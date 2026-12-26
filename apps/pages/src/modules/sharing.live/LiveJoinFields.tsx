@@ -122,6 +122,19 @@ export function JoinVaultPasskeySeal({
       {!host.ok ? (
         <p className="live-help" role="status">
           {host.reason}
+          {host.fixUrl ? (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="unlock__switch"
+                onClick={() => window.location.assign(host.fixUrl ?? "")}
+              >
+                Continue on localhost
+              </button>{" "}
+              (same vault data), then create with passkey.
+            </>
+          ) : null}
         </p>
       ) : !passkeyOk ? (
         <p className="live-help" role="status">
