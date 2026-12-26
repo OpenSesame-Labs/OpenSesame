@@ -292,6 +292,7 @@ export async function runVaultItems(
   try {
     await ensureVault(store, {
       createIfEmpty: command.name === "vault-new",
+      ...(given.readPassword ? { readCode: given.readPassword } : {}),
     });
     switch (command.name) {
       case "vault-new":

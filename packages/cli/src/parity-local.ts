@@ -22,13 +22,14 @@ async function openUnlockedStore(): Promise<VaultStore> {
   const { vaultStore } = await import(
     "@opensesame/app-core/lib/vault/store.js"
   );
-  vaultStore.lock();
+  // rehydrate leaves an in-memory passkey session alone. lock() would drop
+  // that session, and a password must not be asked to open what it dropped.
   vaultStore.rehydrate();
   const snapshot = vaultStore.getSnapshot();
-  if (snapshot.status !== "unlocked" || snapshot.awaitingSecondStep) {
-    throw new PasswordSealRefused();
+  if (snapshot.status === "unlocked" && !snapshot.awaitingSecondStep) {
+    return vaultStore;
   }
-  return vaultStore;
+  throw new PasswordSealRefused();
 }
 
 /** Resolve one os:// reference against the unlocked local vault. */

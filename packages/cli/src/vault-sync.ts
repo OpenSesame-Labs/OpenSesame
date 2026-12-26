@@ -3,9 +3,9 @@
  * terminal (ADR 0144), the same pass the Pages app runs:
  *
  *   - no vault here and a code: the vault is set up from the drive, and
- *     stays locked;
- *   - a vault here: it is merged only when this process already has it
- *     open. A password does not open it.
+ *     stays locked until its passkey opens it;
+ *   - a vault here: it is merged when this process already has it open,
+ *     or after the passkey opens it. A password does not open it.
  *
  * A code given once is sealed in the vault, so a later `vault sync` needs
  * none. Nothing printed names an item or a value: only what moved.
@@ -25,12 +25,12 @@ import {
   type DrivePairing,
   parsePairingCode,
 } from "@opensesame/app-core/lib/tailnet-sync/pairing.js";
-import { PasswordSealRefused } from "@opensesame/app-core/lib/vault/password-seal-refusal.js";
 import { defaultStateDir } from "@opensesame/app-core/node/host.js";
 import { emit } from "./output.js";
 import type { ParsedCommand } from "./parse.js";
 import { createAvailableCliVaultHost } from "./vault-host.js";
 import { useVaultKv } from "./vault-kv.js";
+import { ensureVault } from "./vault-unlock.js";
 
 type SyncCommand = Extract<ParsedCommand, { name: "vault-sync" }>;
 
@@ -85,9 +85,12 @@ export async function syncVault(
     adopted = (await adoptSnapshot(snapshot)) === "adopted";
     vaultStore.rehydrate();
   }
-  if (vaultStore.getSnapshot().status !== "unlocked") {
-    throw new PasswordSealRefused();
+  if (vaultStore.getSnapshot().status === "empty") {
+    throw new Error(
+      "There is no vault here yet. Pass --pair <code> to set it up from a drive.",
+    );
   }
+  await ensureVault(vaultStore);
   const tomb = vaultStore.activeTomb();
   const pairing = given ?? (await readDriveConfig(tomb));
   if (!pairing) {

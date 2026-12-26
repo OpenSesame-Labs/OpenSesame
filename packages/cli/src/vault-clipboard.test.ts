@@ -16,9 +16,11 @@ describe("vault clipboard helpers", () => {
     const helper = join(directory, "wl-copy");
     await writeFile(helper, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
     await chmod(helper, 0o700);
-    process.env.PATH = `${directory}:${originalPath ?? ""}`;
-    // No later tool is installed in this test PATH. The point is that the
-    // early-closing helper rejects instead of crashing on an EPIPE.
+    // Only the stand-in is on PATH. A real xclip later in PATH would accept
+    // the text and hide the refusal this test is about.
+    process.env.PATH = directory;
+    // The point is that the early-closing helper rejects instead of
+    // crashing on an EPIPE.
     await expect(writeClipboard("secret")).rejects.toThrow(
       /No clipboard tool accepted/,
     );

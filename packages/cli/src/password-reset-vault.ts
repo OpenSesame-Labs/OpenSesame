@@ -43,7 +43,9 @@ export async function openResetVault(
   );
   vaultStore.lock();
   vaultStore.rehydrate();
-  await ensureVault(vaultStore);
+  await ensureVault(vaultStore, {
+    ...(deps.readPassword ? { readCode: deps.readPassword } : {}),
+  });
   const item = activeItems([...vaultStore.getSnapshot().items]).find(
     (candidate) => candidate.id === itemId,
   );
