@@ -1,11 +1,15 @@
 /** @vitest-environment jsdom */
-// The recovery key sheet suite lives on the door module:
-// `screens/door/CreateVaultForm.test.tsx`.
+// Save, print, later, and escape live in the door suite and are not copied
+// here: `screens/door/CreateVaultForm.test.tsx`.
 import { describe, expect, it } from "vitest";
-import { GoToMyVault } from "../screens/door/CreateVaultForm.js";
+import { RecoveryKeyOffer, recoveryKeyFile } from "./RecoveryKeyOffer.js";
 
 describe("RecoveryKeyOffer", () => {
-  it("points the recovery key sheet suite at the door module", () => {
-    expect(typeof GoToMyVault).toBe("function");
+  it("names the key in the file the sheet downloads", () => {
+    const file = recoveryKeyFile("AAAA-BBBB");
+    expect(typeof RecoveryKeyOffer).toBe("function");
+    expect(file).toContain("OpenSesame recovery key");
+    expect(file).toContain("AAAA-BBBB");
+    expect(file).toContain("Anyone who has it can open your vault.");
   });
 });
