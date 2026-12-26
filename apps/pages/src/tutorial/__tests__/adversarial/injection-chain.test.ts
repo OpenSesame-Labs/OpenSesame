@@ -19,7 +19,7 @@ import {
   fakeAgentAnswering,
   runSupportTurn,
 } from "@opensesame/support-agent";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type SupportChain,
