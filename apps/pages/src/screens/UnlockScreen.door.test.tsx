@@ -15,8 +15,6 @@ import { UnlockScreen, unlockScreenDependencies } from "./UnlockScreen.js";
 import {
   ANSWERED,
   completeSetup,
-  goFirstRunSignIn,
-  goLocalOnly,
   identityBaseHolder,
   resetUnlockHarness,
   setupHolder,
