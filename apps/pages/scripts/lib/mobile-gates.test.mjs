@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
 import { doorRoads } from "./mobile-gates.mjs";
 
 describe("doorRoads", () => {
@@ -8,7 +9,7 @@ describe("doorRoads", () => {
       new URL("./front-door-contract.mjs", import.meta.url),
       "utf8",
     );
-    expect(contract).toContain('"Import passwords from a file"');
+    assert.ok(contract.includes('"Import passwords from a file"'));
     const names = [];
     const notes = [];
     const page = {
@@ -22,10 +23,10 @@ describe("doorRoads", () => {
         notes.push(note);
       },
     });
-    expect(names).toContain("Import passwords from a file");
-    expect(names).not.toContain("Import passwords");
-    expect(notes).toContain(
-      'front-door: "Import passwords from a file" is offered',
+    assert.ok(names.includes("Import passwords from a file"));
+    assert.equal(names.includes("Import passwords"), false);
+    assert.ok(
+      notes.includes('front-door: "Import passwords from a file" is offered'),
     );
   });
 });

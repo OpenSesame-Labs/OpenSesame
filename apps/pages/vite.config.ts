@@ -143,7 +143,17 @@ export default defineConfig({
     // (`linear-consent-popup-arming.test.mjs`), with the other `scripts/lib`
     // contracts. Root `vitest run scripts/lib` discovers `**/scripts/lib/**`,
     // so that file cannot stay on `node:test`.
-    exclude: [...configDefaults.exclude, "server/**"],
+    // The onboarding council script suites are the exception: a sweep runs
+    // them with `node --test`, and Vitest reports no suite for that runner.
+    // `npm test` runs those four files with the relay suites.
+    exclude: [
+      ...configDefaults.exclude,
+      "server/**",
+      "scripts/lib/memory-opfs-init.test.mjs",
+      "scripts/lib/mobile-gates.test.mjs",
+      "scripts/lib/webkit-passkey-mocks.test.mjs",
+      "scripts/onboarding-restore-sweep-shots.test.mjs",
+    ],
     // Real PIN/KDF and bundling suites share a bounded CPU budget, including related runs.
     maxWorkers: 1,
     testTimeout: 20_000,

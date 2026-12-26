@@ -1,6 +1,7 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
 
 const source = readFileSync(
   new URL("./webkit-passkey-mocks.mjs", import.meta.url),
@@ -55,7 +56,10 @@ async function prfBytes(salt, rawId) {
   const idBytes = new Uint8Array(
     rawId instanceof ArrayBuffer
       ? rawId
-      : rawId.buffer.slice(rawId.byteOffset, rawId.byteOffset + rawId.byteLength),
+      : rawId.buffer.slice(
+          rawId.byteOffset,
+          rawId.byteOffset + rawId.byteLength,
+        ),
   );
   const mixed = new Uint8Array(saltBytes.byteLength + idBytes.byteLength);
   mixed.set(saltBytes, 0);
@@ -75,8 +79,9 @@ describe("webkit passkey mocks", () => {
       },
     });
     const createdPrf = created.getClientExtensionResults().prf;
-    expect(createdPrf.enabled).toBe(true);
-    expect(new Uint8Array(createdPrf.results.first)).toEqual(
+    assert.equal(createdPrf.enabled, true);
+    assert.deepEqual(
+      new Uint8Array(createdPrf.results.first),
       await prfBytes(saltDefault, created.rawId),
     );
 
@@ -100,7 +105,8 @@ describe("webkit passkey mocks", () => {
         },
       },
     });
-    expect(new Uint8Array(got.getClientExtensionResults().prf.results.first)).toEqual(
+    assert.deepEqual(
+      new Uint8Array(got.getClientExtensionResults().prf.results.first),
       await prfBytes(saltNamed, got.rawId),
     );
   });
@@ -131,7 +137,8 @@ describe("webkit passkey mocks", () => {
         },
       },
     });
-    expect(new Uint8Array(got.getClientExtensionResults().prf.results.first)).toEqual(
+    assert.deepEqual(
+      new Uint8Array(got.getClientExtensionResults().prf.results.first),
       await prfBytes(saltDefault, got.rawId),
     );
   });
