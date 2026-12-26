@@ -20,7 +20,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BackupEnableSwitch } from "./BackupEnableSwitch.js";
 
