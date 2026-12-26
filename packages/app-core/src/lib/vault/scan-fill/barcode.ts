@@ -2,8 +2,8 @@
  * The PDF417 barcode reader for scan to fill.
  *
  * The reader is the ZXing WebAssembly build. Its bytes come from the copy
- * bundled with the app (or the installed package under Node), never from the
- * CDN the library defaults to, and the image never leaves the device.
+ * bundled with the app, never from the CDN the library defaults to, and the
+ * image never leaves the device.
  * A frame larger than the pixel cap is never decoded.
  */
 
@@ -21,8 +21,6 @@ type CanvasHost = {
   document?: { createElement: (tag: "canvas") => HTMLCanvasElement };
   createImageBitmap?: (source: Blob) => Promise<ImageBitmap>;
 };
-
-type NodeFs = { readFileSync: (path: string) => Uint8Array };
 
 type ReadHit = Readonly<{
   format?: string;
@@ -113,49 +111,6 @@ async function headerSize(blob: Blob): Promise<Size | null> {
   }
 }
 
-function nodeFs(): NodeFs | null {
-  // SAFETY: Node's runtime contract exposes process.getBuiltinModule; a browser host leaves it unset.
-  const host = globalThis as {
-    process?: { getBuiltinModule?: (name: string) => NodeFs };
-  };
-  const fs = host.process?.getBuiltinModule?.("node:fs");
-  return fs?.readFileSync ? fs : null;
-}
-
-function localPath(url: string): string | null {
-  if (url.startsWith("/@fs/")) {
-    return decodeURIComponent(url.slice("/@fs".length));
-  }
-  if (!url.startsWith("file:")) return null;
-  try {
-    const pathname = decodeURIComponent(new URL(url).pathname);
-    return /^\/[A-Za-z]:\//u.test(pathname) ? pathname.slice(1) : pathname;
-  } catch {
-    return null;
-  }
-}
-
-function readLocal(url: string): Uint8Array | null {
-  const path = localPath(url);
-  const fs = path === null ? null : nodeFs();
-  if (path === null || fs === null) return null;
-  try {
-    const bytes = new Uint8Array(fs.readFileSync(path));
-    return bytes.byteLength < 4 ? null : bytes;
-  } catch {
-    return null;
-  }
-}
-
-/** The installed package file under Node; empty in a browser bundle. */
-function packageHref(specifier: string): string {
-  try {
-    return import.meta.resolve?.(specifier) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 /**
  * True when `url` must not be fetched: a scheme, a protocol-relative URL,
  * a backslash, or whitespace that hides one. Same-origin paths may be.
@@ -179,15 +134,10 @@ export function wasmUrlLeavesOrigin(url: string): boolean {
 }
 
 /**
- * The bytes of a file bundled with this app: read from disk under Node, or
- * fetched from this origin with no redirect. Null for any other URL.
+ * The bytes of a file bundled with this app, fetched from this origin with no
+ * redirect. Null for any other URL.
  */
-async function bundledBytes(
-  url: string,
-  specifier: string,
-): Promise<Uint8Array | null> {
-  const local = readLocal(url) ?? readLocal(packageHref(specifier));
-  if (local) return local;
+async function bundledBytes(url: string): Promise<Uint8Array | null> {
   if (wasmUrlLeavesOrigin(url)) return null;
   try {
     const response = await fetch(url, { redirect: "manual" });
@@ -207,10 +157,7 @@ function arrayBufferOf(bytes: Uint8Array): ArrayBuffer {
 }
 
 async function loadReader(): Promise<Pdf417Reader | null> {
-  const bytes = await bundledBytes(
-    readerWasmUrl,
-    "zxing-wasm/reader/zxing_reader.wasm",
-  );
+  const bytes = await bundledBytes(readerWasmUrl);
   if (!bytes) return null;
   const zxing = await import("zxing-wasm/reader");
   // The binary is handed over, so the library's CDN `locateFile` is never asked.

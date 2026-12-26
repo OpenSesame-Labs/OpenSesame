@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
 const toPosix = (path) => path.replace(/\\/g, "/");
 
 export function chunkName(output) {
@@ -101,6 +104,47 @@ export function assetFileName({ names = [] }) {
   return names.includes("eng.traineddata.gz")
     ? "assets/ocr-[hash]/[name][extname]"
     : "assets/[name]-[hash][extname]";
+}
+
+const CORE = "tesseract-core-simd-lstm";
+const CORE_URL = new RegExp(`/tesseract\\.js-core/${CORE}\\.wasm\\.js\\?url$`);
+
+/**
+ * Tesseract's recognizer core as a script and a WebAssembly file (scan to
+ * fill, ADR 0234). The app names the package's one-file core, which carries
+ * the WebAssembly as text inside 3.9 MB of JavaScript. The package also ships
+ * the two apart, so the build writes those instead. The script looks for its
+ * WebAssembly by name, beside the worker that loads it (`assets/`), so that
+ * name takes the file's hash here.
+ */
+export function ocrCore() {
+  return {
+    name: "opensesame-tesseract-core",
+    apply: "build",
+    enforce: "pre",
+    load(id) {
+      const path = toPosix(id);
+      if (!CORE_URL.test(path)) return null;
+      const stem = path.slice(0, -".wasm.js?url".length);
+      const wasm = readFileSync(`${stem}.wasm`);
+      const hash = createHash("sha256").update(wasm).digest("hex").slice(0, 8);
+      const file = `${CORE}-${hash}.wasm`;
+      this.emitFile({
+        type: "asset",
+        fileName: `assets/${file}`,
+        source: wasm,
+      });
+      const parts = readFileSync(`${stem}.js`, "utf8").split(`"${CORE}.wasm"`);
+      if (parts.length !== 3)
+        throw new Error("Tesseract's core no longer names its WebAssembly");
+      const script = this.emitFile({
+        type: "asset",
+        name: `${CORE}.js`,
+        source: parts.join(JSON.stringify(file)),
+      });
+      return `export default "__VITE_ASSET__${script}__"`;
+    },
+  };
 }
 
 /** The build's output file names, chunks and assets together. */

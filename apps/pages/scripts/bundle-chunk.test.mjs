@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { test } from "vitest";
 import { bundleChunk } from "./bundle-chunk.mjs";
 import {
@@ -7,6 +8,7 @@ import {
   chunkName,
   firstLoadGroup,
   mergeable,
+  ocrCore,
 } from "./lib/code-splitting.mjs";
 
 test("schema initialization remains an evaluated dependency without workers", () => {
@@ -151,6 +153,29 @@ test("the OCR model keeps its name, so Tesseract can build its URL", () => {
     "assets/[name]-[hash][extname]",
   );
   assert.equal(assetFileName({}), "assets/[name]-[hash][extname]");
+});
+
+test("the text reader's WebAssembly ships as its own hashed file", () => {
+  const core = createRequire(import.meta.url).resolve(
+    "tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+  );
+  const files = [];
+  const context = { emitFile: (file) => `ref${files.push(file)}` };
+  const { load } = ocrCore();
+  assert.equal(load.call(context, core), null);
+  assert.equal(
+    load.call(context, `${core}?url`),
+    'export default "__VITE_ASSET__ref2__"',
+  );
+  const [wasm, script] = files;
+  assert.match(
+    wasm.fileName,
+    /^assets\/tesseract-core-simd-lstm-[0-9a-f]{8}\.wasm$/,
+  );
+  assert.equal(wasm.source.subarray(1, 4).toString(), "asm");
+  const name = wasm.fileName.slice("assets/".length);
+  assert.equal(script.source.split(`"${name}"`).length, 3);
+  assert.ok(!script.source.includes('"tesseract-core-simd-lstm.wasm"'));
 });
 
 test("packages, capability modules and checked file names stay put", () => {

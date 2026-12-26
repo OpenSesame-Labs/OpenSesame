@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "vitest";
+import { WebSocket } from "ws";
+import { startMqttBroker } from "./live-carriers.mjs";
 import {
   cutWhileLeaving,
   leavesOnClose,
@@ -116,4 +119,20 @@ test("a page being closed leaves the servers it still holds a socket to", async 
   assert.deepEqual(closes, [{ reason: "done" }]);
   assert.deepEqual([...leaving], ["127.0.0.1:4001"]);
   assert.equal(cutWhileLeaving(CUT, leaving), true);
+});
+
+test("the walk's MQTT broker answers a client's goodbye with a clean close", async () => {
+  const broker = await startMqttBroker();
+  try {
+    const client = new WebSocket(broker.url, "mqtt");
+    await once(client, "open");
+    // CONNECT (MQTT 3.1.1, clean session, client id "a"), then CONNACK.
+    client.send(Buffer.from("100d00044d5154540402003c000161", "hex"));
+    await once(client, "message");
+    client.send(Buffer.from("e000", "hex"));
+    const [code] = await once(client, "close");
+    assert.notEqual(code, 1006, "the connection was cut, not closed");
+  } finally {
+    await broker.stop();
+  }
 });
