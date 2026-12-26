@@ -17,6 +17,7 @@ import { lazyLeafChunk } from "./capability-lazy-leaves.mjs";
 const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 const require = createRequire(join(repo, "packages/app-core/package.json"));
 const sdkPackage = require.resolve("ai/package.json");
+const sdkRoot = join(dirname(sdkPackage), "/");
 const sdkEntry = join(
   dirname(sdkPackage),
   JSON.parse(await readFile(sdkPackage, "utf8")).exports["."].import,
@@ -175,8 +176,17 @@ async function buildFixture(partitionFacade, includeAI = true) {
 
 function includedEvidence(result) {
   const sdk = result.chunks.find((chunk) => chunk.name === "vendor-ai-sdk");
-  assert(
-    sdk?.modules[sdkEntry],
+  // The SDK's entry may only re-export, and then emits nothing of its own, so
+  // every module the package does emit is held to the partition.
+  const homes = result.chunks.filter((chunk) =>
+    Object.entries(chunk.modules).some(
+      ([id, module]) => id.startsWith(sdkRoot) && module.renderedLength > 0,
+    ),
+  );
+  assert(sdk, "Actual installed official SDK must be emitted");
+  assert.deepEqual(
+    homes.map((chunk) => chunk.name),
+    ["vendor-ai-sdk"],
     "Actual installed official SDK must remain in its existing partition",
   );
   const ownedFacade = result.graph.chunks.find((chunk) =>
