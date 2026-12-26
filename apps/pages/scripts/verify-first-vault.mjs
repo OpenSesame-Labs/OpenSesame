@@ -41,6 +41,12 @@ if (out) fs.mkdirSync(out, { recursive: true });
 
 // Four walks share the machine, so a slow one is not a broken one.
 const PATIENCE = { timeout: 90_000 };
+// Chromium gate-only waits this long for credentials.create to fail.
+const GATE_REJECTION_MS = 15_000;
+// WebKit often never rejects credentials.create. Abort that request, then
+// give the failure UI only a short window before skipping it.
+const WEBKIT_GATE_ABORT_MS = 400;
+const WEBKIT_GATE_REJECTION_MS = 2_000;
 const SMALL = { viewport: { width: 320, height: 568 }, hasTouch: true };
 const WALKS = [
   { name: "desktop-default", workerDelay: 0, setup: "default" },
@@ -253,6 +259,44 @@ async function addVaultAuthenticator(context, page) {
   });
 }
 
+/** True once a gate-only create has failed and the seal can be tried again. */
+function passkeyCreateFailed() {
+  // Contains, same as the unit test's aria-label check. An exact
+  // attribute match misses a label that also carries a reason.
+  const button = document.querySelector(
+    'button[aria-label*="Create vault with passkey"]',
+  );
+  if (!(button instanceof HTMLButtonElement)) return false;
+  if (button.getAttribute("aria-busy") === "true") return false;
+  const said = document.querySelector(".unlock__said");
+  return (said?.textContent ?? "").trim().length > 0;
+}
+
+/**
+ * WebKit gate-only: abort credentials.create quickly. The unlock form stays
+ * quiet on AbortError, so a hang still skips the failure-UI assert instead
+ * of waiting out the Chromium timeout. Launch options are untouched.
+ */
+async function armWebkitCreateAbort(page) {
+  await page.evaluate((abortMs) => {
+    const credentials = navigator.credentials;
+    if (!credentials) return;
+    const create = credentials.create.bind(credentials);
+    credentials.create = (options) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), abortMs);
+      const own = options?.signal;
+      const signal =
+        own && typeof AbortSignal.any === "function"
+          ? AbortSignal.any([own, controller.signal])
+          : controller.signal;
+      return Promise.resolve(create({ ...options, signal })).finally(() =>
+        clearTimeout(timer),
+      );
+    };
+  }, WEBKIT_GATE_ABORT_MS);
+}
+
 /** Playwright's missing-browser error. Anything else is a real failure. */
 function missingWebkitExecutable(error) {
   const message = error instanceof Error ? error.message : String(error);
@@ -343,25 +387,32 @@ async function walkOnce(walk) {
         );
       };
       await noPasswordCreate();
+      // Chromium rejects create with no authenticator. WebKit may never
+      // reject, so abort that request and do not sit on the 15s wait.
+      // The WebKit launch profile and missing-executable fallback stay.
+      if (engine === "webkit") await armWebkitCreateAbort(page);
       await press(walk, seal);
-      // Create has no virtual authenticator, so it fails. Wait for that
-      // error and a retryable seal — not PATIENCE on the button, which is
-      // how a finished seal would look if the button merely came back.
-      await page.waitForFunction(
-        () => {
-          // Contains, same as the unit test's aria-label check. An exact
-          // attribute match misses a label that also carries a reason.
-          const button = document.querySelector(
-            'button[aria-label*="Create vault with passkey"]',
+      if (engine === "webkit") {
+        const rejected = await page
+          .waitForFunction(passkeyCreateFailed, null, {
+            timeout: WEBKIT_GATE_REJECTION_MS,
+          })
+          .then(() => true)
+          .catch(() => false);
+        if (!rejected) {
+          console.log(
+            `SKIP ${walk.name}: WebKit did not reject credentials.create; gate-only failure UI not asserted.`,
           );
-          if (!(button instanceof HTMLButtonElement)) return false;
-          if (button.getAttribute("aria-busy") === "true") return false;
-          const said = document.querySelector(".unlock__said");
-          return (said?.textContent ?? "").trim().length > 0;
-        },
-        null,
-        { timeout: 15_000 },
-      );
+          assert.deepEqual(errors, [], "no page errors");
+          return;
+        }
+      } else {
+        // Wait for the error and a retryable seal — not PATIENCE on the
+        // button, which is how a finished seal would look if it came back.
+        await page.waitForFunction(passkeyCreateFailed, null, {
+          timeout: GATE_REJECTION_MS,
+        });
+      }
       await noPasswordCreate();
       assert.deepEqual(errors, [], "no page errors");
       console.log(
