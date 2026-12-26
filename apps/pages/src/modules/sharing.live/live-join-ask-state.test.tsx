@@ -3,6 +3,7 @@ import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
 import * as localDirectory from "@opensesame/app-core/lib/local-directory.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { sessionStore } from "@opensesame/app-core/ports.js";
 import {
   act,
   cleanup,
@@ -14,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
 import {
+  liveJoinRecoveryDebtKey,
   MISSING_OWNER as missingOwner,
   useAsk,
 } from "./live-join-ask-state.js";
@@ -52,20 +54,28 @@ const originalHooks = { ...vaultHooksSeams };
 const readLocalDirectory = vi.spyOn(localDirectory, "readLocalDirectory");
 const joinLive = vi.spyOn(liveSession, "joinLive");
 
+function forgetStoredRecoveryDebt(): void {
+  sessionStore().removeItem(liveJoinRecoveryDebtKey(vaultStore.activeTomb()));
+}
+
 beforeEach(() => {
   sealJoinerVault.mockReset();
   joinLive.mockReset();
   joinLive.mockResolvedValue(undefined as never);
   readLocalDirectory.mockReset();
   readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+  forgetStoredRecoveryDebt();
   clearJoinDraft();
   joinDraft.sealBlocked = false;
+  joinDraft.failed = "";
   joinDraft.name = "  Alex  ";
 });
 afterEach(() => {
   cleanup();
+  forgetStoredRecoveryDebt();
   clearJoinDraft();
   joinDraft.sealBlocked = false;
+  joinDraft.failed = "";
   Object.assign(vaultHooksSeams, originalHooks);
 });
 
