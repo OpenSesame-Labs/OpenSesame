@@ -5,6 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { loadInventory } from "./capability-compose-state.mjs";
+import { dismissGateOffers } from "./front-door.mjs";
 
 const CANONICAL_ICON = `data:image/svg+xml;base64,${readFileSync(
   new URL("../../public/icon.svg", import.meta.url),
@@ -103,6 +104,7 @@ export async function checkFrontDoor(page, check, text) {
  * applies Default and opens the passkey seal.
  */
 export async function walkSetupCeremony(page, check, snap) {
+  await dismissGateOffers(page);
   await page.getByRole("button", { name: "Set up your own" }).click();
   const onChoice = await snap(page, "A2-setup-configuration");
   for (const choice of ["Minimal", "Default", "Full", "Custom"]) {

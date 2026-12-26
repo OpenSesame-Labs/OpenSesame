@@ -11,6 +11,7 @@ import {
 import type { VaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { VaultStatus } from "./live-join-ask-state.js";
 
+/** This device only. A security key is not attached on the join seal. */
 const PLATFORM = { attachment: "platform" as const };
 
 /** Seals the joiner's own vault with a passkey before a live ask (ADR 0180). */

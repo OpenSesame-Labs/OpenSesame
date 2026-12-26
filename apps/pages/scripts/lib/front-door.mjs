@@ -29,7 +29,8 @@ export function doorSetup(page) {
   });
 }
 
-async function dismissGateOffers(page) {
+/** First-visit offers sit over the roads and would take the click. */
+export async function dismissGateOffers(page) {
   const dismiss = page.getByRole("button", { name: /^Dismiss offer:/ });
   for (let guard = 0; guard < 4; guard += 1) {
     if (!(await dismiss.first().isVisible().catch(() => false))) break;
