@@ -45,10 +45,20 @@ it("reserves a separate hero band on a phone and fits within the form gutter", (
   const pane = element(0, 0, 320, 568);
   const card = element(20, 120, 280, 430);
   const notes = element(20, 570, 280, 120);
-  const { result } = renderHook(() => useUnlockHeroLayout(pane, card, notes));
+  const { result, unmount } = renderHook(() =>
+    useUnlockHeroLayout(pane, card, notes),
+  );
   const hero = result.current;
   expect(hero.left).toBe(20);
   expect(hero.left + hero.size * 7.78).toBeLessThanOrEqual(300);
   expect(hero.top + hero.size * 1.05).toBeLessThanOrEqual(100);
-  expect(Number.parseFloat(pane.current.style.paddingTop)).toBeGreaterThan(80);
+  const { style } = pane.current;
+  expect(Number.parseFloat(style.paddingTop)).toBeGreaterThan(80);
+  // The sticky tools row takes this off its offset, so the two must agree.
+  expect(
+    Number.parseFloat(style.getPropertyValue("--unlock-hero-band")),
+  ).toBeCloseTo(Number.parseFloat(style.paddingTop), 2);
+  unmount();
+  expect(style.paddingTop).toBe("");
+  expect(style.getPropertyValue("--unlock-hero-band")).toBe("");
 });

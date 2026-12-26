@@ -262,8 +262,28 @@ async function setupGate(env, page, walkHere) {
   await page.getByRole("button", { name: "Skip all" }).first().click();
 }
 
+/** Scrolled to its first field, a phone's form stays clear of the pinned key. */
+async function fieldClearsKey(page, { phone, width, check }) {
+  if (!phone) return;
+  const pin = page.getByLabel("Device PIN", { exact: true });
+  const gap = await pin.evaluate((field) => {
+    const pane = field.closest(".unlock");
+    const was = pane.scrollTop;
+    const key = document.querySelector('button[aria-label="Support"]');
+    field.scrollIntoView({ block: "start", behavior: "instant" });
+    const clear =
+      field.getBoundingClientRect().top - key.getBoundingClientRect().bottom;
+    pane.scrollTo({ top: was, behavior: "instant" });
+    return Math.round(clear);
+  });
+  check(
+    gap >= 0,
+    `${width}px seal PIN: scrolled, the first field is clear of the key (${gap}px)`,
+  );
+}
+
 /** The passkey-or-PIN form: each method, then a vault made. */
-async function sealGate(page, walkHere) {
+async function sealGate(page, walkHere, env) {
   await openDeviceKeyForm(page);
   const passkey = page.getByRole("tab", { name: "Passkey", exact: true });
   if ((await passkey.count()) > 0) {
@@ -271,6 +291,7 @@ async function sealGate(page, walkHere) {
     await walkHere("seal passkey", ["gate.unlock.passkey"]);
   }
   await page.getByRole("tab", { name: "PIN", exact: true }).click();
+  await fieldClearsKey(page, env);
   await walkHere("seal PIN", ["gate.unlock"]);
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
@@ -290,7 +311,7 @@ export async function gatePass(env) {
   try {
     await doorGate(env, page, walkHere);
     await setupGate(env, page, walkHere);
-    await sealGate(page, walkHere);
+    await sealGate(page, walkHere, env);
     // Unlock: the vault just sealed, on a fresh load, which locks it.
     await page.goto(`${origin}${base}vault`, { waitUntil: "domcontentloaded" });
     await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 20000 });
