@@ -6,12 +6,14 @@ const COPIED_MESSAGE = "Copied. Add your secret if pepper is on.";
 
 /**
  * The first-password walk leaves Password options closed and pepper at its
- * default. A run that sets a pepper position opens the options itself, off
- * the walk, so the copy and recovery checks below still have a slice to read.
+ * default. A run that sets a pepper position, or empties the generator's
+ * rules, opens the options itself, off the walk, so its checks have a panel.
  */
 export async function preparePepperPosition(page) {
   const position = process.env.TUTORIALS_PEPPER_POSITION;
-  if (!position && process.env.TUTORIALS_PEPPER_AFTER_GENERATE !== "1") return;
+  const failure = process.env.TUTORIALS_GENERATION_FAILURE === "1";
+  const after = process.env.TUTORIALS_PEPPER_AFTER_GENERATE === "1";
+  if (!position && !after && !failure) return;
   await page.getByRole("button", { name: "Password options" }).first().click();
   if (!position) return;
   await page
