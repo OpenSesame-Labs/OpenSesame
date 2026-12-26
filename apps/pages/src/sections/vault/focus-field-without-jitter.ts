@@ -21,8 +21,34 @@ export function focusFieldWithoutJitter(
   view.requestAnimationFrame(() => {
     reveal.delete(node);
     if (!node.isConnected || !outsideViewport(node)) return;
+    const box = node.getBoundingClientRect();
+    const status = node.ownerDocument.querySelector(".statusline");
+    if (
+      status instanceof HTMLElement &&
+      coveredBy(box, status.getBoundingClientRect())
+    ) {
+      revealPastStatusline(node, box, status.getBoundingClientRect());
+      return;
+    }
     node.scrollIntoView({ block: "nearest", behavior: "instant" });
   });
+}
+
+/** Move the field clear of a status line that `nearest` will not. */
+function revealPastStatusline(
+  node: HTMLElement,
+  box: DOMRect,
+  bar: DOMRect,
+): void {
+  const overlap = box.bottom - bar.top;
+  if (overlap <= 0) return;
+  const delta = overlap + 8;
+  const detail = node.closest(".vault__detail");
+  if (detail instanceof HTMLElement) {
+    detail.scrollTop += delta;
+    return;
+  }
+  node.ownerDocument.defaultView?.scrollBy({ top: delta, behavior: "instant" });
 }
 
 function outsideViewport(node: HTMLElement): boolean {

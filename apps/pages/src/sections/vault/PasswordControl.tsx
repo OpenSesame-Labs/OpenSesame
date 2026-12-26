@@ -105,8 +105,13 @@ export function PasswordControl({
     const field = passwordField.current;
     if (field && field.value === shown) refreshGuideTextReady(field);
   }, [shown]);
-  // A later visit must not find the password step already finished.
-  useEffect(() => () => setEditorPasswordCommitted(false), []);
+  // EditorForm keeps this control mounted when the open item changes.
+  // A commit from the previous item must not finish the next one's step.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: method.id is the open item, not an input
+  useEffect(() => {
+    setEditorPasswordCommitted(false);
+    return () => setEditorPasswordCommitted(false);
+  }, [method.id]);
   const commitPassword = (value: string) => {
     setEditorPasswordCommitted(value.trim() !== "");
   };

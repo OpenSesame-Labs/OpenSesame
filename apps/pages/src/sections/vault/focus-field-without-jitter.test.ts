@@ -186,7 +186,8 @@ describe("focusFieldWithoutJitter", () => {
     await new Promise((resolve) => {
       requestAnimationFrame(() => resolve(undefined));
     });
-    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(detail.scrollTop).toBe(744 - 720 + 8);
   });
 
   it("leaves a field inside the pane and clear of the status line", async () => {

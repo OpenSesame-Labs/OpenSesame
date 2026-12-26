@@ -256,4 +256,29 @@ describe("PasswordControl generate key", () => {
     expect(readGuidePredicate("editor.password.committed")).toBe(true);
     expect(report).not.toHaveBeenCalled();
   });
+
+  it("clears a committed password when the open item changes", async () => {
+    registerGuidePredicates();
+    const view = render(
+      <PasswordControl
+        method={method()}
+        onEdit={() => {}}
+        options={{ open: false, controls: "m1-options", onToggle: () => {} }}
+      />,
+    );
+    const field = screen.getByPlaceholderText(
+      "Enter a password or tap generate",
+    );
+    field.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
+    view.rerender(
+      <PasswordControl
+        method={{ ...method(), id: "m2" }}
+        onEdit={() => {}}
+        options={{ open: false, controls: "m2-options", onToggle: () => {} }}
+      />,
+    );
+    expect(readGuidePredicate("editor.password.committed")).toBe(false);
+  });
 });
