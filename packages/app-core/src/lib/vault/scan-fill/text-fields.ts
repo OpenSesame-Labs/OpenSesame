@@ -194,10 +194,13 @@ function findRouting(text: string, account: string): string {
   return "";
 }
 
-/** A labelled account number; a masked one ("1234 **** 5678") fills nothing. */
+/**
+ * A labelled account number, read whole: a masked one ("1234 **** 5678") or
+ * one too long for an account number fills nothing, never a prefix of it.
+ */
 function findAccountNumber(text: string): string {
   const match =
-    /\b(?:ACCOUNT|ACCT|A\/C)(?: ?(?:NO|NUMBER|#))?\.? ?[:#]? ?(\d[\d -]{2,20}\d)\b(.*)$/mu.exec(
+    /\b(?:ACCOUNT|ACCT|A\/C)(?: ?(?:NO|NUMBER|#))?\.? ?[:#]? ?(\d(?:[ -]?\d)*)(.*)$/mu.exec(
       text.toUpperCase(),
     );
   if (/^[ -]*[*X•·]/u.test(match?.[2] ?? "")) return "";
