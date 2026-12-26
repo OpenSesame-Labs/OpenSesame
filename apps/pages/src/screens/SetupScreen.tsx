@@ -187,21 +187,25 @@ export function SetupScreen({
   function startCommit(id: AppliedConfiguration) {
     dismissMinimalConfirm();
     setPending(id);
-    void applySetupConfiguration(id)
-      .then((result) => {
-        if (result === "applied") {
-          configurationCommitted.current = true;
-          committing.current = false;
-          finish([]);
-        } else {
-          committing.current = false;
-          setPending(null);
-        }
-      })
-      .catch(() => {
+    // Skip all and the profile roads return immediately while either lock is
+    // set. A throw (not only a "refused" result) has to release both, or the
+    // choice stays stuck after the apply rejects.
+    let applied = false;
+    void (async () => {
+      try {
+        const result = await applySetupConfiguration(id);
+        if (result !== "applied") return;
+        applied = true;
+        configurationCommitted.current = true;
+        finish([]);
+      } catch {
+        // Nothing was stored. `applied` stays false so the finally releases.
+        applied = false;
+      } finally {
         committing.current = false;
-        setPending(null);
-      });
+        if (!applied) setPending(null);
+      }
+    })();
   }
 
   function choose(id: ConfigurationChoice) {
