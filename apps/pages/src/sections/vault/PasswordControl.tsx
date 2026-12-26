@@ -78,6 +78,9 @@ export function PasswordControl({
     "editor.generate-password",
     { activation: "manual" },
   );
+  const passwordGuide = useGuideTarget<HTMLInputElement>(
+    "item.editor.password",
+  );
   const optionsRef = useGuideTargetPair<HTMLButtonElement>(
     "editor.password-options",
     options.open ? "editor.password-options-open" : undefined,
@@ -91,10 +94,12 @@ export function PasswordControl({
     <div className="editor__inline editor__inline--adorned">
       <input
         id={`${method.id}-password`}
+        ref={passwordGuide}
         type={reveal ? "text" : "password"}
         autoComplete="new-password"
         spellCheck={false}
         maxLength={FIELD_LIMITS.secret}
+        placeholder="Enter a password or tap generate"
         value={shownPassword(method)}
         onChange={(event) => onEdit(holdValue(method, event.target.value))}
       />
