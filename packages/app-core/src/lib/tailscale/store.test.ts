@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -9,6 +8,7 @@ import {
   runtimeFixture,
   runtimePassword,
 } from "../secret-backends/runtime.test-support.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   assertTailscaleAppCurrent,
@@ -18,6 +18,7 @@ import {
   readTailscaleApp,
   saveTailscaleApp,
 } from "./store.js";
+
 const config = {
   apiBase: "https://api.tailscale.com/",
   tailnet: "-",

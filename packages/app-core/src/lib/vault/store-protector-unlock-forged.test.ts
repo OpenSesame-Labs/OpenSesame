@@ -11,6 +11,7 @@ import {
 } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvGet, kvSet } from "../kv.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { publishUntestedAgeRecipient } from "./protection/adapters/age-recipient.js";
 import {
   manifestWithoutAuth,
@@ -22,7 +23,6 @@ import {
   clearVaultSurface,
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 beforeEach(clearVaultSurface);
 

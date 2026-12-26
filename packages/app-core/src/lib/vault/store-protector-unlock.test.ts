@@ -14,6 +14,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { generateAgeKeyPair } from "../age-keys.js";
 import { kvGet, kvSet } from "../kv.js";
 import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
+import {
   GCP_KEY,
   HEADER_KEY,
   KEY_ARN,
@@ -25,7 +29,6 @@ import {
 import { VaultStore } from "./store.js";
 import { LOCK_AFTER_FAILS } from "./store-scope.js";
 import { enrollTotp } from "./store-totp.fixture.js";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 beforeEach(clearVaultSurface);
 

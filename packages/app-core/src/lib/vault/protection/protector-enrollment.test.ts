@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import { generateAgeKeyPair } from "../../age-keys.js";
 import { kvGet } from "../../kv.js";
+import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import { VaultStore } from "../store.js";
 import { ProtectionError } from "./errors.js";
 import {

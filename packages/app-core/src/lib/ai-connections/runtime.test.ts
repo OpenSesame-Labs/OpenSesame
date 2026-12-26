@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -16,6 +15,7 @@ import {
   runtimeFixture,
   runtimePassword,
 } from "../secret-backends/runtime.test-support.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { vfsFlush } from "../vfs.js";
 import { aiConnectionDraft } from "./presets.js";

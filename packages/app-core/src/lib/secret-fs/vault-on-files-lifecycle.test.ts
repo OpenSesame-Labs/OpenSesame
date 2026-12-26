@@ -1,9 +1,12 @@
 import { getEventListeners } from "node:events";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { configureHost, host } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
 import { resetVaultDestroyChannelForTest } from "../vault/lock-events.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import type { VaultStore } from "../vault/store.js";
 import { makeMemorySecretFiles } from "./memory.js";
 import {

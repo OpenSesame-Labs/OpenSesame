@@ -1,5 +1,4 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
 import { ensureDeviceIdentityKey } from "./device-identity-key.js";
@@ -11,8 +10,8 @@ import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
-import { openNativeS3Backup } from "./native-s3-backup.js";
 import { configureNativeS3, nativeS3Cleanup } from "./native-s3.js";
+import { openNativeS3Backup } from "./native-s3-backup.js";
 import {
   type SecretBackendBackupHandle,
   backUpVaultToSecretBackend,
@@ -24,8 +23,9 @@ import {
 } from "./secret-backends/runtime.test-support.js";
 import { nativeS3BackupFixture } from "./test/native-s3-backup-fixtures.js";
 import { unwrapExportedVaultKey } from "./vault/offline-backup-file.js";
-import { bodyPortOf } from "./vault/store-device-key.js";
+import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { vaultStore } from "./vault/store.js";
+import { bodyPortOf } from "./vault/store-device-key.js";
 
 let fixture: Awaited<ReturnType<typeof nativeS3BackupFixture>>;
 const handles: SecretBackendBackupHandle[] = [];

@@ -17,6 +17,10 @@ import { unlockWithPasswordAfterDuressGate } from "../../../screens/unlock/unloc
 import { visiblePassword } from "../../account.test-support.js";
 import { forgetDeviceIdentityKeyInFlightForTests } from "../../device-identity-key.js";
 import { kvDelete, kvGet } from "../../kv.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../../vault/password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import {
   BODY_PATH,
@@ -34,7 +38,6 @@ import { duressSessionFence } from "../session/fence.js";
 import { enableDuressCode } from "../settings/device-duress.js";
 import { DECOY_SCRATCH_TOMB } from "../store/decoy-scratch.js";
 import { clearEnrollmentStateForUnlock } from "../store/unlock-enrollment.js";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../../vault/password-unlock.test-support.js";
 
 /** The shipped effects seam; a test that takes the runners away puts it back. */
 const shipped = duressContinueSeams.runEffects;

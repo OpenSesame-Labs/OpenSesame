@@ -1,8 +1,8 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, expect, it } from "vitest";
 import { readDeviceRows } from "../device-connector-records.js";
 import { kvForgetAll } from "../kv.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   backUpVaultToSecretBackend,
@@ -27,6 +27,7 @@ import {
   readSecretBackendConnection,
 } from "./store.js";
 import { bindSecretBackendTransport } from "./transport.js";
+
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();

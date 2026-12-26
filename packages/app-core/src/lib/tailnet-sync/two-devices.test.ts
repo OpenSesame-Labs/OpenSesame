@@ -12,12 +12,15 @@ import {
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 import { buildDriveSnapshot } from "./snapshot.js";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const PIN = "48291573";

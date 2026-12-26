@@ -16,6 +16,7 @@ import type {
 import { createTestHost } from "../../test-host.js";
 import { kvDelete } from "../kv.js";
 import { type PagesProject, projectSeams } from "../projects.js";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { VaultStore, vaultStore } from "../vault/store.js";
 import { vaultsSeams } from "../vaults.js";
 import {
@@ -48,7 +49,6 @@ import {
 } from "./observer.js";
 import { type DrivePairing, formatPairingCode } from "./pairing.js";
 import { buildDriveSnapshot } from "./snapshot.js";
-import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const CODE = formatPairingCode(PAIRING);

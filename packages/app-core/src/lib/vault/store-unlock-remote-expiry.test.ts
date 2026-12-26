@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { readFile } from "../vfs.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import * as recovery from "./recovery-codes.js";
 import { PENDING_CHALLENGE_MS } from "./second-step-guard.js";
 import { PASSWORD } from "./store-ops.fixture.js";

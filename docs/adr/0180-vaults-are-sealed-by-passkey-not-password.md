@@ -4,7 +4,10 @@
 - **Date:** 2026-10-06
 - **Deciders:** OpenSesame maintainers
 - **Amended by:** [ADR 0232](0232-a-new-vault-is-one-page-and-a-password.md)
-  (§1: a strong password may seal a new vault, and is what the first page asks for)
+  (§1: a strong password may seal a new vault, and is what the first page asks
+  for); ADR 0232 §1, §2 and §9 amended back on 2026-12-26 (the passkey is the
+  only seal, and Pages product code refuses a password create, seal or open —
+  see ADR 0232's amendment)
 - **Supplements:** ADR 0091 ([account exits and the unlock ceremony](0091-account-exits-and-unlock-ceremony.md)),
   ADR 0158 ([Settings rows act or are absent](0158-settings-rows-act-or-are-absent.md))
 

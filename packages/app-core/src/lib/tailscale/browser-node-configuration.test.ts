@@ -1,5 +1,4 @@
 import { rootCertificates } from "node:tls";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   DEVICE_CONNECTOR_KEYS,
@@ -10,6 +9,7 @@ import {
   runtimeFixture,
   runtimePassword,
 } from "../secret-backends/runtime.test-support.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { TailscalePeerHTTPConfiguration } from "./browser-node-peer-http.js";
 import {

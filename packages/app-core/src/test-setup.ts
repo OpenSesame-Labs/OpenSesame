@@ -5,10 +5,10 @@
  */
 import { loadPack, packEntries } from "@opensesame/vault-item-types";
 import { afterEach } from "vitest";
-import { clearNotices } from "./lib/notices.js";
-import { refusePasswordSealForTests } from "./lib/vault/unlock-secret-guard.js";
 import { configureHost } from "./host.js";
 import { installWipeGuard } from "./lib/duress/wipe/test-guard.js";
+import { clearNotices } from "./lib/notices.js";
+import { refusePasswordSealForTests } from "./lib/vault/unlock-secret-guard.js";
 import { createTestHost, repairInertWebStorage } from "./test-host.js";
 import { assertOwnedStorageWrites } from "./test-host-storage-writes.js";
 

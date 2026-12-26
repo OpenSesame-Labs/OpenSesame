@@ -10,7 +10,7 @@ import {
   sealNewVault,
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
-import type { VaultStatus } from "./live-join-ask-state.js";
+import type { VaultStatus } from "./live-join-owner-proof.js";
 
 /** This device only. A security key is not attached on the join seal. */
 const PLATFORM = { attachment: "platform" as const };

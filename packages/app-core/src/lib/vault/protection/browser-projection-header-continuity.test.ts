@@ -1,5 +1,5 @@
 /** Genuine projection crypto completion holds; no owner or MAC verdict is supplied. */
-import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
+
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet, kvSet } from "../../kv.js";
@@ -14,6 +14,7 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import * as manifestAuth from "./manifest-auth.js";

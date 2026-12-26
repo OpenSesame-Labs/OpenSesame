@@ -3,7 +3,6 @@
  * seeded with the items the walk is about, the arming call, and a scan that
  * says which strings appear in clear in anything the device stores.
  */
-import { createVaultWithPasswordForTests } from "./../../vault/password-unlock.test-support.js";
 
 import {
   type AccountItem,
@@ -15,6 +14,7 @@ import { unlockWithPasswordAfterDuressGate } from "../../../screens/unlock/unloc
 import { plainAccount } from "../../account.test-support.js";
 import { kvGet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
+import { createVaultWithPasswordForTests } from "./../../vault/password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import {
   BODY_PATH,

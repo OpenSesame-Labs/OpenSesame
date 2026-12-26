@@ -1,9 +1,9 @@
-import { createItem } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import * as vaultCore from "@opensesame/vault-core";
+import { createItem } from "@opensesame/vault-core";
 import { expect, it, vi } from "vitest";
 import * as trustedUnlock from "../trusted-unlock.js";
 import { readFile } from "../vfs.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { PASSWORD, newStore } from "./store-ops.fixture.js";
 import {
   MARKER,

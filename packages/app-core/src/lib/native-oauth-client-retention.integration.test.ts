@@ -1,5 +1,4 @@
 import { afterEach, expect, it } from "vitest";
-import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -11,13 +10,13 @@ import {
 } from "./native-connector-store.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import {
-  configureNativeOAuthClient,
-  nativeOAuthClientClassification,
-} from "./native-oauth-client-config.js";
-import {
   CLIENT_SECRET,
   nativeOAuthClientFixture,
 } from "./native-oauth-client.test-support.js";
+import {
+  configureNativeOAuthClient,
+  nativeOAuthClientClassification,
+} from "./native-oauth-client-config.js";
 import { createNativeOAuthResourceDriver } from "./native-oauth-resource-driver.js";
 import {
   nativeOAuthGuard,
@@ -25,8 +24,10 @@ import {
 } from "./native-oauth-session.js";
 import { localVaultSessionGuard } from "./secret-backends/local-vault-port.js";
 import { runtimePassword } from "./secret-backends/runtime.test-support.js";
+import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
+
 const closes: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();

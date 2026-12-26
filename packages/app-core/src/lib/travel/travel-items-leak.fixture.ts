@@ -3,7 +3,6 @@
  * one distinctive string per place an item keeps something, and a reader that
  * collects every surface the owner's key can open.
  */
-import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
 
 import {
   type Folder,
@@ -25,6 +24,7 @@ import { resetHistoryBackupMemory } from "../history-backup-idb.js";
 import { kvDelete, kvGet } from "../kv.js";
 import { projectScopedKeys } from "../projects.js";
 import { resetPasswordHistoryForTest } from "../vault/password-history.js";
+import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   BODY_PATH,

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 /**
  * A vault directory that has been tampered with (ADR 0182): a secret's file
  * deleted, put back at an older revision, swapped for another's, renamed by
@@ -15,7 +16,6 @@ import {
   startProcess,
   versionedPath,
 } from "./vault-on-files.support.js";
-import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 export function tamperCases(
   inProcess: InProcess,

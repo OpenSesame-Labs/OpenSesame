@@ -13,8 +13,8 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { VaultCorruptError, VaultStore, readTombHeader } from "./store.js";
 import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+import { VaultCorruptError, VaultStore, readTombHeader } from "./store.js";
 
 const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);

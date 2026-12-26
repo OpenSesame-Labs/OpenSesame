@@ -1,5 +1,4 @@
 import { createCredential } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -8,8 +7,9 @@ import {
   updateDeviceConfigurationDurable,
 } from "../device-connector-records.js";
 import { kvGet } from "../kv.js";
-import { readVaultCredentials } from "../vault-credential-custody.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import { readVaultCredentials } from "../vault-credential-custody.js";
 import { secretBackendCredentialTarget } from "./credential-custody.js";
 import { secretBackendDraft } from "./presets.js";
 import {

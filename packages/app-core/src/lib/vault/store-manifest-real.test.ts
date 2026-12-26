@@ -24,8 +24,8 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 
 const PASSWORD = "correct horse battery staple";
 

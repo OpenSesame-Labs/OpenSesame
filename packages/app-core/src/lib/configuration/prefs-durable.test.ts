@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { kvDelete } from "../kv.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import {
   ATTEMPTS_KEY,
   PREFS_CONFIG_PATH,

@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { generateAgeKeyPair, writeAgeKeyConfig } from "../../lib/age-keys.js";
-import { AGE_KEYS_CONFIG_PATH } from "../../lib/age-keys.js";
+import {
+  AGE_KEYS_CONFIG_PATH,
+  generateAgeKeyPair,
+  writeAgeKeyConfig,
+} from "../../lib/age-keys.js";
 import { AWS_KMS_CONFIG_PATH } from "../../lib/aws-kms-config.js";
 import { GCP_KMS_CONFIG_PATH } from "../../lib/gcp-kms-config.js";
 import { kvDelete, kvGet } from "../../lib/kv.js";
+import { createVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 import { crc32cDecimalString } from "../../lib/vault/protection/adapters/gcp-kms.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../lib/vault/store.js";
 import { LEGACY_PREFS_KEY } from "../../lib/vault/tomb-migration.js";
@@ -23,7 +27,6 @@ import {
   testAgeRecipientFlow,
   testCloudFlow,
 } from "./vault-protector-enrollment-model.js";
-import { createVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);

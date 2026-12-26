@@ -5,12 +5,7 @@
  * gains nothing: the vault keeps its principal unless its person asked for the
  * backup's identity and the vault had done nothing yet.
  */
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "./password-unlock.test-support.js";
 
-/** @vitest-environment jsdom */
 import type { JsonObject } from "@opensesame/os-domain";
 import { createItem, deviceKeyField } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +20,11 @@ import {
   onDevice,
 } from "../tailnet-sync/devices.fixture.js";
 import { offlineBackupFile, sealedVaultText } from "./offline-backup-file.js";
+/** @vitest-environment jsdom */
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 
 const PASSWORD = "correct horse battery staple";

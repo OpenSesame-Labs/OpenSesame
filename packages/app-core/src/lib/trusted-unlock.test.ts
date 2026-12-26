@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
 import { kvDelete } from "./kv.js";
 import {
   readTrustedUnlock,
   trustedUnlockSeams,
   writeTrustedUnlock,
 } from "./trusted-unlock.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./vault/password-unlock.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import {
   BODY_PATH,

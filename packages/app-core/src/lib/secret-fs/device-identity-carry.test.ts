@@ -1,5 +1,4 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deviceKeyField } from "@opensesame/vault-core";
@@ -11,6 +10,10 @@ import {
   readStoredDeviceIdentityKey,
   writeStoredDeviceIdentityKey,
 } from "../device-identity-key.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
 import { PASSWORD, newStore } from "../vault/store-ops.fixture.js";
 import { installUnlockRacesFixture } from "../vault/store-unlock-races.fixture.js";

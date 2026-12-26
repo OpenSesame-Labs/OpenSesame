@@ -21,8 +21,8 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import { writeSavedItems } from "./item-writes.js";
-import { vaultStore } from "./store.js";
 import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+import { vaultStore } from "./store.js";
 
 const PASSWORD = "correct horse battery staple";
 const CANARY = "canary-secret-value-9f3a";

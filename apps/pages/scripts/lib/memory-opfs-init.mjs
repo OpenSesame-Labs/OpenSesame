@@ -102,7 +102,9 @@ export function memoryOpfs() {
     return new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () =>
-        reject(request.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+        reject(
+          request.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+        );
     });
   }
 
@@ -112,7 +114,9 @@ export function memoryOpfs() {
       tx.onabort = () =>
         reject(tx.error ?? new DOMException("IndexedDB aborted", "AbortError"));
       tx.onerror = () =>
-        reject(tx.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+        reject(
+          tx.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+        );
     });
   }
 
@@ -134,7 +138,9 @@ export function memoryOpfs() {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => {
         if (dbPromise === pending) dbPromise = null;
-        reject(request.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+        reject(
+          request.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+        );
       };
       request.onblocked = () => {
         if (dbPromise === pending) dbPromise = null;
@@ -217,12 +223,19 @@ export function memoryOpfs() {
             }
           };
           request.onerror = () =>
-            reject(request.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+            reject(
+              request.error ??
+                new DOMException("IndexedDB failed", "UnknownError"),
+            );
           tx.oncomplete = () => resolve();
           tx.onabort = () =>
-            reject(tx.error ?? new DOMException("IndexedDB aborted", "AbortError"));
+            reject(
+              tx.error ?? new DOMException("IndexedDB aborted", "AbortError"),
+            );
           tx.onerror = () =>
-            reject(tx.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+            reject(
+              tx.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+            );
         }),
     );
   }
@@ -573,9 +586,11 @@ export function memoryOpfs() {
     settleDirectory().then(resolveFlight, rejectFlight);
     // `finally` returns a new promise. Swallow that copy so a rejected probe
     // is still reported to the caller without an unhandled rejection here.
-    flight.finally(() => {
-      if (directoryFlight === flight) directoryFlight = null;
-    }).catch(() => {});
+    flight
+      .finally(() => {
+        if (directoryFlight === flight) directoryFlight = null;
+      })
+      .catch(() => {});
     return flight;
   }
 

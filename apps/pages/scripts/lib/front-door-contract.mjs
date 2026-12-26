@@ -71,10 +71,7 @@ export async function checkFrontDoor(page, check, text) {
     ["Continue with Google", "no Google button on the door"],
     ["Continue as guest", "no full-size guest button on the door"],
     ["Skip to the guest vault", "no unlock-footer guest link on the door"],
-    [
-      "Use a passkey instead",
-      "no device-key link in front of the roads",
-    ],
+    ["Use a passkey instead", "no device-key link in front of the roads"],
     ["Choose features first", "setup is the Set up your own road"],
     ["Sign in instead", "no sign-in until a provider is set up"],
   ]) {
@@ -196,7 +193,9 @@ export async function walkSetupCeremony(page, check, snap) {
     .getByRole("button", { name: "Set up your own", exact: true })
     .waitFor({ timeout: 20_000 });
   await dismissGateOffers(page);
-  await page.getByRole("button", { name: "Set up your own", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Set up your own", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Default", exact: true })
     .waitFor({ timeout: 20_000 });

@@ -3,8 +3,11 @@
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Deciders:** OpenSesame maintainers
+- **Amended:** 2026-12-26 — §1, §2, §9 and the first two consequences (the
+  passkey is the only seal; see the Amendment at the end)
 - **Amends:** [ADR 0180](0180-vaults-are-sealed-by-passkey-not-password.md) §1
-  (a password may seal a new vault),
+  (a password may seal a new vault — withdrawn 2026-12-26; the passkey is
+  the only seal, see the Amendment at the end),
   [ADR 0150](0150-live-sessions-browser-to-browser.md) §1 and
   [ADR 0115](0115-front-door-and-connector-directory.md) §1 (the front door's
   roads), [ADR 0154](0154-setup-configuration-choice.md) (setup is a link, not
@@ -42,18 +45,22 @@ itself as automated, and such a browser is never given the automatic tour.
 
 ## Decision
 
-1. **A device with no vault opens on one page that makes one.** "Create your
-   vault", a password typed twice, one key. The page says no account or email
-   is needed. Every other way to start is a link under it: try it without
-   saving (the guest vault), import a file, join a session, use a passkey or a
-   PIN instead, sign in instead (only where a provider is set up), choose
+1. **A device with no vault opens on one page that makes one.** One key,
+   and that key is a passkey: "Create vault with passkey" (amended
+   2026-12-26; the page asked for a strong password before). The page says
+   no account or email is needed. Every other way to start is a link under
+   it: try it without saving (the guest vault), import a file, join a
+   session, sign in instead (only where a provider is set up), choose
    features first. An answered setup record no longer changes this page.
-2. **A password may seal a new vault.** It is the one secret this person
-   already understood. It must have at least 12 characters and pass the
-   existing strength estimate; the refusal says what to do instead. A passkey
-   and a PIN remain, one link away, and Settings recommends adding one. ADR
-   0180's reasons still hold (a password can be reused and phished), so the
-   strength rule is not optional and nothing shorter is accepted.
+2. **A passkey seals a new vault** (amended 2026-12-26; a strong password
+   sealed before, one link away from a passkey). Product code never
+   creates, seals or opens a vault with a password: the refusal is said on
+   the form and in the tray. ADR 0180's reasons still hold (a password can
+   be reused and phished), and with the password seal withdrawn there is no
+   typed seal to attack offline either. A PIN does not seal a new vault on
+   this page either; the recovery key (decision 5) is the recovery story. A
+   scoped test allowance lets fixtures open password fixtures only under
+   the test runner, never in product code.
 3. **Setup's default is applied without asking.** Making a vault turns on the
    Default configuration (ADR 0154), whether a password, a passkey or a PIN
    seals it, unless the person chose features first. The page says so beside
@@ -85,25 +92,32 @@ itself as automated, and such a browser is never given the automatic tour.
 8. **A failure is said beside the form it is about**, as well as in the tray.
    The pages that join a session do the same, and a join link with its end
    missing opens a page that says so, not the page that makes a vault.
-9. **Two worded keys.** "Create my vault" and "I've saved it" carry their
-   words. DESIGN.md's rule that an executing action is an icon key assumes a
-   person who knows the product; these two are pressed once, by a person who
-   does not. No other key is exempted.
+9. **Two worded keys.** "Create vault with passkey" and "I've saved it"
+   carry their words (amended 2026-12-26; the first was "Create my vault"
+   when a password sealed). DESIGN.md's rule that an executing action is an
+   icon key assumes a person who knows the product; these two are pressed
+   once, by a person who does not. No other key is exempted.
 
 `npm run verify:first-vault` walks the page as such a person would: tutorials
 on, the browser not declaring itself automated, a service worker that arrives
 late, mistakes first, on a desktop and two phones. It fails unless a vault
-opens, and opens again with the same password and with the recovery key.
+opens, and opens again with the same passkey and with the recovery key. It was
+re-approved 2026-12-26 against the amended passkey seal.
 
 ## Consequences
 
-- A vault sealed with a password can be opened on a second device, which a PIN
-  vault cannot. An exported header can be attacked offline, which is why the
-  strength rule stands.
-- Settings › Security adds, changes and removes a password, replacing ADR
-  0180 §2. A change does not ask for the old one: the vault is already open, a
-  PIN never asked either, and somebody who came in by their recovery key does
-  not know it. Whoever holds an open vault can already read all of it.
+- A vault sealed with a passkey opens on a second device through the
+  passkey's own sync or an enrolled second authenticator; there is no typed
+  secret to move. (Amended 2026-12-26: the password seal, its second-device
+  story and its offline-attack surface on the exported header are withdrawn
+  with decision 2.)
+- Settings › Security manages the passkey enrollment, restoring
+  [ADR 0180](0180-vaults-are-sealed-by-passkey-not-password.md) §2
+  (amended 2026-12-26; a password wrap is no longer added, changed or
+  removed). A change does not ask for the old one: the vault is already
+  open, a PIN never asked either, and somebody who came in by their
+  recovery key does not know it. Whoever holds an open vault can already
+  read all of it.
 - "Forgotten how to unlock?" offers the recovery key first, where the vault
   has one, and deleting only after it.
 - A deployment that relied on Google through the broker being on must add it
@@ -112,8 +126,9 @@ opens, and opens again with the same password and with the recovery key.
   it down; one that never did loses the button, and its vault still opens.
 - The first visit cannot use `SharedArrayBuffer`. Nothing on the create page
   needs it.
-- Somebody joining a live session makes their vault with a password too, not
-  the PIN and tick box of [ADR 0136](0136-join-a-session-restored.md).
+- Somebody joining a live session makes their vault the same way, sealed
+  with a passkey (amended 2026-12-26; it was a password, not the PIN and
+  tick box of [ADR 0136](0136-join-a-session-restored.md)).
 - Giving consent is worded for the same reason a first visit is. The review of
   a feature says in sentences what it turns on, reaches and may ask for, with
   every declared claim one press below it, and its key says **Turn on**. A
@@ -125,6 +140,34 @@ opens, and opens again with the same password and with the recovery key.
   are three chances to stop, and the report was about steps that led nowhere.
 - **A passkey first.** Safer against phishing, but the prompt belongs to the
   operating system, fails on authenticators without PRF, and was one of the
-  words the tester did not know.
+  words the tester did not know. *Chosen 2026-12-26 (amendment below): the
+  onboarding council rounds made the passkey the only seal; the ceremony's
+  failure copy handles authenticators that cannot protect a vault, and
+  `verify:first-vault` walks the real passkey create on a desktop and two
+  phones.*
 - **Keep the broker on and explain it.** The explanation is longer than the
   form, and it is about somebody else's product.
+
+## Amendment (2026-12-26): a passkey seals the vault
+
+The council review of the onboarding-restore work re-approved this gate with
+the seal changed. A device with no vault still opens on one page that makes
+one, setup still applies Default without asking, and every other start is
+still a link — but the one page now seals the vault with a passkey, and
+product code refuses to create, seal or open a vault with a password. The
+scoped test allowance that lets fixtures open password fixtures is armed only
+under the test runner. Decisions 1, 2 and 9 and the first two consequences
+above are amended accordingly; everything else in this ADR stands.
+
+This restores [ADR 0180](0180-vaults-are-sealed-by-passkey-not-password.md)
+§1's passkey seal as the only seal. ADR 0180 §2 governs Settings, and its
+§4 storage primitives stay for the CLI, the Node host, the offline-backup
+reader and the fixtures — Pages product flows no longer reach them, which
+also retires §3's Password tab for a legacy header: the refusal says what to
+do instead. Password *items* inside the vault are unaffected; the refusal is
+about sealing the vault, not about storing passwords in it.
+
+`npm run verify:first-vault` remains the merge gate and was re-approved
+against the amended contract: it walks "Create vault with passkey" as a
+first-time person would, on a desktop and two phones, and fails if any
+password create or unlock path appears.

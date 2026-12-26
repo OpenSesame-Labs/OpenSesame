@@ -2,15 +2,15 @@ import {
   DEVICE_IDENTITY_KEY_PATH,
   deviceKeyField,
 } from "@opensesame/vault-core";
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "./password-unlock.test-support.js";
 import { expect, it, vi } from "vitest";
 import { genuineRecord } from "../__tests__/device-identity-records.js";
 import * as deviceIdentity from "../device-identity-key.js";
 import * as trust from "../device-identity-trust.js";
 import { tombFileKey, vfsSeams } from "../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { bodyPortOf } from "./store-device-key.js";
 import { PASSWORD, newStore } from "./store-ops.fixture.js";
 import {

@@ -16,20 +16,19 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { duressContinueSeams } from "../../../screens/unlock/unlock-duress-continue.js";
-import { plainAccount } from "../../account.test-support.js";
-import { producedPassword } from "../../account.test-support.js";
+import { plainAccount, producedPassword } from "../../account.test-support.js";
 import { forgetDeviceIdentityKeyInFlightForTests } from "../../device-identity-key.js";
 import { kvDelete, kvGet } from "../../kv.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../../vault/password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import { tombFileKey, vfsFlush } from "../../vfs.js";
 import { clearActivePresentation } from "../compartment/presentation-runtime.js";
 import { enableDuressCode } from "../settings/device-duress.js";
 import { ENROLLMENT_STATE_KEY } from "../store/boot-keys.js";
 import { clearEnrollmentStateForUnlock } from "../store/unlock-enrollment.js";
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "../../vault/password-unlock.test-support.js";
 import {
   CODE,
   HIDDEN,

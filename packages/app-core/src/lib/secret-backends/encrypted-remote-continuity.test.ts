@@ -1,15 +1,9 @@
 import { type CredentialItem, createCredential } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { kvForgetAll, kvSeams } from "../kv.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { BODY_PATH, tombFileKey } from "../vfs.js";
-import {
-  ENCRYPTED_REMOTE_CONTINUITY_FIELD,
-  createEncryptedRemoteContinuity,
-  encryptedRemoteContinuitySeed,
-  readEncryptedRemoteContinuity,
-} from "./encrypted-remote-continuity.js";
 import { createEncryptedRemoteBackend } from "./encrypted-remote.js";
 import {
   encryptedRemoteFixture,
@@ -17,6 +11,12 @@ import {
   independentSeal,
   initialStore,
 } from "./encrypted-remote.test-support.js";
+import {
+  ENCRYPTED_REMOTE_CONTINUITY_FIELD,
+  createEncryptedRemoteContinuity,
+  encryptedRemoteContinuitySeed,
+  readEncryptedRemoteContinuity,
+} from "./encrypted-remote-continuity.js";
 import { runtimePassword } from "./runtime.test-support.js";
 import type { SecretBackendTransport } from "./transport.js";
 

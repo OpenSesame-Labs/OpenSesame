@@ -1,5 +1,4 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import { randomBytes } from "@opensesame/vault-core";
 import {
   afterAll,
@@ -25,6 +24,7 @@ import {
   vfsSeams,
   writeFile,
 } from "../../vfs.js";
+import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { type PasskeyCeremony, unlockMethodsSeams } from "../unlock-methods.js";
 import { ProtectionError } from "./errors.js";

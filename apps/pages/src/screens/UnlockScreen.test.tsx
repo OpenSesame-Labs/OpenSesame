@@ -1,12 +1,12 @@
 import { storeAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
 import { reloadIsHeld } from "@opensesame/app-core/lib/dirty-edit.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
-import { sessionStore } from "@opensesame/app-core/ports.js";
 import {
   recoveryQuestionOpen,
   settleRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { sessionStore } from "@opensesame/app-core/ports.js";
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
 import {
@@ -19,8 +19,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeVaultDependencies } from "./setup/apply-configuration.js";
 import { UnlockScreen, unlockScreenDependencies } from "./UnlockScreen.js";
-import { noButton } from "./unlock-guest.test-support.js";
 import { goToMyVaultDependencies } from "./unlock/Notes.js";
+import { noButton } from "./unlock-guest.test-support.js";
 import {
   ANSWERED,
   FEDERATED_BUTTON,
@@ -77,23 +77,21 @@ describe("UnlockScreen — first run", () => {
   afterEach(cleanup);
 
   it("seals with a passkey without asking for a master password", async () => {
-      setupHolder.current = ANSWERED;
-      render(<UnlockScreen />);
-      expect(
-        screen.getByRole("heading", { name: "Use a passkey" }),
-      ).toBeTruthy();
-      expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-      expect(screen.queryByLabelText(/Master password/)).toBeNull();
-      expect(submitButton().getAttribute("aria-label")).toContain(
-        "Create vault with passkey",
-      );
-      expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-      expect(submitButton().disabled).toBe(false);
-      fireEvent.click(submitButton());
-      await waitFor(() =>
-        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-      );
-      expect(v.store.create).not.toHaveBeenCalled();
+    setupHolder.current = ANSWERED;
+    render(<UnlockScreen />);
+    expect(screen.getByRole("heading", { name: "Use a passkey" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+    expect(screen.queryByLabelText(/Master password/)).toBeNull();
+    expect(submitButton().getAttribute("aria-label")).toContain(
+      "Create vault with passkey",
+    );
+    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
+    expect(submitButton().disabled).toBe(false);
+    fireEvent.click(submitButton());
+    await waitFor(() =>
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+    );
+    expect(v.store.create).not.toHaveBeenCalled();
   });
 
   it("holds an app update until the recovery offer has taken over", async () => {
@@ -138,51 +136,49 @@ describe("UnlockScreen — first run", () => {
   });
 
   it("draws no seal tab when WebAuthn cannot run", () => {
-      setupHolder.current = ANSWERED;
-      v.host = {
-        ok: false,
-        reason: "Passkeys need a DNS hostname.",
-        fixUrl: "http://localhost:5180/",
-      };
-      render(<UnlockScreen />);
-      expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-      expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-      expect(screen.queryByLabelText(/password/i)).toBeNull();
+    setupHolder.current = ANSWERED;
+    v.host = {
+      ok: false,
+      reason: "Passkeys need a DNS hostname.",
+      fixUrl: "http://localhost:5180/",
+    };
+    render(<UnlockScreen />);
+    expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+    expect(screen.queryByLabelText(/password/i)).toBeNull();
   });
 
   it("never offers a master password or PIN to seal a new vault", () => {
-      setupHolder.current = ANSWERED;
-      render(<UnlockScreen />);
-      expect(
-        screen.getByRole("heading", { name: "Use a passkey" }),
-      ).toBeTruthy();
-      expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
-      expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-      expect(screen.queryByLabelText(/password/i)).toBeNull();
+    setupHolder.current = ANSWERED;
+    render(<UnlockScreen />);
+    expect(screen.getByRole("heading", { name: "Use a passkey" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+    expect(screen.queryByLabelText(/password/i)).toBeNull();
   });
 
   it("warns first when this browser cannot keep a vault", () => {
-      setupHolder.current = ANSWERED;
-      v.state = { ...v.state, durable: false };
-      render(<UnlockScreen />);
-      expect(screen.getByText(/won’t keep your vault/)).toBeTruthy();
+    setupHolder.current = ANSWERED;
+    v.state = { ...v.state, durable: false };
+    render(<UnlockScreen />);
+    expect(screen.getByText(/won’t keep your vault/)).toBeTruthy();
   });
 
   it("shows passkey create failures inline and keeps retry available", async () => {
-      setupHolder.current = ANSWERED;
-      v.store.createWithPasskey.mockRejectedValue(
-        new Error("storage quota exceeded"),
-      );
-      render(<UnlockScreen />);
-      fireEvent.click(submitButton());
-      await waitFor(() =>
-        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-      );
-      await expectSaidOnForm("storage quota exceeded");
-      expect(submitButton().disabled).toBe(false);
-      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    setupHolder.current = ANSWERED;
+    v.store.createWithPasskey.mockRejectedValue(
+      new Error("storage quota exceeded"),
+    );
+    render(<UnlockScreen />);
+    fireEvent.click(submitButton());
+    await waitFor(() =>
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+    );
+    await expectSaidOnForm("storage quota exceeded");
+    expect(submitButton().disabled).toBe(false);
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
   });
 
   it("lands the profile picker with Default preselected after Set up your own", () => {
@@ -191,9 +187,9 @@ describe("UnlockScreen — first run", () => {
     const lead = screen.getByRole("button", { name: /^Default$/ });
     expect(document.activeElement).toBe(lead);
     expect(lead.className).toContain("road--lead");
-    expect(screen.getByRole("button", { name: /^Minimal$/ }).className).toContain(
-      "road--advanced",
-    );
+    expect(
+      screen.getByRole("button", { name: /^Minimal$/ }).className,
+    ).toContain("road--advanced");
   });
 
   it("offers Use without an account on the sign-in road", () => {

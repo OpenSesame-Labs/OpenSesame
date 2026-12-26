@@ -1,7 +1,7 @@
-import { WrongPasswordError, createItem } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import {
+  WrongPasswordError,
   accountTotp,
+  createItem,
   parseTotp,
   totpCode,
   unwrapRawVaultKeyFromPassword,
@@ -17,6 +17,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { sealAuthenticatedManifest } from "./protection/manifest-auth.js";
 import { type SentCode, remoteCodeSeams } from "./remote-code.js";
 import { SELF_AUTHENTICATOR_TITLE } from "./self-authenticator.js";

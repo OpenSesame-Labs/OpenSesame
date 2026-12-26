@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
+
 /**
  * `ensureQuorumTypes` against the real vault store: the two types arrive from
  * the embedded text, a vault that has them is not rewritten, and a refusal is
@@ -13,6 +13,10 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import {
   BODY_PATH,

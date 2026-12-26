@@ -1,8 +1,11 @@
 import { createItem } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
 import { expect, it } from "vitest";
 import { installFileBackedVfs } from "./secret-fs/install.js";
 import { makeMemorySecretFiles } from "./secret-fs/memory.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./vault/password-unlock.test-support.js";
 import { PASSWORD, newStore } from "./vault/store-ops.fixture.js";
 import { installUnlockRacesFixture } from "./vault/store-unlock-races.fixture.js";
 import { vfsSeams } from "./vfs.js";

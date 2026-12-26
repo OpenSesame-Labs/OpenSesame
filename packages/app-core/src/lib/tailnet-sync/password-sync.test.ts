@@ -5,10 +5,10 @@
 import { createItem, wrapVaultKeyWithPassword } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Host, configureHost, host } from "../../host.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { SEALED_UNDER_ANOTHER_KEY } from "../vault/store-merge.js";
 import type { Device } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const OLD = "correct horse battery staple";
 const NEW = "a different, longer passphrase entirely";

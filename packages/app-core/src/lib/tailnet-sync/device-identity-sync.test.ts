@@ -17,6 +17,10 @@ import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { deviceKeyCarrier } from "../device-identity-carrier.js";
 import { deviceVaultSeams } from "../device-identity-vault.js";
 import { clearNotices, listNotices } from "../notices.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
 import {
   allowPasswordSealForTests,
@@ -25,10 +29,6 @@ import {
 import { adoptSnapshot } from "./adopt.js";
 import { device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "../vault/password-unlock.test-support.js";
 import {
   PASSWORD,
   acting,

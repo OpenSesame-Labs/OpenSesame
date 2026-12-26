@@ -1,5 +1,4 @@
 import { overlapCast } from "@opensesame/os-domain";
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import {
   type AccountItem,
   createItem,
@@ -43,6 +42,7 @@ import {
   preparePasswordRetirement,
   resetPasswordHistoryForTest,
 } from "./password-history.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { VaultStore } from "./store.js";
 
 const SECRET = "retired-fjord-lantern-cobalt-9f3a";

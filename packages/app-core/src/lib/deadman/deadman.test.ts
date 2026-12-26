@@ -1,6 +1,7 @@
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvForgetAll, kvSet } from "../kv.js";
+import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import { lockAllTombs } from "../vfs.js";
 import {
@@ -17,7 +18,6 @@ import {
   releaseDeadmanSwitch,
   signDeadmanState,
 } from "./index.js";
-import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const DAY = 86_400_000;

@@ -3,6 +3,7 @@ import * as kv from "../kv.js";
 import * as orgs from "../orgs.js";
 import * as projects from "../projects.js";
 import * as vfs from "../vfs.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import * as preferences from "./prefs-io.js";
 import * as selfAuth from "./self-authenticator.js";
 import { PASSWORD, newStore } from "./store-ops.fixture.js";
@@ -14,7 +15,6 @@ import {
   pendingLegacyTotp,
   pendingTotp,
 } from "./store-unlock-races.fixture.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 installUnlockRacesFixture();
 

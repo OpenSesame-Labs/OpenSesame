@@ -2,17 +2,13 @@ import {
   importVaultKey,
   unwrapRawVaultKeyFromPassword,
 } from "@opensesame/vault-core";
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "./vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { webLocksDouble } from "./__tests__/web-locks-double.js";
 import { kvDelete } from "./kv.js";
 import { authenticator, origin } from "./local-authenticator.fixture.js";
 import { readLocalPasskeys } from "./local-credentials.js";
-import { changeLocalDirectory } from "./local-directory-admin.js";
 import { readLocalDirectory } from "./local-directory.js";
+import { changeLocalDirectory } from "./local-directory-admin.js";
 import {
   type LocalIamAccess,
   advanceLocalPasskeyCounter,
@@ -30,6 +26,10 @@ import {
   trustedUnlockView,
   writeTrustedUnlock,
 } from "./trusted-unlock.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./vault/password-unlock.test-support.js";
 import {
   PASSWORD,
   installStoreOperationsFixture,

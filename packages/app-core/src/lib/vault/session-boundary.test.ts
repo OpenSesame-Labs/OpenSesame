@@ -5,10 +5,6 @@ import {
   syncInstalledTypes,
   totpCode,
 } from "@opensesame/vault-core";
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "./password-unlock.test-support.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
 import {
@@ -20,6 +16,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 
 const PASSWORD = "correct horse battery staple";

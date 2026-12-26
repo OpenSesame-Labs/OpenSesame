@@ -20,6 +20,7 @@ import { flushActivityLog, listActivityEvents } from "../activity-log.js";
 import { appendHistoryEntry } from "../history-backup-idb.js";
 import { DRIVE_CONFIG_PATH } from "../tailnet-sync/config.js";
 import { passwordPreviouslyUsed } from "../vault/password-history.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { BODY_PATH, deleteFile, readSealedFile, writeFile } from "../vfs.js";
 import {
@@ -28,7 +29,6 @@ import {
   returnItemsFromTravel,
 } from "./index.js";
 import { DRIVE_PAIRING_PATH, travelItemSeams } from "./items-deps.js";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   KEEP,
   PASSWORD,

@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -15,8 +14,9 @@ import {
   runtimeFixture,
   runtimePassword,
 } from "../secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vfsFlush } from "../vfs.js";
 import { aiDelegationAvailable } from "./delegation.js";
 import { aiConnectionProjection } from "./projection.js";
@@ -34,6 +34,7 @@ import {
 import { readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
 import type { AiConnectionDraft } from "./types.js";
+
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();

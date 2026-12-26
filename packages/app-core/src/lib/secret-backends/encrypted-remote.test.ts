@@ -1,17 +1,11 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, expect, it } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   backUpVaultToSecretBackend,
   restoreVaultFromSecretBackend,
 } from "./backup-transfer.js";
-import {
-  openRemoteStore,
-  remoteEncryptionKey,
-  remoteStore,
-  sealRemoteStore,
-} from "./encrypted-remote-codec.js";
 import {
   EncryptedRemoteConflictError,
   createEncryptedRemoteBackend,
@@ -26,7 +20,14 @@ import {
   independentSeal,
   initialStore,
 } from "./encrypted-remote.test-support.js";
+import {
+  openRemoteStore,
+  remoteEncryptionKey,
+  remoteStore,
+  sealRemoteStore,
+} from "./encrypted-remote-codec.js";
 import { runtimePassword } from "./runtime.test-support.js";
+
 const closes: (() => Promise<void>)[] = [];
 const operations: Promise<unknown>[] = [];
 afterEach(async () => {

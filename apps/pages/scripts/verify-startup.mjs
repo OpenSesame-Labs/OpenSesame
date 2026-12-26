@@ -352,7 +352,10 @@ try {
     await dismissGateOffers(page);
     await setup.click();
     await page.getByRole("button", { name: /^Minimal$/ }).click();
-    const anyway = page.getByRole("button", { name: "Use Minimal anyway", exact: true });
+    const anyway = page.getByRole("button", {
+      name: "Use Minimal anyway",
+      exact: true,
+    });
     await anyway.first().waitFor({ state: "visible", timeout: 8000 });
     await anyway.first().click();
     await page

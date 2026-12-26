@@ -1,5 +1,5 @@
 /** Real owner cryptography with completion/fault holds; no admission stub. */
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
+
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -14,8 +14,13 @@ import {
   vfsFlush,
   vfsSeams,
 } from "../../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
+
 const PASSWORD = "correct horse battery staple";
 const NEXT_PASSWORD = "a new actual owner password for the control";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);

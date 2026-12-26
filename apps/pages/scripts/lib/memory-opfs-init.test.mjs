@@ -51,6 +51,7 @@ afterEach(() => {
 });
 
 function makeStorage(native) {
+  // biome-ignore lint/correctness/noComponentHookFactories: a constructor for a storage stub, not a React component.
   function StorageProto() {}
   if (native) StorageProto.prototype.getDirectory = native;
   return new StorageProto();
@@ -188,6 +189,7 @@ function holdGate() {
     release = resolve;
   });
   realm.__opfsRememberHold = {
+    // biome-ignore lint/suspicious/noThenProperty: an intentional thenable gate the SUT awaits.
     then(onFulfilled, onRejected) {
       waiting += 1;
       return gate.then(onFulfilled, onRejected);
@@ -302,10 +304,9 @@ describe("memory OPFS init", { timeout: 5_000 }, () => {
       () => nested.getDirectoryHandle("deeper", { create: true }),
       /gone/,
     );
-    assert.deepEqual(
-      [...idb.records.keys()].map(String).sort(),
-      ["f:keep.txt"],
-    );
+    assert.deepEqual([...idb.records.keys()].map(String).sort(), [
+      "f:keep.txt",
+    ]);
 
     const reloaded = await boot(idb);
     assert.equal(await textOf(reloaded, "keep.txt"), "stay");

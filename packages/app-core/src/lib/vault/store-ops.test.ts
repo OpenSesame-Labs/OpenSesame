@@ -9,6 +9,10 @@ import { describe, expect, it } from "vitest";
 import { kvDelete, kvGet, kvSet } from "../kv.js";
 import { PERSONAL_TOMB, readFile } from "../vfs.js";
 import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
+import {
   ATTEMPTS_KEY,
   PREFS_CONFIG_PATH,
   VaultCorruptError,
@@ -16,8 +20,6 @@ import {
   assertMasterPasswordPolicy,
   normalizeVaultPrefs,
 } from "./store.js";
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
-import { PasswordSealRefused } from "./unlock-secret-guard.js";
 import {
   BODY_KEY,
   HEADER_KEY,
@@ -28,7 +30,7 @@ import {
   unlockedStore,
 } from "./store-ops.fixture.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+import { PasswordSealRefused } from "./unlock-secret-guard.js";
 
 installStoreOperationsFixture();
 

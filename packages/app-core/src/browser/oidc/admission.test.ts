@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 import { forgetAtRestKeyForTest } from "../../lib/at-rest/key.js";
 import { advanceAuthGeneration } from "../../lib/auth-generation.js";
 import { SETTINGS_PERSIST_KEY } from "../../lib/capability-connector-scope.js";
+import { loadSession, saveSession } from "../../lib/federation.js";
 import { configuredIdentitySessionTrusted } from "../../lib/federation-configured-token.js";
 import { readNativeFederationSession } from "../../lib/federation-native-session.js";
 import {
@@ -11,7 +11,6 @@ import {
   restoreAuthenticatedSession,
 } from "../../lib/federation-restoration.js";
 import { readFederationSessionJson } from "../../lib/federation-session-store.js";
-import { loadSession, saveSession } from "../../lib/federation.js";
 import {
   getIdentityConnectionRuntime,
   hydrateIdentityConnections,
@@ -20,6 +19,7 @@ import {
 import { kvFlush, kvForgetAll, kvGet, kvHydrate } from "../../lib/kv.js";
 import { fixture } from "../../lib/origin-file-publication-custody.test-support.js";
 import { localVaultSessionGuard } from "../../lib/secret-backends/local-vault-port.js";
+import { unlockVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 import { vaultStore } from "../../lib/vault/store.js";
 import { type NativeOidcProof, consumeNativeOidcProof } from "./claims.js";
 import {
@@ -228,7 +228,10 @@ it("real ordinary password unlock preserves original vault and clears local iden
     unlockVaultWithPasswordForTests(vaultStore, "wrong ordinary password"),
   ).rejects.toThrow();
   expect(loadSession()).toBe(identity);
-  await unlockVaultWithPasswordForTests(vaultStore, "ordinary local test password");
+  await unlockVaultWithPasswordForTests(
+    vaultStore,
+    "ordinary local test password",
+  );
   expect(material()).toBe(c.before);
   expect(kvGet("tomb/personal/body")).toBe(c.body);
   expect(loadSession()).toBe(identity);

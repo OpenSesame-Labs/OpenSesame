@@ -1,5 +1,4 @@
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
-import { isCeremonyMethod } from "./labels.js";
 import { describeWebauthnError } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { WrongPasswordError } from "@opensesame/vault-core";
 import type { MutableRefObject } from "react";
@@ -7,6 +6,7 @@ import {
   VAULT_ELSEWHERE,
   VaultElsewhereError,
 } from "../setup/apply-configuration.js";
+import { isCeremonyMethod } from "./labels.js";
 import type { PendingFocus } from "./use-refocus-after-failure.js";
 
 const vaultOpenedElsewhere = (caught: unknown): caught is Error =>

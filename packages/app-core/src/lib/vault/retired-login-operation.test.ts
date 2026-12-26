@@ -1,7 +1,8 @@
 /** Real verifier crypto with explicit physical transport doubles; not browser evidence. */
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+
 import { describe, expect, it } from "vitest";
 import { parseRetainedRetiredCredentialRecordsV2 } from "../retired-credentials/records-v2.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import {
   appendRetiredInteraction,
   readRetiredLoginData,
@@ -10,6 +11,7 @@ import {
   OWNER_PASSWORD,
   retiredOwnerFixture,
 } from "./retired-owner.fixture.js";
+
 const password = "previously retired scalar secret 9524";
 const slot = "tomb/personal/retired-credentials.v2";
 async function fixture(response: "reject" | "synthetic_decoy" = "reject") {

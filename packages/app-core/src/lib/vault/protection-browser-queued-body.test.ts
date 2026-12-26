@@ -1,10 +1,14 @@
 /** Genuine owner BODY, a queued original transport, and fresh real unlock. */
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
+
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../kv.js";
 import { writeLastVaultId } from "../last-vault.js";
 import * as vfs from "../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
 

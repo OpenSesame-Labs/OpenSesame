@@ -25,9 +25,12 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { bodyPortOf } from "./store-device-key.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
+import { bodyPortOf } from "./store-device-key.js";
 
 const PASSWORD = "correct horse battery staple";
 

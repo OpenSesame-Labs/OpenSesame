@@ -1,5 +1,5 @@
 /** Actual AES/storage/owner controls; only physical IO completion and failure are held. */
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
+
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -17,6 +17,10 @@ import {
   vfsSeams,
   writeFile,
 } from "../../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import { verifyManifestAuth } from "./manifest-auth.js";

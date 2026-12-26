@@ -1,5 +1,4 @@
 import { overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import { WrongPasswordError, createItem } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { generateAgeKeyPair } from "../../age-keys.js";
@@ -13,6 +12,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import { ProtectionError } from "./errors.js";

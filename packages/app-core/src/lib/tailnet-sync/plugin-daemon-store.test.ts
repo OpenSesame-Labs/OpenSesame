@@ -4,6 +4,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete } from "../kv.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -23,10 +27,6 @@ import {
   pluginPairingRevision,
   subscribePluginPairing,
 } from "./plugin-daemon-store.js";
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "../vault/password-unlock.test-support.js";
 import {
   type PluginDaemonPairing,
   readPluginDaemonConfig,

@@ -13,6 +13,7 @@ import {
 } from "@opensesame/vault-core";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { kvGet, kvSet } from "../kv.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import {
   type AgeWebauthnCrypto,
   enrollAgeWebauthn,
@@ -27,7 +28,6 @@ import {
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
 import { unlockMethodsSeams } from "./unlock-methods.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const originalSeams = { ...unlockMethodsSeams };
 afterAll(() => {

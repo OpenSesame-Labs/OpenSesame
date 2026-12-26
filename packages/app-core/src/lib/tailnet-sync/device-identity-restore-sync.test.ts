@@ -16,11 +16,11 @@ import {
   offlineBackupFile,
   sealedVaultText,
 } from "../vault/offline-backup-file.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
 import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   PASSWORD,
   acting,

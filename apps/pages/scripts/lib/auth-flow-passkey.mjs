@@ -82,9 +82,7 @@ export async function walkStandalonePinFallback(page, env) {
   await page.getByRole("button", { name: "Exit tutorial" }).click();
   await page.locator(".coach").waitFor({ state: "detached" });
   env.check(
-    await page
-      .getByRole("heading", { name: "Use a passkey" })
-      .isVisible(),
+    await page.getByRole("heading", { name: "Use a passkey" }).isVisible(),
     "passkey guide: exiting before sealing leaves the vault unopened",
   );
 }
@@ -224,9 +222,7 @@ async function passkeyNoPrfJourney(
     "the tray sheet stays closed — the caret keeps its field",
   );
   check(
-    (await page
-      .getByRole("heading", { name: "Use a passkey" })
-      .count()) === 1,
+    (await page.getByRole("heading", { name: "Use a passkey" }).count()) === 1,
     "still on Use a passkey",
   );
   check(

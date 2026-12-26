@@ -24,9 +24,12 @@ import {
   vfsSeams,
 } from "../vfs.js";
 import { bodyBeforeWrite } from "./body-edits.js";
-import { bodyPortOf } from "./store-device-key.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { VaultStore } from "./store.js";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
+import { bodyPortOf } from "./store-device-key.js";
 
 const PASSWORD = "correct horse battery staple";
 const LOCK = readFileSync(

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -10,6 +9,7 @@ import {
 } from "../device-connectors.js";
 import { kvForgetAll } from "../kv.js";
 import { createProject, setActiveProject } from "../projects.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   connectSecretBackend,

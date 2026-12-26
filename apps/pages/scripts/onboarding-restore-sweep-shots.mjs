@@ -56,13 +56,13 @@ import { stubPrfResults } from "./lib/auth-flow-harness.mjs";
 import { memoryOpfs } from "./lib/memory-opfs-init.mjs";
 import { openSettingsCategory } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
-import { webkitPasskeyMocks } from "./lib/webkit-passkey-mocks.mjs";
 import {
   confirmMinimal,
   dismissGateOffers,
   finishCustom,
 } from "./lib/verification-checklist-setup.mjs";
 import { waitPastSetup } from "./lib/verification-checklist-shot.mjs";
+import { webkitPasskeyMocks } from "./lib/webkit-passkey-mocks.mjs";
 
 const PHASE = process.env.SWEEP_PHASE;
 const PROFILE = process.env.SWEEP_PROFILE;
@@ -371,7 +371,10 @@ async function assertNotSecretItem(page) {
 
 /** Deployed front door, or the older "Choose features first" road. */
 async function openFrontDoor(page) {
-  const own = page.getByRole("button", { name: "Set up your own", exact: true });
+  const own = page.getByRole("button", {
+    name: "Set up your own",
+    exact: true,
+  });
   const legacy = page.getByRole("button", {
     name: "Choose features first",
     exact: true,
@@ -467,9 +470,13 @@ try {
   if (vaultOpened) {
     await clearOverlays(page);
     if (!webkitDevice) {
-      await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
-        timeout: 30_000,
-      });
+      await page.waitForFunction(
+        () => navigator.serviceWorker.controller,
+        null,
+        {
+          timeout: 30_000,
+        },
+      );
       await page.waitForTimeout(500);
     }
     await clearOverlays(page);

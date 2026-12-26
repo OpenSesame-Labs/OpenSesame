@@ -67,7 +67,8 @@ function createPage(initial = {}) {
     getByRole(role, options) {
       const name = options?.name;
       if (role === "heading" && name === "Use a passkey") return button("seal");
-      if (role === "button" && name === "Set up your own") return button("setup");
+      if (role === "button" && name === "Set up your own")
+        return button("setup");
       if (role === "button" && name === "Default") return button("lead");
       if (role === "button" && name === "Continue on localhost") {
         return button("localhost");

@@ -1,5 +1,4 @@
 import { bytesToB64url } from "@opensesame/sdk-browser";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 /** Genuine sealed stores and controlled completion boundaries for unlock lifetime tests. */
 import {
   createItem,
@@ -21,6 +20,10 @@ import {
   vfsFlush,
   writeFile,
 } from "../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { sealAuthenticatedManifest } from "./protection/manifest-auth.js";
 import { remoteCodeSeams } from "./remote-code.js";
 import type { VaultStore } from "./store.js";

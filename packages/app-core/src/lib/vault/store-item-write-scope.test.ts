@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
+
 import {
   createCredential,
   createItem,
@@ -21,6 +21,10 @@ import {
   installPasswordDigestStore,
   resetPasswordHistoryForTest,
 } from "./password-history.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 
 const PASSWORD = "correct horse battery staple";

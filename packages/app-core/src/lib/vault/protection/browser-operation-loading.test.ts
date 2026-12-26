@@ -1,5 +1,5 @@
 /** Holds original Vite module delivery; no module exports are replaced. */
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
+
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,10 @@ import { createViteServer } from "vitest/node";
 import { z } from "zod";
 import originalConfig from "../../../../vitest.config.js";
 import { type Host, configureHost, host } from "../../../host.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../password-unlock.test-support.js";
 import type { VaultStore } from "../store.js";
 import { deliveryGate } from "./browser-operation-loading.fixture.js";
 

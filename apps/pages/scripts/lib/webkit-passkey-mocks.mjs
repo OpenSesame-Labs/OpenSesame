@@ -4,6 +4,7 @@
  * `verify-install-profiles-webkit.mjs` on PR #3121.
  */
 export function webkitPasskeyMocks() {
+  // biome-ignore lint/correctness/noComponentHookFactories: a WebIDL credential constructor stub, not a React component.
   function MockPublicKeyCredential() {}
   MockPublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () =>
     Promise.resolve(true);
@@ -29,8 +30,7 @@ export function webkitPasskeyMocks() {
     globalThis.PublicKeyCredential === MockPublicKeyCredential
       ? MockPublicKeyCredential
       : globalThis.PublicKeyCredential;
-  globalThis.__passkeyApi =
-    api === MockPublicKeyCredential ? "mock" : "native";
+  globalThis.__passkeyApi = api === MockPublicKeyCredential ? "mock" : "native";
 
   function viewOf(value) {
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
@@ -53,7 +53,10 @@ export function webkitPasskeyMocks() {
     for (let index = 0; index < view.length; index += 1) {
       bin += String.fromCharCode(view[index]);
     }
-    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    return btoa(bin)
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
   }
 
   function utf8Buffer(text) {

@@ -1,7 +1,10 @@
 import { createItem } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import {
   BODY_PATH,

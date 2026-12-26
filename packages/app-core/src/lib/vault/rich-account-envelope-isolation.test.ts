@@ -16,13 +16,12 @@ import { configureHost } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { atRestBinding, openAtRest } from "../at-rest/cipher.js";
-import { atRestKeyNow } from "../at-rest/key.js";
-import { forgetAtRestKeyForTest } from "../at-rest/key.js";
+import { atRestKeyNow, forgetAtRestKeyForTest } from "../at-rest/key.js";
 import { makeOpfs } from "../duress/wipe/fake-opfs.test-support.js";
 import { kvForgetAll } from "../kv.js";
 import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
-import { VaultStore } from "./store.js";
 import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+import { VaultStore } from "./store.js";
 
 const PASSWORD = "same password for both independent customers";
 const OPRF_KEY = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=";

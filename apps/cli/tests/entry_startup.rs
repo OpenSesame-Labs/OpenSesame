@@ -97,29 +97,32 @@ mod windows_history {
         socket.local_addr().unwrap()
     }
 
+    /// Whether the Host answers with this resource's metadata yet.
+    fn serves(address: SocketAddr, resource: &str) -> bool {
+        let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(50)) else {
+            return false;
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        let request = b"GET /.well-known/oauth-protected-resource HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+        let mut response = String::new();
+        stream.write_all(request).is_ok()
+            && stream.read_to_string(&mut response).is_ok()
+            && response.starts_with("HTTP/1.1 200")
+            && response.contains(resource)
+            && response.contains("opensesame_task_api")
+    }
+
     fn assert_unconfigured_serves(url: &str, resource: &str) {
         let address = address();
         let mut child = Child(host(url, address, resource).spawn().unwrap());
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             assert!(child.0.try_wait().unwrap().is_none(), "Host exited");
-            if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(50))
-            {
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(1)))
-                    .unwrap();
-                let request = b"GET /.well-known/oauth-protected-resource HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
-                if stream.write_all(request).is_ok() {
-                    let mut response = String::new();
-                    if stream.read_to_string(&mut response).is_ok()
-                        && response.starts_with("HTTP/1.1 200")
-                        && response.contains(resource)
-                        && response.contains("opensesame_task_api")
-                    {
-                        assert!(child.0.try_wait().unwrap().is_none());
-                        return;
-                    }
-                }
+            if serves(address, resource) {
+                assert!(child.0.try_wait().unwrap().is_none());
+                return;
             }
             assert!(Instant::now() < deadline, "unconfigured Host did not serve");
             std::thread::sleep(Duration::from_millis(20));

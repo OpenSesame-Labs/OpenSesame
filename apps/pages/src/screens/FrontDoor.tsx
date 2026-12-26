@@ -1,12 +1,14 @@
 /**
  * The front door — the first screen of a device with no vault (ADR 0115,
- * ADR 0150 §1).
+ * ADR 0150 §1, ADR 0232 as amended 2026-12-26).
  *
  * A first visitor arrives to do one of two things, and the door offers
  * exactly those, large: **set up your own** vault, or **join a session**
  * somebody shared. Sign-in is a question for a device that holds a vault, so
  * the door does not ask it; once setup has been answered or skipped the
- * vault is sealed with a passkey. Nothing is put in front of the roads
+ * vault is sealed with a passkey (ADR 0232's amendment: the passkey is the
+ * only seal, and product code refuses a password create, seal or open).
+ * Nothing is put in front of the roads
  * (ADR 0090), and the guest road stays one press away as the card's
  * **Try it without saving** (AGENTS.md §5, governed only by the operator's
  * "Allow guests" switch).

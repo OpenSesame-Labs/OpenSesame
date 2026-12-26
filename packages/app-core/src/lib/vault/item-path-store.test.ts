@@ -1,8 +1,8 @@
 import { createItem } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { expect, it } from "vitest";
 import { kvSeams } from "../kv.js";
 import { resolveItemPath } from "./item-path.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { VaultStore } from "./store.js";
 
 it("rolls back a staged folder on write failure and persists it with the item on retry", async () => {

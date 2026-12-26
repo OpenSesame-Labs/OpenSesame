@@ -1,5 +1,4 @@
 import { overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { configureHost } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
@@ -11,6 +10,10 @@ import {
   announceVaultDestroyed,
   resetVaultDestroyChannelForTest,
 } from "./lock-events.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { VaultStore } from "./store.js";
 
 const PASSWORD = "correct horse battery staple";

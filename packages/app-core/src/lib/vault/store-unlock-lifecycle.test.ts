@@ -1,9 +1,13 @@
 import { parseTotp, totpCode } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { describe, expect, it, vi } from "vitest";
 import { kvGet } from "../kv.js";
 import * as trustedUnlock from "../trusted-unlock.js";
 import { vfsFlush } from "../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
+import { ATTEMPTS_KEY, WrongPasswordError } from "./store.js";
 import {
   NEXT_PASSWORD,
   PASSWORD,
@@ -12,7 +16,6 @@ import {
   unlockedStore,
 } from "./store-ops.fixture.js";
 import { enrollTotp } from "./store-totp.fixture.js";
-import { ATTEMPTS_KEY, WrongPasswordError } from "./store.js";
 import * as unlockMethods from "./unlock-methods.js";
 
 installStoreOperationsFixture();

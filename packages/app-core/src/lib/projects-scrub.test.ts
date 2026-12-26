@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
 import { kvDelete } from "./kv.js";
 import {
   PERSONAL_PROJECT_ID,
@@ -11,6 +10,10 @@ import {
   rehydrateProjects,
   setActiveProject,
 } from "./projects.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./vault/password-unlock.test-support.js";
 import { VaultStore } from "./vault/store.js";
 import { lockAllTombs, unregisterTomb, vfsSeams } from "./vfs.js";
 

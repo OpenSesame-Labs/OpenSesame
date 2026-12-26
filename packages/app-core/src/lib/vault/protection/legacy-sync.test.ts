@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import { kvDelete } from "../../kv.js";
 import {
   BODY_PATH,
@@ -10,6 +9,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 
 const PASSWORD = "correct horse battery staple";

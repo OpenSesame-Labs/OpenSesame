@@ -1,5 +1,4 @@
 import type { ServerResponse } from "node:http";
-import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { fakeSupportPageContext } from "@opensesame/support-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { aiConnectionDraft } from "./ai-connections/presets.js";
@@ -36,8 +35,9 @@ import {
   runtimeFixture,
   runtimePassword,
 } from "./secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "./vault-credential-custody.js";
+import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { vaultStore } from "./vault/store.js";
+import { initializeVaultCredentialCustody } from "./vault-credential-custody.js";
 import { vfsFlush } from "./vfs.js";
 
 const request = {

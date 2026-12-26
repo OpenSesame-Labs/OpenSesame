@@ -5,10 +5,10 @@
  */
 
 import { createVault } from "@opensesame/vault-core";
-import { unlockVaultWithPasswordForTests } from "../../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvSet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
+import { unlockVaultWithPasswordForTests } from "../../vault/password-unlock.test-support.js";
 import { unwrapSeams } from "../../vault/primary-unwrap.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import { HEADER_PATH, PERSONAL_TOMB, tombFileKey } from "../../vfs.js";

@@ -1,5 +1,4 @@
 import { createItem } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { expect, it, vi } from "vitest";
 import {
   commitDeadmanSwitch,
@@ -12,6 +11,10 @@ import {
   readDeadmanState,
   recordDeadmanAuthentication,
 } from "../deadman/state.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { PASSWORD, newStore } from "./store-ops.fixture.js";
 import {
   deferred,

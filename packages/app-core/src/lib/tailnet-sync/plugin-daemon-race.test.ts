@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EgressPort } from "../capabilities/runtime-contract.js";
 import { kvDelete } from "../kv.js";
 import { localNetworkFetchSeams } from "../local-network-fetch.js";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -19,18 +20,17 @@ import {
   unlockTomb,
   vfsFlush,
 } from "../vfs.js";
+import { pluginDaemonSeams, tailnetPluginDaemon } from "./plugin-daemon.js";
 import {
   currentPluginPairing,
   keepPluginPairing,
   subscribePluginPairing,
 } from "./plugin-daemon-store.js";
-import { pluginDaemonSeams, tailnetPluginDaemon } from "./plugin-daemon.js";
 import {
   type PluginDaemonPairing,
   formatPluginPairingCode,
   readPluginDaemonConfig,
 } from "./plugin-pairing.js";
-import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const PAGES = "https://opensesame-labs.github.io";
