@@ -1,7 +1,3 @@
-import { allowPasswordSealForTests } from "@opensesame/app-core/lib/vault/unlock-secret-guard.js";
-
-allowPasswordSealForTests();
-
 import "./install-browser-host.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
