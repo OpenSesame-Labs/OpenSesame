@@ -13,13 +13,16 @@
  * write at the start of an empty temp file replaces that buffer. With
  * `keepExistingData`, the same write overlays at the cursor and keeps the
  * tail. A seek, a truncate, or a positioned write keeps the other bytes,
- * so chunked writes do not collapse to the last chunk.
+ * so chunked writes do not collapse to the last chunk. Offsets are
+ * unsigned long long values (number or bigint). Zero is the start of the
+ * file: a positioned write there overwrites that byte and keeps the tail.
  *
  * Native OPFS survives a navigation. The memory directory does not, so when
  * the native call throws, file bytes and directory names are stored in
  * IndexedDB (`__opfsFallback`) and copied into the next document's directory
  * before `getDirectory` returns it. Nothing is written there when native
- * OPFS succeeds.
+ * OPFS succeeds. After a native root has been returned, a later throw keeps
+ * that root. The empty memory directory must not stand in for native bytes.
  */
 export function memoryOpfs() {
   const encoder = new TextEncoder();
@@ -84,6 +87,24 @@ export function memoryOpfs() {
 
   function copyBytes(value) {
     return ownedBuffer(value) ?? new Uint8Array(0);
+  }
+
+  /**
+   * `FileSystemWritable` offsets are unsigned long long: a number or a bigint.
+   * Requiring a number and `> 0` turns every bigint into 0, so the write
+   * overwrites the start of the file. Compare a bigint with `0n` and return
+   * the integer index. Zero stays zero.
+   */
+  function byteOffset(value) {
+    if (typeof value === "bigint") {
+      if (value <= 0n) return 0;
+      const max = BigInt(Number.MAX_SAFE_INTEGER);
+      return value > max ? Number.MAX_SAFE_INTEGER : Number(value);
+    }
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      return Math.trunc(value);
+    }
+    return 0;
   }
 
   const byPath = new Map();
@@ -252,7 +273,7 @@ export function memoryOpfs() {
           return run;
         };
         const overlay = (at, chunk) => {
-          const start = at > 0 ? at : 0;
+          const start = byteOffset(at);
           const grown = Math.max(next.length, start + chunk.length);
           const merged = new Uint8Array(grown);
           merged.set(next);
@@ -263,13 +284,12 @@ export function memoryOpfs() {
         const apply = async (snap) => {
           if (aborted || entry.gone) return;
           if (isWriteCommand(snap) && snap.type === "seek") {
-            const at = snap.position;
-            cursor = typeof at === "number" && at > 0 ? at : 0;
+            cursor = byteOffset(snap.position);
             placed = true;
             return;
           }
           if (isWriteCommand(snap) && snap.type === "truncate") {
-            const size = snap.size ?? 0;
+            const size = byteOffset(snap.size);
             if (size < next.length) next = next.slice(0, size);
             else if (size > next.length) {
               const grown = new Uint8Array(size);
@@ -284,11 +304,7 @@ export function memoryOpfs() {
             isWriteCommand(snap) &&
             snap.type === "write" &&
             snap.position !== undefined;
-          const at = explicit
-            ? typeof snap.position === "number" && snap.position > 0
-              ? snap.position
-              : 0
-            : cursor;
+          const at = explicit ? byteOffset(snap.position) : cursor;
           const payload =
             isWriteCommand(snap) && snap.type === "write" ? snap.data : snap;
           const chunk = await bytesOf(payload);
@@ -493,31 +509,63 @@ export function memoryOpfs() {
     return hydrated;
   }
 
-  /** Once memory fallback is chosen, never return a different native root. */
+  /**
+   * Memory mode sticks only when native has never returned a root. After that
+   * root exists, a later throw returns it again. Falling through to the empty
+   * memory directory would drop native bytes. A throw is not a migration.
+   */
+  let nativeRoot = null;
   let directoryMode = null;
   let native = null;
+  function noteNativeError(error) {
+    globalThis.__opfsNativeError = `${error?.name ?? "Error"}: ${error?.message ?? error}`;
+  }
   async function getDirectory() {
+    if (nativeRoot) {
+      if (native) {
+        try {
+          nativeRoot = await native();
+        } catch (error) {
+          noteNativeError(error);
+        }
+      }
+      directoryMode = "native";
+      globalThis.__opfsMode = "native";
+      return nativeRoot;
+    }
     if (directoryMode === "memory") {
       globalThis.__opfsMode = "memory";
       await hydrate();
+      if (nativeRoot) {
+        directoryMode = "native";
+        globalThis.__opfsMode = "native";
+        return nativeRoot;
+      }
       return root;
     }
     if (native) {
       try {
-        const real = await native();
+        nativeRoot = await native();
         directoryMode = "native";
         globalThis.__opfsMode = "native";
-        return real;
+        return nativeRoot;
       } catch (error) {
-        directoryMode = "memory";
-        globalThis.__opfsMode = "memory";
-        globalThis.__opfsNativeError = `${error?.name ?? "Error"}: ${error?.message ?? error}`;
+        noteNativeError(error);
+        if (nativeRoot) {
+          directoryMode = "native";
+          globalThis.__opfsMode = "native";
+          return nativeRoot;
+        }
       }
-    } else {
-      directoryMode = "memory";
-      globalThis.__opfsMode = "memory";
     }
+    directoryMode = "memory";
+    globalThis.__opfsMode = "memory";
     await hydrate();
+    if (nativeRoot) {
+      directoryMode = "native";
+      globalThis.__opfsMode = "native";
+      return nativeRoot;
+    }
     return root;
   }
   const install = (target) => {
