@@ -35,6 +35,18 @@ type AskFields = {
   useRoutes: boolean;
 };
 
+/**
+ * Words for a thrown seal failure. jsdom's DOMException does not extend
+ * Error, and an aborted passkey ceremony is still that exception.
+ */
+function thrownWords(error: unknown, fallback: string): string {
+  if (error instanceof Error) return error.message;
+  if (typeof DOMException !== "undefined" && error instanceof DOMException) {
+    return error.message;
+  }
+  return fallback;
+}
+
 /** The in-memory join draft, with device-sealing fields kept only in this mount. */
 function useAskDraft() {
   const [pasted, setPasted] = useDraftField("pasted");
@@ -292,7 +304,10 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     try {
       // An open vault that already has an owner is sealed. One that does not
       // (a failed seal whose rollback did not finish) can still record the owner.
-      if (vaultStatus === "unlocked" && (await directoryOwner(store.activeTomb()))) {
+      if (
+        vaultStatus === "unlocked" &&
+        (await directoryOwner(store.activeTomb()))
+      ) {
         setSealBlocked(false);
         setSealGeneration((generation) => generation + 1);
         return;
@@ -306,27 +321,32 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       setSealBlocked(false);
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
+      const owned = await directoryOwner(store.activeTomb());
+      const words = thrownWords(
+        error,
+        "This browser could not seal a vault with a passkey",
+      );
+      const latchFailure = (message: string) => {
+        setSealBlocked(true);
+        setFailed(message);
+      };
+      // Abort is not a finished seal, even when an owner was recorded.
+      // An ownerless abort stays failed so Join cannot open on the way out.
       if (controller.signal.aborted) {
-        const owned = await directoryOwner(store.activeTomb());
-        setSealBlocked(!owned);
+        if (sealAbort.current === controller) latchFailure(words);
+        else if (!owned) setSealBlocked(true);
         return;
       }
-      // Abort still counts. A cancelled seal can leave the passkey vault
-      // without an owner, and Join must not open on the way out.
-      const owned = await directoryOwner(store.activeTomb());
-      setSealBlocked(!owned);
-      const words =
-        error instanceof Error
-          ? error.message
-          : "This browser could not seal a vault with a passkey";
-      if (!owned) {
-        reportLiveOutcome("Live session", words);
-        setFailed(words);
-      } else {
-        setFailed("");
-        setSealBlocked(false);
-        setSealGeneration((generation) => generation + 1);
+      // A throw after the owner and the recovery offer must propagate.
+      // Do not clear the failure, lift the latch, or re-read the directory
+      // as if the seal completed.
+      if (owned) {
+        latchFailure(words);
+        throw error;
       }
+      setSealBlocked(true);
+      reportLiveOutcome("Live session", words);
+      setFailed(words);
     } finally {
       sealInFlight.current = false;
       if (sealAbort.current === controller) {

@@ -255,6 +255,44 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
+  it("propagates an owner recovery throw after the offer", async () => {
+    sealJoinerVault.mockRejectedValueOnce(new Error("offer failed"));
+    const { result } = renderHook(() => useAsk(link, "empty"));
+    await expect(
+      act(async () => {
+        await result.current.sealOwnVault();
+      }),
+    ).rejects.toThrow("offer failed");
+    expect(joinDraft.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+  });
+
+  it("sets failed when a seal aborts before an owner exists", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    sealJoinerVault.mockImplementationOnce(
+      ({ signal }: { signal?: AbortSignal }) =>
+        new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            reject(
+              new DOMException("The operation was aborted.", "AbortError"),
+            );
+          });
+        }),
+    );
+    const { result, unmount } = renderHook(() => useAsk(link, "empty"));
+    let pending = Promise.resolve();
+    act(() => {
+      pending = result.current.sealOwnVault();
+    });
+    unmount();
+    await act(async () => {
+      await pending;
+    });
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe("The operation was aborted.");
+  });
+
   it("does not seal again when the unlocked vault already has an owner", async () => {
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     await settleOwner();
