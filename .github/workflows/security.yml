@@ -204,7 +204,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan every lockfile against the OSV database
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
           # osv-scanner 2.x auto-discovers osv-scanner.toml at the scan root.
           # Keep this scheduled scan consistent with the local no-exception gate.
@@ -215,7 +215,7 @@ jobs:
             ./
         continue-on-error: true
       - name: Convert results to SARIF
-        uses: google/osv-scanner-action/osv-reporter-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        uses: google/osv-scanner-action/osv-reporter-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
           scan-args: |-
             --output=osv-results.sarif
@@ -332,7 +332,7 @@ jobs:
           printf 'Scanned image: `%s` (`%s`, linux/%s)\n\n' "$IMAGE@$digest" "$TAG" "$ARCH" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan every layer against the OSV database
         if: steps.pull.outputs.published == 'true'
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
           scan-args: |-
             scan
@@ -610,7 +610,7 @@ jobs:
           docker save --output image.tar "$IMAGE"
           printf 'Scanned image: `%s` built from `%s` at `%s` (linux/%s)\n\n' "$IMAGE" "$DOCKERFILE" "$GITHUB_SHA" "$ARCH" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan every layer against the OSV database
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
           scan-args: |-
             scan
@@ -652,7 +652,7 @@ jobs:
           docker build --quiet --file .devcontainer/Dockerfile --tag opensesame-devcontainer:scan .devcontainer
           docker save --output image.tar opensesame-devcontainer:scan
       - name: Scan every layer against the OSV database
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
           scan-args: |-
             scan
