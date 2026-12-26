@@ -284,11 +284,22 @@ export function chooseSealMethod(name: string): void {
  * which reads the record on render, paints the seal.
  */
 export function goLocalOnly(): void {
+  if (screen.queryByRole("heading", { name: "Use a passkey" })) return;
   const passkey = screen.queryByRole("button", {
     name: "Use a passkey instead",
   });
   if (passkey) {
     fireEvent.click(passkey);
+    return;
+  }
+  setupHolder.current = ANSWERED;
+  const held = peekPendingImport();
+  if (!held) {
+    // Setup is answered with nothing pending: nudge a paint so UnlockScreen
+    // re-reads loadSetup() and mounts the seal.
+    act(() => {
+      discardPendingImport();
+    });
     return;
   }
   const local = screen.queryByRole("button", {
@@ -298,10 +309,6 @@ export function goLocalOnly(): void {
     fireEvent.click(local);
     return;
   }
-  if (screen.queryByRole("heading", { name: "Use a passkey" })) return;
-  setupHolder.current = ANSWERED;
-  const held = peekPendingImport();
-  if (!held) return;
   // Two paints: the store skips a notify whose snapshot is the same file,
   // so the screen would never re-read the answered record.
   act(() => {
@@ -420,7 +427,22 @@ export function stubPasskeyCreateHandshake(): void {
     }
   });
   const credentials = {
-    create: vi.fn(() => new Promise<Credential | null>(() => {})),
+    create: vi.fn((options?: CredentialCreationOptions) => {
+      return new Promise<Credential | null>((_resolve, reject) => {
+        const signal = options?.signal;
+        if (signal?.aborted) {
+          reject(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        signal?.addEventListener(
+          "abort",
+          () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }),
     get: vi.fn(),
   };
   const nav = globalThis.navigator;
