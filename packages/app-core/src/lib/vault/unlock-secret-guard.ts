@@ -11,9 +11,9 @@
 
 import type { VaultHeader } from "@opensesame/vault-core";
 import { assertNotDuressCode } from "../duress/store/duress-code-probe.js";
-import type { UnlockAttempt } from "./store-unlock-session.js";
 import { setStatusNotice } from "../notices.js";
 import { assertMasterPasswordPolicy } from "./prefs.js";
+import type { UnlockAttempt } from "./store-unlock-session.js";
 import { assertPinPolicy } from "./unlock-methods.js";
 
 export async function assertNewPin(pin: string): Promise<void> {
@@ -158,11 +158,12 @@ export function acceptPasswordSealRefusal(error: unknown): boolean {
   return true;
 }
 
-/** Run an open. A password wrap becomes a notice; every other error escapes. */
 export type PasswordUnlockTestHost = Readonly<{
   assertNotLockedOut: () => void;
   begin: () => UnlockAttempt;
   retired: (password: string) => Promise<boolean>;
+  /** True when `retired` left a session unlocked. A retained hash is not an open. */
+  opened: () => boolean;
   header: () => VaultHeader | null;
   recordFailedUnlock: () => void;
   openWithRaw: (
@@ -172,10 +173,24 @@ export type PasswordUnlockTestHost = Readonly<{
   ) => Promise<void>;
 }>;
 
-export function runVaultOpen(open: () => void): void {
+/**
+ * Run an open. A password wrap becomes a tray notice, including when `open`
+ * returns a promise that rejects with `PasswordSealRefused`. Every other
+ * error escapes.
+ */
+export function runVaultOpen(
+  open: () => void | Promise<void>,
+): void | Promise<void> {
   try {
-    open();
+    const result = open();
+    if (result instanceof Promise) {
+      return result.catch((error: unknown) => {
+        if (!acceptPasswordSealRefusal(error)) throw error;
+      });
+    }
+    return undefined;
   } catch (error) {
     if (!acceptPasswordSealRefusal(error)) throw error;
+    return undefined;
   }
 }

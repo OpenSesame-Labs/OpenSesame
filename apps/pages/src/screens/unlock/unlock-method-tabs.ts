@@ -47,7 +47,11 @@ export function fallbackUnlockMethod(input: {
   passkeyOk: boolean;
   methods: readonly UnlockTabId[];
 }): UnlockTabId {
-  if (input.firstRun) return "passkey";
+  if (input.firstRun) {
+    // A browser that cannot make a passkey must not open on that tab.
+    if (input.passkeyOk && input.methods.includes("passkey")) return "passkey";
+    return input.methods.find((method) => method !== "passkey") ?? "password";
+  }
   const preferred = preferredUnlockMethod(input.header);
   if (preferred && input.methods.includes(preferred)) return preferred;
   return input.methods[0] ?? preferred ?? "password";

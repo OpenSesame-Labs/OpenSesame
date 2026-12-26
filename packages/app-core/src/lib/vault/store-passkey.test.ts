@@ -1,5 +1,4 @@
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { WrongPasswordError, randomBytes } from "@opensesame/vault-core";
 import {
   afterAll,
@@ -21,6 +20,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import type { PasskeyCeremony } from "./unlock-methods.js";
 import { unlockMethodsSeams } from "./unlock-methods.js";
@@ -301,7 +304,7 @@ describe("password seal refusal", () => {
     expect(gateHeader(passwordHeaderFixture)).toBe(passwordHeaderFixture);
   });
 
-  it("turns a password wrap into the summary notice and leaves the header", () => {
+  it("turns a password wrap into the summary notice and leaves the header", async () => {
     kvSet(HEADER_KEY, JSON.stringify(passwordHeaderFixture));
     const store = new VaultStore();
     expect(store.getSnapshot().status).toBe("locked");
@@ -320,6 +323,16 @@ describe("password seal refusal", () => {
         throw new Error("disk failed");
       }),
     ).toThrow(/disk failed/);
+    clearNotices();
+    await expect(
+      runVaultOpen(() => Promise.reject(new PasswordSealRefused())),
+    ).resolves.toBeUndefined();
+    expect(
+      listNotices().some((item) => item.id === "vault:password-seal-refused"),
+    ).toBe(true);
+    await expect(
+      runVaultOpen(() => Promise.reject(new Error("disk failed"))),
+    ).rejects.toThrow(/disk failed/);
     expect(adoptSealedHeader(passwordHeaderFixture, "personal")).toBe(
       passwordHeaderFixture,
     );

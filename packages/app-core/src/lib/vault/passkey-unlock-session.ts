@@ -3,6 +3,7 @@
  * so the store line budget only falls (ADR 0093).
  */
 
+import { ownBytes } from "@opensesame/os-domain";
 import {
   type PasskeyUnlockRecord,
   type VaultHeader,
@@ -25,7 +26,6 @@ import {
   unwrapVaultKeyWithPrf,
   wrapVaultKeyWithPrf,
 } from "./unlock-methods.js";
-import { ownBytes } from "@opensesame/os-domain";
 
 /** What a wrong passkey says, and what a held device repeats for a right one. */
 const PASSKEY_MISS = "That passkey did not unlock the vault.";
@@ -70,13 +70,29 @@ export async function sealNewVaultWithPasskey(
   const aborted = () =>
     new DOMException("The operation was aborted.", "AbortError");
   if (signal?.aborted) throw aborted();
-  const minted = mintVaultKey();
+  // Attach the rejection handler before the ceremony await. Otherwise a mint
+  // failure while credentials.create is in flight is an unhandled rejection.
+  let mintError: unknown;
+  const minted = mintVaultKey().then(
+    (value) => value,
+    (error: unknown) => {
+      mintError =
+        error instanceof Error
+          ? error
+          : new Error("Could not mint a vault key.");
+      return null;
+    },
+  );
   try {
     const ceremony = createHandshake
       ? await finishPasskeyCreateHandshake(createHandshake, signal)
       : await createPasskeyUnlockCeremony(undefined, signal, options);
     if (signal?.aborted) throw aborted();
-    const { vaultKey, rawVaultKey } = await minted;
+    const material = await minted;
+    if (!material) {
+      throw mintError ?? new Error("Could not mint a vault key.");
+    }
+    const { vaultKey, rawVaultKey } = material;
     const record = await wrapVaultKeyWithCeremony(rawVaultKey, ceremony);
     const header: VaultHeader = {
       v: 1,
@@ -85,7 +101,7 @@ export async function sealNewVaultWithPasskey(
     };
     await persist(header, vaultKey, rawVaultKey);
   } catch (error) {
-    const settled = await minted.catch(() => null);
+    const settled = await minted;
     settled?.rawVaultKey.fill(0);
     throw error;
   }

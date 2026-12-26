@@ -81,26 +81,29 @@ export async function submitFirstRunUnlock(input: {
     input.passkeyAbort.current = controller;
   }
   let handshake = handed;
-  let createStarted = false;
   try {
     if (!handshake) {
       // Still inside the tap: credentials.create runs before the first await.
-      handshake = startPasskeyCreateHandshake(
-        { attachment: input.attachment },
-        controller.signal,
-      );
+      // A throw after create() has started must still abort this controller,
+      // or the ceremony keeps running with nobody holding the handshake.
+      try {
+        handshake = startPasskeyCreateHandshake(
+          { attachment: input.attachment },
+          controller.signal,
+        );
+      } catch (error) {
+        controller.abort();
+        throw error;
+      }
     }
-    createStarted = true;
     await input.store.createWithPasskey(
       controller.signal,
       { attachment: input.attachment },
       handshake,
     );
   } catch (caught) {
-    if (createStarted && handshake) {
-      void handshake.credential.catch(() => {});
-      controller.abort();
-    }
+    if (handshake) void handshake.credential.catch(() => {});
+    controller.abort();
     throw caught;
   } finally {
     if (input.passkeyAbort.current === controller)

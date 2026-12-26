@@ -1,5 +1,8 @@
 import * as pendingImport from "@opensesame/app-core/lib/vault/pending-import.js";
-import type { PasskeyCreateHandshake } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import type {
+  PasskeyCreateHandshake,
+  PasskeyCreateOptions,
+} from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { overlapCast } from "@opensesame/os-domain";
 import type { FormEvent, MutableRefObject } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +58,9 @@ beforeEach(() => {
   armed = undefined;
   startPasskeyCreateHandshake.mockReset();
   startPasskeyCreateHandshake.mockImplementation(
-    (_options: unknown, signal?: AbortSignal) => {
+    (options: PasskeyCreateOptions, signal?: AbortSignal, rpId?: string) => {
+      expect(rpId).toBeUndefined();
+      expect(options).toEqual({ attachment: "platform" });
       armed = ceremonyOn(signal);
       return armed.handshake;
     },
@@ -125,6 +130,7 @@ describe("first-run passkey submit", () => {
     });
     const { form, setError } = input(createWithPasskey);
     await submitUnlockForm(form);
+    expect(startPasskeyCreateHandshake.mock.calls[0]).toHaveLength(2);
     const started = startPasskeyCreateHandshake.mock.calls[0]?.[1] as
       | AbortSignal
       | undefined;
