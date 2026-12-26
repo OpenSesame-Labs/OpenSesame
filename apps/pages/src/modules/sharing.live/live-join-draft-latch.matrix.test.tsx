@@ -10,6 +10,12 @@
  * latch, then the form unmounts and aborts the attempt. An owned vault
  * must still show the recovery sheet on the next visit. Join stays shut
  * until that offer finishes.
+ *
+ * A missing-owner hold is not that debt. Re-entering the seal must not
+ * blank its sentence. `ensureOwnerPerson` can land an owner and then
+ * `offerRecoveryKey` throws, including when the form aborts the attempt.
+ * The catch has to leave a real failure, or the next visit joins with
+ * the sheet skipped.
  */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
@@ -259,6 +265,148 @@ async function closeInFlightSeal(
     });
   }
 }
+
+/**
+ * The directory gains an owner inside the seal (`ensureOwnerPerson`), then
+ * the recovery offer rejects. `during` is what the sheet said while that
+ * offer was still running, before the catch replaced it.
+ */
+function throwOfferAfterOwner(): { failed: string; sealBlocked: boolean } {
+  const during = { failed: "", sealBlocked: false };
+  sealJoinerVault.mockImplementationOnce(async () => {
+    during.failed = joinDraft.failed;
+    during.sealBlocked = joinDraft.sealBlocked;
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    throw new Error(RECOVERY_FAILED);
+  });
+  return during;
+}
+
+/** Same owner landing, but the offer rejects only once the form aborts. */
+function hangOfferAfterOwner(): Promise<void> {
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  sealJoinerVault.mockImplementationOnce((input: { signal?: AbortSignal }) => {
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    markStarted();
+    return new Promise((_resolve, reject) => {
+      const fail = () => reject(new Error(RECOVERY_FAILED));
+      const signal = input?.signal;
+      if (!signal || signal.aborted) {
+        fail();
+        return;
+      }
+      signal.addEventListener("abort", fail, { once: true });
+    });
+  });
+  return started;
+}
+
+type ReenterEnd = "offer-throws" | SealClose;
+
+const reenterRows: ReadonlyArray<{ title: string; end: ReenterEnd }> = [
+  {
+    end: "offer-throws",
+    title:
+      "missing-owner latch, seal re-enter, offer throws after the owner lands: keeps the sheet",
+  },
+  {
+    end: "abort",
+    title:
+      "missing-owner latch, seal re-enter, offer aborts after the owner lands: keeps the sheet",
+  },
+  {
+    end: "clear-then-abort",
+    title:
+      "missing-owner latch, seal re-enter, clearJoinDraft then abort after the owner lands: keeps the sheet",
+  },
+  {
+    end: "abort-then-clear",
+    title:
+      "missing-owner latch, seal re-enter, abort then clearJoinDraft after the owner lands: keeps the sheet",
+  },
+];
+
+describe("a missing-owner hold re-enters the seal", () => {
+  it.each(reenterRows)("$title", async ({ end }) => {
+    joinDraft.sealBlocked = true;
+    joinDraft.failed = MISSING_OWNER;
+    joinDraft.name = "  Alex  ";
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
+    const { result, unmount } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(result.current.ready).toBe(false);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(MISSING_OWNER);
+
+    if (end === "offer-throws") {
+      const during = throwOfferAfterOwner();
+      await act(async () => {
+        await result.current.sealOwnVault();
+      });
+      expect(during.failed).toBe(MISSING_OWNER);
+      expect(during.sealBlocked).toBe(true);
+      unmount();
+    } else {
+      const started = hangOfferAfterOwner();
+      let pending!: Promise<void>;
+      await act(async () => {
+        pending = result.current.sealOwnVault();
+        await started;
+      });
+      expect(sealJoinerVault).toHaveBeenCalledTimes(1);
+      // Re-entering must not blank the missing-owner sentence. That blank
+      // plus the owner record is what drops the latch.
+      expect(joinDraft.failed).toBe(MISSING_OWNER);
+      expect(joinDraft.sealBlocked).toBe(true);
+      expect(result.current.ready).toBe(false);
+      await closeInFlightSeal(end, unmount, pending);
+    }
+
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+
+    joinDraft.name = "  Alex  ";
+    const next = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: false,
+      sealBlocked: true,
+      failed: RECOVERY_FAILED,
+    });
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await next.result.current.sealOwnVault();
+    });
+    await settleOwner();
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: true,
+      sealBlocked: false,
+      failed: "",
+    });
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("an in-flight seal aborted while the form closes", () => {
   it.each(inflightRows)("$title", async ({ close }) => {
