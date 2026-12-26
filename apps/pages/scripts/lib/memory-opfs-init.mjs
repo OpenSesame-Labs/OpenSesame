@@ -137,9 +137,17 @@ export function memoryOpfs() {
 
   async function rememberFile(path, bytes) {
     if (hydrating || !path) return;
+    // close() checks entry.gone, then waits on IndexedDB. removeEntry can
+    // mark the file gone and forgetPath can delete its rows during that
+    // wait. A put afterwards would resurrect the deleted bytes. Check
+    // before the transaction and again after openDb, before put.
+    const current = byPath.get(path);
+    if (!current || current.gone) return;
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
     const db = await openDb();
+    const still = byPath.get(path);
+    if (!still || still.gone) return;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
     tx.objectStore(STORE).put(copy, `f:${path}`);
