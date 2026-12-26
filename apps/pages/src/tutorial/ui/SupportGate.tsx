@@ -22,6 +22,7 @@ import {
   takeFirstVaultWait,
 } from "../first-vault-handoff.js";
 import { useGateRoute } from "../gate-seat.js";
+import { registerGateSupport } from "../gate-support.js";
 import { createSupportController, supportSessionSeams } from "../session.js";
 import { SupportContext } from "../support-context.js";
 import { SupportLauncher } from "./SupportLauncher.js";
@@ -68,6 +69,11 @@ export function SupportGate(): ReactElement {
       clearTargets: () => {},
     }),
   );
+
+  useEffect(() => {
+    registerGateSupport(controller);
+    return () => registerGateSupport(null);
+  }, [controller]);
 
   // Before the teardown below, so this one's cleanup runs first and still
   // knows that the walk was waiting when the controller is destroyed.

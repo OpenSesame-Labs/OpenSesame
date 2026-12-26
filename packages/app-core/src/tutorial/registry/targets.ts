@@ -121,10 +121,25 @@ function announce(): void {
   for (const listener of [...mountListeners]) listener();
 }
 
+/** Runs after activation listeners, still in the click turn. Must not prevent the event. */
+let activationFollow: ((id: GuideTargetId) => void) | null = null;
+
+export function setGuideActivationFollow(
+  follow: ((id: GuideTargetId) => void) | null,
+): void {
+  activationFollow = follow;
+}
+
 function fireActivation(id: GuideTargetId): void {
   const listeners = activationListeners.get(id);
-  if (!listeners) return;
-  for (const listener of [...listeners]) listener();
+  if (listeners) {
+    for (const listener of [...listeners]) listener();
+  }
+  try {
+    activationFollow?.(id);
+  } catch {
+    // Focusing the next field must not swallow the activation the guide waits on.
+  }
 }
 
 /** Report a completed action for a target mounted with manual activation. */

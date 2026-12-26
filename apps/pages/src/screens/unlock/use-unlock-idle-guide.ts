@@ -1,12 +1,37 @@
 import { loadGuidance } from "@opensesame/app-core/lib/guidance.js";
 import { sessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { GATE_GOALS } from "@opensesame/app-core/tutorial/registry/gate-goals.js";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  getGateSupport,
+  subscribeGateSupport,
+} from "../../tutorial/gate-support.js";
 import { guideSnapshotActive } from "../../tutorial/guide-snapshot-active.js";
-import { useSupport } from "../../tutorial/session-provider.js";
+import type { SupportController, SupportView } from "../../tutorial/session.js";
+import { emptyView } from "../../tutorial/session-view.js";
+import { SupportContext } from "../../tutorial/support-context.js";
 
-const IDLE_MS = 9_000;
+const DEFAULT_IDLE_MS = 9_000;
 const GOAL_ID = "gate.unlock.idle";
+
+/**
+ * Playwright sets `__UNLOCK_IDLE_GUIDE_MS` before the page loads. Read it when
+ * the timer is scheduled so an init script is visible without a rebuild of
+ * the module graph, and so the unit test's unset default stays nine seconds.
+ */
+export function unlockIdleGuideDelayMs(): number {
+  const raw = (globalThis as { __UNLOCK_IDLE_GUIDE_MS?: unknown })
+    .__UNLOCK_IDLE_GUIDE_MS;
+  if (
+    typeof raw === "number" &&
+    Number.isFinite(raw) &&
+    raw >= 0 &&
+    raw <= 60_000
+  ) {
+    return raw;
+  }
+  return DEFAULT_IDLE_MS;
+}
 
 const suppressedThisSession = new Set<string>();
 
@@ -34,6 +59,41 @@ function idleGuideSource(): string | null {
  * After idle time on the unlock key ceremony, highlight the go control once per
  * session — the same guide system as first-visit offers, without new chrome.
  */
+const NO_SUPPORT_VIEW: SupportView = emptyView("/vault");
+
+function subscribeNothing(): () => void {
+  return () => {};
+}
+
+function fallbackView(): SupportView {
+  return NO_SUPPORT_VIEW;
+}
+
+/**
+ * The unlock form's unit tests render without the support shell. Missing
+ * support skips the idle coach; it must not take the form down with it.
+ */
+function useMaybeSupport(): {
+  support: SupportController | null;
+  view: SupportView;
+} {
+  const shell = useContext(SupportContext);
+  const gate = useSyncExternalStore(
+    subscribeGateSupport,
+    getGateSupport,
+    getGateSupport,
+  );
+  // The gate controller is the one whose route names the unlock ceremony.
+  // A shell controller above the form still reports the address-bar route.
+  const support = gate ?? shell;
+  const view = useSyncExternalStore(
+    support ? support.subscribe : subscribeNothing,
+    support ? support.view : fallbackView,
+    support ? support.view : fallbackView,
+  );
+  return { support, view };
+}
+
 export function useUnlockIdleGuide({
   enabled,
   busy,
@@ -41,10 +101,11 @@ export function useUnlockIdleGuide({
   enabled: boolean;
   busy: boolean;
 }) {
-  const { view, support } = useSupport();
+  const { view, support } = useMaybeSupport();
   const popped = useRef(false);
 
   useEffect(() => {
+    if (!support) return;
     if (!enabled || busy) return;
     if (sessionTutorialsPaused()) return;
     if (view.open) return;
@@ -74,7 +135,7 @@ export function useUnlockIdleGuide({
         popped.current = true;
         suppressUnlockIdleGuideSession();
         void support.startGuide(source, "authored");
-      }, IDLE_MS);
+      }, unlockIdleGuideDelayMs());
     };
 
     const onInteract = () => {

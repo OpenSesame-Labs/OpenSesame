@@ -42,8 +42,12 @@ import {
   useCoachFocus,
   useEscapeToExit,
   useFirstVaultPinStep,
+  useGuideTextReadyStep,
 } from "./use-coach-behavior.js";
+import { installGuideTextActivationFocus } from "./guide-text-focus.js";
 import { useCoachLayout } from "./use-coach-layout.js";
+
+installGuideTextActivationFocus();
 import { observeResize } from "./use-geometry.js";
 
 /** The notch's offset along the card edge, as the custom property coach.css reads. */
@@ -285,7 +289,7 @@ function Coach({
   const pinTour = ["gate.front-door", "gate.unlock.passkey"].some(
     (goal) => goal === guide.goal,
   );
-  const tour = useFirstVaultPinStep(rawTour, pinTour);
+  const tour = useGuideTextReadyStep(useFirstVaultPinStep(rawTour, pinTour));
   const cardRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const requiredAction =

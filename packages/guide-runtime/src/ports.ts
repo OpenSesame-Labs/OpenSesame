@@ -161,7 +161,7 @@ export type GuideTourView = {
   readonly message: string | null;
   readonly target: GuideTargetId | null;
   readonly side: GuideSide | null;
-  /** Doing the highlighted thing also advances; Next advances either way. */
+  /** Doing the highlighted thing advances. Next does not skip an unsatisfied wait. */
   readonly action: boolean;
   /** The target is not on screen: the step is shown without a spotlight. */
   readonly degraded: boolean;

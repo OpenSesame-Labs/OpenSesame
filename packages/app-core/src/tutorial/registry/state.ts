@@ -21,6 +21,34 @@ const descriptors = new Map<GuidePredicateId, GuidePredicateDescriptor>();
 const listeners = new Set<() => void>();
 
 /**
+ * Whether a guide text field has been edited enough to leave its step.
+ * The boolean is published by the field; the predicate never reads the text.
+ */
+const textReady = new Map<string, boolean>();
+
+/** Predicate id for a text target's ready marker, e.g. `item.editor.name`. */
+export function guideTextReadyPredicate(target: string): GuidePredicateId {
+  return `guide.text-ready.${target}`;
+}
+
+export function readGuideTextReady(target: string): boolean {
+  return textReady.get(target) === true;
+}
+
+/** Pages call this when `data-guide-text-ready` changes on a bound field. */
+export function setGuideTextReady(target: string, ready: boolean): void {
+  const current = textReady.get(target) === true;
+  if (current === ready) return;
+  if (ready) textReady.set(target, true);
+  else textReady.delete(target);
+  announceGuideStateChange();
+}
+
+export function resetGuideTextReadyForTest(): void {
+  textReady.clear();
+}
+
+/**
  * Declares a predicate. Called at module scope by the catalog and by screens
  * that own a piece of transient UI state (an open dialog, say).
  */
@@ -99,6 +127,7 @@ export function observeGuidePredicate(
 export function resetGuidePredicatesForTest(): void {
   descriptors.clear();
   listeners.clear();
+  textReady.clear();
 }
 
 /** Use the primary pointer, not screen width, to choose instructional copy. */

@@ -1,8 +1,9 @@
 /** The small standing parts of the unlock form: its notes, and a method’s glyph. */
 
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
+import { setGuideTextReady } from "@opensesame/app-core/tutorial/registry/state.js";
 import type { VaultHeader } from "@opensesame/vault-core";
-import type { Ref } from "react";
+import { type Ref, useEffect } from "react";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -68,6 +69,10 @@ export function PinConfirmation({
   mismatch: boolean;
   ready: boolean;
 }) {
+  useEffect(() => {
+    setGuideTextReady("unlock.seal-pin-confirm", ready);
+    return () => setGuideTextReady("unlock.seal-pin-confirm", false);
+  }, [ready]);
   return (
     <div className="field">
       <label htmlFor="confirm">Confirm PIN</label>
@@ -81,6 +86,7 @@ export function PinConfirmation({
         aria-invalid={mismatch ? true : undefined}
         aria-describedby={mismatch ? "confirm-pin-hint" : undefined}
         data-guide-pin-ready={ready}
+        data-guide-text-ready={ready ? "true" : "false"}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />

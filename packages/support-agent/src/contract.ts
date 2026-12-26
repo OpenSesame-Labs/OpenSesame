@@ -34,12 +34,7 @@ export type SupportMessage = {
 };
 
 export type SupportTargetRole =
-  | "navigation"
-  | "action"
-  | "ceremony"
-  | "status"
-  | "filter"
-  | "surface";
+  "navigation" | "action" | "ceremony" | "status" | "filter" | "surface";
 
 /**
  * A control the model may name. `description` is authored by us and checked in
@@ -196,7 +191,9 @@ export const SUPPORT_LIMITS = {
   maxHistoryTurns: 12,
   maxHistoryMessageChars: 4000,
   maxTargets: 80,
-  maxStateFacts: 40,
+  // Text-ready markers (`guide.text-ready.<target>`) are booleans, one per
+  // typed guide field. They took the authored registry past 40.
+  maxStateFacts: 48,
   // 64, not a round 50: the ADR 0065 registry lists every PWA capability
   // here, and the vault's second-step and recovery-code ceremonies (ADR 0091)
   // took it past 60. Raised deliberately; `withinBudget` throws in

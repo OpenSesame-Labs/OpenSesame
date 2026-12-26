@@ -23,6 +23,7 @@ import {
 import { contextMenuOpen, statusBubbleOpen } from "../../lib/keymap-targets.js";
 import type { SupportController } from "../session.js";
 import { COACH_EXIT_SELECTOR, FIRST_VAULT_SHELL_STEPS } from "./CoachParts.js";
+import { focusGuideTextTarget } from "./guide-text-focus.js";
 import { focusIsElsewhere, inView } from "./scroll-renderer.js";
 
 /** How long a step change glides, matching `--coach-glide` in the stylesheet. */
@@ -138,6 +139,49 @@ export function useFirstVaultPinStep(
   return blocked !== null
     ? { ...tour, action: true, message: blocked || tour.message }
     : tour;
+}
+
+/**
+ * A text step stays an action until its field publishes `data-guide-text-ready`.
+ * Fields without the attribute are left alone.
+ */
+export function useGuideTextReadyStep(tour: GuideTourView): GuideTourView {
+  const target = tour.target;
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!target) return () => {};
+      const observer = new MutationObserver(listener);
+      const refresh = () => {
+        observer.disconnect();
+        const node = resolveGuideTargetElement(target);
+        if (node?.hasAttribute("data-guide-text-ready")) {
+          observer.observe(node, {
+            attributes: true,
+            attributeFilter: ["data-guide-text-ready"],
+          });
+        }
+        listener();
+      };
+      const unsubscribe = subscribeToGuideTargets(refresh);
+      refresh();
+      return () => {
+        unsubscribe();
+        observer.disconnect();
+      };
+    },
+    [target],
+  );
+  const blocked = useSyncExternalStore(
+    subscribe,
+    () => {
+      if (!target) return false;
+      const node = resolveGuideTargetElement(target);
+      if (!node?.hasAttribute("data-guide-text-ready")) return false;
+      return node.getAttribute("data-guide-text-ready") !== "true";
+    },
+    () => false,
+  );
+  return blocked ? { ...tour, action: true } : tour;
 }
 
 /** A text field's Escape is the field's own way out; anything else is ours. */
@@ -389,9 +433,10 @@ export function observeScrollIntent(
   };
 }
 
-// Focus a single actionable target. Never guess a child in a group or open the software keyboard.
+// Focus the step's control. Text fields are selected so a gesture can replace the default.
 function focusRequiredButton(id: string | null) {
   if (!id) return false;
+  if (focusGuideTextTarget(id)) return true;
   const target = resolveGuideTargetElement(id);
   if (target instanceof HTMLButtonElement && !target.disabled)
     target.focus({ preventScroll: true });
