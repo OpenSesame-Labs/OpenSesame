@@ -29,8 +29,13 @@ async function rollbackPartialSeal(
   leftTomb: string,
   priorTomb: string,
   reason: string,
+  passkeySealed: boolean,
 ): Promise<void> {
   if (leftTomb === priorTomb) {
+    // Same tomb: destroy only a seal createWithPasskey finished. A create
+    // that failed in place never wrapped a key, and destroy() would wipe
+    // the vault the person already had.
+    if (!passkeySealed) return;
     try {
       await store.destroy();
     } catch (undoFailure) {
@@ -52,12 +57,19 @@ async function rollbackPartialSeal(
   try {
     await switchVault(priorTomb);
   } catch (switchFailure) {
-    // A failed remove must not hide a failed return to the prior tomb.
+    // A failed remove must stay in the message when the return also fails.
     const switched =
       switchFailure instanceof Error
         ? switchFailure.message
         : "Could not switch back to the previous vault";
-    throw new Error(`${reason}; ${switched}`, {
+    const removed =
+      removeFailure instanceof Error
+        ? removeFailure.message
+        : removeFailure !== undefined
+          ? "Could not remove the unfinished vault"
+          : "";
+    const detail = removed.length > 0 ? `${removed}; ${switched}` : switched;
+    throw new Error(`${reason}; ${detail}`, {
       cause: switchFailure,
     });
   }
@@ -104,11 +116,17 @@ export async function sealJoinerVault(input: {
     // also seal the tomb it was already on; that id matches priorTomb, and
     // the owner record is still missing.
     const leftTomb = input.store.activeTomb();
-    if (leftTomb !== priorTomb || passkeySealed) {
-      const reason =
-        caught instanceof Error ? caught.message : "Vault seal failed";
-      await rollbackPartialSeal(input.store, leftTomb, priorTomb, reason);
-    }
+    const reason =
+      caught instanceof Error ? caught.message : "Vault seal failed";
+    // Same tomb and no finished seal returns without destroy(). A finished
+    // in-place seal is destroyed. A switched tomb is removed and restored.
+    await rollbackPartialSeal(
+      input.store,
+      leftTomb,
+      priorTomb,
+      reason,
+      passkeySealed,
+    );
     throw caught;
   }
   // Same offer the door's makeVault makes once the owner record exists.
