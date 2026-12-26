@@ -18,19 +18,35 @@ import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
  * typed next are the shell's shortcuts, and `g i` leaves the editor.
  *
  * The row and the caret land in one layout pass. A ref callback runs before
- * layout, and iOS then scrolls to a box that is about to grow.
+ * layout, and iOS then scrolls to a box that is about to grow. The pending
+ * min-height stays through the layout read and the focus; it comes off on
+ * the next frame, after that box has been painted.
  */
 export function useLandOnAdded() {
   const waiting = useRef<string | null>(null);
+  const landed = useRef<string | null>(null);
   const fields = useRef(new Map<string, HTMLElement>());
   useLayoutEffect(() => {
     const id = waiting.current;
-    if (id === null) return;
+    if (id === null || landed.current === id) return;
     const node = fields.current.get(id);
     if (node === undefined || !node.isConnected) return;
-    waiting.current = null;
-    node.closest(".editor__uri")?.classList.remove("editor__uri--pending");
+    const row = node.closest(".editor__uri");
+    // Read the reserved box before focus. Removing `editor__uri--pending`
+    // in this pass collapses the min-height before iOS measures the caret.
+    if (row !== null) void row.getBoundingClientRect();
     focusFieldWithoutJitter(node);
+    landed.current = id;
+    const drop = () => {
+      if (waiting.current === id) waiting.current = null;
+      row?.classList.remove("editor__uri--pending");
+    };
+    const view = node.ownerDocument.defaultView;
+    if (view === null) {
+      drop();
+      return;
+    }
+    view.requestAnimationFrame(drop);
   });
   return {
     added: (id: string) => {
