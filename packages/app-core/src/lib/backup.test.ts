@@ -5,6 +5,7 @@ import {
   branchForEnvironment,
   filterGithubBackupConnections,
   getBackupStatus,
+  githubBackupReturnTo,
   hasCatchingUpBackupTarget,
   hasWorkingBackupTarget,
   installationIdFromLocation,
@@ -38,6 +39,12 @@ beforeEach(() => {
 afterEach(() => {
   Object.assign(vaultBackupSyncSeams, originalSync);
   Object.assign(backupSeams, originalBackup);
+});
+
+describe("githubBackupReturnTo", () => {
+  it("points GitHub App redirects back at this origin's settings route", () => {
+    expect(githubBackupReturnTo()).toBe(`${window.location.origin}/settings`);
+  });
 });
 
 describe("browser-local backup target", () => {

@@ -1,6 +1,8 @@
 /**
- * Scan to fill on a new driving licence: the person picks or takes a photo
- * of the PDF417 barcode on the back, and the fields it holds fill the draft.
+ * Scan to fill on a new identity item: the person picks or takes a photo,
+ * and the fields it holds fill the draft. A driving licence is read from the
+ * PDF417 barcode on its back; a passport or an identity card from the
+ * machine-readable zone (the lines of letters and `<` at the bottom).
  * The picture is read on this device and kept only for that read; the draft
  * is not saved until the person saves it.
  */
@@ -30,15 +32,78 @@ export async function readLicenceBarcode(
   );
 }
 
-/** Tests replace `read`; the editor reads through it. */
-export const scanBarcodeSeams = { read: readLicenceBarcode };
-
-function filledText(count: number): string {
-  const fields = count === 1 ? "1 field" : `${count} fields`;
-  return `Filled ${fields} from the barcode. Check them before you save.`;
+/** Field values from a travel document's machine-readable zone. */
+async function readZone(
+  picture: Blob,
+  type: "passport" | "identity-document",
+): Promise<FieldValues | null> {
+  const { readMrz } = await import(
+    "@opensesame/app-core/lib/vault/scan-fill/mrz.js"
+  );
+  return readMrz(picture, type);
 }
 
-export function ScanBarcode({ typeId, onFill }: DraftAssistProps) {
+type Scan = Readonly<{
+  label: string;
+  busy: string;
+  source: string;
+  missed: string;
+  failed: string;
+  read: (picture: Blob) => Promise<FieldValues | null>;
+}>;
+
+const ZONE_FAILED =
+  "The text reader could not start. Enter the fields by hand.";
+
+/** What each scannable type reads, and what the key and its hint say. */
+export const SCANS: ReadonlyMap<string, Scan> = new Map([
+  [
+    SCANNED_TYPE,
+    {
+      label: "Scan the licence barcode",
+      busy: "Reading the barcode",
+      source: "the barcode",
+      missed:
+        "No licence barcode found. Try a closer, sharper photo of the back of the card.",
+      failed: "The barcode reader could not start. Enter the fields by hand.",
+      read: (picture) => scanSeams.licence(picture),
+    },
+  ],
+  [
+    "passport",
+    {
+      label: "Scan the passport photo page",
+      busy: "Reading the photo page",
+      source: "the photo page",
+      missed:
+        "No machine-readable lines found. Photograph the whole photo page, flat and sharp, with the two lines of letters and <<< at the bottom.",
+      failed: ZONE_FAILED,
+      read: (picture) => scanSeams.zone(picture, "passport"),
+    },
+  ],
+  [
+    "identity-document",
+    {
+      label: "Scan the back of the ID card",
+      busy: "Reading the card",
+      source: "the card",
+      missed:
+        "No machine-readable lines found. Photograph the side with three lines of letters and <<<, flat and sharp.",
+      failed: ZONE_FAILED,
+      read: (picture) => scanSeams.zone(picture, "identity-document"),
+    },
+  ],
+]);
+
+/** Tests replace these; the editor reads through them. */
+export const scanSeams = { licence: readLicenceBarcode, zone: readZone };
+
+function filledText(count: number, source: string): string {
+  const fields = count === 1 ? "1 field" : `${count} fields`;
+  return `Filled ${fields} from ${source}. Check them before you save.`;
+}
+
+export function ScanDocument({ typeId, onFill }: DraftAssistProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const live = useRef(true);
   const [busy, setBusy] = useState(false);
@@ -49,7 +114,8 @@ export function ScanBarcode({ typeId, onFill }: DraftAssistProps) {
       live.current = false;
     };
   }, []);
-  if (typeId !== SCANNED_TYPE || !onFill) return null;
+  const scan = SCANS.get(typeId);
+  if (!scan || !onFill) return null;
 
   const onPicture = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -60,22 +126,16 @@ export function ScanBarcode({ typeId, onFill }: DraftAssistProps) {
     setBusy(true);
     setOutcome("");
     try {
-      const values = await scanBarcodeSeams.read(picture);
+      const values = await scan.read(picture);
       if (!live.current) return;
       if (values) {
         onFill(values);
-        setOutcome(filledText(Object.keys(values).length));
+        setOutcome(filledText(Object.keys(values).length, scan.source));
       } else {
-        setOutcome(
-          "No licence barcode found. Try a closer, sharper photo of the back of the card.",
-        );
+        setOutcome(scan.missed);
       }
     } catch {
-      if (live.current) {
-        setOutcome(
-          "The barcode reader could not start. Enter the fields by hand.",
-        );
-      }
+      if (live.current) setOutcome(scan.failed);
     } finally {
       if (live.current) setBusy(false);
     }
@@ -84,7 +144,7 @@ export function ScanBarcode({ typeId, onFill }: DraftAssistProps) {
   return (
     <div className="keyed-row">
       <IconKey
-        label={busy ? "Reading the barcode" : "Scan the licence barcode"}
+        label={busy ? scan.busy : scan.label}
         small
         // Not `disabled`: a disabled key drops focus to the page mid-read.
         aria-disabled={busy || undefined}

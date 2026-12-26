@@ -141,6 +141,21 @@ describe("item formats", () => {
     ).not.toBeNull();
   });
 
+  it("checks a TD1 composite over the card's optional data too", () => {
+    // ICAO 9303 part 5 specimen, with optional data after the number.
+    const line1 = "I<UTOD231458907ABC123<<<<<<<<<";
+    const line2 = "7408122F1204159UTO<<<<<<<<<<<";
+    const line3 = "ERIKSSON<<ANNA<MARIA<<<<<<<<<<";
+    const card = (digit: string) => `${line1}\n${line2}${digit}\n${line3}`;
+    expect(parseItemFormat("identity-document", card("7"))?.values).toEqual(
+      expect.objectContaining({
+        documentNumber: "D23145890",
+        dateOfBirth: "1974-08-12",
+      }),
+    );
+    expect(parseItemFormat("identity-document", card("6"))).toBeNull();
+  });
+
   it("round-trips IBAN and ABA bank formats", () => {
     const iban = generated("bank-account");
     expect(iban.canonical).toMatch(/^GB\d{2}[A-Z]{4}\d{14}$/u);

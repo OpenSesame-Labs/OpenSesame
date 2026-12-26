@@ -11,3 +11,16 @@ declare module "zxing-wasm/reader/zxing_reader.wasm?url" {
   const url: string;
   export default url;
 }
+/** Vite asset URLs for the on-device OCR (scan to fill); bundled files, not network addresses. */
+declare module "tesseract.js/dist/worker.min.js?url" {
+  const url: string;
+  export default url;
+}
+declare module "tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url" {
+  const url: string;
+  export default url;
+}
+declare module "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url" {
+  const url: string;
+  export default url;
+}

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { bundleChunk } from "./bundle-chunk.mjs";
 import {
+  assetFileName,
   chunkFileName,
   chunkName,
   firstLoadGroup,
@@ -138,6 +139,18 @@ test("only a merged chunk loses its list of importers", () => {
     "assets/first-load-[hash].js",
   );
   assert.equal(chunkFileName({ name: "main" }), "assets/[name]-[hash].js");
+});
+
+test("the OCR model keeps its name, so Tesseract can build its URL", () => {
+  assert.equal(
+    assetFileName({ names: ["eng.traineddata.gz"] }),
+    "assets/ocr-[hash]/[name][extname]",
+  );
+  assert.equal(
+    assetFileName({ names: ["logo.svg"] }),
+    "assets/[name]-[hash][extname]",
+  );
+  assert.equal(assetFileName({}), "assets/[name]-[hash][extname]");
 });
 
 test("packages, capability modules and checked file names stay put", () => {

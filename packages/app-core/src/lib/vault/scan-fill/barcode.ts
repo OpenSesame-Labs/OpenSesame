@@ -147,9 +147,10 @@ function readLocal(url: string): Uint8Array | null {
   }
 }
 
-function packageWasmHref(): string {
+/** The installed package file under Node; empty in a browser bundle. */
+function packageHref(specifier: string): string {
   try {
-    return import.meta.resolve?.("zxing-wasm/reader/zxing_reader.wasm") ?? "";
+    return import.meta.resolve?.(specifier) ?? "";
   } catch {
     return "";
   }
@@ -177,12 +178,19 @@ export function wasmUrlLeavesOrigin(url: string): boolean {
   }
 }
 
-async function readerWasmBytes(): Promise<Uint8Array | null> {
-  const local = readLocal(readerWasmUrl) ?? readLocal(packageWasmHref());
+/**
+ * The bytes of a file bundled with this app: read from disk under Node, or
+ * fetched from this origin with no redirect. Null for any other URL.
+ */
+async function bundledBytes(
+  url: string,
+  specifier: string,
+): Promise<Uint8Array | null> {
+  const local = readLocal(url) ?? readLocal(packageHref(specifier));
   if (local) return local;
-  if (wasmUrlLeavesOrigin(readerWasmUrl)) return null;
+  if (wasmUrlLeavesOrigin(url)) return null;
   try {
-    const response = await fetch(readerWasmUrl, { redirect: "manual" });
+    const response = await fetch(url, { redirect: "manual" });
     if (!response.ok || response.redirected) return null;
     if (response.type === "opaqueredirect") return null;
     const bytes = new Uint8Array(await response.arrayBuffer());
@@ -199,7 +207,10 @@ function arrayBufferOf(bytes: Uint8Array): ArrayBuffer {
 }
 
 async function loadReader(): Promise<Pdf417Reader | null> {
-  const bytes = await readerWasmBytes();
+  const bytes = await bundledBytes(
+    readerWasmUrl,
+    "zxing-wasm/reader/zxing_reader.wasm",
+  );
   if (!bytes) return null;
   const zxing = await import("zxing-wasm/reader");
   // The binary is handed over, so the library's CDN `locateFile` is never asked.
@@ -292,7 +303,7 @@ async function rasterize(blob: Blob): Promise<Raster> {
 }
 
 /** True only when a PNG or JPEG header proves the frame is inside the cap. */
-async function provenWithinLimit(blob: Blob): Promise<boolean> {
+export async function provenWithinLimit(blob: Blob): Promise<boolean> {
   const size = await headerSize(blob);
   return size !== null && withinLimit(size.width, size.height);
 }
