@@ -65,13 +65,14 @@ export function webkitPasskeyMocks() {
 
   function prfSalt(options, rawId) {
     const prf = options?.publicKey?.extensions?.prf;
-    if (prf?.eval?.first) return prf.eval.first;
     const byCredential = prf?.evalByCredential;
+    // A default eval salt must not hide the salt named for this credential.
+    if (byCredential && typeof byCredential === "object" && rawId) {
+      const named = byCredential[b64url(rawId)];
+      if (named?.first) return named.first;
+    }
+    if (prf?.eval?.first) return prf.eval.first;
     if (byCredential && typeof byCredential === "object") {
-      if (rawId) {
-        const named = byCredential[b64url(rawId)];
-        if (named?.first) return named.first;
-      }
       const values = Object.values(byCredential);
       if (values[0]?.first) return values[0].first;
     }
@@ -156,7 +157,7 @@ export function webkitPasskeyMocks() {
     const prfOut = await prfOutput(salt, rawId);
     const credential = makeCredential(
       rawId,
-      { prf: { results: { first: prfOut } } },
+      { prf: { enabled: true, results: { first: prfOut } } },
       "webauthn.create",
       options?.publicKey?.challenge,
       await authenticatorData(options?.publicKey?.rp?.id),
