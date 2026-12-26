@@ -74,7 +74,9 @@ export function AccountDetail({
   const extraPasswords = methodsOfType(item, "password").filter(
     (method) => method.id !== firstPassword?.id,
   );
-  const [showOlder, setShowOlder] = useState(false);
+  const [older, setOlder] = useState({ id: item.id, open: false });
+  if (older.id !== item.id) setOlder({ id: item.id, open: false });
+  const showOlder = older.id === item.id && older.open;
   const passwordChanged = firstPassword
     ? formatDate(firstPassword.changedAt)
     : null;
@@ -119,7 +121,7 @@ export function AccountDetail({
               type="button"
               className="btn btn--sm btn--ghost"
               aria-expanded={showOlder}
-              onClick={() => setShowOlder((open) => !open)}
+              onClick={() => setOlder({ id: item.id, open: !showOlder })}
             >
               {showOlder ? "Hide" : "Show"} older passwords (
               {extraPasswords.length})

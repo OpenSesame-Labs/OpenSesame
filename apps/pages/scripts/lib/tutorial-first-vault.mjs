@@ -10,9 +10,8 @@ import {
   tutorialStepChecker,
 } from "./tutorial-measure.mjs";
 import { readShellHandoff } from "./tutorial-page.mjs";
+import { trimmedPasswordOrdinal } from "./tutorial-password-walk.mjs";
 import {
-  choosePepper,
-  preparePepperStep,
   recoverEmptyGeneration,
   revisitPepper,
   saveAndCopyPassword,
@@ -148,14 +147,14 @@ async function makePassword(page, step, check, phone, label) {
 async function passwordSteps(page, step, check, first, label, phone) {
   await openNewAccount(page, step, check, first, label, phone);
   await enterUsername(page, step, check, first, label, phone);
-  if (process.env.TUTORIALS_RECOVERY === "1")
-    await configurePassword(page, step, check, first, label, phone);
+  // The trimmed guide has no password-options or pepper beat. Recovery used
+  // to assert those at the same ordinals as password, save, and copy.
   const generated = await generatePassword(page, step, check, first, label);
   await saveAndCopyPassword(page, step, check, first, label, generated);
 }
 
 async function openNewAccount(page, step, check, first, label, phone) {
-  await step("vault.create", first);
+  await step("vault.create", trimmedPasswordOrdinal(first, "create"));
   await page.locator(".coach__btn--go").focus();
   await page.keyboard.press("ArrowRight");
   check(
@@ -167,7 +166,7 @@ async function openNewAccount(page, step, check, first, label, phone) {
     .locator('[data-guide-targets~="vault.create"]:visible')
     .first()
     .click();
-  await step("item.editor.name", first + 1);
+  await step("item.editor.name", trimmedPasswordOrdinal(first, "name"));
   const nameField = page.getByLabel("Name", { exact: true });
   await page.waitForFunction(
     () => document.activeElement?.getAttribute("aria-label") === "Name",
@@ -195,45 +194,22 @@ async function openNewAccount(page, step, check, first, label, phone) {
 
 async function enterUsername(page, step, check, first, label, phone) {
   await page.locator(".coach__btn--go").click();
-  await step("item.editor.username", first + 2);
+  await step("item.editor.username", trimmedPasswordOrdinal(first, "username"));
   if (phone && process.env.TUTORIALS_KEYBOARD_VIEWPORT === "1")
     await checkKeyboardViewport(page, check, label, {
       fieldLabel: "Username / ID",
       target: "item.editor.username",
       shot: "username-keyboard",
     });
-  await page.getByLabel("Username / ID", { exact: true }).fill("me@example.com");
-  if (process.env.TUTORIALS_RECOVERY !== "1")
-    await page.locator(".coach__btn--go").click();
-}
-
-/** Legacy pepper/options recovery checks; not part of the default beginner walk. */
-async function configurePassword(page, step, check, first, label, phone) {
   await page
-    .getByRole("button", { name: "Password options" })
-    .first()
-    .click();
-  await step("editor.password-options", first + 3);
-  check(
-    (await page.locator(".coach__btn--go").getAttribute("aria-disabled")) !==
-      "true",
-    `${label}: options opened early are recognized`,
-  );
-  check(
-    (await page.locator(".coach__text").innerText()).includes(
-      "Password options are open. Select Next.",
-    ),
-    `${label}: instructions acknowledge open password options`,
-  );
-  await page.locator(".coach__btn--go").click();
-  await preparePepperStep(page, step, check, first, label);
-  await choosePepper(page, check, label, phone);
+    .getByLabel("Username / ID", { exact: true })
+    .fill("me@example.com");
   await page.locator(".coach__btn--go").click();
 }
 
 async function generatePassword(page, step, check, first, label) {
   // Typing or Generate completes this step. Generate is not its own index.
-  await step("item.editor.password", first + 3);
+  await step("item.editor.password", trimmedPasswordOrdinal(first, "password"));
   const generate = page
     .getByRole("button", { name: "Generate another password" })
     .first();
@@ -248,7 +224,10 @@ async function generatePassword(page, step, check, first, label) {
       await option.uncheck();
     }
     await generate.click();
-    await step("item.editor.password", first + 3);
+    await step(
+      "item.editor.password",
+      trimmedPasswordOrdinal(first, "password"),
+    );
     const [errorBox, buttonBox] = await Promise.all([
       page
         .getByRole("img", { name: /Could not generate a password/ })
@@ -267,7 +246,7 @@ async function generatePassword(page, step, check, first, label) {
   const password = page.getByLabel("Password", { exact: true }).first();
   const before = await password.inputValue();
   await generate.click();
-  await step("item.editor.save", first + 4);
+  await step("item.editor.save", trimmedPasswordOrdinal(first, "save"));
   const generated = await password.inputValue();
   check(
     generated.length > 0 && generated !== before,

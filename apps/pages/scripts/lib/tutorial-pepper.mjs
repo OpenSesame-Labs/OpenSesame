@@ -1,4 +1,5 @@
 import { closeWithZoomCheck } from "./tutorial-interact.mjs";
+import { trimmedPasswordOrdinal } from "./tutorial-password-walk.mjs";
 
 const COPIED_MESSAGE = "Copied.";
 
@@ -157,10 +158,11 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
     .getByRole("textbox", { name: "Pepper goes", exact: true })
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
+  const copyOrdinal = trimmedPasswordOrdinal(first, "copy");
   await page
-    .locator('.coach[data-coach-step="8"][data-coach-target="item.edit"]')
+    .locator('.coach[data-coach-target="item.edit"]')
     .waitFor({ timeout: 30000 });
-  const detail = await step("item.edit", first + 6);
+  const detail = await step("item.edit", copyOrdinal);
   check(
     detail.text.includes("Select Edit") &&
       (await page.getByText(/No generated characters to copy/).isVisible()),
@@ -168,7 +170,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   );
   await captureTutorialState(page, "pepper-detail-recovery");
   await page.getByRole("link", { name: "Edit", exact: true }).click();
-  const editor = await step("editor.pepper-options", first + 6);
+  const editor = await step("editor.pepper-options", copyOrdinal);
   check(
     editor.text.includes("Set the pepper position to end"),
     `${label}: the editor explains how to restore a copyable password`,
@@ -180,7 +182,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   });
   await position.click();
   await position.fill("end");
-  const save = await step("item.editor.save", first + 6);
+  const save = await step("item.editor.save", copyOrdinal);
   check(
     save.text.includes("Select Save item"),
     `${label}: the corrected password is ready to save`,
@@ -197,7 +199,8 @@ export async function saveAndCopyPassword(
 ) {
   await recoverEmptyPepper(page, step, check, first, label);
   await page.getByRole("button", { name: "Save item" }).click();
-  await step("item.copy-generated", first + 5);
+  const copyOrdinal = trimmedPasswordOrdinal(first, "copy");
+  await step("item.copy-generated", copyOrdinal);
   check(
     await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
     `${label}: Back does not return to the closed editor`,
@@ -233,7 +236,7 @@ export async function saveAndCopyPassword(
         '[data-guide-targets~="item.copy-generated"][aria-label="Copy rest of password"]',
       )
       .waitFor({ state: "visible", timeout: 15000 });
-    await step("item.copy-generated", first + 5);
+    await step("item.copy-generated", copyOrdinal);
     await captureTutorialState(page, "pepper-copy-rest");
     check(
       (await page

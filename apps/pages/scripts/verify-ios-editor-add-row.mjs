@@ -5,10 +5,10 @@
  * WebKit with the iPhone 13 device profile. For each install walk
  * (minimal-local, default, custom, full) the script builds Pages the same
  * way `buildDist` does, opens the account editor, and taps each add key:
- * address, login method, notes, and custom fields. After a tap it samples
- * the anchor's bounding box for at least five animation frames, starting
- * at the tap. Screenshots run after that read so a jump cannot settle
- * during a screenshot before the first sample.
+ * address, login method, notes, and custom fields. The anchor is sampled
+ * in the tap's pointer or touch event, before `tap()` resolves, and then
+ * for the following animation frames. Screenshots run after that read, so
+ * a one-frame jump cannot settle during a screenshot before the first sample.
  *
  * The anchor may not move more than STABLE_PX (4) on y or height. A larger
  * jump is the iOS zoom, a row that grows under the caret, or a focus scroll
@@ -162,15 +162,23 @@ async function park(locator) {
   );
 }
 
-async function sample(page, action) {
-  return page.evaluate(
-    async ({ group, notes, frames }) => {
+/**
+ * Read the anchor at the tap, then on the frames after it.
+ *
+ * Listeners are installed before `tap()` is awaited. The first box is taken
+ * synchronously in the pointerdown or touchstart handler, which runs before
+ * that promise resolves and before any screenshot. Later boxes are animation
+ * frames. A jump that lasts one frame is in the set.
+ */
+async function sampleAcrossTap(page, button, action) {
+  await page.evaluate(
+    ({ group, notes, frames }) => {
       const boxOf = (node) => {
         if (!(node instanceof Element)) return null;
         const box = node.getBoundingClientRect();
         return { x: box.x, y: box.y, width: box.width, height: box.height };
       };
-      const anchor = () => {
+      const anchorOf = () => {
         if (notes) return document.querySelector('label[for="notes"]');
         return [...document.querySelectorAll(".editor__grouplabel")].find(
           (node) => (node.textContent ?? "").includes(group),
@@ -179,7 +187,7 @@ async function sample(page, action) {
       const read = () => {
         const focused = document.activeElement;
         return {
-          anchor: boxOf(anchor() ?? null),
+          anchor: boxOf(anchorOf() ?? null),
           focus: boxOf(focused),
           focusLabel:
             focused instanceof HTMLElement
@@ -187,28 +195,67 @@ async function sample(page, action) {
               : null,
         };
       };
-      // The first box is the layout at the tap. Later boxes are the frames
-      // after it, not frames that waited out a screenshot.
-      const samples = [read()];
-      for (let index = 1; index < frames; index += 1) {
-        await new Promise((resolve) => {
-          requestAnimationFrame(() => resolve());
-        });
+      if (window.__iosAnchorStop) window.__iosAnchorStop();
+      const samples = [];
+      let started = false;
+      const pump = () => {
         samples.push(read());
-      }
-      return samples;
+        window.__iosAnchorSamples = samples.slice();
+        if (samples.length < frames) requestAnimationFrame(pump);
+        else window.__iosAnchorStop?.();
+      };
+      const onTap = () => {
+        if (started) return;
+        started = true;
+        window.__iosAnchorStarted = true;
+        samples.push(read());
+        window.__iosAnchorSamples = samples.slice();
+        if (samples.length < frames) requestAnimationFrame(pump);
+      };
+      document.addEventListener("pointerdown", onTap, true);
+      document.addEventListener("touchstart", onTap, true);
+      window.__iosAnchorStop = () => {
+        document.removeEventListener("pointerdown", onTap, true);
+        document.removeEventListener("touchstart", onTap, true);
+      };
+      window.__iosAnchorStart = onTap;
+      window.__iosAnchorStarted = false;
+      window.__iosAnchorSamples = undefined;
     },
-    { group: action.group ?? "", notes: Boolean(action.notes), frames: FRAME_COUNT },
+    {
+      group: action.group ?? "",
+      notes: Boolean(action.notes),
+      frames: FRAME_COUNT,
+    },
   );
+  try {
+    await button.tap();
+  } catch (error) {
+    await page.evaluate(() => window.__iosAnchorStart?.()).catch(() => {});
+    throw error;
+  }
+  // A tap that never reaches the page as pointer or touch still has to
+  // finish the read. Those frames start at tap resolution, not after a shot.
+  await page.evaluate(() => {
+    if (!window.__iosAnchorStarted) window.__iosAnchorStart?.();
+  });
+  await page.waitForFunction(
+    (frames) => (window.__iosAnchorSamples?.length ?? 0) >= frames,
+    FRAME_COUNT,
+  );
+  return page.evaluate(() => window.__iosAnchorSamples);
 }
 
 async function fieldSizes(page) {
   return page.evaluate(() => {
     const meta =
-      document.querySelector('meta[name="viewport"]')?.getAttribute("content") ??
-      "";
+      document
+        .querySelector('meta[name="viewport"]')
+        ?.getAttribute("content") ?? "";
     const fields = [
-      ...document.querySelectorAll(".editor input, .editor select, .editor textarea"),
+      ...document.querySelectorAll(
+        ".editor input, .editor select, .editor textarea",
+      ),
     ].filter((node) => {
       if (!(node instanceof HTMLElement)) return false;
       if (node.classList.contains("editor__name")) return false;
@@ -244,9 +291,8 @@ async function runActions(page, dir) {
     path.join(dir, "field-sizes.json"),
     `${JSON.stringify(sizes, null, 2)}\n`,
   );
-  const zoomLocked = /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\D|$)/i.test(
-    sizes.meta,
-  );
+  const zoomLocked =
+    /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\D|$)/i.test(sizes.meta);
   if (zoomLocked) {
     failures.push(`viewport locks zoom: ${sizes.meta}`);
   }
@@ -262,13 +308,15 @@ async function runActions(page, dir) {
   await page.screenshot({ path: path.join(dir, "editor-before.png") });
 
   for (const action of ACTIONS) {
-    const button = page.getByRole("button", { name: action.button, exact: true });
+    const button = page.getByRole("button", {
+      name: action.button,
+      exact: true,
+    });
     await button.waitFor({ timeout: 15_000 });
     await park(button);
-    await button.tap();
     const before = path.join(dir, `${action.name}-before.png`);
     const after = path.join(dir, `${action.name}-after.png`);
-    const samples = await sample(page, action);
+    const samples = await sampleAcrossTap(page, button, action);
     await page.screenshot({ path: before });
     await page.screenshot({ path: after });
     const anchor = judge(samples, "anchor");
@@ -306,7 +354,11 @@ async function runActions(page, dir) {
 async function walkProfile(walk, dist) {
   const dir = path.join(ARTIFACTS, walk.name);
   mkdirSync(dir, { recursive: true });
-  const server = await serveLoopbackDist({ dist, base: BASE, host: "127.0.0.1" });
+  const server = await serveLoopbackDist({
+    dist,
+    base: BASE,
+    host: "127.0.0.1",
+  });
   // Ephemeral WebKit contexts are private-browsing storage: OPFS rejects
   // getDirectory and the app stays on the boot screen. A persistent profile
   // is the same store Safari uses outside a private window.
@@ -336,7 +388,9 @@ async function walkProfile(walk, dist) {
     }
     console.log(`[ios-add-row] ${walk.name} stable within ${STABLE_PX}px`);
   } catch (error) {
-    await page.screenshot({ path: path.join(dir, "error.png") }).catch(() => {});
+    await page
+      .screenshot({ path: path.join(dir, "error.png") })
+      .catch(() => {});
     throw error;
   } finally {
     await context.close();
@@ -348,30 +402,30 @@ const { appRoot, scriptsDir, profilesDir } = appPaths();
 const walks = resolveWalks(profilesDir);
 const built = new Set();
 for (const walk of walks) {
-    const key = distKey(walk);
-    const outDir = path.join(appRoot, "dist-profiles", `ios-add-row-${key}`);
-    const reuse = built.has(key);
-    const skipWas = process.env.VERIFY_SKIP_BUILD;
-    if (reuse) process.env.VERIFY_SKIP_BUILD = "1";
-    try {
-      console.log(
-        `\n[ios-add-row] ${walk.name} build=${key}${reuse ? " (reuse)" : ""}`,
-      );
-      buildDist({
-        appRoot,
-        scriptsDir,
-        outDir,
-        capabilityProfile: walk.capabilityProfile,
-      });
-    } finally {
-      if (reuse) {
-        if (skipWas === undefined) delete process.env.VERIFY_SKIP_BUILD;
-        else process.env.VERIFY_SKIP_BUILD = skipWas;
-      }
+  const key = distKey(walk);
+  const outDir = path.join(appRoot, "dist-profiles", `ios-add-row-${key}`);
+  const reuse = built.has(key);
+  const skipWas = process.env.VERIFY_SKIP_BUILD;
+  if (reuse) process.env.VERIFY_SKIP_BUILD = "1";
+  try {
+    console.log(
+      `\n[ios-add-row] ${walk.name} build=${key}${reuse ? " (reuse)" : ""}`,
+    );
+    buildDist({
+      appRoot,
+      scriptsDir,
+      outDir,
+      capabilityProfile: walk.capabilityProfile,
+    });
+  } finally {
+    if (reuse) {
+      if (skipWas === undefined) delete process.env.VERIFY_SKIP_BUILD;
+      else process.env.VERIFY_SKIP_BUILD = skipWas;
     }
-    built.add(key);
-    await walkProfile(walk, outDir);
   }
+  built.add(key);
+  await walkProfile(walk, outDir);
+}
 
 console.log(
   `\n[ios-add-row] ${walks.map((walk) => walk.name).join(", ")} passed (anchor movement ≤ ${STABLE_PX}px).`,
