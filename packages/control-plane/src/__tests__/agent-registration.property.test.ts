@@ -7,7 +7,7 @@ import {
   markAgentRegistrationExpired,
   revokeAgentRegistration,
 } from "@opensesame/os-domain";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, it } from "vitest";
 
 type Operation = "pending" | "claim" | "expire" | "revoke";
