@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -165,7 +166,7 @@ async function restoreVaultAndLedger() {
   kvForgetAll();
   expect(readDeviceRows()).toHaveLength(0);
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   await initializeVaultCredentialCustody();
 }
 function checkWire(index: number, value: AiConnectionDraft, credential = key) {

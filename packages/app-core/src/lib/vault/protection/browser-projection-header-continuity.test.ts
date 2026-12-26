@@ -1,4 +1,5 @@
 /** Genuine projection crypto completion holds; no owner or MAC verdict is supplied. */
+import { unlockVaultWithPasswordForTests } from "../password-unlock.test-support.js";
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet, kvSet } from "../../kv.js";
@@ -93,7 +94,7 @@ async function unprojectedOwner() {
 async function reopen(password: string, item: vaultCore.VaultItem) {
   const fresh = new VaultStore();
   stores.push(fresh);
-  await fresh.unlock(password);
+  await unlockVaultWithPasswordForTests(fresh, password);
   expect(fresh.getSnapshot().status).toBe("unlocked");
   expect(
     fresh.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,

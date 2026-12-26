@@ -8,6 +8,7 @@ import { type Host, configureHost, host } from "../../host.js";
 import { SEALED_UNDER_ANOTHER_KEY } from "../vault/store-merge.js";
 import type { Device } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 const OLD = "correct horse battery staple";
 const NEW = "a different, longer passphrase entirely";
@@ -84,7 +85,7 @@ async function adopt(on: Device, drive: MemoryDrive, password: string) {
   await onDevice(on, async () => {
     expect(await realmOf(on).adopt.adoptSnapshot(snapshot)).toBe("adopted");
     on.store.rehydrate();
-    await on.store.unlock(password);
+    await unlockVaultWithPasswordForTests(on.store, password);
   });
 }
 
@@ -93,7 +94,7 @@ async function opensWith(on: Device, password: string): Promise<boolean> {
   return onDevice(on, async () => {
     on.store.lock();
     try {
-      await on.store.unlock(password);
+      await unlockVaultWithPasswordForTests(on.store, password);
       return true;
     } catch (error) {
       if (error instanceof realmOf(on).vaultCore.WrongPasswordError) {

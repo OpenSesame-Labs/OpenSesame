@@ -26,6 +26,7 @@ import {
 import { bodyBeforeWrite } from "./body-edits.js";
 import { bodyPortOf } from "./store-device-key.js";
 import { VaultStore } from "./store.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const LOCK = readFileSync(
@@ -64,7 +65,7 @@ function openBody(store: VaultStore): VaultBody {
 describe("itemTypesAt across an unlock", () => {
   it("is restored with the item types when the vault opens again", async () => {
     const first = new VaultStore();
-    await first.create(PASSWORD);
+    await createVaultWithPasswordForTests(first, PASSWORD);
     expect((await first.installItemTypeDefinition(LOCK)).ok).toBe(true);
     const stamped = openBody(first).itemTypesAt?.[LOCK_ID];
     expect(stamped).toMatch(/^\d{4}-/);
@@ -75,7 +76,7 @@ describe("itemTypesAt across an unlock", () => {
 
     // A reload: another store over the same files.
     const second = new VaultStore();
-    await second.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(second, PASSWORD);
     expect(Object.keys(openBody(second).itemTypes ?? {})).toEqual([LOCK_ID]);
     expect(openBody(second).itemTypesAt).toEqual({ [LOCK_ID]: stamped });
     second.lock();
@@ -83,7 +84,7 @@ describe("itemTypesAt across an unlock", () => {
 
   it("survives the next write: the stamp is not dropped from the sealed file", async () => {
     const first = new VaultStore();
-    await first.create(PASSWORD);
+    await createVaultWithPasswordForTests(first, PASSWORD);
     await first.installItemTypeDefinition(LOCK);
     const stamped = openBody(first).itemTypesAt?.[LOCK_ID];
     await first.flushPendingWrites();
@@ -92,7 +93,7 @@ describe("itemTypesAt across an unlock", () => {
     syncInstalledTypes({});
 
     const second = new VaultStore();
-    await second.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(second, PASSWORD);
     await second.addFolder("Later");
     await second.flushPendingWrites();
     await vfsFlush();
@@ -100,7 +101,7 @@ describe("itemTypesAt across an unlock", () => {
     syncInstalledTypes({});
 
     const third = new VaultStore();
-    await third.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(third, PASSWORD);
     expect(openBody(third).itemTypesAt).toEqual({ [LOCK_ID]: stamped });
     third.lock();
   });
@@ -120,7 +121,7 @@ describe("itemTypesAt when a write fails", () => {
 
   it("a failed seal puts the stamps back with the body", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     await store.installItemTypeDefinition(LOCK);
     const stamped = openBody(store).itemTypesAt?.[LOCK_ID];
     await store.flushPendingWrites();

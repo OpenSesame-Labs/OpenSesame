@@ -23,7 +23,7 @@ import {
   pluginPairingRevision,
   subscribePluginPairing,
 } from "./plugin-daemon-store.js";
-import {
+import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
   type PluginDaemonPairing,
   readPluginDaemonConfig,
 } from "./plugin-pairing.js";
@@ -79,7 +79,7 @@ describe("the plugin-daemon pairing", () => {
   });
 
   it("is sealed in the open vault, gone when it locks, and back when it opens", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     const told = vi.fn();
     stop = subscribePluginPairing(told);
     expect(pluginPairingPossible()).toBe(true);
@@ -92,13 +92,13 @@ describe("the plugin-daemon pairing", () => {
     vaultStore.lock();
     expect(currentPluginPairing()).toBeNull();
     const reopened = nextChange();
-    await vaultStore.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(vaultStore, PASSWORD);
     await reopened;
     expect(currentPluginPairing()).toEqual(PAIRED);
   });
 
   it("forgets the pairing in the vault as well as in memory", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     stop = subscribePluginPairing(() => {});
     await keepPluginPairing(PAIRED);
     await dropPluginPairing(pluginPairingRevision());
@@ -107,7 +107,7 @@ describe("the plugin-daemon pairing", () => {
   });
 
   it("moves its revision whenever the pairing does, and keeps no key in it", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     stop = subscribePluginPairing(() => {});
     const seen = [pluginPairingRevision()];
     await keepPluginPairing(PAIRED);
@@ -122,7 +122,7 @@ describe("the plugin-daemon pairing", () => {
   });
 
   it("drops only the pairing it was told about, and keeps only where the call began", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     stop = subscribePluginPairing(() => {});
     const began = bindPluginPairing();
     await keepPluginPairing(PAIRED, began);

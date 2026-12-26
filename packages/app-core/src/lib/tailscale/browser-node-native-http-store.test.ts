@@ -1,4 +1,5 @@
 import { rootCertificates } from "node:tls";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   DEVICE_CONNECTOR_KEYS,
@@ -75,7 +76,7 @@ it("snapshots HTTPS grants before awaiting custody and reloads sealed public opt
     nativeHTTP: expected,
   });
   expect(() => readBrowserNodeState(initial.record)).toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   expect(
     (await openBrowserNodeState(config, initial.record.tomb, check)).record,
   ).toEqual(initial.record);

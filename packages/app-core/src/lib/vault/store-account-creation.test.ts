@@ -1,4 +1,4 @@
-import {
+import {import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
   type AccountItem,
   type VaultBody,
   importVaultKey,
@@ -53,7 +53,7 @@ afterEach(async () => {
 async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   return store;
 }
 
@@ -115,7 +115,7 @@ describe("creating an account through the application draft", () => {
 
       store.lock();
       expect(store.getSnapshot().items).toEqual([]);
-      await store.unlock(PASSWORD);
+      await unlockVaultWithPasswordForTests(store, PASSWORD);
       expect(store.getSnapshot().rawItems).toEqual(raw);
       const reopened = store
         .getSnapshot()
@@ -136,7 +136,7 @@ describe("creating an account through the application draft", () => {
       expect.objectContaining({ id: account.id, kind: "account", methods: [] }),
     ]);
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().items).toHaveLength(1);
     expect(store.getSnapshot().items[0]).toMatchObject({
       id: account.id,
@@ -163,7 +163,7 @@ describe("creating an account through the application draft", () => {
     expect(store.getSnapshot().rawItems).toEqual(previous);
     expect((await sealedBody(store)).items).toEqual(before.items);
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().rawItems).toEqual(previous);
 
     // Retrying creates both entries once, rather than leaving a stray credential.

@@ -1,4 +1,5 @@
 /** Real verifier crypto with explicit physical transport doubles; not browser evidence. */
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import { describe, expect, it } from "vitest";
 import { parseRetainedRetiredCredentialRecordsV2 } from "../retired-credentials/records-v2.js";
 import {
@@ -113,7 +114,7 @@ describe("physical retired login data", () => {
       const unsubscribe = f.store.onLock(() => {
         invalidated++;
       });
-      await f.store.unlock(password);
+      await unlockVaultWithPasswordForTests(f.store, password);
       expect(invalidated).toBe(1);
       expect(f.store.isUnlocked()).toBe(true);
       expect(f.store.isGenuineSession()).toBe(false);

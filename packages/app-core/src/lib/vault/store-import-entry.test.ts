@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 /** Held code loading over genuine store ownership and real sealed-export crypto. */
 import {
   createItem,
@@ -170,7 +171,7 @@ it("holds an immutable consuming raw-key request, then genuinely decrypts and pe
   const cold = new VaultStore();
   stores.push(cold);
   cold.rehydrate();
-  await cold.unlock(TARGET_PASSWORD);
+  await unlockVaultWithPasswordForTests(cold, TARGET_PASSWORD);
   expect(cold.getSnapshot().items.map((item) => item.name)).toEqual([
     "Held original backup",
   ]);
@@ -222,7 +223,7 @@ it("denies a held restore after the real destination locks and opens a new sessi
   const pending = track(target.importSealed(source.text, source.raw()));
   await held.seen.promise;
   target.lock();
-  await target.unlock(TARGET_PASSWORD);
+  await unlockVaultWithPasswordForTests(target, TARGET_PASSWORD);
   const before = sealedState();
   const refused = expect(pending).rejects.toThrow();
   held.gate.release();

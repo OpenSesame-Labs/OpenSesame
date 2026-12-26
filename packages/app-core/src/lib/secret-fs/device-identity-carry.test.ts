@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deviceKeyField } from "@opensesame/vault-core";
@@ -74,7 +75,7 @@ for (const [name, make] of backends) {
       const source = newStore();
       const reopened = newStore();
       try {
-        await source.create(PASSWORD);
+        await createVaultWithPasswordForTests(source, PASSWORD);
         const carried = await genuineRecord(Date.now() - 1_000);
         await bodyPortOf(source).mutate((body) => {
           body.deviceIdentityKey = deviceKeyField(carried);
@@ -86,7 +87,7 @@ for (const [name, make] of backends) {
           );
         source.lock();
         reopened.rehydrate();
-        await reopened.unlock(PASSWORD);
+        await unlockVaultWithPasswordForTests(reopened, PASSWORD);
         expect(reopened.isUnlocked()).toBe(true);
         expect((await readStoredDeviceIdentityKey("personal"))?.keyId).toBe(
           carried.keyId,

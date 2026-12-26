@@ -34,6 +34,7 @@ import { duressSessionFence } from "../session/fence.js";
 import { enableDuressCode } from "../settings/device-duress.js";
 import { DECOY_SCRATCH_TOMB } from "../store/decoy-scratch.js";
 import { clearEnrollmentStateForUnlock } from "../store/unlock-enrollment.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../../vault/password-unlock.test-support.js";
 
 /** The shipped effects seam; a test that takes the runners away puts it back. */
 const shipped = duressContinueSeams.runEffects;
@@ -65,7 +66,7 @@ function raw(tomb: string): readonly [string | null, string | null] {
 /** A real personal vault with a real item, locked, with the decoy armed. */
 async function armedVault(items: string): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   await store.saveItem(createItem("account", OWN));
   await store.flushPendingWrites();
   store.lock();
@@ -228,7 +229,7 @@ describe("decoy with everyday items, through unlock", () => {
 
     clearEnrollmentStateForUnlock();
     store.loadActiveProjectScope();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().guest).toBe(false);
     expect(
       outsideAccounts(store.getSnapshot().items).map((item) => item.name),

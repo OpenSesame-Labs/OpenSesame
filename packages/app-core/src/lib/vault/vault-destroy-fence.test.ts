@@ -1,4 +1,5 @@
 import { overlapCast } from "@opensesame/os-domain";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { configureHost } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
@@ -31,9 +32,9 @@ beforeEach(() => {
 describe("vault destruction fencing", () => {
   it("keeps the header when another open session fences destruction", async () => {
     const open = new VaultStore();
-    await open.create(PASSWORD);
+    await createVaultWithPasswordForTests(open, PASSWORD);
     const destroyer = new VaultStore();
-    await destroyer.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(destroyer, PASSWORD);
     const tomb = open.getSnapshot().tomb;
     expect(kvGet(tombFileKey(tomb, HEADER_PATH))).not.toBeNull();
 
@@ -54,7 +55,7 @@ describe("vault destruction fencing", () => {
 
   it("locks an open session when another tab announces the destruction", async () => {
     const open = new VaultStore();
-    await open.create(PASSWORD);
+    await createVaultWithPasswordForTests(open, PASSWORD);
     const tomb = open.getSnapshot().tomb;
     expect(open.isUnlocked()).toBe(true);
     announceVaultDestroyed(tomb);
