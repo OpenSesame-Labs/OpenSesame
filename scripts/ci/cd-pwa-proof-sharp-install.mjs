@@ -5,6 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isJsonObject, readString } from "../lib/json-boundary.mjs";
@@ -17,7 +18,7 @@ export function pinnedSharpVersion() {
   if (!isJsonObject(parsed)) {
     throw new Error("root package.json is invalid");
   }
-  let version = undefined;
+  let version;
   if (isJsonObject(parsed.devDependencies)) {
     version = readString(parsed.devDependencies.sharp);
   }
@@ -32,8 +33,19 @@ export function pinnedSharpVersion() {
   return version;
 }
 
+// The frozen Pages install includes root dev dependencies. Loading sharp also
+// checks that its native bindings are available for this runner.
+export function hasPinnedSharp(version, load = createRequire(import.meta.url)) {
+  try {
+    return load("sharp").versions.sharp === version;
+  } catch {
+    return false;
+  }
+}
+
 export function installPinnedSharpForProof() {
   const sharpVersion = pinnedSharpVersion();
+  if (hasPinnedSharp(sharpVersion)) return;
   const ran = spawnSync(
     "npm",
     [

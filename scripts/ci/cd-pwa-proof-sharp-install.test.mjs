@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { pinnedSharpVersion } from "./cd-pwa-proof-sharp-install.mjs";
+import {
+  hasPinnedSharp,
+  pinnedSharpVersion,
+} from "./cd-pwa-proof-sharp-install.mjs";
 
 test("pinnedSharpVersion matches root package.json override pin", () => {
   const { overrides } = JSON.parse(
@@ -18,4 +21,22 @@ test("cd-pwa-proof-sharp-install uses legacy-peer-deps for isolated sharp link",
   );
   assert.match(source, /--legacy-peer-deps/u);
   assert.match(source, /--prefer-offline/u);
+});
+
+test("only a loadable exact sharp pin avoids installation", () => {
+  const version = pinnedSharpVersion();
+  assert.equal(
+    hasPinnedSharp(version, () => ({ versions: { sharp: version } })),
+    true,
+  );
+  assert.equal(
+    hasPinnedSharp(version, () => ({ versions: { sharp: "0.0.0" } })),
+    false,
+  );
+  assert.equal(
+    hasPinnedSharp(version, () => {
+      throw new Error("missing binding");
+    }),
+    false,
+  );
 });
