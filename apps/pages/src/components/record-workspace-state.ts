@@ -9,6 +9,7 @@ import { useNarrow } from "../lib/use-narrow.js";
 import { useVaultSearch } from "../sections/vault/use-vault-search.js";
 import type { RecordWorkspaceProps } from "./RecordWorkspace.js";
 import { useRecordMotion } from "./record-workspace-motion.js";
+
 function useRecordFocus({
   treePane,
   list,
@@ -166,7 +167,13 @@ export function useRecordWorkspace({
     (row) => !needle || row.label.toLowerCase().includes(needle),
   );
   const [cursor, setCursor] = useState<string | null>(selectedId);
-  useEffect(() => setCursor(selectedId), [selectedId]);
+  // Follow the route while rendering, not in an effect: an effect runs after
+  // the list is on screen, and would wipe a move made in between.
+  const [followed, setFollowed] = useState(selectedId);
+  if (followed !== selectedId) {
+    setFollowed(selectedId);
+    setCursor(selectedId);
+  }
   const selected = rows.find((row) => row.id === selectedId);
   const atRoot =
     location.pathname === rootPath && !location.search && !location.hash;
