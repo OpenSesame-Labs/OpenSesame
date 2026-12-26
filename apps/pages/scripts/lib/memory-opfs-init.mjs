@@ -84,6 +84,7 @@ export function memoryOpfs() {
   }
 
   const byPath = new Map();
+  const dirByPath = new Map();
   let hydrating = false;
   let hydrated = null;
   let dbPromise = null;
@@ -154,9 +155,33 @@ export function memoryOpfs() {
     await done;
   }
 
+  /**
+   * removeEntry marks matching file and directory records gone, then forgetPath
+   * can delete their rows while a remember call is still waiting on IndexedDB.
+   */
+  function markRememberedGone(path) {
+    const prefix = `${path}/`;
+    for (const map of [byPath, dirByPath]) {
+      for (const key of [...map.keys()]) {
+        if (key !== path && !key.startsWith(prefix)) continue;
+        const record = map.get(key);
+        if (record) record.gone = true;
+        map.delete(key);
+      }
+    }
+  }
+
   async function rememberDir(path) {
     if (hydrating || !path) return;
+    // getDirectoryHandle records the directory, then waits on IndexedDB.
+    // removeEntry can mark that directory gone and forgetPath can delete
+    // its row during that wait. A put afterwards would resurrect it.
+    // Check before the transaction and again after openDb, before put.
+    const current = dirByPath.get(path);
+    if (!current || current.gone) return;
     const db = await openDb();
+    const still = dirByPath.get(path);
+    if (!still || still.gone) return;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
     tx.objectStore(STORE).put(1, `d:${path}`);
@@ -327,6 +352,7 @@ export function memoryOpfs() {
     const files = new Map();
     const dir = {
       kind: "directory",
+      gone: false,
       name,
       async isSameEntry(other) {
         return other === dir;
@@ -371,6 +397,7 @@ export function memoryOpfs() {
         }
         const child = makeDirectory(dirName, childPath);
         entries.set(dirName, child);
+        dirByPath.set(childPath, child);
         if (!hydrating) await rememberDir(childPath);
         return child;
       },
@@ -380,14 +407,8 @@ export function memoryOpfs() {
         if (!held) throw new DOMException("gone", "NotFoundError");
         // Mark every file record gone before dropping the name, so a writable
         // opened earlier cannot close back into a file this call removed.
-        const prefix = `${childPath}/`;
-        if (held.kind === "file") held.gone = true;
-        for (const key of [...byPath.keys()]) {
-          if (key !== childPath && !key.startsWith(prefix)) continue;
-          const record = byPath.get(key);
-          if (record) record.gone = true;
-          byPath.delete(key);
-        }
+        if (held.kind === "file" || held.kind === "directory") held.gone = true;
+        markRememberedGone(childPath);
         const markTree = (node) => {
           if (!node || node.kind === "file") {
             if (node) node.gone = true;
@@ -401,6 +422,8 @@ export function memoryOpfs() {
         if (!hydrating) await forgetPath(childPath);
       },
       markGone() {
+        dir.gone = true;
+        if (dirPath) dirByPath.delete(dirPath);
         for (const [entryName, held] of [...entries]) {
           const childPath = dirPath ? `${dirPath}/${entryName}` : entryName;
           if (held.kind === "file") {
