@@ -65,6 +65,7 @@ models_rc=$?
 set -e
 
 if [[ "$models_rc" -ne 0 ]]; then
+  printf '%s\n' "grok models check: failed"
   printf 'grok models exit: %s\n' "$models_rc"
   first_line="$(head -n 1 "$err_file" 2>/dev/null || true)"
   redacted=""
@@ -79,12 +80,17 @@ if [[ "$models_rc" -ne 0 ]]; then
     printf '%s\n' "Grok preflight failed: subscription quota or weekly limit (tier-1 exhaustion)." >&2
   elif printf '%s' "$redacted" | grep -Eiq '403' && printf '%s' "$redacted" | grep -Eiq 'credit'; then
     printf '%s\n' "Grok preflight failed: API key 403/credits is misconfiguration. Unset XAI_API_KEY and use subscription auth." >&2
+  elif printf '%s' "$redacted" | grep -qi 'not signed in'; then
+    # The auth file exists but grok rejects it: an expired or revoked login,
+    # not a quota or key problem. Say so, so it is not retried as one.
+    printf '%s\n' "Grok preflight failed: not signed in (the installed subscription auth was rejected by grok models)." >&2
   else
     printf '%s\n' "Grok preflight failed: grok models failed with API keys unset." >&2
   fi
   exit 1
 fi
 
+printf '%s\n' "grok models check: ok"
 resolved="$(
   cd "$repo_root" && bash scripts/dev/grok-resolve-model.sh 2>/dev/null || printf '%s' 'grok-4.7'
 )"
