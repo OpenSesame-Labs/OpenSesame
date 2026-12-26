@@ -185,6 +185,7 @@ beforeEach(() => {
   forgetStoredRecoveryDebt();
   joinDraft.sealBlocked = false;
   joinDraft.failed = "";
+  joinDraft.recoveryTomb = "";
   clearJoinDraft();
   joinDraft.name = "  Alex  ";
 });
@@ -194,6 +195,7 @@ afterEach(() => {
   forgetStoredRecoveryDebt();
   joinDraft.sealBlocked = false;
   joinDraft.failed = "";
+  joinDraft.recoveryTomb = "";
   clearJoinDraft();
 });
 
@@ -802,6 +804,57 @@ describe("recovery debt follows the offer, not a passkey rejection", () => {
     const next = renderHook(() => useAsk(link, "unlocked"));
     await settleOwner();
     expect(storedRecoveryDebt()).toBe(RECOVERY_FAILED);
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: false,
+      sealBlocked: true,
+      failed: RECOVERY_FAILED,
+    });
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      words: "passkey cancelled",
+      title: "a later passkey cancel keeps the offer debt and blocks Join",
+    },
+    {
+      words: "rolled back",
+      title: "a later passkey rollback keeps the offer debt and blocks Join",
+    },
+  ])("$title", async ({ words }) => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
+    sealJoinerVault.mockImplementationOnce(async () => {
+      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+      throw new LiveJoinRecoveryOfferError(RECOVERY_FAILED);
+    });
+    const { result } = renderHook(() => useAsk(link, "empty"));
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(storedRecoveryDebt()).toBe(RECOVERY_FAILED);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.recoveryTomb).toBe(vaultStore.activeTomb());
+
+    // Owner is already in the directory. Forgetting the debt here and
+    // clearing the latch is what lets the next ask join with the key owed.
+    sealJoinerVault.mockRejectedValueOnce(new Error(words));
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(storedRecoveryDebt()).toBe(RECOVERY_FAILED);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+    expect(joinDraft.recoveryTomb).toBe(vaultStore.activeTomb());
+
+    const next = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
     expect({
       ready: next.result.current.ready,
       sealBlocked: next.result.current.sealBlocked,

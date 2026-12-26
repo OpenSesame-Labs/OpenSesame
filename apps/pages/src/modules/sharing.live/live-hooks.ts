@@ -91,6 +91,11 @@ export type JoinDraft = {
    * `failed` do not lift it. A later successful seal does.
    */
   sealBlocked: boolean;
+  /**
+   * Tomb the in-memory recovery latch was stored for. Empty when this slot
+   * is not that debt. Another vault must not inherit the sentence.
+   */
+  recoveryTomb: string;
   /** A refusal that holds the Ask key until the peer trust signal changes. */
   alarm: string;
   /** Whether to use the servers the link names (shown before any contact). */
@@ -107,6 +112,7 @@ export const joinDraft: JoinDraft = {
   note: "",
   failed: "",
   sealBlocked: false,
+  recoveryTomb: "",
   alarm: "",
   useRoutes: true,
   peerTrust: "",
@@ -143,6 +149,9 @@ export function clearJoinDraft(): void {
   // the next owner read would treat the blank as a recovery offer.
   const sealBlocked = joinDraft.sealBlocked;
   const failed = sealBlocked ? joinDraft.failed : "";
+  // The tomb travels with the latch. Closing the form is not a tomb change,
+  // and a later vault must not read this sentence as its own debt.
+  const recoveryTomb = sealBlocked ? joinDraft.recoveryTomb : "";
   Object.assign(joinDraft, {
     link: null,
     pasted: "",
@@ -151,6 +160,7 @@ export function clearJoinDraft(): void {
     note: "",
     failed,
     sealBlocked,
+    recoveryTomb,
     alarm: "",
     useRoutes: true,
     peerTrust: "",
