@@ -78,6 +78,23 @@ async function readText(root, name) {
   return file.text();
 }
 
+function idbKeys() {
+  return new Promise((resolve, reject) => {
+    const request = globalThis.indexedDB.open("__opfsFallback", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("files", "readonly");
+      const keysRequest = tx.objectStore("files").getAllKeys();
+      keysRequest.onerror = () => reject(keysRequest.error);
+      keysRequest.onsuccess = () => {
+        resolve([...keysRequest.result].map(String));
+        db.close();
+      };
+    };
+  });
+}
+
 describe("memoryOpfs", () => {
   it("patches StorageManager when navigator.storage is already there", () => {
     const managerProto = {};
@@ -204,5 +221,97 @@ describe("memoryOpfs", () => {
     await cleared.truncate(0n);
     await cleared.close();
     expect(await readText(root, "note")).toBe("");
+  });
+
+  it("uses a native directory that appears after memory mode latched", async () => {
+    useIndexedDb();
+    const late = storageOnPrototype();
+    memoryOpfs();
+    const memory = await late.nav.storage.getDirectory();
+    expect(globalThis.__opfsMode).toBe("memory");
+    const nativeRoot = { kind: "directory", id: "arrived" };
+    let nativeCalls = 0;
+    const manager = late.manager(() => {
+      nativeCalls += 1;
+      return Promise.resolve(nativeRoot);
+    });
+    late.expose(manager);
+    expect(late.nav.storage).toBe(manager);
+    await expect(late.nav.storage.getDirectory()).resolves.toBe(nativeRoot);
+    expect(nativeCalls).toBe(1);
+    expect(globalThis.__opfsMode).toBe("native");
+    expect(memory).not.toBe(nativeRoot);
+  });
+
+  it("does not resurrect a file key when close races removeEntry", async () => {
+    useIndexedDb();
+    const manager = installManager(() =>
+      Promise.reject(new DOMException("UnknownError", "UnknownError")),
+    );
+    const root = await manager.getDirectory();
+    const handle = await root.getFileHandle("note", { create: true });
+    const seeded = await handle.createWritable();
+    await seeded.write("v1");
+    await seeded.close();
+    expect(await idbKeys()).toContain("f:note");
+
+    const writer = await handle.createWritable();
+    await writer.write("v2");
+    // rememberFile copies bytes, then waits for IndexedDB. Remove the file
+    // inside that copy so the delete transaction is queued before the put.
+    let raceArmed = false;
+    let removal;
+    const originalSet = Uint8Array.prototype.set;
+    Uint8Array.prototype.set = function patchedSet(source, offset) {
+      const wrote = originalSet.call(this, source, offset);
+      if (!raceArmed) return wrote;
+      raceArmed = false;
+      removal = root.removeEntry("note");
+      return wrote;
+    };
+    try {
+      raceArmed = true;
+      await writer.close();
+      expect(removal).toBeDefined();
+      await removal;
+    } finally {
+      Uint8Array.prototype.set = originalSet;
+    }
+    expect(await idbKeys()).not.toContain("f:note");
+  });
+
+  it("removed directory cannot create or write child files", async () => {
+    useIndexedDb();
+    const manager = installManager(() =>
+      Promise.reject(new DOMException("UnknownError", "UnknownError")),
+    );
+    const root = await manager.getDirectory();
+    const folder = await root.getDirectoryHandle("folder", { create: true });
+    const nested = await folder.getDirectoryHandle("nested", { create: true });
+    const handle = await folder.getFileHandle("note", { create: true });
+    const seeded = await handle.createWritable();
+    await seeded.write("secret");
+    await seeded.close();
+    expect(await idbKeys()).toContain("f:folder/note");
+
+    const writer = await handle.createWritable();
+    await writer.write("later");
+    await root.removeEntry("folder");
+    await writer.close();
+    await expect(
+      folder.getFileHandle("child", { create: true }),
+    ).rejects.toMatchObject({ name: "NotFoundError" });
+    await expect(
+      nested.getFileHandle("child", { create: true }),
+    ).rejects.toMatchObject({ name: "NotFoundError" });
+    await expect(
+      folder.getDirectoryHandle("more", { create: true }),
+    ).rejects.toMatchObject({
+      name: "NotFoundError",
+    });
+    const keys = await idbKeys();
+    expect(
+      keys.filter((key) => key.startsWith("f:") || key.startsWith("d:")),
+    ).toEqual([]);
   });
 });

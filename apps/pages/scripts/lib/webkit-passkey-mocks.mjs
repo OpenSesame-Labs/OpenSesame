@@ -63,15 +63,72 @@ export function webkitPasskeyMocks() {
       : encoded.slice().buffer;
   }
 
-  function prfSalt(options) {
-    const prf = options?.publicKey?.extensions?.prf;
-    if (prf?.eval?.first) return prf.eval.first;
-    const byCredential = prf?.evalByCredential;
-    if (byCredential && typeof byCredential === "object") {
-      const values = Object.values(byCredential);
-      if (values[0]?.first) return values[0].first;
+  function decodeB64url(text) {
+    try {
+      const normalized = text.replace(/-/g, "+").replace(/_/g, "/");
+      const pad =
+        normalized.length % 4 === 0
+          ? ""
+          : "=".repeat(4 - (normalized.length % 4));
+      const bin = atob(normalized + pad);
+      const out = new Uint8Array(bin.length);
+      for (let index = 0; index < bin.length; index += 1) {
+        out[index] = bin.charCodeAt(index);
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  function bytesEqual(left, right) {
+    if (left.byteLength !== right.byteLength) return false;
+    for (let index = 0; index < left.byteLength; index += 1) {
+      if (left[index] !== right[index]) return false;
+    }
+    return true;
+  }
+
+  function saltForCredential(byCredential, credentialId) {
+    if (
+      !byCredential ||
+      typeof byCredential !== "object" ||
+      credentialId == null
+    ) {
+      return null;
+    }
+    if (typeof credentialId === "string" && byCredential[credentialId]?.first) {
+      return byCredential[credentialId].first;
+    }
+    const idBytes = viewOf(credentialId);
+    if (idBytes.byteLength === 0) return null;
+    const encoded = b64url(idBytes);
+    if (byCredential[encoded]?.first) return byCredential[encoded].first;
+    for (const [key, row] of Object.entries(byCredential)) {
+      if (!row?.first) continue;
+      const decoded = decodeB64url(key);
+      if (decoded && bytesEqual(decoded, idBytes)) return row.first;
     }
     return null;
+  }
+
+  function prfSalt(options, credentialId) {
+    const prf = options?.publicKey?.extensions?.prf;
+    if (!prf || typeof prf !== "object") return null;
+    const selected = saltForCredential(prf.evalByCredential, credentialId);
+    if (selected) return selected;
+    if (prf.eval?.first) return prf.eval.first;
+    return null;
+  }
+
+  async function prfResult(rawId, salt) {
+    if (!salt) return crypto.getRandomValues(new Uint8Array(32)).buffer;
+    const idBytes = viewOf(rawId);
+    const saltBytes = viewOf(salt);
+    const combined = new Uint8Array(idBytes.byteLength + saltBytes.byteLength);
+    combined.set(idBytes, 0);
+    combined.set(saltBytes, idBytes.byteLength);
+    return crypto.subtle.digest("SHA-256", combined);
   }
 
   function blankCredential() {
@@ -135,11 +192,9 @@ export function webkitPasskeyMocks() {
     if (currentPasskeyMode() === "cancel") {
       throw new DOMException("cancelled", "NotAllowedError");
     }
-    const salt = prfSalt(options);
-    const prfOut = salt
-      ? await crypto.subtle.digest("SHA-256", salt)
-      : crypto.getRandomValues(new Uint8Array(32)).buffer;
     const rawId = crypto.getRandomValues(new Uint8Array(32)).buffer;
+    const salt = prfSalt(options, rawId);
+    const prfOut = await prfResult(rawId, salt);
     const credential = makeCredential(
       rawId,
       { prf: { results: { first: prfOut } } },
@@ -155,15 +210,13 @@ export function webkitPasskeyMocks() {
     if (currentPasskeyMode() === "cancel") {
       throw new DOMException("cancelled", "NotAllowedError");
     }
-    const salt = prfSalt(options);
-    const prfOut = salt
-      ? await crypto.subtle.digest("SHA-256", salt)
-      : crypto.getRandomValues(new Uint8Array(32)).buffer;
     const allowed = options?.publicKey?.allowCredentials?.[0]?.id;
     const rawId = allowed
       ? copyBuffer(allowed)
       : (globalThis.__lastPasskeyRawId ??
         crypto.getRandomValues(new Uint8Array(32)).buffer);
+    const salt = prfSalt(options, rawId);
+    const prfOut = await prfResult(rawId, salt);
     return makeCredential(
       rawId,
       { prf: { results: { first: prfOut } } },

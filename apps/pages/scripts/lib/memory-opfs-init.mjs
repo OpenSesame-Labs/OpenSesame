@@ -108,6 +108,7 @@ export function memoryOpfs() {
   }
 
   const byPath = new Map();
+  const dirByPath = new Map();
   let hydrating = false;
   let hydrated = null;
   let dbPromise = null;
@@ -167,18 +168,50 @@ export function memoryOpfs() {
 
   async function rememberFile(path, bytes) {
     if (hydrating || !path) return;
+    // close() checks entry.gone, then waits on IndexedDB. removeEntry can
+    // mark the file gone and forgetPath can delete its rows during that
+    // wait. A put afterwards would resurrect the deleted bytes. Check
+    // before the transaction and again after openDb, before put.
+    const current = byPath.get(path);
+    if (!current || current.gone) return;
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
     const db = await openDb();
+    const still = byPath.get(path);
+    if (still !== current || still.gone) return;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
     tx.objectStore(STORE).put(copy, `f:${path}`);
     await done;
   }
 
+  /**
+   * removeEntry marks matching file and directory records gone, then forgetPath
+   * can delete their rows while a remember call is still waiting on IndexedDB.
+   */
+  function markRememberedGone(path) {
+    if (!path) return;
+    const prefix = `${path}/`;
+    for (const map of [byPath, dirByPath]) {
+      for (const key of [...map.keys()]) {
+        if (key !== path && !key.startsWith(prefix)) continue;
+        const record = map.get(key);
+        if (record) record.gone = true;
+        map.delete(key);
+      }
+    }
+  }
+
   async function rememberDir(path) {
     if (hydrating || !path) return;
+    // getDirectoryHandle records the directory, then waits on IndexedDB.
+    // removeEntry can mark that directory gone and forgetPath can delete
+    // its row during that wait. A put afterwards would resurrect it.
+    const current = dirByPath.get(path);
+    if (!current || current.gone) return;
     const db = await openDb();
+    const still = dirByPath.get(path);
+    if (still !== current || still.gone) return;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
     tx.objectStore(STORE).put(1, `d:${path}`);
@@ -191,6 +224,7 @@ export function memoryOpfs() {
    */
   function forgetPath(path) {
     if (hydrating || !path) return Promise.resolve();
+    markRememberedGone(path);
     return openDb().then(
       (db) =>
         new Promise((resolve, reject) => {
@@ -351,11 +385,13 @@ export function memoryOpfs() {
     const files = new Map();
     const dir = {
       kind: "directory",
+      gone: false,
       name,
       async isSameEntry(other) {
         return other === dir;
       },
       async getFileHandle(fileName, options) {
+        if (dir.gone) throw new DOMException("gone", "NotFoundError");
         const childPath = dirPath ? `${dirPath}/${fileName}` : fileName;
         const held = entries.get(fileName);
         if (held?.kind === "directory") {
@@ -384,47 +420,43 @@ export function memoryOpfs() {
         return handle;
       },
       async getDirectoryHandle(dirName, options) {
+        if (dir.gone) throw new DOMException("gone", "NotFoundError");
         const childPath = dirPath ? `${dirPath}/${dirName}` : dirName;
         const held = entries.get(dirName);
         if (held?.kind === "file") {
           throw new DOMException("not a directory", "TypeMismatchError");
         }
-        if (held?.kind === "directory") return held;
+        if (held?.kind === "directory") {
+          if (held.gone) throw new DOMException("gone", "NotFoundError");
+          return held;
+        }
         if (!options?.create) {
           throw new DOMException("gone", "NotFoundError");
         }
         const child = makeDirectory(dirName, childPath);
         entries.set(dirName, child);
+        if (childPath) dirByPath.set(childPath, child);
         if (!hydrating) await rememberDir(childPath);
         return child;
       },
       async removeEntry(entryName) {
+        if (dir.gone) throw new DOMException("gone", "NotFoundError");
         const childPath = dirPath ? `${dirPath}/${entryName}` : entryName;
         const held = entries.get(entryName);
         if (!held) throw new DOMException("gone", "NotFoundError");
-        // Mark every file record gone before dropping the name, so a writable
-        // opened earlier cannot close back into a file this call removed.
-        const prefix = `${childPath}/`;
-        if (held.kind === "file") held.gone = true;
-        for (const key of [...byPath.keys()]) {
-          if (key !== childPath && !key.startsWith(prefix)) continue;
-          const record = byPath.get(key);
-          if (record) record.gone = true;
-          byPath.delete(key);
-        }
-        const markTree = (node) => {
-          if (!node || node.kind === "file") {
-            if (node) node.gone = true;
-            return;
-          }
-          if (typeof node.markGone === "function") node.markGone();
-        };
-        markTree(held);
+        // Mark every file and directory record gone before dropping the name,
+        // so a writable opened earlier cannot close back into this path, and
+        // a removed directory cannot create or write child files.
+        if (held.kind === "file" || held.kind === "directory") held.gone = true;
+        markRememberedGone(childPath);
+        if (typeof held.markGone === "function") held.markGone();
         entries.delete(entryName);
         files.delete(entryName);
         if (!hydrating) await forgetPath(childPath);
       },
       markGone() {
+        dir.gone = true;
+        if (dirPath) dirByPath.delete(dirPath);
         for (const [entryName, held] of [...entries]) {
           const childPath = dirPath ? `${dirPath}/${entryName}` : entryName;
           if (held.kind === "file") {
@@ -517,6 +549,7 @@ export function memoryOpfs() {
   let nativeRoot = null;
   let directoryMode = null;
   let native = null;
+  let nativeFailed = false;
   function noteNativeError(error) {
     globalThis.__opfsNativeError = `${error?.name ?? "Error"}: ${error?.message ?? error}`;
   }
@@ -534,6 +567,19 @@ export function memoryOpfs() {
       return nativeRoot;
     }
     if (directoryMode === "memory") {
+      // Memory latched because storage was missing, and the real method
+      // arrived later. Try it once. A throw is sticky: do not swap roots.
+      if (native && !nativeFailed && !nativeRoot) {
+        try {
+          nativeRoot = await native();
+          directoryMode = "native";
+          globalThis.__opfsMode = "native";
+          return nativeRoot;
+        } catch (error) {
+          nativeFailed = true;
+          noteNativeError(error);
+        }
+      }
       globalThis.__opfsMode = "memory";
       await hydrate();
       if (nativeRoot) {
@@ -550,6 +596,7 @@ export function memoryOpfs() {
         globalThis.__opfsMode = "native";
         return nativeRoot;
       } catch (error) {
+        nativeFailed = true;
         noteNativeError(error);
         if (nativeRoot) {
           directoryMode = "native";
@@ -591,11 +638,15 @@ export function memoryOpfs() {
   function patchStorage(storage) {
     const proto = storage ? Object.getPrototypeOf(storage) : null;
     const original = proto?.getDirectory ?? storage?.getDirectory;
-    if (directoryMode !== "memory") {
-      native =
-        storage && typeof original === "function"
-          ? original.bind(storage)
-          : null;
+    const canBind =
+      storage && typeof original === "function" && original !== getDirectory;
+    // A missing StorageManager latches memory before any native method exists.
+    // Capture the real method when it appears. Do not replace a method saved
+    // after native threw: that failure must keep the memory directory.
+    if (canBind && (directoryMode !== "memory" || native == null)) {
+      native = original.bind(storage);
+    } else if (!canBind && directoryMode !== "memory") {
+      native = null;
     }
     if (!storage) return;
     install(proto);
