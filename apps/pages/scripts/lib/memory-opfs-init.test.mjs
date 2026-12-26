@@ -1,6 +1,7 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { afterEach, describe, it } from "node:test";
 import vm from "node:vm";
-import { afterEach, describe, expect, it } from "vitest";
 
 const source = readFileSync(
   new URL("./memory-opfs-init.mjs", import.meta.url),
@@ -11,7 +12,9 @@ const holdMarker = `    const db = await openDb();
 
 function loadRealm() {
   if (!source.includes(holdMarker)) {
-    throw new Error("rememberFile no longer rechecks the file record after openDb");
+    throw new Error(
+      "rememberFile no longer rechecks the file record after openDb",
+    );
   }
   const instrumented = source.replace(
     holdMarker,
@@ -132,7 +135,10 @@ function createMemoryIndexedDb() {
           });
         },
       });
-      Object.defineProperty(request, "onerror", { configurable: true, set() {} });
+      Object.defineProperty(request, "onerror", {
+        configurable: true,
+        set() {},
+      });
       Object.defineProperty(request, "onblocked", {
         configurable: true,
         set() {},
@@ -199,8 +205,8 @@ async function textOf(root, name) {
 
 describe("memory OPFS init", () => {
   it("binds a file put to the record and keeps the recreated file's bytes", async () => {
-    expect(source).toContain("await rememberFile(entry)");
-    expect(source).toContain("directoryFlight");
+    assert.ok(source.includes("await rememberFile(entry)"));
+    assert.ok(source.includes("directoryFlight"));
     const idb = createMemoryIndexedDb();
     const root = await boot(idb);
     const handle = await root.getFileHandle("note.txt", { create: true });
@@ -221,7 +227,7 @@ describe("memory OPFS init", () => {
     realm.__opfsRememberHold = undefined;
 
     const reloaded = await boot(idb);
-    await expect(textOf(reloaded, "note.txt")).resolves.toBe("NEW");
+    assert.equal(await textOf(reloaded, "note.txt"), "NEW");
   });
 
   it("does not resurrect a file removed while close was waiting", async () => {
@@ -239,7 +245,7 @@ describe("memory OPFS init", () => {
     realm.__opfsRememberHold = undefined;
 
     const reloaded = await boot(idb);
-    await expect(reloaded.getFileHandle("note.txt")).rejects.toThrow(/gone/);
+    await assert.rejects(() => reloaded.getFileHandle("note.txt"), /gone/);
   });
 
   it("persists a file that is still the same record after close", async () => {
@@ -250,7 +256,7 @@ describe("memory OPFS init", () => {
     await writable.write("alpha");
     await writable.close();
     const reloaded = await boot(idb);
-    await expect(textOf(reloaded, "note.txt")).resolves.toBe("alpha");
+    assert.equal(await textOf(reloaded, "note.txt"), "alpha");
   });
 
   it("shares one native probe across overlapping getDirectory calls", async () => {
@@ -271,11 +277,11 @@ describe("memory OPFS init", () => {
     ({ storage } = install(native));
     const first = storage.getDirectory();
     const second = storage.getDirectory();
-    expect(calls).toBe(1);
+    assert.equal(calls, 1);
     resolveNative(nativeRoot);
-    await expect(first).resolves.toBe(nativeRoot);
-    await expect(second).resolves.toBe(nativeRoot);
-    expect(realm.__opfsMode).toBe("native");
+    assert.equal(await first, nativeRoot);
+    assert.equal(await second, nativeRoot);
+    assert.equal(realm.__opfsMode, "native");
   });
 
   it("settles a failed native probe on one memory root for every caller", async () => {
@@ -289,13 +295,13 @@ describe("memory OPFS init", () => {
     });
     const first = storage.getDirectory();
     const second = storage.getDirectory();
-    expect(calls).toBe(1);
+    assert.equal(calls, 1);
     rejectNative(new DOMException("unsupported", "UnknownError"));
     const [left, right] = await Promise.all([first, second]);
-    expect(left).toBe(right);
-    expect(left.kind).toBe("directory");
-    expect(realm.__opfsMode).toBe("memory");
-    await expect(storage.getDirectory()).resolves.toBe(left);
-    expect(calls).toBe(1);
+    assert.equal(left, right);
+    assert.equal(left.kind, "directory");
+    assert.equal(realm.__opfsMode, "memory");
+    assert.equal(await storage.getDirectory(), left);
+    assert.equal(calls, 1);
   });
 });
