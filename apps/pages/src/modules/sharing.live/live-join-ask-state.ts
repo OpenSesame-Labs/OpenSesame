@@ -8,7 +8,13 @@ import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices
 import { linkRoutes } from "@opensesame/app-core/lib/live/routes.js";
 import { joinLive } from "@opensesame/app-core/lib/live/session.js";
 import { readLocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
+import {
+  recoveryKeyOffered,
+  subscribeRecoveryOffer,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { checkWebauthnHost } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { sessionStore } from "@opensesame/app-core/ports.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVaultStore } from "../../lib/vault/hooks.js";
 import { usePasskeyRoad } from "../../screens/unlock/use-passkey-road.js";
@@ -149,6 +155,94 @@ function recoveryOwed(): boolean {
 }
 
 /**
+ * Tab-scoped copy of a failed recovery offer for one tomb.
+ *
+ * `joinDraft` dies on reload. The directory can already name an owner, and
+ * `recoveryOwed()` would then be false, so Join would skip the sheet. The
+ * words are the same sentence already on the form, not a key and not a seal.
+ * The tomb id is in the key so a different vault does not inherit the debt.
+ */
+export function liveJoinRecoveryDebtKey(tomb: string): string {
+  return `opensesame.live-join.recovery-owed.${tomb}`;
+}
+
+function readRecoveryOwed(tomb: string): string | null {
+  if (tomb.length === 0) return null;
+  try {
+    const words = sessionStore().getItem(liveJoinRecoveryDebtKey(tomb));
+    if (words === null || words.length === 0 || words === MISSING_OWNER) {
+      return null;
+    }
+    return words;
+  } catch {
+    return null;
+  }
+}
+
+function rememberRecoveryOwed(tomb: string, words: string): void {
+  if (tomb.length === 0 || words.length === 0 || words === MISSING_OWNER) {
+    return;
+  }
+  try {
+    // Same words the form already shows. A reload has to keep the debt or
+    // an owner in the directory opens Join with the sheet skipped.
+    // ast-grep-ignore: ts-localstorage-set
+    sessionStore().setItem(liveJoinRecoveryDebtKey(tomb), words);
+  } catch {
+    /* private mode — the in-memory latch is the only hold then */
+  }
+}
+
+function forgetRecoveryOwed(tomb: string): void {
+  if (tomb.length === 0) return;
+  try {
+    sessionStore().removeItem(liveJoinRecoveryDebtKey(tomb));
+  } catch {
+    /* nothing was stored */
+  }
+}
+
+/** Copy a stored offer failure onto the latch. An owner read calls this. */
+function adoptStoredRecoveryDebt(
+  tomb: string,
+  note: (words: string) => void,
+  block: (next: boolean) => void,
+): void {
+  const stored = readRecoveryOwed(tomb);
+  if (!stored || recoveryOwed()) return;
+  block(true);
+  note(stored);
+}
+
+const recoveryDebtWatchers = new Set<() => void>();
+
+function watchRecoveryDebtReleased(listener: () => void): () => void {
+  recoveryDebtWatchers.add(listener);
+  return () => {
+    recoveryDebtWatchers.delete(listener);
+  };
+}
+
+/**
+ * The recovery sheet finished (`settleRecoveryOffer`). The offer ran, so
+ * this tomb no longer owes it. A lock withdraws the sheet without settling
+ * it; that path is not this one (`vaultStore` is already locked).
+ */
+function releaseRecoveryDebt(tomb: string): void {
+  forgetRecoveryOwed(tomb);
+  if (!recoveryOwed()) return;
+  joinDraft.sealBlocked = false;
+  joinDraft.failed = "";
+  for (const watcher of recoveryDebtWatchers) watcher();
+}
+
+subscribeRecoveryOffer(() => {
+  if (recoveryKeyOffered()) return;
+  if (!vaultStore.isUnlocked()) return;
+  releaseRecoveryDebt(vaultStore.activeTomb());
+});
+
+/**
  * A seal or offer failure the owner effect will keep. Empty words and the
  * missing-owner sentence are not that debt, so they must not be what an
  * aborted offer leaves behind once an owner record exists.
@@ -242,6 +336,16 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const [sealGeneration, setSealGeneration] = useState(0);
   const writeFailure = useRef(setFailed);
   writeFailure.current = setFailed;
+  // The sheet can settle while this form is mounted. Storage is already
+  // clear; this is the React copy of that release.
+  useEffect(
+    () =>
+      watchRecoveryDebtReleased(() => {
+        setSealBlocked(false);
+        writeFailure.current("");
+      }),
+    [setSealBlocked],
+  );
   if (vaultStatus !== "unlocked" && ownerProof !== null) setOwnerProof(null);
   useEffect(
     () => () => {
@@ -250,14 +354,15 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     [],
   );
   // Re-derive the latch on every open tomb, including the first paint after
-  // a reload that dropped it. Join stays disabled until this read settles.
-  // An ownerless or unreadable directory sets the latch. An owner clears
-  // the missing-owner hold and a latch that has no failure text. A latch
-  // already up because the recovery offer still has to run
-  // (offerRecoveryKey threw, or the seal left a real error on purpose)
-  // stays up, and so does its failure text, until a later seal offers the
-  // key. An empty failure is not that offer. sealGeneration bumps when a
-  // seal finishes so the same tomb is read again.
+  // a reload that dropped the in-memory copy. Join stays disabled until
+  // this read settles. An ownerless or unreadable directory sets the latch.
+  // An owner clears the missing-owner hold and a latch that has no failure
+  // text. Before that, a recovery debt stored for this tomb is copied back
+  // onto the latch: the offer still has to run (offerRecoveryKey threw, or
+  // the seal left a real error on purpose). That debt stays up, words and
+  // all, until a later seal offers the key or the sheet is settled. An
+  // empty failure is not that offer. sealGeneration bumps when a seal
+  // finishes so the same tomb is read again.
   useEffect(() => {
     if (vaultStatus !== "unlocked") return;
     const tomb = activeTomb;
@@ -281,10 +386,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         const owned = directoryHasOwner(directory);
         if (owned) {
           // The directory can already name an owner while the recovery
-          // sheet has not been offered. Dropping the latch here would open
+          // sheet has not been offered. A reload drops the in-memory latch,
+          // so the debt has to come back from this tomb's session storage
+          // before the check below. Dropping the latch here would open
           // Join and skip that sheet. Only a real offer or seal error is
           // that sheet. A missing-owner sentence, or no words at all, is
           // not a recovery debt.
+          adoptStoredRecoveryDebt(tomb, note, setSealBlocked);
           if (!recoveryOwed()) {
             setSealBlocked(false);
             if (joinDraft.failed === MISSING_OWNER) note("");
@@ -343,6 +451,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     const controller = new AbortController();
     sealAbort.current = controller;
     setSealBusy(true);
+    const tombBeforeSeal = store.activeTomb();
+    const latchOfferFailure = (words: string) => {
+      setSealBlocked(true);
+      reportLiveOutcome("Live session", words);
+      setFailed(words);
+      rememberRecoveryOwed(store.activeTomb(), words);
+    };
     // Success is the only path that clears a latch's words. recoveryOwed()
     // is false for a missing-owner hold, and blanking that sentence here
     // makes the abort catch see no debt once ensureOwnerPerson has landed.
@@ -368,6 +483,10 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         cleanedName: cleaned,
         signal: controller.signal,
       });
+      // The offer returned. Both tombs: a seal can switch the active one,
+      // and the debt was stored under whichever tomb the failure landed on.
+      forgetRecoveryOwed(tombBeforeSeal);
+      forgetRecoveryOwed(store.activeTomb());
       setSealBlocked(false);
       setFailed("");
       setSealGeneration((generation) => generation + 1);
@@ -394,17 +513,13 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         if (recoveryOwed()) return;
         const read = await readDirectoryOwner(store.activeTomb());
         if ((read.owned || read.readFailed) && words.length > 0) {
-          setSealBlocked(true);
-          reportLiveOutcome("Live session", words);
-          setFailed(words);
+          latchOfferFailure(words);
           return;
         }
         setSealBlocked(!read.owned);
         return;
       }
-      setSealBlocked(true);
-      reportLiveOutcome("Live session", words);
-      setFailed(words);
+      latchOfferFailure(words);
     } finally {
       sealInFlight.current = false;
       if (sealAbort.current === controller) {
