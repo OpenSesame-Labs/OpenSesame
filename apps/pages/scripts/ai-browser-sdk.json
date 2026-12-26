@@ -1,37 +1,40 @@
 {
   "sdk": {
     "name": "ai",
-    "version": "7.1.8",
-    "sha256": "5191be20cf7f322916e0cf0a1ec4030253f4fa0e17493e010b921ba1d5049ab3"
+    "version": "7.1.14",
+    "sha256": "eae23589c4af3e51da60d46e9ce3bb5eeab14f470c9b9bbd92558e308f01e76a"
   },
   "gateway": {
     "name": "@ai-sdk/gateway",
-    "version": "4.0.170",
-    "sha256": "a856419b3a70000dd9ed8cde5a7ba49963fd0cb2d0aa85ed70500640ea19e845"
+    "version": "4.0.175",
+    "sha256": "507decf2e90806542a9eaa1ebcf61ffdc67945b5bd376f79678d206b411898c4"
   },
   "facade": "packages/app-core/src/lib/command-bar/interpret-generate-object.ts",
   "caller": "packages/app-core/src/lib/command-bar/interpret.ts",
   "sources": {
-    "sdkSource": "b710f7a20372e48eeaed2afed46b09ce0cfae47a696da3b63874fc327912af3f",
-    "sdkSharedSource": "73a35a1ca2ea4748ba35f1dc8123dd6ba65f47ca4f28f951a0104a1de3e8787c",
-    "gatewaySource": "083decf14ccf6e9d0737c490e4fed2ed7585753edcc5774e43997f95eacc12ba",
+    "sdkSource": "1434d4b0011b60c046736bf1c1f958f881ed44b861c2e22d8abd64c362c16c0b",
+    "sdkSharedSource": "eccfa783c73dda81851ee722363ff094d7967b1e4f07f5c5789193f429464129",
+    "gatewaySource": "c315419de3cfe52c3dede364de7777ce03919698b42e6d17ab1077319a28cb7a",
+    "gatewayEntrySource": "ce019860c910ca355836e4d0f4ca1571f888130e0f5477ea8a3b57075c0ff007",
     "facadeSource": "de06516dad69aea60d261d3a763bd9b231b52cdb3e9c9afd8eb56da2c418f3f4",
     "callerSource": "09ab63db71f532639a1990d9829ffee47339e055d2c61da4db224002114b9194"
   },
   "fragments": {
-    "sdkSharedImport": "} from \"./default-stop-condition-CTn7L8yH.js\";",
+    "sdkSharedImport": "} from \"./helpers-C0qFdigT.js\";",
     "sdkDefault": "(globalThis.AI_SDK_DEFAULT_PROVIDER ?? gateway).languageModel(model)",
+    "gatewayProviderImport": "} from \"./gateway-provider-BFX8ayFM.js\";",
     "gatewayDefault": "const gateway = createGateway();",
     "facadeGuard": "!z.safeParse(explicitModel, options.model).success",
     "facadeDelegate": "return sdkGenerateObject(options);",
     "callerModel": "model: createPromptLanguageModel({ api }),"
   },
-  "gatewayErrorRenderedBytes": 60457,
+  "gatewayErrorRenderedBytes": 52818,
   "forbiddenRuntimeFragments": [
     "https://ai-gateway.vercel.sh/v4/ai",
     "ai-gateway-protocol-version",
     "function getGatewayAuthToken(",
     "function createGateway("
   ],
-  "sdkShared": "default-stop-condition-CTn7L8yH.js"
+  "sdkShared": "helpers-C0qFdigT.js",
+  "gatewayProvider": "gateway-provider-BFX8ayFM.js"
 }
