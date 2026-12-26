@@ -220,11 +220,7 @@ function CoachCard({
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       data-facing={facing}
-      onKeyDown={cardKeys(
-        support,
-        ready && canBack,
-        ready && (!requiredAction || !tour.action),
-      )}
+      onKeyDown={cardKeys(support, ready && canBack, ready && !tour.action)}
     >
       {facing !== undefined ? (
         <span
