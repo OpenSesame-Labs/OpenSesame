@@ -62,7 +62,7 @@ const VAULT_AUTHENTICATOR = {
 
 const PATIENCE = { timeout: 90_000 };
 const PASSWORD = "correct horse battery staple";
-const SENTINEL = "sweep-secret-value-9";
+const SENTINEL = "sweep-login-credential-9";
 
 async function shot(page, name) {
   await page.screenshot({
@@ -181,7 +181,9 @@ async function captureAddPasswordItem(page) {
   const pass = page.getByLabel("Password", { exact: true });
   await pass.waitFor(PATIENCE);
   await pass.fill(SENTINEL);
-  await page.getByRole("button", { name: "Save item" }).click({ force: true });
+  const save = page.getByRole("button", { name: "Save item" });
+  await save.waitFor({ state: "visible", ...PATIENCE });
+  await save.click();
   await page
     .getByRole("heading", { name: /Choose what to save/i })
     .waitFor({ state: "hidden", timeout: 15_000 })

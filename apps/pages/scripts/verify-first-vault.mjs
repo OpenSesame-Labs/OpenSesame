@@ -151,15 +151,17 @@ async function sealWithPasskey(page, walk) {
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.waitFor(PATIENCE);
   await noTour(page, "over the recovery key");
-  const keyMaterial = sheet.locator(".recovery-offer__key");
-  await keyMaterial.waitFor(PATIENCE);
+  const shown = sheet.locator(".recovery-offer__key[aria-busy=false]");
+  await shown.waitFor(PATIENCE);
+  const key = (await shown.innerText()).trim();
   assert.ok(
-    (await keyMaterial.innerText()).trim().length >= 8,
+    key.replace(/\s/g, "").length >= 32,
     "recovery key must be shown before dismiss",
   );
   await shot(page, walk, "4-recovery");
   await sheet.getByRole("button", { name: "Remind me later" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
+  return key;
 }
 
 const vaultOpen = (page) =>
@@ -168,6 +170,20 @@ const vaultOpen = (page) =>
     .locator("visible=true")
     .first()
     .waitFor(PATIENCE);
+
+/** The offered recovery key really opens the vault after reload. */
+async function proveRecoveryKey(page, walk, key) {
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page
+    .getByRole("button", { name: "Forgotten how to unlock?" })
+    .click();
+  await shot(page, walk, "4b-forgotten");
+  await page.getByRole("button", { name: "Use my recovery key" }).click();
+  const field = page.getByRole("textbox", { name: "Recovery key" });
+  await field.fill(key.replace(/\s/g, ""));
+  await field.press("Enter");
+  await vaultOpen(page);
+}
 
 /** The vault is really kept: the same passkey opens it on the next visit. */
 async function comeBack(page, walk) {
@@ -222,8 +238,9 @@ async function walkOnce(walk) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await chooseSetup(page, walk);
-    await sealWithPasskey(page, walk);
+    const recoveryKey = await sealWithPasskey(page, walk);
     await vaultOpen(page);
+    await proveRecoveryKey(page, walk, recoveryKey);
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, {
       timeout: 30_000,
     });
