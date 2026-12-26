@@ -287,7 +287,7 @@ jobs:
           cache_save: false
           install_args: node
       - name: Save mise cache
-        if: env.TRUSTED_CACHE_SAVE == 'true'
+        if: env.TRUSTED_CACHE_SAVE == 'true' && steps.mise-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -312,7 +312,7 @@ jobs:
       - name: Install the frozen dependency graph
         run: npm ci --ignore-scripts
       - name: Save npm download cache
-        if: env.TRUSTED_CACHE_SAVE == 'true'
+        if: env.TRUSTED_CACHE_SAVE == 'true' && steps.npm-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -472,14 +472,14 @@ jobs:
           cache_save: false
           install_args: rust
       - name: Save mise cache
-        if: env.TRUSTED_CACHE_SAVE == 'true'
+        if: env.TRUSTED_CACHE_SAVE == 'true' && matrix.shard == 0 && steps.mise-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/mise
           key: mise-v2-${{ runner.os }}-rust-lock-${{ hashFiles('mise.toml', 'mise.lock') }}
       - name: Save mise main seed
-        if: env.MAIN_CACHE_SEED == 'true'
+        if: env.MAIN_CACHE_SEED == 'true' && matrix.shard == 0
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
