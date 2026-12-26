@@ -15,7 +15,10 @@
  * Native OPFS survives a navigation. The memory directory does not, so when
  * the native call throws, file bytes and directory names are stored in
  * IndexedDB (`__opfsFallback`) and copied into the next document's directory
- * before `getDirectory` returns it. Nothing is written there when native
+ * before `getDirectory` returns it. A file put is bound to that file record:
+ * if the path was removed and recreated while the write waited, the removed
+ * bytes are not stored for the new file. Overlapping `getDirectory` calls
+ * share one native-or-memory resolution. Nothing is written there when native
  * OPFS succeeds.
  */
 export function memoryOpfs() {
@@ -136,22 +139,21 @@ export function memoryOpfs() {
     return pending;
   }
 
-  async function rememberFile(path, bytes) {
-    if (hydrating || !path) return;
-    // close() checks entry.gone, then waits on IndexedDB. removeEntry can
-    // mark the file gone and forgetPath can delete its rows during that
-    // wait. A put afterwards would resurrect the deleted bytes. Check
-    // before the transaction and again after openDb, before put.
-    const current = byPath.get(path);
-    if (!current || current.gone) return;
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
+  async function rememberFile(entry) {
+    if (hydrating || !entry?.path) return;
+    // close() snapshots this file object, then waits on IndexedDB.
+    // removeEntry can mark it gone and a new file can take the same path
+    // during that wait. The path string is not identity: a put would store
+    // the removed bytes for the new file. Continue only while the map still
+    // holds this object. Check before the transaction and again after openDb.
+    if (entry.gone || byPath.get(entry.path) !== entry) return;
+    const copy = new Uint8Array(entry.bytes.byteLength);
+    copy.set(entry.bytes);
     const db = await openDb();
-    const still = byPath.get(path);
-    if (!still || still.gone) return;
+    if (entry.gone || byPath.get(entry.path) !== entry) return;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
-    tx.objectStore(STORE).put(copy, `f:${path}`);
+    tx.objectStore(STORE).put(copy, `f:${entry.path}`);
     await done;
   }
 
@@ -332,7 +334,7 @@ export function memoryOpfs() {
             return enqueue(async () => {
               if (aborted || entry.gone) return;
               entry.bytes = next;
-              await rememberFile(entry.path, entry.bytes);
+              await rememberFile(entry);
             });
           },
           abort() {
@@ -517,14 +519,37 @@ export function memoryOpfs() {
   const proto = Object.getPrototypeOf(storage);
   const original = proto?.getDirectory ?? storage.getDirectory;
   const native = typeof original === "function" ? original.bind(storage) : null;
-  /** Once memory fallback is chosen, never return a different native root. */
+  /**
+   * Once memory fallback is chosen, never return a different native root.
+   * The flight promise is assigned before the first await so overlapping
+   * callers share that one probe instead of each reading native themselves.
+   */
   let directoryMode = null;
-  async function getDirectory() {
+  let directoryFlight = null;
+
+  function getDirectory() {
     if (directoryMode === "memory") {
       globalThis.__opfsMode = "memory";
-      await hydrate();
-      return root;
+      return hydrate().then(() => root);
     }
+    if (directoryFlight) return directoryFlight;
+    let resolveFlight;
+    let rejectFlight;
+    const flight = new Promise((resolve, reject) => {
+      resolveFlight = resolve;
+      rejectFlight = reject;
+    });
+    directoryFlight = flight;
+    settleDirectory().then(resolveFlight, rejectFlight);
+    // `finally` returns a new promise. Swallow that copy so a rejected probe
+    // is still reported to the caller without an unhandled rejection here.
+    flight.finally(() => {
+      if (directoryFlight === flight) directoryFlight = null;
+    }).catch(() => {});
+    return flight;
+  }
+
+  async function settleDirectory() {
     if (native) {
       try {
         const real = await native();
