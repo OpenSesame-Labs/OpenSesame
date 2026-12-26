@@ -134,39 +134,47 @@ function checked(format: string, value: string, field: string): string {
   return isString(parsed) ? parsed : "";
 }
 
+/**
+ * Spaces are dropped to join an IBAN's groups, which also joins whatever
+ * follows it on the line ("… 32 GBP"), so each start is tried at every
+ * IBAN length, longest first, until one passes its check.
+ */
 function findIban(text: string): string {
   for (const line of linesOf(text.toUpperCase())) {
     const compact = line.replaceAll(" ", "");
-    for (const [token] of compact.matchAll(/[A-Z]{2}\d{2}[A-Z0-9]{11,30}/gu)) {
-      const iban = checked("iban", token, "iban");
-      if (iban) return iban;
+    for (const start of compact.matchAll(/[A-Z]{2}\d{2}/gu)) {
+      const rest = compact.slice(start.index);
+      for (let length = Math.min(34, rest.length); length >= 15; length -= 1) {
+        const iban = checked("iban", rest.slice(0, length), "iban");
+        if (iban) return iban;
+      }
     }
   }
   return "";
 }
 
-function findRouting(text: string): string {
+/** A routing number; a bare run that is the labelled account is not one. */
+function findRouting(text: string, account: string): string {
   const labeled =
     /\b(?:ROUTING|ABA|RTN|TRANSIT)\b[^0-9]{0,24}(\d{9})(?!\d)/u.exec(
       text.toUpperCase(),
     )?.[1];
   if (labeled) return checked("aba-routing-number", labeled, "routingNumber");
   for (const [run] of text.matchAll(/(?<!\d)\d{9}(?!\d)/gu)) {
+    if (run === account) continue;
     const routing = checked("aba-routing-number", run, "routingNumber");
     if (routing) return routing;
   }
   return "";
 }
 
-function findAccountNumber(text: string, routing: string): string {
+function findAccountNumber(text: string): string {
   const match =
     /\b(?:ACCOUNT|ACCT|A\/C)(?: ?(?:NO|NUMBER|#))?\.? ?[:#]? ?(\d[\d -]{2,20}\d)\b/u.exec(
       text.toUpperCase(),
     );
   const digits = (match?.[1] ?? "").replaceAll(/\D/gu, "");
-  return digits.length >= 4 && digits.length <= 17 && digits !== routing
-    ? digits
-    : "";
+  return digits.length >= 4 && digits.length <= 17 ? digits : "";
 }
 
 function findSwift(text: string): string {
@@ -207,12 +215,13 @@ function findBank(lines: readonly string[]): string {
  * routing, IBAN or SWIFT code: a bank's name alone is not enough to fill.
  */
 export function bankFieldsFromText(text: string): FieldValues | null {
-  const routingNumber = findRouting(text);
+  const account = findAccountNumber(text);
+  const routingNumber = findRouting(text, account);
   const numbers = filled(
     Object.entries({
       iban: findIban(text),
       routingNumber,
-      accountNumber: findAccountNumber(text, routingNumber),
+      accountNumber: account === routingNumber ? "" : account,
       swift: findSwift(text),
     }),
   );

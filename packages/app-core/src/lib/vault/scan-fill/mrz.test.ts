@@ -243,6 +243,15 @@ describe("printed text", () => {
     expect(bankFieldsFromText("IBAN GB82 WEST 1234 5698 7654 33")).toBeNull();
     expect(bankFieldsFromText("Call 123456789 for help")).toBeNull();
     expect(bankFieldsFromText("World Bank\nAccount holder: Jane")).toBeNull();
+    // An IBAN with more on its line, and a labelled account that would pass
+    // a routing number's check, keep their meaning.
+    expect(
+      bankFieldsFromText("IBAN: GB82 WEST 1234 5698 7654 32 GBP BIC: NWBKGB2L"),
+    ).toEqual({ iban: "GB82WEST12345698765432", swift: "NWBKGB2L" });
+    expect(bankFieldsFromText("Specimen Bank\nAccount No. 123456780")).toEqual({
+      bank: "Specimen Bank",
+      accountNumber: "123456780",
+    });
   });
 
   it("reads a picture with no alphabet limit", async () => {
