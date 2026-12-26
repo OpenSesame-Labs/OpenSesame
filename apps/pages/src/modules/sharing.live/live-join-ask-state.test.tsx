@@ -378,6 +378,57 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
+  it("keeps an aborted offer failure when the directory read rejects", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    sealJoinerVault.mockImplementationOnce(
+      (input: { signal?: AbortSignal }) => {
+        markStarted();
+        return new Promise((_resolve, reject) => {
+          const fail = () => {
+            readLocalDirectory.mockRejectedValueOnce(new Error("unreadable"));
+            reject(new Error("offer failed"));
+          };
+          const signal = input?.signal;
+          if (!signal || signal.aborted) {
+            fail();
+            return;
+          }
+          signal.addEventListener("abort", fail, { once: true });
+        });
+      },
+    );
+    const { result, unmount } = renderHook(() => useAsk(link, "empty"));
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = result.current.sealOwnVault();
+      await started;
+    });
+    expect(joinDraft.sealBlocked).toBe(false);
+    expect(result.current.failed).toBe("");
+    unmount();
+    await act(async () => {
+      await pending;
+    });
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe("offer failed");
+
+    joinDraft.name = "  Alex  ";
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    const next = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(next.result.current.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(next.result.current.ready).toBe(false);
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+  });
+
   it("does not seal again when the unlocked vault already has an owner", async () => {
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     await settleOwner();
