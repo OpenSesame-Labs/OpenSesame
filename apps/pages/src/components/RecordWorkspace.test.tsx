@@ -8,6 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { currentVaultTarget } from "../lib/keymap-targets.js";
@@ -109,6 +110,31 @@ it("moves the phone cursor without navigating until the record is opened", () =>
   ).toBe("record-Identity-alpha");
   act(() => currentVaultTarget()?.activate());
   expect(screen.getByTestId("location").textContent).toBe("?view=agents#alpha");
+});
+
+it("keeps a move made the moment a phone goes back to the list", () => {
+  narrow = true;
+  /** Presses as soon as the list is committed, before passive effects run. */
+  function QuickPress() {
+    const { hash } = useLocation();
+    useLayoutEffect(() => {
+      if (!hash) currentVaultTarget()?.first();
+    }, [hash]);
+    return null;
+  }
+  render(
+    <MemoryRouter initialEntries={["/identity?view=agents#beta"]}>
+      <Records />
+      <QuickPress />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("link", { name: "Back to agents" }));
+  expect(screen.getByTestId("location").textContent).toBe("?view=agents");
+  expect(
+    screen
+      .getByRole("tree", { name: "Agents items" })
+      .getAttribute("aria-activedescendant"),
+  ).toBe("record-Identity-alpha");
 });
 
 it("keeps an editor open when the list cursor moves", () => {
