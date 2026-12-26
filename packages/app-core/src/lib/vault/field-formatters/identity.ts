@@ -249,6 +249,8 @@ function formatPhone(canonical: string): string {
     if (nanpDigits(digits)) return formatNanp(digits.slice(1), "+1 ");
     return formatInternational(digits);
   }
+  // A trunk 0 is a national number outside NANP; show it as typed.
+  if (canonical.startsWith("0")) return canonical;
   // A bare 11-digit NANP keeps the leading 1. The display must not grow a
   // '+' the person did not type, or canonicalize would not round-trip.
   if (
@@ -294,15 +296,13 @@ function validatePlus(canonical: string): FieldValidation {
   return validateInternational(digits);
 }
 
+/**
+ * Without a `+` the numbering plan is unknown: `020 7946 0018` is a London
+ * number, and an 11-digit national mobile can start with 1. Only the E.164
+ * length limit applies; NANP rules need `+1`.
+ */
 function validateBare(canonical: string): FieldValidation {
-  if (canonical.length < 10) return validInput;
-  if (canonical.startsWith("1") && canonical.length < 11) return validInput;
-  if (canonical.length === 10 && nanpValid(canonical)) return validInput;
-  if (canonical.length === 11 && canonical.startsWith("1")) {
-    // The same 10 national digits `formatNanp` shows after the leading 1.
-    return validateNanpNational(canonical.slice(1));
-  }
-  return rejectPhone();
+  return validateInternational(canonical);
 }
 
 export const phoneFormatter: FieldFormatter = maskedFormatter({

@@ -9,7 +9,6 @@ import {
   cardExpMonthFormatter,
   cardExpYearFormatter,
   cardNumberFormatter,
-  licenseKeyFormatter,
 } from "./card.js";
 
 export type { UsDriverLicenseRule } from "./drivers-license.js";
@@ -27,6 +26,7 @@ import {
 
 export {
   type AppliedFieldEdit,
+  type FieldDeletion,
   applyFieldEdit,
   caretAfterSlots,
   normalizeCountryCode,
@@ -196,8 +196,6 @@ bindParts(countryFormatter, "country", ADDRESS_FIELDS);
 
 bind(cryptoAddressFormatter, "crypto-wallet", "address");
 bind(cryptoAddressFormatter, "crypto-wallet", "addresses");
-
-bind(licenseKeyFormatter, "software-license", "licenseKey");
 
 /** The formatter for a builtin field, or null when the field is free text. */
 export function fieldFormatterFor(

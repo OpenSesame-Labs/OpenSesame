@@ -1,5 +1,6 @@
 import { COUNTRIES } from "@opensesame/app-core/lib/vault/countries.js";
 import {
+  type FieldDeletion,
   type FieldFormatter,
   type FieldFormatterContext,
   applyFieldEdit,
@@ -18,6 +19,18 @@ import {
 import { type ChangeEvent, useLayoutEffect, useRef } from "react";
 
 type Caret = { readonly start: number; readonly end: number };
+
+/** Backspace or Delete, read from the input event, with what was shown. */
+function deletionOf(event: Event, previous: string): FieldDeletion | undefined {
+  if (!(event instanceof InputEvent)) return undefined;
+  if (event.inputType.endsWith("Backward")) {
+    return { previous, direction: "backward" };
+  }
+  if (event.inputType.endsWith("Forward")) {
+    return { previous, direction: "forward" };
+  }
+  return undefined;
+}
 
 /**
  * Show `formatDisplay` while the parent keeps the canonical value.
@@ -76,7 +89,14 @@ export function useFormattedCaret(
     }
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? start;
-    const applied = applyFieldEdit(formatter, input.value, start, end, context);
+    const applied = applyFieldEdit(
+      formatter,
+      input.value,
+      start,
+      end,
+      context,
+      deletionOf(event.nativeEvent, display),
+    );
     const caret: Caret = {
       start: applied.selectionStart,
       end: applied.selectionEnd,

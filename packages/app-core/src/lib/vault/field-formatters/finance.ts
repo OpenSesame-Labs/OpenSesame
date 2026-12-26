@@ -266,9 +266,15 @@ function looksLikeEvm(value: string): boolean {
 function canonicalAddress(value: string): string {
   const body = compact(value);
   if (looksLikeEvm(body)) {
-    const hex = evmBody(body).toLowerCase();
+    const hex = evmBody(body);
     if (hex.length === 0) return "0x";
-    return `0x${hex}`;
+    // Mixed case is an EIP-55 claim. A claim that holds is stored lowercase
+    // and shown checksummed; one that does not (or is not finished) keeps
+    // its case, so the save check rejects a typo instead of the display
+    // silently writing a fresh checksum over it.
+    const mixed = /[a-f]/u.test(hex) && /[A-F]/u.test(hex);
+    const proven = hex.length === 40 && validEvmAddress(`0x${hex}`);
+    return `0x${mixed && !proven ? hex : hex.toLowerCase()}`;
   }
   const bech32 = /^(?:bc1|tb1)/iu.test(body);
   const kept = body.replaceAll(/[^A-Za-z0-9]/gu, "").slice(0, 128);

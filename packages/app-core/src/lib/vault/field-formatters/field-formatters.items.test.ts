@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   type FieldFormatter,
   type FieldFormatterContext,
+  applyFieldEdit,
   fieldFormatterFor,
   typedItemFormatIssues,
 } from "./index.js";
@@ -146,6 +147,21 @@ describe("crypto addresses", () => {
         : letter.toLowerCase();
     const flipped = `${shown.slice(0, index)}${flippedLetter}${shown.slice(index + 1)}`;
     expect(address.validate(flipped).ok).toBe(false);
+    // A pasted typo keeps its case, so the save check still sees it.
+    const pasted = applyFieldEdit(
+      address,
+      flipped,
+      flipped.length,
+      flipped.length,
+    );
+    expect(pasted.canonical).toBe(flipped);
+    expect(pasted.display).toBe(flipped);
+    expect(
+      typedItemFormatIssues(
+        definition("crypto-wallet"),
+        values("crypto-wallet", { addresses: [pasted.canonical] }),
+      )?.message,
+    ).toBe("The address checksum doesn't match.");
     expect(address.validate("0x5290").ok).toBe(true);
     expect(edit(address, "0x5290g").value).toBe("0x5290");
     const privateKey = `0x${"ab".repeat(32)}`;
@@ -165,23 +181,8 @@ describe("crypto addresses", () => {
 });
 
 describe("software licence keys", () => {
-  const key = formatter("software-license", "licenseKey");
-  const hex = "550e8400e29b41d4a716446655440000";
-  const shown = "550e8400-e29b-41d4-a716-446655440000";
-
-  it("inserts UUID hyphens and rejects a bad version nibble", () => {
-    expect(key.formatDisplay(hex)).toBe(shown);
-    expect(key.validate(shown).ok).toBe(true);
-    expect(key.validate(`urn:uuid:${shown.toUpperCase()}`).ok).toBe(true);
-    expect(key.validate(`${hex.slice(0, 12)}0${hex.slice(13)}`).ok).toBe(false);
-    expect(key.validate("550e8400").ok).toBe(true);
-    expect(edit(key, "550e8400")).toEqual({
-      value: "550e8400-",
-      selectionStart: 9,
-      selectionEnd: 9,
-    });
-    expect(edit(key, shown).value).toBe(shown);
-    roundTrip(key, hex);
+  it("leave a licence key as typed: vendors use any shape", () => {
+    expect(fieldFormatterFor("software-license", "licenseKey")).toBeNull();
   });
 });
 
@@ -318,7 +319,7 @@ describe("typedItemFormatIssues", () => {
     expect(
       typedItemFormatIssues(
         definition("contact"),
-        values("contact", { phones: ["0005551212", "4155551212"] }),
+        values("contact", { phones: ["+10005551212", "4155551212"] }),
       ),
     ).toEqual({
       message: "That telephone number isn't valid.",

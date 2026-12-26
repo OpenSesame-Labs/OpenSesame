@@ -60,7 +60,7 @@ describe("field formatter registry", () => {
       "health-insurance.groupNumber health-insurance.memberServices",
       "membership.memberNumber membership.memberId membership.phone",
       "contact.phones address.phone crypto-wallet.address",
-      "crypto-wallet.addresses software-license.licenseKey",
+      "crypto-wallet.addresses",
     ]
       .join(" ")
       .split(" ")) {
@@ -253,13 +253,32 @@ describe("bank account formatters", () => {
   });
 });
 
+describe("deleting across an inserted separator", () => {
+  it("removes the digit before a group space on Backspace", () => {
+    const card = formatter("card", "number");
+    const shown = "4111 ";
+    const backspace = applyFieldEdit(card, "4111", 4, 4, undefined, {
+      previous: shown,
+      direction: "backward",
+    });
+    expect(backspace.canonical).toBe("411");
+    expect(backspace.display).toBe("411");
+    expect(backspace.selectionStart).toBe(3);
+    const forward = applyFieldEdit(card, "41115", 4, 4, undefined, {
+      previous: "4111 5",
+      direction: "forward",
+    });
+    expect(forward.canonical).toBe("4111");
+  });
+});
+
 describe("phone formatter", () => {
   const phone = formatter("contact", "phones");
 
   it("formats NANP, rejects a bad area code, and keeps the caret", () => {
     expect(phone.formatDisplay("4155551212")).toBe("(415) 555-1212");
     expect(phone.validate("(415) 555-1212").ok).toBe(true);
-    expect(phone.validate("0005551212").ok).toBe(false);
+    expect(phone.validate("+10005551212").ok).toBe(false);
     expect(phone.validate("415").ok).toBe(true);
     expect(edit(phone, "415")).toEqual({
       value: "(415) ",
@@ -276,12 +295,21 @@ describe("phone formatter", () => {
     expect(phone.inputAttributes().inputMode).toBe("tel");
   });
 
+  it("keeps a national number outside NANP as typed and saveable", () => {
+    expect(phone.formatDisplay("02079460018")).toBe("02079460018");
+    expect(phone.validate("02079460018").ok).toBe(true);
+    expect(phone.formatDisplay("0612345678")).toBe("0612345678");
+    roundTrip(phone, "0612345678");
+  });
+
   it("does not invent a plus for a bare 11-digit NANP number", () => {
     expect(phone.formatDisplay("14155551212")).toBe("1 (415) 555-1212");
     expect(phone.formatDisplay("14155551212").includes("+")).toBe(false);
     roundTrip(phone, "14155551212");
     expect(phone.validate("14155551212").ok).toBe(true);
-    expect(phone.validate("10005551212").ok).toBe(false);
+    expect(phone.validate("+10005551212").ok).toBe(false);
+    // Without +1 the plan is unknown; an 11-digit national mobile is valid.
+    expect(phone.validate("13812345678").ok).toBe(true);
     expect(phone.formatDisplay("+14155551212")).toBe("+1 (415) 555-1212");
     roundTrip(phone, "+14155551212");
     expect(phone.validate("+14155551212").ok).toBe(true);

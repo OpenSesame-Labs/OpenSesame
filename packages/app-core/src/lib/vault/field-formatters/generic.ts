@@ -235,6 +235,42 @@ export type AppliedFieldEdit = {
   readonly selectionEnd: number;
 };
 
+/** A deletion the input reported: what was shown before, and which way. */
+export type FieldDeletion = {
+  readonly previous: string;
+  readonly direction: "backward" | "forward";
+};
+
+/**
+ * A Backspace or Delete that removed only an inserted separator would be put
+ * straight back, so the caret could never cross it. Keep deleting in the same
+ * direction until a stored character goes.
+ */
+type CrossedEdit = { readonly value: string; readonly caret: number };
+
+function crossSeparators(
+  formatter: FieldFormatter,
+  value: string,
+  caret: number,
+  deletion: FieldDeletion,
+  context?: FieldFormatterContext,
+): CrossedEdit {
+  const before = formatter.canonicalize(deletion.previous, context);
+  let next = value;
+  let at = caret;
+  while (formatter.canonicalize(next, context) === before) {
+    if (deletion.direction === "backward") {
+      if (at <= 0) break;
+      next = next.slice(0, at - 1) + next.slice(at);
+      at -= 1;
+    } else {
+      if (at >= next.length) break;
+      next = next.slice(0, at) + next.slice(at + 1);
+    }
+  }
+  return { value: next, caret: at };
+}
+
 /**
  * Run a formatter's edit, then keep the canonical form for storage.
  * `display` is what the input shows; separators are not stored.
@@ -245,13 +281,18 @@ export function applyFieldEdit(
   selectionStart: number,
   selectionEnd: number,
   context?: FieldFormatterContext,
+  deletion?: FieldDeletion,
 ): AppliedFieldEdit {
-  const edit = formatter.applyEdit(
-    value,
-    selectionStart,
-    selectionEnd,
-    context,
-  );
+  let text = value;
+  let start = selectionStart;
+  let end = selectionEnd;
+  if (deletion && start === end && value.length < deletion.previous.length) {
+    const crossed = crossSeparators(formatter, value, start, deletion, context);
+    text = crossed.value;
+    start = crossed.caret;
+    end = crossed.caret;
+  }
+  const edit = formatter.applyEdit(text, start, end, context);
   return {
     canonical: formatter.canonicalize(edit.value, context),
     display: edit.value,
