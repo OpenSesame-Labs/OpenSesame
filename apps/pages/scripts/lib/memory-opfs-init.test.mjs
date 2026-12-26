@@ -59,6 +59,24 @@ function makeStorage(native) {
 function createMemoryIndexedDb() {
   const records = new Map();
   let ready = false;
+
+  // Success and completion are scheduled when the request or transaction is
+  // created, not from the onsuccess/oncomplete setters. A handler assigned
+  // after the event has run does not replay, so a storedRows await between
+  // the two requestResult calls loses getAll and hydrate never settles.
+  function resultRequest(compute, done) {
+    const request = {};
+    queueMicrotask(() => {
+      request.result = compute();
+      try {
+        if (typeof request.onsuccess === "function") request.onsuccess();
+      } finally {
+        done?.();
+      }
+    });
+    return request;
+  }
+
   const dbApi = {
     objectStoreNames: {
       contains(name) {
@@ -70,15 +88,28 @@ function createMemoryIndexedDb() {
     },
     transaction(name) {
       if (name !== "files") throw new Error(`unknown store ${name}`);
+      let pending = 0;
+      let settled = false;
       const tx = {};
-      Object.defineProperty(tx, "oncomplete", {
-        configurable: true,
-        set(fn) {
-          queueMicrotask(() => fn());
-        },
+      const finish = () => {
+        if (settled || pending !== 0) return;
+        settled = true;
+        // Commit after request success microtasks, and only if the handler
+        // is already assigned. Setting oncomplete later does not replay.
+        setTimeout(() => {
+          if (typeof tx.oncomplete === "function") tx.oncomplete();
+        }, 0);
+      };
+      queueMicrotask(() => {
+        if (pending === 0) finish();
       });
-      Object.defineProperty(tx, "onabort", { configurable: true, set() {} });
-      Object.defineProperty(tx, "onerror", { configurable: true, set() {} });
+      const track = (compute) => {
+        pending += 1;
+        return resultRequest(compute, () => {
+          pending -= 1;
+          if (pending === 0) finish();
+        });
+      };
       tx.objectStore = () => ({
         put(value, key) {
           records.set(key, value);
@@ -89,59 +120,26 @@ function createMemoryIndexedDb() {
           return {};
         },
         getAllKeys() {
-          return resultRequest(() => [...records.keys()]);
+          return track(() => [...records.keys()]);
         },
         getAll() {
-          return resultRequest(() => [...records.values()]);
+          return track(() => [...records.values()]);
         },
       });
       return tx;
     },
   };
 
-  function resultRequest(compute) {
-    const request = {};
-    Object.defineProperty(request, "onsuccess", {
-      configurable: true,
-      set(fn) {
-        queueMicrotask(() => {
-          request.result = compute();
-          fn();
-        });
-      },
-    });
-    Object.defineProperty(request, "onerror", { configurable: true, set() {} });
-    return request;
-  }
-
   return {
     records,
     open() {
       const request = {};
-      let upgrade;
-      Object.defineProperty(request, "onupgradeneeded", {
-        configurable: true,
-        set(fn) {
-          upgrade = fn;
-        },
-      });
-      Object.defineProperty(request, "onsuccess", {
-        configurable: true,
-        set(fn) {
-          queueMicrotask(() => {
-            request.result = dbApi;
-            if (!ready) upgrade?.();
-            fn();
-          });
-        },
-      });
-      Object.defineProperty(request, "onerror", {
-        configurable: true,
-        set() {},
-      });
-      Object.defineProperty(request, "onblocked", {
-        configurable: true,
-        set() {},
+      queueMicrotask(() => {
+        request.result = dbApi;
+        if (!ready && typeof request.onupgradeneeded === "function") {
+          request.onupgradeneeded();
+        }
+        if (typeof request.onsuccess === "function") request.onsuccess();
       });
       return request;
     },
@@ -167,7 +165,20 @@ async function boot(idb = createMemoryIndexedDb()) {
     () => Promise.reject(new DOMException("unsupported", "UnknownError")),
     idb,
   );
-  return installed.storage.getDirectory();
+  let timer;
+  try {
+    return await Promise.race([
+      installed.storage.getDirectory(),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("getDirectory hung in storedRows")),
+          500,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function holdGate() {
@@ -203,7 +214,7 @@ async function textOf(root, name) {
   return (await handle.getFile()).text();
 }
 
-describe("memory OPFS init", () => {
+describe("memory OPFS init", { timeout: 5_000 }, () => {
   it("binds a file put to the record and keeps the recreated file's bytes", async () => {
     assert.ok(source.includes("await rememberFile(entry)"));
     assert.ok(source.includes("directoryFlight"));
@@ -246,6 +257,60 @@ describe("memory OPFS init", () => {
 
     const reloaded = await boot(idb);
     await assert.rejects(() => reloaded.getFileHandle("note.txt"), /gone/);
+  });
+
+  it("hydrates when getAll settles before its success handler is attached", async () => {
+    const idb = createMemoryIndexedDb();
+    const root = await boot(idb);
+    const handle = await root.getFileHandle("note.txt", { create: true });
+    const writable = await handle.createWritable();
+    await writable.write("kept");
+    await writable.close();
+
+    const reloaded = await boot(idb);
+    assert.equal(await textOf(reloaded, "note.txt"), "kept");
+  });
+
+  it("does not resurrect a removed directory from a stale handle", async () => {
+    const idb = createMemoryIndexedDb();
+    const root = await boot(idb);
+    const keep = await root.getFileHandle("keep.txt", { create: true });
+    const keepWritable = await keep.createWritable();
+    await keepWritable.write("stay");
+    await keepWritable.close();
+    const folder = await root.getDirectoryHandle("notes", { create: true });
+    const nested = await folder.getDirectoryHandle("inner", { create: true });
+    const note = await folder.getFileHandle("a.txt", { create: true });
+    const noteWritable = await note.createWritable();
+    await noteWritable.write("secret");
+    await noteWritable.close();
+    await root.removeEntry("notes");
+
+    await assert.rejects(
+      () => folder.getFileHandle("b.txt", { create: true }),
+      /gone/,
+    );
+    await assert.rejects(
+      () => folder.getDirectoryHandle("more", { create: true }),
+      /gone/,
+    );
+    await assert.rejects(
+      () => nested.getFileHandle("c.txt", { create: true }),
+      /gone/,
+    );
+    await assert.rejects(
+      () => nested.getDirectoryHandle("deeper", { create: true }),
+      /gone/,
+    );
+    assert.deepEqual(
+      [...idb.records.keys()].map(String).sort(),
+      ["f:keep.txt"],
+    );
+
+    const reloaded = await boot(idb);
+    assert.equal(await textOf(reloaded, "keep.txt"), "stay");
+    await assert.rejects(() => reloaded.getDirectoryHandle("notes"), /gone/);
+    await assert.rejects(() => reloaded.getFileHandle("notes"), /gone/);
   });
 
   it("persists a file that is still the same record after close", async () => {
