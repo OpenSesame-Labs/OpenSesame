@@ -6,7 +6,9 @@
  * (minimal-local, default, custom, full) the script builds Pages the same
  * way `buildDist` does, opens the account editor, and taps each add key:
  * address, login method, notes, and custom fields. After a tap it samples
- * the anchor's bounding box for at least five animation frames.
+ * the anchor's bounding box for at least five animation frames, starting
+ * at the tap. Screenshots run after that read so a jump cannot settle
+ * during a screenshot before the first sample.
  *
  * The anchor may not move more than STABLE_PX (4) on y or height. A larger
  * jump is the iOS zoom, a row that grows under the caret, or a focus scroll
@@ -16,8 +18,8 @@
  * The second of those reuses the dist the first one produced.
  *
  * Screenshots land in `/opt/cursor/artifacts/ios-add-row/<profile>/`:
- * `<action>-before.png` is the frame the tap painted, `<action>-after.png`
- * is after the samples settle. `<action>-frames.json` is the per-frame boxes.
+ * `<action>-before.png` and `<action>-after.png` are taken after the
+ * samples. `<action>-frames.json` is the per-frame boxes.
  *
  *   npm run verify:ios-editor-add-row -w @opensesame/pages
  *
@@ -174,20 +176,25 @@ async function sample(page, action) {
           (node) => (node.textContent ?? "").includes(group),
         );
       };
-      const samples = [];
-      for (let index = 0; index < frames; index += 1) {
-        await new Promise((resolve) => {
-          requestAnimationFrame(() => resolve());
-        });
+      const read = () => {
         const focused = document.activeElement;
-        samples.push({
+        return {
           anchor: boxOf(anchor() ?? null),
           focus: boxOf(focused),
           focusLabel:
             focused instanceof HTMLElement
               ? (focused.getAttribute("aria-label") ?? focused.id)
               : null,
+        };
+      };
+      // The first box is the layout at the tap. Later boxes are the frames
+      // after it, not frames that waited out a screenshot.
+      const samples = [read()];
+      for (let index = 1; index < frames; index += 1) {
+        await new Promise((resolve) => {
+          requestAnimationFrame(() => resolve());
         });
+        samples.push(read());
       }
       return samples;
     },
@@ -261,8 +268,8 @@ async function runActions(page, dir) {
     await button.tap();
     const before = path.join(dir, `${action.name}-before.png`);
     const after = path.join(dir, `${action.name}-after.png`);
-    await page.screenshot({ path: before });
     const samples = await sample(page, action);
+    await page.screenshot({ path: before });
     await page.screenshot({ path: after });
     const anchor = judge(samples, "anchor");
     const focus = judge(samples, "focus");

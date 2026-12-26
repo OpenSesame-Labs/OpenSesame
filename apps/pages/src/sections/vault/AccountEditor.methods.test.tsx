@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 import { requireLoginDraft } from "@opensesame/app-core/lib/vault/login-draft.js";
+import { manualPassword } from "@opensesame/vault-core";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { makeAccount } from "./account.test-support.js";
 import {
   block,
   input,
@@ -12,6 +14,7 @@ import {
   saveItem,
   saved,
   showOptions,
+  vault,
 } from "./account-editor.test-support.js";
 
 describe("account editor: methods and generators", () => {
@@ -175,6 +178,68 @@ describe("account editor: methods and generators", () => {
       port.patch({ username: "set-by-agent" });
     });
     expect(input("Username / ID").value).toBe("set-by-agent");
+  });
+
+  it("shows the first password when none uses the canonical id", async () => {
+    const at = "2026-08-01T00:00:00.000Z";
+    vault.current = {
+      items: [
+        makeAccount({
+          id: "itm_legacy",
+          methods: [
+            manualPassword("itm_legacy:password:first", "first-secret", at),
+            manualPassword("itm_legacy:password:extra", "extra-secret", at),
+          ],
+        }),
+      ],
+      folders: [],
+    };
+    open("/vault/itm_legacy/edit");
+    expect(
+      screen.getAllByRole("group", { name: /^Password.* method$/ }),
+    ).toHaveLength(1);
+    expect(input("Password").value).toBe("first-secret");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add login method" }),
+    );
+    expect(screen.queryByRole("button", { name: /^Password$/ })).toBeNull();
+  });
+
+  it("keeps the next password visible after the canonical row is removed", async () => {
+    const at = "2026-08-01T00:00:00.000Z";
+    vault.current = {
+      items: [
+        makeAccount({
+          id: "itm_order",
+          methods: [
+            manualPassword("itm_order:password:extra", "older-secret", at),
+            manualPassword("itm_order:password", "live-secret", at),
+          ],
+        }),
+      ],
+      folders: [],
+    };
+    open("/vault/itm_order/edit");
+    expect(input("Password").value).toBe("live-secret");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove password" }),
+    );
+    expect(input("Password").value).toBe("older-secret");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add login method" }),
+    );
+    expect(screen.queryByRole("button", { name: /^Password$/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove password" }),
+    );
+    expect(
+      screen.queryByRole("group", { name: /^Password.* method$/ }),
+    ).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add login method" }),
+    );
+    expect(screen.getByRole("button", { name: /^Password$/ })).toBeTruthy();
   });
 
   it("removes a method, even the last one", async () => {
