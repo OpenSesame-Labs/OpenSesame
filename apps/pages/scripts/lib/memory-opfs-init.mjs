@@ -21,7 +21,11 @@
  * `removeEntry` has marked gone does not create children, so `rememberFile`
  * and `rememberDir` cannot write those paths back. Overlapping
  * `getDirectory` calls share one native-or-memory resolution. Nothing is
- * written there when native OPFS succeeds.
+ * written there when native OPFS succeeds. That choice sticks for the
+ * session: memory stays memory, and once native succeeds a later throw is
+ * returned instead of installing the memory directory. A writable opened
+ * before `removeEntry` rejects `write` and `close` with `NotFoundError`,
+ * the same error `getFile` throws for a removed file.
  */
 export function memoryOpfs() {
   const encoder = new TextEncoder();
@@ -288,7 +292,9 @@ export function memoryOpfs() {
           cursor = start + chunk.length;
         };
         const apply = async (snap) => {
-          if (aborted || entry.gone) return;
+          // A removed file matches getFile: write must not resolve as a no-op.
+          if (entry.gone) throw new DOMException("gone", "NotFoundError");
+          if (aborted) return;
           if (isWriteCommand(snap) && snap.type === "seek") {
             const at = snap.position;
             cursor = typeof at === "number" && at > 0 ? at : 0;
@@ -319,6 +325,8 @@ export function memoryOpfs() {
           const payload =
             isWriteCommand(snap) && snap.type === "write" ? snap.data : snap;
           const chunk = await bytesOf(payload);
+          if (entry.gone) throw new DOMException("gone", "NotFoundError");
+          if (aborted) return;
           if (!keep && !explicit && !placed && at === 0) {
             next = chunk.slice();
             cursor = chunk.length;
@@ -340,7 +348,8 @@ export function memoryOpfs() {
           },
           close() {
             return enqueue(async () => {
-              if (aborted || entry.gone) return;
+              if (entry.gone) throw new DOMException("gone", "NotFoundError");
+              if (aborted) return;
               entry.bytes = next;
               await rememberFile(entry);
             });
@@ -534,9 +543,12 @@ export function memoryOpfs() {
   const original = proto?.getDirectory ?? storage.getDirectory;
   const native = typeof original === "function" ? original.bind(storage) : null;
   /**
-   * Once memory fallback is chosen, never return a different native root.
-   * The flight promise is assigned before the first await so overlapping
-   * callers share that one probe instead of each reading native themselves.
+   * Memory and native are both sticky for this document. Once memory
+   * fallback is chosen, never return a different native root. Once native
+   * OPFS has worked, a later throw stays a throw and does not install the
+   * memory directory. The flight promise is assigned before the first await
+   * so overlapping callers share that one probe instead of each reading
+   * native themselves.
    */
   let directoryMode = null;
   let directoryFlight = null;
@@ -545,6 +557,10 @@ export function memoryOpfs() {
     if (directoryMode === "memory") {
       globalThis.__opfsMode = "memory";
       return hydrate().then(() => root);
+    }
+    if (directoryMode === "native") {
+      globalThis.__opfsMode = "native";
+      return Promise.resolve().then(() => native());
     }
     if (directoryFlight) return directoryFlight;
     let resolveFlight;
@@ -571,6 +587,9 @@ export function memoryOpfs() {
         globalThis.__opfsMode = "native";
         return real;
       } catch (error) {
+        // The pin is permanent. This probe can only choose memory when
+        // native has not already succeeded for the session.
+        if (directoryMode === "native") throw error;
         directoryMode = "memory";
         globalThis.__opfsMode = "memory";
         globalThis.__opfsNativeError = `${error?.name ?? "Error"}: ${error?.message ?? error}`;

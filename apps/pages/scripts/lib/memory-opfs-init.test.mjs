@@ -349,6 +349,54 @@ describe("memory OPFS init", { timeout: 5_000 }, () => {
     assert.equal(realm.__opfsMode, "native");
   });
 
+  it("pins native mode after the first success and does not fall through on a later throw", async () => {
+    let calls = 0;
+    const nativeRoot = { kind: "directory", name: "native" };
+    const { storage } = install(() => {
+      calls += 1;
+      if (calls === 1) return Promise.resolve(nativeRoot);
+      return Promise.reject(new DOMException("later", "UnknownError"));
+    });
+    assert.equal(await storage.getDirectory(), nativeRoot);
+    assert.equal(realm.__opfsMode, "native");
+    assert.equal(realm.__opfsHydrated, undefined);
+    await assert.rejects(storage.getDirectory(), {
+      name: "UnknownError",
+      message: "later",
+    });
+    assert.equal(realm.__opfsMode, "native");
+    assert.equal(realm.__opfsNativeError, undefined);
+    assert.equal(realm.__opfsHydrated, undefined);
+    assert.equal(calls, 2);
+    await assert.rejects(storage.getDirectory(), { name: "UnknownError" });
+    assert.equal(realm.__opfsMode, "native");
+    assert.equal(calls, 3);
+  });
+
+  it("rejects write and close after removeEntry with NotFoundError", async () => {
+    const idb = createMemoryIndexedDb();
+    const root = await boot(idb);
+    const handle = await root.getFileHandle("note.txt", { create: true });
+    const writable = await handle.createWritable();
+    await writable.write("secret");
+    await root.removeEntry("note.txt");
+    await assert.rejects(() => writable.write("more"), {
+      name: "NotFoundError",
+      message: "gone",
+    });
+    await assert.rejects(() => writable.close(), {
+      name: "NotFoundError",
+      message: "gone",
+    });
+    await assert.rejects(() => handle.getFile(), {
+      name: "NotFoundError",
+      message: "gone",
+    });
+    assert.equal([...idb.records.keys()].length, 0);
+    const reloaded = await boot(idb);
+    await assert.rejects(() => reloaded.getFileHandle("note.txt"), /gone/);
+  });
+
   it("settles a failed native probe on one memory root for every caller", async () => {
     let calls = 0;
     let rejectNative;

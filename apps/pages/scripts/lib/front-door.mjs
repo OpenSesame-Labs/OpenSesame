@@ -59,13 +59,20 @@ export async function acceptLoopbackPasskeyHost(page) {
  * Reach the passkey seal from the front door. No-op when it is already visible.
  */
 export async function openDeviceKeyForm(page) {
+  const leave = doorSetup(page);
   const seal = passkeySealPage(page);
-  if (await seal.isVisible().catch(() => false)) {
+  // A newly opened page can reach network idle before React paints the door
+  // or the seal. Wait until one of them is visible before branching.
+  // `isVisible()` throws in strict mode when the seal matches more than one
+  // node; catching that as false clicks "Set up your own" while "Use a
+  // passkey" is still unpainted. `count()` does not throw.
+  await leave.or(seal).first().waitFor({ state: "visible", timeout: 30000 });
+  if ((await seal.count()) > 0) {
     await acceptLoopbackPasskeyHost(page);
     return;
   }
   await dismissGateOffers(page);
-  await doorSetup(page).click();
+  await leave.click();
   await finishDefaultSetup(page);
   await acceptLoopbackPasskeyHost(page);
 }
