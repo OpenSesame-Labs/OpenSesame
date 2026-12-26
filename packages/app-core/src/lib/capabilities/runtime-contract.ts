@@ -18,6 +18,7 @@ import type {
   RuntimeHandle,
 } from "@opensesame/capability-composition";
 import type { Folder, VaultItem } from "@opensesame/vault-core";
+import type { FieldValues } from "@opensesame/vault-item-types";
 import type { WebMcpToolSpec } from "@opensesame/webmcp";
 import type { ComponentType, ReactNode } from "react";
 import type { VirtualFileProvider } from "../../sections/settings/virtual-files.js";
@@ -184,15 +185,17 @@ export type DraftAssistProps = Readonly<{
   typeId: string;
   website?: string;
   onApply: (labels: DraftLabels) => void;
+  /** Writes field values onto the draft; the person still saves it. */
+  onFill?: (values: FieldValues) => void;
 }>;
 
-/** Labels a new item's draft from a model, beside the editor's fields. */
+/** Help beside a new item's fields, from a model or a picture; all are drawn. */
 export type DraftAssistContribution = Readonly<{
   id: string;
   order: number;
   Suggestions: ComponentType<DraftAssistProps>;
   /** The same labels for a caller with no editor: the WebMCP draft tools. */
-  suggest: (
+  suggest?: (
     context: Readonly<{ typeId: string; website?: string }>,
     signal: AbortSignal,
   ) => Promise<DraftLabels>;

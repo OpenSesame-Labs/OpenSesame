@@ -34,7 +34,7 @@ const capabilityCatalogSources = Object.freeze(
     ],
     [
       "catalog-optional-vault.ts",
-      "81452e9111a9db7ce304f51b821600b14826d4ce11c528125bb2b2aca16e5972",
+      "a8cca85e1966ef50d4267594ce927f072bb29660c8069baac7409941605df5da",
     ],
     [
       "catalog-optional-identity.ts",
@@ -60,7 +60,7 @@ const capabilityCatalogDescriptor = Object.freeze({
   exportName: "CAPABILITY_CATALOG",
   assetName: "generated-data/capability-catalog.json",
   sources: capabilityCatalogSources,
-  valueHash: "1d4590233e0e826e47b91bd3bc0da02d2a79f3706d0117a35a5869ed9f868e6d",
+  valueHash: "11f73626091064ff00f32fb9ebc3c2d9dff9e2356a122c81fc78a1e794ec06ac",
 });
 const capabilityTutorialDescriptor = Object.freeze({
   kind: "bundled-export",
@@ -238,7 +238,7 @@ const generatedModules = Object.freeze([
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/feature-catalog.ts`,
-    hash: "d21ec9fffef3f7c2c7e28015c95a2c288eb057dea717aea741457c5b73809a2a",
+    hash: "756a81ef775a6e4379fc2e48bb00ecaccb4d20d4ab3e97980b808ffea5187923",
     exportName: "FEATURE_TARGETS",
     assetName: "generated-data/tutorial-feature-targets.json",
   },
@@ -276,7 +276,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/tutorial/registry/areas.ts`,
-    hash: "36ed665bc6c74712f7a0e0d03bf2dd3dfd57f278ae31c4c3f13d5ce4e4619faa",
+    hash: "77c8fe8b907e9202802b10988804b8f6d10068af88e4b62927c4db1a32dffbbf",
     exportName: "TUTORIAL_AREAS",
     assetName: "generated-data/tutorial-areas.json",
     declaration: "export const TUTORIAL_AREAS: readonly TutorialArea[] =",
@@ -301,7 +301,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "feature-goals",
-    "50adeb08e0d9c15495f71ed6b706742961037abe43e28876f89c72c76b7eb835",
+    "ae0f7438afdcc6a5d456d5c7f4b8d205f132d54afb380ea23d5c8972cbadf923",
     ["FEATURE_GOALS", "FEATURE_TUTORIALS"],
   ),
   tutorialDataModule(
@@ -357,8 +357,8 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "environments-goal",
-    "851a6a9f6a39c6065af69759a245f5dd49e5de59bc1708124ed470d7a07cd115",
-    ["ENVIRONMENTS_GOAL"],
+    "7325048ac06583fe9ace6e53de91a1ceb615b3d5d136af0df4b4fda3fb6e8bb3",
+    ["ENVIRONMENTS_GOAL", "SCAN_FILL_GOAL"],
   ),
   tutorialDataModule(
     "health-goal",

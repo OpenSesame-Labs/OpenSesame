@@ -34,6 +34,13 @@ export const SECURITY_CHECKS_SUMMARY =
   "Checks the open vault's logins against known password breaches and sites that offer an authenticator code you have not stored. Hash prefixes only leave this browser.";
 
 /**
+ * What Settings says `vault.scan-fill` does. Kept under the catalog's
+ * 400-character summary limit.
+ */
+export const SCAN_FILL_SUMMARY =
+  "Fills a new driving licence from the barcode on the back of the card. The photo is read on this device, is not uploaded or stored, and the filled fields stay a draft until you save.";
+
+/**
  * What Settings says `vault.environments` does (ADR 0194). Kept under the
  * catalog's 400-character summary limit.
  */
@@ -96,6 +103,11 @@ export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
     keyAccess: "item-plaintext",
     offlineLimits:
       "Works offline. The schema and alias bindings are sealed in the vault body with everything else and sync with it; nothing is fetched.",
+  }),
+  optional("vault.scan-fill", "Scan to fill", SCAN_FILL_SUMMARY, {
+    keyAccess: "item-plaintext",
+    offlineLimits:
+      "Works offline. The barcode reader ships with this app and does not contact a service.",
   }),
   optional(
     "storage.encrypted-search",

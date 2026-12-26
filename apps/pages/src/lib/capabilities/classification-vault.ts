@@ -133,6 +133,11 @@ export const VAULT_LIB_RULES = [
     "the Environment item type, varlock schema text, and alias bindings",
   ),
   optional(
+    `${V}scan-fill/`,
+    "vault.scan-fill",
+    "scan to fill: the AAMVA barcode parser and the on-device PDF417 reader",
+  ),
+  optional(
     `${V}security-checks`,
     "vault.security-checks",
     "breach and two-step checks against Pwned Passwords and 2fa.directory",

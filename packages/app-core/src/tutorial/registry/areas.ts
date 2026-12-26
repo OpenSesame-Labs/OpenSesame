@@ -100,6 +100,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "vault.health.review",
       "vault.item-types.install",
       "vault.environments",
+      "vault.scan-fill",
       "vault.import",
       "vault.export",
       "vaults.switch",
@@ -108,6 +109,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "host.health.check",
       "feature.item-types",
       "feature.environments",
+      "feature.scan-fill",
       "feature.security-checks",
     ],
   },
@@ -240,18 +242,13 @@ const PRESENTING = /^(say|focus|hint|annotate|success)\s/;
  * list row, which has to be there before the guide engine has loaded.
  */
 export function tutorialStepCount(guide: string): number {
-  const presenting = guide
+  const shown = guide
     .split("\n")
-    .filter((line) => PRESENTING.test(line.trim())).length;
+    .map((line) => line.trim())
+    .filter((line) => PRESENTING.test(line));
   // A closing `success` is the card after the last step, not a step itself.
-  const closes = /^success\s/m.test(
-    guide
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => PRESENTING.test(line))
-      .at(-1) ?? "",
-  );
-  return Math.max(0, presenting - (closes ? 1 : 0));
+  const closes = /^success\s/.test(shown.at(-1) ?? "");
+  return Math.max(0, shown.length - (closes ? 1 : 0));
 }
 
 /** The first-vault walkthrough continues after its initial setup guide. */
