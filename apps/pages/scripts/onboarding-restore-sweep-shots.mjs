@@ -50,7 +50,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, devices, webkit } from "@playwright/test";
+import {
+  awaitCapabilitySections,
+  capabilityOffSwitch,
+} from "./lib/always-on.mjs";
 import { stubPrfResults } from "./lib/auth-flow-harness.mjs";
+import { openSettingsCategory } from "./lib/pages-journey.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import {
   confirmMinimal,
@@ -91,6 +96,9 @@ if (DEVICE !== "chromium" && !WEBKIT_DEVICE_NAME[DEVICE]) {
   process.exit(2);
 }
 const webkitDevice = DEVICE !== "chromium";
+/** After loopback builds need CDP passkey + PRF; WebKit cannot seal there. */
+const chromiumDeviceShell =
+  webkitDevice && PHASE === "after" && !process.env.SWEEP_LIVE_URL?.trim();
 const liveUrl = process.env.SWEEP_LIVE_URL?.trim() ?? "";
 if (!liveUrl && !fs.existsSync(path.join(dist, "index.html"))) {
   console.error(`missing build at ${dist}`);
@@ -191,7 +199,7 @@ async function sealPasskey(page) {
   });
   await seal.waitFor(PATIENCE);
   await shot(page, "vault-create");
-  if (webkitDevice) return finishWebkitPasskey(page, seal);
+  if (webkitDevice && !chromiumDeviceShell) return finishWebkitPasskey(page, seal);
   await seal.click();
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.waitFor(PATIENCE);
@@ -276,6 +284,16 @@ async function ensurePasswordsCapability(page) {
   });
   if (await enable.isVisible().catch(() => false)) {
     await enable.click();
+    await passwordsRow.waitFor({ state: "visible", ...PATIENCE });
+    return;
+  }
+  await openSettingsCategory(page, "Features");
+  await awaitCapabilitySections(page);
+  const passwordsSwitch = capabilityOffSwitch(page, "Passwords");
+  if ((await passwordsSwitch.count()) > 0) {
+    await passwordsSwitch.click();
+    const back = page.getByRole("treeitem", { name: "Back to vault" });
+    await back.click();
     await passwordsRow.waitFor({ state: "visible", ...PATIENCE });
     return;
   }
@@ -375,12 +393,13 @@ const served = liveUrl
   : await serveLoopbackDist({ dist, base, host: "localhost" });
 const url = liveUrl || served.href;
 const closeServer = () => (served ? served.close() : Promise.resolve());
-const browser = webkitDevice
-  ? await webkit.launch()
-  : await chromium.launch({
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    });
+const browser =
+  webkitDevice && !chromiumDeviceShell
+    ? await webkit.launch()
+    : await chromium.launch({
+        executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"],
+      });
 
 try {
   const context = await browser.newContext(
@@ -395,7 +414,7 @@ try {
   });
   // Same WebKitGTK OPFS failure as verify-first-vault: getDirectory throws
   // UnknownError and boot never draws the door. Hide it so shots still run.
-  if (webkitDevice) {
+  if (webkitDevice && !chromiumDeviceShell) {
     await context.addInitScript(() => {
       const storage = navigator.storage;
       if (!storage) return;
@@ -417,8 +436,8 @@ try {
   const page = await context.newPage();
   // Chromium's virtual authenticator does not return PRF results. The after
   // seal stays disabled until the page sees them. Before shots do not need it.
-  if (!webkitDevice && PHASE === "after") await stubPrfResults(page);
-  if (!webkitDevice) await addAuthenticator(context, page);
+  if (!webkitDevice || chromiumDeviceShell) await stubPrfResults(page);
+  if (!webkitDevice || chromiumDeviceShell) await addAuthenticator(context, page);
   page.on("pageerror", (error) => {
     console.error(`pageerror: ${error.message}`);
   });
@@ -432,8 +451,19 @@ try {
     });
     await page.waitForTimeout(500);
     await clearOverlays(page);
-    await captureAddPasswordItem(page);
-    await shot(page, "add-password-item");
+    try {
+      await captureAddPasswordItem(page);
+      await shot(page, "add-password-item");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (liveUrl && PHASE === "before") {
+        console.log(
+          `NOTE ${PHASE}/${PROFILE}/${DEVICE}: live before omitted add-password (${message})`,
+        );
+      } else {
+        throw error;
+      }
+    }
   }
   console.log(`OK ${PHASE}/${PROFILE}/${DEVICE} → ${outDir}`);
 } catch (error) {
