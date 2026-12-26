@@ -24,7 +24,9 @@ vi.mock("@opensesame/app-core/lib/vault/unlock-methods.js", () => ({
   startPasskeyCreateHandshake,
 }));
 
-const { sealJoinerVault } = await import("./live-join-vault-seal.js");
+const { LiveJoinRecoveryOfferError, sealJoinerVault } = await import(
+  "./live-join-vault-seal.js"
+);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -222,13 +224,13 @@ describe("sealJoinerVault rollback", () => {
     offerRecoveryKey.mockImplementationOnce(() => {
       throw new Error("offer failed");
     });
-    await expect(
-      sealJoinerVault({
-        store: store as never,
-        vaultStatus: "empty",
-        cleanedName: "Alex",
-      }),
-    ).rejects.toThrow("offer failed");
+    const failed = sealJoinerVault({
+      store: store as never,
+      vaultStatus: "empty",
+      cleanedName: "Alex",
+    });
+    await expect(failed).rejects.toBeInstanceOf(LiveJoinRecoveryOfferError);
+    await expect(failed).rejects.toThrow("offer failed");
     expect(ensureOwnerPerson).toHaveBeenCalledWith("new-shell", "Alex");
     expect(offerRecoveryKey).toHaveBeenCalledTimes(1);
     expect(removeVault).not.toHaveBeenCalled();
@@ -245,13 +247,13 @@ describe("sealJoinerVault rollback", () => {
     offerRecoveryKey.mockImplementationOnce(() => {
       throw new Error("offer failed");
     });
-    await expect(
-      sealJoinerVault({
-        store: store as never,
-        vaultStatus: "unlocked",
-        cleanedName: "Alex",
-      }),
-    ).rejects.toThrow("offer failed");
+    const failed = sealJoinerVault({
+      store: store as never,
+      vaultStatus: "unlocked",
+      cleanedName: "Alex",
+    });
+    await expect(failed).rejects.toBeInstanceOf(LiveJoinRecoveryOfferError);
+    await expect(failed).rejects.toThrow("offer failed");
     expect(ensureOwnerPerson).toHaveBeenCalledWith("personal", "Alex");
     expect(offerRecoveryKey).toHaveBeenCalledTimes(1);
     expect(store.createWithPasskey).not.toHaveBeenCalled();
