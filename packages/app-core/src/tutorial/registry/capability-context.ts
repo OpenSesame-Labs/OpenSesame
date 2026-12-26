@@ -67,6 +67,7 @@ const GOAL_CONTEXT_ROUTES = new Map(
     "vault.export": ["/vault"],
     "vault.import": ["/vault"],
     "vault.environments": ["/vault"],
+    "vault.scan-fill": ["/vault"],
     "client.support": [],
     "client.command-bar": [],
     "app.install": ["/settings"],

@@ -152,6 +152,13 @@ const LAZY_LEAVES = [
     "vault.environments",
     "cap-vault.environments",
   ],
+  // Scan to fill: the reader and parser load only when a picture is read.
+  [
+    "/packages/app-core/src/lib/vault/scan-fill/",
+    "vault.scan-fill",
+    "scan-fill-barcode",
+  ],
+  ["/node_modules/zxing-wasm", "vault.scan-fill", "scan-fill-barcode"],
   [
     "/packages/app-core/src/lib/vault/security-checks",
     "vault.security-checks",

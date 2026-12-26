@@ -323,6 +323,10 @@ function EditorForm({ mode, renew }: EditorFormProps) {
               if (draft.kind === "typed" && acceptsDraftUsername(draftTypeId))
                 patchValue("username", labels.username);
             }}
+            onFill={(values) => {
+              for (const [id, value] of Object.entries(values))
+                patchValue(id, value);
+            }}
           />
         ) : null}
         {draft.kind === "account" ? (
