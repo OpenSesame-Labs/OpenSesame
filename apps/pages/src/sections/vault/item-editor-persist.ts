@@ -7,6 +7,7 @@ import {
   acknowledgeCertificateDelivery,
   issueCertificate,
 } from "@opensesame/app-core/lib/certs.js";
+import { primaryPasswordMethod } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
@@ -62,8 +63,11 @@ export type EditorPersistInput = {
 };
 
 function accountPasswordEmpty(account: AccountItem): boolean {
-  const method = account.methods.find((entry) => entry.type === "password");
-  if (method?.type !== "password") return false;
+  const method = primaryPasswordMethod(account);
+  if (!method) return false;
+  // Legacy pepper seals and Sphinx keep the password outside `secret`
+  // (`produce.ts`). An empty secret there is not a blank password field.
+  if (method.sealed || method.generator.id === "sphinx") return false;
   return method.secret.trim() === "";
 }
 

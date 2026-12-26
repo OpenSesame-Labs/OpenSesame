@@ -54,6 +54,8 @@ const PASSWORD_STEPS = [
   'focus "item.editor.name" "Type a name for this account. Select Next when you are done." side=bottom',
   'focus "item.editor.username" "Type your username or email. Select Next when you are done." side=bottom',
   'focus "item.editor.password" "Type a password, or tap generate to make one. Select Next when you are done." side=top',
+  // Typing a non-empty password and generating one both report this target
+  // (`PasswordControl`). Next stays gated until that activation.
   'wait target "editor.generate-password" event=activate timeout=60000',
   'focus "item.editor.save" "Select Save item to save this account and password." side=top',
   'wait state "vault.has-items" is=true timeout=60000',

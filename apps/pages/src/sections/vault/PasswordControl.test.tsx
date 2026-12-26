@@ -172,4 +172,31 @@ describe("PasswordControl generate key", () => {
       screen.queryByRole("img", { name: /Could not generate a password/ }),
     ).toBeNull();
   });
+
+  it("advances a waiting tutorial when a non-empty password is typed", async () => {
+    const onEdit = vi.fn<(next: PasswordMethod) => void>();
+    render(
+      <PasswordControl
+        method={{ ...method(), secret: "", generator: { id: "manual" } }}
+        onEdit={onEdit}
+        options={{ open: false, controls: "m1-options", onToggle: () => {} }}
+      />,
+    );
+    const abort = new AbortController();
+    const advanced = vi.fn();
+    const waiting = observeGuideTarget(
+      "editor.generate-password",
+      "activate",
+      abort.signal,
+    ).then(advanced);
+    const field = screen.getByPlaceholderText(
+      "Enter a password or tap generate",
+    );
+    await userEvent.type(field, " ");
+    expect(advanced).not.toHaveBeenCalled();
+    await userEvent.type(field, "a");
+    await waiting;
+    expect(advanced).toHaveBeenCalledTimes(1);
+    expect(onEdit).toHaveBeenCalled();
+  });
 });

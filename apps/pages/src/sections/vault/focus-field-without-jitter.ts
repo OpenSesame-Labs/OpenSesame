@@ -3,7 +3,8 @@
  *
  * WebKit scrolls a focused field itself, and a second scroll in a later
  * frame fights that move. Focus stays put. One follow-up scroll, on the next
- * frame, runs only when the field is actually outside the viewport.
+ * frame, runs only when the field is outside the window, clipped by the
+ * vault detail scrollport, or covered by the bottom status line.
  */
 
 const reveal = new WeakSet<HTMLElement>();
@@ -32,7 +33,44 @@ function outsideViewport(node: HTMLElement): boolean {
   const height = view.innerHeight;
   const width = view.innerWidth;
   if (height <= 0 || width <= 0) return false;
+  if (box.top < 0 || box.left < 0 || box.bottom > height || box.right > width) {
+    return true;
+  }
+  const detail = node.closest(".vault__detail");
+  if (
+    detail instanceof HTMLElement &&
+    outsideFrame(box, detail.getBoundingClientRect())
+  ) {
+    return true;
+  }
+  const status = node.ownerDocument.querySelector(".statusline");
+  if (
+    status instanceof HTMLElement &&
+    coveredBy(box, status.getBoundingClientRect())
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** True when `box` sticks out of a scrollport. A zero-size frame is ignored. */
+function outsideFrame(box: DOMRect, frame: DOMRect): boolean {
+  if (frame.width <= 0 || frame.height <= 0) return false;
   return (
-    box.top < 0 || box.left < 0 || box.bottom > height || box.right > width
+    box.top < frame.top ||
+    box.left < frame.left ||
+    box.bottom > frame.bottom ||
+    box.right > frame.right
+  );
+}
+
+/** True when a bar laid over the pane covers any of `box`. */
+function coveredBy(box: DOMRect, bar: DOMRect): boolean {
+  if (bar.width <= 0 || bar.height <= 0) return false;
+  return (
+    box.left < bar.right &&
+    box.right > bar.left &&
+    box.top < bar.bottom &&
+    box.bottom > bar.top
   );
 }
