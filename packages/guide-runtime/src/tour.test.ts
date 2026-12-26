@@ -126,7 +126,7 @@ describe("planGuideSteps", () => {
 });
 
 describe("tour mode", () => {
-  it("holds on every step until Next, with Next available on each", async () => {
+  it("holds on every step until the person moves it", async () => {
     const h = harness();
     const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
     await h.settle();
@@ -137,7 +137,8 @@ describe("tour mode", () => {
       if (tour === null) break;
       steps.push(`${tour.kind}:${tour.step}/${tour.count}`);
       expect(h.runtime.snapshot().status).toBe("waiting");
-      h.runtime.next();
+      if (tour.action && tour.target) h.targets.activate(tour.target);
+      else h.runtime.next();
       await h.settle();
     }
     expect(steps).toEqual([
@@ -185,7 +186,7 @@ describe("tour mode", () => {
     await h.settle();
     h.runtime.next();
     await h.settle();
-    h.runtime.next();
+    h.targets.activate("vault.create");
     await h.settle();
     expect(h.routes.current()).toBe("/settings");
     expect(h.runtime.snapshot().tour?.canBack).toBe(true);
@@ -263,7 +264,7 @@ describe("tour mode", () => {
     await h.settle();
     h.runtime.next();
     await h.settle();
-    h.runtime.next();
+    h.targets.activate("vault.create");
     await h.settle();
     const sequence = h.renderer.sequence().join(",");
     expect(sequence).toMatch(/clear.*focus.*clear.*hint/);
@@ -331,7 +332,9 @@ describe("what a tour leaves behind", () => {
     await h.settle();
     expect(h.runtime.snapshot().message).toBeNull();
     for (let step = 0; step < 3; step += 1) {
-      h.runtime.next();
+      const tour = h.runtime.snapshot().tour;
+      if (tour?.action && tour.target) h.targets.activate(tour.target);
+      else h.runtime.next();
       await h.settle();
     }
     expect(h.runtime.snapshot().tour?.kind).toBe("close");

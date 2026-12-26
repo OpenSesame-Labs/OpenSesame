@@ -53,6 +53,13 @@ it("walks the create page and nothing else before the vault opens", () => {
   // Next stays gated (`tour.action`) until this activation. Typing and
   // generating both report the target from the password control.
   expect(FIRST_VAULT_SHELL_GUIDE).toContain(
+    'wait state "guide.text-ready.item.editor.name" is=true',
+  );
+  expect(FIRST_VAULT_SHELL_GUIDE).toContain(
+    'wait state "guide.text-ready.item.editor.username" is=true',
+  );
+  expect(FIRST_ITEM_GUIDE).not.toContain("Select Next when you are done");
+  expect(FIRST_VAULT_SHELL_GUIDE).toContain(
     'wait target "editor.generate-password" event=activate',
   );
   expect(FIRST_ITEM_GUIDE).toContain(

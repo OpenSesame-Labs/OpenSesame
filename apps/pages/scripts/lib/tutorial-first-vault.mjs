@@ -168,13 +168,29 @@ async function openNewAccount(page, step, check, first, label, phone) {
     .first()
     .click();
   await step("item.editor.name", first + 1);
+  const nameField = page.getByLabel("Name", { exact: true });
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Name",
+    undefined,
+    { timeout: 5_000 },
+  );
+  check(
+    await nameField.evaluate((field) => document.activeElement === field),
+    `${label}: name field is focused without an extra tap`,
+  );
+  await checkTutorialNextBlocked(
+    page,
+    check,
+    page.locator(".coach__btn--go"),
+    "item.editor.name",
+  );
   check(
     await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
     `${label}: Back cannot leave an unsaved editor`,
   );
   if (phone && process.env.TUTORIALS_KEYBOARD_VIEWPORT === "1")
     await checkKeyboardViewport(page, check, label);
-  await page.getByLabel("Name", { exact: true }).fill("Tutorial example");
+  await nameField.fill("Tutorial example");
 }
 
 async function enterUsername(page, step, check, first, label, phone) {

@@ -11,11 +11,15 @@ import {
 } from "@testing-library/react";
 import { type ReactElement, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubSupportController } from "../support-controller.test-support.js";
 import { Narration } from "./CoachHud.js";
+import { Foot } from "./CoachParts.js";
+import { focusGuideTextTarget } from "./guide-text-focus.js";
 import {
   observeScrollIntent,
   useCoachFocus,
   useFirstVaultPinStep,
+  useGuideTextReadyStep,
 } from "./use-coach-behavior.js";
 import { useCoachLayout } from "./use-coach-layout.js";
 
@@ -114,6 +118,80 @@ it.each(["unlock.seal-pin-entry", "unlock.seal-pin-confirm"] as const)(
     field.remove();
   },
 );
+
+it("keeps Next blocked until a text field publishes ready", async () => {
+  const input = document.createElement("input");
+  input.setAttribute("data-guide-text-ready", "false");
+  document.body.append(input);
+  const detach = targets.mountGuideTarget("item.editor.name", input);
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: false,
+    degraded: false,
+    canBack: true,
+  };
+  const { result, unmount } = renderHook(() => useGuideTextReadyStep(tour));
+  expect(result.current.action).toBe(true);
+  input.setAttribute("data-guide-text-ready", "true");
+  await waitFor(() => expect(result.current.action).toBe(false));
+  input.removeAttribute("data-guide-text-ready");
+  await waitFor(() => expect(result.current.action).toBe(false));
+  unmount();
+  detach();
+  input.remove();
+});
+
+it("does not move an action step when Next is pressed", () => {
+  const { support } = stubSupportController("/vault");
+  const nextStep = vi.fn();
+  support.nextStep = nextStep;
+  const tour: GuideTourView = {
+    kind: "point",
+    target: "item.editor.name",
+    step: 2,
+    count: 4,
+    message: "Type a name for this account.",
+    side: null,
+    action: true,
+    degraded: false,
+    canBack: true,
+  };
+  const { unmount } = render(
+    <Foot
+      tour={tour}
+      missing={false}
+      support={support}
+      primary={{ current: null }}
+      firstVault={false}
+      canBack
+      requiredAction
+      ready
+    />,
+  );
+  const next = document.querySelector<HTMLButtonElement>(".coach__btn--go");
+  expect(next?.getAttribute("aria-disabled")).toBe("true");
+  next?.click();
+  expect(nextStep).not.toHaveBeenCalled();
+  unmount();
+});
+
+it("focuses the current text target from the coach effect", () => {
+  const input = document.createElement("input");
+  input.value = "Account";
+  document.body.append(input);
+  const detach = targets.mountGuideTarget("item.editor.name", input);
+  expect(focusGuideTextTarget("item.editor.name")).toBe(true);
+  expect(document.activeElement).toBe(input);
+  expect(input.selectionStart).toBe(0);
+  expect(input.selectionEnd).toBe("Account".length);
+  detach();
+  input.remove();
+});
 
 it.each(["touch", "wheel", "drag"])(
   "distinguishes %s scrolling inside the coach from scrolling the page",

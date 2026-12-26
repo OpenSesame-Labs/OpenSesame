@@ -54,6 +54,21 @@ it("tells already-open password options how to leave the held wait", () => {
   );
 });
 
+async function completeLockAction(
+  harness: Awaited<ReturnType<typeof startLock>>["harness"],
+) {
+  const next = screen.getByRole("button", { name: /^Next/ });
+  expect(next.getAttribute("aria-disabled")).toBe("true");
+  expect(counter(screen.getByRole("dialog", { name: /^Tutorial:/ }))).toBe(
+    "Step 2 of 2",
+  );
+  next.click();
+  expect(counter(screen.getByRole("dialog", { name: /^Tutorial:/ }))).toBe(
+    "Step 2 of 2",
+  );
+  harness.guideTargets.activate("shell.lock");
+}
+
 async function startLock(targets: readonly string[] = ["shell.lock"]) {
   const user = userEvent.setup();
   const harness = mountSupport({
@@ -130,7 +145,7 @@ describe("the tutorial card", () => {
   });
 
   it("has Next on every step and Done on the closing card", async () => {
-    const { user, card } = await startLock();
+    const { user, harness, card } = await startLock();
     expect(counter(card)).toBe("Step 1 of 2");
     expect(within(card).getByRole("button", { name: /^Next/ })).toBeTruthy();
 
@@ -138,7 +153,7 @@ describe("the tutorial card", () => {
     await waitFor(() => expect(counter(card)).toBe("Step 2 of 2"));
     expect(within(card).getByRole("button", { name: /^Next/ })).toBeTruthy();
 
-    await user.click(within(card).getByRole("button", { name: /^Next/ }));
+    await completeLockAction(harness);
     await waitFor(() => expect(counter(card)).toBe("Complete"));
     expect(within(card).getByRole("button", { name: /^Done/ })).toBeTruthy();
     expect(within(card).getByRole("button", { name: /^Replay/ })).toBeTruthy();
@@ -159,16 +174,16 @@ describe("the tutorial card", () => {
   });
 
   it("replays from the closing card and finishes with Done", async () => {
-    const { user, card } = await startLock();
+    const { user, harness, card } = await startLock();
     await user.click(within(card).getByRole("button", { name: /^Next/ }));
-    await user.click(await screen.findByRole("button", { name: /^Next/ }));
+    await completeLockAction(harness);
     await waitFor(() => expect(counter(card)).toBe("Complete"));
 
     await user.click(within(card).getByRole("button", { name: /^Replay/ }));
     await waitFor(() => expect(counter(card)).toBe("Step 1 of 2"));
 
     await user.click(within(card).getByRole("button", { name: /^Next/ }));
-    await user.click(await screen.findByRole("button", { name: /^Next/ }));
+    await completeLockAction(harness);
     await user.click(await screen.findByRole("button", { name: /^Done/ }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: /^Tutorial:/ })).toBeNull(),
