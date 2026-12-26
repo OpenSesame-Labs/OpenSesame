@@ -235,14 +235,16 @@ async function addVaultAuthenticator(context, page) {
 
 async function walkOnce(walk) {
   const engine = walk.engine ?? "chromium";
-  const browser = await launchBrowser(engine);
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-    ...walk.device,
-    ignoreHTTPSErrors: Boolean(deployed),
-  });
+  let browser;
+  let context;
   const errors = [];
   try {
+    browser = await launchBrowser(engine);
+    context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      ...walk.device,
+      ignoreHTTPSErrors: Boolean(deployed),
+    });
     await context.addInitScript(() => {
       Object.defineProperty(navigator, "webdriver", { get: () => false });
       const key = "__loads";
@@ -322,16 +324,18 @@ async function walkOnce(walk) {
     );
   } catch (error) {
     console.error(`FAIL ${walk.name}: ${error.message}`);
-    for (const page of context.pages()) {
-      await shot(page, walk, "failure").catch(() => {});
-      const title = await page.title().catch(() => "(unknown)");
-      console.error(`  failure url: ${page.url()} title: ${title}`);
+    if (context) {
+      for (const page of context.pages()) {
+        await shot(page, walk, "failure").catch(() => {});
+        const title = await page.title().catch(() => "(unknown)");
+        console.error(`  failure url: ${page.url()} title: ${title}`);
+      }
     }
     if (errors.length) console.error(`  page errors: ${errors.join(" | ")}`);
     process.exitCode = 1;
   } finally {
-    await context.close();
-    await browser.close();
+    await context?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
   }
 }
 
