@@ -81,7 +81,11 @@ function creation(host: CredentialHost) {
         await assertNewPassword(password);
         return createVault(password, hint);
       }),
-    createWithPin: (pin: string) => create(pin, () => createPinMaterial(pin)),
+    createWithPin: (pin: string) =>
+      create(pin, async () => {
+        if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
+        return createPinMaterial(pin);
+      }),
   };
 }
 export function createStoreCredentialApi(host: CredentialHost) {

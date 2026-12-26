@@ -9,8 +9,11 @@ export function normalizeWebsiteUri(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === "") return "";
   const work = withoutAuthoritySpace(trimmed);
+  const slashed = schemeSlashes(work);
   const url =
-    httpUrl(work) ?? (prefixHttps(work) ? httpUrl(`https://${work}`) : null);
+    (slashed === null ? null : httpUrl(slashed)) ??
+    httpUrl(work) ??
+    (prefixHttps(work) ? httpUrl(`https://${work}`) : null);
   if (url === null) return trimmed;
   const scheme = url.protocol.toLowerCase();
   const host = sealHost(url.hostname);
@@ -58,6 +61,20 @@ function withoutAuthoritySpace(input: string): string {
   if (rel === -1) return input.replace(/\s+/g, "");
   const at = from + rel;
   return `${input.slice(0, at).replace(/\s+/g, "")}${input.slice(at)}`;
+}
+
+/**
+ * `Https:Amazon.com` is a scheme with no slashes. Insert `//` so the host is
+ * not left to the parser's scheme-relative special case.
+ */
+function schemeSlashes(value: string): string | null {
+  if (value.includes("://")) return null;
+  const match = /^(https?):([^/?#].*)$/i.exec(value);
+  const schemeName = match?.[1];
+  const rest = match?.[2];
+  if (schemeName === undefined || rest === undefined) return null;
+  const scheme = schemeName.toLowerCase() === "http" ? "http" : "https";
+  return `${scheme}://${rest}`;
 }
 
 function httpUrl(value: string): URL | null {
