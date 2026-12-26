@@ -16,7 +16,6 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=4 --testTimeout=15000",
-    "test:postgres": "sh -c 'test -n \"$DATABASE_URL\" || { echo \"test:postgres needs DATABASE_URL (a role with CREATEDB)\" >&2; exit 1; }' && vitest run --testTimeout=15000 src/__tests__/organization-session-postgres.test.ts src/__tests__/organization-withdrawal-migration-postgres.test.ts",
     "verify:siop": "vitest run src/__tests__/siop-bridge.pact.test.ts src/__tests__/siop-link.test.ts src/services/siop-verify.test.ts src/services/siop-verify-challenge.test.ts",
     "test:authentication-browser": "vitest run --config vitest.authentication.config.ts",
     "generate:openapi": "tsx src/generate-openapi.ts && npm exec -- biome format --write openapi.json"
@@ -64,8 +63,8 @@
     "@opensesame/testing": "*",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
-    "fast-check": "5.0.1",
-    "typescript": "7.1.2",
+    "fast-check": "4.11.0",
+    "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "engines": {

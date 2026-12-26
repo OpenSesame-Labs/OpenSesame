@@ -1,9 +1,16 @@
 import {
+  isKnownGuidePredicate,
+  readGuidePredicate,
+} from "@opensesame/app-core/tutorial/registry/state.js";
+import {
   resolveGuideTargetElement,
   subscribeToGuideTargets,
 } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { isPointable } from "@opensesame/app-core/tutorial/registry/visible-target.js";
-import type { GuideTourView } from "@opensesame/guide-runtime";
+import type {
+  GuideRuntimeSnapshot,
+  GuideTourView,
+} from "@opensesame/guide-runtime";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
@@ -15,11 +22,55 @@ import {
 } from "react";
 import { contextMenuOpen, statusBubbleOpen } from "../../lib/keymap-targets.js";
 import type { SupportController } from "../session.js";
-import { COACH_EXIT_SELECTOR } from "./CoachParts.js";
+import { COACH_EXIT_SELECTOR, FIRST_VAULT_SHELL_STEPS } from "./CoachParts.js";
 import { focusIsElsewhere, inView } from "./scroll-renderer.js";
 
 /** How long a step change glides, matching `--coach-glide` in the stylesheet. */
 const GLIDE_MS = 300;
+
+/** Keep Back from returning to controls removed by an earlier action. */
+export function canReturn(
+  guide: GuideRuntimeSnapshot,
+  tour: GuideTourView,
+): boolean {
+  if (!tour.canBack) return false;
+  if (
+    ["vault.item.find", "vault.item.accounts"].includes(guide.goal ?? "") &&
+    [
+      "vault.filter.favorites",
+      "vault.filter.logins",
+      "shell.command-bar",
+    ].includes(tour.target ?? "") &&
+    isKnownGuidePredicate("shell.narrow") &&
+    readGuidePredicate("shell.narrow")
+  )
+    return false;
+  if (guide.goal === "gate.front-door") {
+    if (
+      [
+        "unlock.create-password",
+        "unlock.create-confirm",
+        "unlock.create",
+      ].includes(tour.target ?? "")
+    )
+      return true;
+    return (
+      tour.count === FIRST_VAULT_SHELL_STEPS &&
+      [
+        "editor.password-options",
+        "editor.pepper-options",
+        "editor.generate-password",
+        "item.editor.save",
+      ].includes(tour.target ?? "")
+    );
+  }
+  if (guide.goal === "vault.item.first") {
+    return !["item.editor.name", "item.copy-generated"].includes(
+      tour.target ?? "",
+    );
+  }
+  return true;
+}
 
 /** The validation hint associated with a first-vault PIN field, if any. */
 export function firstVaultPinFeedback(target: GuideTourView["target"]): string {

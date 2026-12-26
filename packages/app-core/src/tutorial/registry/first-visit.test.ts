@@ -147,7 +147,7 @@ describe("first-visit tours", () => {
       read.mockReturnValue(true);
       const tour = firstVisitTour("/unlock/door", new Set());
       expect(tour?.goal.id).toBe("gate.front-door");
-      expect(tour?.steps).toBe(10);
+      expect(tour?.steps).toBe(11);
     } finally {
       known.mockRestore();
       read.mockRestore();

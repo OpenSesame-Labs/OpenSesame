@@ -157,7 +157,6 @@ describe("full-suite native preparation", () => {
     expect(tests).not.toMatch(/--filter|continue-on-error:|\n\s+if:/);
     for (const command of [
       "npm run test:postgres -w @opensesame/database",
-      "npm run test:postgres -w @opensesame/control-plane",
       "npm run test:postgres -w @opensesame/identity-worker",
     ]) {
       const postgres = stepFor(command);

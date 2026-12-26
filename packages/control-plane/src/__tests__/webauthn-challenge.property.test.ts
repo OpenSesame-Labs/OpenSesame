@@ -7,7 +7,7 @@ import {
   simpleWebAuthnSeams,
 } from "@opensesame/auth-upstream";
 import { overlapCast } from "@opensesame/os-domain";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { afterEach, expect, it, vi } from "vitest";
 
 type Person = "alice" | "bob";

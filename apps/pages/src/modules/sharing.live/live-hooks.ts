@@ -82,6 +82,11 @@ export type JoinDraft = {
   note: string;
   /** Why the last ask failed: the form mounts afresh after one. */
   failed: string;
+  /**
+   * A passkey seal failed before an owner existed. Field edits and clearing
+   * `failed` do not lift it. A later successful seal does.
+   */
+  sealBlocked: boolean;
   /** A refusal that holds the Ask key until the peer trust signal changes. */
   alarm: string;
   /** Whether to use the servers the link names (shown before any contact). */
@@ -97,6 +102,7 @@ export const joinDraft: JoinDraft = {
   name: "",
   note: "",
   failed: "",
+  sealBlocked: false,
   alarm: "",
   useRoutes: true,
   peerTrust: "",
@@ -127,6 +133,9 @@ export function clearJoinDraft(): void {
   closes += 1;
   cancelVaultEntry();
   if (joinDraft.link) closeInvite({ kind: "live", link: joinDraft.link });
+  // sealBlocked stays. Closing the form is not a seal and not recovery:
+  // Join must stay shut while this tab still holds an ownerless vault.
+  const sealBlocked = joinDraft.sealBlocked;
   Object.assign(joinDraft, {
     link: null,
     pasted: "",
@@ -134,6 +143,7 @@ export function clearJoinDraft(): void {
     name: "",
     note: "",
     failed: "",
+    sealBlocked,
     alarm: "",
     useRoutes: true,
     peerTrust: "",

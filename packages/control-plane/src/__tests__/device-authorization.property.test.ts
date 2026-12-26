@@ -9,7 +9,7 @@ import {
   maybeExpireDeviceAuth,
   recordDevicePoll,
 } from "@opensesame/os-domain";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { expect, it } from "vitest";
 
 type Operation = "approve" | "deny" | "consume" | "expire" | "maybe" | "poll";

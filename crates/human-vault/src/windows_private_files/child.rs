@@ -108,8 +108,6 @@ impl PrivateDirectory {
             identities,
             owner: self.owner.clone(),
             private_start: self.private_start,
-            // Verified owner-private above, and it stays so.
-            require_private: true,
         };
         self.validate()?;
         child.validate()?;

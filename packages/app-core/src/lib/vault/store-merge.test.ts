@@ -12,6 +12,7 @@ import {
 } from "../vfs.js";
 import type { SealedSnapshot } from "./store-merge.js";
 import { VaultCorruptError, VaultStore } from "./store.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -26,7 +27,7 @@ function input(snapshot: SealedSnapshot) {
 
 async function unlockedWith(...names: string[]) {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const ids: string[] = [];
   for (const name of names) {
     const item = createItem("note", name);

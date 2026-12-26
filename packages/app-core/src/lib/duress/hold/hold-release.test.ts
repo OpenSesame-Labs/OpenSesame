@@ -5,6 +5,7 @@
  */
 
 import { createVault } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "../../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvSet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
@@ -29,7 +30,7 @@ async function lockedStoreWithPin(): Promise<VaultStore> {
   kvSet(HEADER_KEY, JSON.stringify(header));
   const store = new VaultStore();
   store.rehydrate();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   await store.enrollPin(PIN);
   store.lock();
   return store;
@@ -80,7 +81,9 @@ describe("a frozen refusal releases what the credential opened", () => {
     const store = await lockedStoreWithPin();
     opened.length = 0;
     await extendHold(1);
-    await expect(store.unlock(PASSWORD)).rejects.toThrow();
+    await expect(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    ).rejects.toThrow();
     expectReleased(store);
   });
 
@@ -97,7 +100,7 @@ describe("a frozen refusal releases what the credential opened", () => {
     opened.length = 0;
     await extendHold(1);
     vi.setSystemTime(Date.now() + HOUR_MS);
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().status).toBe("unlocked");
     expect(opened.some((raw) => raw.some((byte) => byte !== 0))).toBe(true);
   });

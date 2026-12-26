@@ -16,6 +16,8 @@ import {
   assertMasterPasswordPolicy,
   normalizeVaultPrefs,
 } from "./store.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
+import { PasswordSealRefused } from "./unlock-secret-guard.js";
 import {
   BODY_KEY,
   HEADER_KEY,
@@ -26,6 +28,7 @@ import {
   unlockedStore,
 } from "./store-ops.fixture.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 installStoreOperationsFixture();
 
@@ -293,7 +296,7 @@ describe("VaultStore session lifecycle", () => {
     const unsubscribe = store.subscribe(() => {
       calls += 1;
     });
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     const afterCreate = calls;
     expect(afterCreate).toBeGreaterThan(0);
 
@@ -317,7 +320,9 @@ describe("VaultStore session lifecycle", () => {
 
   it("refuses to unlock a vault that does not exist", async () => {
     const store = newStore();
-    await expect(store.unlock(PASSWORD)).rejects.toThrow(/no vault/);
+    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
+      PasswordSealRefused,
+    );
     await expect(store.unlockWithPin("48291037")).rejects.toThrow(/no vault/);
     await expect(store.unlockWithPasskey()).rejects.toThrow(/no vault/);
   });
@@ -339,7 +344,9 @@ describe("VaultStore session lifecycle", () => {
     );
     const store = newStore();
     expect(store.getSnapshot().lockedOutUntil).not.toBeNull();
-    await expect(store.unlock(PASSWORD)).rejects.toThrow(/Too many attempts/);
+    await expect(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    ).rejects.toThrow(/Too many attempts/);
     await expect(store.unlockWithPin("48291037")).rejects.toThrow(
       /Too many attempts/,
     );
@@ -355,9 +362,9 @@ describe("VaultStore session lifecycle", () => {
     // Not something this vault key can open.
     kvSet(BODY_KEY, JSON.stringify({ ivB64: "AAAA", ctB64: "AAAA" }));
     const reopened = newStore();
-    await expect(reopened.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      VaultCorruptError,
-    );
+    await expect(
+      unlockVaultWithPasswordForTests(reopened, PASSWORD),
+    ).rejects.toBeInstanceOf(VaultCorruptError);
   });
 
   it("rehydrates a header that appeared after construction", async () => {
@@ -383,7 +390,7 @@ describe("VaultStore session lifecycle", () => {
       JSON.stringify({ autoLockMinutes: 15, theme: "dark" }),
     );
     const store = newStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     expect(store.getSnapshot().prefs.autoLockMinutes).toBe(0);
     expect(store.getSnapshot().prefs.theme).toBe("dark");
     expect(kvGet(LEGACY_PREFS_KEY)).toBeNull();

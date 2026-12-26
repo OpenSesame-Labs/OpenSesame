@@ -33,25 +33,24 @@ describe("where a tour's navigate goes", () => {
     ).toBeNull();
   });
 
-  it.each([
-    "gate.front-door",
-    "vault.item.first",
-    "vault.item.password-options",
-  ])("opens an account-producing list for the %s walkthrough", (goal) => {
-    expect(
-      guideNavigationPath("/vault/list", here("/vault", "?f=note"), goal),
-    ).toBe("/vault?f=account");
-    expect(
-      guideNavigationPath(
-        "/vault/list",
-        here("/vault", "?f=account&folder=old"),
-        goal,
-      ),
-    ).toBe("/vault?f=account");
-    expect(
-      guideNavigationPath("/vault/list", here("/vault", "?f=account"), goal),
-    ).toBeNull();
-  });
+  it.each(["gate.front-door", "vault.item.first"])(
+    "opens an account-producing list for the %s walkthrough",
+    (goal) => {
+      expect(
+        guideNavigationPath("/vault/list", here("/vault", "?f=note"), goal),
+      ).toBe("/vault?f=account");
+      expect(
+        guideNavigationPath(
+          "/vault/list",
+          here("/vault", "?f=account&folder=old"),
+          goal,
+        ),
+      ).toBe("/vault?f=account");
+      expect(
+        guideNavigationPath("/vault/list", here("/vault", "?f=account"), goal),
+      ).toBeNull();
+    },
+  );
 
   it("opens the first item that is not in the trash", () => {
     const trashed = {

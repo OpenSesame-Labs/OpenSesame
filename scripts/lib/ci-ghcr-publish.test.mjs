@@ -13,7 +13,6 @@ const workflow = readFileSync(
   "utf8",
 );
 const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-const cargoManifest = readFileSync(join(root, "Cargo.toml"), "utf8");
 
 /** Proof triggers, budget and absence of registry authority. */
 function assertTriggersAndPublishGuards() {
@@ -266,16 +265,6 @@ function assertCargoChefDockerfile(dockerfile) {
   }
   assert.match(dockerfile, /cargo chef prepare/);
   assert.match(dockerfile, /cargo chef cook/);
-  // Cook reads Cargo.toml's patches, which the recipe does not hold; the
-  // emptied keepass it builds must not survive into the real build.
-  for (const [, crate] of cargoManifest.matchAll(
-    /path = "(patches\/vendor\/[^"]+)"/g,
-  )) {
-    const copied = dockerfile.indexOf(`COPY ${crate} ${crate}\n`);
-    assert.ok(copied > 0, `${crate} is copied`);
-    assert.ok(copied < dockerfile.indexOf("cargo chef cook"));
-  }
-  assert.match(dockerfile, /cargo clean --release -p keepass/);
   assert.match(
     dockerfile,
     /FROM alpine:3\.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS alpine-runtime\n/,
@@ -291,7 +280,7 @@ function assertCargoChefDockerfile(dockerfile) {
   );
   assert.equal(
     dockerfile.match(/--target x86_64-unknown-linux-musl/g)?.length,
-    3,
+    2,
   );
   assert.doesNotMatch(dockerfile, /gcompat/);
   assert.doesNotMatch(dockerfile, /fuse-ld=mold/);

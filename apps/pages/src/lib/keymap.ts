@@ -273,6 +273,10 @@ export function createKeymapHandler(
 }
 
 /**
+ * Something else owns this press: a key-capture field (Settings ›
+ * Keybindings), the Escape ladder, or the command bar's own chord.
+ */
+/**
  * A live tutorial owns Escape (ADR 0163): the coach leaves the tour from the
  * card or the lit control, or lets the topmost sheet close first. The keymap
  * must not move focus out from under it, whichever listener the browser runs
@@ -283,27 +287,8 @@ function coachHoldsEscape(event: KeyboardEvent): boolean {
   return event.key === "Escape" && document.querySelector(".coach") !== null;
 }
 
-/**
- * Left and Right step a tour while its card has the caret (ADR 0163). This
- * handler hears the press first, so it has to know whose it is: acting on it
- * too would dive into the listing and close the editor the tour points at.
- */
-function coachHoldsArrow(event: KeyboardEvent): boolean {
-  return (
-    (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-    event.target instanceof Element &&
-    event.target.closest(".coach__card") !== null
-  );
-}
-
-/**
- * Something else owns this press: a key-capture field (Settings ›
- * Keybindings), a tour's card, the Escape ladder, or the command bar's own
- * chord.
- */
 function heldElsewhere(event: KeyboardEvent): boolean {
   if (capturingKeys(event.target, event.key)) return true;
-  if (coachHoldsArrow(event)) return true;
   // An open explanation is the first rung of the Escape ladder (ADR 0229).
   // The press is then spent, and `standsDown` leaves a spent press alone.
   if (event.key === "Escape" && closeExplanation()) event.preventDefault();

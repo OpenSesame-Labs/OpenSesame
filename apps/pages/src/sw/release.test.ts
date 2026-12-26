@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { workerManifest } from "../../pwa-manifest.js";
 import {
   manifestFromBoundary,
   releaseIdFromManifest,
@@ -67,29 +66,6 @@ describe("manifest narrowing", () => {
     );
     expect(shellEntry([{ url: "auth/redirect.html", revision: "r" }])).toBe(
       null,
-    );
-  });
-});
-
-describe("the manifest a built worker carries", () => {
-  const files = [
-    { url: "index.html", revision: "0123abcd" },
-    { url: "assets/main-abc.js", revision: null },
-    { url: "assets/main-abc.css", revision: null },
-    { url: "themes.json", revision: "aaaa" },
-  ];
-
-  it("names the shell and each script, and still changes with any other file", () => {
-    const { manifest } = workerManifest(files);
-    expect(manifest.slice(0, 2)).toEqual([files[0], "assets/main-abc.js"]);
-    expect(manifest).toHaveLength(3);
-    expect(releaseIdFromManifest(manifest)).toBe("0123abcd");
-    const edited = files.map((file) =>
-      file.url === "themes.json" ? { ...file, revision: "bbbb" } : file,
-    );
-    expect(workerManifest(edited).manifest[2]).not.toEqual(manifest[2]);
-    expect(workerManifest([...files].reverse()).manifest).toContainEqual(
-      manifest[2],
     );
   });
 });

@@ -22,20 +22,13 @@ export const VAULT_LIST_ROUTE = "/vault/list";
 export const VAULT_ITEM_ROUTE = "/vault/item";
 export const VAULT_TRASH_ROUTE = "/vault/trash";
 
-// Goals whose walk needs New item to make an account (Password options).
-const ACCOUNT_LIST_GOALS = new Set([
-  "gate.front-door",
-  "vault.item.first",
-  "vault.item.password-options",
-]);
-
 function firstAccountList(
   route: GuideRouteId,
   here: { readonly pathname: string; readonly search: string },
   goal?: string | null,
 ): boolean {
   if (route !== VAULT_LIST_ROUTE) return false;
-  if (!ACCOUNT_LIST_GOALS.has(goal ?? "")) return false;
+  if (goal !== "gate.front-door" && goal !== "vault.item.first") return false;
   const params = new URLSearchParams(here.search);
   return !(
     guideRouteForLocation(here.pathname, here.search) === route &&

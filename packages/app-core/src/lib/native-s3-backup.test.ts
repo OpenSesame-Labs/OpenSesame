@@ -1,4 +1,5 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
 import { ensureDeviceIdentityKey } from "./device-identity-key.js";
@@ -375,7 +376,7 @@ it("does not adopt a relocked-and-unlocked vault while capture validation is awa
   const rejected = expect(pending).rejects.toThrow();
   await entered.promise;
   vaultStore.lock();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   resume.resolve();
   await rejected;
   expect(fixture.requests).toHaveLength(1);

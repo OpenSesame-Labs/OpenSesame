@@ -360,7 +360,6 @@ function EditorForm({ mode, renew }: EditorFormProps) {
         {typedDefinition !== undefined && draft.kind === "typed" ? (
           <TypedFieldInputs
             definition={typedDefinition}
-            typeId={draftTypeId}
             itemName={draft.name}
             values={draft.values}
             onChange={patchValue}

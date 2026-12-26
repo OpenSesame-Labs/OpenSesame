@@ -1,4 +1,5 @@
 /** Genuine owner BODY, a queued original transport, and fresh real unlock. */
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../kv.js";
@@ -45,7 +46,7 @@ afterEach(async () => {
 it("does not start an old queued BODY write with the fresh owner's tomb key", async () => {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const item = createItem("note", "queued BODY owner control");
   item.notes = "original owner text";
   await store.saveItem(item);
@@ -63,7 +64,7 @@ it("does not start an old queued BODY write with the fresh owner's tomb key", as
       }
     });
   store.lock();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   const originalKey = installedKey;
   expect(originalKey).toBeDefined();
   const header = kvGet(HEADER_KEY);
@@ -106,7 +107,7 @@ it("does not start an old queued BODY write with the fresh owner's tomb key", as
     await queued.entered;
     store.lock();
     observingFresh = true;
-    freshOpening = store.unlock(PASSWORD);
+    freshOpening = unlockVaultWithPasswordForTests(store, PASSWORD);
     freshSettled = freshOpening.catch(() => undefined);
     // Real primary unwrap installs a new key before unlock's queued retired-config cleanup.
     // Waiting for all of unlock while the queue is held deadlocks this fixture.
@@ -131,7 +132,7 @@ it("does not start an old queued BODY write with the fresh owner's tomb key", as
     writeObserve.mockRestore();
     await store.saveItem({ ...item, notes: "fresh owner edit" });
     store.lock();
-    await store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(store, PASSWORD);
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe("fresh owner edit");

@@ -91,8 +91,7 @@ try {
   const buffer = workspace.locator(".buffer__line");
   check(
     (await buffer.count()) === 1 &&
-      (await buffer.innerText()).trim() ===
-        `${deviceCount} ${deviceCount === 1 ? "device" : "devices"}`,
+      (await buffer.innerText()).trim() === `${deviceCount} devices`,
     "the empty detail counts devices only",
   );
 

@@ -1,6 +1,6 @@
 import { generateKeyPairSync, sign, webcrypto } from "node:crypto";
 import { overlapCast } from "@opensesame/os-domain";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type NativeOidcProof,

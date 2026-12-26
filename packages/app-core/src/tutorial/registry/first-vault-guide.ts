@@ -1,13 +1,9 @@
 /** The parts of the first-vault walkthrough share one title and goal. */
 
-/**
- * The create page, walked: a password, the same again, one button. Two short
- * lines each, all a 320px phone has room for above its keyboard; the page
- * itself says what makes a good password.
- */
+/** The create page, walked: a password, the same again, one button. */
 const CREATE_STEPS = [
-  'focus "unlock.create-password" "Type a password you will remember." side=bottom',
-  'focus "unlock.create-confirm" "Type it once more." side=bottom',
+  'focus "unlock.create-password" "Type a password you will remember. Three or four words together work well. Then select Next." side=bottom',
+  'focus "unlock.create-confirm" "Type the same password again, then select Next." side=bottom',
   'focus "unlock.create" "Select Create my vault." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
@@ -56,7 +52,9 @@ const PASSWORD_STEPS = [
   'focus "vault.create" "Select New item (+) to add an account." side=bottom',
   'wait target "vault.create" event=activate timeout=60000',
   'focus "item.editor.name" "Name the account. Select Next." side=bottom',
-  'focus "item.editor.username" "Type your username or email. Select Next." side=bottom',
+  'focus "editor.password-options" "Open Password options." side=top',
+  'wait target "editor.password-options-open" event=appear timeout=60000',
+  'focus "editor.pepper-options" "Pepper is your own secret, added when using the password. Turn it off for this walkthrough. Select Next." side=top',
   'focus "editor.generate-password" "Select Generate another password." side=top',
   'wait target "editor.generate-password" event=activate timeout=60000',
   'focus "item.editor.save" "Select Save item to save this account and password." side=top',

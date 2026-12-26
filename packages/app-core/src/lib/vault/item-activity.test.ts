@@ -22,6 +22,7 @@ import {
 } from "../vfs.js";
 import { writeSavedItems } from "./item-writes.js";
 import { vaultStore } from "./store.js";
+import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const CANARY = "canary-secret-value-9f3a";
@@ -55,7 +56,7 @@ afterEach(() => {
 
 describe("item activity", () => {
   it("logs a generated secret and a later update, without the value", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     const tomb = openTomb();
     const secret = createItem("secret", "Deploy key");
     secret.value = CANARY;
@@ -103,7 +104,7 @@ describe("item activity", () => {
   });
 
   it("keeps two updates of the same secret", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     const tomb = openTomb();
     const secret = createItem("secret", "Deploy key");
     secret.value = CANARY;
@@ -122,7 +123,7 @@ describe("item activity", () => {
   });
 
   it("names a created and updated account", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     const tomb = openTomb();
     const account = createItem("account", "Work");
     const method = passwordMethod(account);
@@ -161,7 +162,7 @@ describe("item activity", () => {
   });
 
   it("records nothing when the seal fails", async () => {
-    await vaultStore.create(PASSWORD);
+    await createVaultWithPasswordForTests(vaultStore, PASSWORD);
     const tomb = openTomb();
     const secret = createItem("secret", "Deploy key");
     secret.value = CANARY;

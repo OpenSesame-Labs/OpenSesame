@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { test } from "vitest";
 import {
   extractModuleSpecifiers,
@@ -8,7 +7,6 @@ import {
   renderWebAuthnBrowserEntry,
   validateWebAuthnBrowserSource,
   webAuthnBrowserEntry,
-  webAuthnBrowserReplacements,
   webAuthnPinnedPaths,
 } from "./webauthn-browser-entry.mjs";
 
@@ -94,33 +92,4 @@ test("the build plugin rewires only the owned browser seam", () => {
     plugin.load("\0opensesame-simplewebauthn-browser"),
     /verifyRegistrationResponse/,
   );
-});
-
-test("the parts left out answer as an idle service or refuse", async () => {
-  const plugin = webAuthnBrowserEntry();
-  plugin.buildStart();
-  for (const [path, source] of Object.entries(webAuthnBrowserReplacements)) {
-    const file = join(input.packageRoot, path);
-    assert.equal(plugin.load(file), source);
-    const reviewed = await import(file);
-    const shipped = await import(
-      `data:text/javascript,${encodeURIComponent(source)}`
-    );
-    for (const [name, value] of Object.entries(shipped)) {
-      assert.ok(name in reviewed, `${path} does not export ${name}`);
-      if (name.endsWith("MetadataService")) {
-        for (const answer of [value, reviewed[name]])
-          assert.equal(await answer.getProviderMetadata("aaguid"), undefined);
-      } else if (name.startsWith("verifyAttestation")) {
-        await assert.rejects(value({}), /not part of the browser build/);
-      } else if (name === "validateCertificatePath") {
-        for (const answer of [value, reviewed[name]]) {
-          assert.equal(await answer(["x5c"]), true);
-          await assert.rejects(answer(["x5c"], ["anchor"]));
-        }
-      }
-    }
-  }
-  const verifier = "esm/registration/verifications/verifyAttestationPacked.js";
-  assert.equal(plugin.load(join(input.packageRoot, verifier)), null);
 });

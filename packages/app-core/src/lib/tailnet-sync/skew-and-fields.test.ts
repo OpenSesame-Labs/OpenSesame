@@ -16,6 +16,7 @@ import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const NOW = Date.parse("2026-09-01T00:00:00.000Z");
@@ -62,7 +63,7 @@ async function pairedDevices() {
     username: "ada",
   };
   await onDevice(laptop, async () => {
-    await laptop.store.create(PASSWORD);
+    await createVaultWithPasswordForTests(laptop.store, PASSWORD);
     await laptop.store.saveItem(bank);
   });
   await sync(laptop, drive);
@@ -71,7 +72,7 @@ async function pairedDevices() {
   await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
-    await phone.store.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(phone.store, PASSWORD);
   });
   return { drive, laptop, phone, id: bank.id };
 }

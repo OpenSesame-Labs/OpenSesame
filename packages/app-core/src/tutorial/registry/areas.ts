@@ -2,9 +2,10 @@
  * The tutorial library: every walkthrough the product has, grouped the way a
  * person goes looking for one.
  *
- * A goal is authored once (`goals.ts`) and offered beside its written answer
- * and here, as a replayable lesson. Groups follow what a person wants to do,
- * not the capability that owns it; `areas.test.ts` gives each goal one home.
+ * A goal is authored once (`goals.ts`) and offered in two places — beside the
+ * written answer it belongs to, and here, as a replayable lesson. The groups
+ * are authored too, by what a person wants to do and not by the capability that
+ * owns it, and `areas.test.ts` proves every live goal has exactly one home.
  */
 
 import type { GuideGoalId } from "@opensesame/guide-lang";
@@ -86,7 +87,6 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     title: "Your vault",
     goals: [
       "vault.item.first",
-      "vault.item.password-options",
       "vault.item.create",
       "vault.item.find",
       "vault.item.accounts",

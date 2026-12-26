@@ -24,7 +24,7 @@ import { LiveCatalog } from "./LiveCatalog.js";
 import { ReplyAddresses } from "./LiveJoinAddresses.js";
 import {
   JoinPersonFields,
-  JoinVaultSealFields,
+  JoinVaultPasskeySeal,
   LiveLinkField,
   PeerTrustField,
 } from "./LiveJoinFields.js";
@@ -112,18 +112,14 @@ function JoinAskFields({
   state: ReturnType<typeof useAsk>;
 }) {
   const { fields, set, link, routes, needsCode, busy } = state;
-  const { pasted, code, name, note, peerTrust, useRoutes, password, confirm } =
-    fields;
-  const {
-    setPasted,
-    setCode,
-    setName,
-    setNote,
-    setPeerTrust,
-    setUseRoutes,
-    setPassword,
-    setConfirm,
-  } = set;
+  const { pasted, code, name, note, peerTrust, useRoutes } = fields;
+  const { setPasted, setCode, setName, setNote, setPeerTrust, setUseRoutes } =
+    set;
+  const { passkeyHost, passkeyOk, sealBlocked, sealBusy, sealOwnVault } = state;
+  const showSeal =
+    vaultStatus === "empty" ||
+    vaultStatus === "locked" ||
+    (vaultStatus === "unlocked" && sealBlocked);
   return (
     <>
       {held && link ? <StatusMark tone="ok" label="Link in hand" /> : null}
@@ -148,13 +144,15 @@ function JoinAskFields({
         setName={setName}
         setNote={setNote}
       />
-      {vaultStatus === "empty" || vaultStatus === "locked" ? (
-        <JoinVaultSealFields
-          password={password}
-          confirm={confirm}
-          busy={busy}
-          setPassword={setPassword}
-          setConfirm={setConfirm}
+      {showSeal ? (
+        <JoinVaultPasskeySeal
+          host={passkeyHost}
+          passkeyOk={passkeyOk}
+          busy={busy || sealBusy}
+          ownerRepair={vaultStatus === "unlocked" && sealBlocked}
+          onSeal={() => {
+            void sealOwnVault();
+          }}
         />
       ) : null}
       {vaultStatus === "locked" ? (

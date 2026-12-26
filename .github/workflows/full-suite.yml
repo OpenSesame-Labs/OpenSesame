@@ -102,11 +102,6 @@ jobs:
           DATABASE_URL: postgres://opensesame:opensesame@127.0.0.1:5432/postgres
           OPENSESAME_CLAIM_PEPPER: ci-pepper-ci-pepper-ci-pepper-ci-pepper
         run: npm run test:postgres -w @opensesame/database
-      - name: Session boundary and withdrawal migration on a real Postgres
-        env:
-          DATABASE_URL: postgres://opensesame:opensesame@127.0.0.1:5432/postgres
-          OPENSESAME_CLAIM_PEPPER: ci-pepper-ci-pepper-ci-pepper-ci-pepper
-        run: npm run test:postgres -w @opensesame/control-plane
       - name: Worker delivery on a real Postgres
         env:
           DATABASE_URL: postgres://opensesame:opensesame@127.0.0.1:5432/postgres

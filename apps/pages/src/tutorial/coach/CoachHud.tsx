@@ -29,7 +29,6 @@ import {
   Head,
   Meter,
   Ring,
-  canReturn,
   coachMessage,
   counterOf,
   firstVaultTourProgress,
@@ -37,6 +36,7 @@ import {
 } from "./CoachParts.js";
 import type { placeCoach } from "./placement.js";
 import {
+  canReturn,
   cardKeys,
   firstVaultPinFeedback,
   useCoachFocus,
@@ -276,14 +276,6 @@ function compactRowFor(
   );
 }
 
-/** Tours whose steps wait for the action itself; Next cannot skip it. */
-const HELD_ACTION_GOALS: ReadonlySet<string> = new Set([
-  "vault.item.first",
-  "vault.item.password-options",
-  "vault.item.find",
-  "vault.item.accounts",
-]);
-
 function Coach({
   guide,
   tour: rawTour,
@@ -302,7 +294,9 @@ function Coach({
   const primaryRef = useRef<HTMLButtonElement>(null);
   const requiredAction =
     pinTour ||
-    HELD_ACTION_GOALS.has(guide.goal ?? "") ||
+    ["vault.item.first", "vault.item.find", "vault.item.accounts"].includes(
+      guide.goal ?? "",
+    ) ||
     (CONNECTOR_WALK_GOALS.has(guide.goal ?? "") && !tour.degraded);
   const ready = guide.status === "waiting";
   const canBack = canReturn(guide, tour);

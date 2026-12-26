@@ -25,12 +25,13 @@ import {
 import { VaultStore } from "./store.js";
 import { LOCK_AFTER_FAILS } from "./store-scope.js";
 import { enrollTotp } from "./store-totp.fixture.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 
 beforeEach(clearVaultSurface);
 
 async function vaultWithItem(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   await store.saveItem(createItem("note", "kept across the lock"));
   await store.flushPendingWrites();
   return store;
@@ -118,7 +119,9 @@ describe("unlock with an enrolled recovery key", () => {
     await expect(
       locked.unlockWithProtector({ method: "recovery", secret }),
     ).rejects.toThrow(/Too many attempts/);
-    await expect(locked.unlock(PASSWORD)).rejects.toThrow(/Too many attempts/);
+    await expect(
+      unlockVaultWithPasswordForTests(locked, PASSWORD),
+    ).rejects.toThrow(/Too many attempts/);
     expect(locked.getSnapshot().status).toBe("locked");
   });
 
@@ -220,7 +223,7 @@ describe("unlock with an enrolled age identity", () => {
     ).rejects.toBeInstanceOf(WrongPasswordError);
     expect(untested.getSnapshot().status).toBe("locked");
 
-    await untested.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(untested, PASSWORD);
     await untested.protection.testProtector(pasted.record.protectorId, {
       ageIdentity: pair.identity,
     });

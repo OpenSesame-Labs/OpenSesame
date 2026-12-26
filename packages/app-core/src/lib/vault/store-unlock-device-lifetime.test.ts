@@ -2,6 +2,10 @@ import {
   DEVICE_IDENTITY_KEY_PATH,
   deviceKeyField,
 } from "@opensesame/vault-core";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { expect, it, vi } from "vitest";
 import { genuineRecord } from "../__tests__/device-identity-records.js";
 import * as deviceIdentity from "../device-identity-key.js";
@@ -23,7 +27,7 @@ it("a retired device-key reconciliation cannot copy its private key into a newer
   const record = await genuineRecord(Date.now() - 1_000);
   await deviceIdentity.writeStoredDeviceIdentityKey("personal", record);
   store.lock();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   const started = deferred();
   const gate = deferred();
   const read = deviceIdentity.readStoredDeviceIdentityKey;
@@ -57,7 +61,7 @@ it("a retired device-key reconciliation cannot copy its private key into a newer
 
 it("a retired validated identity cannot be installed into a destroyed and recreated tomb", async () => {
   const store = newStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const carried = await genuineRecord(Date.now() - 2_000);
   await bodyPortOf(store).mutate((body) => {
     body.deviceIdentityKey = deviceKeyField(carried);
@@ -85,7 +89,7 @@ it("a retired validated identity cannot be installed into a destroyed and recrea
   await started.promise;
   try {
     await store.destroy();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     gate.release();
     await refused;
     expect(store.isUnlocked()).toBe(true);
@@ -100,7 +104,7 @@ it("a retired validated identity cannot be installed into a destroyed and recrea
 
 it("cancellation reaches the identity-file commit after its seal and queue admission", async () => {
   const store = newStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const carried = await genuineRecord(Date.now() - 2_000);
   await bodyPortOf(store).mutate((body) => {
     body.deviceIdentityKey = deviceKeyField(carried);

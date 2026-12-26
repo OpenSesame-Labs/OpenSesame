@@ -5,7 +5,7 @@ import { defaultClientConditions, defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { configDefaults } from "vitest/config";
 import { crossOriginOpenerPolicy } from "../../packages/app-core/src/lib/opener-policy.ts";
-import { pwaInjectManifest, pwaManifest } from "./pwa-manifest.js";
+import { pwaManifest } from "./pwa-manifest.js";
 import { agUiBrowserEntry } from "./scripts/ag-ui-browser-entry.mjs";
 import { aiBrowserGenerateObject } from "./scripts/ai-browser-generate-object.mjs";
 import { aiBrowserModels } from "./scripts/ai-browser-models.mjs";
@@ -173,8 +173,6 @@ export default defineConfig({
       "@opensesame/os-domain": osDomainBrowser,
       "@noble/curves": appCoreCopy("@noble/curves"),
       "@noble/hashes": appCoreCopy("@noble/hashes"),
-      // Its default is an ES5 build that carries its own tslib.
-      tsyringe: `${appCoreCopy("tsyringe")}/dist/esm2015/index.js`,
     },
   },
   optimizeDeps: {
@@ -359,7 +357,12 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ["icon.svg", "auth.js"],
       manifest: pwaManifest,
-      injectManifest: pwaInjectManifest,
+      injectManifest: {
+        globPatterns: [
+          "**/*.{js,wasm,gz,css,html,svg,png,ico,webp,woff2,json}",
+        ],
+        maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+      },
       devOptions: { enabled: true, navigateFallback: "index.html" },
     }),
     // Capability composition (ownership.md §4.6): virtual MODULE_TABLE and

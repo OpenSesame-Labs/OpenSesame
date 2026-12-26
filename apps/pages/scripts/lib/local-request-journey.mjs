@@ -188,7 +188,7 @@ async function capture(page, width, captures, state) {
 }
 
 /** A vault list row opens its record; reasons and status are fields in the detail pane. */
-async function findRequest(page, reason, status) {
+export async function openRequest(page, reason, status) {
   const workspace = accessWorkspace(page);
   await returnToAccessList(page);
   const entries = workspace.getByRole("treeitem");
@@ -216,21 +216,6 @@ async function findRequest(page, reason, status) {
       !status || (await requestFieldValue(review, "Status")) === status;
     if (matchesReason && matchesStatus) return review;
   }
-  return null;
-}
-
-/**
- * Open the request made for `reason`, in `status` when one is named. A status
- * arrives when the list has been read again, which a busy machine can do after
- * the walk has read the old one, so a named status is looked for until it is
- * there.
- */
-export async function openRequest(page, reason, status) {
-  const until = Date.now() + (status ? 30_000 : 0);
-  do {
-    const review = await findRequest(page, reason, status);
-    if (review) return review;
-  } while (Date.now() < until);
   throw new Error(
     `No local request for ${reason}${status ? ` (${status})` : ""}`,
   );

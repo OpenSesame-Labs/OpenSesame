@@ -283,70 +283,6 @@ export { verifyRegistrationResponse } from ${JSON.stringify(registration)};
 `;
 }
 
-const refusal = (name) => `export async function ${name}() {
-  throw new Error("${name} is not part of the browser build");
-}
-`;
-const idleService = (name) =>
-  `export const ${name} = { async getStatement() {}, async getProviderMetadata() {} };
-`;
-const noCertificates = (names) =>
-  names.map((name) => `export const ${name} = "";\n`).join("");
-const verifications = "esm/registration/verifications";
-const certificates = "esm/services/defaultRootCerts";
-
-/**
- * What the browser build leaves out of the pinned closure. Every ceremony the
- * app verifies itself asks for attestation "none", and a browser then removes
- * a hardware attestation before the app sees one (WebAuthn L3, 5.1.3). Those
- * formats are refused if one ever arrives; `none` and `packed`, which carries
- * self attestation, stay. No metadata service is ever initialized, and an idle
- * one answers nothing. With no trust anchor for `packed`, a path is not walked.
- */
-export const webAuthnBrowserReplacements = Object.freeze({
-  ...Object.fromEntries(
-    ["AndroidKey", "AndroidSafetyNet", "Apple", "FIDOU2F", "TPM"].map(
-      (format) => [
-        `${verifications}/${format === "TPM" ? "tpm/" : ""}verifyAttestation${format}.js`,
-        refusal(`verifyAttestation${format}`),
-      ],
-    ),
-  ),
-  "esm/metadata/verifyAttestationWithMetadata.js": refusal(
-    "verifyAttestationWithMetadata",
-  ),
-  "esm/helpers/validateCertificatePath.js": `export async function validateCertificatePath(_path, anchors = []) {
-  if (anchors.length > 0) throw new Error("No trust anchor is configured");
-  return true;
-}
-`,
-  "esm/services/metadataService.js": idleService("MetadataService"),
-  "esm/services/convenienceMetadataService.js": idleService(
-    "ConvenienceMetadataService",
-  ),
-  [`${certificates}/android-key.js`]: noCertificates([
-    "Google_Hardware_Attestation_Root_2",
-    "Google_Hardware_Attestation_Root_3",
-    "Google_Hardware_Attestation_Root_4",
-    "Google_Android_Key_Attestation_CA1",
-  ]),
-  [`${certificates}/android-safetynet.js`]: noCertificates([
-    "GlobalSign_Root_CA",
-  ]),
-  [`${certificates}/apple.js`]: noCertificates(["Apple_WebAuthn_Root_CA"]),
-  [`${certificates}/mds.js`]: noCertificates([
-    "GlobalSign_Root_CA_R3",
-    "GlobalSign_Root_R46",
-  ]),
-});
-
-function replacementFor(input, id) {
-  const prefix = `${input.packageRoot.replaceAll("\\", "/")}/`;
-  const path = id.split("?")[0].replaceAll("\\", "/");
-  if (!path.startsWith(prefix)) return null;
-  return webAuthnBrowserReplacements[path.slice(prefix.length)] ?? null;
-}
-
 /** Keep the official verification leaves without the side-effectful server barrel. */
 export function webAuthnBrowserEntry() {
   let input;
@@ -373,8 +309,7 @@ export function webAuthnBrowserEntry() {
     },
     load(id) {
       if (!input) throw new Error("WebAuthn browser entry was not initialized");
-      if (id === virtualId) return renderWebAuthnBrowserEntry(input);
-      return replacementFor(input, id);
+      return id === virtualId ? renderWebAuthnBrowserEntry(input) : null;
     },
     generateBundle() {
       if (!input) throw new Error("WebAuthn browser entry was not initialized");

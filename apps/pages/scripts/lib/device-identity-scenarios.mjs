@@ -5,13 +5,13 @@
  * how a capability that arrives late is seen. Split from the script so each
  * half reads on its own and the structural ratchet stays met.
  */
+import fs from "node:fs";
 import path from "node:path";
 import {
   awaitCapabilitySections,
   capabilityOffSwitch,
   capabilityOnSwitch,
 } from "./always-on.mjs";
-import { hostChunk } from "./device-inbox-plane.mjs";
 import { doorGuest } from "./front-door.mjs";
 import {
   lockVault,
@@ -180,8 +180,14 @@ export async function walkAccess(page, label, { receipts }) {
 
 /**
  * The device host the app itself runs, imported by URL: the same module
- * instance, so its sessions and the vault it reads are the app's own.
+ * instance, so its sessions and the vault it reads are the app's own. It is a
+ * lazy chunk named for the module.
  */
+const hostChunk = () =>
+  fs
+    .readdirSync(path.join(env.DIST, "assets"))
+    .find((file) => /^device-identity-host-.*\.js$/.test(file));
+
 export async function hostCall(page, route, init = {}) {
   return page.evaluate(
     async ([url, to, options]) => {
@@ -189,11 +195,7 @@ export async function hostCall(page, route, init = {}) {
       const res = await host.deviceIdentityFetch(to, options);
       return { status: res.status, body: await res.json() };
     },
-    [
-      `${env.ORIGIN}${env.BASE}assets/${hostChunk(path.join(env.DIST, "assets"))}`,
-      route,
-      init,
-    ],
+    [`${env.ORIGIN}${env.BASE}assets/${hostChunk()}`, route, init],
   );
 }
 
@@ -206,7 +208,7 @@ export async function memberVault(browser) {
   const label = "member";
   env.setStep(label);
   env.check(
-    hostChunk(path.join(env.DIST, "assets")) !== undefined,
+    hostChunk() !== undefined,
     `${label}: the device host is its own chunk`,
   );
   const { page, context } = await env.newPage(browser);

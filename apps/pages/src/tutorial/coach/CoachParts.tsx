@@ -5,14 +5,7 @@
  */
 
 import { FIRST_VAULT_GATE_WALK_STEPS } from "@opensesame/app-core/tutorial/registry/first-vault-guide.js";
-import {
-  isKnownGuidePredicate,
-  readGuidePredicate,
-} from "@opensesame/app-core/tutorial/registry/state.js";
-import type {
-  GuideRuntimeSnapshot,
-  GuideTourView,
-} from "@opensesame/guide-runtime";
+import type { GuideTourView } from "@opensesame/guide-runtime";
 import type { CSSProperties, ReactElement } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import {
@@ -64,7 +57,7 @@ type TourProgress = { offset: number; count: number };
  * CoachHud.test.tsx re-derives it from the guide, so an edit that changes the
  * walk's length fails the meter test instead of drifting the counter silently.
  */
-export const FIRST_VAULT_SHELL_STEPS = 7;
+export const FIRST_VAULT_SHELL_STEPS = 8;
 
 /** Join the create page's steps to their continuation in the shell. */
 export function firstVaultTourProgress(target: string | null): TourProgress {
@@ -339,57 +332,4 @@ export function viewportDockStyle(
     ...horizontal,
     bottom: `calc(${edge} + env(safe-area-inset-bottom, 0px) + ${viewport.bottomOffset}px)`,
   };
-}
-
-const NARROW_FILTER_GOALS = new Set(["vault.item.find", "vault.item.accounts"]);
-const NARROW_FILTER_TARGETS = new Set([
-  "vault.filter.favorites",
-  "vault.filter.logins",
-  "shell.command-bar",
-]);
-const GATE_CREATE = new Set([
-  "unlock.create-password",
-  "unlock.create-confirm",
-  "unlock.create",
-]);
-const GATE_EDITOR = new Set([
-  "item.editor.username",
-  "editor.generate-password",
-  "item.editor.save",
-]);
-// An open editor hides New item on a phone; Back never returns to it.
-const ITEM_EDITOR_GOALS = new Set([
-  "vault.item.first",
-  "vault.item.password-options",
-]);
-const BACK_BLOCKED_TARGETS = new Set([
-  "item.editor.name",
-  "item.copy-generated",
-  "editor.password-options",
-]);
-
-function narrowFilterHidden(goal: string, target: string): boolean {
-  if (!(NARROW_FILTER_GOALS.has(goal) && NARROW_FILTER_TARGETS.has(target))) {
-    return false;
-  }
-  return (
-    isKnownGuidePredicate("shell.narrow") && readGuidePredicate("shell.narrow")
-  );
-}
-
-function gateCanReturn(tour: GuideTourView, target: string): boolean {
-  if (GATE_CREATE.has(target)) return true;
-  return tour.count === FIRST_VAULT_SHELL_STEPS && GATE_EDITOR.has(target);
-}
-
-/** Keep Back from returning to controls removed by an earlier action. */
-export function canReturn(
-  guide: GuideRuntimeSnapshot,
-  tour: GuideTourView,
-): boolean {
-  const goal = guide.goal ?? "";
-  const target = tour.target ?? "";
-  if (!tour.canBack || narrowFilterHidden(goal, target)) return false;
-  if (goal === "gate.front-door") return gateCanReturn(tour, target);
-  return !(ITEM_EDITOR_GOALS.has(goal) && BACK_BLOCKED_TARGETS.has(target));
 }

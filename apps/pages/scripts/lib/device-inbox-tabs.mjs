@@ -119,15 +119,11 @@ export async function clickNotification(page) {
   });
 }
 
-/**
- * What the bell says in this layout: the bar's key, or the phone's More. The
- * lock screen has a bell of its own, which goes when the vault opens, so only
- * the open vault's is meant.
- */
+/** What the bell says in this layout: the bar's key, or the phone's More. */
 export function bell(page, width) {
   return width < 900
     ? page.locator(".topbar__more.is-attn")
-    : page.locator(".app-header .cx__btn--attn");
+    : page.locator(".cx__btn--attn");
 }
 
 /** The sheet of notices, by this layout's road to it. */

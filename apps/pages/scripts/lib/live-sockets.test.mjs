@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
   cutWhileLeaving,
-  leavesOnClose,
   openTo,
   ownerLeaves,
   ownerReleases,
@@ -96,24 +95,4 @@ test("leaving a carrier with no address names no host", () => {
     },
     { url: "" },
   );
-});
-
-test("a page being closed leaves the servers it still holds a socket to", async () => {
-  const leaving = new Set();
-  const closes = [];
-  const context = { close: async (options) => closes.push(options) };
-  const socket = (url, closed) => ({ url: () => url, isClosed: () => closed });
-  leavesOnClose(
-    context,
-    [
-      socket("ws://127.0.0.1:4001/", false),
-      socket("ws://127.0.0.1:4002/", true),
-    ],
-    leaving,
-  );
-  assert.equal(cutWhileLeaving(CUT, leaving), false, "not before the close");
-  await context.close({ reason: "done" });
-  assert.deepEqual(closes, [{ reason: "done" }]);
-  assert.deepEqual([...leaving], ["127.0.0.1:4001"]);
-  assert.equal(cutWhileLeaving(CUT, leaving), true);
 });

@@ -1,6 +1,5 @@
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import type { AccountItem } from "@opensesame/vault-core";
-import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { AccountMethods } from "./AccountMethods.js";
 import { AccountWebsites } from "./AccountWebsites.js";
 import { ResetEmailField } from "./ResetEmailField.js";
@@ -15,10 +14,6 @@ export function AccountFields({
   liveRoll: boolean;
   onPatch: (changes: Partial<AccountItem>) => void;
 }) {
-  // A walkthrough may point at the username; it never types into it.
-  const usernameGuide = useGuideTarget<HTMLInputElement>(
-    "item.editor.username",
-  );
   return (
     <div className="editor__grid">
       <AccountWebsites
@@ -29,10 +24,7 @@ export function AccountFields({
         <label htmlFor="username">Username / ID</label>
         <input
           id="username"
-          ref={usernameGuide}
           autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
           maxLength={FIELD_LIMITS.line}
           value={draft.username}
           onChange={(event) => onPatch({ username: event.target.value })}

@@ -57,7 +57,6 @@ import {
   moveAdvancesTheTour,
 } from "./lib/tutorial-interact.mjs";
 import { createTutorialPageFactory, isPhone } from "./lib/tutorial-page.mjs";
-import { walkPasswordOptions } from "./lib/tutorial-pepper.mjs";
 import {
   CONNECTOR_WALK_GOALS,
   seedVault,
@@ -174,9 +173,7 @@ async function sealedShell(width) {
 
 /** The first item and the connector tours are walked by their moves, not Next alone. */
 const walkedByNext = (entry) =>
-  entry.id !== "vault.item.first" &&
-  entry.id !== "vault.item.password-options" &&
-  !CONNECTOR_WALK_GOALS.has(entry.id);
+  entry.id !== "vault.item.first" && !CONNECTOR_WALK_GOALS.has(entry.id);
 const connectorCtx = { sealedShell, guarded, check, base, timings };
 connectorCtx.setWhere = (next) => {
   where = next;
@@ -237,12 +234,17 @@ async function shellPass(width) {
   }
   await walkEntries(page, entries.filter(walkedByNext), { phone, width });
   await walkConnectors(entries, { ...connectorCtx, width, phone });
-  // Held-action walks, each in a vault of its own, done the way a person does.
-  const held = { width, phone, sealedShell, guarded, origin, check, out };
   where = `${width}px first item`;
-  await walkFirstItem(entries, { ...held, keepShots });
-  where = `${width}px password options`;
-  await walkPasswordOptions(entries, { ...held, keepShots });
+  await walkFirstItem(entries, {
+    width,
+    phone,
+    sealedShell,
+    guarded,
+    origin,
+    check,
+    out,
+    keepShots,
+  });
   // A tutorial that points at an item is offered only where the vault holds
   // one, so a second pass adds items the way a person does and walks what the
   // library offers then that it did not before.

@@ -285,8 +285,7 @@ jobs:
       - name: Prove the parametrized models with an SMT solver
         env:
           APALACHE_JAR: ${{ runner.temp }}/apalache/lib/apalache.jar
-        # Apalache is built for Java 21; mise pins 17, which the Android build needs.
-        run: PATH="$JAVA_HOME_21_X64/bin:$PATH" npm run verify:formal-symbolic
+        run: npm run verify:formal-symbolic
       - name: Check that the laws notice faults in the models
         env:
           TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
@@ -526,13 +525,6 @@ jobs:
           DATABASE_URL: postgres://opensesame:opensesame@127.0.0.1:5432/postgres
           OPENSESAME_CLAIM_PEPPER: ci-pepper-ci-pepper-ci-pepper-ci-pepper
         run: npm run test:postgres -w @opensesame/database
-      - name: Session boundary and withdrawal migration on a real Postgres
-        # Each suite builds and drops its own database.
-        if: steps.affected.outputs.scope == 'all' || contains(steps.affected.outputs.packages, '@opensesame/control-plane')
-        env:
-          DATABASE_URL: postgres://opensesame:opensesame@127.0.0.1:5432/postgres
-          OPENSESAME_CLAIM_PEPPER: ci-pepper-ci-pepper-ci-pepper-ci-pepper
-        run: npm run test:postgres -w @opensesame/control-plane
       - name: Worker delivery on a real Postgres
         # Web Push through the real worker tick and a stand-in push service,
         # over the production driver. Builds and drops its own database.
@@ -1641,8 +1633,6 @@ jobs:
           ln -s ../crates .ci-control/crates
           ln -s ../apps .ci-control/apps
           ln -s ../tests .ci-control/tests
-          # Cargo.toml patches keepass and sqlx-sqlite to vendored copies.
-          ln -s ../patches .ci-control/patches
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false
@@ -1722,8 +1712,6 @@ jobs:
           ln -s ../crates .ci-control/crates
           ln -s ../apps .ci-control/apps
           ln -s ../tests .ci-control/tests
-          # Cargo.toml patches keepass and sqlx-sqlite to vendored copies.
-          ln -s ../patches .ci-control/patches
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false

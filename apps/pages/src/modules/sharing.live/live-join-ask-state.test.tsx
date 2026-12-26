@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
+import * as liveSession from "@opensesame/app-core/lib/live/session.js";
+import * as localDirectory from "@opensesame/app-core/lib/local-directory.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   act,
@@ -8,11 +10,35 @@ import {
   renderHook,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
 import { useAsk } from "./live-join-ask-state.js";
 import { LiveJoinAskForm } from "./live-join-route-parts.js";
+
+const sealJoinerVault = vi.hoisted(() => vi.fn());
+
+vi.mock("./live-join-vault-seal.js", () => ({
+  sealJoinerVault,
+}));
+vi.mock("../../screens/unlock/use-passkey-road.js", () => ({
+  usePasskeyRoad: (hostOk: boolean) => hostOk,
+}));
+
+const ownerDirectory = {
+  entries: [{ id: "person-1", kind: "person" }],
+  memberships: [{ principalId: "person-1", role: "owner" }],
+};
+const emptyDirectory = { entries: [], memberships: [] };
+const missingOwner =
+  "This vault has no owner. Create it with a passkey before joining.";
+
+async function settleOwner(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
 
 const link: LiveLink = {
   admission: "open",
@@ -22,19 +48,31 @@ const link: LiveLink = {
 };
 const originalHooks = { ...vaultHooksSeams };
 
+const readLocalDirectory = vi.spyOn(localDirectory, "readLocalDirectory");
+const joinLive = vi.spyOn(liveSession, "joinLive");
+
 beforeEach(() => {
+  sealJoinerVault.mockReset();
+  joinLive.mockReset();
+  joinLive.mockResolvedValue(undefined as never);
+  readLocalDirectory.mockReset();
+  readLocalDirectory.mockResolvedValue(ownerDirectory as never);
   clearJoinDraft();
+  joinDraft.sealBlocked = false;
   joinDraft.name = "  Alex  ";
 });
 afterEach(() => {
   cleanup();
   clearJoinDraft();
+  joinDraft.sealBlocked = false;
   Object.assign(vaultHooksSeams, originalHooks);
 });
 
 describe("the live join ask", () => {
-  it("needs a name on an unlocked device", () => {
+  it("needs a name on an unlocked device", async () => {
     const { result } = renderHook(() => useAsk(link, "unlocked"));
+    expect(result.current.ready).toBe(false);
+    await settleOwner();
     expect(result.current.ready).toBe(true);
     expect(result.current.cleanedName).toBe("Alex");
     act(() => result.current.set.setName("   "));
@@ -43,41 +81,82 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
-  it("creates a new sealed vault when the local vault is locked", () => {
+  it("keeps join shut after a seal failure until a later seal succeeds", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    sealJoinerVault.mockRejectedValueOnce(
+      new Error("Could not record the owner"),
+    );
+    const { result, rerender } = renderHook(
+      ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
+        useAsk(link, status),
+      { initialProps: { status: "empty" as const } },
+    );
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
+    expect(result.current.failed).toBe("Could not record the owner");
+    rerender({ status: "unlocked" });
+    expect(result.current.sealProblem).toBeNull();
+    await settleOwner();
+    expect(result.current.ready).toBe(false);
+    act(() => result.current.set.setName("Grace"));
+    act(() => result.current.set.setCode("bcdf-ghjk"));
+    expect(result.current.failed).toBe("Could not record the owner");
+    expect(result.current.ready).toBe(false);
+    act(() => result.current.setFailed(""));
+    expect(result.current.failed).toBe("");
+    expect(result.current.ready).toBe(false);
+    await act(async () => {
+      await result.current.ask();
+    });
+    expect(result.current.ready).toBe(false);
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    readLocalDirectory.mockResolvedValue(ownerDirectory);
+    rerender({ status: "empty" });
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    rerender({ status: "unlocked" });
+    await settleOwner();
+    expect(result.current.failed).toBe("");
+    expect(result.current.ready).toBe(true);
+  });
+
+  it("still clears an ask failure when the name changes", async () => {
+    joinDraft.failed = "This browser could not make a request code";
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(result.current.ready).toBe(false);
+    act(() => result.current.set.setName("Grace"));
+    expect(result.current.failed).toBe("");
+    expect(result.current.ready).toBe(true);
+  });
+
+  it("needs a passkey-sealed vault when the local vault is locked", () => {
     const { result } = renderHook(() => useAsk(link, "locked"));
     expect(result.current.ready).toBe(false);
     expect(result.current.sealProblem).toBe(
-      "Choose a password for your own vault.",
+      "Create your vault with a passkey before joining.",
     );
-    act(() => {
-      result.current.set.setPassword("copper lantern meadow");
-      result.current.set.setConfirm("copper lantern meadow");
-    });
-    expect(result.current.ready).toBe(true);
   });
 
-  it("creates the joiner's own vault with a password, as the front door does", () => {
+  it("needs a passkey-sealed vault on an empty device, never a password", () => {
     const { result } = renderHook(() => useAsk(link, "empty"));
     expect(result.current.ready).toBe(false);
     expect(result.current.sealProblem).toBe(
-      "Choose a password for your own vault.",
+      "Create your vault with a passkey before joining.",
     );
-    act(() => result.current.set.setPassword("short"));
-    expect(result.current.sealProblem).toMatch(/12 characters/);
-    expect(result.current.ready).toBe(false);
-    act(() => {
-      result.current.set.setPassword("copper lantern meadow");
-      result.current.set.setConfirm("copper lantern meadow");
-    });
-    expect(result.current.sealProblem).toBeNull();
-    expect(result.current.ready).toBe(true);
+    expect(result.current.fields).not.toHaveProperty("password");
   });
 
-  it("asks only for an invite code on an invite link", () => {
+  it("asks only for an invite code on an invite link", async () => {
     const { result, rerender } = renderHook(
       ({ held }: { held: LiveLink }) => useAsk(held, "unlocked"),
       { initialProps: { held: { ...link, admission: "invite" } } },
     );
+    await settleOwner();
     expect(result.current.needsCode).toBe(true);
     expect(result.current.ready).toBe(false);
     act(() => result.current.set.setCode("bcdf-ghjk"));
@@ -88,7 +167,7 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(false);
   });
 
-  it("draws the vault setup on a new device with a visible reason", () => {
+  it("draws passkey vault setup on a new device with a visible reason", () => {
     Object.assign(vaultHooksSeams, {
       useVault: () => ({
         ...vaultStore.getSnapshot(),
@@ -100,10 +179,109 @@ describe("the live join ask", () => {
       "live-name",
       "live-note",
     ]);
-    expect(form.getByLabelText("Your vault password")).toBeTruthy();
-    expect(form.getByLabelText("Type it again")).toBeTruthy();
     expect(
-      form.getByText("Choose a password for your own vault."),
+      form.getByRole("button", { name: "Create vault with passkey" }),
     ).toBeTruthy();
+    expect(
+      form.getByText("Create your vault with a passkey before joining."),
+    ).toBeTruthy();
+    expect(form.queryByLabelText("Your vault password")).toBeNull();
+    expect(
+      form.getByText(/save a recovery key in Settings, under Security/),
+    ).toBeTruthy();
+  });
+
+  it("does not join an unlocked vault left ownerless by a failed rollback", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    expect(result.current.ready).toBe(false);
+    await settleOwner();
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.failed).toBe(missingOwner);
+    expect(result.current.ready).toBe(false);
+    await act(async () => {
+      await result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+    expect(result.current.ready).toBe(false);
+  });
+
+  it("does not call joinLive when the owner disappears before the ask", async () => {
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(result.current.ready).toBe(true);
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    await act(async () => {
+      await result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.failed).toBe(missingOwner);
+    expect(result.current.ready).toBe(false);
+  });
+
+  it("joins an unlocked vault that has an owner", async () => {
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(result.current.ready).toBe(true);
+    await act(async () => {
+      await result.current.ask();
+    });
+    expect(joinLive).toHaveBeenCalledTimes(1);
+    expect(joinLive).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Alex", link }),
+    );
+  });
+
+  it("seals an unlocked vault that has no owner so the person can repair it", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(result.current.ready).toBe(false);
+    sealJoinerVault.mockImplementationOnce(async () => {
+      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    });
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vaultStatus: "unlocked",
+        cleanedName: "Alex",
+      }),
+    );
+    await settleOwner();
+    expect(joinDraft.sealBlocked).toBe(false);
+    expect(result.current.ready).toBe(true);
+  });
+
+  it("does not seal again when the unlocked vault already has an owner", async () => {
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).not.toHaveBeenCalled();
+  });
+
+  it("shows the passkey seal when an unlocked vault has no owner", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    Object.assign(vaultHooksSeams, {
+      useVault: () => ({
+        ...vaultStore.getSnapshot(),
+        status: "unlocked" as const,
+      }),
+    });
+    const view = render(<LiveJoinAskForm held={link} />);
+    await settleOwner();
+    const form = within(view.container);
+    expect(
+      form.getByRole("button", { name: "Record vault owner" }),
+    ).toBeTruthy();
+    expect(form.getByRole("img", { name: missingOwner })).toBeTruthy();
+    expect(form.getByRole("button", { name: "Ask to join" })).toHaveProperty(
+      "disabled",
+      true,
+    );
   });
 });

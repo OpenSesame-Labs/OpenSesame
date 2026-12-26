@@ -76,7 +76,6 @@ condition = "AND"
 paths = [
   '''^apps/browser-extension/runner/vault\.ts$''',
   '''^apps/pages/src/screens/UnlockScreen\.tsx$''',
-  '''^apps/pages/src/screens/door/CreateVaultForm\.tsx$''',
   '''^apps/pages/src/screens/unlock/labels\.ts$''',
   '''^apps/pages/src/sections/connections/secret-backends/SecretBackendItemFields\.tsx$''',
   '''^apps/pages/src/sections/settings/VaultKeyProtectionCeremonies\.tsx$''',
@@ -185,15 +184,11 @@ regexes = ['''^secret$''']
 # `proof-full-access-api-key` matches any quoted `prf_[A-Za-z0-9_-]{20,80}`.
 # `prf_enabled_without_output` and `prf_extension_unavailable` are the string
 # literal error codes of the WebAuthn PRF adapter ("prf" = pseudo-random
-# function), not Proof API keys. Exact values, one directory and the unlock
-# screen test that raises the second one.
+# function), not Proof API keys. Exact values, one directory.
 # ---------------------------------------------------------------------------
 [[allowlists]]
 description = "WebAuthn PRF error-code identifiers that collide with the Proof API key prefix"
 targetRules = ["proof-full-access-api-key"]
 condition = "AND"
-paths = [
-  '''^packages/app-core/src/lib/vault/protection/adapters/''',
-  '''^apps/pages/src/screens/UnlockScreen\.passkey-kind\.test\.tsx$''',
-]
+paths = ['''^packages/app-core/src/lib/vault/protection/adapters/''']
 regexes = ['''^prf_(?:enabled_without_output|extension_unavailable)$''']

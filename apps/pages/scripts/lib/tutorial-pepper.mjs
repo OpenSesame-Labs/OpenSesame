@@ -1,24 +1,117 @@
 import { closeWithZoomCheck } from "./tutorial-interact.mjs";
-import { tutorialStepChecker } from "./tutorial-measure.mjs";
-import { readStep, startTutorial } from "./tutorial-walk.mjs";
 
 const COPIED_MESSAGE = "Copied. Add your secret if pepper is on.";
 
-/**
- * The first-password walk leaves Password options closed and pepper at its
- * default. A run that sets a pepper position, or empties the generator's
- * rules, opens the options itself, off the walk, so its checks have a panel.
- */
-export async function preparePepperPosition(page) {
-  const position = process.env.TUTORIALS_PEPPER_POSITION;
-  const failure = process.env.TUTORIALS_GENERATION_FAILURE === "1";
-  const after = process.env.TUTORIALS_PEPPER_AFTER_GENERATE === "1";
-  if (!position && !after && !failure) return;
-  await page.getByRole("button", { name: "Password options" }).first().click();
-  if (!position) return;
-  await page
-    .getByRole("textbox", { name: "Pepper goes", exact: true })
-    .fill(position === "empty" ? "0:" : position);
+function keepPepper() {
+  return (
+    process.env.TUTORIALS_PEPPER_OFF !== "1" &&
+    (process.env.TUTORIALS_PEPPER_ON === "1" ||
+      Boolean(process.env.TUTORIALS_PEPPER_POSITION) ||
+      process.env.TUTORIALS_PEPPER_AFTER_GENERATE === "1")
+  );
+}
+
+export async function preparePepperStep(page, step, check, first, label) {
+  await step("editor.pepper-options", first + 3);
+  if (process.env.TUTORIALS_PEPPER_BACK !== "1") return;
+  const options = page
+    .getByRole("button", { name: "Password options" })
+    .first();
+  await options.click();
+  const waiting = page.locator(
+    '.coach[data-coach-target="editor.pepper-options"][data-coach-degraded="true"]',
+  );
+  await waiting.waitFor({ timeout: 15000 });
+  await options.click();
+  await step("editor.pepper-options", first + 3);
+  check(
+    await page.getByLabel("Include pepper").isChecked(),
+    `${label}: closing options does not change the pepper choice`,
+  );
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await step("editor.password-options", first + 2);
+  const next = page.locator(".coach__btn--go");
+  check(
+    (await next.getAttribute("aria-disabled")) !== "true",
+    `${label}: Back recognizes that password options are already open`,
+  );
+  check(
+    (await page.locator(".coach__text").innerText()).includes(
+      "Password options are open. Select Next.",
+    ),
+    `${label}: Back describes the open options`,
+  );
+  await next.click();
+  await step("editor.pepper-options", first + 3);
+}
+
+export async function choosePepper(page, check, label, phone) {
+  const pepper = page.getByLabel("Include pepper");
+  const pepperLabel = page
+    .getByText("Include pepper", { exact: true })
+    .locator("..");
+  check(await pepper.isChecked(), `${label}: pepper stays on by default`);
+  if (phone) {
+    const bounds = await pepperLabel.boundingBox();
+    check(
+      Boolean(bounds && bounds.width >= 44 && bounds.height >= 44),
+      `${label}: the entire pepper label is a 44px touch target`,
+    );
+  }
+  if (!keepPepper()) {
+    if (phone) await pepperLabel.tap();
+    else await pepperLabel.click();
+    check(
+      !(await pepper.isChecked()),
+      `${label}: pepper is off for the walkthrough`,
+    );
+  }
+  if (process.env.TUTORIALS_PEPPER_POSITION) {
+    await page
+      .getByRole("textbox", { name: "Pepper goes", exact: true })
+      .fill(
+        process.env.TUTORIALS_PEPPER_POSITION === "empty"
+          ? "0:"
+          : process.env.TUTORIALS_PEPPER_POSITION,
+      );
+  }
+  await page.locator(".coach__btn--go").click();
+}
+
+export async function revisitPepper(page, step, check, first, label) {
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  const next = page.locator(".coach__btn--go");
+  const pepper = page.getByLabel("Include pepper");
+  const enabled = keepPepper();
+  const position = page.getByRole("textbox", {
+    name: "Pepper goes",
+    exact: true,
+  });
+  await back.click();
+  await step("editor.pepper-options", first + 3);
+  check(
+    (await pepper.isChecked()) === enabled,
+    `${label}: Back keeps the pepper choice`,
+  );
+  check(
+    (await next.getAttribute("aria-disabled")) !== "true",
+    `${label}: either pepper choice allows Next`,
+  );
+  const previousPosition = enabled ? await position.inputValue() : "";
+  await pepper.click();
+  await step("editor.pepper-options", first + 3);
+  check(
+    (await pepper.isChecked()) !== enabled,
+    `${label}: changing pepper does not advance`,
+  );
+  await pepper.click();
+  check(
+    (await pepper.isChecked()) === enabled,
+    `${label}: pepper choice can be restored`,
+  );
+  if (enabled) await position.fill(previousPosition);
+  await next.click();
+  await step("editor.generate-password", first + 4);
 }
 
 async function captureTutorialState(page, name) {
@@ -39,7 +132,7 @@ export async function recoverEmptyGeneration(
 ) {
   if (process.env.TUTORIALS_PEPPER_POSITION !== "empty") return;
   await generate.click();
-  const recovery = await step("editor.pepper-options", first + 3);
+  const recovery = await step("editor.pepper-options", first + 4);
   check(
     recovery.text.includes("Set the pepper position to end") &&
       (await page
@@ -54,7 +147,7 @@ export async function recoverEmptyGeneration(
   });
   await position.click();
   await position.fill("end");
-  await step("editor.generate-password", first + 3);
+  await step("editor.generate-password", first + 4);
 }
 
 /** A changed slice must not make the tutorial claim an empty copy. */
@@ -65,9 +158,9 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
   await page
-    .locator('.coach[data-coach-step="7"][data-coach-target="item.edit"]')
+    .locator('.coach[data-coach-step="8"][data-coach-target="item.edit"]')
     .waitFor({ timeout: 30000 });
-  const detail = await step("item.edit", first + 5);
+  const detail = await step("item.edit", first + 6);
   check(
     detail.text.includes("Select Edit") &&
       (await page.getByText(/No generated characters to copy/).isVisible()),
@@ -75,7 +168,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   );
   await captureTutorialState(page, "pepper-detail-recovery");
   await page.getByRole("link", { name: "Edit", exact: true }).click();
-  const editor = await step("editor.pepper-options", first + 5);
+  const editor = await step("editor.pepper-options", first + 6);
   check(
     editor.text.includes("Set the pepper position to end"),
     `${label}: the editor explains how to restore a copyable password`,
@@ -87,7 +180,7 @@ export async function recoverEmptyPepper(page, step, check, first, label) {
   });
   await position.click();
   await position.fill("end");
-  const save = await step("item.editor.save", first + 5);
+  const save = await step("item.editor.save", first + 6);
   check(
     save.text.includes("Select Save item"),
     `${label}: the corrected password is ready to save`,
@@ -104,7 +197,7 @@ export async function saveAndCopyPassword(
 ) {
   await recoverEmptyPepper(page, step, check, first, label);
   await page.getByRole("button", { name: "Save item" }).click();
-  await step("item.copy-generated", first + 5);
+  await step("item.copy-generated", first + 6);
   check(
     await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
     `${label}: Back does not return to the closed editor`,
@@ -140,7 +233,7 @@ export async function saveAndCopyPassword(
         '[data-guide-targets~="item.copy-generated"][aria-label="Copy rest of password"]',
       )
       .waitFor({ state: "visible", timeout: 15000 });
-    await step("item.copy-generated", first + 5);
+    await step("item.copy-generated", first + 6);
     await captureTutorialState(page, "pepper-copy-rest");
     check(
       (await page
@@ -190,66 +283,4 @@ export async function saveAndCopyPassword(
     (await page.locator(".coach").count()) === 0,
     `${label}: finishing does not immediately start another tutorial`,
   );
-}
-
-/** Password options and pepper, walked by doing what each step asks. */
-async function passwordOptionsPass({
-  page,
-  check,
-  phone,
-  out,
-  width,
-  keepShots,
-}) {
-  const label = "password options";
-  await startTutorial(page, "vault.item.password-options");
-  const step = tutorialStepChecker(page, check, phone, 4, label, readStep, {
-    out,
-    width,
-    keepShots,
-  });
-  await step("", 1);
-  await page.locator(".coach__btn--go").click();
-  await step("vault.create", 2);
-  await page
-    .locator('[data-guide-targets~="vault.create"]:visible')
-    .first()
-    .click();
-  await step("editor.password-options", 3);
-  check(
-    (await page.locator(".coach__btn--go").getAttribute("aria-disabled")) ===
-      "true",
-    `${label}: Next cannot skip opening Password options`,
-  );
-  check(
-    await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
-    `${label}: Back cannot return to the hidden New item`,
-  );
-  await page
-    .locator('[data-guide-targets~="editor.password-options"]:visible')
-    .first()
-    .click();
-  await step("editor.pepper-options", 4);
-  check(
-    await page.getByLabel("Include pepper").isChecked(),
-    `${label}: pepper stays at its default`,
-  );
-  await page.locator(".coach__btn--go").click();
-  await page.getByRole("button", { name: /^Done/ }).click();
-  await page.locator(".coach").waitFor({ state: "detached", timeout: 15000 });
-}
-
-/** A separate vault, as the first item's walk has, so no other tour moves. */
-export async function walkPasswordOptions(entries, options) {
-  if (!entries.some((entry) => entry.id === "vault.item.password-options"))
-    return;
-  const { width, phone, sealedShell, guarded, check, out, keepShots } = options;
-  const isolated = await sealedShell(width);
-  try {
-    await guarded(isolated.page, "password-options", () =>
-      passwordOptionsPass({ ...isolated, check, phone, out, width, keepShots }),
-    );
-  } finally {
-    await isolated.context.close();
-  }
 }

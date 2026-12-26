@@ -5,10 +5,12 @@
  */
 import { loadPack, packEntries } from "@opensesame/vault-item-types";
 import { afterEach } from "vitest";
+import { clearNotices } from "./lib/notices.js";
+import { refusePasswordSealForTests } from "./lib/vault/unlock-secret-guard.js";
 import { configureHost } from "./host.js";
 import { installWipeGuard } from "./lib/duress/wipe/test-guard.js";
-import { assertOwnedStorageWrites } from "./test-host-storage-writes.js";
 import { createTestHost, repairInertWebStorage } from "./test-host.js";
+import { assertOwnedStorageWrites } from "./test-host-storage-writes.js";
 
 // Built-in packs arrive on demand in the app (ADR 0165); these suites are
 // written against the whole corpus, so they switch every pack on first.
@@ -19,6 +21,10 @@ configureHost(createTestHost());
 
 // A test that wrote a Web Storage key the app does not own fails here, even
 // when the code under test swallowed the write's outcome.
+afterEach(() => {
+  refusePasswordSealForTests();
+  clearNotices();
+});
 afterEach(assertOwnedStorageWrites);
 
 // The duress wipe removes every vault in the origin's storage: a test that
