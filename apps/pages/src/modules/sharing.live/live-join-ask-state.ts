@@ -26,7 +26,10 @@ import {
   useDraftField,
 } from "./live-hooks.js";
 import { liveTrustRefusal } from "./live-join-trust.js";
-import { sealJoinerVault } from "./live-join-vault-seal.js";
+import {
+  LiveJoinRecoveryOfferError,
+  sealJoinerVault,
+} from "./live-join-vault-seal.js";
 
 /**
  * What the joiner typed. A passkey seals the vault, so these fields have no
@@ -452,11 +455,41 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     sealAbort.current = controller;
     setSealBusy(true);
     const tombBeforeSeal = store.activeTomb();
-    const latchOfferFailure = (words: string) => {
+    const latchOfferFailure = (error: unknown, words: string) => {
       setSealBlocked(true);
       reportLiveOutcome("Live session", words);
       setFailed(words);
-      rememberRecoveryOwed(store.activeTomb(), words);
+      // A passkey cancel or a rollback is not a recovery debt. Reloading
+      // that sentence blocks Join on "Offer recovery key" for a prior vault
+      // that already has an owner. Only the offer throw is stored.
+      if (error instanceof LiveJoinRecoveryOfferError) {
+        rememberRecoveryOwed(store.activeTomb(), words);
+      }
+    };
+    // Passkey create and cancel land here, including a rollback onto a prior
+    // tomb. Forget any debt on both tombs: a seal can switch which one is
+    // active. An owner keeps the passkey sentence without a recovery latch.
+    // No owner is the missing-owner hold, which is not that debt.
+    const notePasskeySealFailure = async (words: string, aborted: boolean) => {
+      forgetRecoveryOwed(tombBeforeSeal);
+      forgetRecoveryOwed(store.activeTomb());
+      const read = await readDirectoryOwner(store.activeTomb());
+      if (aborted) {
+        // The form closed. No owner keeps the missing-owner hold without a
+        // new sentence. An owner on the vault we returned to is not that
+        // hold and is not a recovery debt.
+        setSealBlocked(!read.owned);
+        return;
+      }
+      if (read.owned) {
+        setSealBlocked(false);
+        reportLiveOutcome("Live session", words);
+        setFailed(words);
+        return;
+      }
+      setSealBlocked(true);
+      reportLiveOutcome("Live session", MISSING_OWNER);
+      setFailed(MISSING_OWNER);
     };
     // Success is the only path that clears a latch's words. recoveryOwed()
     // is false for a missing-owner hold, and blanking that sentence here
@@ -491,35 +524,36 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       setFailed("");
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
-      // The offer did not finish. An unlocked repair writes the owner and
-      // then offers the recovery key. The offer throwing leaves an owner.
-      // A locked-device rollback can land on a prior tomb that already has
-      // an owner, and offerRecoveryKey can throw after an empty-device
-      // seal. The directory can look owned while the vault is still locked
-      // or empty. That is not success: clearing failed and bumping the
-      // seal generation would open Join and skip the recovery sheet.
       const words = sealFailureWords(error);
+      // Closing the form while a recovery debt is already on the sheet
+      // keeps that debt. A passkey cancel is not that sheet.
+      if (controller.signal.aborted && recoveryOwed()) return;
+      if (!(error instanceof LiveJoinRecoveryOfferError)) {
+        await notePasskeySealFailure(words, controller.signal.aborted);
+        return;
+      }
+      // The offer threw after an owner existed. An unlocked repair writes
+      // the owner and then offers the key. A locked-device seal can throw
+      // from the offer after an empty-device seal. The directory can look
+      // owned while the vault is still locked or empty. That is not
+      // success: clearing failed and bumping the seal generation would
+      // open Join and skip the sheet.
       if (controller.signal.aborted) {
-        // Closing the form aborts the attempt. A recovery debt already on
-        // the sheet stays, words and all. A missing-owner hold is not that
-        // debt until this attempt writes an owner. Once an owner has landed
-        // and the offer left words, those words are the debt, including the
-        // first seal, which held no latch. `setSealBlocked(!owned)` would
-        // clear it and drop the sentence, and the next visit would open
-        // Join. No owner keeps the hold without replacing its sentence.
-        // A thrown directory read is not "no owner": directoryOwner reports
-        // that as false, and returning here without the offer words would
-        // let the next successful read open Join.
-        if (recoveryOwed()) return;
+        // A missing-owner hold is not that debt until this attempt writes
+        // an owner. Once an owner has landed and the offer left words,
+        // those words are the debt, including the first seal, which held
+        // no latch. No owner keeps the hold without replacing its sentence.
+        // A thrown directory read is not "no owner": returning here without
+        // the offer words would let the next successful read open Join.
         const read = await readDirectoryOwner(store.activeTomb());
         if ((read.owned || read.readFailed) && words.length > 0) {
-          latchOfferFailure(words);
+          latchOfferFailure(error, words);
           return;
         }
         setSealBlocked(!read.owned);
         return;
       }
-      latchOfferFailure(words);
+      latchOfferFailure(error, words);
     } finally {
       sealInFlight.current = false;
       if (sealAbort.current === controller) {

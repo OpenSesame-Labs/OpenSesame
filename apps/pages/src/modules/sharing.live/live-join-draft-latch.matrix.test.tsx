@@ -39,12 +39,16 @@ import {
   liveJoinRecoveryDebtKey,
   useAsk,
 } from "./live-join-ask-state.js";
+import { LiveJoinRecoveryOfferError } from "./live-join-vault-seal.js";
 
 const sealJoinerVault = vi.hoisted(() => vi.fn());
 
-vi.mock("./live-join-vault-seal.js", () => ({
-  sealJoinerVault,
-}));
+vi.mock("./live-join-vault-seal.js", async () => {
+  const actual = await vi.importActual<
+    typeof import("./live-join-vault-seal.js")
+  >("./live-join-vault-seal.js");
+  return { ...actual, sealJoinerVault };
+});
 vi.mock("../../screens/unlock/use-passkey-road.js", () => ({
   usePasskeyRoad: (hostOk: boolean) => hostOk,
 }));
@@ -298,7 +302,7 @@ function throwOfferAfterOwner(): { failed: string; sealBlocked: boolean } {
     during.failed = joinDraft.failed;
     during.sealBlocked = joinDraft.sealBlocked;
     readLocalDirectory.mockResolvedValue(ownerDirectory as never);
-    throw new Error(RECOVERY_FAILED);
+    throw new LiveJoinRecoveryOfferError(RECOVERY_FAILED);
   });
   return during;
 }
@@ -317,7 +321,7 @@ function hangOfferThenDirectoryReadRejects(): Promise<void> {
     return new Promise((_resolve, reject) => {
       const fail = () => {
         readLocalDirectory.mockRejectedValueOnce(new Error("unreadable"));
-        reject(new Error(RECOVERY_FAILED));
+        reject(new LiveJoinRecoveryOfferError(RECOVERY_FAILED));
       };
       const signal = input?.signal;
       if (!signal || signal.aborted) {
@@ -340,7 +344,8 @@ function hangOfferAfterOwner(): Promise<void> {
     readLocalDirectory.mockResolvedValue(ownerDirectory as never);
     markStarted();
     return new Promise((_resolve, reject) => {
-      const fail = () => reject(new Error(RECOVERY_FAILED));
+      const fail = () =>
+        reject(new LiveJoinRecoveryOfferError(RECOVERY_FAILED));
       const signal = input?.signal;
       if (!signal || signal.aborted) {
         fail();
@@ -728,6 +733,86 @@ describe("a reload keeps the recovery debt", () => {
     expect(joinDraft.failed).toBe(RECOVERY_FAILED);
     await act(async () => {
       await result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+  });
+});
+
+function storedRecoveryDebt(): string | null {
+  return sessionStore().getItem(
+    liveJoinRecoveryDebtKey(vaultStore.activeTomb()),
+  );
+}
+
+describe("recovery debt follows the offer, not a passkey rejection", () => {
+  it("does not store a debt or keep a recovery latch when passkey create rejects", async () => {
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    sealJoinerVault.mockRejectedValueOnce(new Error("passkey cancelled"));
+    const { result, unmount } = renderHook(() => useAsk(link, "locked"));
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(storedRecoveryDebt()).toBeNull();
+    expect(joinDraft.sealBlocked).toBe(false);
+    expect(joinDraft.failed).toBe("passkey cancelled");
+    unmount();
+
+    // Reload drops the in-memory sentence. Nothing was stored, so Join opens
+    // on the prior owned vault instead of "Offer recovery key".
+    clearJoinDraft();
+    joinDraft.name = "  Alex  ";
+    const next = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(storedRecoveryDebt()).toBeNull();
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: true,
+      sealBlocked: false,
+      failed: "",
+    });
+    await act(async () => {
+      await next.result.current.ask();
+    });
+    expect(joinLive).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores a debt when the recovery offer throws", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory as never);
+    sealJoinerVault.mockImplementationOnce(async () => {
+      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+      throw new LiveJoinRecoveryOfferError(RECOVERY_FAILED);
+    });
+    const { result, unmount } = renderHook(() => useAsk(link, "empty"));
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(storedRecoveryDebt()).toBe(RECOVERY_FAILED);
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe(RECOVERY_FAILED);
+    unmount();
+
+    // A reload drops the draft. The session debt comes back as the latch.
+    joinDraft.sealBlocked = false;
+    joinDraft.failed = "";
+    clearJoinDraft();
+    joinDraft.name = "  Alex  ";
+    const next = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(storedRecoveryDebt()).toBe(RECOVERY_FAILED);
+    expect({
+      ready: next.result.current.ready,
+      sealBlocked: next.result.current.sealBlocked,
+      failed: next.result.current.failed,
+    }).toEqual({
+      ready: false,
+      sealBlocked: true,
+      failed: RECOVERY_FAILED,
+    });
+    await act(async () => {
+      await next.result.current.ask();
     });
     expect(joinLive).not.toHaveBeenCalled();
   });
