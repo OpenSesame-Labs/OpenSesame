@@ -80,22 +80,13 @@ export type JoinDraft = {
   code: string;
   name: string;
   note: string;
-  /**
-   * Why the last ask failed. The form mounts afresh after one. While
-   * `sealBlocked` is set, closing the form keeps this text so a missing
-   * owner is not read later as a recovery offer.
-   */
+  /** Why the last ask failed: the form mounts afresh after one. */
   failed: string;
   /**
    * A passkey seal failed before an owner existed. Field edits and clearing
    * `failed` do not lift it. A later successful seal does.
    */
   sealBlocked: boolean;
-  /**
-   * Tomb the in-memory recovery latch was stored for. Empty when this slot
-   * is not that debt. Another vault must not inherit the sentence.
-   */
-  recoveryTomb: string;
   /** A refusal that holds the Ask key until the peer trust signal changes. */
   alarm: string;
   /** Whether to use the servers the link names (shown before any contact). */
@@ -112,7 +103,6 @@ export const joinDraft: JoinDraft = {
   note: "",
   failed: "",
   sealBlocked: false,
-  recoveryTomb: "",
   alarm: "",
   useRoutes: true,
   peerTrust: "",
@@ -145,22 +135,15 @@ export function clearJoinDraft(): void {
   if (joinDraft.link) closeInvite({ kind: "live", link: joinDraft.link });
   // sealBlocked stays. Closing the form is not a seal and not recovery:
   // Join must stay shut while this tab still holds an ownerless vault.
-  // The failure text stays with that latch. Wiping it would leave "", and
-  // the next owner read would treat the blank as a recovery offer.
   const sealBlocked = joinDraft.sealBlocked;
-  const failed = sealBlocked ? joinDraft.failed : "";
-  // The tomb travels with the latch. Closing the form is not a tomb change,
-  // and a later vault must not read this sentence as its own debt.
-  const recoveryTomb = sealBlocked ? joinDraft.recoveryTomb : "";
   Object.assign(joinDraft, {
     link: null,
     pasted: "",
     code: "",
     name: "",
     note: "",
-    failed,
+    failed: "",
     sealBlocked,
-    recoveryTomb,
     alarm: "",
     useRoutes: true,
     peerTrust: "",

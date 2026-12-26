@@ -103,10 +103,10 @@ describe("starting a vault from a file at the front door", () => {
 });
 
 describe("a file held for a vault", () => {
-  it("is still held on the passkey seal, and can be removed there", async () => {
+  it("is still held on the passkey seal, and can be removed there", () => {
     render(<UnlockScreen />);
     choose(env());
-    await goLocalOnly();
+    goLocalOnly();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Use a passkey",
     );

@@ -15,13 +15,8 @@
  * Native OPFS survives a navigation. The memory directory does not, so when
  * the native call throws, file bytes and directory names are stored in
  * IndexedDB (`__opfsFallback`) and copied into the next document's directory
- * before `getDirectory` returns it. A file put is bound to that file record:
- * if the path was removed and recreated while the write waited, the removed
- * bytes are not stored for the new file. A directory handle that
- * `removeEntry` has marked gone does not create children, so `rememberFile`
- * and `rememberDir` cannot write those paths back. Overlapping
- * `getDirectory` calls share one native-or-memory resolution. Nothing is
- * written there when native OPFS succeeds.
+ * before `getDirectory` returns it. Nothing is written there when native
+ * OPFS succeeds.
  */
 export function memoryOpfs() {
   const encoder = new TextEncoder();
@@ -89,7 +84,6 @@ export function memoryOpfs() {
   }
 
   const byPath = new Map();
-  const dirByPath = new Map();
   let hydrating = false;
   let hydrated = null;
   let dbPromise = null;
@@ -141,51 +135,20 @@ export function memoryOpfs() {
     return pending;
   }
 
-  async function rememberFile(entry) {
-    if (hydrating || !entry?.path) return;
-    // close() snapshots this file object, then waits on IndexedDB.
-    // removeEntry can mark it gone and a new file can take the same path
-    // during that wait. The path string is not identity: a put would store
-    // the removed bytes for the new file. Continue only while the map still
-    // holds this object. Check before the transaction and again after openDb.
-    if (entry.gone || byPath.get(entry.path) !== entry) return;
-    const copy = new Uint8Array(entry.bytes.byteLength);
-    copy.set(entry.bytes);
+  async function rememberFile(path, bytes) {
+    if (hydrating || !path) return;
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
     const db = await openDb();
-    if (entry.gone || byPath.get(entry.path) !== entry) return;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
-    tx.objectStore(STORE).put(copy, `f:${entry.path}`);
+    tx.objectStore(STORE).put(copy, `f:${path}`);
     await done;
-  }
-
-  /**
-   * removeEntry marks matching file and directory records gone, then forgetPath
-   * can delete their rows while a remember call is still waiting on IndexedDB.
-   */
-  function markRememberedGone(path) {
-    const prefix = `${path}/`;
-    for (const map of [byPath, dirByPath]) {
-      for (const key of [...map.keys()]) {
-        if (key !== path && !key.startsWith(prefix)) continue;
-        const record = map.get(key);
-        if (record) record.gone = true;
-        map.delete(key);
-      }
-    }
   }
 
   async function rememberDir(path) {
     if (hydrating || !path) return;
-    // getDirectoryHandle records the directory, then waits on IndexedDB.
-    // removeEntry can mark that directory gone and forgetPath can delete
-    // its row during that wait. A put afterwards would resurrect it.
-    // Check before the transaction and again after openDb, before put.
-    const current = dirByPath.get(path);
-    if (!current || current.gone) return;
     const db = await openDb();
-    const still = dirByPath.get(path);
-    if (!still || still.gone) return;
     const tx = db.transaction(STORE, "readwrite");
     const done = txDone(tx);
     tx.objectStore(STORE).put(1, `d:${path}`);
@@ -230,14 +193,8 @@ export function memoryOpfs() {
     const keysRequest = store.getAllKeys();
     const valuesRequest = store.getAll();
     const done = txDone(tx);
-    // Both requests are already in flight. Attach each handler before
-    // awaiting either: IndexedDB does not replay a success that landed
-    // while this function was still waiting on the other request, and
-    // hydrate() would never settle.
-    const keysPromise = requestResult(keysRequest);
-    const valuesPromise = requestResult(valuesRequest);
-    const keys = await keysPromise;
-    const values = await valuesPromise;
+    const keys = await requestResult(keysRequest);
+    const values = await requestResult(valuesRequest);
     await done;
     const rows = [];
     for (let index = 0; index < keys.length; index += 1) {
@@ -342,7 +299,7 @@ export function memoryOpfs() {
             return enqueue(async () => {
               if (aborted || entry.gone) return;
               entry.bytes = next;
-              await rememberFile(entry);
+              await rememberFile(entry.path, entry.bytes);
             });
           },
           abort() {
@@ -362,15 +319,11 @@ export function memoryOpfs() {
     const files = new Map();
     const dir = {
       kind: "directory",
-      gone: false,
       name,
       async isSameEntry(other) {
         return other === dir;
       },
       async getFileHandle(fileName, options) {
-        // Creating here would put the file back into byPath and rememberFile
-        // would store the removed directory's path again.
-        if (dir.gone) throw new DOMException("gone", "NotFoundError");
         const childPath = dirPath ? `${dirPath}/${fileName}` : fileName;
         const held = entries.get(fileName);
         if (held?.kind === "directory") {
@@ -399,9 +352,6 @@ export function memoryOpfs() {
         return handle;
       },
       async getDirectoryHandle(dirName, options) {
-        // Creating here would register the child and rememberDir would write
-        // the removed directory's path back into IndexedDB.
-        if (dir.gone) throw new DOMException("gone", "NotFoundError");
         const childPath = dirPath ? `${dirPath}/${dirName}` : dirName;
         const held = entries.get(dirName);
         if (held?.kind === "file") {
@@ -413,7 +363,6 @@ export function memoryOpfs() {
         }
         const child = makeDirectory(dirName, childPath);
         entries.set(dirName, child);
-        dirByPath.set(childPath, child);
         if (!hydrating) await rememberDir(childPath);
         return child;
       },
@@ -423,8 +372,14 @@ export function memoryOpfs() {
         if (!held) throw new DOMException("gone", "NotFoundError");
         // Mark every file record gone before dropping the name, so a writable
         // opened earlier cannot close back into a file this call removed.
-        if (held.kind === "file" || held.kind === "directory") held.gone = true;
-        markRememberedGone(childPath);
+        const prefix = `${childPath}/`;
+        if (held.kind === "file") held.gone = true;
+        for (const key of [...byPath.keys()]) {
+          if (key !== childPath && !key.startsWith(prefix)) continue;
+          const record = byPath.get(key);
+          if (record) record.gone = true;
+          byPath.delete(key);
+        }
         const markTree = (node) => {
           if (!node || node.kind === "file") {
             if (node) node.gone = true;
@@ -438,8 +393,6 @@ export function memoryOpfs() {
         if (!hydrating) await forgetPath(childPath);
       },
       markGone() {
-        dir.gone = true;
-        if (dirPath) dirByPath.delete(dirPath);
         for (const [entryName, held] of [...entries]) {
           const childPath = dirPath ? `${dirPath}/${entryName}` : entryName;
           if (held.kind === "file") {
@@ -533,37 +486,14 @@ export function memoryOpfs() {
   const proto = Object.getPrototypeOf(storage);
   const original = proto?.getDirectory ?? storage.getDirectory;
   const native = typeof original === "function" ? original.bind(storage) : null;
-  /**
-   * Once memory fallback is chosen, never return a different native root.
-   * The flight promise is assigned before the first await so overlapping
-   * callers share that one probe instead of each reading native themselves.
-   */
+  /** Once memory fallback is chosen, never return a different native root. */
   let directoryMode = null;
-  let directoryFlight = null;
-
-  function getDirectory() {
+  async function getDirectory() {
     if (directoryMode === "memory") {
       globalThis.__opfsMode = "memory";
-      return hydrate().then(() => root);
+      await hydrate();
+      return root;
     }
-    if (directoryFlight) return directoryFlight;
-    let resolveFlight;
-    let rejectFlight;
-    const flight = new Promise((resolve, reject) => {
-      resolveFlight = resolve;
-      rejectFlight = reject;
-    });
-    directoryFlight = flight;
-    settleDirectory().then(resolveFlight, rejectFlight);
-    // `finally` returns a new promise. Swallow that copy so a rejected probe
-    // is still reported to the caller without an unhandled rejection here.
-    flight.finally(() => {
-      if (directoryFlight === flight) directoryFlight = null;
-    }).catch(() => {});
-    return flight;
-  }
-
-  async function settleDirectory() {
     if (native) {
       try {
         const real = await native();

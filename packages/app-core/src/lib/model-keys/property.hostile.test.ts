@@ -5,7 +5,7 @@
  * `property.conservation.test.ts`.)
  */
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parseModelAccessDetails } from "./details.js";
 import { ModelKeyRefusal } from "./errors.js";
