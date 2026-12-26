@@ -30,7 +30,7 @@ def write_json(path, value):
 
 def clean_scan():
     return {
-        "cliVersion": "1.48.0", "mode": "resolved-lockfile", "source": "package-lock",
+        "cliVersion": "1.49.0", "mode": "resolved-lockfile", "source": "package-lock",
         "packageCount": 4, "findingCount": 0, "findings": [], "status": "ok",
         "complete": True, "diagnostics": [], "skippedDependencies": [],
     }
@@ -64,7 +64,7 @@ class ReportTests(unittest.TestCase):
         if not (semver / "package.json").is_file():
             self.skipTest("install the lockfile dependencies to run the semver proof")
         tool = self.root / "tool"
-        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.48.0"})
+        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.49.0"})
         executable = tool / "dist/index.js"
         executable.parent.mkdir(parents=True)
         executable.write_text("")
@@ -363,7 +363,7 @@ class CoverageTests(unittest.TestCase):
             (project / ".hidden").mkdir()
             (project / ".hidden/real.js").write_text('require("from-hidden")')
             tool = base / "tool"
-            write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.48.0", "type": "module"})
+            write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.49.0", "type": "module"})
             modules = {
                 "dist/index.js": "",
                 "dist/constants.js": "export const EXCLUDED_DIRS = new Set(['node_modules']);",
