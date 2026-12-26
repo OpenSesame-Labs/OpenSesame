@@ -78,7 +78,9 @@ export async function sealJoinerVault(input: {
   signal?: AbortSignal;
 }): Promise<void> {
   // The passkey vault is already open. createWithPasskey only seals an empty
-  // device, so the repair is the missing owner record.
+  // device, so the repair is the missing owner record. offerRecoveryKey
+  // throws out of this function: the new owner record is not a finished
+  // repair, and the caller must not treat it as one.
   if (input.vaultStatus === "unlocked") {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
     offerRecoveryKey();
