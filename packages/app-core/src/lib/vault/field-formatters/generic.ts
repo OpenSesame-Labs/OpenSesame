@@ -235,6 +235,25 @@ export type AppliedFieldEdit = {
   readonly selectionEnd: number;
 };
 
+function significant(text: string): string {
+  return text.toUpperCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * Whether formatting `value` keeps every letter and digit it holds. A stored
+ * value a formatter would cut or strip (an older record, a longer account
+ * number) is shown, copied and edited as it is, never silently shortened.
+ */
+export function formatsLosslessly(
+  formatter: FieldFormatter,
+  value: string,
+  context?: FieldFormatterContext,
+): boolean {
+  return (
+    significant(formatter.canonicalize(value, context)) === significant(value)
+  );
+}
+
 /** A deletion the input reported: what was shown before, and which way. */
 export type FieldDeletion = {
   readonly previous: string;

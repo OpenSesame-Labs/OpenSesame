@@ -209,7 +209,7 @@ export const identityDocumentNumberFormatter: FieldFormatter = maskedFormatter({
 
 function canonicalPhone(value: string): string {
   const plus = value.trim().startsWith("+");
-  const digits = value.replaceAll(/\D/gu, "").slice(0, plus ? 15 : 11);
+  const digits = value.replaceAll(/\D/gu, "").slice(0, 15);
   return plus ? `+${digits}` : digits;
 }
 

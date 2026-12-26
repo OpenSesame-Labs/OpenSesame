@@ -6,6 +6,7 @@ import {
   applyFieldEdit,
   fieldFormatterContext,
   fieldFormatterFor,
+  formatsLosslessly,
   normalizeCountryCode,
 } from "@opensesame/app-core/lib/vault/field-formatters/index.js";
 import { isString } from "@opensesame/os-domain";
@@ -42,13 +43,18 @@ function deletionOf(event: Event, previous: string): FieldDeletion | undefined {
  */
 export function useFormattedCaret(
   canonical: string,
-  formatter: FieldFormatter | null,
+  proposed: FieldFormatter | null,
   context: FieldFormatterContext | undefined,
   onChange: (next: string) => void,
 ) {
   const ref = useRef<HTMLInputElement>(null);
   const pending = useRef<Caret | null>(null);
   const epoch = useRef(0);
+  // A stored value the formatter would shorten is edited as it is.
+  const formatter =
+    proposed && formatsLosslessly(proposed, canonical, context)
+      ? proposed
+      : null;
   const display = formatter
     ? formatter.formatDisplay(canonical, context)
     : canonical;
@@ -294,7 +300,7 @@ function shownText(
 ): string {
   if (text === "") return "";
   const formatter = fieldFormatterFor(typeId, fieldId, partId);
-  if (!formatter) return text;
+  if (!formatter || !formatsLosslessly(formatter, text, context)) return text;
   return formatter.formatDisplay(text, context);
 }
 

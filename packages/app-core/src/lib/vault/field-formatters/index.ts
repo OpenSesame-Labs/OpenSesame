@@ -29,6 +29,7 @@ export {
   type FieldDeletion,
   applyFieldEdit,
   caretAfterSlots,
+  formatsLosslessly,
   normalizeCountryCode,
 } from "./generic.js";
 

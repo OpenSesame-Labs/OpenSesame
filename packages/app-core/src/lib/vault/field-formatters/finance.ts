@@ -163,19 +163,21 @@ export const routingNumberFormatter: FieldFormatter = maskedFormatter({
   inputAttributes: () => numericAttributes("off"),
 });
 
-const ACCOUNT_MIN = 4;
-const ACCOUNT_MAX = 17;
+/**
+ * Account numbers have no universal shape: some banks use letters, and a
+ * BBAN runs to 30 characters. Group what is there; cut nothing.
+ */
+const ACCOUNT_MAX = 34;
 
 export const accountNumberFormatter: FieldFormatter = maskedFormatter({
-  canonicalize: (value) => digitsOnly(value, ACCOUNT_MAX),
-  format: (digits) =>
-    groupEvery(digits, 4, " ", ACCOUNT_MAX, digits.length < ACCOUNT_MIN),
-  validate(digits) {
-    // No universal account-number checksum. Under four digits is still typing.
-    if (digits.length > 0 && digits.length < ACCOUNT_MIN) return validInput;
-    return validInput;
-  },
-  inputAttributes: () => numericAttributes("off"),
+  canonicalize: (value) =>
+    value
+      .toUpperCase()
+      .replaceAll(/[^0-9A-Z]/gu, "")
+      .slice(0, ACCOUNT_MAX),
+  format: (code) => groupEvery(code, 4, " ", ACCOUNT_MAX, code.length < 4),
+  validate: () => validInput,
+  inputAttributes: () => textAttributes("off", { capitals: "characters" }),
 });
 
 const PIN_MIN = 4;

@@ -9,6 +9,7 @@ import {
   type FieldFormatterContext,
   applyFieldEdit,
   fieldFormatterFor,
+  formatsLosslessly,
   typedItemFormatIssues,
 } from "./index.js";
 
@@ -202,6 +203,30 @@ describe("deleting across an inserted separator", () => {
       direction: "forward",
     });
     expect(forward.canonical).toBe("4111");
+  });
+});
+
+describe("values a formatter must not shorten", () => {
+  it("keeps long and lettered account numbers whole", () => {
+    const account = formatter("bank-account", "accountNumber");
+    expect(account.canonicalize("123456789012345678")).toBe(
+      "123456789012345678",
+    );
+    expect(account.canonicalize("ab12 cd34")).toBe("AB12CD34");
+  });
+
+  it("keeps a bare national number of up to 15 digits", () => {
+    const phone = formatter("contact", "phones");
+    expect(phone.canonicalize("030123456789")).toBe("030123456789");
+    expect(phone.formatDisplay("030123456789")).toBe("030123456789");
+  });
+
+  it("reports a stored value the formatter would cut", () => {
+    const iban = formatter("bank-account", "iban");
+    expect(formatsLosslessly(iban, "GB82 WEST 1234 5698 7654 32")).toBe(true);
+    expect(
+      formatsLosslessly(iban, `GB82WEST12345698765432${"9".repeat(20)}`),
+    ).toBe(false);
   });
 });
 
