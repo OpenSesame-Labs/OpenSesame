@@ -416,7 +416,8 @@ jobs:
   container-sources-opensesame-amd64-rust:
     name: Source image input (opensesame amd64 binary)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The build takes 4 to 7 minutes and a slow package mirror has added 6.
+    timeout-minutes: 20
     permissions:
       contents: read # check out the source
       actions: read # restore the proof's caches; none of them is saved
