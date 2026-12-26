@@ -255,6 +255,35 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
+  it("keeps an unlocked repair failed when the recovery offer throws", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(result.current.ready).toBe(false);
+    sealJoinerVault.mockImplementationOnce(async () => {
+      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+      throw new Error("offer failed");
+    });
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    await settleOwner();
+    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
+    expect(result.current.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    await settleOwner();
+    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
+    expect(result.current.failed).toBe("");
+    expect(joinDraft.sealBlocked).toBe(false);
+    expect(result.current.ready).toBe(true);
+  });
+
   it("does not seal again when the unlocked vault already has an owner", async () => {
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     await settleOwner();
