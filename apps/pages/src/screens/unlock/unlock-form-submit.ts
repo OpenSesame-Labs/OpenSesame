@@ -55,6 +55,7 @@ type UnlockStore = Readonly<{
 export async function submitUnlockForm(input: {
   event: FormEvent;
   busy: boolean;
+  submitting: MutableRefObject<boolean>;
   setBusy: (busy: boolean) => void;
   setError: (message: string | null) => void;
   firstRun: boolean;
@@ -90,7 +91,9 @@ export async function submitUnlockForm(input: {
   pendingFocus: PendingFocus;
 }): Promise<void> {
   input.event.preventDefault();
-  if (input.busy) return;
+  if (input.submitting.current || input.busy) return;
+  input.submitting.current = true;
+  try {
   let passkeyHandshake: PasskeyCreateHandshake | undefined;
   let passkeyController: AbortController | null = null;
   if (input.firstRun && input.activeMethod === "passkey") {
@@ -179,5 +182,8 @@ export async function submitUnlockForm(input: {
     });
   } finally {
     input.setBusy(false);
+  }
+  } finally {
+    input.submitting.current = false;
   }
 }

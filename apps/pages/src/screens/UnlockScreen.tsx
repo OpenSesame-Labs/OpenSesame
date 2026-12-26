@@ -293,6 +293,7 @@ function UnlockForm({
   const totpRef = useRef<HTMLInputElement>(null);
   const goRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const submitting = useRef(false);
   const { stage: lockStage } = useUnlockLockV5(status);
 
   const lockedFor = useCountdown(lockedOutUntil);
@@ -366,6 +367,7 @@ function UnlockForm({
     await submitUnlockForm({
       event,
       busy,
+      submitting,
       setBusy,
       setError,
       firstRun,
