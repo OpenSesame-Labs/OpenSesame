@@ -103,7 +103,7 @@ export function AccountWebsites({
       </span>
       {uris.map((uri, index) => (
         <div key={uri.id}>
-          <div className="editor__uri">
+          <div className={landing.rowClass(uri.id)}>
             <input
               ref={landing.on(uri.id)}
               value={uri.uri}

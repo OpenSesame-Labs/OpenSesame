@@ -11,21 +11,42 @@ import {
   IconPlus,
   IconX,
 } from "../../components/Icons.js";
+import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
 
 /**
  * The keyboard goes to the row just added. Left on the add key, the letters
  * typed next are the shell's shortcuts, and `g i` leaves the editor.
+ *
+ * The row and the caret land in one layout pass. A ref callback runs before
+ * layout, and iOS then scrolls to a box that is about to grow.
  */
 export function useLandOnAdded() {
   const waiting = useRef<string | null>(null);
+  const fields = useRef(new Map<string, HTMLElement>());
+  useLayoutEffect(() => {
+    const id = waiting.current;
+    if (id === null) return;
+    const node = fields.current.get(id);
+    if (node === undefined || !node.isConnected) return;
+    waiting.current = null;
+    node.closest(".editor__uri")?.classList.remove("editor__uri--pending");
+    focusFieldWithoutJitter(node);
+  });
   return {
     added: (id: string) => {
       waiting.current = id;
     },
+    /** Reserve the new row's height for the commit that mounts it. */
+    rowClass: (id: string) =>
+      waiting.current === id
+        ? "editor__uri editor__uri--pending"
+        : "editor__uri",
     on: (id: string) => (node: HTMLInputElement | null) => {
-      if (node === null || waiting.current !== id) return;
-      waiting.current = null;
-      node.focus();
+      if (node === null) {
+        fields.current.delete(id);
+        return;
+      }
+      fields.current.set(id, node);
     },
   };
 }
@@ -48,10 +69,10 @@ export function OptionalField({
   // whose passive effects flush a frame after the reveal — leaving the field
   // visible but unfocused. The focus must land in the same commit.
   useLayoutEffect(() => {
-    if (added)
-      field.current
-        ?.querySelector<HTMLElement>("input, textarea, select")
-        ?.focus();
+    if (!added) return;
+    focusFieldWithoutJitter(
+      field.current?.querySelector<HTMLElement>("input, textarea, select"),
+    );
   }, [added]);
   // The + is the action and the word is the field it adds (a choice, not a
   // verb); absent fields flow onto one row instead of one row each.
@@ -131,7 +152,7 @@ function CustomFields({
       <div className="field">
         <GroupAdd label="Custom fields" action="Add field" onAdd={addField} />
         {draft.fields.map((field) => (
-          <div className="editor__uri" key={field.id}>
+          <div className={landing.rowClass(field.id)} key={field.id}>
             <input
               ref={landing.on(field.id)}
               value={field.name}

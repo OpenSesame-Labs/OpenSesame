@@ -14,7 +14,7 @@ import {
   credentialTypeId,
   methodsOfType,
 } from "@opensesame/vault-core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { IconPlus } from "../../components/Icons.js";
 import { useVault } from "../../lib/vault/hooks.js";
@@ -27,6 +27,7 @@ import {
   TokenLines,
 } from "./OtherMethodEditors.js";
 import { PasswordMethodEditor } from "./PasswordMethodEditor.js";
+import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
 
 /** One login method's lines: each value on a line of its own, the × on the first. */
 function MethodLines({
@@ -112,7 +113,7 @@ export function AccountMethods({
   onMethods: (methods: LoginMethod[]) => void;
 }) {
   const [picking, setPicking] = useState(false);
-  const [added, setAdded] = useState<string | null>(null);
+  const landing = useRef<string | null>(null);
   const packs = usePackSnapshot();
   const { items } = useVault();
   const { methods } = account;
@@ -130,15 +131,21 @@ export function AccountMethods({
   const opener = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const claimPack = useDraftPacks(packs);
-  useEffect(() => {
-    if (added === null) return;
+  // Same commit as the new block: a passive effect focuses a frame late, and
+  // iOS scrolls to the block before it has its height.
+  useLayoutEffect(() => {
+    const id = landing.current;
+    if (id === null) return;
+    landing.current = null;
     const blocks = list.current?.querySelectorAll<HTMLElement>("[data-method]");
     for (const candidate of blocks ?? []) {
-      if (candidate.dataset.method !== added) continue;
-      candidate.querySelector<HTMLElement>("input, select")?.focus();
+      if (candidate.dataset.method !== id) continue;
+      focusFieldWithoutJitter(
+        candidate.querySelector<HTMLElement>("input, select, textarea"),
+      );
+      return;
     }
-    setAdded(null);
-  }, [added]);
+  });
 
   const replace = (next: LoginMethod) => {
     // Editing the live password keeps any older password methods on the draft
@@ -151,6 +158,7 @@ export function AccountMethods({
     // vault keeps it when the account is saved with a credential of it.
     claimPack(credentialTypeId(type));
     const made = newMethod(account, type);
+    landing.current = made.id;
     if (type === "password") {
       onMethods(
         replaceAccountPasswordMethod(account, made as PasswordMethod).methods,
@@ -159,9 +167,9 @@ export function AccountMethods({
       onMethods([...methods, made]);
     }
     setPicking(false);
-    setAdded(made.id);
   };
   const bind = (credential: CredentialItem) => {
+    landing.current = credential.method.id;
     if (credential.method.type === "password") {
       onMethods(
         replaceAccountPasswordMethod(account, credential.method).methods,
@@ -170,7 +178,6 @@ export function AccountMethods({
       onMethods([...methods, credential.method]);
     }
     setPicking(false);
-    setAdded(credential.method.id);
   };
   const remove = (method: LoginMethod) => {
     onMethods(methods.filter((entry) => entry.id !== method.id));
