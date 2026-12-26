@@ -1,10 +1,8 @@
 import { updateLocalAccountPasswordMethod } from "@opensesame/app-core/lib/vault/account-password-write.js";
-import { primaryPasswordMethod } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   type AccountItem,
   type PasswordMethod,
   methodsOfType,
-  passwordMethod,
 } from "@opensesame/vault-core";
 import { useState } from "react";
 import { CopyButton, FieldRow } from "../../components/FieldRow.js";
@@ -13,6 +11,7 @@ import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import type { MethodRowPorts } from "./AccountMethodRows.js";
 import { AccountWebsiteRows } from "./AccountWebsiteRows.js";
 import { MethodRow } from "./MethodRow.js";
+import { editorLivePassword } from "./account-secrets.js";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -39,9 +38,8 @@ function MethodRows({
   ports: MethodRowPorts;
   onSave: (method: PasswordMethod) => Promise<void>;
 }) {
-  // The live password is the canonical method, matching the editor. The
-  // tutorials point at that row's copy key, one target.
-  const primary = primaryPasswordMethod(item) ?? passwordMethod(item);
+  // Same live row as the editor: a blank canonical slot promotes readable extras.
+  const primary = editorLivePassword(item);
   const displayMethods = item.methods.filter(
     (method) => method.type !== "password" || method.id === primary?.id,
   );
@@ -70,7 +68,7 @@ export function AccountDetail({
   const { tomb } = useVault();
   const usernameRef = useGuideTarget<HTMLButtonElement>("item.copy-username");
   const ports = { name: item.name, revealed, toggle, copied, failed, copy };
-  const firstPassword = primaryPasswordMethod(item) ?? passwordMethod(item);
+  const firstPassword = editorLivePassword(item);
   const extraPasswords = methodsOfType(item, "password").filter(
     (method) => method.id !== firstPassword?.id,
   );
