@@ -4,6 +4,7 @@ import {
   guidanceSeams,
 } from "@opensesame/app-core/lib/guidance.js";
 import { act, cleanup, render } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupportController, SupportView } from "../../tutorial/session.js";
 import { SupportContext } from "../../tutorial/support-context.js";
@@ -342,6 +343,144 @@ describe("useUnlockIdleGuide", () => {
       deferred.rejectStart(new Error("navigated"));
     });
     expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("arms another idle wait when startGuide rejects on a still-idle screen", async () => {
+    const { support, set } = stubSupportController("/unlock/form");
+    const deferred = deferProductionStart(set);
+    let calls = 0;
+    support.startGuide = (...args) => {
+      calls += 1;
+      if (calls === 1) return deferred.startGuide(...args);
+      return new Promise<void>(() => undefined);
+    };
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(calls).toBe(1);
+    expect(support.view().guideReserved).toBe(true);
+    await act(async () => {
+      deferred.rejectStart(new Error("engine down"));
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+    expect(support.view().guideReserved).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_999);
+    });
+    expect(calls).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(calls).toBe(2);
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("arms another idle wait when startGuide throws before the promise", async () => {
+    const { support, set } = stubSupportController("/unlock/form");
+    let calls = 0;
+    support.startGuide = () => {
+      calls += 1;
+      if (calls === 1) {
+        set({ guideReserved: true });
+        set({ guideReserved: false, guide: null });
+        throw new Error("engine down");
+      }
+      return new Promise<void>(() => undefined);
+    };
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(calls).toBe(1);
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(calls).toBe(2);
+  });
+
+  it("arms another idle wait when stillWanted declines after the slot is reserved", async () => {
+    const { support, set } = stubSupportController("/unlock/form");
+    let calls = 0;
+    let finish: (() => void) | undefined;
+    support.startGuide = (_source, _origin, stillWanted) => {
+      calls += 1;
+      if (calls > 1) return new Promise<void>(() => undefined);
+      set({ guideReserved: true });
+      return new Promise<void>((resolve) => {
+        finish = () => {
+          // The occupancy effect runs while the flight flag is still set,
+          // so clearing the reservation here cannot arm the next wait.
+          flushSync(() => {
+            set({ open: true });
+          });
+          expect(stillWanted?.()).toBe(false);
+          flushSync(() => {
+            set({ open: false, guideReserved: false, guide: null });
+          });
+          resolve();
+        };
+      });
+    };
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(calls).toBe(1);
+    expect(support.view().guideReserved).toBe(true);
+    await act(async () => {
+      finish?.();
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+    expect(support.view().open).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_999);
+    });
+    expect(calls).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(calls).toBe(2);
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(false);
+  });
+
+  it("does not arm another idle wait after the session is suppressed", async () => {
+    const { support, set } = stubSupportController("/unlock/form");
+    const deferred = deferProductionStart(set);
+    let calls = 0;
+    support.startGuide = (...args) => {
+      calls += 1;
+      return deferred.startGuide(...args);
+    };
+    render(
+      <SupportContext.Provider value={support}>
+        <Harness enabled busy={false} />
+      </SupportContext.Provider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    await act(async () => {
+      deferred.resolveStart();
+    });
+    expect(unlockIdleGuideSuppressedThisSession()).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(calls).toBe(1);
   });
 
   it("does not suppress when startGuide fulfills after the route changes", async () => {
