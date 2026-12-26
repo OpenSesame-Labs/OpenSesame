@@ -284,7 +284,11 @@ async function generatePassword(page, step, check, first, label) {
     );
     await page.getByLabel("Capital letters", { exact: true }).check();
   }
-  if (process.env.TUTORIALS_PEPPER_BACK === "1") {
+  // Pepper-back only exists after configurePassword, which runs when
+  // TUTORIALS_RECOVERY=1. The trimmed walk never opens pepper options.
+  // revisitPepper would then wait on editor.generate-password at the save
+  // ordinal, before item.editor.save.
+  if (recovery && process.env.TUTORIALS_PEPPER_BACK === "1") {
     await revisitPepper(page, step, check, first, label);
   }
   await recoverEmptyGeneration(page, step, check, first, label, generate);

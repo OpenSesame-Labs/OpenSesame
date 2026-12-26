@@ -23,13 +23,17 @@ function keepPepper() {
  *
  * With `TUTORIALS_RECOVERY` unset the trimmed walk is unchanged: generate
  * shares the password beat, and save and copy come from
- * `trimmedPasswordOrdinal`. Pepper helpers keep the pre-trim offsets that
- * still match those beats.
+ * `trimmedPasswordOrdinal`. `generation` stays on that password beat.
+ * `recoverEmptyGeneration` and `revisitPepper` call `step` on it before
+ * `item.editor.save`; the old save alias satisfied save early. `detail` is
+ * the pepper-recovery sentinel, past copy, so an `item.edit` wait does not
+ * satisfy copy.
  *
  * With `TUTORIALS_RECOVERY=1`, password-options and pepper are inserted
  * before password, `editor.generate-password` is its own beat, and save and
  * copy follow. Those ordinals come from `recoveryPasswordOrdinal`.
- * `detail` is past `copy` so `item.edit` recovery does not satisfy copy.
+ * `generation` is that generate beat, distinct from save. `detail` is past
+ * `copy` so `item.edit` recovery does not satisfy copy.
  */
 export function passwordWalkOrdinals(first) {
   if (process.env.TUTORIALS_RECOVERY === "1") {
@@ -53,8 +57,8 @@ export function passwordWalkOrdinals(first) {
     generate: trimmedPasswordOrdinal(first, "password"),
     save: trimmedPasswordOrdinal(first, "save"),
     copy: trimmedPasswordOrdinal(first, "copy"),
-    generation: trimmedPasswordOrdinal(first, "save"),
-    detail: trimmedPasswordOrdinal(first, "copy"),
+    generation: trimmedPasswordOrdinal(first, "password"),
+    detail: pepperRecoveryOrdinal(first),
   };
 }
 
@@ -204,10 +208,9 @@ export async function recoverEmptyGeneration(
  * Coach ordinals for the empty-pepper waits inside `recoverEmptyPepper`.
  *
  * With `TUTORIALS_RECOVERY=1`, pepper and save coaches use the
- * pepper-recovery sentinel, not forward-walk indices. Those `steps.pepper`
- * and `steps.save` beats are already consumed by `preparePepperStep` and the
- * forward save. `item.edit` stays on `detail` (past copy). With recovery
- * unset, every wait stays on that same sentinel.
+ * pepper-recovery sentinel, not forward-walk indices and not the generate
+ * beat `generatePassword` already consumed. `item.edit` stays on `detail`
+ * (past copy). With recovery unset, every wait stays on that same sentinel.
  */
 export function emptyPepperRecoveryOrdinals(first) {
   const sentinel = pepperRecoveryOrdinal(first);
@@ -274,15 +277,15 @@ export async function saveAndCopyPassword(
   label,
   generated,
   pepperRecovery = enterPepperRecovery(),
-  copyStep =
-    process.env.TUTORIALS_RECOVERY === "1"
-      ? passwordWalkOrdinals(first).copy
-      : trimmedPasswordOrdinal(first, "copy"),
+  copyStep = process.env.TUTORIALS_RECOVERY === "1"
+    ? passwordWalkOrdinals(first).copy
+    : trimmedPasswordOrdinal(first, "copy"),
 ) {
-  // enterPepperRecovery() is false on the trimmed walk. configurePassword /
-  // TUTORIALS_RECOVERY and empty-pepper recovery are not beats of that walk,
-  // and their old index was the copy wait. Recovery copy uses the shifted
-  // ordinal; the trimmed walk stays on trimmedPasswordOrdinal.
+  // enterPepperRecovery() is true only for the empty-slice repair
+  // (`TUTORIALS_PEPPER_AFTER_GENERATE=1`), which is when this reaches
+  // `recoverEmptyPepper`. Forward pepper beats stay on their own ordinals.
+  // Recovery copy uses the shifted ordinal; the trimmed walk stays on
+  // trimmedPasswordOrdinal.
   if (pepperRecovery) {
     await recoverEmptyPepper(page, step, check, first, label);
   }

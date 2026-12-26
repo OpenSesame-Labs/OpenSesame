@@ -81,24 +81,25 @@ export function recoveryBeats(env = process.env) {
 }
 
 /**
- * Empty-pepper waits (`item.edit`, pepper options, save) are not the trimmed
- * copy beat. `item.copy-generated` stays at `copy`. Sharing that index let
- * recovery satisfy the copy wait.
+ * Empty-pepper waits (`item.edit`, pepper options, save) are not a forward
+ * beat. `item.copy-generated` stays at `copy`. One past copy is offset 6,
+ * the same index as `RECOVERY_PASSWORD_OFFSET.generate` and `generation`.
+ * Pepper and save repair would then sit on the generate beat
+ * `generatePassword` already consumed. The sentinel is one past recovery
+ * `detail`, after generate, save, and copy.
  */
 export function pepperRecoveryOrdinal(first) {
-  return trimmedPasswordOrdinal(first, "copy") + 1;
+  return recoveryPasswordOrdinal(first, "detail") + 1;
 }
 
 /**
- * The trimmed walk does not enter pepper recovery.
+ * Open the empty-pepper repair when `TUTORIALS_PEPPER_AFTER_GENERATE=1`.
  *
- * `TUTORIALS_RECOVERY=1` used to run `configurePassword` (password options
- * and pepper) on the password, save, and copy ordinals. Those steps were
- * removed. `TUTORIALS_PEPPER_AFTER_GENERATE=1` is that same recovery path.
- * Neither runs while the walk uses trimmed ordinals.
+ * `saveAndCopyPassword` calls `recoverEmptyPepper` only through this gate.
+ * A constant false left that repair unreachable. `TUTORIALS_RECOVERY=1`
+ * alone inserts the forward pepper beats; it does not by itself request
+ * the empty-slice repair. The trimmed walk sets neither flag.
  */
 export function enterPepperRecovery(env = process.env) {
-  if (env.TUTORIALS_RECOVERY === "1") return false;
-  if (env.TUTORIALS_PEPPER_AFTER_GENERATE === "1") return false;
-  return false;
+  return env.TUTORIALS_PEPPER_AFTER_GENERATE === "1";
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  RECOVERY_PASSWORD_OFFSET,
   TRIMMED_PASSWORD_OFFSET,
   enterPepperRecovery,
   pepperRecoveryOrdinal,
@@ -41,23 +42,29 @@ describe("trimmed password walk ordinals", () => {
     for (let index = 1; index < offsets.length; index += 1) {
       expect(offsets[index]).toBeGreaterThan(offsets[index - 1] ?? -1);
     }
-    expect(pepperRecoveryOrdinal(first)).not.toBe(
-      trimmedPasswordOrdinal(first, "copy"),
-    );
-    expect(reserved).not.toContain(pepperRecoveryOrdinal(first));
+    const sentinel = pepperRecoveryOrdinal(first);
+    expect(sentinel).not.toBe(trimmedPasswordOrdinal(first, "copy"));
+    expect(reserved).not.toContain(sentinel);
+    // copy+1 is offset 6, the generate beat. Empty-pepper waits must not
+    // land on a beat generatePassword already consumed.
+    expect(sentinel).not.toBe(first + RECOVERY_PASSWORD_OFFSET.generate);
+    expect(sentinel).not.toBe(first + 6);
+    expect(offsets.map((offset) => first + offset)).not.toContain(sentinel);
+    expect(sentinel).not.toBe(first + RECOVERY_PASSWORD_OFFSET.detail);
+    expect(sentinel).toBeGreaterThan(first + RECOVERY_PASSWORD_OFFSET.copy);
   });
 
-  it("does not enter pepper recovery on trimmed ordinals", () => {
-    expect(enterPepperRecovery()).toBe(false);
+  it("opens empty-pepper recovery when that repair is requested", () => {
+    expect(enterPepperRecovery({})).toBe(false);
     expect(enterPepperRecovery({ TUTORIALS_RECOVERY: "1" })).toBe(false);
     expect(enterPepperRecovery({ TUTORIALS_PEPPER_AFTER_GENERATE: "1" })).toBe(
-      false,
+      true,
     );
     expect(
       enterPepperRecovery({
         TUTORIALS_RECOVERY: "1",
         TUTORIALS_PEPPER_AFTER_GENERATE: "1",
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 });

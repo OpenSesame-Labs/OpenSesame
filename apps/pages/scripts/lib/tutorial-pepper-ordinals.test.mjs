@@ -19,19 +19,30 @@ describe("passwordWalkOrdinals", () => {
   it("keeps the trimmed walk when recovery is unset", () => {
     delete process.env.TUTORIALS_RECOVERY;
     const first = 5;
+    const password = trimmedPasswordOrdinal(first, "password");
+    const save = trimmedPasswordOrdinal(first, "save");
+    const copy = trimmedPasswordOrdinal(first, "copy");
     expect(passwordWalkOrdinals(first)).toEqual({
-      passwordOptions: trimmedPasswordOrdinal(first, "password"),
-      pepper: trimmedPasswordOrdinal(first, "password"),
+      passwordOptions: password,
+      pepper: password,
       optionsBack: trimmedPasswordOrdinal(first, "username"),
-      password: trimmedPasswordOrdinal(first, "password"),
-      generate: trimmedPasswordOrdinal(first, "password"),
-      save: trimmedPasswordOrdinal(first, "save"),
-      copy: trimmedPasswordOrdinal(first, "copy"),
-      generation: trimmedPasswordOrdinal(first, "save"),
-      detail: trimmedPasswordOrdinal(first, "copy"),
+      password,
+      generate: password,
+      save,
+      copy,
+      generation: password,
+      detail: pepperRecoveryOrdinal(first),
     });
     const steps = passwordWalkOrdinals(first);
     expect(steps.generate).toBe(steps.password);
+    // generation is the beat recoverEmptyGeneration / revisitPepper step
+    // before item.editor.save. Aliasing save satisfies that later beat early.
+    expect(steps.generation).toBe(steps.password);
+    expect(steps.generation).not.toBe(steps.save);
+    expect(steps.generation).toBeLessThan(steps.save);
+    expect(steps.detail).not.toBe(steps.copy);
+    expect(steps.detail).toBeGreaterThan(steps.copy);
+    expect(steps.detail).not.toBe(first + 6);
   });
 
   it("inserts the recovery walk before save and copy without shared beats", () => {
@@ -70,8 +81,16 @@ describe("passwordWalkOrdinals", () => {
     expect(steps.password).not.toBe(steps.generate);
     expect(steps.optionsBack).toBe(steps.passwordOptions);
     expect(steps.generation).toBe(steps.generate);
+    expect(steps.generation).not.toBe(steps.save);
+    expect(steps.generation).toBeLessThan(steps.save);
     expect(steps.detail).toBe(first + 9);
     expect(steps.detail).not.toBe(steps.copy);
+    expect(steps.detail).toBeGreaterThan(steps.copy);
+    expect(pepperRecoveryOrdinal(first)).not.toBe(steps.generate);
+    expect(pepperRecoveryOrdinal(first)).not.toBe(first + 6);
+    expect(pepperRecoveryOrdinal(first)).not.toBe(steps.detail);
+    expect(pepperRecoveryOrdinal(first)).not.toBe(steps.save);
+    expect(pepperRecoveryOrdinal(first)).not.toBe(steps.copy);
   });
 });
 
@@ -92,6 +111,9 @@ describe("recoverEmptyPepper ordinals", () => {
       pepperOrdinal: sentinel,
       saveOrdinal: sentinel,
     });
+    expect(sentinel).not.toBe(trimmedPasswordOrdinal(first, "save"));
+    expect(sentinel).not.toBe(trimmedPasswordOrdinal(first, "copy"));
+    expect(sentinel).not.toBe(first + 6);
   });
 
   it("uses the pepper-recovery sentinel for pepper and save during recovery", () => {
@@ -105,5 +127,14 @@ describe("recoverEmptyPepper ordinals", () => {
     expect(ordinals.saveOrdinal).toBe(sentinel);
     expect(ordinals.pepperOrdinal).not.toBe(steps.pepper);
     expect(ordinals.saveOrdinal).not.toBe(steps.save);
+    // The sentinel used to be copy+1, which is the generate beat (offset 6).
+    expect(ordinals.pepperOrdinal).not.toBe(steps.generate);
+    expect(ordinals.saveOrdinal).not.toBe(steps.generate);
+    expect(ordinals.pepperOrdinal).not.toBe(first + 6);
+    expect(ordinals.saveOrdinal).not.toBe(first + 6);
+    expect(ordinals.pepperOrdinal).not.toBe(steps.copy);
+    expect(ordinals.saveOrdinal).not.toBe(steps.copy);
+    expect(ordinals.editOrdinal).not.toBe(steps.copy);
+    expect(ordinals.editOrdinal).not.toBe(steps.generate);
   });
 });
