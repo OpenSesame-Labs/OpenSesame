@@ -152,7 +152,14 @@ const LAZY_LEAVES = [
     "vault.environments",
     "cap-vault.environments",
   ],
-  // Scan to fill: the reader and parser load only when a picture is read.
+  // Scan to fill: the readers and parsers load only when a picture is read.
+  // OCR is its own chunk, so a licence scan never downloads it.
+  [
+    "/packages/app-core/src/lib/vault/scan-fill/mrz",
+    "vault.scan-fill",
+    "scan-fill-ocr",
+  ],
+  ["/node_modules/tesseract.js/", "vault.scan-fill", "scan-fill-ocr"],
   [
     "/packages/app-core/src/lib/vault/scan-fill/",
     "vault.scan-fill",

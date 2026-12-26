@@ -34,7 +34,7 @@ const capabilityCatalogSources = Object.freeze(
     ],
     [
       "catalog-optional-vault.ts",
-      "a8cca85e1966ef50d4267594ce927f072bb29660c8069baac7409941605df5da",
+      "ff41117e62cea4e16b77434c092e93a5f5ddb1cc7420af4cb6ef33338b06ced2",
     ],
     [
       "catalog-optional-identity.ts",
@@ -60,7 +60,7 @@ const capabilityCatalogDescriptor = Object.freeze({
   exportName: "CAPABILITY_CATALOG",
   assetName: "generated-data/capability-catalog.json",
   sources: capabilityCatalogSources,
-  valueHash: "11f73626091064ff00f32fb9ebc3c2d9dff9e2356a122c81fc78a1e794ec06ac",
+  valueHash: "8bf64912f7ffcea3236d32f72fa6222c4b4576cbf1e38580b78e0f66803afe66",
 });
 const capabilityTutorialDescriptor = Object.freeze({
   kind: "bundled-export",
@@ -238,7 +238,7 @@ const generatedModules = Object.freeze([
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/feature-catalog.ts`,
-    hash: "756a81ef775a6e4379fc2e48bb00ecaccb4d20d4ab3e97980b808ffea5187923",
+    hash: "ce2bffe6c5069a1671bbecd2115f6151d1ed71b8b4f02c213a2ae44ce130d3d8",
     exportName: "FEATURE_TARGETS",
     assetName: "generated-data/tutorial-feature-targets.json",
   },
@@ -301,7 +301,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "feature-goals",
-    "ae0f7438afdcc6a5d456d5c7f4b8d205f132d54afb380ea23d5c8972cbadf923",
+    "708baaf64596c0dde77b5ba840c3ed738161ca195f8184d596782169a2ff853a",
     ["FEATURE_GOALS", "FEATURE_TUTORIALS"],
   ),
   tutorialDataModule(
@@ -357,7 +357,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "environments-goal",
-    "7325048ac06583fe9ace6e53de91a1ceb615b3d5d136af0df4b4fda3fb6e8bb3",
+    "1ce1b058769f0ac6d7a60da45bf00b9227f7ca51d1e41a9aadd39f1a3bba4f55",
     ["ENVIRONMENTS_GOAL", "SCAN_FILL_GOAL"],
   ),
   tutorialDataModule(

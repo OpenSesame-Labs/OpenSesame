@@ -135,7 +135,7 @@ export const VAULT_LIB_RULES = [
   optional(
     `${V}scan-fill/`,
     "vault.scan-fill",
-    "scan to fill: the AAMVA barcode parser and the on-device PDF417 reader",
+    "scan to fill: the AAMVA and MRZ parsers, and the on-device barcode and text readers",
   ),
   optional(
     `${V}security-checks`,

@@ -121,8 +121,9 @@ function checksPass(second: string): boolean {
   );
 }
 
+/** ICAO 9303 TD1: the composite covers line 1 from the number to its end. */
 function compositeOk(first: string, second: string): boolean {
-  const composite = `${first.slice(5, 15)}${second.slice(0, 7)}${second.slice(8, 15)}${second.slice(18, 29)}`;
+  const composite = `${first.slice(5, 30)}${second.slice(0, 7)}${second.slice(8, 15)}${second.slice(18, 29)}`;
   return checkDigit(composite) === second[29];
 }
 

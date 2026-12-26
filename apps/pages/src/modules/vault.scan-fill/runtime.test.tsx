@@ -11,10 +11,10 @@ import { createTestContext } from "../test-context.js";
 import type * as Runtime from "./runtime.js";
 import {
   SCANNED_TYPE,
-  ScanBarcode,
+  ScanDocument,
   readLicenceBarcode,
-  scanBarcodeSeams,
-} from "./ScanBarcode.js";
+  scanSeams,
+} from "./ScanDocument.js";
 
 /** A synthetic AAMVA record: fixtures, not a person. */
 function payload(): string {
@@ -35,11 +35,11 @@ function pick(name = "back.png") {
   fireEvent.change(input, { target: { files: [file] } });
 }
 
-const realRead = scanBarcodeSeams.read;
+const real = { ...scanSeams };
 
 afterEach(() => {
   cleanup();
-  scanBarcodeSeams.read = realRead;
+  Object.assign(scanSeams, real);
 });
 
 describe("vault.scan-fill runtime", () => {
@@ -59,26 +59,26 @@ describe("vault.scan-fill runtime", () => {
     const t = createTestContext();
     const handle = await runtime.capabilityRuntime.activate(t.ctx);
     const [assist] = t.entries("item-draft-assist");
-    expect(assist?.id).toBe("scan-barcode");
+    expect(assist?.id).toBe("scan-document");
     expect(assist?.suggest).toBeUndefined();
     await handle.dispose();
   });
 });
 
-describe("ScanBarcode", () => {
+describe("ScanDocument", () => {
   it("finds no licence in a picture that is not one", async () => {
     await expect(readLicenceBarcode(new Blob([]))).resolves.toBeNull();
   });
 
   it("draws only on a driving licence draft that can be filled", () => {
     const { rerender } = render(
-      <ScanBarcode typeId="login" onApply={() => {}} onFill={() => {}} />,
+      <ScanDocument typeId="login" onApply={() => {}} onFill={() => {}} />,
     );
     expect(screen.queryByRole("button")).toBeNull();
-    rerender(<ScanBarcode typeId={SCANNED_TYPE} onApply={() => {}} />);
+    rerender(<ScanDocument typeId={SCANNED_TYPE} onApply={() => {}} />);
     expect(screen.queryByRole("button")).toBeNull();
     rerender(
-      <ScanBarcode
+      <ScanDocument
         typeId={SCANNED_TYPE}
         onApply={() => {}}
         onFill={() => {}}
@@ -91,7 +91,7 @@ describe("ScanBarcode", () => {
 
   it("fills the draft from the barcode and says how much it filled", async () => {
     const picture = new Blob([payload()]);
-    scanBarcodeSeams.read = async () => {
+    scanSeams.licence = async () => {
       const { aamvaCandidatesFromText } = await import(
         "@opensesame/app-core/lib/vault/scan-fill/aamva.js"
       );
@@ -100,7 +100,7 @@ describe("ScanBarcode", () => {
     };
     const onFill = vi.fn();
     render(
-      <ScanBarcode typeId={SCANNED_TYPE} onApply={() => {}} onFill={onFill} />,
+      <ScanDocument typeId={SCANNED_TYPE} onApply={() => {}} onFill={onFill} />,
     );
     pick();
     expect(
@@ -118,14 +118,88 @@ describe("ScanBarcode", () => {
   });
 
   it("leaves the draft alone when the picture holds no licence barcode", async () => {
-    scanBarcodeSeams.read = async () => null;
+    scanSeams.licence = async () => null;
     const onFill = vi.fn();
     render(
-      <ScanBarcode typeId={SCANNED_TYPE} onApply={() => {}} onFill={onFill} />,
+      <ScanDocument typeId={SCANNED_TYPE} onApply={() => {}} onFill={onFill} />,
     );
     pick();
     expect(await screen.findByText(/No licence barcode found/)).toBeTruthy();
     expect(onFill).not.toHaveBeenCalled();
     expect(screen.getByRole("status").textContent).toMatch(/closer, sharper/);
+  });
+
+  it("offers each travel document its own key", () => {
+    const { rerender } = render(
+      <ScanDocument typeId="passport" onApply={() => {}} onFill={() => {}} />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Scan the passport photo page" }),
+    ).toBeTruthy();
+    rerender(
+      <ScanDocument
+        typeId="identity-document"
+        onApply={() => {}}
+        onFill={() => {}}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Scan the back of the ID card" }),
+    ).toBeTruthy();
+  });
+
+  it("fills a passport from its machine-readable lines", async () => {
+    const asked: string[] = [];
+    scanSeams.zone = async (_picture, type) => {
+      asked.push(type);
+      const { mrzFieldsFromText } = await import(
+        "@opensesame/app-core/lib/vault/scan-fill/mrz.js"
+      );
+      return mrzFieldsFromText(
+        "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10",
+        type,
+      );
+    };
+    const onFill = vi.fn();
+    render(
+      <ScanDocument typeId="passport" onApply={() => {}} onFill={onFill} />,
+    );
+    pick("photo-page.jpg");
+    expect(
+      await screen.findByText(
+        "Filled 8 fields from the photo page. Check them before you save.",
+      ),
+    ).toBeTruthy();
+    expect(asked).toEqual(["passport"]);
+    expect(onFill).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documentNumber: "L898902C3",
+        fullName: { first: "ANNA MARIA", last: "ERIKSSON" },
+      }),
+    );
+  });
+
+  it("says so when the text reader cannot start", async () => {
+    scanSeams.zone = async () => {
+      throw new Error("no worker");
+    };
+    const onFill = vi.fn();
+    render(
+      <ScanDocument
+        typeId="identity-document"
+        onApply={() => {}}
+        onFill={onFill}
+      />,
+    );
+    pick();
+    expect(
+      await screen.findByText(
+        "The text reader could not start. Enter the fields by hand.",
+      ),
+    ).toBeTruthy();
+    expect(onFill).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Scan the back of the ID card" }),
+    ).toBeTruthy();
   });
 });

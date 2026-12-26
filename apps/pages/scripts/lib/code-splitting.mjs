@@ -93,6 +93,23 @@ export function chunkFileName({ name }) {
 }
 
 /**
+ * Assets keep Vite's hashed names, except the on-device OCR model: Tesseract
+ * builds its URL as `<langPath>/eng.traineddata.gz`, so the file keeps that
+ * name and the hash moves to its folder (scan to fill, ADR 0234).
+ */
+export function assetFileName({ names = [] }) {
+  return names.includes("eng.traineddata.gz")
+    ? "assets/ocr-[hash]/[name][extname]"
+    : "assets/[name]-[hash][extname]";
+}
+
+/** The build's output file names, chunks and assets together. */
+export const outputFileNames = {
+  chunkFileNames: chunkFileName,
+  assetFileNames: assetFileName,
+};
+
+/**
  * Which modules the capability partition may move.
  *
  * Only a capability's own module directory, `src/modules/<capability-id>/`.

@@ -78,8 +78,10 @@ first slice, and the one dependency it adds.
 - The full profiles carry one more lazy chunk and the reader's WebAssembly;
   the hardened profiles exclude the capability and are unchanged.
 - Later slices (OCR, machine-readable zones, field heuristics) each need
-  their own review. `tesseract.js` declares an install script that contacts
-  a third party, so it needs that review before it is added. A scan-time
+  their own review. `tesseract.js` declares an install script (it prints a
+  donation message and makes no network call), so it needs that review
+  before it is added; [ADR 0234](0234-scan-to-fill-reads-a-travel-document-zone-on-device.md)
+  is that review. A scan-time
   network guard should rely on the Content Security Policy and same-origin
   assets rather than patching globals.
 - Other surfaces (the Client CLI and MCP servers) do not scan yet. The parser

@@ -11,7 +11,7 @@ import {
   needsAttention,
   repoHint,
 } from "./connectors.js";
-import type { PlaneStatus } from "./planes.js";
+import { type PlaneStatus, classifyIdentity } from "./planes.js";
 import type { PagesSettings } from "./settings.js";
 import { settingsSeams } from "./settings.js";
 
@@ -60,6 +60,14 @@ function snapshot(over: Partial<MonitorSnapshot> = {}): MonitorSnapshot {
     ...over,
   };
 }
+
+describe("plane status", () => {
+  it("does not treat a missing session as Identity down when the API answers", () => {
+    expect(classifyIdentity(false, "reachable")).toBe("none");
+    expect(classifyIdentity(true, "unreachable")).toBe("connected");
+    expect(classifyIdentity(false, "unreachable")).toBe("down");
+  });
+});
 
 describe("identity connector", () => {
   it("is live on this device with no remote URL", () => {

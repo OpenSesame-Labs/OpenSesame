@@ -38,7 +38,7 @@ export const SECURITY_CHECKS_SUMMARY =
  * 400-character summary limit.
  */
 export const SCAN_FILL_SUMMARY =
-  "Fills a new driving licence from the barcode on the back of the card. The photo is read on this device, is not uploaded or stored, and the filled fields stay a draft until you save.";
+  "Fills a new driving licence from the barcode on its back, and a passport or ID card from the lines of letters and <<< on it. The photo is read on this device, is not uploaded or stored, and the filled fields stay a draft until you save.";
 
 /**
  * What Settings says `vault.environments` does (ADR 0194). Kept under the
@@ -107,7 +107,7 @@ export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional("vault.scan-fill", "Scan to fill", SCAN_FILL_SUMMARY, {
     keyAccess: "item-plaintext",
     offlineLimits:
-      "Works offline. The barcode reader ships with this app and does not contact a service.",
+      "Works offline. The barcode and text readers ship with this app and do not contact a service.",
   }),
   optional(
     "storage.encrypted-search",
