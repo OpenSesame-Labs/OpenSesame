@@ -36,9 +36,16 @@ read-only remote cache. CI keeps the name the helper returns.
 when a later glob includes `__snapshots__`. Vitest snapshots and those
 approval files stay in the test cache key. `build` outputs stay `dist/**`.
 
-When `TURBO_TOKEN` is unset, CI also restores a runner-local `.turbo`
-directory through `actions/cache`. The key is derived from the runner OS and
-`package-lock.json` via [`ci-turbo-local-cache.mjs`](../../scripts/lib/ci-turbo-local-cache.mjs).
+Main pushes, manual runs on main and merge groups can restore the local
+`.turbo/cache` through Actions. Pull requests skip both cache actions.
+GitHub cache entries are immutable, so [the key](../../scripts/lib/ci-turbo-local-cache.mjs)
+includes the source SHA. A fallback seed must match the runner OS, architecture
+and lockfile digest. After a successful build, CI saves only if the exact
+key was absent and the set of task archives changed to a nonempty set.
+
+Turbo hashes shared inputs outside workspace directories through
+`globalDependencies` in [turbo.json](../../turbo.json). Keep these aligned
+with the planner when a build starts reading another shared input.
 
 The TypeScript planner compares the resolved base and head once and selects
 changed packages and their transitive consumers. Turbo builds those packages

@@ -1,16 +1,96 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { turboLocalCacheKey } from "./ci-turbo-local-cache.mjs";
+import {
+  taskArchiveFingerprint,
+  turboLocalCacheKey,
+} from "./ci-turbo-local-cache.mjs";
+
+const env = {
+  RUNNER_OS: "Linux",
+  RUNNER_ARCH: "X64",
+  GITHUB_SHA: "a".repeat(40),
+};
+const lock = { lockDigest: "abc123" };
 
 describe("turboLocalCacheKey", () => {
-  it("keys the cache by runner OS and lockfile digest", () => {
-    const first = turboLocalCacheKey({ RUNNER_OS: "Linux" }, {
-      lockDigest: "abc123",
-    });
-    const second = turboLocalCacheKey({ RUNNER_OS: "Linux" }, {
-      lockDigest: "def456",
-    });
-    expect(first.key).toBe("turbo-local-Linux-abc123");
-    expect(first.restorePrefix).toBe("turbo-local-Linux-");
+  it("isolates immutable revisions and restores only same-platform, same-lock seeds", () => {
+    const first = turboLocalCacheKey(env, lock);
+    const second = turboLocalCacheKey(
+      { ...env, GITHUB_SHA: "b".repeat(40) },
+      lock,
+    );
+    expect(first.restorePrefix).toBe("turbo-local-v2-Linux-X64-abc123-");
+    expect(first.key).toBe(first.restorePrefix + env.GITHUB_SHA);
+    expect(second.restorePrefix).toBe(first.restorePrefix);
     expect(second.key).not.toBe(first.key);
+    for (const other of [
+      turboLocalCacheKey({ ...env, RUNNER_OS: "macOS" }, lock),
+      turboLocalCacheKey({ ...env, RUNNER_ARCH: "ARM64" }, lock),
+      turboLocalCacheKey(env, { lockDigest: "def456" }),
+    ])
+      expect(other.key.startsWith(first.restorePrefix)).toBe(false);
+    expect(() =>
+      turboLocalCacheKey({ ...env, GITHUB_SHA: "" }, lock),
+    ).toThrow();
+  });
+
+  it("distinguishes new task archives from metadata rewrites and empty builds", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ci-turbo-"));
+    try {
+      expect(taskArchiveFingerprint(join(dir, "missing"))).toBe("");
+      writeFileSync(join(dir, "a-meta.json"), "{}");
+      expect(taskArchiveFingerprint(dir)).toBe("");
+      writeFileSync(join(dir, "a.tar.zst"), "A");
+      const first = taskArchiveFingerprint(dir);
+      expect(first).not.toBe("");
+      writeFileSync(join(dir, "a-meta.json"), '{"duration":1}');
+      expect(taskArchiveFingerprint(dir)).toBe(first);
+      writeFileSync(join(dir, "b.tar.zst"), "B");
+      expect(taskArchiveFingerprint(dir)).not.toBe(first);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("guards both cache actions, snapshots around the build, and skips empty or identical saves", () => {
+    const ci = readFileSync(
+      new URL("../../.github/workflows/ci.yml", import.meta.url),
+      "utf8",
+    );
+    const job = ci
+      .split("\n  typescript-build:\n")[1]
+      .split("\n  rust-build:\n")[0];
+    const steps = job.split(/\n {6}- /);
+    const cache = steps.filter((step) => step.includes("path: .turbo/cache"));
+    expect(cache).toHaveLength(2);
+    const [restore, save] = cache;
+    for (const action of cache) {
+      expect(action).toContain("env.TRUSTED_CACHE_SAVE == 'true'");
+      expect(action).toContain(
+        "key: ${{ steps.turbo_local_meta.outputs.turbo_local_cache_key }}",
+      );
+    }
+    expect(restore).toContain("uses: actions/cache/restore@");
+    expect(restore).toContain(
+      "restore-keys: ${{ steps.turbo_local_meta.outputs.turbo_local_restore_prefix }}",
+    );
+    expect(save).toContain("uses: actions/cache/save@");
+    expect(save).toContain("steps.turbo_restore.outputs.cache-hit != 'true'");
+    expect(save).toContain("steps.turbo_after.outputs.archives != ''");
+    expect(save).toContain(
+      "steps.turbo_after.outputs.archives != steps.turbo_before.outputs.archives",
+    );
+    const order = [
+      restore,
+      "id: turbo_before",
+      "ci-affected-builds.mjs run-ts",
+      "id: turbo_after",
+      save,
+    ].map((s) => job.indexOf(s));
+    expect(order.every((n, i) => n >= 0 && (!i || n > order[i - 1]))).toBe(
+      true,
+    );
   });
 });

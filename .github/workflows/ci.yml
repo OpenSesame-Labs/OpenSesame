@@ -346,17 +346,20 @@ jobs:
         run: node scripts/lib/ci-cache-seed.mjs
       - name: Prepare the local Turborepo cache key
         id: turbo_local_meta
-        env:
-          RUNNER_OS: ${{ runner.os }}
+        if: env.TRUSTED_CACHE_SAVE == 'true'
         run: node scripts/lib/ci-turbo-local-cache.mjs
-      - name: Cache the local Turborepo task cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the local Turborepo task cache
+        id: turbo_restore
+        if: env.TRUSTED_CACHE_SAVE == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .turbo
-          lookup-only: ${{ env.TRUSTED_CACHE_SAVE != 'true' }}
-          key: ${{ steps.turbo_local_meta.outputs.turbo_local_cache_key }}-${{ runner.arch }}
-          restore-keys: |
-            ${{ steps.turbo_local_meta.outputs.turbo_local_cache_key }}-
+          path: .turbo/cache
+          key: ${{ steps.turbo_local_meta.outputs.turbo_local_cache_key }}
+          restore-keys: ${{ steps.turbo_local_meta.outputs.turbo_local_restore_prefix }}
+      - name: Record restored Turbo archives
+        id: turbo_before
+        if: env.TRUSTED_CACHE_SAVE == 'true' && steps.turbo_restore.outputs.cache-hit != 'true'
+        run: node scripts/lib/ci-turbo-local-cache.mjs snapshot
       - name: Cache the pinned native PWA distribution
         if: steps.affected.outputs.scope == 'all' || contains(steps.affected.outputs.packages, '@opensesame/pages')
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -378,6 +381,21 @@ jobs:
           HEAD_SHA: ${{ needs.changes.outputs.head_sha }}
           VITE_BASE: /OpenSesame/
         run: node scripts/lib/ci-affected-builds.mjs run-ts
+      - name: Record built Turbo archives
+        id: turbo_after
+        if: env.TRUSTED_CACHE_SAVE == 'true' && steps.turbo_restore.outputs.cache-hit != 'true'
+        run: node scripts/lib/ci-turbo-local-cache.mjs snapshot
+      - name: Save changed Turbo task cache
+        if: >-
+          env.TRUSTED_CACHE_SAVE == 'true' &&
+          steps.turbo_restore.outputs.cache-hit != 'true' &&
+          steps.turbo_after.outputs.archives != '' &&
+          steps.turbo_after.outputs.archives != steps.turbo_before.outputs.archives
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo_local_meta.outputs.turbo_local_cache_key }}
 
   rust-build:
     # After `changes` only. No edge to typescript-build and no concurrency key.

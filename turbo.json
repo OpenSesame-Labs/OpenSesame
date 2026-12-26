@@ -1,6 +1,15 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "envMode": "strict",
+  "globalDependencies": [
+    "tsconfig*.json",
+    "patches/**",
+    "spec/**",
+    "marketplace/item-types/**",
+    "tools/pwa-tailscale-native-http/**",
+    "tools/quality/bundle-budgets.json",
+    "scripts/lib/static-auth-artifacts.mjs"
+  ],
   "globalPassThroughEnv": [
     "HTTP_PROXY",
     "HTTPS_PROXY",
