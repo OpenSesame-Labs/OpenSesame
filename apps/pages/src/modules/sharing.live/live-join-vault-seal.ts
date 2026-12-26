@@ -11,10 +11,10 @@ export async function sealJoinerVault(input: {
   cleanedName: string;
   signal?: AbortSignal;
 }): Promise<void> {
+  const handshake = startPasskeyCreateHandshake({}, input.signal);
   if (input.vaultStatus === "locked") {
     await sealNewVault(input.cleanedName, { shareKey: false });
   }
-  const handshake = startPasskeyCreateHandshake({}, input.signal);
   await input.store.createWithPasskey(input.signal, undefined, handshake);
   await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
 }

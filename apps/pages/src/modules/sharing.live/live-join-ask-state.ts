@@ -123,7 +123,11 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   const { link, ready, normalized, cleanedName } = readiness;
 
   async function sealOwnVault(): Promise<void> {
-    if (vaultStatus === "unlocked" || !passkeyOk) return;
+    if (vaultStatus === "unlocked") return;
+    if (!passkeyOk) {
+      setFailed("This browser cannot create a passkey vault.");
+      return;
+    }
     const cleaned = cleanText(fields.name);
     if (cleaned.length === 0) {
       setFailed("Enter your name before creating a vault.");
