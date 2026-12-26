@@ -486,17 +486,27 @@ export function memoryOpfs() {
   const proto = Object.getPrototypeOf(storage);
   const original = proto?.getDirectory ?? storage.getDirectory;
   const native = typeof original === "function" ? original.bind(storage) : null;
+  /** Once memory fallback is chosen, never return a different native root. */
+  let directoryMode = null;
   async function getDirectory() {
+    if (directoryMode === "memory") {
+      globalThis.__opfsMode = "memory";
+      await hydrate();
+      return root;
+    }
     if (native) {
       try {
         const real = await native();
+        directoryMode = "native";
         globalThis.__opfsMode = "native";
         return real;
       } catch (error) {
+        directoryMode = "memory";
         globalThis.__opfsMode = "memory";
         globalThis.__opfsNativeError = `${error?.name ?? "Error"}: ${error?.message ?? error}`;
       }
     } else {
+      directoryMode = "memory";
       globalThis.__opfsMode = "memory";
     }
     await hydrate();
