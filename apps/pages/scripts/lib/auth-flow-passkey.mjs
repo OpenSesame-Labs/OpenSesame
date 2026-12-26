@@ -60,8 +60,8 @@ function createDoorHeading(page) {
 }
 
 /**
- * The unlock or seal card ("Seal with a passkey"). The create door heading
- * does not count: a walk still on that door has not reached this card.
+ * The old seal card ("Seal with a passkey"). First-run create does not show
+ * it. Unit tests require it to be absent on the create door.
  */
 function sealHeading(page) {
   return page.getByRole("heading", {
@@ -93,17 +93,16 @@ export async function walkStandalonePinFallback(page, env) {
   );
   await page.getByRole("button", { name: "Exit tutorial" }).click();
   await page.locator(".coach").waitFor({ state: "detached" });
-  // The create-door heading can stay up after a seal. It is not proof the
-  // vault is still closed. The seal card must be the screen, and the vault
-  // chrome must be absent.
+  // The guide opened the create door and left before a passkey sealed.
+  // That door stays up, the seal card does not, and the vault stays closed.
   const opened = await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
     .count();
   env.check(
     opened === 0 &&
-      (await sealHeading(page).isVisible()) &&
-      !(await createDoorHeading(page).isVisible()),
+      (await createDoorHeading(page).isVisible()) &&
+      !(await sealHeading(page).isVisible()),
     "passkey guide: exiting before sealing leaves the vault unopened",
   );
 }
@@ -240,7 +239,14 @@ async function passkeyNoPrfJourney(
     (await page.getByRole("dialog", { name: "Notifications" }).count()) === 0,
     "the tray sheet stays closed — the caret keeps its field",
   );
-  check((await sealHeading(page).count()) === 1, "still on the passkey seal");
+  check(
+    (await createDoorHeading(page).count()) === 1,
+    "still on the passkey create door",
+  );
+  check(
+    (await sealHeading(page).count()) === 0,
+    "the create door does not show Seal with a passkey",
+  );
   check(
     /cannot protect a vault/.test(
       (await page.locator(".unlock__said").textContent()) ?? "",

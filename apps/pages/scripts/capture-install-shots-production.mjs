@@ -45,6 +45,17 @@ function log(line) {
   console.log(line);
 }
 
+/** Fail the walk when any `mark()` check is not ok. */
+function assertRecord(record) {
+  const failed = record.checks.filter((check) => !check.ok);
+  if (failed.length === 0) return;
+  const lines = failed.map(
+    (check) => `${check.id}: ${check.detail || "not ok"}`,
+  );
+  for (const line of lines) log(`FAIL ${line}`);
+  throw new Error(`mark() checks failed:\n${lines.join("\n")}`);
+}
+
 async function dismissStaleNotices(page) {
   const dismiss = page.getByRole("button", { name: "Dismiss", exact: true });
   for (let guard = 0; guard < 3; guard += 1) {
@@ -117,6 +128,7 @@ async function walkProfile(browser, profile, device) {
     log(
       `before/${profile.name}/${device.tag} url=${href} sha=${SHA} passwordFields=${pwd} pinFields=${pin} passkeyButtons=${passkey}`,
     );
+    assertRecord(record);
   } finally {
     await context.close();
   }

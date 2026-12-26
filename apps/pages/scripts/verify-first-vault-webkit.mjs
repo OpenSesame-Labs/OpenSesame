@@ -68,9 +68,11 @@ const WALKS = [
 ];
 
 const server = deployed ? null : await serve(dist, base, null);
-// A raw IP is not a WebAuthn relying party. localhost is.
+// A raw IP is not a WebAuthn relying party. localhost is. The shim expects
+// this walk's hostname, which is localhost when the page is served here.
 const url =
   deployed ?? `http://localhost:${server.address().port}${base}`;
+const expectedRpId = new URL(url).hostname;
 
 /** Reject create the way a dismissed Safari sheet does, and record the tap. */
 function cancelShim() {
@@ -351,7 +353,7 @@ async function walkOnce(walk) {
     if (mode === "shim") {
       const seen = await page.evaluate(() => globalThis.__passkeyCreate);
       assert.equal(seen?.calls, 1, "create ran once");
-      assert.equal(seen?.rpId, "localhost");
+      assert.equal(seen?.rpId, expectedRpId);
       assert.equal(seen?.timeout, 120_000);
       assert.equal(seen?.residentKey, "preferred");
       assert.equal(seen?.userVerification, "required");
