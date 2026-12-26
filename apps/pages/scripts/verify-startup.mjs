@@ -317,25 +317,24 @@ try {
     await screenshot(page, `${name}-opening`);
     releaseEntry();
 
-    const create = page.getByRole("button", {
-      name: "Create my vault",
+    const setup = page.getByRole("button", {
+      name: "Set up your own",
       exact: true,
     });
-    await create.waitFor({ state: "visible", timeout: 30_000 });
+    await setup.waitFor({ state: "visible", timeout: 30_000 });
     assert.equal(await page.locator(".boot").count(), 0);
     assert.match(
       await page.locator(".door__lede").innerText(),
-      /don’t need an account or an email/,
+      /encrypted vault/,
     );
     assert.equal(
       await page.locator(".unlock__notes-title").innerText(),
       notesTitle,
     );
     for (const road of [
-      "Choose features first",
-      "Use a passkey instead",
+      "Set up your own",
       "Join a session",
-      "Import passwords from a file",
+      "Import passwords",
       "Try it without saving",
     ]) {
       await page.getByRole("button", { name: road }).waitFor({
@@ -352,13 +351,15 @@ try {
 
     // A real action changes the device's setup state. The create page is
     // still the way to a vault afterwards, and after a reload too.
+    await setup.click();
+    await page.getByRole("button", { name: /^Minimal$/ }).click();
     await page
-      .getByRole("button", { name: "Choose features first", exact: true })
-      .click();
-    await page.getByRole("button", { name: "Skip all" }).click();
-    await create.waitFor({ timeout: 30_000 });
+      .getByRole("heading", { level: 1, name: "Use a passkey" })
+      .waitFor({ timeout: 30_000 });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await create.waitFor({ timeout: 30_000 });
+    await page
+      .getByRole("heading", { level: 1, name: "Use a passkey" })
+      .waitFor({ timeout: 30_000 });
     assert.deepEqual(errors, []);
     await screenshot(page, `${name}-returning`);
     await context.close();

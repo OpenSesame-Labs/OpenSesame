@@ -150,8 +150,10 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       reportLiveOutcome("Live session", words);
       setFailed(words);
     } finally {
-      if (sealAbort.current === controller) sealAbort.current = null;
-      setSealBusy(false);
+      if (sealAbort.current === controller) {
+        sealAbort.current = null;
+        setSealBusy(false);
+      }
     }
   }
 
