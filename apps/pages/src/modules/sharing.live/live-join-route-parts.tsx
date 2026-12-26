@@ -149,6 +149,7 @@ function JoinAskFields({
           host={passkeyHost}
           passkeyOk={passkeyOk}
           busy={busy || sealBusy}
+          ownerRepair={vaultStatus === "unlocked" && sealBlocked}
           onSeal={() => {
             void sealOwnVault();
           }}
