@@ -144,24 +144,61 @@ export const MISSING_OWNER =
   "This vault has no owner. Create it with a passkey before joining.";
 
 /**
- * The recovery sheet is still owed. An owner in the directory is not that
- * offer. A missing-owner sentence, or no words at all, is not either.
- * The join-draft matrix uses the same split: an owner lifts a missing-owner
- * hold, and a blank failure is not a debt.
+ * The recovery sheet is still owed for this tomb. An owner in the directory
+ * is not that offer. A missing-owner sentence, or no words at all, is not
+ * either. The join-draft matrix uses the same split: an owner lifts a
+ * missing-owner hold, and a blank failure is not a debt.
+ *
+ * The draft holds one sentence for the tab. `recoveryTomb` is the vault
+ * that sentence was stored for. A later `activeTomb` does not inherit it.
+ * An empty `recoveryTomb` has not been bound yet; the tomb asking binds it.
  */
-function recoveryOwed(): boolean {
-  return (
-    joinDraft.sealBlocked &&
-    joinDraft.failed.length > 0 &&
-    joinDraft.failed !== MISSING_OWNER
-  );
+function recoveryOwed(tomb: string): boolean {
+  if (
+    tomb.length === 0 ||
+    !joinDraft.sealBlocked ||
+    joinDraft.failed.length === 0 ||
+    joinDraft.failed === MISSING_OWNER
+  ) {
+    return false;
+  }
+  if (joinDraft.recoveryTomb.length === 0) return true;
+  return joinDraft.recoveryTomb === tomb;
+}
+
+/** This draft sentence belongs to a different tomb than the one asking. */
+function foreignRecoveryLatch(tomb: string): boolean {
+  return joinDraft.recoveryTomb.length > 0 && joinDraft.recoveryTomb !== tomb;
+}
+
+/**
+ * No owner, or a directory read that threw. A foreign recovery sentence is
+ * not this vault's missing-owner hold. This tomb's own recovery words stay.
+ */
+function holdMissingOwner(
+  tomb: string,
+  note: (words: string) => void,
+  block: (next: boolean) => void,
+): void {
+  block(true);
+  if (foreignRecoveryLatch(tomb)) {
+    note(MISSING_OWNER);
+    return;
+  }
+  if (joinDraft.failed.length === 0) note(MISSING_OWNER);
+  else if (
+    joinDraft.failed !== MISSING_OWNER &&
+    joinDraft.recoveryTomb.length === 0
+  ) {
+    joinDraft.recoveryTomb = tomb;
+  }
 }
 
 /**
  * Tab-scoped copy of a failed recovery offer for one tomb.
  *
  * `joinDraft` dies on reload. The directory can already name an owner, and
- * `recoveryOwed()` would then be false, so Join would skip the sheet. The
+ * `recoveryOwed(tomb)` would then be false, so Join would skip the sheet. The
  * words are the same sentence already on the form, not a key and not a seal.
  * The tomb id is in the key so a different vault does not inherit the debt.
  */
@@ -205,14 +242,50 @@ function forgetRecoveryOwed(tomb: string): void {
   }
 }
 
-/** Copy a stored offer failure onto the latch. An owner read calls this. */
+/**
+ * Words still owed for this tomb. Session storage wins. A memory-only latch
+ * counts only when it was already bound to this tomb (private mode has no
+ * storage). An unbound sentence is not copied onto whatever tomb is active.
+ */
+function recoveryDebtText(tomb: string): string | null {
+  if (tomb.length === 0) return null;
+  const stored = readRecoveryOwed(tomb);
+  if (stored) return stored;
+  if (joinDraft.recoveryTomb === tomb && recoveryOwed(tomb)) {
+    return joinDraft.failed;
+  }
+  return null;
+}
+
+/**
+ * Copy a stored offer failure onto the latch. An owner read calls this.
+ * A foreign tomb's sentence can still be sitting on the draft. That is not
+ * this tomb's debt, even when the words match, so it must not skip the copy.
+ */
 function adoptStoredRecoveryDebt(
   tomb: string,
   note: (words: string) => void,
   block: (next: boolean) => void,
 ): void {
   const stored = readRecoveryOwed(tomb);
-  if (!stored || recoveryOwed()) return;
+  if (!stored) return;
+  if (
+    joinDraft.recoveryTomb === tomb &&
+    joinDraft.sealBlocked &&
+    joinDraft.failed === stored
+  ) {
+    return;
+  }
+  // Unscoped words that already match this tomb: bind them, don't rewrite.
+  if (
+    joinDraft.recoveryTomb.length === 0 &&
+    joinDraft.sealBlocked &&
+    joinDraft.failed === stored
+  ) {
+    joinDraft.recoveryTomb = tomb;
+    return;
+  }
+  joinDraft.recoveryTomb = tomb;
   block(true);
   note(stored);
 }
@@ -233,7 +306,9 @@ function watchRecoveryDebtReleased(listener: () => void): () => void {
  */
 function releaseRecoveryDebt(tomb: string): void {
   forgetRecoveryOwed(tomb);
-  if (!recoveryOwed()) return;
+  // Settling one vault must not wipe another vault's sentence off the draft.
+  if (!recoveryOwed(tomb)) return;
+  joinDraft.recoveryTomb = "";
   joinDraft.sealBlocked = false;
   joinDraft.failed = "";
   for (const watcher of recoveryDebtWatchers) watcher();
@@ -394,22 +469,27 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
           // before the check below. Dropping the latch here would open
           // Join and skip that sheet. Only a real offer or seal error is
           // that sheet. A missing-owner sentence, or no words at all, is
-          // not a recovery debt.
+          // not a recovery debt. Another tomb's sentence is not either:
+          // the debt is stored under the tomb it was owed for.
           adoptStoredRecoveryDebt(tomb, note, setSealBlocked);
-          if (!recoveryOwed()) {
+          if (!recoveryOwed(tomb)) {
+            const foreign = foreignRecoveryLatch(tomb);
             setSealBlocked(false);
-            if (joinDraft.failed === MISSING_OWNER) note("");
+            if (foreign || joinDraft.failed === MISSING_OWNER) note("");
+            if (foreign || joinDraft.recoveryTomb === tomb) {
+              joinDraft.recoveryTomb = "";
+            }
+          } else if (joinDraft.recoveryTomb.length === 0) {
+            joinDraft.recoveryTomb = tomb;
           }
         } else {
-          setSealBlocked(true);
-          if (joinDraft.failed.length === 0) note(MISSING_OWNER);
+          holdMissingOwner(tomb, note, setSealBlocked);
         }
         proof(owned);
       },
       () => {
         if (!live) return;
-        setSealBlocked(true);
-        if (joinDraft.failed.length === 0) note(MISSING_OWNER);
+        holdMissingOwner(tomb, note, setSealBlocked);
         proof(false);
       },
     );
@@ -456,38 +536,61 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
     setSealBusy(true);
     const tombBeforeSeal = store.activeTomb();
     const latchOfferFailure = (error: unknown, words: string) => {
+      const tomb = store.activeTomb();
+      // Bind before the words land so a tomb change cannot read them as its own.
+      joinDraft.recoveryTomb = tomb;
       setSealBlocked(true);
       reportLiveOutcome("Live session", words);
       setFailed(words);
       // A passkey cancel or a rollback is not a recovery debt. Reloading
       // that sentence blocks Join on "Offer recovery key" for a prior vault
-      // that already has an owner. Only the offer throw is stored.
+      // that already has an owner. Only the offer throw is stored, and only
+      // under the tomb that failed the offer.
       if (error instanceof LiveJoinRecoveryOfferError) {
-        rememberRecoveryOwed(store.activeTomb(), words);
+        rememberRecoveryOwed(tomb, words);
       }
     };
     // Passkey create and cancel land here, including a rollback onto a prior
-    // tomb. Forget any debt on both tombs: a seal can switch which one is
-    // active. An owner keeps the passkey sentence without a recovery latch.
-    // No owner is the missing-owner hold, which is not that debt.
+    // tomb. A passkey failure is not a new debt. It also must not erase a
+    // debt a prior offer already stored: forgetting both tombs and clearing
+    // the latch when an owner is still in the directory lets Join proceed
+    // with the key unoffered. An owner with no such debt keeps the passkey
+    // sentence without a recovery latch. No owner is the missing-owner hold.
     const notePasskeySealFailure = async (words: string, aborted: boolean) => {
-      forgetRecoveryOwed(tombBeforeSeal);
-      forgetRecoveryOwed(store.activeTomb());
-      const read = await readDirectoryOwner(store.activeTomb());
+      const tombNow = store.activeTomb();
+      const owedNow = recoveryDebtText(tombNow);
+      const owedBefore =
+        tombBeforeSeal === tombNow ? null : recoveryDebtText(tombBeforeSeal);
+      if (!owedBefore) forgetRecoveryOwed(tombBeforeSeal);
+      if (!owedNow) forgetRecoveryOwed(tombNow);
+      if (owedNow) {
+        joinDraft.recoveryTomb = tombNow;
+        setSealBlocked(true);
+        setFailed(owedNow);
+        rememberRecoveryOwed(tombNow, owedNow);
+        return;
+      }
+      // The active tomb does not owe. Leave the other tomb's session debt.
+      // The sheet now describes this passkey attempt, not that vault.
+      if (foreignRecoveryLatch(tombNow)) joinDraft.recoveryTomb = "";
+      const read = await readDirectoryOwner(tombNow);
       if (aborted) {
         // The form closed. No owner keeps the missing-owner hold without a
         // new sentence. An owner on the vault we returned to is not that
         // hold and is not a recovery debt.
         setSealBlocked(!read.owned);
+        if (joinDraft.recoveryTomb === tombNow) joinDraft.recoveryTomb = "";
         return;
       }
       if (read.owned) {
         setSealBlocked(false);
+        if (joinDraft.recoveryTomb === tombNow) joinDraft.recoveryTomb = "";
         reportLiveOutcome("Live session", words);
         setFailed(words);
         return;
       }
       setSealBlocked(true);
+      if (joinDraft.recoveryTomb === tombNow) joinDraft.recoveryTomb = "";
       reportLiveOutcome("Live session", MISSING_OWNER);
       setFailed(MISSING_OWNER);
     };
@@ -518,16 +621,30 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       });
       // The offer returned. Both tombs: a seal can switch the active one,
       // and the debt was stored under whichever tomb the failure landed on.
+      // Success is the path that finishes the offer, so those debts clear.
       forgetRecoveryOwed(tombBeforeSeal);
       forgetRecoveryOwed(store.activeTomb());
+      if (
+        joinDraft.recoveryTomb.length === 0 ||
+        joinDraft.recoveryTomb === tombBeforeSeal ||
+        joinDraft.recoveryTomb === store.activeTomb()
+      ) {
+        joinDraft.recoveryTomb = "";
+      }
       setSealBlocked(false);
       setFailed("");
       setSealGeneration((generation) => generation + 1);
     } catch (error) {
       const words = sealFailureWords(error);
       // Closing the form while a recovery debt is already on the sheet
-      // keeps that debt. A passkey cancel is not that sheet.
-      if (controller.signal.aborted && recoveryOwed()) return;
+      // keeps that debt. The debt is the tomb it was stored for, not every
+      // vault this tab has open. A passkey cancel is not that sheet.
+      if (
+        controller.signal.aborted &&
+        (recoveryOwed(tombBeforeSeal) || recoveryOwed(store.activeTomb()))
+      ) {
+        return;
+      }
       if (!(error instanceof LiveJoinRecoveryOfferError)) {
         await notePasskeySealFailure(words, controller.signal.aborted);
         return;

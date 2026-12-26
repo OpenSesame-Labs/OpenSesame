@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
-import { type LocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
+import type { LocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
 import * as localDirectory from "@opensesame/app-core/lib/local-directory.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { sessionStore } from "@opensesame/app-core/ports.js";
@@ -16,10 +16,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
 import {
+  type VaultStatus,
   liveJoinRecoveryDebtKey,
   MISSING_OWNER as missingOwner,
   useAsk,
-  type VaultStatus,
 } from "./live-join-ask-state.js";
 import { LiveJoinAskForm } from "./live-join-route-parts.js";
 import { LiveJoinRecoveryOfferError } from "./live-join-vault-seal.js";
@@ -93,14 +93,16 @@ beforeEach(() => {
   clearJoinDraft();
   joinDraft.sealBlocked = false;
   joinDraft.failed = "";
+  joinDraft.recoveryTomb = "";
   joinDraft.name = "  Alex  ";
 });
 afterEach(() => {
   cleanup();
   forgetStoredRecoveryDebt();
-  clearJoinDraft();
   joinDraft.sealBlocked = false;
   joinDraft.failed = "";
+  joinDraft.recoveryTomb = "";
+  clearJoinDraft();
   Object.assign(vaultHooksSeams, originalHooks);
 });
 
@@ -599,5 +601,190 @@ describe("the live join ask", () => {
       "disabled",
       true,
     );
+  });
+
+  it("keeps a prior offer debt when a later passkey rejection hits an owned vault", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    sealJoinerVault.mockImplementationOnce(async () => {
+      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+      throw new LiveJoinRecoveryOfferError("offer failed");
+    });
+    const { result, rerender } = renderHook(
+      ({ status }: { status: VaultStatus }) => useAsk(link, status),
+      { initialProps: { status: "empty" as VaultStatus } },
+    );
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    const tomb = vaultStore.activeTomb();
+    expect(sessionStore().getItem(liveJoinRecoveryDebtKey(tomb))).toBe(
+      "offer failed",
+    );
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.recoveryTomb).toBe(tomb);
+
+    // The directory still has an owner. A generic passkey rejection must
+    // not forget the debt or lift the latch, or editing the form opens Join.
+    sealJoinerVault.mockRejectedValueOnce(
+      new Error("The passkey prompt was cancelled"),
+    );
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sessionStore().getItem(liveJoinRecoveryDebtKey(tomb))).toBe(
+      "offer failed",
+    );
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(joinDraft.failed).toBe("offer failed");
+    expect(joinDraft.recoveryTomb).toBe(tomb);
+
+    rerender({ status: "unlocked" });
+    await settleOwner();
+    act(() => result.current.set.setName("Grace"));
+    expect(joinDraft.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+    await act(async () => {
+      await result.current.ask();
+    });
+    expect(joinLive).not.toHaveBeenCalled();
+  });
+
+  it("scopes recovery debt to the tomb it was stored for", async () => {
+    let tomb = "tomb-a";
+    Object.assign(vaultHooksSeams, {
+      useVaultStore: () => ({
+        activeTomb: () => tomb,
+      }),
+    });
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    // The same sentence on purpose. A foreign latch must not count as this
+    // tomb's debt just because the words match.
+    const shared = "offer failed";
+    sessionStore().setItem(liveJoinRecoveryDebtKey("tomb-a"), shared);
+    sessionStore().setItem(liveJoinRecoveryDebtKey("tomb-b"), shared);
+    try {
+      const { result, rerender } = renderHook(() => useAsk(link, "unlocked"));
+      await settleOwner();
+      expect(joinDraft.failed).toBe(shared);
+      expect(joinDraft.sealBlocked).toBe(true);
+      expect(joinDraft.recoveryTomb).toBe("tomb-a");
+      await act(async () => {
+        await result.current.ask();
+      });
+      expect(joinLive).not.toHaveBeenCalled();
+
+      tomb = "tomb-b";
+      rerender();
+      await settleOwner();
+      expect(joinDraft.failed).toBe(shared);
+      expect(joinDraft.sealBlocked).toBe(true);
+      expect(joinDraft.recoveryTomb).toBe("tomb-b");
+      expect(sessionStore().getItem(liveJoinRecoveryDebtKey("tomb-a"))).toBe(
+        shared,
+      );
+      await act(async () => {
+        await result.current.ask();
+      });
+      expect(joinLive).not.toHaveBeenCalled();
+
+      tomb = "tomb-c";
+      rerender();
+      await settleOwner();
+      expect(joinDraft.sealBlocked).toBe(false);
+      expect(joinDraft.failed).toBe("");
+      expect(joinDraft.recoveryTomb).toBe("");
+      expect(result.current.ready).toBe(true);
+      expect(sessionStore().getItem(liveJoinRecoveryDebtKey("tomb-a"))).toBe(
+        shared,
+      );
+      expect(sessionStore().getItem(liveJoinRecoveryDebtKey("tomb-b"))).toBe(
+        shared,
+      );
+      await act(async () => {
+        await result.current.ask();
+      });
+      expect(joinLive).toHaveBeenCalledTimes(1);
+    } finally {
+      sessionStore().removeItem(liveJoinRecoveryDebtKey("tomb-a"));
+      sessionStore().removeItem(liveJoinRecoveryDebtKey("tomb-b"));
+      sessionStore().removeItem(liveJoinRecoveryDebtKey("tomb-c"));
+      joinDraft.recoveryTomb = "";
+    }
+  });
+
+  it("adopts this tomb's stored debt while a foreign failure is still on the draft", async () => {
+    let tomb = "tomb-a";
+    Object.assign(vaultHooksSeams, {
+      useVaultStore: () => ({
+        activeTomb: () => tomb,
+      }),
+    });
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    sessionStore().setItem(liveJoinRecoveryDebtKey("tomb-a"), "owed by a");
+    sessionStore().setItem(liveJoinRecoveryDebtKey("tomb-b"), "owed by b");
+    try {
+      const { result, rerender } = renderHook(() => useAsk(link, "unlocked"));
+      await settleOwner();
+      expect(joinDraft.failed).toBe("owed by a");
+      expect(joinDraft.recoveryTomb).toBe("tomb-a");
+      expect(joinDraft.sealBlocked).toBe(true);
+
+      tomb = "tomb-b";
+      rerender();
+      await settleOwner();
+      expect(joinDraft.failed).toBe("owed by b");
+      expect(joinDraft.recoveryTomb).toBe("tomb-b");
+      expect(joinDraft.sealBlocked).toBe(true);
+      expect(sessionStore().getItem(liveJoinRecoveryDebtKey("tomb-a"))).toBe(
+        "owed by a",
+      );
+      expect(result.current.ready).toBe(false);
+      await act(async () => {
+        await result.current.ask();
+      });
+      expect(joinLive).not.toHaveBeenCalled();
+    } finally {
+      sessionStore().removeItem(liveJoinRecoveryDebtKey("tomb-a"));
+      sessionStore().removeItem(liveJoinRecoveryDebtKey("tomb-b"));
+      joinDraft.recoveryTomb = "";
+    }
+  });
+
+  it("does not drop another tomb's recovery debt when a passkey rollback lands elsewhere", async () => {
+    let tomb = "tomb-a";
+    Object.assign(vaultHooksSeams, {
+      useVaultStore: () => ({
+        activeTomb: () => tomb,
+      }),
+    });
+    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+    sessionStore().setItem(liveJoinRecoveryDebtKey("tomb-a"), "offer failed");
+    joinDraft.sealBlocked = true;
+    joinDraft.failed = "offer failed";
+    joinDraft.recoveryTomb = "tomb-a";
+    sealJoinerVault.mockImplementationOnce(async () => {
+      tomb = "tomb-rolled";
+      throw new Error("rolled back");
+    });
+    try {
+      const { result } = renderHook(() => useAsk(link, "locked"));
+      await act(async () => {
+        await result.current.sealOwnVault();
+      });
+      expect(sessionStore().getItem(liveJoinRecoveryDebtKey("tomb-a"))).toBe(
+        "offer failed",
+      );
+      expect(
+        sessionStore().getItem(liveJoinRecoveryDebtKey("tomb-rolled")),
+      ).toBeNull();
+      expect(joinDraft.sealBlocked).toBe(false);
+      expect(joinDraft.failed).toBe("rolled back");
+      expect(joinDraft.recoveryTomb).toBe("");
+    } finally {
+      sessionStore().removeItem(liveJoinRecoveryDebtKey("tomb-a"));
+      sessionStore().removeItem(liveJoinRecoveryDebtKey("tomb-rolled"));
+      joinDraft.recoveryTomb = "";
+    }
   });
 });
