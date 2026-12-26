@@ -1,12 +1,18 @@
 import { packsNeeded } from "@opensesame/app-core/lib/type-packs/requires.js";
 import { isPackOn } from "@opensesame/app-core/lib/type-packs/state.js";
 import {
+  primaryPasswordMethod,
+  replaceAccountPasswordMethod,
+} from "@opensesame/app-core/lib/vault/account-single-password.js";
+import {
   type AccountItem,
   type CredentialItem,
   LOGIN_METHOD_TYPES,
   type LoginMethod,
   type LoginMethodType,
+  type PasswordMethod,
   credentialTypeId,
+  methodsOfType,
 } from "@opensesame/vault-core";
 import { useEffect, useRef, useState } from "react";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
@@ -110,7 +116,17 @@ export function AccountMethods({
   const packs = usePackSnapshot();
   const { items } = useVault();
   const { methods } = account;
-  const existing = bindableCredentials(items, methods);
+  const hasPassword = methodsOfType(account, "password").length > 0;
+  const primaryPassword = primaryPasswordMethod(account);
+  const visibleMethods = methods.filter(
+    (method) => method.type !== "password" || method.id === primaryPassword?.id,
+  );
+  const pickableTypes = LOGIN_METHOD_TYPES.filter(
+    (type) => !(type === "password" && hasPassword),
+  );
+  const existing = bindableCredentials(items, methods).filter(
+    (credential) => !(hasPassword && credential.method.type === "password"),
+  );
   const opener = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const claimPack = useDraftPacks(packs);
@@ -124,19 +140,35 @@ export function AccountMethods({
     setAdded(null);
   }, [added]);
 
-  const replace = (next: LoginMethod) =>
+  const replace = (next: LoginMethod) => {
+    // Editing the live password keeps any older password methods on the draft
+    // until save collapses them and records their history. Adding or binding
+    // a password replaces the live one so a second is never appended.
     onMethods(methods.map((entry) => (entry.id === next.id ? next : entry)));
+  };
   const add = (type: LoginMethodType) => {
     // A type that is off is installed by being chosen, for this draft only; the
     // vault keeps it when the account is saved with a credential of it.
     claimPack(credentialTypeId(type));
     const made = newMethod(account, type);
-    onMethods([...methods, made]);
+    if (type === "password") {
+      onMethods(
+        replaceAccountPasswordMethod(account, made as PasswordMethod).methods,
+      );
+    } else {
+      onMethods([...methods, made]);
+    }
     setPicking(false);
     setAdded(made.id);
   };
   const bind = (credential: CredentialItem) => {
-    onMethods([...methods, credential.method]);
+    if (credential.method.type === "password") {
+      onMethods(
+        replaceAccountPasswordMethod(account, credential.method).methods,
+      );
+    } else {
+      onMethods([...methods, credential.method]);
+    }
     setPicking(false);
     setAdded(credential.method.id);
   };
@@ -164,7 +196,7 @@ export function AccountMethods({
         {picking ? (
           <MethodPicker
             opener={opener}
-            types={LOGIN_METHOD_TYPES}
+            types={pickableTypes}
             existing={existing}
             onPick={add}
             onBind={bind}
@@ -173,7 +205,7 @@ export function AccountMethods({
         ) : null}
       </div>
       <div ref={list} className="method__list">
-        {methods.map((method) => (
+        {visibleMethods.map((method) => (
           <MethodLines
             key={method.id}
             account={account}

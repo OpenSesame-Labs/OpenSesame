@@ -13,6 +13,10 @@ import {
   enablePack,
 } from "@opensesame/app-core/lib/type-packs/installer.js";
 import { countPackItems } from "@opensesame/app-core/lib/type-packs/watch.js";
+import {
+  type RetiredAccountPassword,
+  collapseAccountPasswordMethods,
+} from "@opensesame/app-core/lib/vault/account-single-password.js";
 import type { OfferedGeneratorId } from "@opensesame/app-core/lib/vault/generators/index.js";
 import {
   defaultGenerator,
@@ -140,14 +144,30 @@ export function settleMethods(
   });
 }
 
-/** The account as it is saved (`settleMethods`). */
+export type SettledAccountSave = {
+  account: AccountItem;
+  retiredPasswords: RetiredAccountPassword[];
+};
+
+/**
+ * The account as it is saved: one live password, `changedAt` moved when that
+ * password changed, and the plaintext of any password methods that were
+ * collapsed so history can record them.
+ */
 export function settleForSave(
   account: AccountItem,
   existing: AccountItem | undefined,
-): AccountItem {
+): SettledAccountSave {
+  const collapsed = collapseAccountPasswordMethods(account);
   return {
-    ...account,
-    methods: settleMethods(account.methods, existing?.methods ?? []),
+    account: {
+      ...collapsed.account,
+      methods: settleMethods(
+        collapsed.account.methods,
+        existing?.methods ?? [],
+      ),
+    },
+    retiredPasswords: collapsed.retired,
   };
 }
 

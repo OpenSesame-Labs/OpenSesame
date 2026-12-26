@@ -48,13 +48,10 @@ describe("account editor: methods and generators", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Add login method" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Password" }));
+    expect(screen.queryByRole("button", { name: /^Password$/ })).toBeNull();
     expect(
-      screen.getByRole("group", { name: "Password 1 method" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("group", { name: "Password 2 method" }),
-    ).toBeTruthy();
+      screen.getAllByRole("group", { name: /^Password.* method$/ }),
+    ).toHaveLength(1);
   });
 
   it("lands the keyboard on an added address or custom field", async () => {
@@ -108,6 +105,7 @@ describe("account editor: methods and generators", () => {
       block("OAuth").getByLabelText("Token URL"),
       "https://x.test/t",
     );
+    await userEvent.type(screen.getByLabelText("Name"), "Methods");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(saved().methods).toEqual(
@@ -158,6 +156,7 @@ describe("account editor: methods and generators", () => {
       screen.getByRole("button", { name: "Remove password" }),
     );
     expect(screen.queryByRole("group", { name: "Password method" })).toBeNull();
+    await userEvent.type(screen.getByLabelText("Name"), "No password");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(saved().methods).toEqual([]);
@@ -263,6 +262,7 @@ describe("account editor: methods and generators", () => {
     const before = input("Password").value;
     await userEvent.click(password.getByLabelText("Include pepper"));
     expect(input("Password").value).toBe(before);
+    await userEvent.type(screen.getByLabelText("Name"), "Pepper off");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     const method = passwordOf(saved());

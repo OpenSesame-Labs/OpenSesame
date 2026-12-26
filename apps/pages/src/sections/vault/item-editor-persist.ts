@@ -11,12 +11,19 @@ import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
 } from "@opensesame/app-core/lib/vault/environment-item.js";
+import { retireAccountPasswords } from "@opensesame/app-core/lib/vault/password-history.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
+import { normalizeWebsiteUri } from "@opensesame/app-core/lib/vault/website-uri.js";
 import { isString } from "@opensesame/os-domain";
 import {
+  type AccountItem,
   type Folder,
+  type LoginUri,
   type VaultItem,
   definitionFor,
+  resolveAccountSaveName,
+  resolveSaveName,
 } from "@opensesame/vault-core";
 import { missingRequired } from "@opensesame/vault-item-types";
 import {
@@ -30,6 +37,10 @@ export type EditorPersistResult =
   | { ok: true; id: string; folderId: string | null }
   | { ok: false; message: string };
 
+export type EditorSaveFocus = "name" | "username" | "password";
+
+export type EditorSaveIssue = { message: string; focus?: EditorSaveFocus };
+
 type Located = {
   name: string;
   folderId: string | null;
@@ -42,30 +53,84 @@ export type EditorPersistInput = {
   items: readonly VaultItem[];
   writer: ItemWriter;
   locate: () => Located;
+  /** The title was typed. A stock or derived name does not count. */
+  accountNameExplicit?: boolean;
   pendingDeliveryId: string | undefined;
   issuanceKey: string;
   rememberIssued: (next: VaultItem, deliveryId: string | undefined) => void;
   clearDelivery: () => void;
 };
 
-/** What the editor says before it tries to seal. Null when the draft can be saved. */
-export function editorDraftError(draft: VaultItem): string | null {
-  if (!draft.name.trim() && draft.kind !== "certificate") {
-    return "Give this item a name so you can find it again.";
+function accountPasswordEmpty(account: AccountItem): boolean {
+  const method = account.methods.find((entry) => entry.type === "password");
+  if (method?.type !== "password") return false;
+  return method.secret.trim() === "";
+}
+
+/**
+ * Wildcard and regex rows are patterns, not addresses. Normalizing them would
+ * turn `*` into `https://*` and break a pattern the person wrote on purpose.
+ */
+function websitesForSave(uris: readonly LoginUri[]): LoginUri[] {
+  return uris.map((entry) =>
+    entry.match === "wildcard" || entry.match === "regex"
+      ? entry
+      : { ...entry, uri: normalizeWebsiteUri(entry.uri) },
+  );
+}
+
+/** What blocks save before sealing. Null when the draft can be saved. */
+export function editorSaveIssue(
+  draft: VaultItem,
+  input: { accountNameExplicit?: boolean; typedName?: string },
+): EditorSaveIssue | null {
+  const explicit = input.accountNameExplicit ?? false;
+  const typedName = input.typedName ?? draft.name;
+  if (draft.kind === "account") {
+    const resolved = resolveAccountSaveName(draft, explicit, typedName);
+    if (!resolved) {
+      return {
+        message: "Enter a username or give this account a name.",
+        focus: "username",
+      };
+    }
+    if (accountPasswordEmpty(draft)) {
+      return {
+        message: "Enter a password or tap generate to make one.",
+        focus: "password",
+      };
+    }
+    return null;
   }
   if (
     draft.kind === "certificate" &&
     !draft.certificatePem &&
     !draft.commonName.trim()
   ) {
-    return "Enter the certificate's common name before issuing it.";
+    return {
+      message: "Enter the certificate's common name before issuing it.",
+      focus: "name",
+    };
+  }
+  const trimmed = typedName.trim();
+  if (!trimmed && draft.kind !== "certificate") {
+    const derived = resolveSaveName(draft, false, "");
+    if (!derived) {
+      return {
+        message: "Give this item a name so you can find it again.",
+        focus: "name",
+      };
+    }
   }
   if (draft.kind === "typed") {
     const definition = definitionFor(draft);
     if (definition !== undefined) {
       const missing = missingRequired(definition, draft.values);
       if (missing.length > 0) {
-        return `Fill in ${missing.map((field) => field.label).join(", ")} before saving.`;
+        return {
+          message: `Fill in ${missing.map((field) => field.label).join(", ")} before saving.`,
+          focus: "name",
+        };
       }
       if (definition.metadata.id === ENVIRONMENT_ITEM_TYPE) {
         const text = (id: string) => {
@@ -77,11 +142,19 @@ export function editorDraftError(draft: VaultItem): string | null {
           schema: text("schema"),
           aliases: text("aliases"),
         });
-        if (rendered.problems[0]) return rendered.problems[0].message;
+        if (rendered.problems[0]) {
+          return { message: rendered.problems[0].message, focus: "name" };
+        }
       }
     }
   }
   return null;
+}
+
+/** @deprecated Use `editorSaveIssue` for focus-aware validation. */
+export function editorDraftError(draft: VaultItem): string | null {
+  const issue = editorSaveIssue(draft, {});
+  return issue?.message ?? null;
 }
 
 /** The commit's verb: what pressing it does now, for this draft. */
@@ -118,7 +191,10 @@ async function prepareEditorDraft(
 ): Promise<PreparedEditorDraft> {
   let next = located;
   let deliveryId = input.pendingDeliveryId;
-  if (next.kind === "account") await validateWebsitePatterns(next.uris);
+  if (next.kind === "account") {
+    next = { ...next, uris: websitesForSave(next.uris) };
+    await validateWebsitePatterns(next.uris);
+  }
   if (next.kind === "certificate" && !next.certificatePem) {
     const issued = await issueCertificate({
       commonName: next.commonName.trim(),
@@ -142,10 +218,18 @@ async function prepareEditorDraft(
     input.rememberIssued(next, deliveryId);
   }
   if (next.kind === "account") {
-    next = settleForSave(
+    const settled = settleForSave(
       next,
       input.existing?.kind === "account" ? input.existing : undefined,
     );
+    next = settled.account;
+    const tomb =
+      vaultStore.getSnapshot().status === "unlocked"
+        ? vaultStore.getSnapshot().tomb
+        : undefined;
+    if (tomb && settled.retiredPasswords.length > 0) {
+      await retireAccountPasswords(tomb, next.id, settled.retiredPasswords);
+    }
   }
   if (next.kind === "credential") {
     const [method = next.method] = settleMethods(
@@ -157,16 +241,41 @@ async function prepareEditorDraft(
   return { next, deliveryId };
 }
 
+function saveNameFor(input: EditorPersistInput, typedName: string): string {
+  if (input.draft.kind === "account") {
+    return (
+      resolveAccountSaveName(
+        input.draft,
+        input.accountNameExplicit ?? false,
+        typedName,
+      ) ?? typedName
+    );
+  }
+  if (!typedName.trim()) {
+    return resolveSaveName(input.draft, false, "") ?? typedName;
+  }
+  return typedName;
+}
+
 /** Seal `draft`. The caller navigates; this only writes. */
 export async function persistEditorDraft(
   input: EditorPersistInput,
 ): Promise<EditorPersistResult> {
-  const rejected = editorDraftError(input.draft);
-  if (rejected) return { ok: false, message: rejected };
   try {
+    // Path resolution throws for `..` and over-long names. That refusal is a
+    // save result, same as a validation issue, not an unhandled rejection.
     const location = input.locate();
+    const rejected = editorSaveIssue(input.draft, {
+      accountNameExplicit: input.accountNameExplicit,
+      typedName: location.name,
+    });
+    if (rejected) return { ok: false, message: rejected.message };
     const prepared = await prepareEditorDraft(
-      { ...input.draft, name: location.name, folderId: location.folderId },
+      {
+        ...input.draft,
+        name: saveNameFor(input, location.name),
+        folderId: location.folderId,
+      },
       input,
     );
     await saveWithCredentials(

@@ -1,9 +1,12 @@
 import { updateLocalAccountPasswordMethod } from "@opensesame/app-core/lib/vault/account-password-write.js";
+import { primaryPasswordMethod } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   type AccountItem,
   type PasswordMethod,
+  methodsOfType,
   passwordMethod,
 } from "@opensesame/vault-core";
+import { useState } from "react";
 import { CopyButton, FieldRow } from "../../components/FieldRow.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
@@ -37,15 +40,18 @@ function MethodRows({
   onSave: (method: PasswordMethod) => Promise<void>;
 }) {
   // The tutorials point at the first password's copy key, one target.
-  const firstPassword = passwordMethod(item);
-  return item.methods.map((method) => (
+  const primary = passwordMethod(item);
+  const displayMethods = item.methods.filter(
+    (method) => method.type !== "password" || method.id === primary?.id,
+  );
+  return displayMethods.map((method) => (
     <MethodRow
       key={method.id}
       account={item}
       method={method}
-      methods={item.methods}
+      methods={displayMethods}
       ports={ports}
-      guide={method === firstPassword}
+      guide={method === primary}
       onSave={onSave}
     />
   ));
@@ -63,9 +69,11 @@ export function AccountDetail({
   const { tomb } = useVault();
   const usernameRef = useGuideTarget<HTMLButtonElement>("item.copy-username");
   const ports = { name: item.name, revealed, toggle, copied, failed, copy };
-  const firstPassword = item.methods.find(
-    (method): method is PasswordMethod => method.type === "password",
+  const firstPassword = primaryPasswordMethod(item) ?? passwordMethod(item);
+  const extraPasswords = methodsOfType(item, "password").filter(
+    (method) => method.id !== firstPassword?.id,
   );
+  const [showOlder, setShowOlder] = useState(false);
   const passwordChanged = firstPassword
     ? formatDate(firstPassword.changedAt)
     : null;
@@ -104,6 +112,32 @@ export function AccountDetail({
           </FieldRow>
         ) : null}
         <MethodRows item={item} ports={ports} onSave={saveMethod} />
+        {extraPasswords.length > 0 ? (
+          <div className="detail__older-passwords">
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              aria-expanded={showOlder}
+              onClick={() => setShowOlder((open) => !open)}
+            >
+              {showOlder ? "Hide" : "Show"} older passwords (
+              {extraPasswords.length})
+            </button>
+            {showOlder
+              ? extraPasswords.map((method) => (
+                  <MethodRow
+                    key={method.id}
+                    account={item}
+                    method={method}
+                    methods={item.methods}
+                    ports={ports}
+                    guide={false}
+                    onSave={saveMethod}
+                  />
+                ))
+              : null}
+          </div>
+        ) : null}
       </section>
 
       <AccountWebsiteRows item={item} copying={{ copied, failed, copy }} />

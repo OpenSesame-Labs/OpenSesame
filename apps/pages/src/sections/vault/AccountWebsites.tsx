@@ -1,5 +1,6 @@
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import { testWebsitePattern } from "@opensesame/app-core/lib/vault/website-pattern.js";
+import { normalizeWebsiteUri } from "@opensesame/app-core/lib/vault/website-uri.js";
 import { type LoginUri, type UriMatch, newUri } from "@opensesame/vault-core";
 import { useState } from "react";
 import { IconKey } from "../../components/IconKey.js";
@@ -31,6 +32,12 @@ const RULE_TITLES: WebsiteRuleTitles = {
   regex:
     "Whole hostname, case-insensitive. Use example\\.com or (.*\\.)?example\\.com, without / delimiters or flags.",
 } satisfies Partial<Record<UriMatch, string>>;
+
+/** Patterns stay as written. A plain address is canonicalized when the field is left. */
+function normalizeAddress(uri: LoginUri): string {
+  if (uri.match === "wildcard" || uri.match === "regex") return uri.uri;
+  return normalizeWebsiteUri(uri.uri);
+}
 
 function PatternTest({ uri }: { uri: LoginUri }) {
   const [website, setWebsite] = useState("");
@@ -112,6 +119,14 @@ export function AccountWebsites({
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => update(uri.id, { uri: event.target.value })}
+              onBlur={() => {
+                // The match rule is chosen after this field blurs. `*` and
+                // other patterns must stay as written until that rule says
+                // they are addresses; canonicalizing them here makes `https://*`.
+                if (/[*?\\]/.test(uri.uri)) return;
+                const uriText = normalizeAddress(uri);
+                if (uriText !== uri.uri) update(uri.id, { uri: uriText });
+              }}
             />
             <select
               value={uri.match}
