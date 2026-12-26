@@ -18,9 +18,14 @@ import {
   planGuideSteps,
 } from "@opensesame/guide-runtime";
 import { afterEach, describe, expect, it } from "vitest";
-import { tourRunner } from "../tour-runner.js";
+import {
+  runningTourPresentIndex,
+  runningTourProgram,
+  tourRunner,
+} from "../tour-runner.js";
 import {
   focusGuideTextTarget,
+  focusStepTextTarget,
   installGuideTextActivationFocus,
   isGuideTextControl,
 } from "./guide-text-focus.js";
@@ -226,5 +231,171 @@ describe("installGuideTextActivationFocus", () => {
       detachUsername();
       detachSave();
     }
+  });
+});
+
+const REPEATED_NAME_PROGRAM = {
+  version: GUIDE_LANG_VERSION,
+  goal: "vault.item.first",
+  instructions: [
+    {
+      kind: "focus",
+      target: "item.editor.name",
+      message: "Name.",
+      side: "bottom",
+    },
+    {
+      kind: "wait",
+      subject: "target",
+      target: "item.editor.name",
+      event: "activate",
+      timeoutMs: 60000,
+    },
+    {
+      kind: "focus",
+      target: "item.editor.username",
+      message: "Username.",
+      side: "bottom",
+    },
+    {
+      kind: "focus",
+      target: "item.editor.name",
+      message: "Name again.",
+      side: "bottom",
+    },
+    {
+      kind: "wait",
+      subject: "target",
+      target: "item.editor.name",
+      event: "activate",
+      timeoutMs: 60000,
+    },
+    {
+      kind: "focus",
+      target: "item.editor.password",
+      message: "Password.",
+      side: "top",
+    },
+    { kind: "success", message: "Saved." },
+  ],
+} as GuideProgram;
+
+function fakeRuntime(): {
+  runtime: GuideRuntime;
+  publish: (index: number, target: string | null) => void;
+  finish: () => void;
+} {
+  const listeners = new Set<GuideRuntimeObserver>();
+  let finishRun: (outcome: GuideOutcome) => void = () => {};
+  const runtime = {
+    start: () =>
+      new Promise<GuideOutcome>((resolve) => {
+        finishRun = resolve;
+      }),
+    next() {},
+    back() {},
+    restart() {},
+    pause() {},
+    cancel() {},
+    snapshot() {
+      throw new Error("unused");
+    },
+    subscribe(observer: GuideRuntimeObserver) {
+      listeners.add(observer);
+      return () => listeners.delete(observer);
+    },
+  } as GuideRuntime;
+  return {
+    runtime,
+    publish(index, target) {
+      const snapshot: GuideRuntimeSnapshot = {
+        status: target === null ? "idle" : "waiting",
+        goal: target === null ? null : "vault.item.first",
+        index,
+        total: REPEATED_NAME_PROGRAM.instructions.length,
+        runId: 1,
+        message: null,
+        error: null,
+        tour: target === null ? null : tourView(target),
+      };
+      for (const listener of listeners) listener.onSnapshot(snapshot);
+    },
+    finish: () => finishRun({ kind: "completed", goal: "vault.item.first" }),
+  };
+}
+
+describe("adjacent tour focus", () => {
+  it("follows the presenting beat when an earlier beat shares the target", async () => {
+    const gate = fakeRuntime();
+    const pending = tourRunner(gate.runtime, AUTHORED_GUIDE_LIMITS).runGuide(
+      REPEATED_NAME_PROGRAM,
+      "authored",
+    );
+    const username = document.createElement("input");
+    const password = document.createElement("input");
+    document.body.append(username, password);
+    const detachUsername = mountGuideTarget("item.editor.username", username);
+    const detachPassword = mountGuideTarget("item.editor.password", password);
+    try {
+      const names = planGuideSteps(REPEATED_NAME_PROGRAM).beats.filter(
+        (beat) => beat.target === "item.editor.name",
+      );
+      const later = names[1];
+      if (!later) throw new Error("fixture");
+      gate.publish(later.present, "item.editor.name");
+      const tour = { ...tourView("item.editor.name"), step: 1 };
+      expect(focusStepTextTarget(tour, 1)).toBe(true);
+      expect(document.activeElement).toBe(password);
+    } finally {
+      detachUsername();
+      detachPassword();
+      gate.finish();
+    }
+    await pending;
+    await Promise.resolve();
+  });
+
+  it("keeps the gate beat when the shell runner snapshots idle", async () => {
+    const gate = fakeRuntime();
+    const shell = fakeRuntime();
+    const gatePending = tourRunner(
+      gate.runtime,
+      AUTHORED_GUIDE_LIMITS,
+    ).runGuide(REPEATED_NAME_PROGRAM, "authored");
+    const username = document.createElement("input");
+    const password = document.createElement("input");
+    document.body.append(username, password);
+    const detachUsername = mountGuideTarget("item.editor.username", username);
+    const detachPassword = mountGuideTarget("item.editor.password", password);
+    let shellPending = Promise.resolve<GuideOutcome>({
+      kind: "completed",
+      goal: "vault.item.first",
+    });
+    try {
+      const names = planGuideSteps(REPEATED_NAME_PROGRAM).beats.filter(
+        (beat) => beat.target === "item.editor.name",
+      );
+      const later = names[1];
+      if (!later) throw new Error("fixture");
+      gate.publish(later.present, "item.editor.name");
+      shellPending = tourRunner(shell.runtime, AUTHORED_GUIDE_LIMITS).runGuide(
+        DUPLICATE_TARGET_PROGRAM,
+        "authored",
+      );
+      shell.publish(0, null);
+      expect(runningTourProgram()).toBe(REPEATED_NAME_PROGRAM);
+      expect(runningTourPresentIndex()).toBe(later.present);
+      const tour = { ...tourView("item.editor.name"), step: 1 };
+      expect(focusStepTextTarget(tour, 1)).toBe(true);
+      expect(document.activeElement).toBe(password);
+    } finally {
+      detachUsername();
+      detachPassword();
+      shell.finish();
+      gate.finish();
+    }
+    await shellPending;
+    await gatePending;
+    await Promise.resolve();
   });
 });

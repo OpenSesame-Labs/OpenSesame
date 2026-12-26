@@ -214,6 +214,32 @@ describe("persistEditorDraft password retirement", () => {
     expect(retire).not.toHaveBeenCalled();
   });
 
+  it("restores extra passwords when history recording fails", async () => {
+    useSnapshot("unlocked", "tomb-a");
+    vi.spyOn(passwordHistory, "retireAccountPasswords").mockRejectedValue(
+      new Error("history full"),
+    );
+    const input = persistInput(accountWithExtra());
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: false, message: "history full" });
+    const calls = input.writer.saveItem.mock.calls;
+    expect(calls).toHaveLength(2);
+    const collapsed = calls[0]?.[0];
+    const restored = calls[1]?.[0];
+    expect(collapsed && passwordIds(collapsed)).toEqual([
+      "itm_retire:password",
+      "sealed-extra",
+    ]);
+    expect(restored && passwordIds(restored)).toEqual([
+      "itm_retire:password",
+      "extra-pass",
+      "sealed-extra",
+    ]);
+    if (restored?.kind !== "account") throw new Error("fixture");
+    const extra = restored.methods.find((method) => method.id === "extra-pass");
+    expect(extra?.type === "password" ? extra.secret : "").toBe("older-secret");
+  });
+
   it("keeps extra secrets when the vault is not unlocked", async () => {
     useSnapshot("locked", "tomb-a");
     const retire = vi
