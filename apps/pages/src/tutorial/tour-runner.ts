@@ -124,8 +124,9 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
       program: Parameters<GuideRuntime["start"]>[0],
       origin: GuideOrigin,
     ): Promise<GuideOutcome> {
-      resetGuideTourState();
+      const firstGlobalRunner = runners.size === 0;
       retain();
+      if (firstGlobalRunner) resetGuideTourState();
       const run = ++generation;
       tour.program = program;
       tour.presentIndex = null;
@@ -153,7 +154,7 @@ export function tourRunner(runtime: GuideRuntime, authored: GuideLimits) {
     nextStep: () => runtime.next(),
     backStep: () => runtime.back(),
     restartGuide: () => {
-      resetGuideTourState();
+      if (runners.size <= 1) resetGuideTourState();
       runtime.restart();
     },
   };
