@@ -11,6 +11,7 @@ import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
 } from "@opensesame/app-core/lib/vault/environment-item.js";
+import { typedItemFormatIssues } from "@opensesame/app-core/lib/vault/field-formatters/index.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
 import { isString } from "@opensesame/os-domain";
 import {
@@ -79,6 +80,9 @@ export function editorDraftError(draft: VaultItem): string | null {
         });
         if (rendered.problems[0]) return rendered.problems[0].message;
       }
+      // Checksums and shapes. Empty and unfinished values stay saveable.
+      const formatIssue = typedItemFormatIssues(definition, draft.values);
+      if (formatIssue) return formatIssue.message;
     }
   }
   return null;
