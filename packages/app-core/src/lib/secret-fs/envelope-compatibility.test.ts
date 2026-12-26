@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ConfigDoc, decodeConfig, encodeConfig } from "./config-docs.js";
 import type { SecretFsRejected } from "./errors.js";

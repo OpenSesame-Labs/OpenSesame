@@ -187,29 +187,21 @@ export function SetupScreen({
   function startCommit(id: AppliedConfiguration) {
     dismissMinimalConfirm();
     setPending(id);
-    // Skip all and the profile roads return immediately while either lock is
-    // set. A throw (not only a "refused" result) has to release both, or the
-    // choice stays stuck after the apply rejects.
-    let applied = false;
-    void (async () => {
-      try {
-        const result = await applySetupConfiguration(id);
-        if (result !== "applied") return;
-        applied = true;
-        configurationCommitted.current = true;
-        finish([]);
-      } catch {
-        // Apply can throw before anything is stored. finish() can also throw
-        // after the flag is set. Either way Skip all must be able to run
-        // startCommit again, and the Saving… lock must not stay up.
-        applied = false;
-        configurationCommitted.current = false;
-        setFinishing(false);
-      } finally {
+    void applySetupConfiguration(id)
+      .then((result) => {
+        if (result === "applied") {
+          configurationCommitted.current = true;
+          committing.current = false;
+          finish([]);
+        } else {
+          committing.current = false;
+          setPending(null);
+        }
+      })
+      .catch(() => {
         committing.current = false;
-        if (!applied) setPending(null);
-      }
-    })();
+        setPending(null);
+      });
   }
 
   function choose(id: ConfigurationChoice) {

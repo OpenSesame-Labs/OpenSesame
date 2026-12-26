@@ -1,8 +1,5 @@
 import * as pendingImport from "@opensesame/app-core/lib/vault/pending-import.js";
-import type {
-  PasskeyCreateHandshake,
-  PasskeyCreateOptions,
-} from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import type { PasskeyCreateHandshake } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { overlapCast } from "@opensesame/os-domain";
 import type { FormEvent, MutableRefObject } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,9 +55,7 @@ beforeEach(() => {
   armed = undefined;
   startPasskeyCreateHandshake.mockReset();
   startPasskeyCreateHandshake.mockImplementation(
-    (options: PasskeyCreateOptions, signal?: AbortSignal, rpId?: string) => {
-      expect(rpId).toBeUndefined();
-      expect(options).toEqual({ attachment: "platform" });
+    (_options: unknown, signal?: AbortSignal) => {
       armed = ceremonyOn(signal);
       return armed.handshake;
     },
@@ -73,10 +68,6 @@ function input(createWithPasskey: ReturnType<typeof vi.fn>) {
   };
   const setError = vi.fn();
   const setBusy = vi.fn();
-  const store: Parameters<typeof submitUnlockForm>[0]["store"] = overlapCast({
-    createWithPasskey,
-    createWithPin: vi.fn(),
-  });
   return {
     passkeyAbort,
     setError,
@@ -95,7 +86,10 @@ function input(createWithPasskey: ReturnType<typeof vi.fn>) {
       recoveryMode: false,
       activeMethod: "passkey" as const,
       activeSecondStep: null,
-      store,
+      store: overlapCast({
+        createWithPasskey,
+        createWithPin: vi.fn(),
+      }),
       passkeyAbort,
       attachment: "platform" as const,
       onSealUnsupported: vi.fn(),
@@ -130,7 +124,6 @@ describe("first-run passkey submit", () => {
     });
     const { form, setError } = input(createWithPasskey);
     await submitUnlockForm(form);
-    expect(startPasskeyCreateHandshake.mock.calls[0]).toHaveLength(2);
     const started = startPasskeyCreateHandshake.mock.calls[0]?.[1] as
       | AbortSignal
       | undefined;

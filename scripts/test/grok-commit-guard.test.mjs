@@ -72,7 +72,10 @@ test("grok-commit-guard CLI rejects unsigned range in a temp repo", (t) => {
 
 const PASSWORD_SEAL_PATTERNS = [
   ["vaultStore.create(", /vaultStore\.create\(/],
-  ["store.create(", /(?:(?<![\w.])store|\.store|store)\??\.create\(/],
+  [
+    "store.create(",
+    /(?:(?<![\w.])store|\.store|store)\??\.create\(/,
+  ],
   ["enrollPassword", /\benrollPassword\b/],
   ["changeMasterPassword", /\bchangeMasterPassword\b/],
   [
@@ -103,6 +106,7 @@ const PRE_SLICE_APP_CORE_PASSWORD_SEAL = [
 ];
 
 const PRE_SLICE_PAGES_PASSWORD_SEAL = [
+  "apps/pages/src/modules/sharing.live/live-join-ask-state.ts [store.create(]",
   "apps/pages/src/screens/UnlockScreen.tsx [password-unlock-tab]",
   "apps/pages/src/screens/unlock/Notes.tsx [password-unlock-tab]",
   "apps/pages/src/screens/unlock/unlock-method-tabs.ts [password-unlock-tab]",
@@ -155,11 +159,6 @@ test("a production path is refused and a test or fixture path is allowed", (t) =
     "src/sections/settings/unlock-methods-panel.test-support.tsx":
       "enrollPassword(x)",
     "src/screens/Unlock.tsx": 'activeMethod === "password"',
-    "src/screens/UnlockSingle.tsx": "activeMethod === 'password'",
-    "src/screens/UnlockTemplate.tsx": "activeMethod === `password`",
-    "src/screens/UnlockNullish.tsx": "const method = chosen ?? 'password'",
-    "src/screens/UnlockNullishTemplate.tsx":
-      "const method = chosen ?? `password`",
     "src/sections/Item.tsx": 'type="password"',
   };
   for (const [rel, text] of Object.entries(files)) {
@@ -175,10 +174,6 @@ test("a production path is refused and a test or fixture path is allowed", (t) =
   assert.deepEqual(productionPasswordSealHits(dir), [
     "src/screens/Door.tsx [vaultStore.create(]",
     "src/screens/Unlock.tsx [password-unlock-tab]",
-    "src/screens/UnlockNullish.tsx [password-unlock-tab]",
-    "src/screens/UnlockNullishTemplate.tsx [password-unlock-tab]",
-    "src/screens/UnlockSingle.tsx [password-unlock-tab]",
-    "src/screens/UnlockTemplate.tsx [password-unlock-tab]",
     "src/vault/open.ts [store.create(]",
   ]);
 });

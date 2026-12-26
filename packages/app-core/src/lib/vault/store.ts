@@ -147,9 +147,9 @@ import {
   totpCodeMatches,
 } from "./unlock-methods.js";
 import {
+  adoptSealedHeader,
   PasswordSealRefused,
   type PasswordUnlockTestHost,
-  adoptSealedHeader,
   passwordSealLegacyAllowed,
   refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
@@ -870,11 +870,9 @@ export class VaultStore {
       assertNotLockedOut: () => this.#assertNotLockedOut(),
       begin: () => this.#unlockSession.begin(),
       retired: (secret) => this.#retiredPasswordLogin(secret),
-      opened: () => this.isUnlocked(),
       header: () => this.#header,
       recordFailedUnlock: () => this.#recordFailedUnlock(),
-      openWithRaw: (raw, miss, attempt) =>
-        this.#openWithRaw(raw, miss, attempt),
+      openWithRaw: (raw, miss, attempt) => this.#openWithRaw(raw, miss, attempt),
     };
   }
 
