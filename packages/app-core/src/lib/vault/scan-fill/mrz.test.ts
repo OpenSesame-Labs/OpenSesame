@@ -224,6 +224,15 @@ describe("printed text", () => {
     );
   });
 
+  it("reads a number with the expiry on its line", () => {
+    expect(cardFieldsFromText("4242 4242 4242 4242 12/28")).toEqual({
+      number: "4242424242424242",
+      brand: "Visa",
+      expMonth: "12",
+      expYear: "2028",
+    });
+  });
+
   it("fills nothing from a number that fails its check", () => {
     expect(cardFieldsFromText("4242 4242 4242 4243\nJANE PUBLIC")).toBeNull();
     expect(cardFieldsFromText("no card here")).toBeNull();
@@ -248,6 +257,10 @@ describe("printed text", () => {
     expect(
       bankFieldsFromText("IBAN: GB82 WEST 1234 5698 7654 32 GBP BIC: NWBKGB2L"),
     ).toEqual({ iban: "GB82WEST12345698765432", swift: "NWBKGB2L" });
+    // "…32USD" passes mod 97 too; a GB IBAN is 22 characters.
+    expect(
+      bankFieldsFromText("IBAN: GB82 WEST 1234 5698 7654 32 USD")?.iban,
+    ).toBe("GB82WEST12345698765432");
     expect(bankFieldsFromText("Specimen Bank\nAccount No. 123456780")).toEqual({
       bank: "Specimen Bank",
       accountNumber: "123456780",

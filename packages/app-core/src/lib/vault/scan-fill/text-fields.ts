@@ -14,6 +14,7 @@
 import { isString } from "@opensesame/os-domain";
 import { parseItemFormat } from "@opensesame/vault-core";
 import type { FieldValues } from "@opensesame/vault-item-types";
+import { ibanLength } from "../field-formatters/finance.js";
 import { recognizeText } from "./mrz.js";
 
 /** The item types this reads from printed text. */
@@ -41,16 +42,36 @@ function digitsOf(run: string): string {
 
 type Pan = Readonly<{ number: string; brand: string; line: number }>;
 
+// Lengths cards are issued in, most common first, for a run that reads on
+// into the next field.
+const PAN_LENGTHS = [16, 15, 19, 14, 13, 17, 18, 12];
+
+function panFrom(
+  digits: string,
+): Readonly<{ number: string; brand: string }> | null {
+  for (const candidate of [
+    digits,
+    ...PAN_LENGTHS.filter((length) => length < digits.length).map((length) =>
+      digits.slice(0, length),
+    ),
+  ]) {
+    const match = parseItemFormat("card", candidate);
+    const number = match?.values.number;
+    const brand = match?.values.brand;
+    if (isString(number) && isString(brand)) return { number, brand };
+  }
+  return null;
+}
+
 function findPan(lines: readonly string[]): Pan | null {
   for (const [line, text] of lines.entries()) {
-    for (const run of text.match(/[0-9OQDIl|](?:[ -]?[0-9OQDIl|]){11,18}/gu) ??
-      []) {
-      const match = parseItemFormat("card", digitsOf(run));
-      const number = match?.values.number;
-      const brand = match?.values.brand;
-      if (isString(number) && isString(brand)) {
-        return { number, brand, line };
-      }
+    // A date on the number's line ("… 4242 12/28") is not part of it.
+    const undated = text.replaceAll(/(?<!\d)\d{1,2}\/\d{2,4}(?!\d)/gu, " ");
+    for (const run of undated.match(
+      /[0-9OQDIl|](?:[ -]?[0-9OQDIl|]){11,18}/gu,
+    ) ?? []) {
+      const pan = panFrom(digitsOf(run));
+      if (pan) return { ...pan, line };
     }
   }
   return null;
@@ -137,14 +158,18 @@ function checked(format: string, value: string, field: string): string {
 /**
  * Spaces are dropped to join an IBAN's groups, which also joins whatever
  * follows it on the line ("… 32 GBP"), so each start is tried at every
- * IBAN length, longest first, until one passes its check.
+ * length its country issues (any IBAN length, longest first, for a
+ * country not listed) until one passes its check.
  */
 function findIban(text: string): string {
   for (const line of linesOf(text.toUpperCase())) {
     const compact = line.replaceAll(" ", "");
     for (const start of compact.matchAll(/[A-Z]{2}\d{2}/gu)) {
       const rest = compact.slice(start.index);
-      for (let length = Math.min(34, rest.length); length >= 15; length -= 1) {
+      const issued = ibanLength(rest.slice(0, 2));
+      const longest = Math.min(issued ?? 34, rest.length);
+      const shortest = issued ?? 15;
+      for (let length = longest; length >= shortest; length -= 1) {
         const iban = checked("iban", rest.slice(0, length), "iban");
         if (iban) return iban;
       }
