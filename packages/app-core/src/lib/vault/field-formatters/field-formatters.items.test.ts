@@ -207,26 +207,41 @@ describe("deleting across an inserted separator", () => {
 });
 
 describe("values a formatter must not shorten", () => {
-  it("keeps long and lettered account numbers whole", () => {
+  it("keeps long account numbers, long national numbers, and what it would cut", () => {
     const account = formatter("bank-account", "accountNumber");
-    expect(account.canonicalize("123456789012345678")).toBe(
-      "123456789012345678",
-    );
+    const long = "123456789012345678";
+    expect(account.canonicalize(long)).toBe(long);
     expect(account.canonicalize("ab12 cd34")).toBe("AB12CD34");
-  });
-
-  it("keeps a bare national number of up to 15 digits", () => {
     const phone = formatter("contact", "phones");
     expect(phone.canonicalize("030123456789")).toBe("030123456789");
     expect(phone.formatDisplay("030123456789")).toBe("030123456789");
-  });
-
-  it("reports a stored value the formatter would cut", () => {
     const iban = formatter("bank-account", "iban");
     expect(formatsLosslessly(iban, "GB82 WEST 1234 5698 7654 32")).toBe(true);
-    expect(
-      formatsLosslessly(iban, `GB82WEST12345698765432${"9".repeat(20)}`),
-    ).toBe(false);
+    const cut = `GB82WEST12345698765432${"9".repeat(20)}`;
+    expect(formatsLosslessly(iban, cut)).toBe(false);
+  });
+});
+
+describe("no guessed or stale context rejects a value", () => {
+  it("keeps symbols, and judges only by context that is set", () => {
+    const licence = formatter("drivers-license", "licenseNumber");
+    const us = { values: { issuingCountry: "US" } };
+    const raw = "WDL***123456";
+    const kept = licence.canonicalize(raw, us).includes("*");
+    expect(kept || !formatsLosslessly(licence, raw, us)).toBe(true);
+    const postal = formatter("address", "postal", "postalCode");
+    expect(postal.validate("D02 X285").ok).toBe(true);
+    expect(postal.validate("D02X285", { values: { country: "GB" } }).ok).toBe(
+      false,
+    );
+    const amex = { values: { brand: "Visa", number: "378282246310005" } };
+    expect(formatter("card", "code").canonicalize("1234", amex)).toBe("1234");
+    const id = formatter("identity-document", "documentNumber");
+    const card = {
+      values: { issuingCountry: "US", documentKind: "Resident card" },
+    };
+    expect(id.formatDisplay("000123456", card)).toBe("000123456");
+    expect(id.validate("000123456", card).ok).toBe(true);
   });
 });
 

@@ -120,6 +120,8 @@ function documentKind(context?: FieldFormatterContext): string {
 function ssnMode(value: string, context?: FieldFormatterContext): boolean {
   const kind = documentKind(context);
   if (/ssn|social security|itin|taxpayer/u.test(kind)) return true;
+  // Another named kind (a resident card) is never read as an SSN.
+  if (kind !== "") return false;
   if (normalizeCountryCode(contextValue(context, "issuingCountry")) !== "US") {
     return false;
   }
@@ -189,7 +191,7 @@ export const identityDocumentNumberFormatter: FieldFormatter = maskedFormatter({
     );
     const ssn =
       /ssn|social security|itin|taxpayer/u.test(kind) ||
-      (country === "US" && /^\d+$/u.test(canonical));
+      (country === "US" && kind === "" && /^\d+$/u.test(canonical));
     return ssn ? formatSsn(canonical) : canonical;
   },
   validate(canonical, context) {
@@ -199,7 +201,7 @@ export const identityDocumentNumberFormatter: FieldFormatter = maskedFormatter({
     );
     const ssn =
       /ssn|social security|itin|taxpayer/u.test(kind) ||
-      (country === "US" && /^\d*$/u.test(canonical));
+      (country === "US" && kind === "" && /^\d*$/u.test(canonical));
     if (ssn) return validateSsn(canonical, kind);
     if (canonical.length === 0 || canonical.length < 4) return validInput;
     return validInput;

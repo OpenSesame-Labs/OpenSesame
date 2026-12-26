@@ -235,8 +235,9 @@ export type AppliedFieldEdit = {
   readonly selectionEnd: number;
 };
 
+/** What a formatter may add or drop: spaces and the usual separators. */
 function significant(text: string): string {
-  return text.toUpperCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
+  return text.toUpperCase().replaceAll(/[\s\-()./+:]/gu, "");
 }
 
 /**

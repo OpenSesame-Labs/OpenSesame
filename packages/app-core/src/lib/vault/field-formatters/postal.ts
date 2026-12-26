@@ -40,11 +40,8 @@ function ukPartialOk(canonical: string): boolean {
   return UK_PARTIAL_A.test(canonical) || UK_PARTIAL_B.test(canonical);
 }
 
-function addressCountry(
-  context: FieldFormatterContext | undefined,
-  hint: string,
-): string {
-  const explicit = normalizeCountryCode(
+function explicitCountry(context: FieldFormatterContext | undefined): string {
+  return normalizeCountryCode(
     contextValue(
       context,
       "country",
@@ -53,6 +50,14 @@ function addressCountry(
       "branchAddress.country",
     ),
   );
+}
+
+/** The country to group by: the address's own, else a guess from the shape. */
+function addressCountry(
+  context: FieldFormatterContext | undefined,
+  hint: string,
+): string {
+  const explicit = explicitCountry(context);
   if (
     explicit === "US" ||
     explicit === "CA" ||
@@ -134,7 +139,9 @@ function validatePostal(
   context?: FieldFormatterContext,
 ): FieldValidation {
   if (canonical.length === 0) return validInput;
-  const country = addressCountry(context, canonical);
+  // A guessed country only groups the code; only the address's own country
+  // can reject it (`D02 X285` is Irish, not a bad UK postcode).
+  const country = explicitCountry(context);
   if (country === "US") return validateUs(canonical);
   if (country === "CA") {
     return patternOk(

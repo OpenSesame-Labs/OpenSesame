@@ -20,16 +20,6 @@ import {
 } from "./generic.js";
 import type { FieldFormatter, FieldFormatterContext } from "./index.js";
 
-function brandFor(
-  digits: string,
-  context?: FieldFormatterContext,
-): CardBrand | null {
-  const named = cardBrandByName(contextValue(context, "brand"));
-  if (named) return named;
-  if (!digits) return null;
-  return CARD_BRANDS.find((brand) => brand.matches(digits)) ?? null;
-}
-
 /** BIN wins while digits are present so a stale sibling brand cannot cap the PAN. */
 function brandForNumberDigits(
   digits: string,
@@ -147,7 +137,11 @@ export const cardExpYearFormatter: FieldFormatter = maskedFormatter({
 });
 
 function codeLength(context?: FieldFormatterContext): number | null {
-  const brand = brandFor(cardDigits(contextValue(context, "number")), context);
+  // The number's own scheme first: a stale brand field must not cap the code.
+  const brand = brandForNumberDigits(
+    cardDigits(contextValue(context, "number")),
+    context,
+  );
   return brand?.securityCodeLength ?? null;
 }
 
