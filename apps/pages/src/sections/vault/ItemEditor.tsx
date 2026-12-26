@@ -2,6 +2,7 @@ import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
 import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import {
   acceptsDraftUsername,
+  fillCard,
   isGeneratedDraftName,
   nameForPickedFile,
   newItemDraft,
@@ -224,6 +225,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   // A picked file names the draft after itself unless the person named it.
   const patchValue = (fieldId: string, value: FieldValue) =>
     setDraft((current) => {
+      if (current?.kind === "card") return fillCard(current, fieldId, value);
       if (current === null || current.kind !== "typed") return current;
       const name = nameForPickedFile(current, fieldId, value) ?? current.name;
       return {

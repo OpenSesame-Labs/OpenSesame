@@ -25,22 +25,23 @@ export const ENVIRONMENTS_GOAL = {
 
 /**
  * Scan to fill: a new driving licence filled from the barcode on the back,
- * or a passport or ID card from its machine-readable lines.
+ * a passport or ID card from its machine-readable lines, and a payment card
+ * or bank account from its printed numbers.
  * Offered only once `vault.scan-fill` is approved, since the key is its own.
  */
 export const SCAN_FILL_GOAL = {
   id: "vault.scan-fill",
-  title: "Fill a licence, passport or ID card from a photo",
+  title: "Fill a new item from a photo",
   routes: [],
   capabilities: ["vault.scan-fill"],
   guide: [
     "guide/1",
     'goal "vault.scan-fill"',
-    'say "Scan to fill reads the barcode on the back of a North American driving licence, or the lines of letters and <<< on a passport or ID card, on this device. The picture is not uploaded or stored."',
+    'say "Scan to fill reads a driving licence barcode, the lines of letters and <<< on a passport or ID card, or the numbers on a payment card or bank statement, on this device. The picture is not uploaded or stored."',
     'wait state "vault.unlocked" is=true timeout=60000',
     'navigate "/vault"',
     'wait route "/vault" timeout=15000',
-    'say "Press New item and choose Driving licence, Passport or Identity document. Then press the scan key beside the fields and take or pick a photo: the back of a licence, the photo page of a passport, or the side of an ID card with three lines of <<<."',
+    'say "Press New item and choose Driving licence, Passport, Identity document, Card or Bank account. Then press the scan key beside the fields and take or pick a photo of the document."',
     'success "Check the filled fields, correct anything the card got wrong, then save."',
     "end",
   ].join("\n"),

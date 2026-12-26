@@ -1,8 +1,9 @@
 /**
- * Scan to fill on a new identity item: the person picks or takes a photo,
- * and the fields it holds fill the draft. A driving licence is read from the
- * PDF417 barcode on its back; a passport or an identity card from the
- * machine-readable zone (the lines of letters and `<` at the bottom).
+ * Scan to fill on a new item: the person picks or takes a photo, and the
+ * fields it holds fill the draft. A driving licence is read from the PDF417
+ * barcode on its back; a passport or an identity card from the
+ * machine-readable zone (the lines of letters and `<` at the bottom); a
+ * payment card or bank details from the printed text.
  * The picture is read on this device and kept only for that read; the draft
  * is not saved until the person saves it.
  */
@@ -41,6 +42,17 @@ async function readZone(
     "@opensesame/app-core/lib/vault/scan-fill/mrz.js"
   );
   return readMrz(picture, type);
+}
+
+/** Field values from a card's front or a bank document's printed text. */
+async function readText(
+  picture: Blob,
+  type: "card" | "bank-account",
+): Promise<FieldValues | null> {
+  const { readTextFields } = await import(
+    "@opensesame/app-core/lib/vault/scan-fill/text-fields.js"
+  );
+  return readTextFields(picture, type);
 }
 
 type Scan = Readonly<{
@@ -93,10 +105,38 @@ export const SCANS: ReadonlyMap<string, Scan> = new Map([
       read: (picture) => scanSeams.zone(picture, "identity-document"),
     },
   ],
+  [
+    "card",
+    {
+      label: "Scan the front of the card",
+      busy: "Reading the card",
+      source: "the card",
+      missed:
+        "No card number found. Photograph the front of the card, flat and sharp, with the whole number in view.",
+      failed: ZONE_FAILED,
+      read: (picture) => scanSeams.text(picture, "card"),
+    },
+  ],
+  [
+    "bank-account",
+    {
+      label: "Scan a statement or cheque",
+      busy: "Reading the picture",
+      source: "the picture",
+      missed:
+        "No account details found. Photograph the part of the statement or cheque with the IBAN, routing or account number.",
+      failed: ZONE_FAILED,
+      read: (picture) => scanSeams.text(picture, "bank-account"),
+    },
+  ],
 ]);
 
 /** Tests replace these; the editor reads through them. */
-export const scanSeams = { licence: readLicenceBarcode, zone: readZone };
+export const scanSeams = {
+  licence: readLicenceBarcode,
+  zone: readZone,
+  text: readText,
+};
 
 function filledText(count: number, source: string): string {
   const fields = count === 1 ? "1 field" : `${count} fields`;

@@ -202,4 +202,34 @@ describe("ScanDocument", () => {
       screen.getByRole("button", { name: "Scan the back of the ID card" }),
     ).toBeTruthy();
   });
+
+  it("fills a payment card from the numbers on its front", async () => {
+    scanSeams.text = async (_picture, type) => {
+      const { textFieldsFromText } = await import(
+        "@opensesame/app-core/lib/vault/scan-fill/text-fields.js"
+      );
+      return textFieldsFromText(
+        "4242 4242 4242 4242\n12/28\nJANE PUBLIC",
+        type,
+      );
+    };
+    const onFill = vi.fn();
+    render(<ScanDocument typeId="card" onApply={() => {}} onFill={onFill} />);
+    expect(
+      screen.getByRole("button", { name: "Scan the front of the card" }),
+    ).toBeTruthy();
+    pick("card.jpg");
+    expect(
+      await screen.findByText(
+        "Filled 5 fields from the card. Check them before you save.",
+      ),
+    ).toBeTruthy();
+    expect(onFill).toHaveBeenCalledWith({
+      number: "4242424242424242",
+      brand: "Visa",
+      expMonth: "12",
+      expYear: "2028",
+      cardholder: "JANE PUBLIC",
+    });
+  });
 });

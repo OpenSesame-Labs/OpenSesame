@@ -159,6 +159,11 @@ const LAZY_LEAVES = [
     "vault.scan-fill",
     "scan-fill-ocr",
   ],
+  [
+    "/packages/app-core/src/lib/vault/scan-fill/text-fields",
+    "vault.scan-fill",
+    "scan-fill-ocr",
+  ],
   ["/node_modules/tesseract.js/", "vault.scan-fill", "scan-fill-ocr"],
   [
     "/packages/app-core/src/lib/vault/scan-fill/",

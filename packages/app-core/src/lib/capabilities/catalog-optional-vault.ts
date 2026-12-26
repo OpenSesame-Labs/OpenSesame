@@ -38,7 +38,7 @@ export const SECURITY_CHECKS_SUMMARY =
  * 400-character summary limit.
  */
 export const SCAN_FILL_SUMMARY =
-  "Fills a new driving licence from the barcode on its back, and a passport or ID card from the lines of letters and <<< on it. The photo is read on this device, is not uploaded or stored, and the filled fields stay a draft until you save.";
+  "Fills a new driving licence, passport, ID card, payment card or bank account from a photo of it. The photo is read on this device, is not uploaded or stored, and the filled fields stay a draft until you save.";
 
 /**
  * What Settings says `vault.environments` does (ADR 0194). Kept under the
