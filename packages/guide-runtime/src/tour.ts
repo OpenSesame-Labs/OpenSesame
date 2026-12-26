@@ -335,29 +335,42 @@ async function holdBeat(
       beat.present < 0 ? beat.start : beat.present,
     );
     const target = missing ? beat.target : null;
-    const observe = watchStep(ports, until, target, holds, nextTarget);
+    const observeAppear = watchStep(ports, until, target, holds, nextTarget);
+    // A missing spotlight only watches the control appear. A text-ready
+    // field can finish while that control is still absent, and Next must
+    // not leave either wait.
+    const observeText =
+      target !== null && until !== null && textReadyWait(until) && !holds
+        ? (signal: AbortSignal) => observeWait(ports, until, signal)
+        : null;
+    const observe =
+      observeAppear !== null && observeText !== null
+        ? (signal: AbortSignal) =>
+            Promise.race([observeAppear(signal), observeText(signal)])
+        : observeAppear;
     const raced = await raceWith(host, run, observe, null);
+    const textReady =
+      until !== null &&
+      textReadyWait(until) &&
+      alreadyHolds(ports, until, mountedCounts);
+    // Stay once the field is ready so Next can focus the following one.
+    // An appear of the missing control is not that wait: light it again.
+    if (raced.kind === "observed" && textReady) {
+      const returned = target !== null && ports.targets.isMounted(target);
+      if (!returned) continue;
+    }
+    // Next cannot leave a step whose wait is still false, including a
+    // focus beat whose spotlight target is set. Doing the thing still
+    // ends the hold; Back still leaves.
+    if (
+      raced.kind === "command" &&
+      raced.command === "next" &&
+      until !== null &&
+      !alreadyHolds(ports, until, mountedCounts)
+    ) {
+      continue;
+    }
     if (target === null) {
-      // Next cannot leave a step whose wait is still false. Doing the thing
-      // still ends the hold; Back still leaves. A text field stays put once
-      // it is ready so the Next click can focus the following field.
-      if (
-        raced.kind === "observed" &&
-        until !== null &&
-        textReadyWait(until) &&
-        until !== null &&
-        alreadyHolds(ports, until, mountedCounts)
-      ) {
-        continue;
-      }
-      if (
-        raced.kind === "command" &&
-        raced.command === "next" &&
-        until !== null &&
-        !alreadyHolds(ports, until, mountedCounts)
-      ) {
-        continue;
-      }
       if (mustRecheck(ports, until, holds, raced, mountedCounts)) continue;
       return raced;
     }
