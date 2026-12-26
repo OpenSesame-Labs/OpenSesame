@@ -93,16 +93,11 @@ export const unlockScreenDependencies = {
 type SetupCeremony = { step?: SetupStep; join?: boolean };
 
 /**
- * How a device with no vault gets one: the create page, or one of the two
- * roads a person can choose on it instead.
- */
-type FirstRunRoad = "create" | "signin" | "device-key";
-
-/**
- * A device with no vault opens on the page that makes one (ADR 0232); nothing
- * is put in front of it (ADR 0090), sign-in included: that is a link on the
- * page, where a provider is configured at all. A shared link opens join
- * itself (ADR 0136), and a managed instance's required roots sit beside it.
+ * A device with no vault opens on the front door — set up your own, or join
+ * a session (ADR 0150 §1). Nothing is put in front of those roads (ADR 0090).
+ * Once setup is answered or skipped, the vault is sealed with a passkey. A
+ * shared link opens join itself (ADR 0136). A file chosen at the door retires
+ * it for that seal (ADR 0188).
  */
 export function UnlockScreen() {
   const { status, tomb } = useVault();
@@ -117,17 +112,15 @@ export function UnlockScreen() {
   useEffect(() => {
     void checkForAppUpdate();
   }, []);
-  // Signing out to switch account comes back to sign-in, vault or no vault.
-  const [road, setRoad] = useState<FirstRunRoad>(() =>
-    outcomeWantsSignIn(readAuthOutcome()) ? "signin" : "create",
-  );
-  // A file waits for the vault it is for, and signing in makes none (ADR 0188).
+  // A file waits for the vault it is for (ADR 0188). Guest prepare leaves
+  // status empty (no wrap on disk), which is Unlock, not the door.
   const startsFromFile = useFileWaitingForVault(status);
-  // Guest prepare leaves status empty (no wrap on disk), which is Unlock.
+  const guestTomb = isGuestSessionTomb(tomb ?? null);
   const frontDoor =
     status === "empty" &&
-    !isGuestSessionTomb(tomb ?? null) &&
-    (road === "create" || (road === "signin" && startsFromFile));
+    !guestTomb &&
+    unlockScreenDependencies.loadSetup() === null &&
+    !startsFromFile;
 
   // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
   if (join.screen && status !== "unlocked") return join.screen;
@@ -153,12 +146,6 @@ export function UnlockScreen() {
       <FrontDoor
         onOpenSetup={(join) => setCeremony({ step: undefined, join })}
         onOpenJoin={join.open}
-        onUseDeviceKey={() => setRoad("device-key")}
-        onSignIn={
-          startsFromFile || unlockScreenDependencies.noWayIn()
-            ? undefined
-            : () => setRoad("signin")
-        }
       />
     );
   }
@@ -167,8 +154,6 @@ export function UnlockScreen() {
       providers={providers}
       onOpenSetup={(step, join) => setCeremony({ step, join })}
       onOpenVaults={() => setVaultsOpen(true)}
-      signInFirst={road === "signin"}
-      onCreate={() => setRoad("create")}
     />
   );
 }
@@ -177,17 +162,11 @@ function UnlockForm({
   providers,
   onOpenSetup,
   onOpenVaults,
-  signInFirst,
-  onCreate,
 }: {
   providers: FederatedProviderSummary[];
   onOpenSetup: (step?: SetupStep, join?: boolean) => void;
   /** Back to the front door: every vault on this device (ADR 0089). */
   onOpenVaults: () => void;
-  /** First run, signing in; otherwise a first run here seals with a device key. */
-  signInFirst: boolean;
-  /** Back to the create page. */
-  onCreate: () => void;
 }) {
   const {
     submitRef,
@@ -226,7 +205,7 @@ function UnlockForm({
       : null;
   const passkeyHost = checkWebauthnHost();
   const passkeyOk = usePasskeyRoad(passkeyHost.ok);
-  const signInStage = firstRun && signInFirst;
+  // First run seals with a passkey or a PIN. A password is not offered.
   // A returning vault shows the key ceremony; sign-in lives in the user menu. Mid-MFA the code field is the screen.
   const [signingIn, setSigningIn] = useState(() =>
     outcomeWantsSignIn(readAuthOutcome()),
@@ -269,7 +248,7 @@ function UnlockForm({
   const showsPrimaryField =
     !awaitingSecondStep && methods.includes(activeMethod);
   const keyed = showMethodTabs && showsPrimaryField;
-  useUnlockRoute(signInStage, showSignIn, keyed ? activeMethod : "");
+  useUnlockRoute(false, showSignIn, keyed ? activeMethod : "");
   const showsPinField =
     !awaitingSecondStep &&
     (awaitingPasskeyDuressCode ||
@@ -316,7 +295,7 @@ function UnlockForm({
   const formGated = lockedFor > 0;
   const pendingFocus = useUnlockFormFocus({
     busy,
-    signInStage,
+    signInStage: false,
     showSignIn,
     formGated,
     awaitingSecondStep,
@@ -472,7 +451,7 @@ function UnlockForm({
       <div className="unlock__heading">
         <h1 className="unlock__title">
           {unlockTitle({
-            signIn: signInStage || showSignIn,
+            signIn: showSignIn,
             firstRun,
             awaitingSecondStep,
           })}
@@ -520,24 +499,12 @@ function UnlockForm({
       />
       {/* Setup left no way in: one sentence and the road that fixes it. */}
       <SignInConfigurationNote
-        shown={nothingSignsIn && (signInStage || showSignIn)}
+        shown={nothingSignsIn && showSignIn}
         keyRef={setupRef}
         onConfigure={() => onOpenSetup("identity")}
       />
 
-      {signInStage ? (
-        <GuideTarget id="unlock.signin">
-          <SignInPanel
-            placement="primary"
-            providers={providers}
-            onUseLocalOnly={onCreate}
-            onSignedIn={() => {
-              setSigningIn(false);
-              onCreate();
-            }}
-          />
-        </GuideTarget>
-      ) : showSignIn ? (
+      {showSignIn ? (
         <GuideTarget id="unlock.signin">
           <SignInPanel
             placement="secondary"
@@ -768,13 +735,13 @@ function UnlockForm({
 
       <UnlockFoot
         firstRun={firstRun}
-        offerPassword={firstRun && !signInStage}
+        offerPassword={false}
         showSignIn={showSignIn}
         showReset={showReset}
         guestKeyless={guestKeyless}
         busy={busy}
         setError={setError}
-        onUsePassword={onCreate}
+        onUsePassword={() => undefined}
         onShowReset={setShowReset}
         canRecover={methods.includes("recovery") && showMethodTabs}
         onUseRecovery={() => pickMethod("recovery")}

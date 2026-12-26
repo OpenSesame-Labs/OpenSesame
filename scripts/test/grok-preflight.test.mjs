@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -29,7 +29,9 @@ test("grok-preflight fails when subscription auth is absent", (t) => {
 });
 
 test("grok-preflight succeeds with synced store auth on this VM", (t) => {
-  const store = process.env.GROK_SUBSCRIPTION_AUTH_SOURCE ?? "/cursor/stores/bot/grok/auth.json";
+  const store =
+    process.env.GROK_SUBSCRIPTION_AUTH_SOURCE ??
+    "/cursor/stores/bot/grok/auth.json";
   try {
     spawnSync("test", ["-f", store]);
   } catch {
