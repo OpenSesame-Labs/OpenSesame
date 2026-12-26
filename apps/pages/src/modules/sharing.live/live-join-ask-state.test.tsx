@@ -8,11 +8,20 @@ import {
   renderHook,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
 import { useAsk } from "./live-join-ask-state.js";
 import { LiveJoinAskForm } from "./live-join-route-parts.js";
+
+const sealJoinerVault = vi.hoisted(() => vi.fn());
+
+vi.mock("./live-join-vault-seal.js", () => ({
+  sealJoinerVault,
+}));
+vi.mock("../../screens/unlock/use-passkey-road.js", () => ({
+  usePasskeyRoad: (hostOk: boolean) => hostOk,
+}));
 
 const link: LiveLink = {
   admission: "open",
@@ -23,12 +32,15 @@ const link: LiveLink = {
 const originalHooks = { ...vaultHooksSeams };
 
 beforeEach(() => {
+  sealJoinerVault.mockReset();
   clearJoinDraft();
+  joinDraft.sealBlocked = false;
   joinDraft.name = "  Alex  ";
 });
 afterEach(() => {
   cleanup();
   clearJoinDraft();
+  joinDraft.sealBlocked = false;
   Object.assign(vaultHooksSeams, originalHooks);
 });
 
@@ -43,13 +55,51 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
-  it("keeps join shut when a seal error is still on the draft", () => {
-    joinDraft.failed = "Could not record the owner";
-    const { result } = renderHook(() => useAsk(link, "unlocked"));
+  it("keeps join shut after a seal failure until a later seal succeeds", async () => {
+    sealJoinerVault.mockRejectedValueOnce(
+      new Error("Could not record the owner"),
+    );
+    const { result, rerender } = renderHook(
+      ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
+        useAsk(link, status),
+      { initialProps: { status: "empty" as const } },
+    );
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
     expect(result.current.failed).toBe("Could not record the owner");
+    rerender({ status: "unlocked" });
     expect(result.current.sealProblem).toBeNull();
     expect(result.current.ready).toBe(false);
+    act(() => result.current.set.setName("Grace"));
+    act(() => result.current.set.setCode("bcdf-ghjk"));
+    expect(result.current.failed).toBe("Could not record the owner");
+    expect(result.current.ready).toBe(false);
     act(() => result.current.setFailed(""));
+    expect(result.current.failed).toBe("");
+    expect(result.current.ready).toBe(false);
+    await act(async () => {
+      await result.current.ask();
+    });
+    expect(result.current.ready).toBe(false);
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    rerender({ status: "empty" });
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    rerender({ status: "unlocked" });
+    expect(result.current.failed).toBe("");
+    expect(result.current.ready).toBe(true);
+  });
+
+  it("still clears an ask failure when the name changes", () => {
+    joinDraft.failed = "This browser could not make a request code";
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    expect(result.current.ready).toBe(false);
+    act(() => result.current.set.setName("Grace"));
+    expect(result.current.failed).toBe("");
     expect(result.current.ready).toBe(true);
   });
 

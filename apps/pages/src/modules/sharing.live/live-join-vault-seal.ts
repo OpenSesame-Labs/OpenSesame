@@ -19,9 +19,10 @@ const PLATFORM = { attachment: "platform" as const };
  * Undo a seal that never recorded an owner.
  *
  * A switched shell is removed and the prior tomb restored. An in-place seal
- * keeps the same tomb id and leaves that vault open, so removeVault refuses
- * it until it is locked. Switching back to that same id can carry the key
- * and leave the ownerless vault open.
+ * keeps the same tomb id. Locking it leaves the passkey wrap, so the same
+ * vault opens again with no owner, and removeVault cannot delete the
+ * personal project. destroy() wipes that seal and leaves the device empty,
+ * which is the seal-required state createWithPasskey started from.
  */
 async function rollbackPartialSeal(
   store: VaultStore,
@@ -30,11 +31,14 @@ async function rollbackPartialSeal(
   reason: string,
 ): Promise<void> {
   if (leftTomb === priorTomb) {
-    store.lock();
     try {
-      await removeVault(leftTomb);
-    } catch {
-      // The personal project cannot be deleted. The lock still blocks join.
+      await store.destroy();
+    } catch (undoFailure) {
+      const undone =
+        undoFailure instanceof Error
+          ? undoFailure.message
+          : "Could not remove the unfinished vault";
+      throw new Error(`${reason}; ${undone}`, { cause: undoFailure });
     }
     return;
   }
