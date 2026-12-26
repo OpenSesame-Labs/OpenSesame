@@ -13,7 +13,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
-import { useAsk } from "./live-join-ask-state.js";
+import {
+  MISSING_OWNER as missingOwner,
+  useAsk,
+} from "./live-join-ask-state.js";
 import { LiveJoinAskForm } from "./live-join-route-parts.js";
 
 const sealJoinerVault = vi.hoisted(() => vi.fn());
@@ -30,8 +33,6 @@ const ownerDirectory = {
   memberships: [{ principalId: "person-1", role: "owner" }],
 };
 const emptyDirectory = { entries: [], memberships: [] };
-const missingOwner =
-  "This vault has no owner. Create it with a passkey before joining.";
 
 async function settleOwner(): Promise<void> {
   await act(async () => {
