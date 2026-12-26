@@ -269,22 +269,22 @@ async function sealGate(page, walkHere) {
     throw new Error("A PIN tab cannot seal a passkey-only vault.");
   }
   const pinSeal = page.getByRole("button", {
-    name: "Create vault with PIN",
-    exact: true,
+    name: /^(Create vault|Seal) with PIN$/,
   });
   if ((await pinSeal.count()) > 0) {
     throw new Error("A PIN button cannot seal a passkey-only vault.");
   }
   const passkey = page.getByRole("tab", { name: "Passkey", exact: true });
   if ((await passkey.count()) > 0) await passkey.click();
+  // Arm WebAuthn before the tour advances, so the seal step can see a key.
+  const { addTutorialAuthenticator } = await import("./auth-flow-passkey.mjs");
+  await addTutorialAuthenticator(page.context(), page, true);
   const ids = (await listTutorials(page)).map((row) => row.id);
   if (ids.includes("gate.unlock.passkey")) {
     await walkHere("seal passkey", ["gate.unlock.passkey"]);
   } else if (ids.includes("gate.unlock")) {
     await walkHere("seal form", ["gate.unlock"]);
   }
-  const { addTutorialAuthenticator } = await import("./auth-flow-passkey.mjs");
-  await addTutorialAuthenticator(page.context(), page, true);
   const create = page.getByRole("button", {
     name: /^(Create my vault|Create vault with passkey)$/,
   });

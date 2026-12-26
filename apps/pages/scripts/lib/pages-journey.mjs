@@ -11,8 +11,8 @@ import {
 import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { openSessionMenu, openSessionSection } from "./session-section.mjs";
 /**
- * Digits a returning fixture may type. The first-run door does not seal with
- * them: `sealLocalOnly` refuses a PIN tab and uses the passkey create button.
+ * Digits for a legacy fixture that does not create, seal, or unseal a vault.
+ * `sealLocalOnly` refuses a PIN seal. `unlockWithPasskey` opens the vault.
  */
 export const PIN = "48291037";
 /** What a person joining a live session gives the vault they make there. */
@@ -64,10 +64,22 @@ export async function sealLocalOnly(page) {
 /** First-run seal, under the name most walks know it by. It uses a passkey. */
 export const sealWithPin = sealLocalOnly;
 
-export async function unlockWithPin(page) {
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+/**
+ * Open a vault `sealLocalOnly` sealed. The tutorial authenticator answers
+ * the prompt that seal armed. A PIN is not typed.
+ */
+export async function unlockWithPasskey(page) {
+  const { addTutorialAuthenticator } = await import("./auth-flow-passkey.mjs");
+  await addTutorialAuthenticator(page.context(), page, true);
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
   await waitOpen(page);
+}
+
+/** The name walks already call. It unlocks with the passkey, not a PIN. */
+export async function unlockWithPin(page) {
+  await unlockWithPasskey(page);
 }
 
 export async function lockVault(page) {
@@ -76,8 +88,11 @@ export async function lockVault(page) {
     .locator("visible=true")
     .first()
     .click();
-  // A vault sealed here asks for its PIN; a seeded one may still hold a password.
-  await page.getByLabel(/^(PIN|Password)$/).waitFor({ timeout: 15000 });
+  // A vault sealed here is passkey-first. The locked screen has no PIN field.
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .first()
+    .waitFor({ timeout: 15000 });
 }
 
 const SESSION_ROOTS = {

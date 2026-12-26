@@ -54,16 +54,20 @@ async function startStandalonePasskey(page, env) {
   return step;
 }
 
+/** The passkey-only create door. Unit tests require the seal heading to be absent here. */
+function createDoorHeading(page) {
+  return page.getByRole("heading", { name: "Create your vault", exact: true });
+}
+
 /**
- * The passkey-only create door keeps "Create your vault". An unlock seal
- * (a legacy wrap being replaced) uses "Seal with a passkey". Unit tests
- * require the seal heading to be absent on the create door, so a walk must
- * accept whichever heading this screen actually draws.
+ * The unlock or seal card ("Seal with a passkey"). The create door heading
+ * does not count: a walk still on that door has not reached this card.
  */
 function sealHeading(page) {
-  return page
-    .getByRole("heading", { name: "Create your vault", exact: true })
-    .or(page.getByRole("heading", { name: "Seal with a passkey", exact: true }));
+  return page.getByRole("heading", {
+    name: "Seal with a passkey",
+    exact: true,
+  });
 }
 
 /** The standalone guide leaves before a passkey seals, and offers no PIN. */
@@ -89,8 +93,17 @@ export async function walkStandalonePinFallback(page, env) {
   );
   await page.getByRole("button", { name: "Exit tutorial" }).click();
   await page.locator(".coach").waitFor({ state: "detached" });
+  // The create-door heading can stay up after a seal. It is not proof the
+  // vault is still closed. The seal card must be the screen, and the vault
+  // chrome must be absent.
+  const opened = await page
+    .getByRole("button", { name: "Lock vault" })
+    .locator("visible=true")
+    .count();
   env.check(
-    await sealHeading(page).first().isVisible(),
+    opened === 0 &&
+      (await sealHeading(page).isVisible()) &&
+      !(await createDoorHeading(page).isVisible()),
     "passkey guide: exiting before sealing leaves the vault unopened",
   );
 }
@@ -121,7 +134,7 @@ export async function verifyStandalonePasskeySuccess(env) {
 async function reachSealScreen(page, ORIGIN, BASE) {
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await openDeviceKeyForm(page);
-  await sealHeading(page).first().waitFor({ timeout: 15000 });
+  await createDoorHeading(page).first().waitFor({ timeout: 15000 });
 }
 
 async function unlockWithPasskey(page, check, snap, stepName) {
@@ -227,10 +240,7 @@ async function passkeyNoPrfJourney(
     (await page.getByRole("dialog", { name: "Notifications" }).count()) === 0,
     "the tray sheet stays closed — the caret keeps its field",
   );
-  check(
-    (await sealHeading(page).count()) === 1,
-    "still on the passkey seal",
-  );
+  check((await sealHeading(page).count()) === 1, "still on the passkey seal");
   check(
     /cannot protect a vault/.test(
       (await page.locator(".unlock__said").textContent()) ?? "",

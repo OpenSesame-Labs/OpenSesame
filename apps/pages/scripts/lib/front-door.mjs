@@ -93,6 +93,14 @@ export async function sealByKeyboard(page, tabTo, _pin = "48291037") {
   if ((await pinTab.count()) > 0) {
     throw new Error("A PIN tab cannot seal a passkey-only vault.");
   }
+  // No PIN tab is not enough: a visible PIN seal button is still a failure.
+  // This never focuses that button and never presses it.
+  const pinSeal = page.getByRole("button", {
+    name: /^(Create vault|Seal) with PIN$/,
+  });
+  if ((await pinSeal.count()) > 0) {
+    throw new Error("A PIN button cannot seal a passkey-only vault.");
+  }
   return sealPasskeyByKeyboard(page, tabTo);
 }
 

@@ -1,6 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { PIN, unlockWithPin, waitOpen } from "./pages-journey.mjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addTutorialAuthenticator } from "./auth-flow-passkey.mjs";
+import {
+  PIN,
+  unlockWithPasskey,
+  unlockWithPin,
+  waitOpen,
+} from "./pages-journey.mjs";
 import { unlockIfLocked } from "./tutorial-walk.mjs";
+
+vi.mock("./auth-flow-passkey.mjs", () => ({
+  addTutorialAuthenticator: vi.fn(async () => {}),
+}));
 
 function deferred() {
   let resolve;
@@ -68,6 +78,10 @@ function fixture({ open = true, pin = true, detached = false } = {}) {
   return { page, field, lock, gate, submit, gateStarted, finished };
 }
 
+beforeEach(() => {
+  addTutorialAuthenticator.mockClear();
+});
+
 afterEach(() => vi.restoreAllMocks());
 
 describe("open means the actual ceremony completed", () => {
@@ -129,14 +143,79 @@ describe("open means the actual ceremony completed", () => {
   });
 });
 
+/** Passkey unlock: no PIN field, and the tutorial authenticator is armed first. */
+function passkeyFixture({ open = true, detached = false } = {}) {
+  const opened = deferred();
+  const finished = deferred();
+  const gateStarted = deferred();
+  const unlock = {
+    click: vi.fn(async () => {
+      open = true;
+      opened.resolve();
+    }),
+  };
+  const lock = {
+    locator: vi.fn((selector) => {
+      expect(selector).toBe("visible=true");
+      return lock;
+    }),
+    first: () => lock,
+    waitFor: vi.fn(() => (open ? Promise.resolve() : opened.promise)),
+    isVisible: vi.fn(async () => open),
+  };
+  const gate = {
+    waitFor: vi.fn((options) => {
+      expect(options.state).toBe("detached");
+      gateStarted.resolve();
+      return detached ? Promise.resolve() : finished.promise;
+    }),
+  };
+  const context = { kind: "browser-context" };
+  const page = {
+    context: () => context,
+    getByRole(role, { name, exact }) {
+      expect(role).toBe("button");
+      if (name === "Lock vault") return lock;
+      expect(name).toBe("Unlock with passkey");
+      expect(exact).toBe(true);
+      return unlock;
+    },
+    getByLabel() {
+      throw new Error("passkey unlock does not type a PIN");
+    },
+    locator(selector) {
+      expect(selector).toBe(".unlock");
+      return gate;
+    },
+  };
+  return { page, context, lock, gate, unlock, gateStarted, finished };
+}
+
 describe("PIN and reload completion", () => {
-  it("keeps a real PIN button submission pending until its gate detaches", async () => {
-    const f = fixture({ open: false });
+  it("opens a passkey-sealed vault without typing a PIN", async () => {
+    const f = passkeyFixture({ open: false });
+    const ready = unlockWithPasskey(f.page);
+    await f.gateStarted.promise;
+    expect(addTutorialAuthenticator).toHaveBeenCalledExactlyOnceWith(
+      f.context,
+      f.page,
+      true,
+    );
+    expect(f.unlock.click).toHaveBeenCalledTimes(1);
+    f.finished.resolve();
+    await ready;
+  });
+
+  it("delegates unlockWithPin to the passkey unlock", async () => {
+    const f = passkeyFixture({ open: false });
     const ready = unlockWithPin(f.page);
     await f.gateStarted.promise;
-    expect(f.field.fill).toHaveBeenCalledExactlyOnceWith(PIN);
-    expect(f.submit).toHaveBeenCalledTimes(1);
-    expect(f.field.press).not.toHaveBeenCalled();
+    expect(addTutorialAuthenticator).toHaveBeenCalledWith(
+      f.context,
+      f.page,
+      true,
+    );
+    expect(f.unlock.click).toHaveBeenCalledTimes(1);
     f.finished.resolve();
     await ready;
   });

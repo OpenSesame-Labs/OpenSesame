@@ -217,18 +217,21 @@ async function walkOnce(walk) {
           const start = Date.now();
           // Authenticator setup and the shot run before the click. A 20s
           // poll used to give up, register early, and miss the ceremony.
-          while (
-            !document.querySelector('[aria-busy="true"]') &&
-            Date.now() - start < 90_000
-          ) {
+          // Latch the sighting in this turn. A later sample in a gap used
+          // to clear the flag and skip `delay`, so register ran before
+          // the real seal. The hold below is that sustained window.
+          let seenBusy = false;
+          while (Date.now() - start < 90_000) {
+            if (document.querySelector('[aria-busy="true"]')) {
+              seenBusy = true;
+              break;
+            }
             await new Promise((resolve) => setTimeout(resolve, 20));
           }
           // Record while the seal is still busy. Waiting out `delay` first
           // let makeVault finish, so the flag was false.
-          globalThis.__swDuringCeremony = Boolean(
-            document.querySelector('[aria-busy="true"]'),
-          );
-          if (globalThis.__swDuringCeremony) {
+          globalThis.__swDuringCeremony = seenBusy;
+          if (seenBusy) {
             await new Promise((resolve) => setTimeout(resolve, delay));
           }
         })();
