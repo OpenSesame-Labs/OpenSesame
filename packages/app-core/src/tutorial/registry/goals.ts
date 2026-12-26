@@ -26,7 +26,11 @@ import { type GuideRouteId, scopeApplies } from "./routes.js";
 import { SETUP_GOALS, SETUP_HELP, SHELL_GOALS } from "./setup-goals.js";
 import { SHELL_HELP } from "./shell-goals.js";
 import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
-import { CREATE_ITEM_GOAL, FIRST_ITEM_GOAL } from "./vault-create-goals.js";
+import {
+  CREATE_ITEM_GOAL,
+  FIRST_ITEM_GOAL,
+  PASSWORD_OPTIONS_GOAL,
+} from "./vault-create-goals.js";
 
 export { CAPABILITY_TUTORIALS } from "./capability-tutorials.js";
 export { FEATURE_TUTORIALS } from "./feature-goals.js";
@@ -86,6 +90,7 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
     ].join("\n"),
   },
   FIRST_ITEM_GOAL,
+  PASSWORD_OPTIONS_GOAL,
   CREATE_ITEM_GOAL,
   HEALTH_REVIEW_GOAL,
   ENVIRONMENTS_GOAL,

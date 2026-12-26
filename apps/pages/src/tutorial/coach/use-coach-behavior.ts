@@ -57,8 +57,7 @@ export function canReturn(
     return (
       tour.count === FIRST_VAULT_SHELL_STEPS &&
       [
-        "editor.password-options",
-        "editor.pepper-options",
+        "item.editor.username",
         "editor.generate-password",
         "item.editor.save",
       ].includes(tour.target ?? "")
