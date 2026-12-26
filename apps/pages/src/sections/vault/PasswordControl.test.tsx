@@ -9,7 +9,7 @@ import * as guideTargets from "@opensesame/app-core/tutorial/registry/targets.js
 import type { PasswordMethod } from "@opensesame/vault-core";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasswordControl } from "./PasswordControl.js";
 
@@ -224,6 +224,42 @@ describe("PasswordControl generate key", () => {
     await userEvent.keyboard("{Enter}");
     expect(readGuidePredicate("editor.password.committed")).toBe(true);
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it("does not submit the surrounding form when Enter commits the password", async () => {
+    registerGuidePredicates();
+    const onSubmit = vi.fn((event: FormEvent) => {
+      event.preventDefault();
+    });
+    function Harness() {
+      const [current, setCurrent] = useState<PasswordMethod>({
+        ...method(),
+        secret: "",
+        generator: { id: "manual" },
+      });
+      return (
+        <form onSubmit={onSubmit}>
+          <PasswordControl
+            method={current}
+            onEdit={setCurrent}
+            options={{
+              open: false,
+              controls: "m1-options",
+              onToggle: () => {},
+            }}
+          />
+          <button type="submit">Save item</button>
+        </form>
+      );
+    }
+    render(<Harness />);
+    const field = screen.getByPlaceholderText(
+      "Enter a password or tap generate",
+    );
+    await userEvent.type(field, "secret");
+    await userEvent.keyboard("{Enter}");
+    expect(readGuidePredicate("editor.password.committed")).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("does not report the generate control while a password is typed", async () => {

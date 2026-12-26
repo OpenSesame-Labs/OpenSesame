@@ -16,6 +16,7 @@ import { countPackItems } from "@opensesame/app-core/lib/type-packs/watch.js";
 import {
   type RetiredAccountPassword,
   collapseAccountPasswordMethods,
+  primaryPasswordMethod,
 } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import type { OfferedGeneratorId } from "@opensesame/app-core/lib/vault/generators/index.js";
 import {
@@ -33,9 +34,36 @@ import {
   completePassword,
   isCredential,
   isPepperPosition,
+  passwordMethod,
   producePassword,
   unboundCredentials,
 } from "@opensesame/vault-core";
+
+/**
+ * The password row the editor shows and the save gate checks.
+ * `primaryPasswordMethod` already prefers a readable extra over a blank
+ * canonical slot. When that row is still the blank canonical, keep the extra
+ * that holds plaintext so the person can see it and save is not blocked.
+ * A cleared legacy row with no canonical id stays the blank row.
+ */
+export function editorLivePassword(
+  account: AccountItem,
+): PasswordMethod | undefined {
+  const primary = primaryPasswordMethod(account) ?? passwordMethod(account);
+  if (!primary) return undefined;
+  if (primary.id !== `${account.id}:password`) return primary;
+  if (primary.sealed || primary.generator.id === "sphinx") return primary;
+  if (primary.secret.trim() !== "") return primary;
+  const readable = account.methods.find(
+    (method): method is PasswordMethod =>
+      method.type === "password" &&
+      method.id !== primary.id &&
+      !method.sealed &&
+      method.generator.id !== "sphinx" &&
+      method.secret.trim() !== "",
+  );
+  return readable ?? primary;
+}
 
 /** The password the editor shows: what the facade produces before any pepper. */
 export function shownPassword(method: PasswordMethod): string {

@@ -4,8 +4,11 @@
  * Pass `memoryOpfs` to Playwright `context.addInitScript`. The function is
  * self-contained: it must not close over this module. The native directory is
  * tried first and kept when it works; otherwise one memory directory is
- * installed (`__opfsFallbackInstalled`). Handles keep a stable identity
- * (`isSameEntry`), and a writable accepts write, seek, positioned write,
+ * installed (`__opfsFallbackInstalled`). A WebKit init script can run before
+ * `navigator.storage` exists. The flag is set anyway and a memory shim serves
+ * `getDirectory` until the real StorageManager appears, so this document does
+ * not miss the fallback. Handles keep a stable identity (`isSameEntry`), and a
+ * writable accepts write, seek, positioned write,
  * truncate, close, and abort — as methods and as write commands. A plain
  * write at the start of an empty temp file replaces that buffer. With
  * `keepExistingData`, the same write overlays at the cursor and keeps the
@@ -92,7 +95,9 @@ export function memoryOpfs() {
     return new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () =>
-        reject(request.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+        reject(
+          request.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+        );
     });
   }
 
@@ -102,7 +107,9 @@ export function memoryOpfs() {
       tx.onabort = () =>
         reject(tx.error ?? new DOMException("IndexedDB aborted", "AbortError"));
       tx.onerror = () =>
-        reject(tx.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+        reject(
+          tx.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+        );
     });
   }
 
@@ -124,7 +131,9 @@ export function memoryOpfs() {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => {
         if (dbPromise === pending) dbPromise = null;
-        reject(request.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+        reject(
+          request.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+        );
       };
       request.onblocked = () => {
         if (dbPromise === pending) dbPromise = null;
@@ -176,12 +185,19 @@ export function memoryOpfs() {
             }
           };
           request.onerror = () =>
-            reject(request.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+            reject(
+              request.error ??
+                new DOMException("IndexedDB failed", "UnknownError"),
+            );
           tx.oncomplete = () => resolve();
           tx.onabort = () =>
-            reject(tx.error ?? new DOMException("IndexedDB aborted", "AbortError"));
+            reject(
+              tx.error ?? new DOMException("IndexedDB aborted", "AbortError"),
+            );
           tx.onerror = () =>
-            reject(tx.error ?? new DOMException("IndexedDB failed", "UnknownError"));
+            reject(
+              tx.error ?? new DOMException("IndexedDB failed", "UnknownError"),
+            );
         }),
     );
   }
@@ -477,17 +493,9 @@ export function memoryOpfs() {
     return hydrated;
   }
 
-  const storage = navigator.storage;
-  if (!storage || globalThis.__opfsFallbackInstalled) return;
-  globalThis.__opfsFallbackInstalled = true;
-  // Physical ports call StorageManager.prototype.getDirectory. An own property
-  // on one StorageManager instance does not intercept that call, so the native
-  // method still throws UnknownError.
-  const proto = Object.getPrototypeOf(storage);
-  const original = proto?.getDirectory ?? storage.getDirectory;
-  const native = typeof original === "function" ? original.bind(storage) : null;
   /** Once memory fallback is chosen, never return a different native root. */
   let directoryMode = null;
+  let native = null;
   async function getDirectory() {
     if (directoryMode === "memory") {
       globalThis.__opfsMode = "memory";
@@ -513,7 +521,7 @@ export function memoryOpfs() {
     return root;
   }
   const install = (target) => {
-    if (!target) return;
+    if (!target || target === Object.prototype) return;
     try {
       Object.defineProperty(target, "getDirectory", {
         configurable: true,
@@ -529,6 +537,121 @@ export function memoryOpfs() {
       }
     }
   };
-  install(proto);
-  install(storage);
+  // Physical ports call StorageManager.prototype.getDirectory. An own property
+  // on one StorageManager instance does not intercept that call, so the native
+  // method still throws UnknownError.
+  function patchStorage(storage) {
+    const proto = storage ? Object.getPrototypeOf(storage) : null;
+    const original = proto?.getDirectory ?? storage?.getDirectory;
+    if (directoryMode !== "memory") {
+      native =
+        storage && typeof original === "function"
+          ? original.bind(storage)
+          : null;
+    }
+    if (!storage) return;
+    install(proto);
+    install(storage);
+  }
+  function readPrototypeStorage() {
+    try {
+      const proto = Object.getPrototypeOf(navigator);
+      const desc = proto && Object.getOwnPropertyDescriptor(proto, "storage");
+      if (desc?.get) return desc.get.call(navigator) ?? null;
+      if (desc && "value" in desc) return desc.value ?? null;
+    } catch {
+      /* prototype storage is unreadable */
+    }
+    return null;
+  }
+  function readOwnStorage() {
+    try {
+      const desc = Object.getOwnPropertyDescriptor(navigator, "storage");
+      if (!desc) return navigator.storage ?? null;
+      if (desc.get) return desc.get.call(navigator) ?? null;
+      if ("value" in desc) return desc.value ?? null;
+    } catch {
+      /* own storage is unreadable */
+    }
+    return null;
+  }
+  if (globalThis.__opfsFallbackInstalled) return;
+  const existing = readPrototypeStorage() ?? readOwnStorage();
+  if (existing) {
+    globalThis.__opfsFallbackInstalled = true;
+    patchStorage(existing);
+    return;
+  }
+  // WebKit runs this init script before `navigator.storage` exists. Install
+  // the memory shim now and keep watching so a later StorageManager is patched
+  // instead of leaving `__opfsFallbackInstalled` unset for the whole document.
+  globalThis.__opfsFallbackInstalled = true;
+  const memoryStorage = {};
+  install(memoryStorage);
+  let adopted = false;
+  const adopt = (storage) => {
+    if (!storage || adopted || storage === memoryStorage) return;
+    adopted = true;
+    patchStorage(storage);
+    if (globalThis.__opfsFallbackWatch) {
+      clearInterval(globalThis.__opfsFallbackWatch);
+      globalThis.__opfsFallbackWatch = 0;
+    }
+    try {
+      delete navigator.storage;
+    } catch {
+      /* the watching getter keeps returning the patched manager */
+    }
+  };
+  const look = () => {
+    try {
+      adopt(readPrototypeStorage());
+    } catch {
+      /* navigator went away */
+    }
+  };
+  try {
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      enumerable: true,
+      get() {
+        const found = readPrototypeStorage();
+        if (found) {
+          adopt(found);
+          return found;
+        }
+        return memoryStorage;
+      },
+    });
+  } catch {
+    try {
+      navigator.storage = memoryStorage;
+    } catch {
+      /* this document has no storage object to attach */
+    }
+  }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("DOMContentLoaded", look);
+    document.addEventListener("readystatechange", look);
+  }
+  if (typeof addEventListener === "function") {
+    addEventListener("load", look);
+    addEventListener("pageshow", look);
+  }
+  let attempts = 0;
+  if (globalThis.__opfsFallbackWatch) {
+    clearInterval(globalThis.__opfsFallbackWatch);
+  }
+  const timer = setInterval(() => {
+    look();
+    attempts += 1;
+    if (adopted || attempts >= 120) {
+      clearInterval(timer);
+      if (globalThis.__opfsFallbackWatch === timer) {
+        globalThis.__opfsFallbackWatch = 0;
+      }
+    }
+  }, 25);
+  globalThis.__opfsFallbackWatch = timer;
+  if (typeof timer.unref === "function") timer.unref();
 }

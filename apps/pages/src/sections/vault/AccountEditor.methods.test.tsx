@@ -183,6 +183,27 @@ describe("account editor: methods and generators", () => {
     expect(input("Username / ID").value).toBe("set-by-agent");
   });
 
+  it("shows the readable password when the canonical row is blank", () => {
+    const at = "2026-08-01T00:00:00.000Z";
+    vault.current = {
+      items: [
+        makeAccount({
+          id: "itm_blank",
+          methods: [
+            manualPassword("extra-pass", "older-secret", at),
+            manualPassword("itm_blank:password", "", at),
+          ],
+        }),
+      ],
+      folders: [],
+    };
+    open("/vault/itm_blank/edit");
+    expect(
+      screen.getAllByRole("group", { name: /^Password.* method$/ }),
+    ).toHaveLength(1);
+    expect(input("Password").value).toBe("older-secret");
+  });
+
   it("shows the first password when none uses the canonical id", async () => {
     const at = "2026-08-01T00:00:00.000Z";
     vault.current = {

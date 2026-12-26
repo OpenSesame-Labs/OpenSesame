@@ -140,7 +140,11 @@ export function PasswordControl({
         }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          commitPassword(event.currentTarget.value);
+          const value = event.currentTarget.value;
+          // Enter finishes the typing step. A committed password must not
+          // also submit the editor form on that same key.
+          if (value.trim() !== "") event.preventDefault();
+          commitPassword(value);
         }}
       />
       <IconKey
