@@ -135,6 +135,54 @@ function failNextReadwriteKeyScan() {
   };
 }
 
+// getAllKeys and getAll queue success in a microtask. Handlers that are
+// attached only after awaiting the first request miss the second result.
+function microtaskSplitIdb(entries) {
+  const keys = [...entries.keys()];
+  const values = [...entries.values()];
+  const db = {
+    objectStoreNames: { contains: () => true },
+    transaction() {
+      const tx = {};
+      const store = {
+        getAllKeys() {
+          const request = { result: keys.slice() };
+          queueMicrotask(() => {
+            request.onsuccess?.();
+          });
+          return request;
+        },
+        getAll() {
+          const request = { result: values.slice() };
+          queueMicrotask(() => {
+            request.onsuccess?.();
+          });
+          return request;
+        },
+      };
+      Object.defineProperty(tx, "oncomplete", {
+        configurable: true,
+        set(fn) {
+          queueMicrotask(() => {
+            fn();
+          });
+        },
+      });
+      tx.objectStore = () => store;
+      return tx;
+    },
+  };
+  return {
+    open() {
+      const request = { result: db };
+      queueMicrotask(() => {
+        request.onsuccess?.();
+      });
+      return request;
+    },
+  };
+}
+
 function reopenMemory() {
   delete globalThis.__opfsFallbackInstalled;
   delete globalThis.__opfsMode;
@@ -200,6 +248,89 @@ describe("memoryOpfs", () => {
     expect(globalThis.__opfsMode).toBe("native");
     expect(step).toBe(3);
   });
+
+  it("shares one probe when a slow native success overlaps a fast error", async () => {
+    let calls = 0;
+    let resolveSlow;
+    const nativeRoot = { kind: "directory", id: "slow-native" };
+    const manager = installManager(() => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((resolve) => {
+          resolveSlow = resolve;
+        });
+      }
+      return Promise.reject(new DOMException("split", "UnknownError"));
+    });
+
+    const slow = manager.getDirectory();
+    const fast = manager.getDirectory();
+    expect(calls).toBe(1);
+    resolveSlow(nativeRoot);
+    const [left, right] = await Promise.all([slow, fast]);
+    expect(left).toBe(nativeRoot);
+    expect(right).toBe(nativeRoot);
+    expect(globalThis.__opfsMode).toBe("native");
+    expect(calls).toBe(1);
+  });
+
+  it("shares the in-flight probe when native re-enters getDirectory", async () => {
+    let calls = 0;
+    let resolveSlow;
+    const nativeRoot = { kind: "directory", id: "reenter" };
+    let manager;
+    manager = installManager(() => {
+      calls += 1;
+      if (calls === 1) {
+        void manager.getDirectory();
+        return new Promise((resolve) => {
+          resolveSlow = resolve;
+        });
+      }
+      return Promise.reject(new DOMException("split", "UnknownError"));
+    });
+
+    const pending = manager.getDirectory();
+    expect(calls).toBe(1);
+    resolveSlow(nativeRoot);
+    await expect(pending).resolves.toBe(nativeRoot);
+    expect(globalThis.__opfsMode).toBe("native");
+    expect(calls).toBe(1);
+  });
+
+  it("settles overlapping getDirectory calls on one memory root when native fails", async () => {
+    useIndexedDb();
+    let calls = 0;
+    let rejectNative;
+    const manager = installManager(() => {
+      calls += 1;
+      return new Promise((_, reject) => {
+        rejectNative = reject;
+      });
+    });
+
+    const first = manager.getDirectory();
+    const second = manager.getDirectory();
+    expect(calls).toBe(1);
+    rejectNative(new DOMException("unsupported", "UnknownError"));
+    const [left, right] = await Promise.all([first, second]);
+    expect(left).toBe(right);
+    expect(left.kind).toBe("directory");
+    expect(globalThis.__opfsMode).toBe("memory");
+    await expect(manager.getDirectory()).resolves.toBe(left);
+    expect(calls).toBe(1);
+  });
+
+  it("hydrates when getAll and getAllKeys finish in the same microtask", async () => {
+    const note = new TextEncoder().encode("sync-note");
+    globalThis.indexedDB = microtaskSplitIdb(new Map([["f:note", note]]));
+    const manager = installManager(() =>
+      Promise.reject(new DOMException("UnknownError", "UnknownError")),
+    );
+    const root = await manager.getDirectory();
+    expect(globalThis.__opfsHydrated).toBe(1);
+    expect(await readText(root, "note")).toBe("sync-note");
+  }, 4_000);
 
   it("stays on the memory root when native has never succeeded", async () => {
     useIndexedDb();

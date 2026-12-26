@@ -28,7 +28,9 @@
  * If `removeEntry`'s IndexedDB delete fails, the in-memory name is put back
  * and `gone` is cleared, so a retry can delete it. A native directory that
  * appears after fallback bytes were stored does not replace the memory root
- * until that IndexedDB snapshot is cleared or migrated.
+ * until that IndexedDB snapshot is cleared or migrated. Overlapping
+ * `getDirectory` calls share one in-flight probe, so a fast native error and
+ * a slow native success cannot latch two different roots.
  */
 export function memoryOpfs() {
   const encoder = new TextEncoder();
@@ -278,9 +280,14 @@ export function memoryOpfs() {
     const store = tx.objectStore(STORE);
     const keysRequest = store.getAllKeys();
     const valuesRequest = store.getAll();
+    // Both handlers go on before either request can finish. A fake IndexedDB
+    // reports success in a microtask queued at getAllKeys/getAll time. Awaiting
+    // the key request first lets that microtask drop the value result.
+    const keysPromise = requestResult(keysRequest);
+    const valuesPromise = requestResult(valuesRequest);
     const done = txDone(tx);
-    const keys = await requestResult(keysRequest);
-    const values = await requestResult(valuesRequest);
+    const keys = await keysPromise;
+    const values = await valuesPromise;
     await done;
     const rows = [];
     for (let index = 0; index < keys.length; index += 1) {
@@ -633,6 +640,7 @@ export function memoryOpfs() {
   let directoryMode = null;
   let native = null;
   let nativeFailed = false;
+  let directoryFlight = null;
   function noteNativeError(error) {
     globalThis.__opfsNativeError = `${error?.name ?? "Error"}: ${error?.message ?? error}`;
   }
@@ -651,7 +659,31 @@ export function memoryOpfs() {
     }
     return false;
   }
-  async function getDirectory() {
+  /**
+   * The flight promise is stored before settle runs. A second caller that
+   * arrives during `native()` — including a re-entrant call from native
+   * itself — waits on that same probe instead of latching the other root.
+   * The flight is cleared after it settles so a later call can refresh a
+   * native root or adopt one that appears after an empty memory snapshot.
+   */
+  function getDirectory() {
+    if (directoryFlight) return directoryFlight;
+    let resolveFlight;
+    let rejectFlight;
+    const flight = new Promise((resolve, reject) => {
+      resolveFlight = resolve;
+      rejectFlight = reject;
+    });
+    directoryFlight = flight;
+    settleDirectory().then(resolveFlight, rejectFlight);
+    flight
+      .finally(() => {
+        if (directoryFlight === flight) directoryFlight = null;
+      })
+      .catch(() => {});
+    return flight;
+  }
+  async function settleDirectory() {
     if (nativeRoot) {
       if (native) {
         try {
