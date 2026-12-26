@@ -1,4 +1,4 @@
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
 import { isSiopV2Error } from "./errors.js";

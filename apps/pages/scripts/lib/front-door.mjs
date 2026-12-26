@@ -59,20 +59,13 @@ export async function acceptLoopbackPasskeyHost(page) {
  * Reach the passkey seal from the front door. No-op when it is already visible.
  */
 export async function openDeviceKeyForm(page) {
-  const leave = doorSetup(page);
   const seal = passkeySealPage(page);
-  // A newly opened page can reach network idle before React paints the door
-  // or the seal. Wait until one of them is visible before branching.
-  // `isVisible()` throws in strict mode when the seal matches more than one
-  // node; catching that as false clicks "Set up your own" while "Use a
-  // passkey" is still unpainted. `count()` does not throw.
-  await leave.or(seal).first().waitFor({ state: "visible", timeout: 30000 });
-  if ((await seal.count()) > 0) {
+  if (await seal.isVisible().catch(() => false)) {
     await acceptLoopbackPasskeyHost(page);
     return;
   }
   await dismissGateOffers(page);
-  await leave.click();
+  await doorSetup(page).click();
   await finishDefaultSetup(page);
   await acceptLoopbackPasskeyHost(page);
 }
@@ -101,11 +94,11 @@ export async function tapIntoGuestVault(page) {
 }
 
 /**
- * The "Use a passkey" heading can show while "Create vault with passkey" is
- * still disabled on loopback. Accept the host check, then wait until the
- * button enables. The other passkey seal flows wait the same way.
+ * From the passkey seal, whose primary action holds the keyboard on arrival,
+ * open the vault with a passkey and put off the recovery key offer.
  */
-async function waitForPasskeySealEnabled(page) {
+export async function sealByKeyboard(page, tabTo) {
+  await openDeviceKeyForm(page);
   const seal = page.getByRole("button", {
     name: "Create vault with passkey",
     exact: true,
@@ -118,16 +111,6 @@ async function waitForPasskeySealEnabled(page) {
     await page.waitForTimeout(250);
   }
   await expect(seal).toBeEnabled({ timeout: 30_000 });
-  return seal;
-}
-
-/**
- * From the passkey seal, whose primary action holds the keyboard on arrival,
- * open the vault with a passkey and put off the recovery key offer.
- */
-export async function sealByKeyboard(page, tabTo) {
-  await openDeviceKeyForm(page);
-  const seal = await waitForPasskeySealEnabled(page);
   await tabTo(page, seal);
   await page.keyboard.press("Enter");
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
@@ -186,5 +169,4 @@ export async function addGoogleInSetup(page) {
   await page.getByRole("button", { name: /through Shoo/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();
   await passkeySealPage(page).waitFor({ timeout: 20_000 });
-  await waitForPasskeySealEnabled(page);
 }

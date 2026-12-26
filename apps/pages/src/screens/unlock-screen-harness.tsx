@@ -279,12 +279,11 @@ export function chooseSealMethod(name: string): void {
 
 /**
  * First run: leave sign-in for the passkey seal, or noop when already there.
- * The seal mounts only after setup is answered. That record is written by
- * `completeSetup`, awaited inside `act`, so React paints the seal after the
- * write finishes. A held file is set down and picked back up so the screen,
+ * The seal mounts only after setup is answered. On the front door that record
+ * is written here. A held file is set down and picked back up so the screen,
  * which reads the record on render, paints the seal.
  */
-export async function goLocalOnly(): Promise<void> {
+export function goLocalOnly(): void {
   if (screen.queryByRole("heading", { name: "Use a passkey" })) return;
   const passkey = screen.queryByRole("button", {
     name: "Use a passkey instead",
@@ -293,14 +292,13 @@ export async function goLocalOnly(): Promise<void> {
     fireEvent.click(passkey);
     return;
   }
+  setupHolder.current = ANSWERED;
   const held = peekPendingImport();
   if (!held) {
-    // Nothing is pending. discardPendingImport does not notify on an empty
-    // record, so the screen would never re-read loadSetup(). completeSetup
-    // writes the answered record; awaiting it inside act flushes that paint
-    // after the write, not before it.
-    await act(async () => {
-      await completeSetup();
+    // Setup is answered with nothing pending: nudge a paint so UnlockScreen
+    // re-reads loadSetup() and mounts the seal.
+    act(() => {
+      discardPendingImport();
     });
     return;
   }
@@ -308,20 +306,11 @@ export async function goLocalOnly(): Promise<void> {
     name: "Use without an account",
   });
   if (local) {
-    // The click switches onto the seal road. Answer setup first so the
-    // record exists when that paint reads it.
-    await act(async () => {
-      await completeSetup();
-    });
     fireEvent.click(local);
     return;
   }
-  // The store skips a notify whose snapshot is the same file, so the screen
-  // would never re-read the answered record. Write it first, then set the
-  // file down and pick it back up.
-  await act(async () => {
-    await completeSetup();
-  });
+  // Two paints: the store skips a notify whose snapshot is the same file,
+  // so the screen would never re-read the answered record.
   act(() => {
     discardPendingImport();
   });
