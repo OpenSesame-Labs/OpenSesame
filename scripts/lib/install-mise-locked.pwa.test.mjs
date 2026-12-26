@@ -25,7 +25,6 @@ const primaryKey =
   "mise-v2-${{ runner.os }}-node-lock-${{ hashFiles('mise.toml', 'mise.lock') }}";
 const seedKey = "mise-v2-${{ runner.os }}-seed-main-node-";
 const legacyKey = "mise-v1-linux-";
-const compileIf = "steps.ci_full_profile_dist.outcome != 'success'";
 const runnerNode = "node scripts/release/cd-resolve-main-ci-run.mjs";
 
 function read(rel) {
@@ -139,34 +138,12 @@ function assertToolsFollowBootstrap({
 }) {
   for (const index of toolAt) {
     const run = runOf(steps[index]).trim();
-    if (
-      name === "cd-pwa.yml" &&
-      id === "build_full_profile" &&
-      run === runnerNode
-    ) {
+    if (name === "cd-pwa.yml" && id === "proof" && run === runnerNode) {
       assert.ok(index < bootAt, `${label} resolver must stay ahead of mise`);
       assert.equal(steps[index].if, undefined, label);
       continue;
     }
     assert.ok(index > bootAt, `${label} runs tools before locked mise`);
-  }
-}
-
-/** Only the full-profile build skips restore and bootstrap when CI's dist is reused. */
-function assertBootstrapCondition({
-  name,
-  id,
-  label,
-  steps,
-  restoreAt,
-  bootAt,
-}) {
-  if (name === "cd-pwa.yml" && id === "build_full_profile") {
-    assert.equal(steps[restoreAt].if, compileIf, label);
-    assert.equal(steps[bootAt].if, compileIf, label);
-  } else {
-    assert.equal(steps[restoreAt].if, undefined, label);
-    assert.equal(steps[bootAt].if, undefined, label);
   }
 }
 
@@ -188,7 +165,8 @@ function assertJobBootstrapsLockedMise({ doc, name, id, job }) {
   assertSparseCheckoutCoversInstaller(job, label);
   assertActionsRead(doc, job, label);
   assertToolsFollowBootstrap({ name, id, label, steps, bootAt, toolAt });
-  assertBootstrapCondition({ name, id, label, steps, restoreAt, bootAt });
+  assert.equal(steps[restoreAt].if, undefined, label);
+  assert.equal(steps[bootAt].if, undefined, label);
 }
 
 describe("locked mise bootstrap: PWA CD", () => {

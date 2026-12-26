@@ -133,7 +133,7 @@ jobs:
 
   build_full_profile:
     name: Build full install profile dist
-    needs: [main_ci]
+    # CI does not produce a profile dist. Compile alongside it, then join at proof.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -172,29 +172,7 @@ jobs:
             /tsconfig.base.json
             /.env.schema
             /.dockerignore
-      - name: Resolve main CI workflow run for artifact download
-        id: main_ci_run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/release/cd-resolve-main-ci-run.mjs
-      - name: Reuse full install profile dist from main CI
-        id: ci_full_profile_dist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: ci-pwa-full-profile-dist-${{ steps.main_ci_run.outputs.run_id }}
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.main_ci_run.outputs.run_id }}
-          path: apps/pages/dist-profiles/pwa-proof/full
-      - name: Log CI full-profile dist promotion
-        run: |
-          if [ "${{ steps.ci_full_profile_dist.outcome }}" = "success" ]; then
-            echo "Promoted ci-pwa-full-profile-dist from main CI run ${{ steps.main_ci_run.outputs.run_id }}"
-          else
-            echo "No CI full-profile artifact (compile locally)"
-          fi
       - name: Restore mise tool cache
-        if: steps.ci_full_profile_dist.outcome != 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/mise
@@ -203,19 +181,15 @@ jobs:
             mise-v2-${{ runner.os }}-seed-main-node-
             mise-v1-linux-
       - name: Install pinned mise and Node 24
-        if: steps.ci_full_profile_dist.outcome != 'success'
         run: bash scripts/lib/install-mise-locked.sh node@24
       - name: Install Pages workspace dependencies
-        if: steps.ci_full_profile_dist.outcome != 'success'
         run: node scripts/ci/cd-pwa-pages-workspace-install.mjs
       - name: Cache the pinned native PWA distribution
-        if: steps.ci_full_profile_dist.outcome != 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/pwa-tailscale-native-http/distributions
           key: pwa-native-distribution-${{ hashFiles('tools/pwa-tailscale-native-http/source.json', 'apps/pages/src/lib/capabilities/tailscale-artifacts.json') }}
       - name: Compile full install profile dist
-        if: steps.ci_full_profile_dist.outcome != 'success'
         run: node scripts/ci/pwa-full-profile-dist-build.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -225,7 +199,7 @@ jobs:
 
   proof:
     name: Build install profile (full)
-    needs: [build_full_profile]
+    needs: [main_ci, build_full_profile]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -268,6 +242,10 @@ jobs:
             /tsconfig.base.json
             /.env.schema
             /.dockerignore
+      - name: Recheck main CI admission before consuming the profile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/cd-resolve-main-ci-run.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pwa-full-profile-dist-${{ github.run_id }}

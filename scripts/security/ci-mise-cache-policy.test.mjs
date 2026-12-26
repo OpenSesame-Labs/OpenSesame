@@ -165,12 +165,8 @@ function assertGhcrNativeDistribution(native) {
 
 function assertPwaNativeDistribution(native) {
   assert.equal(native.length, 2, "cd-pwa.yml");
-  assert.ok(
-    native[0].includes("if: steps.ci_full_profile_dist.outcome != 'success'\n"),
-    "cd-pwa.yml",
-  );
-  assert.equal(native[1].includes("\n        if:"), false, "cd-pwa.yml");
   for (const step of native) {
+    assert.equal(step.includes("\n        if:"), false, "cd-pwa.yml");
     assert.ok(
       step.includes(`uses: actions/cache/restore@${cachePin} # v6.1.0\n`),
       "cd-pwa.yml",
