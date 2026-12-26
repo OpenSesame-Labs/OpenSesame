@@ -199,8 +199,12 @@ export function SetupScreen({
         configurationCommitted.current = true;
         finish([]);
       } catch {
-        // Nothing was stored. `applied` stays false so the finally releases.
+        // Apply can throw before anything is stored. finish() can also throw
+        // after the flag is set. Either way Skip all must be able to run
+        // startCommit again, and the Saving… lock must not stay up.
         applied = false;
+        configurationCommitted.current = false;
+        setFinishing(false);
       } finally {
         committing.current = false;
         if (!applied) setPending(null);
