@@ -162,12 +162,26 @@ function sealFailureWords(error: unknown): string {
   return words === MISSING_OWNER ? fallback : words;
 }
 
-async function directoryOwner(tomb: string): Promise<boolean> {
+/**
+ * `owned` is false both when the directory has no owner and when the read
+ * throws. Callers that would drop an offer failure need `readFailed`.
+ */
+async function readDirectoryOwner(tomb: string): Promise<{
+  owned: boolean;
+  readFailed: boolean;
+}> {
   try {
-    return directoryHasOwner(await readLocalDirectory(tomb));
+    return {
+      owned: directoryHasOwner(await readLocalDirectory(tomb)),
+      readFailed: false,
+    };
   } catch {
-    return false;
+    return { owned: false, readFailed: true };
   }
+}
+
+async function directoryOwner(tomb: string): Promise<boolean> {
+  return (await readDirectoryOwner(tomb)).owned;
 }
 
 /** Why the joiner's own vault cannot be made yet; null when it can. */
@@ -374,15 +388,18 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         // first seal, which held no latch. `setSealBlocked(!owned)` would
         // clear it and drop the sentence, and the next visit would open
         // Join. No owner keeps the hold without replacing its sentence.
+        // A thrown directory read is not "no owner": directoryOwner reports
+        // that as false, and returning here without the offer words would
+        // let the next successful read open Join.
         if (recoveryOwed()) return;
-        const owned = await directoryOwner(store.activeTomb());
-        if (owned && words.length > 0) {
+        const read = await readDirectoryOwner(store.activeTomb());
+        if ((read.owned || read.readFailed) && words.length > 0) {
           setSealBlocked(true);
           reportLiveOutcome("Live session", words);
           setFailed(words);
           return;
         }
-        setSealBlocked(!owned);
+        setSealBlocked(!read.owned);
         return;
       }
       setSealBlocked(true);
