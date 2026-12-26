@@ -22,7 +22,7 @@ export function usePasskeyCeremony(
   setAwaitingCode: (value: boolean) => void,
   setBusy: (value: boolean) => void,
   setError: (message: string | null) => void,
-  setMethod: (id: UnlockTabId) => void,
+  _setMethod: (id: UnlockTabId) => void,
 ) {
   const passkeyAbort = useRef<AbortController | null>(null);
   // Where a first-run passkey is made. Choosing the other kind is how a person
@@ -63,8 +63,9 @@ export function usePasskeyCeremony(
   /**
    * An authenticator that cannot answer PRF cannot seal a vault, and no second
    * try on it will. Remember that class. The form moves to the other kind
-   * while it has not failed yet, and stops there instead of flipping forever.
-   * The form and the tray say why with a plain line, not an error.
+   * while it has not failed yet. When both kinds have failed, it stops.
+   * A vault is created with a passkey only — this does not offer a PIN or a
+   * password.
    */
   const sealUnsupported = useCallback((kind: PasskeyAttachment) => {
     const failed = failedAttachment.current;
@@ -76,7 +77,7 @@ export function usePasskeyCeremony(
     let why: string;
     if (otherFailed) {
       why =
-        "Neither this device’s passkey nor a security key can protect a vault.";
+        "Neither this device’s passkey nor a security key can protect a vault. A vault is created with a passkey only. Try another device, or a different security key.";
     } else if (kind === "platform") {
       why =
         "This device’s passkey cannot protect a vault. Try a security key, or use Create vault with passkey again.";
@@ -87,7 +88,7 @@ export function usePasskeyCeremony(
     setAside(why);
     setStatusNotice({
       id: "unlock:authenticator",
-      tone: "info",
+      tone: otherFailed ? "err" : "info",
       title: "Passkey",
       body: why,
     });
