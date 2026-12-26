@@ -2,6 +2,7 @@
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
 import { expect, it, vi } from "vitest";
 import {
+  FIRST_ITEM_GUIDE,
   FIRST_VAULT_PACK_GUIDE,
   FIRST_VAULT_SHELL_GUIDE,
   firstVaultGateGuide,
@@ -80,4 +81,31 @@ it("never ends the sign-in tour on a screen with no vault and no next step", () 
   expect(guideGoal("gate.sign-in")?.guide).toContain(
     'wait target "unlock.create-password" event=appear',
   );
+});
+
+it("keeps password options and pepper out of the first-password walk", () => {
+  for (const guide of [
+    FIRST_ITEM_GUIDE,
+    FIRST_VAULT_SHELL_GUIDE,
+    FIRST_VAULT_PACK_GUIDE,
+  ]) {
+    const focused = [...guide.matchAll(/focus "([^"]+)"/g)].map(
+      (hit) => hit[1],
+    );
+    expect(focused).not.toContain("editor.password-options");
+    expect(focused).not.toContain("editor.pepper-options");
+    expect(guide).not.toContain("editor.password-options-open");
+    expect(focused).toEqual(
+      expect.arrayContaining([
+        "item.editor.name",
+        "item.editor.username",
+        "editor.generate-password",
+        "item.editor.save",
+        "item.copy-generated",
+      ]),
+    );
+  }
+  const options = guideGoal("vault.item.password-options")?.guide ?? "";
+  expect(options).toContain('focus "editor.password-options"');
+  expect(options).toContain('focus "editor.pepper-options"');
 });

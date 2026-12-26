@@ -11,17 +11,15 @@ import {
 } from "./tutorial-measure.mjs";
 import { readShellHandoff } from "./tutorial-page.mjs";
 import {
-  choosePepper,
-  preparePepperStep,
+  preparePepperPosition,
   recoverEmptyGeneration,
-  revisitPepper,
   saveAndCopyPassword,
 } from "./tutorial-pepper.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
 
 /** The create page's steps, then the shell's: a password made and copied. */
 const CREATE_STEPS = 3;
-const TOTAL_STEPS = 11;
+const TOTAL_STEPS = 10;
 const PASSWORD = "copper lantern meadow";
 
 export async function runFirstVaultPass({ newPage, width, ...options }) {
@@ -147,7 +145,7 @@ async function makePassword(page, step, check, phone, label) {
 
 async function passwordSteps(page, step, check, first, label, phone) {
   await openNewAccount(page, step, check, first, label, phone);
-  await configurePassword(page, step, check, first, label, phone);
+  await fillUsername(page, step, first);
   const generated = await generatePassword(page, step, check, first, label);
   await saveAndCopyPassword(page, step, check, first, label, generated);
 }
@@ -175,46 +173,20 @@ async function openNewAccount(page, step, check, first, label, phone) {
   await page.getByLabel("Name", { exact: true }).fill("Tutorial example");
 }
 
-async function configurePassword(page, step, check, first, label, phone) {
-  if (process.env.TUTORIALS_RECOVERY === "1") {
-    await page
-      .getByRole("button", { name: "Password options" })
-      .first()
-      .click();
-  }
+/** The walk names the account and who it is for; options stay closed. */
+async function fillUsername(page, step, first) {
   await page.locator(".coach__btn--go").click();
-  await step("editor.password-options", first + 2);
-  if (process.env.TUTORIALS_RECOVERY === "1") {
-    check(
-      (await page.locator(".coach__btn--go").getAttribute("aria-disabled")) !==
-        "true",
-      `${label}: options opened early are recognized`,
-    );
-    check(
-      (await page.locator(".coach__text").innerText()).includes(
-        "Password options are open. Select Next.",
-      ),
-      `${label}: instructions acknowledge open password options`,
-    );
-    await page.locator(".coach__btn--go").click();
-  } else {
-    await page
-      .getByRole("button", { name: "Password options" })
-      .first()
-      .click();
-  }
-  await preparePepperStep(page, step, check, first, label);
-  await choosePepper(page, check, label, phone);
+  await step("item.editor.username", first + 2);
+  await page.getByLabel("Username / ID").fill("tutorial@example.com");
+  await page.locator(".coach__btn--go").click();
 }
 
 async function generatePassword(page, step, check, first, label) {
-  await step("editor.generate-password", first + 4);
+  await step("editor.generate-password", first + 3);
   const generate = page
     .getByRole("button", { name: "Generate another password" })
     .first();
-  if (process.env.TUTORIALS_PEPPER_BACK === "1") {
-    await revisitPepper(page, step, check, first, label);
-  }
+  await preparePepperPosition(page);
   if (process.env.TUTORIALS_GENERATION_FAILURE === "1") {
     await page.getByLabel("Password generator").selectOption("rules");
     for (const option of await page
@@ -223,7 +195,7 @@ async function generatePassword(page, step, check, first, label) {
       await option.uncheck();
     }
     await generate.click();
-    await step("editor.generate-password", first + 4);
+    await step("editor.generate-password", first + 3);
     const [errorBox, buttonBox] = await Promise.all([
       page
         .getByRole("img", { name: /Could not generate a password/ })
@@ -242,7 +214,7 @@ async function generatePassword(page, step, check, first, label) {
   const password = page.getByLabel("Password", { exact: true }).first();
   const before = await password.inputValue();
   await generate.click();
-  await step("item.editor.save", first + 5);
+  await step("item.editor.save", first + 4);
   const generated = await password.inputValue();
   check(
     generated.length > 0 && generated !== before,
@@ -280,7 +252,7 @@ export async function firstItemPass({
     page,
     check,
     phone,
-    8,
+    7,
     "first item",
     readStep,
     { out, width, keepShots },
