@@ -17,9 +17,11 @@
  * IndexedDB (`__opfsFallback`) and copied into the next document's directory
  * before `getDirectory` returns it. A file put is bound to that file record:
  * if the path was removed and recreated while the write waited, the removed
- * bytes are not stored for the new file. Overlapping `getDirectory` calls
- * share one native-or-memory resolution. Nothing is written there when native
- * OPFS succeeds.
+ * bytes are not stored for the new file. A directory handle that
+ * `removeEntry` has marked gone does not create children, so `rememberFile`
+ * and `rememberDir` cannot write those paths back. Overlapping
+ * `getDirectory` calls share one native-or-memory resolution. Nothing is
+ * written there when native OPFS succeeds.
  */
 export function memoryOpfs() {
   const encoder = new TextEncoder();
@@ -228,8 +230,14 @@ export function memoryOpfs() {
     const keysRequest = store.getAllKeys();
     const valuesRequest = store.getAll();
     const done = txDone(tx);
-    const keys = await requestResult(keysRequest);
-    const values = await requestResult(valuesRequest);
+    // Both requests are already in flight. Attach each handler before
+    // awaiting either: IndexedDB does not replay a success that landed
+    // while this function was still waiting on the other request, and
+    // hydrate() would never settle.
+    const keysPromise = requestResult(keysRequest);
+    const valuesPromise = requestResult(valuesRequest);
+    const keys = await keysPromise;
+    const values = await valuesPromise;
     await done;
     const rows = [];
     for (let index = 0; index < keys.length; index += 1) {
@@ -360,6 +368,9 @@ export function memoryOpfs() {
         return other === dir;
       },
       async getFileHandle(fileName, options) {
+        // Creating here would put the file back into byPath and rememberFile
+        // would store the removed directory's path again.
+        if (dir.gone) throw new DOMException("gone", "NotFoundError");
         const childPath = dirPath ? `${dirPath}/${fileName}` : fileName;
         const held = entries.get(fileName);
         if (held?.kind === "directory") {
@@ -388,6 +399,9 @@ export function memoryOpfs() {
         return handle;
       },
       async getDirectoryHandle(dirName, options) {
+        // Creating here would register the child and rememberDir would write
+        // the removed directory's path back into IndexedDB.
+        if (dir.gone) throw new DOMException("gone", "NotFoundError");
         const childPath = dirPath ? `${dirPath}/${dirName}` : dirName;
         const held = entries.get(dirName);
         if (held?.kind === "file") {

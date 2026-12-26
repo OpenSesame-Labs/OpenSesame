@@ -72,10 +72,9 @@ export function webkitPasskeyMocks() {
       if (named?.first) return named.first;
     }
     if (prf?.eval?.first) return prf.eval.first;
-    if (byCredential && typeof byCredential === "object") {
-      const values = Object.values(byCredential);
-      if (values[0]?.first) return values[0].first;
-    }
+    // This credential has no salt. Another entry in evalByCredential belongs
+    // to a different passkey; borrowing it would unwrap the wrong vault.
+    // Null makes prfOutput return a random PRF.
     return null;
   }
 
