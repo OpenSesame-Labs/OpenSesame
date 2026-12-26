@@ -1,5 +1,5 @@
 import { webcrypto } from "node:crypto";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vectors from "../../../../../spec/auth-verification/decision-vectors.json" with {
   type: "json",

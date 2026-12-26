@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type VaultKeymapTarget,
@@ -51,7 +51,7 @@ const KEYS = [
 function target(): VaultKeymapTarget & { counts: number[] } {
   const counts: number[] = [];
   const record =
-    (_name: "next" | "previous") =>
+    (name: "next" | "previous") =>
     (n = 1) => {
       counts.push(n);
     };

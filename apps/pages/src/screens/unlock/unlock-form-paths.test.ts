@@ -11,10 +11,7 @@ import {
 
 const { startPasskeyCreateHandshake } = vi.hoisted(() => ({
   startPasskeyCreateHandshake: vi.fn(
-    (
-      _options: PasskeyCreateOptions,
-      _signal: AbortSignal,
-    ): PasskeyCreateHandshake => ({
+    (): PasskeyCreateHandshake => ({
       rpId: "localhost",
       prfSalt: new Uint8Array(32),
       userId: new Uint8Array(16),

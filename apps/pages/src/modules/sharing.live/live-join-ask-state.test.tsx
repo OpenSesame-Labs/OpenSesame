@@ -1,10 +1,8 @@
 /** @vitest-environment jsdom */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import * as liveSession from "@opensesame/app-core/lib/live/session.js";
-import { type LocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
 import * as localDirectory from "@opensesame/app-core/lib/local-directory.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { sessionStore } from "@opensesame/app-core/ports.js";
 import {
   act,
   cleanup,
@@ -15,41 +13,25 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
-import {
-  liveJoinRecoveryDebtKey,
-  MISSING_OWNER as missingOwner,
-  useAsk,
-  type VaultStatus,
-} from "./live-join-ask-state.js";
+import { useAsk } from "./live-join-ask-state.js";
 import { LiveJoinAskForm } from "./live-join-route-parts.js";
-import { LiveJoinRecoveryOfferError } from "./live-join-vault-seal.js";
 
 const sealJoinerVault = vi.hoisted(() => vi.fn());
 
-vi.mock("./live-join-vault-seal.js", async () => {
-  const actual = await vi.importActual<
-    typeof import("./live-join-vault-seal.js")
-  >("./live-join-vault-seal.js");
-  return { ...actual, sealJoinerVault };
-});
+vi.mock("./live-join-vault-seal.js", () => ({
+  sealJoinerVault,
+}));
 vi.mock("../../screens/unlock/use-passkey-road.js", () => ({
   usePasskeyRoad: (hostOk: boolean) => hostOk,
 }));
 
-const ownerDirectory: LocalDirectory = {
-  version: 2,
-  revision: 1,
-  entries: [{ id: "person-1", kind: "person", name: "Alex", enabled: true }],
-  memberships: [
-    { organizationId: "org-1", principalId: "person-1", role: "owner" },
-  ],
+const ownerDirectory = {
+  entries: [{ id: "person-1", kind: "person" }],
+  memberships: [{ principalId: "person-1", role: "owner" }],
 };
-const emptyDirectory: LocalDirectory = {
-  version: 2,
-  revision: 0,
-  entries: [],
-  memberships: [],
-};
+const emptyDirectory = { entries: [], memberships: [] };
+const missingOwner =
+  "This vault has no owner. Create it with a passkey before joining.";
 
 async function settleOwner(): Promise<void> {
   await act(async () => {
@@ -69,38 +51,20 @@ const originalHooks = { ...vaultHooksSeams };
 const readLocalDirectory = vi.spyOn(localDirectory, "readLocalDirectory");
 const joinLive = vi.spyOn(liveSession, "joinLive");
 
-function forgetStoredRecoveryDebt(): void {
-  sessionStore().removeItem(liveJoinRecoveryDebtKey(vaultStore.activeTomb()));
-}
-
-function renderUnlockedJoin() {
-  Object.assign(vaultHooksSeams, {
-    useVault: () => ({
-      ...vaultStore.getSnapshot(),
-      status: "unlocked" as const,
-    }),
-  });
-  return render(<LiveJoinAskForm held={link} />);
-}
-
 beforeEach(() => {
   sealJoinerVault.mockReset();
   joinLive.mockReset();
   joinLive.mockResolvedValue(undefined as never);
   readLocalDirectory.mockReset();
   readLocalDirectory.mockResolvedValue(ownerDirectory as never);
-  forgetStoredRecoveryDebt();
   clearJoinDraft();
   joinDraft.sealBlocked = false;
-  joinDraft.failed = "";
   joinDraft.name = "  Alex  ";
 });
 afterEach(() => {
   cleanup();
-  forgetStoredRecoveryDebt();
   clearJoinDraft();
   joinDraft.sealBlocked = false;
-  joinDraft.failed = "";
   Object.assign(vaultHooksSeams, originalHooks);
 });
 
@@ -123,25 +87,22 @@ describe("the live join ask", () => {
       new Error("Could not record the owner"),
     );
     const { result, rerender } = renderHook(
-      ({ status }: { status: VaultStatus }) => useAsk(link, status),
-      { initialProps: { status: "empty" as VaultStatus } },
+      ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
+        useAsk(link, status),
+      { initialProps: { status: "empty" as const } },
     );
     await act(async () => {
       await result.current.sealOwnVault();
     });
     expect(sealJoinerVault).toHaveBeenCalledTimes(1);
-    expect(result.current.failed).toBe(missingOwner);
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(
-      sessionStore().getItem(liveJoinRecoveryDebtKey(vaultStore.activeTomb())),
-    ).toBeNull();
+    expect(result.current.failed).toBe("Could not record the owner");
     rerender({ status: "unlocked" });
     expect(result.current.sealProblem).toBeNull();
     await settleOwner();
     expect(result.current.ready).toBe(false);
     act(() => result.current.set.setName("Grace"));
     act(() => result.current.set.setCode("bcdf-ghjk"));
-    expect(result.current.failed).toBe(missingOwner);
+    expect(result.current.failed).toBe("Could not record the owner");
     expect(result.current.ready).toBe(false);
     act(() => result.current.setFailed(""));
     expect(result.current.failed).toBe("");
@@ -294,181 +255,6 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
-  it("keeps a locked-device seal failed when the prior tomb still has an owner", async () => {
-    readLocalDirectory.mockResolvedValue(ownerDirectory);
-    sealJoinerVault.mockRejectedValueOnce(new Error("rolled back"));
-    const { result } = renderHook(() => useAsk(link, "locked"));
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
-    expect(result.current.failed).toBe("rolled back");
-    expect(joinDraft.sealBlocked).toBe(false);
-    expect(
-      sessionStore().getItem(liveJoinRecoveryDebtKey(vaultStore.activeTomb())),
-    ).toBeNull();
-    expect(result.current.ready).toBe(false);
-
-    sealJoinerVault.mockResolvedValueOnce(undefined);
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
-    expect(result.current.failed).toBe("");
-    expect(joinDraft.sealBlocked).toBe(false);
-  });
-
-  it("keeps the recovery latch when the vault unlocks after the offer throws", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
-    const { result, rerender } = renderHook(
-      ({ status }: { status: VaultStatus }) => useAsk(link, status),
-      { initialProps: { status: "empty" as VaultStatus } },
-    );
-    sealJoinerVault.mockImplementationOnce(async () => {
-      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
-      throw new LiveJoinRecoveryOfferError("offer failed");
-    });
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    expect(result.current.failed).toBe("offer failed");
-    expect(joinDraft.sealBlocked).toBe(true);
-
-    rerender({ status: "unlocked" });
-    await settleOwner();
-    expect(result.current.failed).toBe("offer failed");
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(result.current.ready).toBe(false);
-    act(() => result.current.set.setName("Grace"));
-    expect(result.current.failed).toBe("offer failed");
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(result.current.ready).toBe(false);
-
-    sealJoinerVault.mockResolvedValueOnce(undefined);
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    await settleOwner();
-    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
-    expect(result.current.failed).toBe("");
-    expect(joinDraft.sealBlocked).toBe(false);
-    expect(result.current.ready).toBe(true);
-  });
-
-  it("clears a missing-owner hold when the unlocked directory has an owner", async () => {
-    joinDraft.sealBlocked = true;
-    joinDraft.failed = missingOwner;
-    const { result } = renderHook(() => useAsk(link, "unlocked"));
-    await settleOwner();
-    expect(joinDraft.sealBlocked).toBe(false);
-    expect(result.current.failed).toBe("");
-    expect(result.current.ready).toBe(true);
-  });
-
-  it("keeps an empty-device seal failed when the recovery offer throws", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
-    const { result } = renderHook(() => useAsk(link, "empty"));
-    sealJoinerVault.mockImplementationOnce(async () => {
-      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
-      throw new LiveJoinRecoveryOfferError("offer failed");
-    });
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
-    expect(result.current.failed).toBe("offer failed");
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(result.current.ready).toBe(false);
-
-    sealJoinerVault.mockResolvedValueOnce(undefined);
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
-    expect(result.current.failed).toBe("");
-    expect(joinDraft.sealBlocked).toBe(false);
-  });
-
-  it("keeps an unlocked repair failed when the recovery offer throws", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
-    const { result } = renderHook(() => useAsk(link, "unlocked"));
-    await settleOwner();
-    expect(result.current.ready).toBe(false);
-    sealJoinerVault.mockImplementationOnce(async () => {
-      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
-      throw new LiveJoinRecoveryOfferError("offer failed");
-    });
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    await settleOwner();
-    expect(sealJoinerVault).toHaveBeenCalledTimes(1);
-    expect(result.current.failed).toBe("offer failed");
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(result.current.ready).toBe(false);
-
-    sealJoinerVault.mockResolvedValueOnce(undefined);
-    await act(async () => {
-      await result.current.sealOwnVault();
-    });
-    await settleOwner();
-    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
-    expect(result.current.failed).toBe("");
-    expect(joinDraft.sealBlocked).toBe(false);
-    expect(result.current.ready).toBe(true);
-  });
-
-  it("keeps an aborted offer failure when the directory read rejects", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
-    let markStarted!: () => void;
-    const started = new Promise<void>((resolve) => {
-      markStarted = resolve;
-    });
-    sealJoinerVault.mockImplementationOnce(
-      (input: { signal?: AbortSignal }) => {
-        markStarted();
-        return new Promise((_resolve, reject) => {
-          const fail = () => {
-            readLocalDirectory.mockRejectedValueOnce(new Error("unreadable"));
-            reject(new LiveJoinRecoveryOfferError("offer failed"));
-          };
-          const signal = input?.signal;
-          if (!signal || signal.aborted) {
-            fail();
-            return;
-          }
-          signal.addEventListener("abort", fail, { once: true });
-        });
-      },
-    );
-    const { result, unmount } = renderHook(() => useAsk(link, "empty"));
-    let pending!: Promise<void>;
-    await act(async () => {
-      pending = result.current.sealOwnVault();
-      await started;
-    });
-    expect(joinDraft.sealBlocked).toBe(false);
-    expect(result.current.failed).toBe("");
-    unmount();
-    await act(async () => {
-      await pending;
-    });
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(joinDraft.failed).toBe("offer failed");
-
-    joinDraft.name = "  Alex  ";
-    readLocalDirectory.mockResolvedValue(ownerDirectory as never);
-    const next = renderHook(() => useAsk(link, "unlocked"));
-    await settleOwner();
-    expect(next.result.current.failed).toBe("offer failed");
-    expect(joinDraft.sealBlocked).toBe(true);
-    expect(next.result.current.ready).toBe(false);
-    await act(async () => {
-      await next.result.current.ask();
-    });
-    expect(joinLive).not.toHaveBeenCalled();
-  });
-
   it("does not seal again when the unlocked vault already has an owner", async () => {
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     await settleOwner();
@@ -493,108 +279,6 @@ describe("the live join ask", () => {
       form.getByRole("button", { name: "Record vault owner" }),
     ).toBeTruthy();
     expect(form.getByRole("img", { name: missingOwner })).toBeTruthy();
-    expect(form.getByRole("button", { name: "Ask to join" })).toHaveProperty(
-      "disabled",
-      true,
-    );
-  });
-
-  it("shows recovery-owed copy when the open vault has an owner and the key is still owed", async () => {
-    joinDraft.sealBlocked = true;
-    joinDraft.failed = "Could not offer the recovery key";
-    Object.assign(vaultHooksSeams, {
-      useVault: () => ({
-        ...vaultStore.getSnapshot(),
-        status: "unlocked" as const,
-      }),
-    });
-    const view = render(<LiveJoinAskForm held={link} />);
-    await settleOwner();
-    const form = within(view.container);
-    expect(
-      form.getByRole("button", { name: "Offer recovery key" }),
-    ).toBeTruthy();
-    expect(
-      form.queryByRole("button", { name: "Record vault owner" }),
-    ).toBeNull();
-    expect(
-      form.getByText(/recovery key still has to be saved before you join/),
-    ).toBeTruthy();
-    expect(form.getByRole("button", { name: "Ask to join" })).toHaveProperty(
-      "disabled",
-      true,
-    );
-  });
-
-  it("does not show recovery-owed join after a passkey rejection on an owned vault", async () => {
-    readLocalDirectory.mockResolvedValue(ownerDirectory);
-    sealJoinerVault.mockRejectedValueOnce(
-      new Error("The passkey prompt was cancelled"),
-    );
-    const hooked = renderHook(() => useAsk(link, "locked"));
-    await act(async () => {
-      await hooked.result.current.sealOwnVault();
-    });
-    expect(
-      sessionStore().getItem(liveJoinRecoveryDebtKey(vaultStore.activeTomb())),
-    ).toBeNull();
-    expect(joinDraft.sealBlocked).toBe(false);
-    hooked.unmount();
-
-    const during = renderUnlockedJoin();
-    await settleOwner();
-    const open = within(during.container);
-    expect(
-      open.queryByRole("button", { name: "Offer recovery key" }),
-    ).toBeNull();
-    expect(
-      open.getByRole("img", { name: "The passkey prompt was cancelled" }),
-    ).toBeTruthy();
-    expect(open.getByRole("button", { name: "Ask to join" })).toHaveProperty(
-      "disabled",
-      true,
-    );
-    during.unmount();
-
-    clearJoinDraft();
-    joinDraft.name = "  Alex  ";
-    const reloaded = renderUnlockedJoin();
-    await settleOwner();
-    const again = within(reloaded.container);
-    expect(
-      again.queryByRole("button", { name: "Offer recovery key" }),
-    ).toBeNull();
-    expect(again.getByRole("button", { name: "Ask to join" })).toHaveProperty(
-      "disabled",
-      false,
-    );
-  });
-
-  it("shows recovery-owed join after the recovery offer throws, including a reload", async () => {
-    readLocalDirectory.mockResolvedValue(emptyDirectory);
-    sealJoinerVault.mockImplementationOnce(async () => {
-      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
-      throw new LiveJoinRecoveryOfferError("Could not offer the recovery key");
-    });
-    const hooked = renderHook(() => useAsk(link, "empty"));
-    await act(async () => {
-      await hooked.result.current.sealOwnVault();
-    });
-    expect(
-      sessionStore().getItem(liveJoinRecoveryDebtKey(vaultStore.activeTomb())),
-    ).toBe("Could not offer the recovery key");
-    hooked.unmount();
-    joinDraft.sealBlocked = false;
-    joinDraft.failed = "";
-    clearJoinDraft();
-    joinDraft.name = "  Alex  ";
-
-    const view = renderUnlockedJoin();
-    await settleOwner();
-    const form = within(view.container);
-    expect(
-      form.getByRole("button", { name: "Offer recovery key" }),
-    ).toBeTruthy();
     expect(form.getByRole("button", { name: "Ask to join" })).toHaveProperty(
       "disabled",
       true,

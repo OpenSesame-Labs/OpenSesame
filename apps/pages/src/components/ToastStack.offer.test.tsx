@@ -16,7 +16,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_MS, ToastStack, withinLimit } from "./ToastStack.js";

@@ -29,13 +29,8 @@ async function rollbackPartialSeal(
   leftTomb: string,
   priorTomb: string,
   reason: string,
-  passkeySealed: boolean,
 ): Promise<void> {
   if (leftTomb === priorTomb) {
-    // Same tomb: destroy only a seal createWithPasskey finished. A create
-    // that failed in place never wrapped a key, and destroy() would wipe
-    // the vault the person already had.
-    if (!passkeySealed) return;
     try {
       await store.destroy();
     } catch (undoFailure) {
@@ -57,19 +52,12 @@ async function rollbackPartialSeal(
   try {
     await switchVault(priorTomb);
   } catch (switchFailure) {
-    // A failed remove must stay in the message when the return also fails.
+    // A failed remove must not hide a failed return to the prior tomb.
     const switched =
       switchFailure instanceof Error
         ? switchFailure.message
         : "Could not switch back to the previous vault";
-    const removed =
-      removeFailure instanceof Error
-        ? removeFailure.message
-        : removeFailure !== undefined
-          ? "Could not remove the unfinished vault"
-          : "";
-    const detail = removed.length > 0 ? `${removed}; ${switched}` : switched;
-    throw new Error(`${reason}; ${detail}`, {
+    throw new Error(`${reason}; ${switched}`, {
       cause: switchFailure,
     });
   }
@@ -82,32 +70,6 @@ async function rollbackPartialSeal(
   }
 }
 
-/**
- * `offerRecoveryKey` threw after an owner record existed.
- *
- * Passkey create, passkey cancel, and rollback throw the original error.
- * Callers latch a recovery debt only for this type.
- */
-export class LiveJoinRecoveryOfferError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = "LiveJoinRecoveryOfferError";
-  }
-}
-
-/** The door's offer, rethrown so a passkey failure cannot look like one. */
-function offerJoinerRecoveryKey(): void {
-  try {
-    offerRecoveryKey();
-  } catch (caught) {
-    const message =
-      caught instanceof Error && caught.message.length > 0
-        ? caught.message
-        : "Could not offer the recovery key";
-    throw new LiveJoinRecoveryOfferError(message, { cause: caught });
-  }
-}
-
 /** Seals the joiner's own vault with a passkey before a live ask (ADR 0180). */
 export async function sealJoinerVault(input: {
   store: VaultStore;
@@ -116,12 +78,10 @@ export async function sealJoinerVault(input: {
   signal?: AbortSignal;
 }): Promise<void> {
   // The passkey vault is already open. createWithPasskey only seals an empty
-  // device, so the repair is the missing owner record. The offer throws
-  // LiveJoinRecoveryOfferError: the new owner record is not a finished
-  // repair, and the caller must not treat it as one.
+  // device, so the repair is the missing owner record.
   if (input.vaultStatus === "unlocked") {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
-    offerJoinerRecoveryKey();
+    offerRecoveryKey();
     return;
   }
   const priorTomb = input.store.activeTomb();
@@ -142,21 +102,14 @@ export async function sealJoinerVault(input: {
     // also seal the tomb it was already on; that id matches priorTomb, and
     // the owner record is still missing.
     const leftTomb = input.store.activeTomb();
-    const reason =
-      caught instanceof Error ? caught.message : "Vault seal failed";
-    // Same tomb and no finished seal returns without destroy(). A finished
-    // in-place seal is destroyed. A switched tomb is removed and restored.
-    await rollbackPartialSeal(
-      input.store,
-      leftTomb,
-      priorTomb,
-      reason,
-      passkeySealed,
-    );
+    if (leftTomb !== priorTomb || passkeySealed) {
+      const reason =
+        caught instanceof Error ? caught.message : "Vault seal failed";
+      await rollbackPartialSeal(input.store, leftTomb, priorTomb, reason);
+    }
     throw caught;
   }
   // Same offer the door's makeVault makes once the owner record exists.
   // Outside the rollback: a throw here must not delete a sealed vault.
-  // The distinct error is the only rejection that is a recovery debt.
-  offerJoinerRecoveryKey();
+  offerRecoveryKey();
 }
