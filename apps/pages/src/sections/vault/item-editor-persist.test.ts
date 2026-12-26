@@ -404,4 +404,98 @@ describe("persistEditorDraft password retirement", () => {
     ]);
     expect(retire).not.toHaveBeenCalled();
   });
+
+  function passwordSecret(item: VaultItem, id: string): string {
+    if (item.kind !== "account") return "";
+    const method = item.methods.find((candidate) => candidate.id === id);
+    return method?.type === "password" ? method.secret : "";
+  }
+
+  it("seals the readable extra when the canonical slot is blank", async () => {
+    useSnapshot("unlocked", "tomb-a");
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockResolvedValue(undefined);
+    const account = makeAccount({
+      id: "itm_show",
+      name: "Bank",
+      username: "ada",
+      methods: [
+        manualPassword("itm_show:password", "", AT),
+        manualPassword("extra-pass", "older-secret", AT),
+        manualPassword("other-pass", "ancient", AT),
+        sealedMethod("sealed-extra"),
+      ],
+    });
+    const input = persistInput(account);
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_show", folderId: null });
+    const saved = input.writer.saveItem.mock.calls[0]?.[0];
+    expect(saved && passwordIds(saved)).toEqual([
+      "itm_show:password",
+      "sealed-extra",
+    ]);
+    expect(saved ? passwordSecret(saved, "itm_show:password") : "").toBe(
+      "older-secret",
+    );
+    expect(retire).toHaveBeenCalledWith("tomb-a", "itm_show", [
+      { methodId: "other-pass", password: "ancient" },
+    ]);
+  });
+
+  it("does not retire a visible password when the canonical slot is only whitespace", async () => {
+    useSnapshot("unlocked", "tomb-a");
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockResolvedValue(undefined);
+    const account = makeAccount({
+      id: "itm_space",
+      name: "Bank",
+      username: "ada",
+      methods: [
+        manualPassword("itm_space:password", "   ", AT),
+        manualPassword("extra-pass", "older-secret", AT),
+      ],
+    });
+    const input = persistInput(account);
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_space", folderId: null });
+    const saved = input.writer.saveItem.mock.calls[0]?.[0];
+    expect(saved && passwordIds(saved)).toEqual(["itm_space:password"]);
+    expect(saved ? passwordSecret(saved, "itm_space:password") : "").toBe(
+      "older-secret",
+    );
+    expect(retire).not.toHaveBeenCalled();
+  });
+
+  it("still retires a readable extra when the canonical password is sealed", async () => {
+    useSnapshot("unlocked", "tomb-a");
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockResolvedValue(undefined);
+    const account = makeAccount({
+      id: "itm_sealed",
+      name: "Bank",
+      username: "ada",
+      methods: [
+        manualPassword("extra-pass", "older-secret", AT),
+        sealedMethod("itm_sealed:password"),
+      ],
+    });
+    const input = persistInput(account);
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_sealed", folderId: null });
+    const saved = input.writer.saveItem.mock.calls[0]?.[0];
+    expect(saved && passwordIds(saved)).toEqual(["itm_sealed:password"]);
+    if (saved?.kind !== "account") throw new Error("fixture");
+    const canonical = saved.methods.find(
+      (method) => method.id === "itm_sealed:password",
+    );
+    expect(
+      canonical?.type === "password" ? canonical.sealed : undefined,
+    ).toBeTruthy();
+    expect(retire).toHaveBeenCalledWith("tomb-a", "itm_sealed", [
+      { methodId: "extra-pass", password: "older-secret" },
+    ]);
+  });
 });

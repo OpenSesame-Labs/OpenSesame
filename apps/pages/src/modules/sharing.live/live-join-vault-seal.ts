@@ -87,17 +87,32 @@ export async function sealJoinerVault(input: {
   const priorTomb = input.store.activeTomb();
   let handshake: PasskeyCreateHandshake | undefined;
   let passkeySealed = false;
+  // credentials.create is started before the first await, so the sheet is
+  // already up while sealNewVault runs. The caller's signal means the person
+  // left; aborting it here would hide a seal error. This signal dismisses
+  // the sheet, and a caller abort still reaches it.
+  const sheet = new AbortController();
+  const onParentAbort = () => {
+    sheet.abort(input.signal?.reason);
+  };
+  if (input.signal) {
+    if (input.signal.aborted) sheet.abort(input.signal.reason);
+    else input.signal.addEventListener("abort", onParentAbort, { once: true });
+  }
   try {
     // credentials.create must run in the tap, before the first await.
-    handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
+    handshake = startPasskeyCreateHandshake(PLATFORM, sheet.signal);
     if (input.vaultStatus === "locked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
     }
-    await input.store.createWithPasskey(input.signal, PLATFORM, handshake);
+    await input.store.createWithPasskey(sheet.signal, PLATFORM, handshake);
     passkeySealed = true;
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
   } catch (caught) {
+    // Sinking the promise does not close the platform sheet. Abort the
+    // signal that credentials.create is listening on.
     if (handshake) void handshake.credential.catch(() => {});
+    if (!passkeySealed) sheet.abort();
     // sealNewVault can switch tombs and then throw. createWithPasskey can
     // also seal the tomb it was already on; that id matches priorTomb, and
     // the owner record is still missing.
@@ -108,6 +123,8 @@ export async function sealJoinerVault(input: {
       await rollbackPartialSeal(input.store, leftTomb, priorTomb, reason);
     }
     throw caught;
+  } finally {
+    input.signal?.removeEventListener("abort", onParentAbort);
   }
   // Same offer the door's makeVault makes once the owner record exists.
   // Outside the rollback: a throw here must not delete a sealed vault.

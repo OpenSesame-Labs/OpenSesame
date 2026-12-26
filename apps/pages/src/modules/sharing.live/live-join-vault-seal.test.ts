@@ -202,13 +202,131 @@ describe("sealJoinerVault rollback", () => {
     expect(handshakeCallsWhenSealRuns).toBe(1);
     expect(startPasskeyCreateHandshake).toHaveBeenCalledWith(
       { attachment: "platform" },
-      signal,
+      expect.any(AbortSignal),
     );
+    const sheet = startPasskeyCreateHandshake.mock.calls[0]?.[1] as
+      | AbortSignal
+      | undefined;
+    expect(sheet).toBeDefined();
+    expect(sheet).not.toBe(signal);
+    expect(store.createWithPasskey).toHaveBeenCalledWith(
+      sheet,
+      { attachment: "platform" },
+      expect.anything(),
+    );
+    expect(sheet?.aborted).toBe(false);
     const handshakeOrder =
       startPasskeyCreateHandshake.mock.invocationCallOrder[0];
     const sealOrder = sealNewVault.mock.invocationCallOrder[0];
     expect(handshakeOrder).toBeLessThan(sealOrder);
     expect(removeVault).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the passkey sheet when sealNewVault fails without aborting the caller", async () => {
+    const parent = new AbortController();
+    let sheet: AbortSignal | undefined;
+    const credential = Promise.resolve(new Uint8Array());
+    const catchSpy = vi.spyOn(credential, "catch");
+    startPasskeyCreateHandshake.mockImplementationOnce(
+      (_options: unknown, signal: unknown) => {
+        sheet = signal as AbortSignal;
+        return { credential };
+      },
+    );
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("locked-prior"),
+      createWithPasskey: vi.fn(),
+    };
+    sealNewVault.mockRejectedValueOnce(new Error("seal failed"));
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "locked",
+        cleanedName: "Alex",
+        signal: parent.signal,
+      }),
+    ).rejects.toThrow("seal failed");
+    expect(catchSpy).toHaveBeenCalled();
+    expect(sheet?.aborted).toBe(true);
+    expect(parent.signal.aborted).toBe(false);
+    expect(store.createWithPasskey).not.toHaveBeenCalled();
+    expect(removeVault).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the passkey sheet when createWithPasskey fails", async () => {
+    const parent = new AbortController();
+    let sheet: AbortSignal | undefined;
+    let rejectCredential: (reason?: unknown) => void = () => {};
+    const credential = new Promise<Uint8Array>((_resolve, reject) => {
+      rejectCredential = reject;
+    });
+    const catchSpy = vi.spyOn(credential, "catch");
+    startPasskeyCreateHandshake.mockImplementationOnce(
+      (_options: unknown, signal: unknown) => {
+        const abortSignal = signal as AbortSignal;
+        sheet = abortSignal;
+        abortSignal.addEventListener("abort", () => {
+          rejectCredential(
+            new DOMException("The operation was aborted.", "AbortError"),
+          );
+        });
+        return { credential };
+      },
+    );
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("personal"),
+      createWithPasskey: vi.fn().mockRejectedValue(new Error("passkey failed")),
+    };
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "empty",
+        cleanedName: "Alex",
+        signal: parent.signal,
+      }),
+    ).rejects.toThrow("passkey failed");
+    expect(catchSpy).toHaveBeenCalled();
+    expect(sheet?.aborted).toBe(true);
+    expect(parent.signal.aborted).toBe(false);
+    await expect(credential).rejects.toThrow(/aborted/i);
+    expect(removeVault).not.toHaveBeenCalled();
+    expect(switchVault).not.toHaveBeenCalled();
+  });
+
+  it("forwards a caller abort to the passkey sheet", async () => {
+    const parent = new AbortController();
+    let sheet: AbortSignal | undefined;
+    startPasskeyCreateHandshake.mockImplementationOnce(
+      (_options: unknown, signal: unknown) => {
+        sheet = signal as AbortSignal;
+        return { credential: Promise.resolve(new Uint8Array()) };
+      },
+    );
+    const store = {
+      activeTomb: vi.fn().mockReturnValue("locked-prior"),
+      createWithPasskey: vi.fn(async (signal?: AbortSignal) => {
+        if (signal?.aborted) {
+          throw new DOMException("The operation was aborted.", "AbortError");
+        }
+      }),
+    };
+    sealNewVault.mockImplementationOnce(async () => {
+      parent.abort();
+      expect(sheet?.aborted).toBe(true);
+    });
+    await expect(
+      sealJoinerVault({
+        store: store as never,
+        vaultStatus: "locked",
+        cleanedName: "Alex",
+        signal: parent.signal,
+      }),
+    ).rejects.toThrow(/aborted/i);
+    expect(store.createWithPasskey).toHaveBeenCalledWith(
+      sheet,
+      { attachment: "platform" },
+      expect.anything(),
+    );
   });
 
   it("does not remove a sealed vault when offerRecoveryKey throws", async () => {
