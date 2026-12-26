@@ -12,6 +12,8 @@ import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
 } from "@opensesame/app-core/lib/vault/environment-item.js";
+import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
+import { resolveItemPath } from "@opensesame/app-core/lib/vault/item-path.js";
 import { retireAccountPasswords } from "@opensesame/app-core/lib/vault/password-history.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
@@ -303,18 +305,43 @@ async function prepareEditorDraft(
   return { next, deliveryId, retirement };
 }
 
+/**
+ * A derived title is a label, not a folder. `example.com/ada` stays that
+ * string, in the folder locate already chose. It still has to pass locate's
+ * refusals: `..` and a name past the shared limit are not sealed.
+ *
+ * The `./` prefix forces the path parser. A title with no slash would
+ * otherwise skip the refusals a typed path gets once a slash appears.
+ */
+function assertDerivedTitleLocatable(name: string): void {
+  resolveItemPath(`./${name}`, null, []);
+  // `host/../user` resolves, but the sealed label would still contain `..`.
+  if (name.split("/").some((part) => part === "..")) {
+    throw new Error("The path cannot go above the vault root.");
+  }
+  // A typed path keeps only the leaf. A derived title keeps the whole label,
+  // so the label itself has to fit in one name.
+  if (name.length > FIELD_LIMITS.name) {
+    throw new Error(`A name can be at most ${FIELD_LIMITS.name} characters.`);
+  }
+}
+
 function saveNameFor(input: EditorPersistInput, typedName: string): string {
   if (input.draft.kind === "account") {
-    return (
-      resolveAccountSaveName(
-        input.draft,
-        input.accountNameExplicit ?? false,
-        typedName,
-      ) ?? typedName
-    );
+    const explicit = input.accountNameExplicit ?? false;
+    const derived = resolveAccountSaveName(input.draft, explicit, typedName);
+    const named = derived ?? typedName;
+    // An explicit title is the leaf locate already accepted. A title derived
+    // from the username has not been through that check.
+    if (derived !== null && !(explicit && typedName.trim() === derived)) {
+      assertDerivedTitleLocatable(named);
+    }
+    return named;
   }
   if (!typedName.trim()) {
-    return resolveSaveName(input.draft, false, "") ?? typedName;
+    const derived = resolveSaveName(input.draft, false, "");
+    if (derived !== null) assertDerivedTitleLocatable(derived);
+    return derived ?? typedName;
   }
   return typedName;
 }
@@ -326,6 +353,7 @@ export async function persistEditorDraft(
   try {
     // Path resolution throws for `..` and over-long names. That refusal is a
     // save result, same as a validation issue, not an unhandled rejection.
+    // saveNameFor applies the same refusal to a derived title locate never saw.
     const location = input.locate();
     const rejected = editorSaveIssue(input.draft, {
       accountNameExplicit: input.accountNameExplicit,
