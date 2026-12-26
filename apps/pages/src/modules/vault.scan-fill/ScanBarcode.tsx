@@ -86,9 +86,12 @@ export function ScanBarcode({ typeId, onFill }: DraftAssistProps) {
       <IconKey
         label={busy ? "Reading the barcode" : "Scan the licence barcode"}
         small
-        disabled={busy}
+        // Not `disabled`: a disabled key drops focus to the page mid-read.
+        aria-disabled={busy || undefined}
         aria-busy={busy || undefined}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => {
+          if (!busy) inputRef.current?.click();
+        }}
       >
         <IconCard size={15} />
       </IconKey>
