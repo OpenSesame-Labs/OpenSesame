@@ -67,6 +67,17 @@ export function setEditorPasswordCommitted(committed: boolean): void {
 }
 
 /**
+ * A tour is starting, or starting over. The password step must not already
+ * be finished from an earlier visit. Unmount clears the same flag; the test
+ * reset is not that production path.
+ */
+export function resetGuideTourState(): void {
+  if (!editorPasswordCommitted) return;
+  editorPasswordCommitted = false;
+  announceGuideStateChange();
+}
+
+/**
  * Declares a predicate. Called at module scope by the catalog and by screens
  * that own a piece of transient UI state (an open dialog, say).
  */

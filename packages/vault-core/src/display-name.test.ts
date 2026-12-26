@@ -186,6 +186,12 @@ describe("legacy kind display naming", () => {
     secret.connectionRef = "conn/github/pat";
     expect(deriveSecretDisplayName(secret)).toBe("github/pat");
     expect(itemDisplayName(secret)).toBe("github/pat");
+    secret.connectionRef = "conn/foo.bar";
+    expect(deriveSecretDisplayName(secret)).toBe("foo.bar");
+    secret.connectionRef = "conn/github/foo.bar";
+    expect(deriveSecretDisplayName(secret)).toBe("github/foo.bar");
+    secret.connectionRef = "foo.bar/baz";
+    expect(deriveSecretDisplayName(secret)).toBe("foo.bar/baz");
     secret.connectionRef = "https://www.Example.com/orgs/acme";
     expect(itemDisplayName(secret)).toBe("example.com/acme");
     secret.connectionRef = "https://api.stripe.com";
