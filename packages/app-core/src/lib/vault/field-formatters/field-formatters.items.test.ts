@@ -186,6 +186,25 @@ describe("software licence keys", () => {
   });
 });
 
+describe("deleting across an inserted separator", () => {
+  it("removes the digit before a group space on Backspace", () => {
+    const card = formatter("card", "number");
+    const shown = "4111 ";
+    const backspace = applyFieldEdit(card, "4111", 4, 4, undefined, {
+      previous: shown,
+      direction: "backward",
+    });
+    expect(backspace.canonical).toBe("411");
+    expect(backspace.display).toBe("411");
+    expect(backspace.selectionStart).toBe(3);
+    const forward = applyFieldEdit(card, "41115", 4, 4, undefined, {
+      previous: "4111 5",
+      direction: "forward",
+    });
+    expect(forward.canonical).toBe("4111");
+  });
+});
+
 function values(typeId: string, patch: FieldValues): FieldValues {
   return { ...newValues(definition(typeId)), ...patch };
 }
