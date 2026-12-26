@@ -172,8 +172,13 @@ function foreignRecoveryLatch(tomb: string): boolean {
 }
 
 /**
- * No owner, or a directory read that threw. A foreign recovery sentence is
- * not this vault's missing-owner hold. This tomb's own recovery words stay.
+ * No owner, or a directory read that threw. The only latch this holds is
+ * the missing-owner one. An arbitrary `joinDraft.failed` sentence is not a
+ * recovery debt and must not be bound to this tomb: a binding is what
+ * `recoveryDebtText` later persists as `recoveryOwed`, turning a passkey
+ * cancel or a thrown seal into a recovery sheet for a vault with no owner.
+ * This tomb's own recovery words, already bound by a real offer failure,
+ * stay.
  */
 function holdMissingOwner(
   tomb: string,
@@ -186,12 +191,6 @@ function holdMissingOwner(
     return;
   }
   if (joinDraft.failed.length === 0) note(MISSING_OWNER);
-  else if (
-    joinDraft.failed !== MISSING_OWNER &&
-    joinDraft.recoveryTomb.length === 0
-  ) {
-    joinDraft.recoveryTomb = tomb;
-  }
 }
 
 /**

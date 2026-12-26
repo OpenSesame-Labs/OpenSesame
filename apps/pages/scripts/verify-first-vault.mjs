@@ -87,11 +87,13 @@ const VAULT_AUTHENTICATOR = {
   hasPrf: true,
 };
 
-const server = deployed ? null : await serve(dist, base, null);
+const server = deployed
+  ? null
+  : await serve(dist, base, null, null, "localhost");
 // WebAuthn RP id must be a DNS name — loopback IPs disable the passkey seal.
-const url =
-  deployed ??
-  `http://localhost:${server.address().port}${base}`;
+// The listen socket uses the same `localhost` name so a browser that
+// resolves it to the v6 loopback still reaches the server.
+const url = deployed ?? `http://localhost:${server.address().port}${base}`;
 function launchBrowser(engine) {
   if (engine === "webkit") {
     return webkit.launch({
@@ -105,8 +107,8 @@ function launchBrowser(engine) {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
     proxy:
       deployed && process.env.HTTPS_PROXY
-          ? { server: process.env.HTTPS_PROXY }
-          : undefined,
+        ? { server: process.env.HTTPS_PROXY }
+        : undefined,
   });
 }
 
@@ -203,7 +205,10 @@ async function onPaper(page, key) {
   });
   await page.emulateMedia({ media: "screen" });
   const bare = (text) => text.replace(/\s/g, "");
-  const sentence = await page.locator(".recovery-offer > p").first().innerText();
+  const sentence = await page
+    .locator(".recovery-offer > p")
+    .first()
+    .innerText();
   assert.equal(bare(printed), bare(sentence + key), "paper has the key only");
 }
 
@@ -262,9 +267,7 @@ async function proveRecoveryKey(page, walk, key) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
   await dismissTutorial(page);
-  await page
-    .getByRole("button", { name: "Forgotten how to unlock?" })
-    .click();
+  await page.getByRole("button", { name: "Forgotten how to unlock?" }).click();
   await shot(page, walk, "4b-forgotten");
   await page.getByRole("button", { name: "Use my recovery key" }).click();
   const field = page.getByRole("textbox", { name: "Recovery key" });
@@ -390,7 +393,7 @@ function missingWebkitExecutable(error) {
 }
 
 async function walkOnce(walk) {
-  let engine = walk.engine ?? "chromium";
+  const engine = walk.engine ?? "chromium";
   let browser;
   let context;
   const errors = [];
@@ -408,7 +411,9 @@ async function walkOnce(walk) {
         missingWebkitExecutable(launchError)
       ) {
         const message =
-          launchError instanceof Error ? launchError.message : String(launchError);
+          launchError instanceof Error
+            ? launchError.message
+            : String(launchError);
         console.log(
           `SKIP ${walk.name}: WebKit browser is not installed (${message}).`,
         );
@@ -492,10 +497,12 @@ async function walkOnce(walk) {
           "passkey failure must not offer password vault create",
         );
         assert.equal(
-          await page.getByRole("heading", {
-            level: 1,
-            name: "Create your vault",
-          }).count(),
+          await page
+            .getByRole("heading", {
+              level: 1,
+              name: "Create your vault",
+            })
+            .count(),
           0,
           "no legacy password create heading",
         );

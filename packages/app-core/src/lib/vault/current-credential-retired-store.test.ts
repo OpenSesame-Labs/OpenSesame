@@ -1,15 +1,17 @@
 import { beforeEach, expect, test } from "vitest";
-import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 /** Store mutation entry points must exclude retained hashes before publishing any current credential. */
 import { configureHost, host } from "../../host.js";
 import { kvFlush, kvForgetAll } from "../kv.js";
 import { vfsFlush } from "../vfs.js";
 import { withNewVaultScopeGuard } from "./new-vault-scope-guard.js";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import {
   OWNER_PASSWORD,
   retiredOwnerFixture,
 } from "./retired-owner.fixture.js";
 import { VaultStore } from "./store.js";
+import { allowPasswordSealForTests } from "./unlock-secret-guard.js";
+
 beforeEach(async () => {
   await vfsFlush();
   await kvFlush();
@@ -62,6 +64,9 @@ test("current password replacement cannot reuse a retained credential", async ()
   const f = await fixture();
   try {
     await unlockVaultWithPasswordForTests(f.store, OWNER_PASSWORD);
+    // The seal allowance reaches the retained-credential refusal these
+    // suites assert; the product refusal itself has its own test file.
+    allowPasswordSealForTests();
     const before = f.store.getSnapshot();
     await expect(
       f.store.changeMasterPassword(OWNER_PASSWORD, retired),
@@ -83,6 +88,8 @@ test("unlocked owner cannot enroll retained password or PIN as an ordinary alter
   try {
     await unlockVaultWithPasswordForTests(f.store, OWNER_PASSWORD);
     expect(f.store.isGenuineSession()).toBe(true);
+    // As above: reach the retained-credential refusal, not the seal refusal.
+    allowPasswordSealForTests();
     const before = f.store.getSnapshot();
     await expect(f.store.enrollPassword(retired)).rejects.toThrow("retained");
     await expect(f.store.enrollPin(retired)).rejects.toThrow("retained");
@@ -145,6 +152,7 @@ test("genuinely empty physical selected scope permits creation and intentional o
   const f = await retiredOwnerFixture();
   const store = emptyScopeStore(f);
   try {
+    allowPasswordSealForTests();
     await store.create("fresh original owner password security 39746");
     expect(store.isGenuineSession()).toBe(true);
     expect(store.getSnapshot().status).toBe("unlocked");

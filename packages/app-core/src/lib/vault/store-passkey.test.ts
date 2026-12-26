@@ -317,7 +317,7 @@ describe("password seal refusal", () => {
       runVaultOpen(() => {
         throw new PasswordSealRefused();
       }),
-    ).not.toThrow();
+    ).toThrow(PasswordSealRefused);
     expect(() =>
       runVaultOpen(() => {
         throw new Error("disk failed");
@@ -326,7 +326,7 @@ describe("password seal refusal", () => {
     clearNotices();
     await expect(
       runVaultOpen(() => Promise.reject(new PasswordSealRefused())),
-    ).resolves.toBeUndefined();
+    ).rejects.toBeInstanceOf(PasswordSealRefused);
     expect(
       listNotices().some((item) => item.id === "vault:password-seal-refused"),
     ).toBe(true);

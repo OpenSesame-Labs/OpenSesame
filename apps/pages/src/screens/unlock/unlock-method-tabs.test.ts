@@ -19,22 +19,23 @@ describe("the tabs a first run seals with (ADR 0180)", () => {
       passkeyOk: false,
     });
     expect(tabs).toEqual([]);
+    // The screen still opens on the passkey gate — its note says why the
+    // seal cannot run, and the seal stays disabled. What it must never do
+    // is fall back to a password (or PIN) seal on a first run.
     expect(
       fallbackUnlockMethod({
         firstRun: true,
         header: null,
-        passkeyOk: false,
         methods: tabs,
       }),
-    ).not.toBe("passkey");
+    ).toBe("passkey");
     expect(
       fallbackUnlockMethod({
         firstRun: true,
         header: null,
-        passkeyOk: false,
         methods: ["passkey"],
       }),
-    ).not.toBe("passkey");
+    ).not.toBe("password");
   });
 
   it("opens on the passkey when it can be made", () => {
@@ -47,7 +48,6 @@ describe("the tabs a first run seals with (ADR 0180)", () => {
       fallbackUnlockMethod({
         firstRun: true,
         header: null,
-        passkeyOk: true,
         methods: tabs,
       }),
     ).toBe("passkey");
@@ -66,7 +66,6 @@ describe("the tabs a vault that already exists opens with", () => {
       fallbackUnlockMethod({
         firstRun: false,
         header: header({ password: true }),
-        passkeyOk: true,
         methods: tabs,
       }),
     ).toBe("password");

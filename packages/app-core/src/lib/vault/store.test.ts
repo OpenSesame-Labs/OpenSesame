@@ -1,5 +1,4 @@
 import { overlapCast } from "@opensesame/os-domain";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import {
   PBKDF2_ITERATIONS,
   createItem,
@@ -29,6 +28,10 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
+import {
   ATTEMPTS_KEY,
   GUEST_TOMB,
   VaultCorruptError,
@@ -37,6 +40,7 @@ import {
   readTombHeader,
 } from "./store.js";
 import { enrollTotp } from "./store-totp.fixture.js";
+import { allowPasswordSealForTests } from "./unlock-secret-guard.js";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 const PASSWORD = "correct horse battery staple";
@@ -184,6 +188,7 @@ describe("VaultStore multi-method unlock", () => {
   });
 
   it("seals a new vault with a PIN and no master password", async () => {
+    allowPasswordSealForTests();
     const store = new VaultStore();
     await store.createWithPin("48291037");
     const header = store.getSnapshot().header;
@@ -400,6 +405,7 @@ describe("VaultStore multi-method unlock", () => {
   });
 
   it("rejects a weak PIN without creating a vault", async () => {
+    allowPasswordSealForTests();
     const store = new VaultStore();
     await expect(store.createWithPin("11111111")).rejects.toThrow(/repeated/);
     expect(store.getSnapshot().status).toBe("empty");

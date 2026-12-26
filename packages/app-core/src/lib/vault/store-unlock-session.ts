@@ -177,6 +177,16 @@ export class StoreUnlockSession {
     if (this.#current === attempt) this.reset();
   }
 
+  /**
+   * End one attempt from its own error path: only while it is still the
+   * live attempt. A stale owner — an earlier attempt whose flow moved on —
+   * must not cancel whatever session began after it.
+   */
+  cancelAttempt(attempt: UnlockAttempt): void {
+    if (this.#current !== attempt) return;
+    this.cancel();
+  }
+
   cancelTrusted(): void {
     if (this.#trusted) this.cancel();
   }

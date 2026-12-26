@@ -244,7 +244,6 @@ function UnlockForm({
   const fallbackMethod = fallbackUnlockMethod({
     firstRun,
     header,
-    passkeyOk,
     methods,
   });
   const activeMethod =

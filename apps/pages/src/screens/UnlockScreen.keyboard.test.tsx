@@ -64,13 +64,20 @@ describe("UnlockScreen — where the keyboard lands", () => {
     );
   });
 
-  it("lands on the PIN once a device key is chosen on a host with no passkey", async () => {
+  it("lands on the localhost fix when the seal cannot run on this host", async () => {
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
-    v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
+    v.host = {
+      ok: false,
+      reason: "not on a DNS hostname",
+      fixUrl: "http://localhost:5180/",
+    };
     render(<UnlockScreen />);
     await goLocalOnly();
-    expect(document.activeElement).toBe(screen.getByLabelText("Device PIN"));
+    // The seal is disabled, so the useful focus is the road that fixes why.
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Continue on localhost" }),
+    );
   });
 
   it("lands on the seal button when the seal form opens on passkey", async () => {

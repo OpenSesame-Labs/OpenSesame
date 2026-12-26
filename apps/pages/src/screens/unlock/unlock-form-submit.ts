@@ -119,6 +119,10 @@ export async function submitUnlockForm(input: {
             ),
           passkeySeal,
         );
+        // The ceremony finished; its controller is spent. Release it so a
+        // later abort (e.g. leaving the screen) does not fire a completed
+        // seal's signal, and a stale controller is not reused.
+        if (passkeySeal) input.passkeyAbort.current = null;
       } else if (input.awaitingPasskeyDuressCode) {
         const outcome = await submitPasskeyDuressCode(input);
         if (outcome === "duress_stop") return;

@@ -108,6 +108,16 @@ function offerJoinerRecoveryKey(): void {
   }
 }
 
+/**
+ * An abort is not a seal outcome. It rejects the attempt without recording
+ * an owner repair or offering the key, so the caller's success path — the
+ * only path that clears a recovery debt — never runs for it.
+ */
+function abortIfSignalled(signal: AbortSignal | undefined): void {
+  if (!signal?.aborted) return;
+  throw new DOMException("The vault seal was aborted.", "AbortError");
+}
+
 /** Seals the joiner's own vault with a passkey before a live ask (ADR 0180). */
 export async function sealJoinerVault(input: {
   store: VaultStore;
@@ -115,12 +125,14 @@ export async function sealJoinerVault(input: {
   cleanedName: string;
   signal?: AbortSignal;
 }): Promise<void> {
+  abortIfSignalled(input.signal);
   // The passkey vault is already open. createWithPasskey only seals an empty
   // device, so the repair is the missing owner record. The offer throws
   // LiveJoinRecoveryOfferError: the new owner record is not a finished
   // repair, and the caller must not treat it as one.
   if (input.vaultStatus === "unlocked") {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
+    abortIfSignalled(input.signal);
     offerJoinerRecoveryKey();
     return;
   }
@@ -132,9 +144,13 @@ export async function sealJoinerVault(input: {
     handshake = startPasskeyCreateHandshake(PLATFORM, input.signal);
     if (input.vaultStatus === "locked") {
       await sealNewVault(input.cleanedName, { shareKey: false });
+      // The shell is not sealed with an aborted ceremony.
+      abortIfSignalled(input.signal);
     }
     await input.store.createWithPasskey(input.signal, PLATFORM, handshake);
     passkeySealed = true;
+    // The seal finished but the tab moved on: undo it like a failed seal.
+    abortIfSignalled(input.signal);
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
@@ -155,6 +171,10 @@ export async function sealJoinerVault(input: {
     );
     throw caught;
   }
+  // An abort that lands during the owner write is not a rollback either:
+  // the owner record exists, and removing the vault would lose it. The
+  // offer simply did not run, so the attempt is not a finished repair.
+  abortIfSignalled(input.signal);
   // Same offer the door's makeVault makes once the owner record exists.
   // Outside the rollback: a throw here must not delete a sealed vault.
   // The distinct error is the only rejection that is a recovery debt.

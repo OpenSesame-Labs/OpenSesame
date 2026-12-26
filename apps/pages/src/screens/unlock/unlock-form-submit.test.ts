@@ -170,4 +170,16 @@ describe("first-run passkey submit", () => {
     expect(setError).toHaveBeenCalledWith("features failed");
     await Promise.resolve();
   });
+
+  it("releases the seal's abort controller after a successful seal", async () => {
+    const createWithPasskey = vi.fn(async () => {});
+    const { form, setError } = input(createWithPasskey);
+    await submitUnlockForm(form);
+    expect(createWithPasskey).toHaveBeenCalledTimes(1);
+    expect(armed?.signal?.aborted).toBe(false);
+    expect(form.passkeyAbort.current).toBeNull();
+    // Only the submit's own initial clear; no failure was reported.
+    expect(setError).toHaveBeenCalledTimes(1);
+    expect(setError).toHaveBeenCalledWith(null);
+  });
 });

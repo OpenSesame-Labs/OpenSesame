@@ -151,7 +151,6 @@ import {
   type PasswordUnlockTestHost,
   adoptSealedHeader,
   passwordSealLegacyAllowed,
-  refusePasswordUnseal,
 } from "./unlock-secret-guard.js";
 import { withBodyWriteLockOrBare } from "./vault-shared-locks.js";
 
@@ -856,8 +855,10 @@ export class VaultStore {
   }
 
   async unlock(password: string): Promise<void> {
+    // Never a password open, whatever the runtime test allowance says: the
+    // allowance arms only under the vitest runner and serves the harness
+    // host below, never this product path.
     void password;
-    refusePasswordUnseal(this.#scope.tomb);
     throw new PasswordSealRefused(this.#scope.tomb);
   }
 
@@ -869,6 +870,7 @@ export class VaultStore {
     return {
       assertNotLockedOut: () => this.#assertNotLockedOut(),
       begin: () => this.#unlockSession.begin(),
+      close: (attempt) => this.#unlockSession.cancelAttempt(attempt),
       retired: (secret) => this.#retiredPasswordLogin(secret),
       opened: () => this.isUnlocked(),
       header: () => this.#header,

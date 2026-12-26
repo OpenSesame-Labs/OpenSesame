@@ -44,13 +44,14 @@ export function unlockMethodTabs(input: {
 export function fallbackUnlockMethod(input: {
   firstRun: boolean;
   header: Header;
-  passkeyOk: boolean;
   methods: readonly UnlockTabId[];
 }): UnlockTabId {
   if (input.firstRun) {
-    // A browser that cannot make a passkey must not open on that tab.
-    if (input.passkeyOk && input.methods.includes("passkey")) return "passkey";
-    return input.methods.find((method) => method !== "passkey") ?? "password";
+    // First-run seal is passkey-only (ADR 0180). A browser that cannot make
+    // a passkey has no seal at all: the screen still opens on the passkey
+    // gate (its note explains why, and the seal stays disabled), and the
+    // fallback must never be a password or PIN seal.
+    return "passkey";
   }
   const preferred = preferredUnlockMethod(input.header);
   if (preferred && input.methods.includes(preferred)) return preferred;

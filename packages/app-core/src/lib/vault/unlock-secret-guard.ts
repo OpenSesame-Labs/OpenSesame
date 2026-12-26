@@ -28,8 +28,24 @@ export async function assertNewPassword(password: string): Promise<void> {
 
 let legacyAllowed = false;
 
+/**
+ * True only inside the vitest runner (`VITEST` is set in every worker the
+ * runner spawns). The allowance cannot arm in a shipped build or a dev
+ * server no matter what calls it, so no runtime flag a product path can
+ * reach ever re-enables a password seal.
+ */
+function testRunnerActive(): boolean {
+  return (
+    typeof process !== "undefined" &&
+    typeof process.env === "object" &&
+    process.env !== null &&
+    process.env.VITEST === "true"
+  );
+}
+
 /** Let fixtures seal and open a password wrap. Never call this from product UI. */
 export function allowPasswordSealForTests(): void {
+  if (!testRunnerActive()) return;
   legacyAllowed = true;
 }
 
@@ -161,6 +177,8 @@ export function acceptPasswordSealRefusal(error: unknown): boolean {
 export type PasswordUnlockTestHost = Readonly<{
   assertNotLockedOut: () => void;
   begin: () => UnlockAttempt;
+  /** End `attempt` when it is still the live one; a stale owner touches nothing. */
+  close: (attempt: UnlockAttempt) => void;
   retired: (password: string) => Promise<boolean>;
   /** True when `retired` left a session unlocked. A retained hash is not an open. */
   opened: () => boolean;
@@ -174,9 +192,9 @@ export type PasswordUnlockTestHost = Readonly<{
 }>;
 
 /**
- * Run an open. A password wrap becomes a tray notice, including when `open`
- * returns a promise that rejects with `PasswordSealRefused`. Every other
- * error escapes.
+ * Run an open. A password wrap publishes the tray notice — and the refusal
+ * still reaches the caller, so no path can credit an open that did not
+ * happen. Every error escapes after the notice is published.
  */
 export function runVaultOpen(
   open: () => void | Promise<void>,
@@ -185,12 +203,13 @@ export function runVaultOpen(
     const result = open();
     if (result instanceof Promise) {
       return result.catch((error: unknown) => {
-        if (!acceptPasswordSealRefusal(error)) throw error;
+        acceptPasswordSealRefusal(error);
+        throw error;
       });
     }
     return undefined;
   } catch (error) {
-    if (!acceptPasswordSealRefusal(error)) throw error;
-    return undefined;
+    acceptPasswordSealRefusal(error);
+    throw error;
   }
 }

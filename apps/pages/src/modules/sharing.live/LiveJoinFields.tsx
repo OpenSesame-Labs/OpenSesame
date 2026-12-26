@@ -1,5 +1,6 @@
 /** Link, identity, and peer-trust fields for the live join form. */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
+import { formatLiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { NAME_MAX, NOTE_MAX } from "@opensesame/app-core/lib/live/messages.js";
 import type { WebauthnHostCheck } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { FieldShell } from "../../components/FieldShell.js";
@@ -97,6 +98,7 @@ export function JoinVaultPasskeySeal({
   passkeyOk,
   busy,
   onSeal,
+  link = null,
   ownerRepair = false,
   recoveryOwed = false,
 }: {
@@ -104,6 +106,12 @@ export function JoinVaultPasskeySeal({
   passkeyOk: boolean;
   busy: boolean;
   onSeal: () => void;
+  /**
+   * The join link in hand, so the localhost fix can reopen it there. The
+   * draft and every origin-scoped store stay on this tab's origin — a
+   * `location.assign` would throw them away.
+   */
+  link?: LiveLink | null;
   /** Open vault missing an owner: record the owner without a new passkey seal. */
   ownerRepair?: boolean;
   /**
@@ -120,6 +128,20 @@ export function JoinVaultPasskeySeal({
       : mode === "owner"
         ? "This open vault has no owner yet. Record yourself as the owner before you join."
         : "This is your vault, separate from the owner’s. Seal it with a passkey before you join. Later, you can save a recovery key in Settings, under Security.";
+  /**
+   * Loopback steering without data loss: the same join link opens on
+   * localhost in a new tab, so this tab's draft (in memory) and the
+   * origin-scoped link copy and vault are left untouched. `location.assign`
+   * would move this tab onto an origin that holds none of it.
+   */
+  const continueOnLocalhost = () => {
+    if (!host.fixUrl) return;
+    window.open(
+      link ? formatLiveLink(host.fixUrl, link) : host.fixUrl,
+      "_blank",
+      "noopener",
+    );
+  };
   return (
     <fieldset className="fieldset">
       <legend>Create your own vault</legend>
@@ -147,11 +169,12 @@ export function JoinVaultPasskeySeal({
               <button
                 type="button"
                 className="unlock__switch"
-                onClick={() => window.location.assign(host.fixUrl ?? "")}
+                onClick={continueOnLocalhost}
               >
                 Continue on localhost
               </button>{" "}
-              (same vault data), then create with passkey.
+              opens this join link in a new tab; this tab keeps everything you
+              entered.
             </>
           ) : null}
         </p>

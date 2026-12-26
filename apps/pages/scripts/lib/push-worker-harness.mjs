@@ -23,9 +23,17 @@ const MIME = {
 /**
  * `dist/` under `base`, as a static host serves it; a route is index.html.
  * `runtimeConfig` is what the deployment's `os-runtime-config.json` says, when
- * the walk needs a deployment that says something.
+ * the walk needs a deployment that says something. `host` is what the listen
+ * socket binds; callers whose URL says `localhost` must pass `"localhost"` so
+ * a browser that resolves the name to the v6 loopback still connects.
  */
-export function serve(dist, base, runtimeConfig = null, hooks = null) {
+export function serve(
+  dist,
+  base,
+  runtimeConfig = null,
+  hooks = null,
+  host = "127.0.0.1",
+) {
   const server = http.createServer((request, response) => {
     const requestUrl = new URL(request.url ?? "/", "http://localhost");
     const { pathname } = requestUrl;
@@ -65,7 +73,7 @@ export function serve(dist, base, runtimeConfig = null, hooks = null) {
     response.end(fs.readFileSync(path.join(dist, "index.html")));
   });
   return new Promise((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve(server)),
+    server.listen(0, host, () => resolve(server)),
   );
 }
 
