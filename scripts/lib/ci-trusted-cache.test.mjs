@@ -100,7 +100,12 @@ function assertInstallRestoresAndSavesWhenTrusted(chunks, at, label) {
   assert.ok(restore.includes("path: .npm-cache"), label);
   assert.ok(restore.includes(npmPrimary), label);
   assert.ok(restore.includes(npmSeedPrefix), label);
-  assert.ok(save.includes("if: env.TRUSTED_CACHE_SAVE == 'true'"), label);
+  assert.ok(
+    save.includes(
+      "if: env.TRUSTED_CACHE_SAVE == 'true' && steps.npm-cache.outputs.cache-hit != 'true'\n",
+    ),
+    label,
+  );
   assert.ok(save.includes("continue-on-error: true"), label);
   assert.ok(
     save.includes(
@@ -113,7 +118,7 @@ function assertInstallRestoresAndSavesWhenTrusted(chunks, at, label) {
   assert.equal(save.includes("path: node_modules"), false, label);
   const seed = chunks[at + 2] ?? "";
   const log = chunks[at + 3] ?? "";
-  assert.ok(seed.includes("if: env.MAIN_CACHE_SEED == 'true'"), label);
+  assert.ok(seed.includes("if: env.MAIN_CACHE_SEED == 'true'\n"), label);
   assert.ok(
     seed.includes(
       `key: ${npmSeedPrefix}\${{ hashFiles('package-lock.json') }}`,
@@ -167,6 +172,27 @@ describe("trusted install caches", () => {
         }
       }
       assert.ok(installsSeen > 0, name);
+    }
+  });
+
+  it("skips exact mise hits while independently seeding main from one writer", () => {
+    for (const [file, job] of [
+      ["ci.yml", "typescript-build"],
+      ["ci.yml", "rust-build"],
+      ["cd-npm-publish-proof.yml", "proof"],
+    ]) {
+      const body = read(file)
+        .split(`\n  ${job}:\n`)[1]
+        .split(/\n {2}[\w-]+:\n/)[0];
+      const chunks = steps(body);
+      const writer = job === "rust-build" ? " && matrix.shard == 0" : "";
+      const conditions = chunks
+        .filter((step) => step.startsWith("name: Save mise "))
+        .map((step) => step.match(/\n +if: (.+)/)?.[1]);
+      assert.deepEqual(conditions, [
+        `env.TRUSTED_CACHE_SAVE == 'true'${writer} && steps.mise-cache.outputs.cache-hit != 'true'`,
+        `env.MAIN_CACHE_SEED == 'true'${writer}`,
+      ]);
     }
   });
 

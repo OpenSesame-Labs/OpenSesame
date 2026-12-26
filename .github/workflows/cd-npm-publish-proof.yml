@@ -83,7 +83,7 @@ jobs:
           cache_key: mise-v1-nosave-${{ github.run_id }}-${{ github.job }}
           install_args: node@24
       - name: Save mise cache
-        if: env.TRUSTED_CACHE_SAVE == 'true'
+        if: env.TRUSTED_CACHE_SAVE == 'true' && steps.mise-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -120,7 +120,7 @@ jobs:
       - name: Install the frozen dependency graph
         run: npm ci --ignore-scripts
       - name: Save npm download cache
-        if: env.TRUSTED_CACHE_SAVE == 'true'
+        if: env.TRUSTED_CACHE_SAVE == 'true' && steps.npm-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
