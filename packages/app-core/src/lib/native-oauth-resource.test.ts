@@ -1,5 +1,4 @@
 import { type ChannelListener, channel } from "node:diagnostics_channel";
-import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
@@ -218,7 +217,7 @@ it("does not deliver a held resource response after the original vault locks and
   const rejected = expect(operation).rejects.toThrow();
   await f.entered.promise;
   vaultStore.lock();
-  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
+  await vaultStore.unlock(runtimePassword);
   f.release.resolve();
   await rejected;
   const record = requireNativeOAuthRecord(saved.connectionId);

@@ -107,17 +107,16 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   ([ADR 0090](../adr/0090-static-frontend-complete-without-backend.md)).
   `apps/pages` is a broker, and nothing — no operator ceremony, no Identity
   API, no Host, no daemon, no localhost — may be placed in front of its first
-  screen. On a device with no vault the first screen is the **front door**
-  (`screens/FrontDoor.tsx`: **Set up your own**, **Try it without saving**,
-  and legacy **Choose features first** when that road is still shown).
-  After setup is answered, the passkey seal on `screens/UnlockScreen.tsx`
-  ([ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)) offers
-  **Create vault with passkey** only. A passkey failure stays on that seal with
-  retry; there is no password or PIN create path on the door. **Import
-  passwords** ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md): held
-  unread in `lib/vault/pending-import.ts` until the vault exists), **Join a
-  session**, and **Sign in instead** (only where a provider is set up) are
-  separate roads from the door or seal, not a password fallback. The flow asks no
+  screen. On a device with no vault that screen is the **create page**
+  (`screens/FrontDoor.tsx`, `screens/door/CreateVaultForm.tsx`,
+  [ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md)): a
+  password typed twice and one key, **Create my vault**. Every other way to
+  start is a link under it: **Try it without saving** (the guest vault),
+  **Import passwords** ([ADR 0188](../adr/0188-a-vault-can-begin-from-a-file.md):
+  a backup or a `.env` file is held, unread, in `lib/vault/pending-import.ts`
+  while the vault is made, and the Import key opens its sheet on it), **Join a
+  session**, **Use a passkey or PIN instead**, **Sign in instead** (only where
+  a provider is set up) and **Choose features first**. The page asks no
   sign-in question: a device with no vault has nothing to sign in to. A
   change to it, to first-visit tours or to the worker's first claim runs
   `verify:first-vault`. Join is on every deployment, the shared GitHub
@@ -265,12 +264,15 @@ Full prose moved from `AGENTS.md` §5. `AGENTS.md` §5 keeps the one-line invari
   `UnlockScreen.test.tsx`, and `store.test.ts` asserting guest exists and
   stays isolated are load-bearing
   and must not be deleted or inverted.
-- **A new vault is sealed with a passkey** on the create page
+- **A new vault is sealed with a strong password, or with a passkey or a PIN**
   ([ADR 0232](../adr/0232-a-new-vault-is-one-page-and-a-password.md), amending
-  [ADR 0180](../adr/0180-vaults-are-sealed-by-passkey-not-password.md)): no
-  password or PIN wrap on first run. A recovery key is offered once the vault is
-  open; nothing asks a person to accept that a vault cannot be recovered.
-  Settings › Security may still enroll or remove other wraps later (ADR 0180 §2).
+  [ADR 0180](../adr/0180-vaults-are-sealed-by-passkey-not-password.md)).
+  The create page takes a password of at least 12 characters that passes the
+  strength estimate (`masterPasswordProblem` in `lib/vault/prefs.ts`) and says
+  what to do instead when it refuses one. A recovery key is offered once the
+  vault is open; nothing asks a person to accept that a vault cannot be
+  recovered. Settings › Security still offers Remove only for a password
+  (ADR 0180 §2).
 - A device knows two things and the unlock screen states both: **who** is
   signed in (the Identity session plus the upstream assertion federation saved)
   and **which key** opens the vault (the passkey/PIN/password wraps in the

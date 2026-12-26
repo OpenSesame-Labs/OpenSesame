@@ -1,17 +1,8 @@
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
-import { isCeremonyMethod } from "./labels.js";
 import { describeWebauthnError } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { WrongPasswordError } from "@opensesame/vault-core";
 import type { MutableRefObject } from "react";
-import {
-  VAULT_ELSEWHERE,
-  VaultElsewhereError,
-} from "../setup/apply-configuration.js";
 import type { PendingFocus } from "./use-refocus-after-failure.js";
-
-const vaultOpenedElsewhere = (caught: unknown): caught is Error =>
-  caught instanceof VaultElsewhereError ||
-  (caught instanceof Error && caught.message === VAULT_ELSEWHERE);
 
 export function applyUnlockSubmitFailure(input: {
   caught: unknown;
@@ -37,17 +28,15 @@ export function applyUnlockSubmitFailure(input: {
   input.setError(
     input.caught instanceof WrongPasswordError
       ? input.caught.message
-      : vaultOpenedElsewhere(input.caught)
-        ? VAULT_ELSEWHERE
-        : !input.awaitingSecondStep &&
-            (input.activeMethod === "passkey" ||
-              input.activeMethod === "agePasskey" ||
-              (input.caught instanceof Error &&
-                /invalid domain|SecurityError/i.test(input.caught.message)))
-          ? describeWebauthnError(input.caught)
-          : input.caught instanceof Error
-            ? input.caught.message
-            : "Unlock failed.",
+      : !input.awaitingSecondStep &&
+          (input.activeMethod === "passkey" ||
+            input.activeMethod === "agePasskey" ||
+            (input.caught instanceof Error &&
+              /invalid domain|SecurityError/i.test(input.caught.message)))
+        ? describeWebauthnError(input.caught)
+        : input.caught instanceof Error
+          ? input.caught.message
+          : "Unlock failed.",
   );
   input.setPassword("");
   input.setProtectorSecret("");
@@ -56,11 +45,9 @@ export function applyUnlockSubmitFailure(input: {
   // Granted by useRefocusAfterFailure once the form has re-enabled.
   input.pendingFocus.current = input.awaitingSecondStep
     ? input.totpRef
-    : isCeremonyMethod(input.activeMethod)
-      ? null
-      : input.activeMethod === "pin"
-        ? input.pinRef
-        : input.activeMethod === "recovery" || input.activeMethod === "age"
-          ? input.protectorRef
-          : input.passwordRef;
+    : input.activeMethod === "pin"
+      ? input.pinRef
+      : input.activeMethod === "recovery" || input.activeMethod === "age"
+        ? input.protectorRef
+        : input.passwordRef;
 }

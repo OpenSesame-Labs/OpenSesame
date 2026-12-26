@@ -24,7 +24,7 @@ import {
 } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { compileGuide } from "@opensesame/guide-lang";
 import { TOUR_APPEAR_GRACE_MS } from "@opensesame/guide-runtime";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type SupportChain,

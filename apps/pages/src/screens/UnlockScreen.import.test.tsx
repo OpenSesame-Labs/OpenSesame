@@ -73,9 +73,8 @@ describe("starting a vault from a file at the front door", () => {
     choose(file);
 
     expect(peekPendingImport()).toBe(file);
-    // The door stays until setup is answered. The passkey seal is that step.
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "open-sesame",
+      "Create your vault",
     );
     expect(screen.getByText("app.env")).toBeTruthy();
     // Sealing is a local act: nothing here asks who the person is.
@@ -94,7 +93,7 @@ describe("starting a vault from a file at the front door", () => {
 
     expect(peekPendingImport()).toBeNull();
     expect(
-      screen.getByRole("heading", { level: 1, name: "open-sesame" }),
+      screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Import passwords from a file" }),
@@ -103,12 +102,12 @@ describe("starting a vault from a file at the front door", () => {
 });
 
 describe("a file held for a vault", () => {
-  it("is still held on the passkey seal, and can be removed there", async () => {
+  it("is still held on the passkey-or-PIN form, and can be removed there", () => {
     render(<UnlockScreen />);
     choose(env());
-    await goLocalOnly();
+    goLocalOnly();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Use a passkey",
+      "Use a passkey or PIN",
     );
     expect(screen.getByText("app.env")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
@@ -181,7 +180,7 @@ describe("a file held for a vault", () => {
     v.state = { ...sealed, status: "empty", header: null };
     rerender(<UnlockScreen />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Use a passkey",
+      "Create your vault",
     );
 
     v.state = sealed;

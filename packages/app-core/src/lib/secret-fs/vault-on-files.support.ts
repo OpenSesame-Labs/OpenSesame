@@ -9,7 +9,6 @@ import { createItem } from "@opensesame/vault-core";
 import { Effect } from "effect";
 import { configureHost, host } from "../../host.js";
 import { kvForgetAll } from "../kv.js";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import { forgetOpenLeasesForTest } from "../vault/vault-shared-locks.js";
 import { lockAllTombs } from "../vfs.js";
@@ -141,7 +140,7 @@ export function processOver(make: () => Promise<FilesHarness>): InProcess {
           process.stop();
           process = await startProcess(harness.files);
           const store = process.newStore();
-          await unlockVaultWithPasswordForTests(store, PASSWORD);
+          await store.unlock(PASSWORD);
           return store;
         },
         () => process.newStore(),

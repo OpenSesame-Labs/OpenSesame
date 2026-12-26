@@ -10,7 +10,6 @@ import {
   PrfCeremonyError,
   assertUsablePrfOutput,
   createPasskeyUnlockCeremony,
-  startPasskeyCreateHandshake,
   getPasskeyUnlockCeremonyFor,
   hasUsablePrfOutput,
   listPasskeyUnlockRecords,
@@ -236,25 +235,6 @@ describe("PRF ceremony cancel and multi-cred selection", () => {
     await expect(createPasskeyUnlockCeremony()).rejects.toMatchObject({
       code: "wrong_credential",
     });
-  });
-
-  it("calls credentials.create before startPasskeyCreateHandshake returns", () => {
-    let createStarted = false;
-    stubCredentials({
-      create: () => {
-        createStarted = true;
-        return Promise.resolve(
-          new TestPublicKeyCredential(
-            ownBytes(randomBytes(16)).buffer,
-            { prf: { results: { first: ownBytes(randomBytes(32)).buffer } } },
-            "webauthn.create",
-          ),
-        );
-      },
-    });
-    const handshake = startPasskeyCreateHandshake();
-    expect(createStarted).toBe(true);
-    void handshake.credential;
   });
 
   it("names the authenticator kind only when the person chose one", async () => {

@@ -3,7 +3,6 @@
  * seeded with the items the walk is about, the arming call, and a scan that
  * says which strings appear in clear in anything the device stores.
  */
-import { createVaultWithPasswordForTests } from "./../../vault/password-unlock.test-support.js";
 
 import {
   type AccountItem,
@@ -84,7 +83,7 @@ export type Seeded = {
 /** A real personal vault with the items the test is about, left OPEN. */
 export async function openVault(): Promise<Seeded> {
   const store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   const netflix: AccountItem = {
     ...plainAccount("Netflix", "netflix-pw-4417", {
       username: "me@example.test",

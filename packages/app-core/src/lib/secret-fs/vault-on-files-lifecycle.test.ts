@@ -1,5 +1,4 @@
 import { getEventListeners } from "node:events";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { configureHost, host } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
@@ -55,7 +54,7 @@ it("ends the former owner at each restart and the final owner at process exit", 
   let current: VaultStore | undefined;
   await inProcess(async (_files, restart, newStore) => {
     current = newStore();
-    await createVaultWithPasswordForTests(current, PASSWORD);
+    await current.create(PASSWORD);
     await current.saveItem(secret("retained", "sealed value"));
     expect(listeners()).toBe(1);
     for (let cycle = 0; cycle < 12; cycle += 1) {
@@ -87,10 +86,10 @@ it("releases all owners and storage even when the process body fails", async () 
     inProcess(async (_files, _restart, newStore) => {
       const first = newStore();
       stores.push(first);
-      await createVaultWithPasswordForTests(first, PASSWORD);
+      await first.create(PASSWORD);
       const second = newStore();
       stores.push(second);
-      await unlockVaultWithPasswordForTests(second, PASSWORD);
+      await second.unlock(PASSWORD);
       expect(listeners()).toBe(2);
       throw failure;
     }),
@@ -105,7 +104,7 @@ it("cancels queued work on abrupt exit without flushing it into the directory", 
   const process = await startProcess(files);
   try {
     const store = process.newStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const before = await tree(files);
     const refused = expect(
       store.saveItem(secret("uncommitted")),

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "./vault/password-unlock.test-support.js";
 import { configureHost } from "../host.js";
 import { createMemoryStorage } from "../memory-storage.js";
 import { createTestHost } from "../test-host.js";
@@ -167,7 +166,7 @@ it.each(["pin", "password"])(
     await vaultStore.lock();
     const { selected, draft } = await owner();
     if (mode === "pin") await vaultStore.unlockWithPin("82946731");
-    else await unlockVaultWithPasswordForTests(vaultStore, "Public synthetic owner password 2026!");
+    else await vaultStore.unlock("Public synthetic owner password 2026!");
     expect(vaultStore.getSnapshot().status).toBe("unlocked");
     expect(() =>
       selected.assertSessionCurrent(draft.samlEntityId, draft.clientId),

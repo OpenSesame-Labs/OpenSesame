@@ -5,7 +5,6 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
-import { dismissGateOffers } from "./lib/front-door.mjs";
 import { serveLoopbackDist } from "./lib/static-origin-harness.mjs";
 import { verifyControlledStartup } from "./lib/verify-startup-controlled.mjs";
 
@@ -318,24 +317,25 @@ try {
     await screenshot(page, `${name}-opening`);
     releaseEntry();
 
-    const setup = page.getByRole("button", {
-      name: "Set up your own",
+    const create = page.getByRole("button", {
+      name: "Create my vault",
       exact: true,
     });
-    await setup.waitFor({ state: "visible", timeout: 30_000 });
+    await create.waitFor({ state: "visible", timeout: 30_000 });
     assert.equal(await page.locator(".boot").count(), 0);
     assert.match(
       await page.locator(".door__lede").innerText(),
-      /encrypted vault/,
+      /don’t need an account or an email/,
     );
     assert.equal(
       await page.locator(".unlock__notes-title").innerText(),
       notesTitle,
     );
     for (const road of [
-      "Set up your own",
+      "Choose features first",
+      "Use a passkey or PIN instead",
       "Join a session",
-      "Import passwords",
+      "Import passwords from a file",
       "Try it without saving",
     ]) {
       await page.getByRole("button", { name: road }).waitFor({
@@ -352,19 +352,13 @@ try {
 
     // A real action changes the device's setup state. The create page is
     // still the way to a vault afterwards, and after a reload too.
-    await dismissGateOffers(page);
-    await setup.click();
-    await page.getByRole("button", { name: /^Minimal$/ }).click();
-    const anyway = page.getByRole("button", { name: "Use Minimal anyway", exact: true });
-    await anyway.first().waitFor({ state: "visible", timeout: 8000 });
-    await anyway.first().click();
     await page
-      .getByRole("heading", { level: 1, name: "Use a passkey" })
-      .waitFor({ timeout: 30_000 });
+      .getByRole("button", { name: "Choose features first", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Skip all" }).click();
+    await create.waitFor({ timeout: 30_000 });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page
-      .getByRole("heading", { level: 1, name: "Use a passkey" })
-      .waitFor({ timeout: 30_000 });
+    await create.waitFor({ timeout: 30_000 });
     assert.deepEqual(errors, []);
     await screenshot(page, `${name}-returning`);
     await context.close();

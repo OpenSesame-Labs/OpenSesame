@@ -18,17 +18,9 @@ import { deviceKeyCarrier } from "../device-identity-carrier.js";
 import { deviceVaultSeams } from "../device-identity-vault.js";
 import { clearNotices, listNotices } from "../notices.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
-import {
-  allowPasswordSealForTests,
-  refusePasswordSealForTests,
-} from "../vault/unlock-secret-guard.js";
 import { adoptSnapshot } from "./adopt.js";
 import { device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
-import {
-  createVaultWithPasswordForTests,
-  unlockVaultWithPasswordForTests,
-} from "../vault/password-unlock.test-support.js";
 import {
   PASSWORD,
   acting,
@@ -53,7 +45,7 @@ async function pair(mintOnLaptopFirst: boolean) {
   const laptop = device("laptop");
   const phone = device("phone");
   await onDevice(laptop, async () => {
-    await createVaultWithPasswordForTests(laptop.store, PASSWORD);
+    await laptop.store.create(PASSWORD);
     await laptop.store.saveItem(createItem("note", "bank"));
   });
   if (mintOnLaptopFirst) await connect(laptop);
@@ -63,7 +55,7 @@ async function pair(mintOnLaptopFirst: boolean) {
   await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
-    await unlockVaultWithPasswordForTests(phone.store, PASSWORD);
+    await phone.store.unlock(PASSWORD);
   });
   return { drive, laptop, phone };
 }
@@ -73,7 +65,6 @@ beforeEach(() => {
   vi.setSystemTime(clock);
   vi.stubGlobal("navigator", { locks: webLocksDouble() });
   clearNotices();
-  allowPasswordSealForTests();
 });
 
 afterEach(() => {
@@ -81,7 +72,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   Object.assign(deviceKeyCarrier, carrier);
   deviceVaultSeams.view = view;
-  refusePasswordSealForTests();
   clearNotices();
 });
 
@@ -224,7 +214,7 @@ describe("a body that carries something that is not a key", () => {
     await onDevice(late, async () => {
       await adoptSnapshot(snapshot);
       late.store.rehydrate();
-      await unlockVaultWithPasswordForTests(late.store, PASSWORD);
+      await late.store.unlock(PASSWORD);
     });
     // Nothing carried is a key, so the phone mints its own instead of failing.
     expect(await connect(late)).toMatchObject({

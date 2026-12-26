@@ -1,5 +1,4 @@
 import { createItem } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { expect, it, vi } from "vitest";
 import {
   commitDeadmanSwitch,
@@ -22,7 +21,7 @@ installUnlockRacesFixture();
 
 async function armedStore() {
   const store = newStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   let now = 1_790_000_000_000;
   vi.spyOn(deadmanSeams, "now").mockImplementation(() => now);
   const fetch = vi.fn<typeof globalThis.fetch>(
@@ -74,12 +73,12 @@ it("an older completed unlock cannot overwrite the newer authenticated deadman t
   store.lock();
   const held = holdSignature();
   setTime(1_790_000_001_000);
-  const old = unlockVaultWithPasswordForTests(store, PASSWORD);
+  const old = store.unlock(PASSWORD);
   await held.started;
   try {
     store.lock();
     setTime(1_790_000_002_000);
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     const current = readDeadmanState("personal");
     expect(current?.lastAuthenticatedAt).toBe(1_790_000_002_000);
     held.release();

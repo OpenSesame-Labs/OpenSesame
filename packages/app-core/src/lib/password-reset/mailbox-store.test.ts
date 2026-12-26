@@ -38,7 +38,6 @@ import {
   removeMailbox,
   updateMailbox,
 } from "./mailbox-store.js";
-import { createVaultWithPasswordForTests } from "./../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -70,7 +69,7 @@ beforeEach(async () => {
   wipe();
   kvDelete(LEGACY_RESET_EMAILS_KEY);
   store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
 });
 
 afterEach(async () => {

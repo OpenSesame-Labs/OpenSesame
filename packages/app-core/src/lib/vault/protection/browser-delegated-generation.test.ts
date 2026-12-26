@@ -1,5 +1,4 @@
 /** Completion holds delegate to actual cryptography; no owner or MAC is supplied. */
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -38,7 +37,7 @@ function gate() {
 async function owner() {
   const store = new VaultStore();
   stores.push(store);
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   await store.protection.ensureProtectionProjected();
   const item = vaultCore.createItem("note", "delegated generation control");
   item.notes = "genuine payload survives refused administration";
@@ -125,7 +124,7 @@ it("refuses an old preferred-protector operation after its genuine MAC completes
   try {
     await delivery.entered;
     store.lock();
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     delivery.release();
     await refusal;
     await assertUnchanged(store, before);
@@ -134,7 +133,7 @@ it("refuses an old preferred-protector operation after its genuine MAC completes
       record.protectorId,
     );
     store.lock();
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);
@@ -173,7 +172,7 @@ it("refuses an old rotation after its genuine password wrap completes in a fresh
   try {
     await delivery.entered;
     store.lock();
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     delivery.release();
     await refusal;
     await assertUnchanged(store, before);
@@ -183,7 +182,7 @@ it("refuses an old rotation after its genuine password wrap completes in a fresh
     await store.protection.rotateCompromisedRoot({ password: PASSWORD });
     expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
     store.lock();
-    await unlockVaultWithPasswordForTests(store, PASSWORD);
+    await store.unlock(PASSWORD);
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);

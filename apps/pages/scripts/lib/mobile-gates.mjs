@@ -30,9 +30,11 @@ export async function setupCeremony(page, stop, { audit, harness }) {
 /** The door offers its one main action and every other start (ADR 0232). */
 export async function doorRoads(page, stop, harness) {
   for (const name of [
-    "Set up your own",
+    "Create my vault",
+    "Choose features first",
+    "Use a passkey or PIN instead",
     "Join a session",
-    "Import passwords",
+    "Import passwords from a file",
     "Try it without saving",
   ]) {
     harness.check(

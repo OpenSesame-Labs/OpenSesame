@@ -22,18 +22,9 @@ import {
 import {
   type PasskeyCreateOptions,
   createPasskeyUnlockCeremonyDefault,
-  finishPasskeyCreateHandshake,
   getPasskeyUnlockCeremonyDefault,
   getPasskeyUnlockCeremonyForDefault,
-  startPasskeyCreateHandshake,
 } from "./protection/adapters/webauthn-prf-ceremony.js";
-
-export type {
-  PasskeyAttachment,
-  PasskeyCreateHandshake,
-  PasskeyCreateOptions,
-} from "./protection/adapters/webauthn-prf-ceremony.js";
-export { finishPasskeyCreateHandshake, startPasskeyCreateHandshake };
 import type { UnlockTabId } from "./protection/unlock-protector-methods.js";
 import { chooseUnlockMethod } from "./unlock-preference.js";
 

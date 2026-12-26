@@ -1,5 +1,4 @@
 import { parseTotp, totpCode } from "@opensesame/vault-core";
-import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import { describe, expect, it, vi } from "vitest";
 import { kvGet } from "../kv.js";
 import * as trustedUnlock from "../trusted-unlock.js";
@@ -20,7 +19,7 @@ installStoreOperationsFixture();
 describe("VaultStore TOTP challenge flow", () => {
   async function totpVault() {
     const store = newStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     const uri = await enrollTotp(store);
     const secret = new URL(uri).searchParams.get("secret");
     if (!secret) throw new Error("expected totp secret");
@@ -34,7 +33,7 @@ describe("VaultStore TOTP challenge flow", () => {
   it("rejects a wrong authenticator code and counts it", async () => {
     const { store } = await totpVault();
     const reopened = newStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
 
     await expect(reopened.confirmTotp("000000")).rejects.toBeInstanceOf(
@@ -47,7 +46,7 @@ describe("VaultStore TOTP challenge flow", () => {
   it("cancelling the challenge drops back to the password prompt", async () => {
     await totpVault();
     const reopened = newStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     reopened.cancelTotpChallenge();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(false);
@@ -57,7 +56,7 @@ describe("VaultStore TOTP challenge flow", () => {
   it("rejects confirmTotp after cancel even when verification was in flight", async () => {
     const { code } = await totpVault();
     const reopened = newStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     let releaseVerification: () => void = () => {};
     let markVerificationStarted: () => void = () => {};
     const verificationStarted = new Promise<void>((resolve) => {
@@ -90,7 +89,7 @@ describe("VaultStore TOTP challenge flow", () => {
   it("does not activate when cancelTotpChallenge lands during second-step completion", async () => {
     const { code } = await totpVault();
     const reopened = newStore();
-    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
+    await reopened.unlock(PASSWORD);
     const read = vi
       .spyOn(trustedUnlock, "readTrustedUnlock")
       .mockImplementation(async () => {
@@ -128,7 +127,7 @@ describe("VaultStore unlock method management", () => {
     store.lock();
 
     const reopened = newStore();
-    await unlockVaultWithPasswordForTests(reopened, NEXT_PASSWORD);
+    await reopened.unlock(NEXT_PASSWORD);
     expect(reopened.getSnapshot().status).toBe("unlocked");
   });
 
@@ -185,10 +184,10 @@ describe("VaultStore.changeMasterPassword", () => {
     store.lock();
 
     const reopened = newStore();
-    await expect(
-      unlockVaultWithPasswordForTests(reopened, PASSWORD),
-    ).rejects.toBeInstanceOf(WrongPasswordError);
-    await unlockVaultWithPasswordForTests(reopened, NEXT_PASSWORD);
+    await expect(reopened.unlock(PASSWORD)).rejects.toBeInstanceOf(
+      WrongPasswordError,
+    );
+    await reopened.unlock(NEXT_PASSWORD);
     expect(reopened.getSnapshot().status).toBe("unlocked");
     expect(reopened.getSnapshot().header?.hint).toBe("horses");
   });
@@ -223,7 +222,7 @@ describe("VaultStore.changeMasterPassword", () => {
 describe("VaultStore prefs and idle auto-lock", () => {
   it("persists prefs across instances — readable again once unlocked", async () => {
     const store = newStore();
-    await createVaultWithPasswordForTests(store, PASSWORD);
+    await store.create(PASSWORD);
     store.setPrefs({ theme: "dark", lockOnHide: true });
     // setPrefs persists on the write chain; a reload boundary is where the write must have landed.
     await vfsFlush();
@@ -233,7 +232,7 @@ describe("VaultStore prefs and idle auto-lock", () => {
     // them, so defaults stand until unlock.
     const locked = newStore();
     expect(locked.getSnapshot().prefs.theme).toBe("system");
-    await unlockVaultWithPasswordForTests(locked, PASSWORD);
+    await locked.unlock(PASSWORD);
     expect(locked.getSnapshot().prefs.theme).toBe("dark");
     expect(locked.getSnapshot().prefs.lockOnHide).toBe(true);
   });

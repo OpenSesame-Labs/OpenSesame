@@ -27,7 +27,6 @@ import {
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
 import { unlockMethodsSeams } from "./unlock-methods.js";
-import { createVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 
 const originalSeams = { ...unlockMethodsSeams };
 afterAll(() => {
@@ -74,7 +73,7 @@ type Fixture = {
 /** A vault with a recovery key (to read the root back from) and its header. */
 async function fixture(): Promise<Fixture> {
   const store = new VaultStore();
-  await createVaultWithPasswordForTests(store, PASSWORD);
+  await store.create(PASSWORD);
   const candidate = await store.protection.enrollCandidate("recovery-key");
   await store.protection.commitEnrollment(candidate.operationId);
   const root = await store.protection.openRecoveryKey(

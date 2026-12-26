@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 import { expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../../lib/vault/password-unlock.test-support.js";
 import { forgetAtRestKeyForTest } from "../../lib/at-rest/key.js";
 import { advanceAuthGeneration } from "../../lib/auth-generation.js";
 import { SETTINGS_PERSIST_KEY } from "../../lib/capability-connector-scope.js";
@@ -224,11 +223,9 @@ it("real ordinary password unlock preserves original vault and clears local iden
   const c = await localCeremony("password");
   const identity = await c.runtime.admit(c.proof, c.target);
   expect(vaultStore.getSnapshot().status).toBe("locked");
-  await expect(
-    unlockVaultWithPasswordForTests(vaultStore, "wrong ordinary password"),
-  ).rejects.toThrow();
+  await expect(vaultStore.unlock("wrong ordinary password")).rejects.toThrow();
   expect(loadSession()).toBe(identity);
-  await unlockVaultWithPasswordForTests(vaultStore, "ordinary local test password");
+  await vaultStore.unlock("ordinary local test password");
   expect(material()).toBe(c.before);
   expect(kvGet("tomb/personal/body")).toBe(c.body);
   expect(loadSession()).toBe(identity);

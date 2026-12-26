@@ -24,7 +24,7 @@ import { LiveCatalog } from "./LiveCatalog.js";
 import { ReplyAddresses } from "./LiveJoinAddresses.js";
 import {
   JoinPersonFields,
-  JoinVaultPasskeySeal,
+  JoinVaultSealFields,
   LiveLinkField,
   PeerTrustField,
 } from "./LiveJoinFields.js";
@@ -40,7 +40,7 @@ import {
   useRemaining,
   useRendezvousReady,
 } from "./live-hooks.js";
-import { MISSING_OWNER, useAsk } from "./live-join-ask-state.js";
+import { useAsk } from "./live-join-ask-state.js";
 import { joinAskDisabledReason } from "./live-join-trust.js";
 
 /** A fresh request after a timed-out attempt (ADR 0186). */
@@ -112,26 +112,18 @@ function JoinAskFields({
   state: ReturnType<typeof useAsk>;
 }) {
   const { fields, set, link, routes, needsCode, busy } = state;
-  const { pasted, code, name, note, peerTrust, useRoutes } = fields;
-  const { setPasted, setCode, setName, setNote, setPeerTrust, setUseRoutes } =
-    set;
+  const { pasted, code, name, note, peerTrust, useRoutes, password, confirm } =
+    fields;
   const {
-    passkeyHost,
-    passkeyOk,
-    sealBlocked,
-    sealBusy,
-    sealOwnVault,
-    failed,
-  } = state;
-  const recoveryOwed =
-    vaultStatus === "unlocked" &&
-    sealBlocked &&
-    failed.length > 0 &&
-    failed !== MISSING_OWNER;
-  const showSeal =
-    vaultStatus === "empty" ||
-    vaultStatus === "locked" ||
-    (vaultStatus === "unlocked" && sealBlocked);
+    setPasted,
+    setCode,
+    setName,
+    setNote,
+    setPeerTrust,
+    setUseRoutes,
+    setPassword,
+    setConfirm,
+  } = set;
   return (
     <>
       {held && link ? <StatusMark tone="ok" label="Link in hand" /> : null}
@@ -156,16 +148,13 @@ function JoinAskFields({
         setName={setName}
         setNote={setNote}
       />
-      {showSeal ? (
-        <JoinVaultPasskeySeal
-          host={passkeyHost}
-          passkeyOk={passkeyOk}
-          busy={busy || sealBusy}
-          ownerRepair={vaultStatus === "unlocked" && sealBlocked}
-          recoveryOwed={recoveryOwed}
-          onSeal={() => {
-            void sealOwnVault();
-          }}
+      {vaultStatus === "empty" || vaultStatus === "locked" ? (
+        <JoinVaultSealFields
+          password={password}
+          confirm={confirm}
+          busy={busy}
+          setPassword={setPassword}
+          setConfirm={setConfirm}
         />
       ) : null}
       {vaultStatus === "locked" ? (

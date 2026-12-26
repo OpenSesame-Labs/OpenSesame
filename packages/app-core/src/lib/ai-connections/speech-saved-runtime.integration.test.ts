@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -104,7 +103,7 @@ async function coldReload() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
+  await vaultStore.unlock(runtimePassword);
   await initializeVaultCredentialCustody();
 }
 it.each(["elevenlabs", "byo-ai"])(

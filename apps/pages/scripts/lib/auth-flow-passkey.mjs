@@ -83,7 +83,7 @@ export async function walkStandalonePinFallback(page, env) {
   await page.locator(".coach").waitFor({ state: "detached" });
   env.check(
     await page
-      .getByRole("heading", { name: "Use a passkey" })
+      .getByRole("heading", { name: "Use a passkey or PIN" })
       .isVisible(),
     "passkey guide: exiting before sealing leaves the vault unopened",
   );
@@ -116,7 +116,7 @@ async function reachSealScreen(page, ORIGIN, BASE) {
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await openDeviceKeyForm(page);
   await page
-    .getByRole("heading", { name: "Use a passkey" })
+    .getByRole("heading", { name: "Use a passkey or PIN" })
     .waitFor({ timeout: 15000 });
 }
 
@@ -225,9 +225,9 @@ async function passkeyNoPrfJourney(
   );
   check(
     (await page
-      .getByRole("heading", { name: "Use a passkey" })
+      .getByRole("heading", { name: "Use a passkey or PIN" })
       .count()) === 1,
-    "still on Use a passkey",
+    "still on Use a passkey or PIN",
   );
   check(
     /cannot protect a vault/.test(
