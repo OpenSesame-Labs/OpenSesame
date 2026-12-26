@@ -2,6 +2,7 @@ import { browserPorts } from "@opensesame/app-core/browser/host.js";
 import { composeHost, configureHost } from "@opensesame/app-core/host.js";
 import { installWipeGuard } from "@opensesame/app-core/lib/duress/wipe/test-guard.js";
 import { clearNotices } from "@opensesame/app-core/lib/notices.js";
+import { allowPasswordSealForTests } from "@opensesame/app-core/lib/vault/unlock-secret-guard.js";
 import {
   repairInertWebStorage,
   testAtRestKeys,
@@ -32,6 +33,7 @@ configureHost(
     atRestKeys: testAtRestKeys,
   }),
 );
+allowPasswordSealForTests();
 closeJsdomGaps();
 stubCanvas2d();
 

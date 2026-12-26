@@ -2,6 +2,11 @@ import {
   type SignInMethods,
   settingsSeams,
 } from "@opensesame/app-core/lib/settings.js";
+import {
+  discardPendingImport,
+  holdPendingImport,
+  peekPendingImport,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
 import type { UnlockMethodId } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 /**
  * The seams every UnlockScreen suite shares: the vault store's state and
@@ -272,11 +277,46 @@ export function chooseSealMethod(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** First run lands on the create page; a passkey or a PIN is a link on it. */
+/**
+ * First run: leave sign-in for the passkey seal, or noop when already there.
+ * The seal mounts only after setup is answered. On the front door that record
+ * is written here. A held file is set down and picked back up so the screen,
+ * which reads the record on render, paints the seal.
+ */
 export function goLocalOnly(): void {
-  fireEvent.click(
-    screen.getByRole("button", { name: "Use a passkey or PIN instead" }),
-  );
+  if (screen.queryByRole("heading", { name: "Use a passkey" })) return;
+  const passkey = screen.queryByRole("button", {
+    name: "Use a passkey instead",
+  });
+  if (passkey) {
+    fireEvent.click(passkey);
+    return;
+  }
+  setupHolder.current = ANSWERED;
+  const held = peekPendingImport();
+  if (!held) {
+    // Setup is answered with nothing pending: nudge a paint so UnlockScreen
+    // re-reads loadSetup() and mounts the seal.
+    act(() => {
+      discardPendingImport();
+    });
+    return;
+  }
+  const local = screen.queryByRole("button", {
+    name: "Use without an account",
+  });
+  if (local) {
+    fireEvent.click(local);
+    return;
+  }
+  // Two paints: the store skips a notify whose snapshot is the same file,
+  // so the screen would never re-read the answered record.
+  act(() => {
+    discardPendingImport();
+  });
+  act(() => {
+    holdPendingImport(held);
+  });
 }
 
 /** First run, signing in: a link on the create page where a provider exists. */
@@ -340,7 +380,89 @@ function ensureMemoryLocalStorage(): void {
   });
 }
 
+let restorePasskeyHandshake: (() => void) | null = null;
+
+function restorePasskeyHandshakeStubs(): void {
+  restorePasskeyHandshake?.();
+  restorePasskeyHandshake = null;
+}
+
+/**
+ * WebAuthn surface for a first-run submit under jsdom. Only `credentials`
+ * is patched on the existing `navigator`, and both stubs are put back
+ * on the next reset — `unstubAllGlobals` would drop other suites' stubs.
+ */
+export function stubPasskeyCreateHandshake(): void {
+  restorePasskeyHandshakeStubs();
+  const restores: Array<() => void> = [];
+  restorePasskeyHandshake = () => {
+    for (const restore of restores.reverse()) restore();
+  };
+  const previousCredential = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "PublicKeyCredential",
+  );
+  const passkeyCredentialApi = Object.assign(
+    function passkeyCredentialApi() {},
+    {
+      getClientCapabilities: async () => ({}),
+    },
+  );
+  Object.defineProperty(globalThis, "PublicKeyCredential", {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: passkeyCredentialApi,
+  });
+  restores.push(() => {
+    if (previousCredential) {
+      Object.defineProperty(
+        globalThis,
+        "PublicKeyCredential",
+        previousCredential,
+      );
+    } else {
+      delete (globalThis as { PublicKeyCredential?: unknown })
+        .PublicKeyCredential;
+    }
+  });
+  const credentials = {
+    create: vi.fn((options?: CredentialCreationOptions) => {
+      return new Promise<Credential | null>((_resolve, reject) => {
+        const signal = options?.signal;
+        if (signal?.aborted) {
+          reject(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        signal?.addEventListener(
+          "abort",
+          () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }),
+    get: vi.fn(),
+  };
+  const nav = globalThis.navigator;
+  if (nav) {
+    const previous = Object.getOwnPropertyDescriptor(nav, "credentials");
+    Object.defineProperty(nav, "credentials", {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: credentials,
+    });
+    restores.push(() => {
+      if (previous) Object.defineProperty(nav, "credentials", previous);
+      else delete (nav as { credentials?: unknown }).credentials;
+    });
+  }
+}
+
 export function resetUnlockHarness(): void {
+  restorePasskeyHandshakeStubs();
   unlockCeremonyStore.reset();
   // A sign-out or a switch leaves a one-shot note for the next unlock screen;
   // one test's note must never open another's sign-in panel.
@@ -377,4 +499,5 @@ export function resetUnlockHarness(): void {
   setupHolder.current = null;
   sessionHolder.current = null;
   upstreamHolder.current = UPSTREAM;
+  stubPasskeyCreateHandshake();
 }

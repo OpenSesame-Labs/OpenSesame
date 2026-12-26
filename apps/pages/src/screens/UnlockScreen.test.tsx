@@ -1,5 +1,12 @@
+import { storeAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
+import { reloadIsHeld } from "@opensesame/app-core/lib/dirty-edit.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
 import { sessionStore } from "@opensesame/app-core/ports.js";
+import {
+  recoveryQuestionOpen,
+  settleRecoveryOffer,
+} from "@opensesame/app-core/lib/vault/pending-import.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
 import { overlapCast } from "@opensesame/os-domain";
 import {
@@ -10,19 +17,18 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeVaultDependencies } from "./setup/apply-configuration.js";
 import { UnlockScreen, unlockScreenDependencies } from "./UnlockScreen.js";
 import { noButton } from "./unlock-guest.test-support.js";
+import { goToMyVaultDependencies } from "./unlock/Notes.js";
 import {
   ANSWERED,
   FEDERATED_BUTTON,
   UPSTREAM,
   beginSignIn,
   catalogSettled,
-  chooseSealMethod,
   continueAsGuest,
   endSession,
-  goFirstRunSignIn,
-  goLocalOnly,
   identifierInput,
   listFederatedProviders,
   lookupOrgByDomain,
@@ -45,13 +51,12 @@ beforeEach(resetUnlockHarness);
 
 /** First run, on the sign-in panel a configured provider adds. */
 function renderSignIn(): void {
+  storeAuthOutcome({ kind: "attach" });
   render(<UnlockScreen />);
-  goFirstRunSignIn();
 }
 
 describe("UnlockScreen — first run", () => {
   beforeEach(() => {
-    setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
       header: null,
@@ -72,150 +77,126 @@ describe("UnlockScreen — first run", () => {
   afterEach(cleanup);
 
   it("seals with a passkey without asking for a master password", async () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-    expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(submitButton().getAttribute("aria-label")).toContain(
-      "Create vault with passkey",
-    );
-    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-    );
-    expect(v.store.create).not.toHaveBeenCalled();
-  });
-
-  it("seals with a PIN without asking for a master password", async () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(submitButton().getAttribute("aria-label")).toContain(
-      "Create vault with PIN",
-    );
-    expect(submitButton().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPin).toHaveBeenCalledWith("48291037"),
-    );
-    expect(v.store.create).not.toHaveBeenCalled();
-  });
-
-  it("hides passkey and falls back to a PIN when WebAuthn cannot run", () => {
-    v.host = {
-      ok: false,
-      reason: "Passkeys need a DNS hostname.",
-      fixUrl: "http://localhost:5180/",
-    };
-    render(<UnlockScreen />);
-    goLocalOnly();
-    expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
-    // A password is never offered to seal a new vault (ADR 0180).
-    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByLabelText(/password/i)).toBeNull();
-  });
-
-  it("switching methods cancels a pending first-run passkey seal", async () => {
-    v.store.createWithPasskey.mockImplementation(
-      (signal?: AbortSignal) =>
-        new Promise((_, reject) => {
-          signal?.addEventListener("abort", () =>
-            reject(
-              new DOMException("The operation was aborted.", "AbortError"),
-            ),
-          );
-        }),
-    );
-    render(<UnlockScreen />);
-    goLocalOnly();
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
-    await waitFor(() =>
+      setupHolder.current = ANSWERED;
+      render(<UnlockScreen />);
       expect(
-        overlapCast<unknown, HTMLInputElement>(
-          screen.getByLabelText("Device PIN"),
-        ).disabled,
-      ).toBe(false),
+        screen.getByRole("heading", { name: "Use a passkey" }),
+      ).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+      expect(screen.queryByLabelText(/Master password/)).toBeNull();
+      expect(submitButton().getAttribute("aria-label")).toContain(
+        "Create vault with passkey",
+      );
+      expect(v.store.createWithPasskey).not.toHaveBeenCalled();
+      expect(submitButton().disabled).toBe(false);
+      fireEvent.click(submitButton());
+      await waitFor(() =>
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+      );
+      expect(v.store.create).not.toHaveBeenCalled();
+  });
+
+  it("holds an app update until the recovery offer has taken over", async () => {
+    setupHolder.current = ANSWERED;
+    const loadSetup = makeVaultDependencies.loadSetup;
+    const offerRecoveryKey = makeVaultDependencies.offerRecoveryKey;
+    let heldAtOffer = false;
+    // makeVault reads its own setup seam. An answered record skips feature
+    // install, which is what a person who already chose a profile gets.
+    makeVaultDependencies.loadSetup = () => setupHolder.current;
+    makeVaultDependencies.offerRecoveryKey = () => {
+      heldAtOffer = reloadIsHeld();
+      const snapshot = vaultStore.getSnapshot();
+      const status = vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+        ...snapshot,
+        status: "unlocked",
+      });
+      try {
+        offerRecoveryKey();
+      } finally {
+        status.mockRestore();
+      }
+    };
+    try {
+      render(<UnlockScreen />);
+      fireEvent.click(submitButton());
+      await waitFor(() => {
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1);
+        expect(heldAtOffer).toBe(true);
+      });
+      await waitFor(() => expect(recoveryQuestionOpen()).toBe(true));
+      settleRecoveryOffer();
+      await waitFor(() => {
+        expect(recoveryQuestionOpen()).toBe(false);
+        expect(reloadIsHeld()).toBe(false);
+      });
+    } finally {
+      makeVaultDependencies.loadSetup = loadSetup;
+      makeVaultDependencies.offerRecoveryKey = offerRecoveryKey;
+      settleRecoveryOffer();
+    }
+  });
+
+  it("draws no seal tab when WebAuthn cannot run", () => {
+      setupHolder.current = ANSWERED;
+      v.host = {
+        ok: false,
+        reason: "Passkeys need a DNS hostname.",
+        fixUrl: "http://localhost:5180/",
+      };
+      render(<UnlockScreen />);
+      expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+      expect(screen.queryByLabelText(/password/i)).toBeNull();
+  });
+
+  it("never offers a master password or PIN to seal a new vault", () => {
+      setupHolder.current = ANSWERED;
+      render(<UnlockScreen />);
+      expect(
+        screen.getByRole("heading", { name: "Use a passkey" }),
+      ).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
+      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
+      expect(screen.queryByLabelText(/password/i)).toBeNull();
+  });
+
+  it("warns first when this browser cannot keep a vault", () => {
+      setupHolder.current = ANSWERED;
+      v.state = { ...v.state, durable: false };
+      render(<UnlockScreen />);
+      expect(screen.getByText(/won’t keep your vault/)).toBeTruthy();
+  });
+
+  it("shows passkey create failures inline and keeps retry available", async () => {
+      setupHolder.current = ANSWERED;
+      v.store.createWithPasskey.mockRejectedValue(
+        new Error("storage quota exceeded"),
+      );
+      render(<UnlockScreen />);
+      fireEvent.click(submitButton());
+      await waitFor(() =>
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+      );
+      await expectSaidOnForm("storage quota exceeded");
+      expect(submitButton().disabled).toBe(false);
+      expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+  });
+
+  it("lands the profile picker with Default preselected after Set up your own", () => {
+    render(<UnlockScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Set up your own" }));
+    const lead = screen.getByRole("button", { name: /^Default$/ });
+    expect(document.activeElement).toBe(lead);
+    expect(lead.className).toContain("road--lead");
+    expect(screen.getByRole("button", { name: /^Minimal$/ }).className).toContain(
+      "road--advanced",
     );
-    expect(listNotices().filter((n) => n.kind === "status")).toEqual([]);
-    expect(v.store.create).not.toHaveBeenCalled();
   });
 
-  it("never offers a master password to seal a new vault", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
-    expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
-    expect(screen.queryByLabelText(/password/i)).toBeNull();
-  });
-
-  it("keeps the PIN seal disabled until the PIN and its twin line up", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291038" },
-    });
-    expect(submitButton().disabled).toBe(true);
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
-  });
-
-  it("shows create failures inline", async () => {
-    v.store.createWithPin.mockRejectedValue(
-      new Error("storage quota exceeded"),
-    );
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.click(submitButton());
-    await expectSaidOnForm("storage quota exceeded");
-  });
-
-  it("offers the no-key road on first run as the local seal", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
-    expect(v.store.createWithPasskey).not.toHaveBeenCalled();
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
-  });
-
-  it("offers one no-account road, the local seal, on first run", () => {
+  it("offers Use without an account on the sign-in road", () => {
     renderSignIn();
     expect(
       screen.getByRole("button", { name: "Use without an account" }),
@@ -224,9 +205,45 @@ describe("UnlockScreen — first run", () => {
     noButton("Skip to the guest vault");
   });
 
-  it("drops the guest link on the local-only road and beside an existing vault", () => {
+  it("makes one vault for two quick passkey seal presses", async () => {
+    setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
-    goLocalOnly();
+    const button = submitButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it("points at the vault another tab made during passkey seal", async () => {
+    setupHolder.current = ANSWERED;
+    const original = { ...goToMyVaultDependencies };
+    const reload = vi.fn();
+    Object.assign(goToMyVaultDependencies, { reload });
+    try {
+      v.store.createWithPasskey.mockRejectedValueOnce(
+        new Error(
+          "A vault already exists in this scope. Unlock it before continuing.",
+        ),
+      );
+      render(<UnlockScreen />);
+      fireEvent.click(submitButton());
+      await waitFor(() =>
+        expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
+      );
+      const go = await screen.findByRole("button", { name: "Go to my vault" });
+      await expectSaidOnForm(/already made a vault/);
+      fireEvent.click(go);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(goToMyVaultDependencies, original);
+    }
+  });
+
+  it("drops the guest link on the local-only road and beside an existing vault", () => {
+    setupHolder.current = ANSWERED;
+    render(<UnlockScreen />);
     expect(
       screen.queryByRole("button", {
         name: "Try it without saving",

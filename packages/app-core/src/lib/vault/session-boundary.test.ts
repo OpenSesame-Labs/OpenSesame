@@ -5,6 +5,10 @@ import {
   syncInstalledTypes,
   totpCode,
 } from "@opensesame/vault-core";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "./password-unlock.test-support.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
 import {
@@ -71,7 +75,7 @@ describe("vault session boundary", () => {
 
   it("installs item types only after the second step, and clears them on lock", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await createVaultWithPasswordForTests(store, PASSWORD);
     const installed = await store.installItemTypeDefinition(RESIDENT_ID);
     expect(installed.ok).toBe(true);
     expect(itemTypeRegistry().has("resident-id")).toBe(true);
@@ -84,7 +88,7 @@ describe("vault session boundary", () => {
     expect(itemTypeRegistry().has("resident-id")).toBe(false);
 
     const reopened = new VaultStore();
-    await reopened.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     expect(itemTypeRegistry().has("resident-id")).toBe(false);
     await expect(reopened.confirmTotp("000000")).rejects.toBeInstanceOf(

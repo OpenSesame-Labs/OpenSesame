@@ -8,7 +8,13 @@ import { withCurrentCredentialRetiredGuard } from "./current-credential-retired-
 import { headerWithNewPassword, headerWithPassword } from "./master-wrap.js";
 import { assertNewVaultScopeEmpty } from "./new-vault-scope-guard.js";
 import { wrapVaultKeyWithPin } from "./unlock-methods.js";
-import { assertNewPassword, assertNewPin } from "./unlock-secret-guard.js";
+import {
+  assertNewPassword,
+  assertNewPin,
+  passwordSealLegacyAllowed,
+  refusePasswordUnseal,
+} from "./unlock-secret-guard.js";
+
 type CredentialHost = Readonly<{
   context: () => () => void;
   header: () => VaultHeader | null;
@@ -44,7 +50,7 @@ async function createPinMaterial(pin: string) {
 function creation(host: CredentialHost) {
   const create = async (
     candidate: string,
-    material: () => ReturnType<typeof createVault>,
+    material: () => ReturnType<typeof createVault> | Promise<Awaited<ReturnType<typeof createPinMaterial>>>,
   ) => {
     host.allowCreation();
     await withCurrentCredentialRetiredGuard(
@@ -71,6 +77,7 @@ function creation(host: CredentialHost) {
   return {
     create: (password: string, hint?: string) =>
       create(password, async () => {
+        if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
         await assertNewPassword(password);
         return createVault(password, hint);
       }),
@@ -81,6 +88,7 @@ export function createStoreCredentialApi(host: CredentialHost) {
   return {
     ...creation(host),
     async enrollPassword(password: string) {
+      if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
       const header = host.unlockedHeader();
       const raw = host.raw();
       await withCurrentCredentialRetiredGuard(
@@ -110,6 +118,7 @@ export function createStoreCredentialApi(host: CredentialHost) {
       );
     },
     async changeMasterPassword(current: string, next: string, hint?: string) {
+      if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
       host.allowMutation();
       if (!host.header()) throw new Error("There is no vault to re-key.");
       const header = host.unlockedHeader();

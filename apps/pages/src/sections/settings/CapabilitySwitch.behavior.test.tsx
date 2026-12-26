@@ -3,7 +3,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CapabilitySwitch } from "./CapabilitySwitch.js";

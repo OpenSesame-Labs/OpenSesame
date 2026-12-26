@@ -1,4 +1,5 @@
 import { createItem } from "@opensesame/vault-core";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./vault/password-unlock.test-support.js";
 import { expect, it } from "vitest";
 import { installFileBackedVfs } from "./secret-fs/install.js";
 import { makeMemorySecretFiles } from "./secret-fs/memory.js";
@@ -14,11 +15,11 @@ it("a legacy file backend unlocks a no-quorum vault without guarded IAM writes",
   const reopened = newStore();
   try {
     expect(vfsSeams.writeRawGuarded).toBeUndefined();
-    await source.create(PASSWORD);
+    await createVaultWithPasswordForTests(source, PASSWORD);
     await source.saveItem(createItem("note", "Legacy backend retained note"));
     source.lock();
     reopened.rehydrate();
-    await reopened.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
     expect(reopened.isUnlocked()).toBe(true);
     expect(reopened.getSnapshot().trustedUnlock).toBeNull();
     expect(reopened.getSnapshot().items.map((item) => item.name)).toEqual([

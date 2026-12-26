@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { kvFlush, kvForgetAll } from "../kv.js";
 import { kvGet } from "../kv.js";
 import { VaultStore } from "../vault/store.js";
@@ -105,7 +106,7 @@ it("a durable vault reloads the saved login through its existing password creden
     code: "stale",
   });
   const restored = new VaultStore();
-  await restored.unlock(password);
+  await unlockVaultWithPasswordForTests(restored, password);
   try {
     const reopened = createLocalVaultBackend(restored);
     const next = await reopened.authenticate(

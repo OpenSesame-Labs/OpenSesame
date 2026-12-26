@@ -1,4 +1,5 @@
 /** Actual AES/storage/owner controls; only physical IO completion and failure are held. */
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../password-unlock.test-support.js";
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -52,7 +53,7 @@ function gate() {
 async function owner() {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
   const item = vaultCore.createItem("note", "rekey ownership control");
   item.notes = "the original owner BODY survives failed file publication";
   await store.saveItem(item);
@@ -75,7 +76,7 @@ async function reopen(
 ): Promise<VaultStore> {
   const fresh = new VaultStore();
   stores.push(fresh);
-  await fresh.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(fresh, PASSWORD);
   expect(fresh.getSnapshot().status).toBe("unlocked");
   expect(
     fresh.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,

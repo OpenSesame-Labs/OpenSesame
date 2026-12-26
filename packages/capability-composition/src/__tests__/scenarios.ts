@@ -3,7 +3,7 @@
  * (MODEL-07/08) and property suites. A scenario is a policy, an optional
  * workspace and vault restriction, a selection and a transport choice.
  */
-import * as fc from "fast-check";
+import fc from "fast-check";
 import {
   FIXTURE_CATALOG,
   FIXTURE_INSTALLATION,

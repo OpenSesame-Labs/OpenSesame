@@ -252,17 +252,32 @@ describe("the configuration choice (ADR 0154)", () => {
     }
   });
 
-  it("records a skip without committing a configuration", async () => {
+  it("applies Default once when Skip all is pressed twice on the choice", async () => {
+    const onDone = vi.fn();
+    const before = double.commits.length;
+    render(<SetupScreen onDone={onDone} />);
+    const skip = screen.getByRole("button", { name: "Skip all" });
+    fireEvent.click(skip);
+    fireEvent.click(skip);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(double.commits).toHaveLength(before + 1);
+    expect(completeSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies Default when Skip all leaves the choice before a configuration is committed", async () => {
     const onDone = vi.fn();
     const before = double.commits.length;
     render(<SetupScreen onDone={onDone} />);
     fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(double.commits).toHaveLength(before);
-    expect(completeSetup).toHaveBeenCalledWith(
-      expect.objectContaining({
-        skipped: expect.arrayContaining(["capabilities"]),
-      }),
-    );
+    expect(double.commits).toHaveLength(before + 1);
+    expect(double.commits.at(-1)?.draft?.selectedOptional).toEqual([
+      ...DEFAULT_EXTENSIONS,
+    ]);
+    expect(completeSetup).toHaveBeenCalledWith({
+      ways: [],
+      service: false,
+      skipped: [],
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { createItem, readVaultFile } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import { afterEach, expect, it } from "vitest";
 import { readDeviceRows } from "../device-connector-records.js";
 import { kvForgetAll } from "../kv.js";
@@ -60,7 +61,7 @@ it("saves and cold-reloads the encrypted native mode through the actual common f
   );
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   await hydrateSecretBackendConnections();
   f.bind();
   const handle = await connectSecretBackend(saved.connectionId);
@@ -139,7 +140,7 @@ it("rejects genuine rollback through a newly activated saved runtime after cold 
   );
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   await hydrateSecretBackendConnections();
   f.bind();
   f.state.bytes = old;

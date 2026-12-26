@@ -26,12 +26,13 @@ import {
   versionedPath,
 } from "./vault-on-files.support.js";
 import { tamperCases } from "./vault-on-files-tamper.conformance.js";
+import { createVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 
 function layoutCases(inProcess: InProcess): void {
   it("keeps each secret in a file of its own, named for it and its folder", () =>
     inProcess(async (files, _restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       const folder = await store.addFolder("work/aws");
       await store.saveItem(secret("Prod Deploy", MARKER, folder.id), folder);
       await store.saveItem(secret("wifi"));
@@ -84,7 +85,7 @@ function layoutCases(inProcess: InProcess): void {
   it("keeps no secret value in the clear anywhere in the directory", () =>
     inProcess(async (files, _restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       await store.saveItem(secret("wifi"));
       for (const path of await run(files.list(""))) {
         const content = text((await run(files.read(path))).bytes);
@@ -96,7 +97,7 @@ function layoutCases(inProcess: InProcess): void {
   it("opens again in a new process with every secret as it was", () =>
     inProcess(async (_files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       const folder = await store.addFolder("home");
       await store.saveItem(secret("wifi", "pw-1", folder.id), folder);
       await store.saveItem(secret("alarm", "pw-2"));
@@ -114,7 +115,7 @@ function editCases(inProcess: InProcess): void {
   it("rewrites only the secret that changed, and the manifest, in the process that made it and the next", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       await store.saveItems([secret("one", "1"), secret("two", "2")]);
       const touched = async (edit: VaultStore) => {
         const before = await tree(files);
@@ -146,7 +147,7 @@ function editCases(inProcess: InProcess): void {
   it("moves a secret's file when it is renamed, and removes it when it is purged", () =>
     inProcess(async (files, _restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       const item = secret("old name");
       await store.saveItem(item);
       await store.saveItem({ ...item, name: "new name" });
@@ -164,7 +165,7 @@ function editCases(inProcess: InProcess): void {
   it("keeps two secrets of one name in two files", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       await store.saveItems([secret("same", "a"), secret("same", "b")]);
       expect(await run(files.list("personal/secrets"))).toHaveLength(2);
       const reopened = await restart();
@@ -181,7 +182,7 @@ function raceAndFailureCases(inProcess: InProcess): void {
   it("fails a save that lost a race, and keeps the winner's secrets", () =>
     inProcess(async (files, _restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       await store.saveItem(secret("a", "mine"));
       const manifest = (await run(files.read("personal/vault.json"))).bytes;
       // Another writer moves the vault on.
@@ -221,7 +222,7 @@ function raceAndFailureCases(inProcess: InProcess): void {
     };
     return inProcess(async (_files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       const item = secret("a", "v1");
       await store.saveItem(item);
       outage.on = true;
@@ -246,7 +247,7 @@ function lifecycleCases(inProcess: InProcess): void {
   it("moves a flat vault from before this layout onto files at its next save", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       await store.saveItem(secret("a", "kept"));
       // Rebuild what an older process left: one flat body and no documents.
       const flat =
@@ -276,7 +277,7 @@ function lifecycleCases(inProcess: InProcess): void {
   it("removes every secret's file when the vault is destroyed", () =>
     inProcess(async (files, _restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       await store.saveItems([secret("a"), secret("b")]);
       await store.destroy();
       const left = await run(files.list(""));
@@ -295,7 +296,7 @@ function folderCases(inProcess: InProcess): void {
   it("makes a folder a directory, empty or not, and brings it back", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       const empty = await store.addFolder("clients/acme");
       const full = await store.addFolder("home");
       await store.saveItem(secret("wifi", "pw", full.id), full);
@@ -325,7 +326,7 @@ function folderCases(inProcess: InProcess): void {
   it("moves a folder's directory and its secrets when it is renamed, and removes it when deleted", () =>
     inProcess(async (files, restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       const folder = await store.addFolder("old");
       await store.saveItem(secret("wifi", "pw", folder.id), folder);
       await store.renameFolder(folder.id, "new");
@@ -353,7 +354,7 @@ function folderCases(inProcess: InProcess): void {
   it("keeps two folders that spell one directory in two marker files", () =>
     inProcess(async (files, _restart, newStore) => {
       const store = newStore();
-      await store.create(PASSWORD);
+      await createVaultWithPasswordForTests(store, PASSWORD);
       await store.addFolder("Work Stuff");
       await store.addFolder("Work-Stuff");
       const markers = (await run(files.list("personal/secrets"))).filter(

@@ -24,7 +24,7 @@ class ConsumerEdgeTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="cve-lite-edges-")
         self.root = Path(self.tmp.name)
         tool = self.root / "tool"
-        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.49.0"})
+        write_json(tool / "package.json", {"name": "cve-lite-cli", "version": "1.48.0"})
         self.executable = tool / "dist/index.js"
         self.executable.parent.mkdir(parents=True)
         self.executable.write_text("")

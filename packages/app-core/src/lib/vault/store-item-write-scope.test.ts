@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
 import {
   createCredential,
   createItem,
@@ -39,7 +40,7 @@ beforeEach(async () => {
   writeLastVaultId(PERSONAL_TOMB);
   resetPasswordHistoryForTest();
   store = new VaultStore();
-  await store.create(PASSWORD);
+  await createVaultWithPasswordForTests(store, PASSWORD);
 });
 
 afterEach(async () => {
@@ -104,7 +105,7 @@ it.each(["single", "batch"])(
     writeLastVaultId(PERSONAL_TOMB);
     const reopened = new VaultStore();
     reopened.rehydrate();
-    await reopened.unlock(PASSWORD);
+    await unlockVaultWithPasswordForTests(reopened, PASSWORD);
     expect(reopened.getSnapshot().items.map((item) => item.name)).toEqual([
       original.name,
     ]);
@@ -126,6 +127,6 @@ it("refuses a cancelled connection's staged tokens before the queued mutation", 
   expect(store.getSnapshot().items).toEqual([]);
   await store.flushPendingWrites();
   store.lock();
-  await store.unlock(PASSWORD);
+  await unlockVaultWithPasswordForTests(store, PASSWORD);
   expect(store.getSnapshot().items).toEqual([]);
 });

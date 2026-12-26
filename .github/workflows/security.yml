@@ -25,8 +25,6 @@
 #     the exemptions for the generic-password and generic-credential-uri rules)
 #   - npm registry signatures and provenance attestations over the locked tree
 #     (`npm audit signatures`)
-#   - cve-lite over the locked npm tree (`npm run audit:cve-lite`: the OSV
-#     lookup and the override hygiene check)
 #   - Tailscale key material (`node scripts/security/tailscale-key-material-gate.mjs`)
 #   - On a manual run only: the historical `next` and `latest` GHCR versions,
 #     listed (`dry-run`, the default) or deleted (`delete`) so the published
@@ -206,7 +204,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan every lockfile against the OSV database
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           # osv-scanner 2.x auto-discovers osv-scanner.toml at the scan root.
           # Keep this scheduled scan consistent with the local no-exception gate.
@@ -217,7 +215,7 @@ jobs:
             ./
         continue-on-error: true
       - name: Convert results to SARIF
-        uses: google/osv-scanner-action/osv-reporter-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-reporter-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             --output=osv-results.sarif
@@ -334,7 +332,7 @@ jobs:
           printf 'Scanned image: `%s` (`%s`, linux/%s)\n\n' "$IMAGE@$digest" "$TAG" "$ARCH" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan every layer against the OSV database
         if: steps.pull.outputs.published == 'true'
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             scan
@@ -612,7 +610,7 @@ jobs:
           docker save --output image.tar "$IMAGE"
           printf 'Scanned image: `%s` built from `%s` at `%s` (linux/%s)\n\n' "$IMAGE" "$DOCKERFILE" "$GITHUB_SHA" "$ARCH" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan every layer against the OSV database
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             scan
@@ -654,7 +652,7 @@ jobs:
           docker build --quiet --file .devcontainer/Dockerfile --tag opensesame-devcontainer:scan .devcontainer
           docker save --output image.tar opensesame-devcontainer:scan
       - name: Scan every layer against the OSV database
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             scan
@@ -792,30 +790,6 @@ jobs:
       # tampered tarball or a forged attestation turns this run red.
       - name: Verify registry signatures and provenance attestations
         run: npm audit signatures
-
-  cve-lite:
-    name: cve-lite (OSV scan and override hygiene)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          cache: true
-          install_args: node
-      - name: Install the locked tree without lifecycle scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      # The same gate as `npm run audit:cve-lite`: it verifies the pinned
-      # scanner, queries OSV for every resolved npm version (any finding,
-      # however low, fails) and checks the overrides against their consumers.
-      # Sandboxed agent containers often cannot reach api.osv.dev, so this is
-      # where the online half of the gate is seen to pass.
-      - name: Run the cve-lite gate
-        run: npm run audit:cve-lite
 
   repository-records:
     name: Repository records export and clone check

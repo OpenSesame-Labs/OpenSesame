@@ -13,7 +13,7 @@ import {
   screen,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { Notices } from "./Notices.js";

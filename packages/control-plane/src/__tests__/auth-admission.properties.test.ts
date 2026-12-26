@@ -1,5 +1,5 @@
 import { overlapCast } from "@opensesame/os-domain";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import vectors from "../../../../spec/auth-verification/decision-vectors.json" with {
   type: "json",

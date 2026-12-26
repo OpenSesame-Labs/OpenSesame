@@ -40,7 +40,6 @@ const NOTICE_DISMISS_HOMES = new Set([
  * consent is worded for the same reason: the word says what is agreed to.
  */
 const PLAIN_KEY_HOMES = new Set([
-  "apps/pages/src/screens/door/CreateVaultForm.tsx",
   "apps/pages/src/components/RecoveryKeyOffer.tsx",
   "apps/pages/src/screens/capabilities/CapabilityReview.tsx",
   "apps/pages/src/screens/BrokerAuthorize.tsx",

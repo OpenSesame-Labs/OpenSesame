@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import * as fc from "fast-check";
+import fc from "fast-check";
 import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import { useRovingTabs } from "./use-roving-tabs.js";

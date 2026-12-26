@@ -1,4 +1,5 @@
 import { overlapCast } from "@opensesame/os-domain";
+import { unlockVaultWithPasswordForTests } from "./password-unlock.test-support.js";
 import {
   type AccountItem,
   createItem,
@@ -281,7 +282,7 @@ describe("VaultStore password retirement", () => {
     const { header } = await createVault(MASTER);
     kvSet(HEADER_KEY, JSON.stringify(header));
     const store = new VaultStore();
-    await store.unlock(MASTER);
+    await unlockVaultWithPasswordForTests(store, MASTER);
     return store;
   }
 

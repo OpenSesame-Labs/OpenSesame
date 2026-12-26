@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { unlockVaultWithPasswordForTests } from "../vault/password-unlock.test-support.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -68,7 +69,7 @@ it("keeps real SDK private state in a vault Token credential, seals it on disk a
   ).rejects.toThrow();
   vaultStore.lock();
   expect(() => readBrowserNodeState(initial.record)).toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   expect(readBrowserNodeState(initial.record)).toEqual(state);
 });
 it("refuses private state replacement, retired credentials and cancelled writes", async () => {
@@ -147,7 +148,7 @@ it("does not publish a pending node-state write after lock or reopen it in anoth
   );
   vaultStore.lock();
   await expect(pending).rejects.toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await unlockVaultWithPasswordForTests(vaultStore, runtimePassword);
   expect(readBrowserNodeState(initial.record)).toEqual({});
 });
 

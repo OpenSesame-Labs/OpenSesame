@@ -22,6 +22,7 @@ import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 import { buildDriveSnapshot } from "./snapshot.js";
+import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
 
 const PASSWORD = "correct horse battery staple";
 const PERSONAL_PASSWORD = "an entirely separate personal passphrase";
@@ -76,7 +77,7 @@ describe("a project vault on a second device", () => {
     // The laptop's project vault, with one item, on the drive.
     await onDevice(laptop, async () => {
       scopeTo(laptop, PROJECT);
-      await laptop.store.create(PASSWORD);
+      await createVaultWithPasswordForTests(laptop.store, PASSWORD);
       await laptop.store.saveItem(createItem("note", "deploy keys"));
     });
     await sync(laptop, drive);
@@ -107,7 +108,7 @@ describe("a project vault on a second device", () => {
     // Switched to it, the project opens with its own password.
     await onDevice(phone, async () => {
       scopeTo(phone, PROJECT);
-      await phone.store.unlock(PASSWORD);
+      await unlockVaultWithPasswordForTests(phone.store, PASSWORD);
     });
     expect(itemNames(phone)).toEqual(["deploy keys"]);
     expect(await sync(phone, drive)).toMatchObject({ pushed: false });
@@ -122,7 +123,7 @@ describe("a project vault on a second device", () => {
     // And the personal vault still opens, with what it had.
     await onDevice(phone, async () => {
       scopeTo(phone, PERSONAL_PROJECT_ID);
-      await phone.store.unlock(PERSONAL_PASSWORD);
+      await unlockVaultWithPasswordForTests(phone.store, PERSONAL_PASSWORD);
     });
     expect(itemNames(phone)).toEqual(["my own"]);
   });
@@ -134,7 +135,7 @@ describe("a project vault on a second device", () => {
     for (const on of [laptop, phone]) {
       await onDevice(on, async () => {
         scopeTo(on, PROJECT);
-        await on.store.create(PASSWORD);
+        await createVaultWithPasswordForTests(on.store, PASSWORD);
       });
     }
     await sync(laptop, drive);
@@ -151,7 +152,7 @@ describe("a project vault on a second device", () => {
     const laptop = device("laptop");
     await onDevice(laptop, async () => {
       scopeTo(laptop, PROJECT);
-      await laptop.store.create(PASSWORD);
+      await createVaultWithPasswordForTests(laptop.store, PASSWORD);
     });
     const sealed = await onDevice(laptop, () => laptop.store.sealedSnapshot());
     const forged = { ...buildDriveSnapshot(sealed), tomb: "prj_../personal" };
