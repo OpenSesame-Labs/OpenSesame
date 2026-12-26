@@ -107,6 +107,54 @@ async function persist(draft: VaultItem): Promise<{
     : { ok: false, message: result.message, saved };
 }
 
+describe("persistEditorDraft sealed titles", () => {
+  it("seals a derived host/user title without turning it into a folder", async () => {
+    const account = makeAccount({
+      name: "",
+      username: "ada",
+      uris: [
+        { id: "u1", uri: "https://www.example.com/login", match: "domain" },
+      ],
+    });
+    const saved: VaultItem[] = [];
+    const result = await persistEditorDraft({
+      draft: account,
+      existing: undefined,
+      items: [],
+      writer: {
+        saveItem: async (item) => {
+          saved.push(item);
+        },
+        saveItems: async () => {
+          throw new Error("unexpected saveItems");
+        },
+      },
+      locate: () => ({ name: "", folderId: "work" }),
+      pendingDeliveryId: undefined,
+      issuanceKey: "issue-1",
+      rememberIssued: () => undefined,
+      clearDelivery: () => undefined,
+    });
+    expect(result.ok).toBe(true);
+    expect(saved[0]).toMatchObject({
+      name: "example.com/ada",
+      folderId: "work",
+    });
+  });
+
+  it("refuses a derived title that cannot be a sealed name", async () => {
+    const account = makeAccount({
+      name: "",
+      username: "../ada",
+      uris: [{ id: "u1", uri: "https://example.com", match: "domain" }],
+    });
+    const result = await persist(account);
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/above the vault root/);
+    expect(result.saved).toEqual([]);
+  });
+});
+
 describe("editorSaveIssue legacy passwords", () => {
   it("allows a metadata save when the canonical password is Sphinx", () => {
     expect(

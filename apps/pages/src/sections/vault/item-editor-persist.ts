@@ -38,6 +38,10 @@ import {
   settleForSave,
   settleMethods,
 } from "./account-secrets.js";
+import {
+  editorSealedTitle,
+  refuseUnlocatedTitle,
+} from "./item-editor-sealed-title.js";
 
 export type EditorPersistResult =
   | { ok: true; id: string; folderId: string | null }
@@ -305,22 +309,6 @@ async function prepareEditorDraft(
   return { next, deliveryId, retirement };
 }
 
-function saveNameFor(input: EditorPersistInput, typedName: string): string {
-  if (input.draft.kind === "account") {
-    return (
-      resolveAccountSaveName(
-        input.draft,
-        input.accountNameExplicit ?? false,
-        typedName,
-      ) ?? typedName
-    );
-  }
-  if (!typedName.trim()) {
-    return resolveSaveName(input.draft, false, "") ?? typedName;
-  }
-  return typedName;
-}
-
 /** Seal `draft`. The caller navigates; this only writes. */
 export async function persistEditorDraft(
   input: EditorPersistInput,
@@ -329,6 +317,12 @@ export async function persistEditorDraft(
     // Path resolution throws for `..` and over-long names. That refusal is a
     // save result, same as a validation issue, not an unhandled rejection.
     const location = input.locate();
+    const sealedName = editorSealedTitle(
+      input.draft,
+      location.name,
+      input.accountNameExplicit ?? false,
+    );
+    if (sealedName !== location.name) refuseUnlocatedTitle(sealedName);
     const rejected = editorSaveIssue(input.draft, {
       accountNameExplicit: input.accountNameExplicit,
       typedName: location.name,
@@ -337,7 +331,7 @@ export async function persistEditorDraft(
     const prepared = await prepareEditorDraft(
       {
         ...input.draft,
-        name: saveNameFor(input, location.name),
+        name: sealedName,
         folderId: location.folderId,
       },
       input,
