@@ -1,14 +1,14 @@
 /** @vitest-environment jsdom */
 
-import {
-  observeGuideTarget,
-  resolveGuideTargetElement,
-} from "@opensesame/app-core/tutorial/registry/targets.js";
+import * as guideTargets from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { PasswordMethod } from "@opensesame/vault-core";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasswordControl } from "./PasswordControl.js";
+
+const { observeGuideTarget, resolveGuideTargetElement } = guideTargets;
 
 afterEach(() => cleanup());
 
@@ -198,5 +198,33 @@ describe("PasswordControl generate key", () => {
     await waiting;
     expect(advanced).toHaveBeenCalledTimes(1);
     expect(onEdit).toHaveBeenCalled();
+  });
+
+  it("reports a typed password once per empty-to-filled transition", async () => {
+    const report = vi.spyOn(guideTargets, "reportGuideActivation");
+    function Harness() {
+      const [current, setCurrent] = useState<PasswordMethod>({
+        ...method(),
+        secret: "",
+        generator: { id: "manual" },
+      });
+      return (
+        <PasswordControl
+          method={current}
+          onEdit={setCurrent}
+          options={{ open: false, controls: "m1-options", onToggle: () => {} }}
+        />
+      );
+    }
+    render(<Harness />);
+    const field = screen.getByPlaceholderText(
+      "Enter a password or tap generate",
+    );
+    await userEvent.type(field, "abc");
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith("editor.generate-password");
+    await userEvent.clear(field);
+    await userEvent.type(field, "d");
+    expect(report).toHaveBeenCalledTimes(2);
   });
 });

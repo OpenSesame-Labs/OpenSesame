@@ -1,11 +1,18 @@
+import * as passwordHistory from "@opensesame/app-core/lib/vault/password-history.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   DEFAULT_RULES,
   type PasswordMethod,
+  type VaultItem,
   manualPassword,
 } from "@opensesame/vault-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeAccount } from "./account.test-support.js";
-import { editorSaveIssue } from "./item-editor-persist.js";
+import {
+  type EditorPersistInput,
+  editorSaveIssue,
+  persistEditorDraft,
+} from "./item-editor-persist.js";
 
 const AT = "2026-08-01T00:00:00.000Z";
 
@@ -109,5 +116,118 @@ describe("editorSaveIssue legacy passwords", () => {
         typedName: "Bank",
       }),
     ).toMatchObject({ focus: "password" });
+  });
+});
+
+function passwordIds(item: VaultItem): string[] {
+  if (item.kind !== "account") return [];
+  return item.methods
+    .filter((method) => method.type === "password")
+    .map((method) => method.id);
+}
+
+function persistInput(draft: VaultItem): EditorPersistInput & {
+  writer: {
+    saveItem: ReturnType<typeof vi.fn<(item: VaultItem) => Promise<void>>>;
+    saveItems: ReturnType<typeof vi.fn>;
+  };
+} {
+  const saveItem = vi.fn<(item: VaultItem) => Promise<void>>(async () => {});
+  const saveItems = vi.fn(async () => {});
+  return {
+    draft,
+    existing: draft,
+    items: [draft],
+    writer: { saveItem, saveItems },
+    locate: () => ({ name: "Bank", folderId: null }),
+    accountNameExplicit: true,
+    pendingDeliveryId: undefined,
+    issuanceKey: "issue-1",
+    rememberIssued: () => {},
+    clearDelivery: () => {},
+  };
+}
+
+describe("persistEditorDraft password retirement", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function accountWithExtra() {
+    const account = makeAccount({
+      id: "itm_retire",
+      name: "Bank",
+      username: "ada",
+      password: "live-secret",
+    });
+    account.methods.push(
+      manualPassword("extra-pass", "older-secret", AT),
+      sealedMethod("sealed-extra"),
+    );
+    return account;
+  }
+
+  function useSnapshot(status: "unlocked" | "locked", tomb: string): void {
+    const current = vaultStore.getSnapshot();
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...current,
+      status,
+      tomb,
+    });
+  }
+
+  it("records retired passwords only after the vault write commits", async () => {
+    useSnapshot("unlocked", "tomb-a");
+    const order: string[] = [];
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockImplementation(async () => {
+        order.push("retire");
+      });
+    const input = persistInput(accountWithExtra());
+    input.writer.saveItem.mockImplementation(async () => {
+      order.push("save");
+      expect(retire).not.toHaveBeenCalled();
+    });
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({ ok: true, id: "itm_retire", folderId: null });
+    expect(order).toEqual(["save", "retire"]);
+    const saved = input.writer.saveItem.mock.calls[0]?.[0];
+    expect(saved && passwordIds(saved)).toEqual([
+      "itm_retire:password",
+      "sealed-extra",
+    ]);
+    expect(retire).toHaveBeenCalledWith("tomb-a", "itm_retire", [
+      { methodId: "extra-pass", password: "older-secret" },
+    ]);
+  });
+
+  it("does not record history when the save fails", async () => {
+    useSnapshot("unlocked", "tomb-a");
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockResolvedValue(undefined);
+    const input = persistInput(accountWithExtra());
+    input.writer.saveItem.mockRejectedValue(new Error("disk full"));
+    const result = await persistEditorDraft(input);
+    expect(result).toMatchObject({ ok: false, message: "disk full" });
+    expect(retire).not.toHaveBeenCalled();
+  });
+
+  it("keeps extra secrets when the vault is not unlocked", async () => {
+    useSnapshot("locked", "tomb-a");
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockResolvedValue(undefined);
+    const input = persistInput(accountWithExtra());
+    const result = await persistEditorDraft(input);
+    expect(result.ok).toBe(true);
+    const saved = input.writer.saveItem.mock.calls[0]?.[0];
+    expect(saved && passwordIds(saved)).toEqual([
+      "itm_retire:password",
+      "extra-pass",
+      "sealed-extra",
+    ]);
+    expect(retire).not.toHaveBeenCalled();
   });
 });

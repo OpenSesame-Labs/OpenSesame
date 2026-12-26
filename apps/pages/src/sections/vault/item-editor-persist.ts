@@ -7,7 +7,10 @@ import {
   acknowledgeCertificateDelivery,
   issueCertificate,
 } from "@opensesame/app-core/lib/certs.js";
-import { primaryPasswordMethod } from "@opensesame/app-core/lib/vault/account-single-password.js";
+import {
+  type RetiredAccountPassword,
+  primaryPasswordMethod,
+} from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
@@ -180,10 +183,25 @@ function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
+type PendingRetirement = {
+  tomb: string;
+  passwords: RetiredAccountPassword[];
+};
+
 type PreparedEditorDraft = {
   next: VaultItem;
   deliveryId: string | undefined;
+  /** Plaintext removed from `next`, recorded only after the vault write commits. */
+  retirement?: PendingRetirement;
 };
+
+/** Where retired passwords can be recorded. A locked vault has no such place. */
+function retirementTomb(): string | undefined {
+  const snapshot = vaultStore.getSnapshot();
+  if (snapshot.status !== "unlocked") return undefined;
+  const tomb = snapshot.tomb.trim();
+  return tomb.length > 0 ? tomb : undefined;
+}
 
 /**
  * Validate, issue, and settle before the vault write. A certificate that
@@ -195,6 +213,7 @@ async function prepareEditorDraft(
 ): Promise<PreparedEditorDraft> {
   let next = located;
   let deliveryId = input.pendingDeliveryId;
+  let retirement: PendingRetirement | undefined;
   if (next.kind === "account") {
     next = { ...next, uris: websitesForSave(next.uris) };
     await validateWebsitePatterns(next.uris);
@@ -222,17 +241,23 @@ async function prepareEditorDraft(
     input.rememberIssued(next, deliveryId);
   }
   if (next.kind === "account") {
-    const settled = settleForSave(
-      next,
-      input.existing?.kind === "account" ? input.existing : undefined,
-    );
-    next = settled.account;
-    const tomb =
-      vaultStore.getSnapshot().status === "unlocked"
-        ? vaultStore.getSnapshot().tomb
-        : undefined;
-    if (tomb && settled.retiredPasswords.length > 0) {
-      await retireAccountPasswords(tomb, next.id, settled.retiredPasswords);
+    const existing =
+      input.existing?.kind === "account" ? input.existing : undefined;
+    const settled = settleForSave(next, existing);
+    const tomb = retirementTomb();
+    // Collapsed methods are part of the save, and their history is written
+    // only after that save commits. With no tomb, the extras stay: dropping
+    // them here would lose secrets history cannot record.
+    if (settled.retiredPasswords.length > 0 && !tomb) {
+      next = {
+        ...next,
+        methods: settleMethods(next.methods, existing?.methods ?? []),
+      };
+    } else {
+      next = settled.account;
+      if (tomb && settled.retiredPasswords.length > 0) {
+        retirement = { tomb, passwords: settled.retiredPasswords };
+      }
     }
   }
   if (next.kind === "credential") {
@@ -242,7 +267,7 @@ async function prepareEditorDraft(
     );
     next = { ...next, method };
   }
-  return { next, deliveryId };
+  return { next, deliveryId, retirement };
 }
 
 function saveNameFor(input: EditorPersistInput, typedName: string): string {
@@ -288,6 +313,13 @@ export async function persistEditorDraft(
       prepared.next,
       location.folder,
     );
+    if (prepared.retirement) {
+      await retireAccountPasswords(
+        prepared.retirement.tomb,
+        prepared.next.id,
+        prepared.retirement.passwords,
+      );
+    }
     if (prepared.deliveryId) {
       await acknowledgeCertificateDelivery(prepared.deliveryId);
       input.clearDelivery();
