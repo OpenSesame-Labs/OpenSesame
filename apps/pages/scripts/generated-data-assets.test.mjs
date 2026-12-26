@@ -48,7 +48,7 @@ test.each(catalogInputs)(
   "$exportName extracts the exact authored catalog behind source and value pins",
   (input) => {
     const data = readPackedGeneratedData(input.source, input);
-    assert.equal(data.descriptors.length, 46);
+    assert.equal(data.descriptors.length, 47);
     assert.equal(data.descriptors[0].id, "shell.navigation");
     assert.equal(data.descriptors.at(-1).id, "vault.browser-autofill");
     assert.deepEqual(

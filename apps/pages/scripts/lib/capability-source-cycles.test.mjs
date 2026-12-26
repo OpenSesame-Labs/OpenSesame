@@ -28,7 +28,8 @@ test("capability runtime closures have no first-party static import cycles", asy
     write: false,
     outdir: "out",
     logLevel: "silent",
-    external: ["crypto", "node:*", "virtual:*"],
+    // An asset `?url` import is a file name, not code.
+    external: ["crypto", "node:*", "virtual:*", "*?url"],
   });
   const edges = Object.entries(metafile.inputs).flatMap(([from, input]) =>
     input.imports
