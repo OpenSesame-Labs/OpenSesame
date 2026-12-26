@@ -350,8 +350,9 @@ async function walkOnce(walk) {
       browser = await launchBrowser(engine);
     } catch (launchError) {
       // Launch only. Assertion failures stay failures. A missing WebKit
-      // install skips this walk. Do not rerun it on Chromium under the
-      // WebKit name.
+      // install is logged, then fails the walk. Do not rerun it on Chromium
+      // under the WebKit name. The merge stays red until WebKit actually
+      // launches.
       if (
         walk.gateOnly &&
         engine === "webkit" &&
@@ -362,7 +363,9 @@ async function walkOnce(walk) {
         console.log(
           `SKIP ${walk.name}: WebKit browser is not installed (${message}).`,
         );
-        return;
+        throw new Error(
+          "WebKit browser is not installed; the merge gate requires a WebKit attempt",
+        );
       }
       throw launchError;
     }

@@ -295,6 +295,29 @@ describe("the configuration choice (ADR 0154)", () => {
     }
   });
 
+  it("lets Skip all retry when finish throws after the configuration is stored", async () => {
+    completeSetup.mockImplementationOnce(() => {
+      throw new Error("record failed");
+    });
+    const onDone = vi.fn();
+    const before = double.commits.length;
+    render(<SetupScreen onDone={onDone} />);
+    fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "Skip all" })
+          .hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    expect(onDone).not.toHaveBeenCalled();
+    expect(double.commits).toHaveLength(before + 1);
+    fireEvent.click(screen.getByRole("button", { name: "Skip all" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(double.commits).toHaveLength(before + 2);
+    expect(completeSetup).toHaveBeenCalledTimes(2);
+  });
+
   it("applies Default once when Skip all is pressed twice on the choice", async () => {
     const onDone = vi.fn();
     const before = double.commits.length;
