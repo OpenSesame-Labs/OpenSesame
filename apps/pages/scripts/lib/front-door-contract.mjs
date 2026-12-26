@@ -101,7 +101,9 @@ export async function checkFrontDoor(page, check, text) {
  * contributions their capabilities register, so a household that never
  * chose external connectors is never asked for a directory endpoint —
  * which is the product requirement this walk exists to hold. Skip all
- * applies Default and opens the passkey seal.
+ * applies Default only on the choice screen, before Custom is opened.
+ * Skip all after that ceremony finishes the remaining steps and does not
+ * commit Default; the passkey seal alone does not prove a Default commit.
  */
 export async function walkSetupCeremony(page, check, snap) {
   await dismissGateOffers(page);
@@ -183,7 +185,27 @@ export async function walkSetupCeremony(page, check, snap) {
     "a purpose is a preview: nothing is applied until it is saved (ADR 0130 consent)",
   );
 
-  await page.getByRole("button", { name: "Skip all" }).click();
+  // Custom never stored a configuration. Close returns to the door
+  // without committing Default. Skip all on the choice screen is the
+  // press that calls commit("default") (SetupScreen skipAll).
+  await page
+    .locator(".setup__bar")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Set up your own", exact: true })
+    .waitFor({ timeout: 20_000 });
+  await dismissGateOffers(page);
+  await page.getByRole("button", { name: "Set up your own", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Default", exact: true })
+    .waitFor({ timeout: 20_000 });
+  check(
+    (await page.getByText("Skip setup — decide later").count()) === 1 &&
+      (await count(page, "button", "Custom", true)) === 1,
+    "Skip all still sits on the choice screen, where it applies Default",
+  );
+  await page.getByRole("button", { name: "Skip all", exact: true }).click();
   await page
     .getByRole("button", { name: "Create vault with passkey", exact: true })
     .waitFor({ timeout: 20_000 });
@@ -193,6 +215,6 @@ export async function walkSetupCeremony(page, check, snap) {
       (await count(page, "button", "Create vault with passkey")) === 1 &&
       (await count(page, "button", "Set up your own")) === 0 &&
       (await count(page, "button", "Create my vault", true)) === 0,
-    "skip all applies Default and opens the passkey seal",
+    "Skip all on the choice screen applies Default and opens the passkey seal",
   );
 }

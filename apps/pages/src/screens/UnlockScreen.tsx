@@ -418,7 +418,7 @@ function UnlockForm({
   const pinProblem =
     activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
   const createBlocked = firstRun
-    ? activeMethod !== "passkey" || !passkeyHost.ok
+    ? activeMethod !== "passkey" || !passkeyHost.ok || !passkeyOk
     : isCeremonyMethod(activeMethod)
       ? !passkeyHost.ok
       : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
@@ -467,7 +467,7 @@ function UnlockForm({
       <div className="unlock__heading">
         <h1 className="unlock__title">
           {unlockTitle({
-            signIn: showSignIn,
+            signIn: showSignIn || signInStage,
             signInStage,
             firstRun,
             awaitingSecondStep,

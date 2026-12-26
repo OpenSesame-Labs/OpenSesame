@@ -91,6 +91,7 @@ export async function sealByKeyboard(page, tabTo) {
     exact: true,
   });
   await expect(seal).toBeVisible({ timeout: 30_000 });
+  await expect(seal).toBeEnabled({ timeout: 30_000 });
   await tabTo(page, seal);
   await page.keyboard.press("Enter");
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
@@ -105,14 +106,22 @@ export async function sealByKeyboard(page, tabTo) {
 export async function addGoogleInSetup(page) {
   await dismissGateOffers(page);
   await doorSetup(page).click();
-  await page.getByRole("button", { name: "Custom", exact: true }).click();
+  await page
+    .locator(".capset__roads")
+    .getByRole("button", { name: "Custom", exact: true })
+    .first()
+    .click();
   await page
     .getByRole("tab", { name: "capabilities" })
     .waitFor({ state: "visible", timeout: 20_000 });
   await page
     .getByRole("button", { name: /Customize this installation/ })
     .click();
-  await page.getByRole("button", { name: /^Custom$/ }).click();
+  await page
+    .locator(".purpose")
+    .getByRole("button", { name: /^Custom/ })
+    .first()
+    .click();
   const federation = page
     .locator(".capcard__pick", { hasText: "Operator identity providers" })
     .first();
