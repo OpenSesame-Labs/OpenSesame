@@ -317,27 +317,22 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         setSealBlocked(!owned);
         return;
       }
-      // Abort still counts. A cancelled seal can leave the passkey vault
-      // without an owner, and Join must not open on the way out.
-      const owned = await directoryOwner(store.activeTomb());
+      // A cancelled seal is handled above. Any other throw is unfinished.
+      // An unlocked repair writes the owner and then offers the recovery
+      // key. The offer throwing leaves an owner. A locked-device rollback
+      // can land on a prior tomb that already has an owner, and
+      // offerRecoveryKey can throw after an empty-device seal. The
+      // directory can look owned while the vault is still locked or empty.
+      // That is not success: clearing failed and bumping the seal
+      // generation would open Join and skip the recovery sheet. The latch
+      // stays up so a retry can offer the key.
       const words =
         error instanceof Error
           ? error.message
           : "This browser could not seal a vault with a passkey";
-      // An unlocked repair writes the owner and then offers the recovery
-      // key. The offer throwing leaves an owner. That is not success:
-      // clearing failed and bumping the seal generation would open Join
-      // and skip the recovery sheet. The latch stays up so a retry can
-      // offer the key.
-      if (!owned || vaultStatus === "unlocked") {
-        setSealBlocked(true);
-        reportLiveOutcome("Live session", words);
-        setFailed(words);
-      } else {
-        setFailed("");
-        setSealBlocked(false);
-        setSealGeneration((generation) => generation + 1);
-      }
+      setSealBlocked(true);
+      reportLiveOutcome("Live session", words);
+      setFailed(words);
     } finally {
       sealInFlight.current = false;
       if (sealAbort.current === controller) {
