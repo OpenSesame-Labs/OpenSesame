@@ -57,8 +57,8 @@ function useAskDraft() {
     setRoutesState(next);
   };
   // A seal failure is not an ask the person can edit away. Clearing `failed`
-  // is not recovery. A later successful seal lifts the hold, and so does an
-  // open vault that already has an owner.
+  // is not recovery. A later successful seal lifts the hold. An owner on
+  // the open vault lifts only the missing-owner hold, not a recovery latch.
   const clearAskError = () => {
     if (joinDraft.sealBlocked) return;
     setFailed("");
@@ -209,8 +209,12 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   );
   // Re-derive the latch on every open tomb, including the first paint after
   // a reload that dropped it. Join stays disabled until this read settles.
-  // An owner clears the latch. An ownerless or unreadable directory sets it.
-  // sealGeneration bumps when a seal finishes so the same tomb is read again.
+  // An ownerless or unreadable directory sets the latch. An owner clears
+  // the missing-owner hold. A latch already up because the recovery offer
+  // still has to run (offerRecoveryKey threw, or the seal left it up on
+  // purpose) stays up, and so does its failure text, until a later seal
+  // offers the key. sealGeneration bumps when a seal finishes so the same
+  // tomb is read again.
   useEffect(() => {
     if (vaultStatus !== "unlocked") return;
     const tomb = activeTomb;
@@ -233,8 +237,15 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
         if (!live) return;
         const owned = directoryHasOwner(directory);
         if (owned) {
-          setSealBlocked(false);
-          if (joinDraft.failed === MISSING_OWNER) note("");
+          // The directory can already name an owner while the recovery
+          // sheet has not been offered. Dropping the latch here would open
+          // Join and skip that sheet.
+          const recoveryOwed =
+            joinDraft.sealBlocked && joinDraft.failed !== MISSING_OWNER;
+          if (!recoveryOwed) {
+            setSealBlocked(false);
+            if (joinDraft.failed === MISSING_OWNER) note("");
+          }
         } else {
           setSealBlocked(true);
           if (joinDraft.failed.length === 0) note(MISSING_OWNER);
@@ -260,9 +271,10 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
   // before that state lands. Join stays shut until ensureOwnerPerson returns.
   // A seal error latches sealBlocked. The vault can already look open before
   // rollback is visible. Editing the form or clearing failed must not open
-  // Join on that ownerless vault. A later successful seal lifts the latch,
-  // and so does finding an owner already on the open vault. Until that read
-  // settles, Join stays shut.
+  // Join on that ownerless vault. A later successful seal lifts the latch.
+  // Finding an owner lifts only the missing-owner hold. A latch left up so
+  // the recovery offer can run stays up. Until that read settles, Join
+  // stays shut.
   const ready =
     readiness.ready &&
     !draft.sealBusy &&

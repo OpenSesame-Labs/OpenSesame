@@ -276,6 +276,54 @@ describe("the live join ask", () => {
     expect(joinDraft.sealBlocked).toBe(false);
   });
 
+  it("keeps the recovery latch when the vault unlocks after the offer throws", async () => {
+    readLocalDirectory.mockResolvedValue(emptyDirectory);
+    const { result, rerender } = renderHook(
+      ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
+        useAsk(link, status),
+      { initialProps: { status: "empty" as const } },
+    );
+    sealJoinerVault.mockImplementationOnce(async () => {
+      readLocalDirectory.mockResolvedValue(ownerDirectory as never);
+      throw new Error("offer failed");
+    });
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    expect(result.current.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+
+    rerender({ status: "unlocked" });
+    await settleOwner();
+    expect(result.current.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+    act(() => result.current.set.setName("Grace"));
+    expect(result.current.failed).toBe("offer failed");
+    expect(joinDraft.sealBlocked).toBe(true);
+    expect(result.current.ready).toBe(false);
+
+    sealJoinerVault.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await result.current.sealOwnVault();
+    });
+    await settleOwner();
+    expect(sealJoinerVault).toHaveBeenCalledTimes(2);
+    expect(result.current.failed).toBe("");
+    expect(joinDraft.sealBlocked).toBe(false);
+    expect(result.current.ready).toBe(true);
+  });
+
+  it("clears a missing-owner hold when the unlocked directory has an owner", async () => {
+    joinDraft.sealBlocked = true;
+    joinDraft.failed = missingOwner;
+    const { result } = renderHook(() => useAsk(link, "unlocked"));
+    await settleOwner();
+    expect(joinDraft.sealBlocked).toBe(false);
+    expect(result.current.failed).toBe("");
+    expect(result.current.ready).toBe(true);
+  });
+
   it("keeps an empty-device seal failed when the recovery offer throws", async () => {
     readLocalDirectory.mockResolvedValue(emptyDirectory);
     const { result } = renderHook(() => useAsk(link, "empty"));
