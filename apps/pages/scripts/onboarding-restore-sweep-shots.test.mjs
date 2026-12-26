@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
 
 const source = readFileSync(
   new URL("./onboarding-restore-sweep-shots.mjs", import.meta.url),
@@ -8,10 +9,12 @@ const source = readFileSync(
 
 describe("onboarding restore sweep shots", () => {
   it("installs passkey mocks for every WebKit walk, including before", () => {
-    expect(source).not.toMatch(
+    assert.doesNotMatch(
+      source,
       /if \(webkitPasskeySeal\) await context\.addInitScript\(webkitPasskeyMocks\)/,
     );
-    expect(source).toMatch(
+    assert.match(
+      source,
       /if \(webkitDevice\) \{\s*await context\.addInitScript\(memoryOpfs\);\s*await context\.addInitScript\(webkitPasskeyMocks\);\s*\}/,
     );
   });
@@ -20,12 +23,12 @@ describe("onboarding restore sweep shots", () => {
     const assignAt = source.indexOf("browser = webkitDevice");
     const tryAt = source.lastIndexOf("try {", assignAt);
     const finallyAt = source.indexOf("} finally {", assignAt);
-    expect(assignAt).toBeGreaterThan(tryAt);
-    expect(assignAt - tryAt).toBeLessThan(40);
-    expect(finallyAt).toBeGreaterThan(assignAt);
+    assert.ok(assignAt > tryAt);
+    assert.ok(assignAt - tryAt < 40);
+    assert.ok(finallyAt > assignAt);
     const tail = source.slice(finallyAt);
-    expect(tail).toContain("if (browser) await browser.close()");
-    expect(tail).toContain("await closeServer()");
-    expect(source.indexOf("serveLoopbackDist")).toBeLessThan(tryAt);
+    assert.ok(tail.includes("if (browser) await browser.close()"));
+    assert.ok(tail.includes("await closeServer()"));
+    assert.ok(source.indexOf("serveLoopbackDist") < tryAt);
   });
 });
