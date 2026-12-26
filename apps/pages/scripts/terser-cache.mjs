@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { serialize } from "node:v8";
+import { isFunction, isString } from "../../../scripts/lib/json-boundary.mjs";
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -16,10 +17,7 @@ export function terserCache(directory) {
     apply: "build",
     async configResolved(config) {
       const plugin = config.plugins.find((item) => item.name === "vite:terser");
-      if (
-        typeof plugin?.renderChunk !== "function" ||
-        config.build.minify !== "terser"
-      )
+      if (!isFunction(plugin?.renderChunk) || config.build.minify !== "terser")
         return;
       const options = config.build.terserOptions;
       if (options.nameCache || config.build.sourcemap || config.build.lib)
@@ -39,7 +37,7 @@ export function terserCache(directory) {
         try {
           const entry = JSON.parse(await readFile(file, "utf8"));
           if (
-            typeof entry?.code === "string" &&
+            isString(entry?.code) &&
             digest(key + entry.code) === entry.checksum
           ) {
             hits++;
@@ -51,7 +49,7 @@ export function terserCache(directory) {
         }
         misses++;
         const result = await render.call(this, code, chunk, output, ...rest);
-        if (typeof result?.code === "string" && result.map == null) {
+        if (isString(result?.code) && result.map == null) {
           const tmp = `${file}.${randomUUID()}`;
           await writeFile(
             tmp,
