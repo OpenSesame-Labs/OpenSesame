@@ -21,8 +21,10 @@
  *     when that road is there, otherwise "Choose features first".
  *
  * WebKit devices launch real Playwright `webkit` with `devices['iPhone 13']` or
- * `devices['iPad Pro 11']` (not Chromium with a viewport). AFTER loopback runs
- * use `memory-opfs-init.mjs` and `webkit-passkey-mocks.mjs` (same as PR #3121).
+ * `devices['iPad Pro 11']` (not Chromium with a viewport). Every WebKit run
+ * installs `memory-opfs-init.mjs` and `webkit-passkey-mocks.mjs` before
+ * navigation (same mocks as PR #3121). BEFORE has no password field and still
+ * calls `sealPasskey`, so the mock is not limited to the after phase.
  * Chromium-only walks may still use CDP `WebAuthn.addVirtualAuthenticator`.
  * Live BEFORE on production main may omit `add-password-item` when the legacy
  * rail lacks passwords; AFTER must seal in WebKit and capture add-password-item.
@@ -187,8 +189,10 @@ async function acceptLoopbackPasskeyHost(page) {
 }
 
 /**
- * Passkey seal from the unlock/create gate. WebKit AFTER uses in-page mocks
- * (PRF + authenticator data) and a single tap so user activation survives.
+ * Passkey seal from the unlock/create gate. WebKit uses the in-page mocks
+ * installed before navigation (PRF + authenticator data) and a single tap so
+ * user activation survives. BEFORE on WebKit has no password field and seals
+ * here too.
  */
 async function sealPasskey(page) {
   const seal = page.getByRole("button", {
@@ -417,14 +421,15 @@ const served = liveUrl
   : await serveLoopbackDist({ dist, base, host: "localhost" });
 const url = liveUrl || served.href;
 const closeServer = () => (served ? served.close() : Promise.resolve());
-const browser = webkitDevice
-  ? await webkit.launch()
-  : await chromium.launch({
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    });
+let browser;
 
 try {
+  browser = webkitDevice
+    ? await webkit.launch()
+    : await chromium.launch({
+        executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"],
+      });
   const deviceContext =
     DEVICE === "iphone"
       ? { ...devices["iPhone 13"] }
@@ -440,7 +445,7 @@ try {
   });
   if (webkitDevice) {
     await context.addInitScript(memoryOpfs);
-    if (webkitPasskeySeal) await context.addInitScript(webkitPasskeyMocks);
+    await context.addInitScript(webkitPasskeyMocks);
   }
   const page = await context.newPage();
   if (!webkitDevice) {
@@ -481,6 +486,9 @@ try {
   console.error(`FAIL ${PHASE}/${PROFILE}/${DEVICE}: ${error.message}`);
   process.exitCode = 1;
 } finally {
-  await browser.close();
-  await closeServer();
+  try {
+    if (browser) await browser.close();
+  } finally {
+    await closeServer();
+  }
 }
