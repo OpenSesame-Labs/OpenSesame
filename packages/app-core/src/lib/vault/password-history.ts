@@ -195,6 +195,19 @@ export async function noteRetiredPassword(
   await rememberDigest(scope, await digestPassword(password));
 }
 
+/** Record passwords removed when an account is collapsed to a single live one. */
+export async function retireAccountPasswords(
+  tomb: string,
+  accountId: string,
+  retired: readonly { password: string }[],
+): Promise<void> {
+  if (retired.length === 0) return;
+  const scope = `${tomb}\u0000${accountId}`;
+  for (const entry of retired) {
+    await noteRetiredPassword(scope, entry.password);
+  }
+}
+
 /** Hash equality only. Never reads a historical password record. */
 export async function passwordPreviouslyUsed(
   scope: string,

@@ -21,10 +21,10 @@ import {
 } from "./new-draft.js";
 
 describe("new vault draft defaults", () => {
-  it("honors installed public defaults and creates PINs without inventing issued key material", () => {
+  it("honors installed public defaults and leaves PINs empty for the person", () => {
     const bank = newItemDraft("bank-account");
     if (bank.kind !== "typed") throw new Error("fixture");
-    expect(bank.values.pin).toMatch(/^\d{6}$/);
+    expect(bank.values.pin).toBe("");
     const definition = itemTypeRegistry().get("database");
     if (!definition) throw new Error("fixture");
     try {
@@ -38,8 +38,6 @@ describe("new vault draft defaults", () => {
           },
           spec: {
             ...definition.spec,
-            // Every registered type is its own directory, so a copy needs
-            // its own names as well as its own extension.
             title: "Defaulted database",
             plural: "Defaulted databases",
             extension: ".testdb",
@@ -66,12 +64,14 @@ describe("new vault draft defaults", () => {
       "Unknown vault item type",
     );
   });
-  it("names every installed type without fabricating issued credentials", () => {
-    for (const { definition } of itemTypeRegistry().list()) {
-      const draft = newItemDraft(definition.metadata.id);
-      expect(draft.name).toContain(definition.spec.title);
-    }
+  it("starts native drafts empty instead of inventing aliases or secrets", () => {
+    expect(newItemDraft("account")).toMatchObject({
+      name: "",
+      username: "",
+    });
     expect(newItemDraft("passkey")).toMatchObject({
+      name: "",
+      username: "",
       credentialIdB64: "",
       publicKeyB64: "",
     });
@@ -85,30 +85,19 @@ describe("new vault draft defaults", () => {
       cardholder: "",
       code: "",
     });
-  });
-  it("generates independent concealed values and aliases, not TOTP seeds", () => {
-    const first = newItemDraft("account");
-    const second = newItemDraft("account");
-    if (first.kind !== "account" || second.kind !== "account")
-      throw new Error("fixture");
-    expect(visiblePassword(first)).toHaveLength(20);
-    expect(visiblePassword(first)).not.toBe(visiblePassword(second));
-    expect(first.username).toMatch(/^user_[a-f0-9]+$/);
-    expect(first.username).not.toBe(second.username);
-    expect(accountTotp(first)).toBe("");
-    expect(first.uris).toEqual([]);
-    expect(second.uris).toEqual([]);
+    expect(newItemDraft("secret")).toMatchObject({ value: "" });
+    const account = newItemDraft("account");
+    if (account.kind !== "account") throw new Error("fixture");
+    expect(visiblePassword(account)).toBe("");
+    expect(accountTotp(account)).toBe("");
+    expect(account.uris).toEqual([]);
     expect(createItem("account").uris).toEqual([]);
-    const secret = newItemDraft("secret");
-    if (secret.kind !== "secret") throw new Error("fixture");
-    expect(secret.value).toHaveLength(20);
-    expect(secret.connectionRef).toBe("");
   });
-  it("generates manifest password fields while preserving imported empty values", () => {
+  it("leaves typed user fields empty while keeping schema defaults", () => {
     const draft = newItemDraft("database");
     if (draft.kind !== "typed") throw new Error("fixture");
-    expect(draft.values.password).toHaveLength(20);
-    expect(draft.values.username).toMatch(/^user_/);
+    expect(draft.values.password).toBe("");
+    expect(draft.values.username).toBe("");
     expect(draft.values.connectionString).toBe("");
     expect(producedPassword(createItem("account"))).toBe("");
     expect(() => newItemDraft("missing-type")).toThrow(
@@ -128,8 +117,6 @@ describe("isGeneratedDraftName", () => {
   });
 
   it("says no to a name another type generated", () => {
-    // The exact case: "New item" opens as an account, the person picks Secret,
-    // and the name still named the type they had left.
     expect(
       isGeneratedDraftName(generateDraftLabels("account").name, "secret"),
     ).toBe(false);
@@ -140,15 +127,10 @@ describe("isGeneratedDraftName", () => {
     expect(isGeneratedDraftName("", "secret")).toBe(false);
     expect(isGeneratedDraftName("Secret", "secret")).toBe(false);
     expect(isGeneratedDraftName("Secret f54fa2ea extra", "secret")).toBe(false);
-    // Hex is lowercase; a person's own capitals are their own.
     expect(isGeneratedDraftName("Secret F54FA2EA", "secret")).toBe(false);
   });
 
   it("counts a typed name that is exactly the shape as generated", () => {
-    // The generated form is what the field starts as, and nothing records
-    // whether a person retyped it. Replacing it loses eight characters they
-    // chose to write down; keeping a stale type's name in an item nobody named
-    // is the worse of the two.
     expect(isGeneratedDraftName("Secret f54fa2ea", "secret")).toBe(true);
   });
 
@@ -235,7 +217,7 @@ describe("public link prefills", () => {
       ).toThrow("invalid_prefill");
     }
   });
-  it("uses public labels and a website without replacing generated secrets", () => {
+  it("uses public labels and a website without replacing empty drafts", () => {
     const item = prefillNewDraft(
       "account",
       new URLSearchParams({
@@ -252,22 +234,19 @@ describe("public link prefills", () => {
       uris: [{ uri: "https://example.com/login" }],
     });
     if (item.kind !== "account") throw new Error("fixture");
-    expect(visiblePassword(item)).toHaveLength(20);
+    expect(visiblePassword(item)).toBe("");
   });
-  it("keeps a fresh root in the first password method, which computes a password under the rules", () => {
+  it("keeps an empty root on the default algorithmic password method", () => {
     const item = newItemDraft("account");
     if (item.kind !== "account") throw new Error("fixture");
     const [first, ...rest] = item.methods;
     expect(rest).toEqual([]);
-    // Pepper is on by default, at the end: no position is kept.
     expect(first).toMatchObject({
       type: "password",
       pepper: true,
       generator: { id: "derived", counter: 0, rules: { length: 20 } },
+      secret: "",
     });
-    // A root is 32 bytes, base64; what the person sees is what it computes.
-    expect(first?.type === "password" ? first.secret : "").toHaveLength(44);
-    expect(first?.type === "password" ? first.sealed : "x").toBeUndefined();
   });
   it("still opens an account draft for the retired login name", () => {
     const item = prefillNewDraft(
@@ -326,7 +305,7 @@ function fileDraft(name?: string): VaultItem {
 describe("nameForPickedFile", () => {
   it("names a new file item after the file it imports", async () => {
     const draft = fileDraft();
-    expect(draft.name).toMatch(/^File [0-9a-f]{8}$/);
+    expect(draft.name).toBe("");
     expect(nameForPickedFile(draft, "bytes", await sealed("report.pdf"))).toBe(
       "report.pdf",
     );

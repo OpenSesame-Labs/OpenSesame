@@ -4,6 +4,7 @@
  * matching directory whole and otherwise only matching children. The Pages
  * tree renders these rows; a CLI or a native list can list them the same way.
  */
+import { itemDisplayName } from "./display-name.js";
 import type { Folder, VaultItem } from "./model.js";
 import { itemExtension, pathSegment } from "./paths.js";
 
@@ -29,7 +30,7 @@ export type ItemRow = {
 export type TreeRow = DirRow | ItemRow;
 
 export function itemMatches(item: VaultItem, query: string): boolean {
-  return `${pathSegment(item.name)}${itemExtension(item)}`
+  return `${pathSegment(itemDisplayName(item))}${itemExtension(item)}`
     .toLowerCase()
     .includes(query);
 }
@@ -72,11 +73,12 @@ function distinctFolderNames(folders: Folder[]): string[] {
 }
 
 function itemRow(item: VaultItem, prefix: string): ItemRow {
+  const label = itemDisplayName(item);
   return {
     type: "item",
     key: item.id,
-    path: `${prefix}${pathSegment(item.name)}${itemExtension(item)}`,
-    name: pathSegment(item.name),
+    path: `${prefix}${pathSegment(label)}${itemExtension(item)}`,
+    name: pathSegment(label),
     ext: itemExtension(item),
     child: prefix !== "",
     item,

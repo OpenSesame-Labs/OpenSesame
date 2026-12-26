@@ -10,11 +10,9 @@ import {
   itemTypeId,
   itemTypeRegistry,
   loginMethodTypeOf,
-  mintRootSecret,
   newLoginMethod,
   newUri,
   newValues,
-  passwordMethod,
 } from "@opensesame/vault-core";
 import {
   type FieldDefinition,
@@ -24,8 +22,6 @@ import {
   resolveTypeId,
 } from "@opensesame/vault-item-types";
 import { FIELD_LIMITS } from "./field-limits.js";
-import { generateStored } from "./generators/index.js";
-import { defaultCharOptions, generateCharacters } from "./password.js";
 
 const LEGACY_KINDS: readonly LegacyItemKind[] = [
   "account",
@@ -102,11 +98,9 @@ export function newItemDraft(rawTypeId: string, name?: string): VaultItem {
   const typeId = resolveTypeId(rawTypeId);
   const definition = itemTypeRegistry().get(typeId);
   if (!definition) throw new Error("Unknown vault item type");
-  const labels = generateDraftLabels(typeId);
-  const title = name || labels.name;
+  const title = name?.trim() ?? "";
   const legacy = LEGACY_KINDS.find((kind) => kind === typeId);
-  if (legacy !== undefined)
-    return newNativeDraft(legacy, { ...labels, name: title });
+  if (legacy !== undefined) return newNativeDraft(legacy, title);
   // A credential of its own, bound to no account until a person says (ADR 0179).
   const loginType = loginMethodTypeOf(typeId);
   if (loginType !== undefined) {
@@ -114,45 +108,18 @@ export function newItemDraft(rawTypeId: string, name?: string): VaultItem {
     return createCredential({ ...method, id: crypto.randomUUID() }, title);
   }
   const values = { ...newValues(definition) };
-  for (const field of definitionFields(definition)) {
-    if (field.multiple || field.default !== undefined) continue;
-    if (field.type === "password" || field.type === "pin")
-      values[field.id] = generateCharacters(
-        field.type === "pin"
-          ? {
-              ...defaultCharOptions,
-              length: 6,
-              lower: false,
-              upper: false,
-              symbols: false,
-              avoidAmbiguous: false,
-            }
-          : defaultCharOptions,
-      );
-    if (field.type === "string" && field.id === "username")
-      values[field.id] = labels.username;
-  }
   return createTypedItem(definition, values, title);
 }
 
-function newNativeDraft(kind: LegacyItemKind, labels: DraftLabels): VaultItem {
-  const item = createItem(kind, labels.name);
+function newNativeDraft(kind: LegacyItemKind, title: string): VaultItem {
+  const item = createItem(kind, title);
   if (item.kind === "account") {
     // A draft has no site yet. An explicit wildcard would autofill its
     // generated password on every domain; an empty list waits for the person
     // to bind it to the one site they mean.
-    item.username = labels.username;
-    // The first password method keeps what its generator makes, in the clear:
-    // a draft has no pepper yet. A derived method keeps a fresh root.
-    const method = passwordMethod(item);
-    if (method?.generator.id === "derived") method.secret = mintRootSecret();
-    else if (method?.generator.id === "rules") {
-      method.secret = generateStored(method.generator);
-    }
+    item.username = "";
   }
-  if (item.kind === "secret")
-    item.value = generateCharacters(defaultCharOptions);
-  if (item.kind === "passkey") item.username = labels.username;
+  if (item.kind === "passkey") item.username = "";
   if (item.kind === "certificate") {
     // Names and issued material are facts, not random defaults.
     item.commonName = "";
