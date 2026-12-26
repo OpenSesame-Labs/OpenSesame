@@ -245,7 +245,7 @@ const generatedModules = Object.freeze([
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/vault-catalog.ts`,
-    hash: "5b4e59791f481acee3847bd77d52311e81ecf3c576927e714afbdb236dbbdafd",
+    hash: "b6fe3420df46f14901d1dc22b5c34f9de20f3289251ba948c3a266b34061efa3",
     exportName: "VAULT_TARGETS",
     assetName: "generated-data/tutorial-vault-targets.json",
   },
@@ -276,7 +276,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/tutorial/registry/areas.ts`,
-    hash: "caf2d957fb71626e1f96037654a21a6e3cdae9c8175b53ae8e8cbf56b8477968",
+    hash: "36ed665bc6c74712f7a0e0d03bf2dd3dfd57f278ae31c4c3f13d5ce4e4619faa",
     exportName: "TUTORIAL_AREAS",
     assetName: "generated-data/tutorial-areas.json",
     declaration: "export const TUTORIAL_AREAS: readonly TutorialArea[] =",
