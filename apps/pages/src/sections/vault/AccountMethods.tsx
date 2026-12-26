@@ -8,7 +8,7 @@ import {
   type LoginMethodType,
   credentialTypeId,
 } from "@opensesame/vault-core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { IconPlus } from "../../components/Icons.js";
 import { useVault } from "../../lib/vault/hooks.js";
@@ -114,7 +114,8 @@ export function AccountMethods({
   const opener = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const claimPack = useDraftPacks(packs);
-  useEffect(() => {
+  // Before the new lines are painted: a person who types at once types there.
+  useLayoutEffect(() => {
     if (added === null) return;
     const blocks = list.current?.querySelectorAll<HTMLElement>("[data-method]");
     for (const candidate of blocks ?? []) {

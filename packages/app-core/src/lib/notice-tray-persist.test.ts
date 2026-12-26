@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from "vitest";
 import { configureHost } from "../host.js";
+import { maybeLocalStore } from "../ports.js";
 import { createTestHost } from "../test-host.js";
 import { atRestReady } from "./at-rest/key.js";
 import {
@@ -10,12 +11,14 @@ import {
 import {
   appendStatusNotice,
   clearNotices,
+  dismissNotice,
   listNotices,
   setStatusNotice,
 } from "./notices.js";
 
 afterEach(() => {
   clearNotices();
+  maybeLocalStore()?.removeItem("opensesame.tray-history");
 });
 
 describe("notice tray persistence", () => {
@@ -61,5 +64,44 @@ describe("notice tray persistence", () => {
         open: { to: "/unlock", label: "Unlock" },
       },
     ]);
+  });
+
+  const row = (id: string) => ({
+    id,
+    tone: "info" as const,
+    title: id,
+    body: `${id} body.`,
+  });
+  /** This page goes away and another opens on the same storage. */
+  const reload = async () => {
+    clearNotices();
+    installTrayNoticePersistence();
+    await restoreTrayNoticeHistory();
+    return listNotices().map(({ id }) => id);
+  };
+
+  it("keeps a row another tab raised when this tab dismisses its own", async () => {
+    configureHost(createTestHost());
+    await atRestReady();
+    installTrayNoticePersistence();
+    appendStatusNotice(row("theirs"));
+    // A tab that opened before that row was raised.
+    clearNotices();
+    installTrayNoticePersistence();
+    appendStatusNotice(row("mine"));
+    dismissNotice("mine");
+    expect(await reload()).toEqual(["theirs"]);
+  });
+
+  it("does not put back a row another tab dismissed", async () => {
+    configureHost(createTestHost());
+    await atRestReady();
+    installTrayNoticePersistence();
+    appendStatusNotice(row("answered"));
+    // The other tab dismissed the only row, which clears the history.
+    maybeLocalStore()?.removeItem("opensesame.tray-history");
+    appendStatusNotice(row("later"));
+    expect(listNotices()).toHaveLength(2);
+    expect(await reload()).toEqual(["later"]);
   });
 });

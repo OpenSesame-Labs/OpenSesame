@@ -48,7 +48,7 @@ impl PrivateDirectory {
     }
 
     /// Pin an existing local NTFS directory chain without requiring a legacy
-    /// store root to already have OpenSesame's exact private ACL. Reparse
+    /// store root to already have `OpenSesame`'s exact private ACL. Reparse
     /// points, aliases and profile changes are still refused, and files made
     /// beneath the retained handle receive private ACLs.
     ///
@@ -107,18 +107,14 @@ impl PrivateDirectory {
             if new_leaf && index + 1 == paths.len() {
                 validate_creation_parent(&paths[..index], &parents, &identities, &owner)?;
                 create_private_directory_new(path, &owner)?;
-                if first_created.is_none() {
-                    first_created = Some(index);
-                }
+                first_created.get_or_insert(index);
             }
             let file = match handles::directory(path) {
                 Ok(file) => file,
                 Err(error) if create_missing && error.kind() == io::ErrorKind::NotFound => {
                     validate_creation_parent(&paths[..index], &parents, &identities, &owner)?;
                     create_private_directory(path, &owner)?;
-                    if first_created.is_none() {
-                        first_created = Some(index);
-                    }
+                    first_created.get_or_insert(index);
                     let file = handles::directory(path)?;
                     security::verify(&file, &owner, true)?;
                     file

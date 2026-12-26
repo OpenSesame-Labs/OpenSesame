@@ -19,7 +19,7 @@ import {
   peerStates,
   probeChannels,
 } from "./live-join-walk.mjs";
-import { cutWhileLeaving, released } from "./live-sockets.mjs";
+import { cutWhileLeaving, leavesOnClose, released } from "./live-sockets.mjs";
 
 function watchCrash(page, engine, record) {
   page.on(
@@ -75,6 +75,7 @@ export function livePages({ harness, origin, dist, out, passthrough, named }) {
       sockets.push(socket.url());
       held.push(socket);
     });
+    leavesOnClose(made.context, held, leaving);
     // A crashed page answers nothing, and the wait that was on it reads as a
     // control that never appeared: say it crashed, where, and in what engine.
     watchCrash(made.page, engine, harness.record);

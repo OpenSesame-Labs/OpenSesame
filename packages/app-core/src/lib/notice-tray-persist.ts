@@ -11,7 +11,7 @@ import {
   readString,
 } from "@opensesame/os-domain";
 import { maybeLocalStore } from "../ports.js";
-import { atRestReady } from "./at-rest/key.js";
+import { atRestKeyNow, atRestReady } from "./at-rest/key.js";
 import type { Notice } from "./notices.js";
 import {
   installNoticePersistence,
@@ -145,12 +145,50 @@ function mergePersisted(items: PersistedTrayNotice[]): Notice[] {
   }));
 }
 
+/**
+ * The rows this tab last knew to be stored. Tabs share one history and each
+ * holds its own tray, so a tab saves only what changed in it: a row it has
+ * never held was raised in another tab and is kept, and a row it held that
+ * has gone was dismissed in another tab and is not put back.
+ */
+let known = new Set<string>();
+
+function save(live: readonly Notice[]): void {
+  const mine = live
+    .map((notice) => persistable(notice))
+    .filter((notice): notice is PersistedTrayNotice => notice !== null);
+  const mineIds = new Set(mine.map(({ id }) => id));
+  const stored = readRaw();
+  const storedIds = new Set(stored.map(({ id }) => id));
+  const next = [
+    ...stored.filter(({ id }) => !known.has(id) && !mineIds.has(id)),
+    ...mine.filter(({ id }) => !known.has(id) || storedIds.has(id)),
+  ];
+  next.sort(
+    (left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt),
+  );
+  known = mineIds;
+  writeRaw(next);
+}
+
 export function installTrayNoticePersistence(): void {
+  known = new Set();
+  let waiting: readonly Notice[] | null = null;
   installNoticePersistence((live) => {
-    const persisted = live
-      .map((notice) => persistable(notice))
-      .filter((notice): notice is PersistedTrayNotice => notice !== null);
-    writeRaw(persisted);
+    if (atRestKeyNow()) {
+      save(live);
+      return;
+    }
+    // What is stored cannot be read before the key is, and what cannot be
+    // read must not be written over: the newest tray waits for the key.
+    const scheduled = waiting !== null;
+    waiting = live;
+    if (scheduled) return;
+    void atRestReady().then(() => {
+      const latest = waiting;
+      waiting = null;
+      if (latest) save(latest);
+    });
   });
 }
 
@@ -158,5 +196,6 @@ export async function restoreTrayNoticeHistory(): Promise<void> {
   await atRestReady();
   const persisted = readRaw();
   if (persisted.length === 0) return;
+  for (const { id } of persisted) known.add(id);
   restorePersistedTrayNotices(mergePersisted(persisted));
 }

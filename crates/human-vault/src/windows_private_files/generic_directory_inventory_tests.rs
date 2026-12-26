@@ -38,8 +38,10 @@ fn encoded_directory_row(name: &str) -> Vec<u64> {
         bytes[field + index * 2..field + index * 2 + 2].copy_from_slice(&unit.to_ne_bytes());
     }
     bytes
-        .chunks_exact(8)
-        .map(|word| u64::from_ne_bytes(word.try_into().unwrap()))
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|word| u64::from_ne_bytes(*word))
         .collect()
 }
 

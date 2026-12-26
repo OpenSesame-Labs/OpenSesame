@@ -1,6 +1,6 @@
 //! Authored real Windows file/ACL checks; no hosted execution is claimed here.
 
-use super::*;
+use super::{super::HeldPrivateRead, *};
 use std::{
     fs,
     os::windows::fs::OpenOptionsExt,

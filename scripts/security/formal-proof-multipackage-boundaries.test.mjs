@@ -317,6 +317,10 @@ with tempfile.TemporaryDirectory(prefix="formal-target-drift-") as temporary:
         coverage_name = "spec/formal/" + suite + "/coverage.json"
         coverage = json.loads((root / coverage_name).read_text())
         names = [entry["path"] for entry in coverage["sources"] + coverage["optional_sources"]]
+        # A blobless clone, as CI makes, holds a past file only once it is asked for.
+        for entry in coverage["sources"]:
+            for blob in (entry.get("base_blob"), entry.get("reviewed_blob")):
+                if blob: git_out("-C", str(root), "cat-file", "-s", blob)
         names += [coverage["reviewed_attestation"]] if "reviewed_attestation" in coverage else []
         names += ["Cargo.toml", "Cargo.lock", coverage_name, "spec/formal/" + suite + "/check-drift.py", "scripts/security/cargo-lock-projection.py",
                   "scripts/security/cargo-workspace-projection.py", "scripts/security/cargo-workspace-multipackage.py", "scripts/security/formal_coverage_drift.py",

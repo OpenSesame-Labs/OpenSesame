@@ -57,3 +57,19 @@ export function cutWhileLeaving(text, leaving) {
 export function ownerLeaves(owner, server) {
   if (server.url) owner.leaves(new URL(server.url).host);
 }
+
+/**
+ * Closing a context unloads its page, and Firefox reports every socket the
+ * page still holds as cut, in the same words. That is the walk's own doing
+ * too: from the close on, the page is leaving each server it holds one to. A
+ * joiner needs this as much as an owner does; it keeps its carrier until it
+ * goes.
+ */
+export function leavesOnClose(context, held, leaving) {
+  const close = context.close.bind(context);
+  context.close = (...args) => {
+    for (const socket of held)
+      if (!socket.isClosed()) leaving.add(new URL(socket.url()).host);
+    return close(...args);
+  };
+}

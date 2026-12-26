@@ -87,14 +87,14 @@ fn genuine_ntfs_write_through_create_replace_detach_delete_and_reopen_ack() {
     writer
         .compare_publish(scope, leaf, Some(b"second physical ciphertext"), None)
         .unwrap();
-    assert!(writer.inventory(scope, 1).unwrap().is_empty());
+    assert_eq!(writer.inventory(scope, 1).unwrap(), Vec::new());
     let stages = root
         .open_child(Path::new("vault-native-stages-v1"))
         .unwrap();
-    assert!(stages
-        .original_bounded_directory_entries(64)
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        stages.original_bounded_directory_entries(64).unwrap(),
+        Vec::new()
+    );
     writer.compare_publish(scope, leaf, None, None).unwrap();
     state.seal().unwrap();
     assert!(writer

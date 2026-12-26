@@ -251,6 +251,7 @@ it("refits on keyboard reopen after scrolling the coach, but respects page scrol
   const viewport = Object.assign(new EventTarget(), {
     width: 320,
     height: 568,
+    scale: 1,
     offsetLeft: 0,
     offsetTop: 0,
   });
@@ -287,6 +288,15 @@ it("refits on keyboard reopen after scrolling the coach, but respects page scrol
   act(() => viewport.dispatchEvent(new Event("resize")));
   frame();
   expect(scroll).toHaveBeenCalledOnce();
+
+  // Opening the keyboard on the field itself asks for the field again.
+  viewport.height = 568;
+  act(() => viewport.dispatchEvent(new Event("resize")));
+  input.focus();
+  viewport.height = 200;
+  act(() => viewport.dispatchEvent(new Event("resize")));
+  frame();
+  expect(scroll).toHaveBeenCalledTimes(2);
   unmount();
   input.remove();
   coach.remove();

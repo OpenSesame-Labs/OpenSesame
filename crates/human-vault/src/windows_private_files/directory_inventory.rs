@@ -90,7 +90,7 @@ fn consume_directory_rows(
     }
     let mut offset = 0usize;
     loop {
-        if offset > 65536 - mem::size_of::<FILE_ID_BOTH_DIR_INFO>() || offset % 8 != 0 {
+        if offset > 65536 - mem::size_of::<FILE_ID_BOTH_DIR_INFO>() || !offset.is_multiple_of(8) {
             return Err(security::refused());
         }
         // SAFETY: the entire header is bounded inside the owned u64 allocation.
@@ -106,9 +106,9 @@ fn consume_directory_rows(
         let bytes = row.FileNameLength as usize;
         let name_offset = mem::offset_of!(FILE_ID_BOTH_DIR_INFO, FileName);
         if bytes == 0
-            || bytes % 2 != 0
+            || !bytes.is_multiple_of(2)
             || bytes > 510
-            || name_offset % 2 != 0
+            || !name_offset.is_multiple_of(2)
             || offset + name_offset + bytes > 65536
             || row.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
         {
@@ -136,7 +136,7 @@ fn consume_directory_rows(
             break;
         }
         let advance = row.NextEntryOffset as usize;
-        if advance < name_offset + bytes || advance % 8 != 0 {
+        if advance < name_offset + bytes || !advance.is_multiple_of(8) {
             return Err(security::refused());
         }
         offset = offset.checked_add(advance).ok_or_else(security::refused)?;

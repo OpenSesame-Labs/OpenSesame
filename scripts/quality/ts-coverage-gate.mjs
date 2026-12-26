@@ -32,6 +32,20 @@ function vitestOptions(test) {
   return command.split("vitest run")[1].split(/\s+/).filter(Boolean);
 }
 
+/**
+ * Only a package whose `test:postgres` is its whole suite is shown the
+ * database: those tests each make and drop a database of their own. Any other
+ * package's tests expect a private in-memory store and would all share the one
+ * server, one that names a single Postgres test file among them.
+ */
+function testEnvironment(scripts) {
+  const postgres = scripts["test:postgres"] ?? "";
+  if (postgres.includes("vitest run") && !postgres.includes(".test."))
+    return { env: process.env, options: [] };
+  const { DATABASE_URL, OPENSESAME_CLAIM_PEPPER, ...env } = process.env;
+  return { env, options: [] };
+}
+
 const packages = [];
 const unmeasured = [];
 for (const directory of candidates) {
@@ -46,7 +60,12 @@ for (const directory of candidates) {
   const test = manifest.scripts?.test;
   if (test === undefined || test === "") continue;
   if (test.includes?.("vitest run") === true) {
-    packages.push({ directory, options: vitestOptions(test) });
+    const { env, options } = testEnvironment(manifest.scripts);
+    packages.push({
+      directory,
+      env,
+      options: [...vitestOptions(test), ...options],
+    });
   } else {
     unmeasured.push({ directory, test });
   }
@@ -65,7 +84,7 @@ if (unmeasured.length > 0) {
   console.error("");
 }
 
-for (const { directory, options } of packages) {
+for (const { directory, env, options } of packages) {
   const name = relative(root, directory).replaceAll("/", "-");
   console.log(`\n==> TypeScript coverage: ${relative(root, directory)}`);
   const result = spawnSync(
@@ -79,7 +98,7 @@ for (const { directory, options } of packages) {
       "--coverage.reporter=json",
       `--coverage.reportsDirectory=${join(outputRoot, name)}`,
     ],
-    { cwd: directory, env: process.env, stdio: "inherit" },
+    { cwd: directory, env, stdio: "inherit" },
   );
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

@@ -184,6 +184,9 @@ pub fn write_new(directory: &PrivateDirectory, name: &Path, bytes: &[u8]) -> io:
 
 /// Remove one exact ordinary file beneath the retained directory without
 /// following a reparse point or reopening by name after validation.
+///
+/// # Errors
+/// Refuses unsafe names, reparse/hardlinked/broad nodes, changed identities and IO errors.
 pub fn remove_file(directory: &PrivateDirectory, name: &Path) -> io::Result<()> {
     remove_with_policy(directory, name, true)
 }
