@@ -369,12 +369,14 @@ export function useAsk(held: LiveLink | null, vaultStatus: VaultStatus) {
       if (controller.signal.aborted) {
         // Closing the form aborts the attempt. A recovery debt already on
         // the sheet stays, words and all. A missing-owner hold is not that
-        // debt. If this attempt wrote an owner and the offer died, the
-        // thrown words become the debt. Otherwise the catch sees a blank
-        // sentence plus an owner and the next visit opens Join.
+        // debt until this attempt writes an owner. Once an owner has landed
+        // and the offer left words, those words are the debt, including the
+        // first seal, which held no latch. `setSealBlocked(!owned)` would
+        // clear it and drop the sentence, and the next visit would open
+        // Join. No owner keeps the hold without replacing its sentence.
         if (recoveryOwed()) return;
         const owned = await directoryOwner(store.activeTomb());
-        if (heldLatch && owned) {
+        if (owned && words.length > 0) {
           setSealBlocked(true);
           reportLiveOutcome("Live session", words);
           setFailed(words);
