@@ -37,11 +37,15 @@ export async function sealJoinerVault(input: {
     await ensureOwnerPerson(input.store.activeTomb(), input.cleanedName);
   } catch (caught) {
     if (handshake) void handshake.credential.catch(() => {});
+    const afterTomb = input.store.activeTomb();
     if (createdTomb && createdTomb !== priorTomb) {
       await removeVault(createdTomb).catch(() => undefined);
       if (input.vaultStatus === "locked") {
         await switchVault(priorTomb).catch(() => undefined);
       }
+    } else if (input.vaultStatus === "empty" && afterTomb !== priorTomb) {
+      await removeVault(afterTomb).catch(() => undefined);
+      await switchVault(priorTomb).catch(() => undefined);
     }
     throw caught;
   }

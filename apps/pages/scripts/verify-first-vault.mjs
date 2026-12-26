@@ -303,7 +303,7 @@ async function walkOnce(walk) {
         assert.equal(
           await page.getByLabel("Type it again", { exact: true }).count(),
           0,
-          "no password vault-create form on webkit",
+          "no repeat-password field on passkey seal",
         );
         assert.equal(
           await page.getByLabel("Password", { exact: true }).count(),
@@ -325,7 +325,7 @@ async function walkOnce(walk) {
       await noPasswordCreate();
       assert.deepEqual(errors, [], "no page errors");
       console.log(
-        `PASS ${walk.name}: webkit passkey seal screen stays passkey-only`,
+        `PASS ${walk.name}: passkey seal screen stays passkey-only after failed create`,
       );
       return;
     }

@@ -191,7 +191,12 @@ describe("UnlockScreen — first run, which authenticator", () => {
   it("does not offer a passkey where the browser has no PRF at all", async () => {
     vi.unstubAllGlobals();
     vi.spyOn(webauthnPrf, "webauthnPrfCapabilities").mockResolvedValue({
-      availability: "unavailable",
+      availability: {
+        implementation: "implemented",
+        runtime: "unavailable",
+        authorization: "not-required",
+        reasonCode: "prf_extension_unavailable",
+      },
       details: {
         credentialsApi: true,
         publicKeyCredential: true,
