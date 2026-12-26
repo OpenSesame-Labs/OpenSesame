@@ -7,8 +7,10 @@ import {
 import { withCurrentCredentialRetiredGuard } from "./current-credential-retired-guard.js";
 import { headerWithNewPassword, headerWithPassword } from "./master-wrap.js";
 import { assertNewVaultScopeEmpty } from "./new-vault-scope-guard.js";
+import { refusePasswordUnseal } from "./password-seal-refusal.js";
 import { wrapVaultKeyWithPin } from "./unlock-methods.js";
 import { assertNewPassword, assertNewPin } from "./unlock-secret-guard.js";
+
 type CredentialHost = Readonly<{
   context: () => () => void;
   header: () => VaultHeader | null;
@@ -46,6 +48,7 @@ function creation(host: CredentialHost) {
     candidate: string,
     material: () => ReturnType<typeof createVault>,
   ) => {
+    refusePasswordUnseal(host.tomb());
     host.allowCreation();
     await withCurrentCredentialRetiredGuard(
       candidate,
@@ -81,6 +84,7 @@ export function createStoreCredentialApi(host: CredentialHost) {
   return {
     ...creation(host),
     async enrollPassword(password: string) {
+      refusePasswordUnseal(host.tomb());
       const header = host.unlockedHeader();
       const raw = host.raw();
       await withCurrentCredentialRetiredGuard(
@@ -110,6 +114,7 @@ export function createStoreCredentialApi(host: CredentialHost) {
       );
     },
     async changeMasterPassword(current: string, next: string, hint?: string) {
+      refusePasswordUnseal(host.tomb());
       host.allowMutation();
       if (!host.header()) throw new Error("There is no vault to re-key.");
       const header = host.unlockedHeader();
