@@ -19,6 +19,26 @@ describe("onboarding restore sweep shots", () => {
     );
   });
 
+  it("arms passkey success for before WebKit seals, not only the after phase", () => {
+    const sealAt = source.indexOf("async function sealPasskey");
+    const nextAt = source.indexOf("async function sealPasswordDoor");
+    assert.ok(sealAt > 0 && nextAt > sealAt);
+    const body = source.slice(sealAt, nextAt);
+    assert.match(
+      body,
+      /if \(webkitDevice\) \{\s*await page\.evaluate\(\(\) => \{\s*globalThis\.__passkeyMode = "success";/,
+    );
+    assert.match(body, /sessionStorage\.setItem\("__passkeyMode", "success"\)/);
+    assert.doesNotMatch(body, /webkitPasskeySeal/);
+    assert.doesNotMatch(body, /PHASE === "after"/);
+    const beforeAt = source.indexOf("async function walkBefore");
+    const beforeEnd = source.indexOf("// Passkey RP ids", beforeAt);
+    const beforeBody = source.slice(beforeAt, beforeEnd);
+    assert.match(beforeBody, /getByLabel\("Password", \{ exact: true \}\)/);
+    assert.match(beforeBody, /sealPasswordDoor\(page\)/);
+    assert.match(beforeBody, /sealPasskey\(page\)/);
+  });
+
   it("launches the browser inside the close of the loopback server", () => {
     const assignAt = source.indexOf("browser = webkitDevice");
     const tryAt = source.lastIndexOf("try {", assignAt);

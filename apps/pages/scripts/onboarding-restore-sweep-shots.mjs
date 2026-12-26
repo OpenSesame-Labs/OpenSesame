@@ -24,7 +24,8 @@
  * `devices['iPad Pro 11']` (not Chromium with a viewport). Every WebKit run
  * installs `memory-opfs-init.mjs` and `webkit-passkey-mocks.mjs` before
  * navigation (same mocks as PR #3121). BEFORE has no password field and still
- * calls `sealPasskey`, so the mock is not limited to the after phase.
+ * calls `sealPasskey`, so that walk arms `__passkeyMode = "success"` too,
+ * not only the after phase.
  * Chromium-only walks may still use CDP `WebAuthn.addVirtualAuthenticator`.
  * Live BEFORE on production main may omit `add-password-item` when the legacy
  * rail lacks passwords; AFTER must seal in WebKit and capture add-password-item.
@@ -96,7 +97,6 @@ if (DEVICE !== "chromium" && !WEBKIT_DEVICE_NAME[DEVICE]) {
 }
 const webkitDevice = DEVICE !== "chromium";
 const liveUrl = process.env.SWEEP_LIVE_URL?.trim() ?? "";
-const webkitPasskeySeal = webkitDevice && PHASE === "after";
 if (!liveUrl && !fs.existsSync(path.join(dist, "index.html"))) {
   console.error(`missing build at ${dist}`);
   process.exit(2);
@@ -192,7 +192,7 @@ async function acceptLoopbackPasskeyHost(page) {
  * Passkey seal from the unlock/create gate. WebKit uses the in-page mocks
  * installed before navigation (PRF + authenticator data) and a single tap so
  * user activation survives. BEFORE on WebKit has no password field and seals
- * here too.
+ * here too, so success mode is armed for every WebKit walk, not only after.
  */
 async function sealPasskey(page) {
   const seal = page.getByRole("button", {
@@ -210,9 +210,15 @@ async function sealPasskey(page) {
   }
   await seal.waitFor(PATIENCE);
   await shot(page, "vault-create");
-  if (webkitPasskeySeal) {
+  // Before and after. The mock prefers sessionStorage, then this global.
+  if (webkitDevice) {
     await page.evaluate(() => {
       globalThis.__passkeyMode = "success";
+      try {
+        sessionStorage.setItem("__passkeyMode", "success");
+      } catch {
+        /* private document */
+      }
     });
   }
   if (webkitDevice && (DEVICE === "iphone" || DEVICE === "ipad")) {

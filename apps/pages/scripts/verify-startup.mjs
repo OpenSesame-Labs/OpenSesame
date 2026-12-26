@@ -335,18 +335,15 @@ try {
     for (const road of [
       "Set up your own",
       "Join a session",
-      "Import passwords",
+      "Import passwords from a file",
       "Try it without saving",
     ]) {
-      await page.getByRole("button", { name: road }).waitFor({
+      const button = page.getByRole("button", { name: road, exact: true });
+      await button.waitFor({
         state: "visible",
         timeout: 30_000,
       });
-      assert.equal(
-        await page.getByRole("button", { name: road }).count(),
-        1,
-        road,
-      );
+      assert.equal(await button.count(), 1, road);
     }
     await screenshot(page, `${name}-front-door`);
 

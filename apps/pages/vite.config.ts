@@ -145,7 +145,7 @@ export default defineConfig({
     // so that file cannot stay on `node:test`.
     // The onboarding council script suites are the exception: a sweep runs
     // them with `node --test`, and Vitest reports no suite for that runner.
-    // `npm test` runs those four files with the relay suites.
+    // `npm test` runs those script suites with the relay suites.
     exclude: [
       ...configDefaults.exclude,
       "server/**",
@@ -153,6 +153,7 @@ export default defineConfig({
       "scripts/lib/mobile-gates.test.mjs",
       "scripts/lib/webkit-passkey-mocks.test.mjs",
       "scripts/onboarding-restore-sweep-shots.test.mjs",
+      "scripts/verify-first-vault.test.mjs",
     ],
     // Real PIN/KDF and bundling suites share a bounded CPU budget, including related runs.
     maxWorkers: 1,
