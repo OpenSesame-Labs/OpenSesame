@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockScreen, unlockScreenDependencies } from "./UnlockScreen.js";
 import { noButton } from "./unlock-guest.test-support.js";
+import { goToMyVaultDependencies } from "./unlock/Notes.js";
 import {
   ANSWERED,
   FEDERATED_BUTTON,
@@ -169,6 +170,8 @@ describe("UnlockScreen — first run", () => {
 
   it("points at the vault another tab made during passkey seal", async () => {
     setupHolder.current = ANSWERED;
+    const reload = vi.fn();
+    Object.assign(goToMyVaultDependencies, { reload });
     v.store.createWithPasskey.mockRejectedValueOnce(
       new Error(
         "A vault already exists in this scope. Unlock it before continuing.",
@@ -179,12 +182,10 @@ describe("UnlockScreen — first run", () => {
     await waitFor(() =>
       expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
     );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Go to my vault" }),
-      ).toBeTruthy(),
-    );
+    const go = await screen.findByRole("button", { name: "Go to my vault" });
     await expectSaidOnForm(/already made a vault/);
+    fireEvent.click(go);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("drops the guest link on the local-only road and beside an existing vault", () => {
