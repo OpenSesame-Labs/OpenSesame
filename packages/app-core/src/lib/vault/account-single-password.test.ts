@@ -156,4 +156,70 @@ describe("account single password", () => {
       methodsOfType(replaced, "password").map((method) => method.id),
     ).toEqual([sealed.id, sphinx.id, blank.id, peppered.id, next.id]);
   });
+
+  it("keeps plaintext when the canonical slot is missing and earlier methods are sealed or blank", () => {
+    const account = createItem("account", "Site");
+    if (account.kind !== "account") throw new Error("fixture");
+    const sealed: PasswordMethod = {
+      ...manualPassword(`${account.id}:sealed`, "", account.createdAt),
+      pepper: true,
+      sealed: {
+        v: 2,
+        kdf: { alg: "PBKDF2-SHA256", saltB64: "AA", iterations: 1 },
+        seal: { ivB64: "AA", ctB64: "AA" },
+      },
+    };
+    const sphinx: PasswordMethod = {
+      id: `${account.id}:sphinx`,
+      type: "password",
+      generator: {
+        id: "sphinx",
+        rules: { ...DEFAULT_RULES },
+        realm: "bank.example",
+        counter: 0,
+        oprfKeyB64: "AAAA",
+      },
+      pepper: true,
+      secret: "",
+      changedAt: account.createdAt,
+    };
+    const blank = manualPassword(`${account.id}:blank`, "", account.createdAt);
+    const peppered: PasswordMethod = {
+      ...manualPassword(
+        `${account.id}:pepper`,
+        "abcdefghij",
+        account.createdAt,
+      ),
+      pepper: true,
+      pepperAt: "3",
+    };
+    const plain = manualPassword(
+      `${account.id}:password:legacy`,
+      "two",
+      account.createdAt,
+    );
+    account.methods = [sealed, sphinx, blank, peppered, plain];
+    expect(primaryPasswordMethod(account)?.id).toBe(plain.id);
+    const { account: collapsed, retired } =
+      collapseAccountPasswordMethods(account);
+    expect(
+      methodsOfType(collapsed, "password").map((method) => method.id),
+    ).toEqual([sealed.id, sphinx.id, blank.id, peppered.id, plain.id]);
+    expect(retired).toEqual([]);
+    expect(primaryPasswordMethod(collapsed)?.secret).toBe("two");
+    const next = manualPassword(
+      `${account.id}:password:next`,
+      "three",
+      account.createdAt,
+    );
+    const replaced = replaceAccountPasswordMethod(collapsed, next);
+    const { account: again, retired: retiredAgain } =
+      collapseAccountPasswordMethods(replaced);
+    expect(primaryPasswordMethod(again)?.id).toBe(next.id);
+    expect(primaryPasswordMethod(again)?.secret).toBe("three");
+    expect(retiredAgain).toEqual([]);
+    expect(methodsOfType(again, "password").map((method) => method.id)).toEqual(
+      [sealed.id, sphinx.id, blank.id, peppered.id, next.id],
+    );
+  });
 });

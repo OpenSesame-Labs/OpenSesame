@@ -16,7 +16,16 @@ export type CollapsedAccountPasswords = {
   retired: RetiredAccountPassword[];
 };
 
-/** The one password method this account should keep live. */
+function plaintextPassword(method: PasswordMethod): string {
+  return completePassword(producePassword(method)) ?? "";
+}
+
+/**
+ * The one password method this account should keep live.
+ * The canonical `${id}:password` slot wins. Otherwise keep the first method
+ * that still has plaintext, so a sealed, Sphinx, pepper, or blank row earlier
+ * in the list does not hide the password history can record.
+ */
 export function primaryPasswordMethod(
   account: AccountItem,
 ): PasswordMethod | undefined {
@@ -25,11 +34,10 @@ export function primaryPasswordMethod(
   const canonical = passwords.find(
     (method) => method.id === `${account.id}:password`,
   );
-  return canonical ?? passwords[0];
-}
-
-function plaintextPassword(method: PasswordMethod): string {
-  return completePassword(producePassword(method)) ?? "";
+  if (canonical) return canonical;
+  return (
+    passwords.find((method) => plaintextPassword(method) !== "") ?? passwords[0]
+  );
 }
 
 /**
