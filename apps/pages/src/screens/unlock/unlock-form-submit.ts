@@ -101,6 +101,8 @@ export async function submitUnlockForm(input: {
         controller.signal,
       );
     } catch (caught) {
+      controller.abort();
+      input.passkeyAbort.current = null;
       applyUnlockSubmitFailure({
         caught,
         awaitingSecondStep: input.awaitingSecondStep,

@@ -264,25 +264,31 @@ async function walkOnce(walk) {
         exact: true,
       });
       await seal.waitFor(PATIENCE);
-      assert.equal(
-        await page.getByLabel("Type it again", { exact: true }).count(),
-        0,
-        "no password vault-create form on webkit",
-      );
-      assert.equal(
-        await page.getByRole("heading", {
-          level: 1,
-          name: "Create your vault",
-        }).count(),
-        0,
-        "no legacy password create heading",
-      );
+      const noPasswordCreate = async () => {
+        assert.equal(
+          await page.getByLabel("Type it again", { exact: true }).count(),
+          0,
+          "no password vault-create form on webkit",
+        );
+        assert.equal(
+          await page.getByLabel("Password", { exact: true }).count(),
+          0,
+          "passkey failure must not offer password vault create",
+        );
+        assert.equal(
+          await page.getByRole("heading", {
+            level: 1,
+            name: "Create your vault",
+          }).count(),
+          0,
+          "no legacy password create heading",
+        );
+      };
+      await noPasswordCreate();
       await press(walk, seal);
-      assert.equal(
-        await page.getByLabel("Password", { exact: true }).count(),
-        0,
-        "passkey failure must not offer password vault create",
-      );
+      await seal.waitFor(PATIENCE);
+      await noPasswordCreate();
+      assert.deepEqual(errors, [], "no page errors");
       console.log(
         `PASS ${walk.name}: webkit passkey seal screen stays passkey-only`,
       );
@@ -321,8 +327,11 @@ async function walkOnce(walk) {
   }
 }
 
-try {
-  await Promise.all(WALKS.map(walkOnce));
-} finally {
-  server?.close();
+let hadFailure = false;
+for (const walk of WALKS) {
+  const before = process.exitCode;
+  await walkOnce(walk);
+  if (process.exitCode && process.exitCode !== before) hadFailure = true;
 }
+if (hadFailure) process.exitCode = 1;
+server?.close();
