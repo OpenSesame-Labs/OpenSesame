@@ -16,11 +16,16 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DRIVER_GATES } from "./ci-gate-drivers.mjs";
+
 export { DRIVER_GATES } from "./ci-gate-drivers.mjs";
+
 import { liveJoinFixturePath } from "./ci-live-join.mjs";
+
 export { liveJoinFixturePath };
+
 import { relayJoinPath, relayProcessGate } from "./ci-relay-join.mjs";
 import { releaseKitPath } from "./ci-release-kit.mjs";
+
 export { relayJoinPath };
 /** The gates the bundle job's shards run, by shard name (`mobile-*` is one). */
 export const SHARD_GATES = [
@@ -97,7 +102,12 @@ function rootGates(name) {
     // row at all is unknown, and stands for everything.
     return name in DRIVER_GATES ? (DRIVER_GATES[name] ?? []) : ALL_GATES;
   }
-  if (name.startsWith("capture-")) return [];
+  // Evidence capture is no gate. scan-fill-screenshots shares the walk
+  // with the local verifier; leaving it unclassified would mark that walk,
+  // and every harness it imports, as every shard.
+  if (name.startsWith("capture-") || name === "scan-fill-screenshots.mjs") {
+    return [];
+  }
   return ALL_GATES;
 }
 

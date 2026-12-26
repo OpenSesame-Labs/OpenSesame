@@ -48,8 +48,16 @@ export const PASSWORD_SEAL_REFUSED = "vault.password_seal.refused";
 export const PASSWORD_SEAL_REFUSED_SUMMARY =
   "A password cannot create, seal, or open a vault.";
 
+export const PIN_SEAL_REFUSED_SUMMARY =
+  "A PIN cannot create, seal, or open a vault.";
+
 export const PASSWORD_SEAL_REFUSED_DETAIL =
   "Open this vault with a passkey. A password saved on an item inside the vault is unchanged.";
+
+export const PIN_SEAL_REFUSED_DETAIL =
+  "Seal this vault with a passkey. A PIN saved on an item inside the vault is unchanged.";
+
+export type SealRefusedKind = "password" | "pin";
 
 export type PasswordSealNotice = Readonly<{
   event_type: typeof PASSWORD_SEAL_REFUSED;
@@ -57,8 +65,8 @@ export type PasswordSealNotice = Readonly<{
   state: "firing";
   subject_kind: "vault";
   subject_id: string;
-  summary: typeof PASSWORD_SEAL_REFUSED_SUMMARY;
-  detail: typeof PASSWORD_SEAL_REFUSED_DETAIL;
+  summary: typeof PASSWORD_SEAL_REFUSED_SUMMARY | typeof PIN_SEAL_REFUSED_SUMMARY;
+  detail: typeof PASSWORD_SEAL_REFUSED_DETAIL | typeof PIN_SEAL_REFUSED_DETAIL;
   payload: Readonly<{ secrets_returned: false; seal: "passkey" }>;
 }>;
 
@@ -66,7 +74,7 @@ export type PasswordSealStatusNotice = Readonly<{
   id: "vault:password-seal-refused";
   tone: "err";
   title: "Vault";
-  body: typeof PASSWORD_SEAL_REFUSED_SUMMARY;
+  body: typeof PASSWORD_SEAL_REFUSED_SUMMARY | typeof PIN_SEAL_REFUSED_SUMMARY;
 }>;
 
 type MaybeWrapped = { kdf?: unknown; wrap?: unknown } | null;
@@ -79,14 +87,22 @@ export class PasswordSealRefused extends Error {
   readonly state = "firing" as const;
   readonly subject_kind = "vault" as const;
   readonly subject_id: string;
-  readonly summary = PASSWORD_SEAL_REFUSED_SUMMARY;
-  readonly detail = PASSWORD_SEAL_REFUSED_DETAIL;
+  readonly kind: SealRefusedKind;
+  readonly summary: typeof PASSWORD_SEAL_REFUSED_SUMMARY | typeof PIN_SEAL_REFUSED_SUMMARY;
+  readonly detail: typeof PASSWORD_SEAL_REFUSED_DETAIL | typeof PIN_SEAL_REFUSED_DETAIL;
   readonly payload = { secrets_returned: false, seal: "passkey" } as const;
 
-  constructor(subjectId = "local") {
-    super(PASSWORD_SEAL_REFUSED_SUMMARY);
+  constructor(subjectId = "local", kind: SealRefusedKind = "password") {
+    super(
+      kind === "pin" ? PIN_SEAL_REFUSED_SUMMARY : PASSWORD_SEAL_REFUSED_SUMMARY,
+    );
     this.name = "PasswordSealRefused";
     this.subject_id = subjectId;
+    this.kind = kind;
+    this.summary =
+      kind === "pin" ? PIN_SEAL_REFUSED_SUMMARY : PASSWORD_SEAL_REFUSED_SUMMARY;
+    this.detail =
+      kind === "pin" ? PIN_SEAL_REFUSED_DETAIL : PASSWORD_SEAL_REFUSED_DETAIL;
   }
 
   notice(): PasswordSealNotice {

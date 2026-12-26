@@ -45,8 +45,9 @@ const EMPTY_PEPPER_FAILURE =
 function attemptGeneration(
   method: PasswordMethod,
 ): { made: PasswordMethod } | { error: string } {
-  // A new derived method keeps no root until one is asked for. The first
-  // generate mints it; later generates rotate the counter.
+  // An empty derived root has nothing to rotate. Mint one when that mint is
+  // already a password the field can show. A mint that produced nothing is a
+  // failure, and the counter stays put.
   if (method.generator.id === "derived" && method.secret.trim() === "") {
     const minted = switchGenerator(method, "derived");
     if (shownPassword(minted)) return { made: minted };

@@ -74,6 +74,7 @@ const GOAL_CONTEXT_ROUTES = new Map(
     "feature.sharing": ["/settings/features"],
     "feature.password-reset": ["/settings/features"],
     "feature.security-checks": ["/settings/features"],
+    "feature.scan-fill": ["/settings/features"],
     "access.connectors": ["/access"],
     "browser.pair": ["/connections", "/settings/features"],
     "browser.authenticate": ["/connections", "/settings/features"],

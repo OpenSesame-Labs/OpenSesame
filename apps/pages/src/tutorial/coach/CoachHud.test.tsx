@@ -59,7 +59,9 @@ async function completeLockAction(
 ) {
   const next = screen.getByRole("button", { name: /^Next/ });
   // Lock is not a required-action walk, so the coach still offers Next.
-  // The runtime holds the step until Lock is used.
+  // The runtime holds the step until Lock is used. disabled and
+  // aria-disabled follow that same gate as ArrowRight.
+  expect((next as HTMLButtonElement).disabled).toBe(false);
   expect(next.getAttribute("aria-disabled")).toBeNull();
   expect(counter(screen.getByRole("dialog", { name: /^Tutorial:/ }))).toBe(
     "Step 2 of 2",

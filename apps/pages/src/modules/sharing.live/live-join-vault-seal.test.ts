@@ -5,9 +5,11 @@ const switchVault = vi.fn().mockResolvedValue(undefined);
 const sealNewVault = vi.fn().mockResolvedValue(undefined);
 const ensureOwnerPerson = vi.fn();
 const offerRecoveryKey = vi.fn();
-const startPasskeyCreateHandshake = vi.fn(() => ({
-  credential: Promise.resolve(new Uint8Array()),
-}));
+const startPasskeyCreateHandshake = vi.fn(
+  (_options?: unknown, _signal?: AbortSignal) => ({
+    credential: Promise.resolve(new Uint8Array()),
+  }),
+);
 
 vi.mock("@opensesame/app-core/lib/vaults.js", () => ({
   removeVault,
@@ -257,7 +259,7 @@ describe("sealJoinerVault rollback", () => {
     const parent = new AbortController();
     let sheet: AbortSignal | undefined;
     let rejectCredential: (reason?: unknown) => void = () => {};
-    const credential = new Promise<Uint8Array>((_resolve, reject) => {
+    const credential = new Promise<Uint8Array<ArrayBuffer>>((_resolve, reject) => {
       rejectCredential = reject;
     });
     const catchSpy = vi.spyOn(credential, "catch");

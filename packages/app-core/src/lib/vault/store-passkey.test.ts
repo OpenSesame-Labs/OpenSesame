@@ -27,6 +27,8 @@ import { unlockMethodsSeams } from "./unlock-methods.js";
 import {
   PASSWORD_SEAL_REFUSED_DETAIL,
   PASSWORD_SEAL_REFUSED_SUMMARY,
+  PIN_SEAL_REFUSED_DETAIL,
+  PIN_SEAL_REFUSED_SUMMARY,
   PasswordSealRefused,
   adoptSealedHeader,
   allowPasswordSealForTests,
@@ -282,6 +284,14 @@ describe("password seal refusal", () => {
     expect(refused.statusNotice().body).not.toContain(
       PASSWORD_SEAL_REFUSED_DETAIL,
     );
+    // The PIN refusal is its own clear error, not the password wording.
+    const pinRefused = new PasswordSealRefused("personal", "pin");
+    expect(pinRefused.kind).toBe("pin");
+    expect(pinRefused.message).toBe(PIN_SEAL_REFUSED_SUMMARY);
+    expect(pinRefused.summary).toBe(PIN_SEAL_REFUSED_SUMMARY);
+    expect(pinRefused.detail).toBe(PIN_SEAL_REFUSED_DETAIL);
+    expect(pinRefused.message).not.toBe(PASSWORD_SEAL_REFUSED_SUMMARY);
+    expect(pinRefused.notice().payload.seal).toBe("passkey");
   });
 
   it("refuses a password-wrapped header and keeps every other record", () => {
@@ -344,6 +354,10 @@ describe("password seal refusal", () => {
     await expect(store.createWithPin("24681357")).rejects.toBeInstanceOf(
       PasswordSealRefused,
     );
+    await expect(store.createWithPin("24681357")).rejects.toMatchObject({
+      kind: "pin",
+      summary: PIN_SEAL_REFUSED_SUMMARY,
+    });
     await expect(store.enrollPassword(PASSWORD)).rejects.toBeInstanceOf(
       PasswordSealRefused,
     );

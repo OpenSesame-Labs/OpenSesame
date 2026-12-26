@@ -16,6 +16,7 @@ const MIME = {
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
+  ".gz": "application/gzip",
   ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
 };

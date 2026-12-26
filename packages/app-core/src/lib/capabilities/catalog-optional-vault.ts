@@ -34,6 +34,13 @@ export const SECURITY_CHECKS_SUMMARY =
   "Checks the open vault's logins against known password breaches and sites that offer an authenticator code you have not stored. Hash prefixes only leave this browser.";
 
 /**
+ * What Settings says `vault.scan-fill` does. Kept under the catalog's
+ * 400-character summary limit. This chunk recognizes text only.
+ */
+export const SCAN_FILL_SUMMARY =
+  "Reads text from a photo on this device so a later step can fill vault fields. The English language file ships with the app. The photo and the recognized text stay in memory only for that pass and are not uploaded or stored.";
+
+/**
  * What Settings says `vault.environments` does (ADR 0194). Kept under the
  * catalog's 400-character summary limit.
  */
@@ -126,6 +133,10 @@ export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
         "A check needs both services; offline, the last results stay until the tab closes.",
     },
   ),
+  optional("vault.scan-fill", "Scan to fill", SCAN_FILL_SUMMARY, {
+    offlineLimits:
+      "Works offline. Recognition uses the language file shipped with this app and does not contact a service.",
+  }),
   optional(
     "sharing.household",
     "Household sharing",

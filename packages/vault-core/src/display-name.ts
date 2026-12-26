@@ -147,6 +147,21 @@ export function deriveAccountDisplayName(
   return null;
 }
 
+/**
+ * True when `name` is still the derived host/user label. An explicit title
+ * is not, including one slash (`example.com/work`, `Personal/niri`,
+ * `prod/us-east`). A slash title is replaced only when it equals the label
+ * the current host and username would derive.
+ */
+export function isStoredDerivedAccountName(
+  account: Pick<AccountItem, "name" | "username" | "uris">,
+): boolean {
+  const stored = account.name.trim();
+  if (stored === "") return false;
+  const derived = deriveAccountDisplayName(account);
+  return derived !== null && stored === derived;
+}
+
 /** Brand, or the cardholder, then the last four digits when the number has them. */
 export function deriveCardDisplayName(
   card: Pick<CardItem, "brand" | "cardholder" | "number">,

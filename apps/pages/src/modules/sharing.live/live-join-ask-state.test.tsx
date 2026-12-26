@@ -26,10 +26,12 @@ vi.mock("../../screens/unlock/use-passkey-road.js", () => ({
 }));
 
 const ownerDirectory = {
-  entries: [{ id: "person-1", kind: "person" }],
-  memberships: [{ principalId: "person-1", role: "owner" }],
+  version: 2 as const,
+  revision: 1,
+  entries: [{ id: "person-1", kind: "person" as const, name: "Alex", enabled: true }],
+  memberships: [{ organizationId: "org-1", principalId: "person-1", role: "owner" as const }],
 };
-const emptyDirectory = { entries: [], memberships: [] };
+const emptyDirectory = { version: 2 as const, revision: 0, entries: [], memberships: [] };
 const missingOwner =
   "This vault has no owner. Create it with a passkey before joining.";
 
@@ -89,7 +91,11 @@ describe("the live join ask", () => {
     const { result, rerender } = renderHook(
       ({ status }: { status: "empty" | "locked" | "unlocked" }) =>
         useAsk(link, status),
-      { initialProps: { status: "empty" as const } },
+      {
+        initialProps: {
+          status: "empty" as "empty" | "locked" | "unlocked",
+        },
+      },
     );
     await act(async () => {
       await result.current.sealOwnVault();

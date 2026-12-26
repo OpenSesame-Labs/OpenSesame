@@ -9,6 +9,7 @@ import {
 } from "@opensesame/vault-core";
 import { useRef } from "react";
 import { OptionalField } from "./EditorExtras.js";
+import { Scanned } from "./ScanFillControl.js";
 
 type Props = {
   draft: VaultItem;
@@ -90,6 +91,17 @@ function CardEditor({ draft, onPatch }: CardEditorProps) {
   const manualBrand = useRef(
     Boolean(draft.brand.trim()) && draft.brand !== initialDetected?.name,
   );
+  const seenBrand = useRef(draft.brand);
+  // A scan writes brand without the input's onChange. The input records the
+  // brand it wrote, so this only runs for a scan. Clearing the brand, or
+  // setting the name the number would detect, drops the manual lock. A
+  // different brand stays locked so the next number edit does not replace it.
+  if (draft.brand !== seenBrand.current) {
+    const detectedName = detectCardBrand(draft.number)?.name ?? "";
+    manualBrand.current =
+      draft.brand.trim() !== "" && draft.brand !== detectedName;
+    seenBrand.current = draft.brand;
+  }
   const detected = detectCardBrand(draft.number);
   const brandHint = detected
     ? `Detected from the number: ${detected.name}.`
@@ -111,40 +123,47 @@ function CardEditor({ draft, onPatch }: CardEditorProps) {
       <div className="editor__row">
         <div className="field">
           <label htmlFor="cardholder">Cardholder</label>
-          <input
-            id="cardholder"
-            autoComplete="off"
-            maxLength={FIELD_LIMITS.line}
-            value={draft.cardholder}
-            onChange={(event) => onPatch({ cardholder: event.target.value })}
-          />
+          <Scanned fieldId="cardholder" label="cardholder">
+            <input
+              id="cardholder"
+              autoComplete="off"
+              maxLength={FIELD_LIMITS.line}
+              value={draft.cardholder}
+              onChange={(event) => onPatch({ cardholder: event.target.value })}
+            />
+          </Scanned>
         </div>
         <div className="field">
           <label htmlFor="brand">Brand</label>
-          <input
-            id="brand"
-            autoComplete="off"
-            maxLength={FIELD_LIMITS.label}
-            placeholder="Detected from the number"
-            value={draft.brand}
-            onChange={(event) => {
-              const brand = event.target.value;
-              manualBrand.current = brand.trim().length > 0;
-              onPatch({ brand });
-            }}
-          />
+          <Scanned fieldId="brand" label="brand">
+            <input
+              id="brand"
+              autoComplete="off"
+              maxLength={FIELD_LIMITS.label}
+              placeholder="Detected from the number"
+              value={draft.brand}
+              onChange={(event) => {
+                const brand = event.target.value;
+                manualBrand.current = brand.trim().length > 0;
+                seenBrand.current = brand;
+                onPatch({ brand });
+              }}
+            />
+          </Scanned>
         </div>
       </div>
       {brandHint ? <p className="hint">{brandHint}</p> : null}
       <div className="field">
         <label htmlFor="number">Number</label>
-        <input
-          id="number"
-          inputMode="numeric"
-          autoComplete="off"
-          value={formatCardNumber(draft.number, draft.brand)}
-          onChange={(event) => changeNumber(event.target.value)}
-        />
+        <Scanned fieldId="number" label="number">
+          <input
+            id="number"
+            inputMode="numeric"
+            autoComplete="off"
+            value={formatCardNumber(draft.number, draft.brand)}
+            onChange={(event) => changeNumber(event.target.value)}
+          />
+        </Scanned>
       </div>
       <CardValidityFields draft={draft} onPatch={onPatch} />
     </div>
@@ -157,41 +176,47 @@ function CardValidityFields({ draft, onPatch }: CardEditorProps) {
       <div className="field">
         <label htmlFor="exp">Expires</label>
         <div className="editor__inline">
-          <input
-            id="exp"
-            inputMode="numeric"
-            placeholder="MM"
-            maxLength={2}
-            value={draft.expMonth}
-            onChange={(event) =>
-              onPatch({ expMonth: event.target.value.replace(/\D/g, "") })
-            }
-          />
-          <input
-            inputMode="numeric"
-            placeholder="YYYY"
-            maxLength={4}
-            aria-label="Expiry year"
-            value={draft.expYear}
-            onChange={(event) =>
-              onPatch({ expYear: event.target.value.replace(/\D/g, "") })
-            }
-          />
+          <Scanned fieldId="expMonth" label="expiry month">
+            <input
+              id="exp"
+              inputMode="numeric"
+              placeholder="MM"
+              maxLength={2}
+              value={draft.expMonth}
+              onChange={(event) =>
+                onPatch({ expMonth: event.target.value.replace(/\D/g, "") })
+              }
+            />
+          </Scanned>
+          <Scanned fieldId="expYear" label="expiry year">
+            <input
+              inputMode="numeric"
+              placeholder="YYYY"
+              maxLength={4}
+              aria-label="Expiry year"
+              value={draft.expYear}
+              onChange={(event) =>
+                onPatch({ expYear: event.target.value.replace(/\D/g, "") })
+              }
+            />
+          </Scanned>
         </div>
       </div>
       <div className="field">
         <label htmlFor="cvc">Security code (optional)</label>
-        <input
-          id="cvc"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={4}
-          placeholder="CVV"
-          value={draft.code}
-          onChange={(event) =>
-            onPatch({ code: event.target.value.replace(/\D/g, "") })
-          }
-        />
+        <Scanned fieldId="code" label="security code">
+          <input
+            id="cvc"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={4}
+            placeholder="CVV"
+            value={draft.code}
+            onChange={(event) =>
+              onPatch({ code: event.target.value.replace(/\D/g, "") })
+            }
+          />
+        </Scanned>
       </div>
     </div>
   );

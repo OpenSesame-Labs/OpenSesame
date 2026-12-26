@@ -9,7 +9,7 @@ import * as guideTargets from "@opensesame/app-core/tutorial/registry/targets.js
 import type { PasswordMethod } from "@opensesame/vault-core";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasswordControl } from "./PasswordControl.js";
 
@@ -226,11 +226,9 @@ describe("PasswordControl generate key", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("does not submit the surrounding form when Enter commits the password", async () => {
+  it("keeps a filled password from submitting on Enter, including during IME composition", async () => {
     registerGuidePredicates();
-    const onSubmit = vi.fn((event: FormEvent) => {
-      event.preventDefault();
-    });
+    const submit = vi.fn();
     function Harness() {
       const [current, setCurrent] = useState<PasswordMethod>({
         ...method(),
@@ -238,7 +236,12 @@ describe("PasswordControl generate key", () => {
         generator: { id: "manual" },
       });
       return (
-        <form onSubmit={onSubmit}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
           <PasswordControl
             method={current}
             onEdit={setCurrent}
@@ -248,7 +251,6 @@ describe("PasswordControl generate key", () => {
               onToggle: () => {},
             }}
           />
-          <button type="submit">Save item</button>
         </form>
       );
     }
@@ -259,7 +261,17 @@ describe("PasswordControl generate key", () => {
     await userEvent.type(field, "secret");
     await userEvent.keyboard("{Enter}");
     expect(readGuidePredicate("editor.password.committed")).toBe(true);
-    expect(onSubmit).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+
+    const composing = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    field.dispatchEvent(composing);
+    expect(composing.defaultPrevented).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it("does not report the generate control while a password is typed", async () => {

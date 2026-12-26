@@ -6,6 +6,7 @@ describe("normalizeWebsiteUri", () => {
     ["Https:Amazon.com", "https://amazon.com"],
     ["amazon.com", "https://amazon.com"],
     ["https://www.Example.com/path", "https://example.com/path"],
+    ["https://www.com", "https://www.com"],
     ["", ""],
     ["example.com:8080", "https://example.com:8080"],
     ["localhost:3000", "https://localhost:3000"],
@@ -18,6 +19,8 @@ describe("normalizeWebsiteUri", () => {
     ["https://[::1]:443/a", "https://[::1]/a"],
     ["http://[::1]:80/a", "http://[::1]/a"],
     ["https://[2001:DB8::1]/path", "https://[2001:db8::1]/path"],
+    ["https://[2001:db8::1]:8443/a", "https://[2001:db8::1]:8443/a"],
+    ["https://[", "https://["],
     ["https://user:pass@[::1]:8080/a", "https://[::1]:8080/a"],
     ["user:pass@host", "https://host"],
     ["user:pass@example.com", "https://example.com"],
@@ -33,8 +36,12 @@ describe("normalizeWebsiteUri", () => {
     ["https://example.com/my%20path", "https://example.com/my%20path"],
     ["https://example .com/my path", "https://example.com/my%20path"],
     ["javascript:alert(1)", "javascript:alert(1)"],
+    ["data:text/html,hi", "data:text/html,hi"],
     ["mailto:ada@example.com", "mailto:ada@example.com"],
     ["ftp://example.com/file", "ftp://example.com/file"],
+    ["*", "*"],
+    ["*.example.com", "*.example.com"],
+    ["https://*.example.com/a", "https://*.example.com/a"],
   ])("normalises %j to %j", (input, expected) => {
     expect(normalizeWebsiteUri(input)).toBe(expected);
   });

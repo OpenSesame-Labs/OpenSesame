@@ -138,6 +138,11 @@ export const VAULT_LIB_RULES = [
     "breach and two-step checks against Pwned Passwords and 2fa.directory",
   ),
   optional(
+    `${V}scan-fill/`,
+    "vault.scan-fill",
+    "on-device scan-to-fill OCR: image prep, the network guard, and the engine loader",
+  ),
+  optional(
     `${V}import/`,
     "vault.interop-formats",
     "import pipeline and manager formats",

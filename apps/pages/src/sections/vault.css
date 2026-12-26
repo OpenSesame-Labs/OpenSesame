@@ -908,9 +908,45 @@
 }
 
 .editor__inline input,
-.editor__inline select {
+.editor__inline select,
+.editor__inline textarea {
   flex: 1;
   min-width: 0;
+}
+
+.editor__inline--scan {
+  align-items: flex-start;
+}
+
+.scan-fill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.icon-btn.scan-fill__open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: auto;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 0.7rem;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.scan-fill__preview {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.scan-fill__field--low input,
+.scan-fill__field--low textarea {
+  background: var(--warn-wash);
 }
 
 /* A concealed field's keys sit inside its rule. Beside it they ended the
@@ -920,6 +956,12 @@
   gap: 0;
   max-width: var(--field-max);
   border-bottom: 1px solid var(--line-strong);
+}
+
+.editor__inline > .editor__inline,
+.editor__inline > .editor__inline--adorned {
+  flex: 1;
+  min-width: 0;
 }
 
 .editor__generation-status {

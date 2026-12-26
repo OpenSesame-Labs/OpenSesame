@@ -128,7 +128,10 @@ export function AccountWebsites({
                     : "https://example.com"
               }
               autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
               spellCheck={false}
+              inputMode="url"
               onChange={(event) => update(uri.id, { uri: event.target.value })}
               onBlur={() => {
                 if (leavePatternAsWritten(uri)) return;

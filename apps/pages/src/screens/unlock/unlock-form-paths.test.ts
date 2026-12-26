@@ -11,7 +11,7 @@ import {
 
 const { startPasskeyCreateHandshake } = vi.hoisted(() => ({
   startPasskeyCreateHandshake: vi.fn(
-    (): PasskeyCreateHandshake => ({
+    (_options?: unknown, _signal?: AbortSignal): PasskeyCreateHandshake => ({
       rpId: "localhost",
       prfSalt: new Uint8Array(32),
       userId: new Uint8Array(16),
@@ -29,7 +29,7 @@ vi.mock("@opensesame/app-core/lib/vault/unlock-methods.js", async () => {
 
 beforeEach(() => {
   startPasskeyCreateHandshake.mockClear();
-  startPasskeyCreateHandshake.mockImplementation(() => ({
+  startPasskeyCreateHandshake.mockImplementation((_options, _signal) => ({
     rpId: "localhost",
     prfSalt: new Uint8Array(32),
     userId: new Uint8Array(16),

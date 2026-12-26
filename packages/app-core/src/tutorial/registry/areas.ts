@@ -109,6 +109,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "feature.item-types",
       "feature.environments",
       "feature.security-checks",
+      "feature.scan-fill",
     ],
   },
   {

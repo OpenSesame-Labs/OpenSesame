@@ -148,6 +148,7 @@ describe("vault editor route types", () => {
     await userEvent.type(screen.getByLabelText("Field name"), "Account ID");
     await userEvent.type(screen.getByLabelText("Field value"), "example-id");
     await userEvent.type(screen.getByLabelText("Name"), "Login");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await waitFor(() => expect(saveItem).toHaveBeenCalledOnce());
     expect(saveItem.mock.calls[0][0]).toMatchObject({
@@ -244,6 +245,7 @@ describe("vault editor route types", () => {
     );
     expect(screen.getByLabelText("Test website")).toBeTruthy();
     await userEvent.type(screen.getByLabelText("Name"), "Example");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await expectInTray("pattern");
     expect(saveItem).not.toHaveBeenCalled();
@@ -260,6 +262,7 @@ describe("vault editor route types", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("");
     expect(shown("Folder")).toBe("Work/test/");
     await userEvent.type(screen.getByLabelText("Name"), "login");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.tab();
     expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("login");
     expect(shown("Folder")).toBe("Work/test/");

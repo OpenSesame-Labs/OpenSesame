@@ -30,6 +30,13 @@ describe("ci gates", () => {
     }
   });
 
+  it("keeps the local scan-fill walk outside CI's shard map", () => {
+    expect(DRIVER_GATES["verify-scan-fill.mjs"]).toBeNull();
+    expect(gatesOf("apps/pages/scripts/verify-scan-fill.mjs")).toEqual([]);
+    expect(gatesOf("apps/pages/scripts/scan-fill-screenshots.mjs")).toEqual([]);
+    expect(gatesOf("apps/pages/scripts/lib/scan-fill-walk.mjs")).toEqual([]);
+  });
+
   it("keeps the locally invoked startup verifier outside CI's shard map", () => {
     const manifest = JSON.parse(
       readFileSync(join(root, "apps/pages/package.json"), "utf8"),

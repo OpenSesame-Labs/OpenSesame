@@ -7,10 +7,15 @@
       frame-ancestors is deliberately absent: browsers ignore it from a <meta>
       tag and only warn. Serve it as a real header where the host allows one;
       main.tsx refuses to render in a frame regardless.
+      scan-fill CSP contract (scripts/security-headers.mjs): the OCR worker is
+      the same-origin worker.min.js, so worker-src stays 'self' with no blob:
+      worker. connect-src never carries an unconditional blob: here; a host
+      that sends headers adds blob: only when vault.scan-fill is approved.
+      This static meta policy must not contradict that contract.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' data: http: https: ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self' https://github.com; frame-src 'none'"    />
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' data: http: https: ws: wss:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self' https://github.com; frame-src 'none'"    />
     <script src="/boot-watch.js"></script>
     <script src="/browser-schema-config.js"></script>
     <meta name="referrer" content="no-referrer" />

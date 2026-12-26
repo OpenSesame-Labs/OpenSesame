@@ -27,6 +27,22 @@ import { natsBrowserEntry } from "./scripts/nats-browser-entry.mjs";
 import { onePasswordWasmAssets } from "./scripts/onepassword-wasm-assets.mjs";
 import { preactCompat } from "./scripts/preact-compat.mjs";
 import { samlBrowserCrypto } from "./scripts/saml-browser-crypto.mjs";
+import { scanFillWorkerPrelude } from "../../packages/app-core/src/lib/vault/scan-fill/network-guard.ts";
+import {
+  scanFillTesseractAssets,
+  setScanFillWorkerPrelude,
+} from "./scripts/scan-fill-tesseract-assets.mjs";
+
+setScanFillWorkerPrelude((publicBase: string) => {
+  const withSlash = publicBase.endsWith("/") ? publicBase : `${publicBase}/`;
+  const dir = `${withSlash}scan-fill`;
+  return scanFillWorkerPrelude(
+    dir,
+    `${dir}/worker.min.js`,
+    `${dir}/tesseract-core-simd-lstm.wasm.js`,
+    { loadWorker: false },
+  );
+});
 import { securityProfile } from "./scripts/security-profile.mjs";
 import { sharedWorkerGraph } from "./scripts/shared-worker-graph.mjs";
 import { shellBuildMetadata } from "./scripts/shell-build-metadata-plugin.mjs";
@@ -317,6 +333,7 @@ export default defineConfig({
     sharedWorkerGraph(),
     tailscaleWasmAssets(),
     onePasswordWasmAssets(),
+    scanFillTesseractAssets(),
     {
       // The Identity API's auto-admitted origin client returns brokered legs
       // to `<origin>/opensesame/callback` (ADR 0050's canonical path), which

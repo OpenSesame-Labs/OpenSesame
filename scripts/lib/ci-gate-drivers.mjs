@@ -93,4 +93,6 @@ export const DRIVER_GATES = {
   // neither is part of a CI shard yet.
   "verify-ui-model.mjs": null,
   "verify-ui-properties.mjs": null,
+  // WebKit scan-to-fill is a local pages command until a CI shard runs it.
+  "verify-scan-fill.mjs": null,
 };

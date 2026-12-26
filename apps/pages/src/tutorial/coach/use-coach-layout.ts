@@ -89,7 +89,9 @@ function useRecoveryTarget(tour: GuideTourView, firstPassword: boolean) {
   const saving = firstPassword && tour.target === "item.editor.save";
   const copying = firstPassword && tour.target === "item.copy-generated";
   const generating =
-    firstPassword && tour.target === "editor.generate-password";
+    firstPassword &&
+    (tour.target === "editor.generate-password" ||
+      tour.target === "item.editor.password");
   const recovery = useSyncExternalStore(
     saving || copying || generating ? subscribeRecovery : noSubscription,
     saving

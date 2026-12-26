@@ -183,27 +183,6 @@ describe("account editor: methods and generators", () => {
     expect(input("Username / ID").value).toBe("set-by-agent");
   });
 
-  it("shows the readable password when the canonical row is blank", () => {
-    const at = "2026-08-01T00:00:00.000Z";
-    vault.current = {
-      items: [
-        makeAccount({
-          id: "itm_blank",
-          methods: [
-            manualPassword("extra-pass", "older-secret", at),
-            manualPassword("itm_blank:password", "", at),
-          ],
-        }),
-      ],
-      folders: [],
-    };
-    open("/vault/itm_blank/edit");
-    expect(
-      screen.getAllByRole("group", { name: /^Password.* method$/ }),
-    ).toHaveLength(1);
-    expect(input("Password").value).toBe("older-secret");
-  });
-
   it("shows the first password when none uses the canonical id", async () => {
     const at = "2026-08-01T00:00:00.000Z";
     vault.current = {
@@ -227,6 +206,41 @@ describe("account editor: methods and generators", () => {
       screen.getByRole("button", { name: "Add login method" }),
     );
     expect(screen.queryByRole("button", { name: /^Password$/ })).toBeNull();
+  });
+
+  it("offers Add password when the only password is a hidden legacy seal", async () => {
+    const at = "2026-08-01T00:00:00.000Z";
+    const sealed = manualPassword("itm_sealed:password", "", at);
+    vault.current = {
+      items: [
+        makeAccount({
+          id: "itm_sealed",
+          methods: [
+            {
+              ...sealed,
+              sealed: {
+                v: 2,
+                kdf: {
+                  alg: "PBKDF2-SHA256",
+                  saltB64: "AA",
+                  iterations: 1,
+                },
+                seal: { ivB64: "AA", ctB64: "AA" },
+              },
+            },
+          ],
+        }),
+      ],
+      folders: [],
+    };
+    open("/vault/itm_sealed/edit");
+    expect(
+      screen.getByRole("button", { name: "Convert password" }),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add login method" }),
+    );
+    expect(screen.getByRole("button", { name: /^Password$/ })).toBeTruthy();
   });
 
   it("keeps the next password visible after the canonical row is removed", async () => {

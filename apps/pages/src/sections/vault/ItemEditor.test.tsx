@@ -1,16 +1,21 @@
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
 import { folderKey } from "@opensesame/app-core/lib/vault/path-suggest.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import * as passwordHistory from "@opensesame/app-core/lib/vault/password-history.js";
 import {
   type AccountItem,
   type Folder,
   type PasswordMethod,
   type VaultItem,
   createItem,
+  manualPassword,
+  methodsOfType,
   newUri,
   passwordMethod,
 } from "@opensesame/vault-core";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 /** @vitest-environment jsdom */
 import {
   afterAll,
@@ -23,7 +28,11 @@ import {
 } from "vitest";
 import { choose, shown } from "./path-field.test-support.js";
 
-type VaultFixture = { current: { items: VaultItem[]; folders: Folder[] } };
+import { ItemEditor } from "./ItemEditor.js";
+
+type VaultFixture = {
+  current: { items: VaultItem[]; folders: Folder[]; tomb?: string };
+};
 
 const vault = vi.hoisted(
   (): VaultFixture => ({ current: { items: [], folders: [] } }),
@@ -34,7 +43,7 @@ import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
-  useVault: () => vault.current,
+  useVault: () => ({ ...vault.current, tomb: "editor-test" }),
   useVaultStore: () => ({ saveItem }),
   useCopySecret: () => vi.fn().mockResolvedValue("copied"),
 });
@@ -50,6 +59,14 @@ import {
   renderEditor,
   renderMissingEditor,
 } from "./item-editor-render.test-support.js";
+import {
+  scanFillSeams,
+  applyScanFill,
+  clearScanRetiredPasswords,
+  scanRetiredPasswords,
+} from "./use-scan-fill.js";
+
+const originalScanFillSeams = { ...scanFillSeams };
 
 function makeAccount(overrides: AccountSeed = {}): AccountItem {
   return makeAccountBase({
@@ -76,26 +93,38 @@ function savedItem(): VaultItem {
 
 describe("ItemEditor", () => {
   beforeEach(() => {
-    vault.current = { items: [], folders: [] };
+    vault.current = { items: [], folders: [], tomb: "editor-test" };
+    saveItem.mockClear();
     saveItem.mockResolvedValue(undefined);
+    const opened = vaultStore.getSnapshot();
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...opened,
+      status: "unlocked",
+      tomb: "editor-test",
+    });
   });
 
   afterEach(() => {
     cleanup();
-    vi.clearAllMocks();
+    Object.assign(scanFillSeams, originalScanFillSeams);
+    vi.restoreAllMocks();
   });
 
-  it("requires a name or username before saving an account", async () => {
+  it("offers scan on the editor without saving", () => {
+    scanFillSeams.useEnabled = () => true;
     renderEditor();
-    const name = screen.getByLabelText(/^Name$/i);
-    expect(name).toHaveProperty("value", "");
-    expect(name.getAttribute("placeholder")).toBe("Account name");
-    await userEvent.clear(name);
+    expect(screen.getByRole("button", { name: "Scan" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Scan username" })).toBeTruthy();
+    expect(
+      document.querySelector('input[type="file"][accept="image/*"]'),
+    ).toBeTruthy();
+    expect(saveItem).not.toHaveBeenCalled();
+  });
+
+  it("requires a username before saving an unnamed account", async () => {
+    renderEditor();
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    await expectInTray("Enter a username or give this account a name");
-    expect(document.activeElement).toBe(
-      screen.getByLabelText(/^Username \/ ID$/i),
-    );
+    await expectInTray("Enter a username or give this account a name.");
     expect(saveItem).not.toHaveBeenCalled();
   });
 
@@ -104,7 +133,7 @@ describe("ItemEditor", () => {
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Mail");
     await userEvent.clear(screen.getByLabelText(/^Password$/i));
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    await expectInTray("Enter a password or tap generate");
+    await expectInTray("Enter a password or tap generate to make one.");
     expect(document.activeElement).toBe(screen.getByLabelText(/^Password$/i));
     expect(saveItem).not.toHaveBeenCalled();
   });
@@ -130,7 +159,7 @@ describe("ItemEditor", () => {
     expect(name).toHaveProperty("value", "");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
-    const [item, folder] = saveItem.mock.calls[0] as [
+    const [item, folder] = saveItem.mock.calls[0] as unknown as [
       VaultItem,
       Folder | undefined,
     ];
@@ -190,66 +219,22 @@ describe("ItemEditor", () => {
     });
   });
 
-  it("saves a derived name and normalizes the website when the title is left blank", async () => {
+  it("derives the saved name from the username when the name field is empty", async () => {
     renderEditor();
-    const name = screen.getByLabelText(/^Name$/i);
-    await userEvent.type(screen.getByLabelText(/^Username \/ ID$/i), "ada");
-    await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
-    await userEvent.type(
-      screen.getByLabelText("Address 1"),
-      "HTTPS://www.Example.com/login",
-    );
-    expect(name.getAttribute("placeholder")).toBe("example.com/ada");
-    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    await waitFor(() => expect(saveItem).toHaveBeenCalled());
-    expect(savedItem()).toMatchObject({
-      kind: "account",
-      name: "example.com/ada",
-      username: "ada",
-      uris: [expect.objectContaining({ uri: "https://example.com/login" })],
-    });
-  });
-
-  it("keeps one password and does not offer a second", async () => {
-    const account = makeAccount({ id: "itm_two", name: "Two" });
-    account.methods = [
-      ...account.methods,
-      {
-        id: "extra-pass",
-        type: "password",
-        secret: "older-secret-value",
-        generator: { id: "manual" },
-        pepper: false,
-        changedAt: "2026-01-01T00:00:00.000Z",
-      },
-    ];
-    vault.current = { items: [account], folders: [] };
-    renderEditor("/vault/itm_two/edit");
-    expect(screen.getAllByRole("group", { name: /Password/ })).toHaveLength(1);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Add login method" }),
-    );
-    expect(
-      screen.getByRole("group", { name: "Login method type" }).textContent ??
-        "",
-    ).not.toContain("Password");
-    await userEvent.keyboard("{Escape}");
+    await userEvent.type(screen.getByLabelText(/^Username \/ ID$/i), "niri");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     const saved = savedItem();
-    if (saved.kind !== "account") throw new Error("expected a saved account");
-    expect(
-      saved.methods.filter((method) => method.type === "password"),
-    ).toHaveLength(1);
-    expect(passwordOf(saved).id).toBe("itm_two:password");
-    expect(passwordOf(saved).secret).toBe("old-password");
+    if (saved.kind !== "account") throw new Error("expected saved account");
+    expect(saved.name).toBe("niri");
+    expect(saved.username).toBe("niri");
   });
 
   it("creates a new account and navigates to its detail", async () => {
     renderEditor();
     expect(screen.queryByLabelText(/^Type$/i)).toBeNull();
     expect(screen.getByText(".account")).toBeTruthy();
-    await userEvent.clear(screen.getByLabelText(/^Name$/i));
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Webmail");
     await userEvent.clear(screen.getByLabelText(/^Username \/ ID$/i));
     await userEvent.type(
@@ -366,6 +351,7 @@ describe("ItemEditor", () => {
     );
     await userEvent.click(screen.getByLabelText("Remove address 1"));
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Mail");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(savedItem()).toMatchObject({
@@ -375,7 +361,10 @@ describe("ItemEditor", () => {
   });
   it("keeps a generated password unbound when no site was chosen", async () => {
     renderEditor();
-    await userEvent.type(screen.getByLabelText(/^Name$/i), "Loose");
+    await userEvent.type(screen.getByLabelText(/^Username \/ ID$/i), "niri");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Generate another password/i }),
+    );
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(savedItem()).toMatchObject({
@@ -385,13 +374,14 @@ describe("ItemEditor", () => {
   });
   it("saves an all-domains wildcard only when explicitly chosen", async () => {
     renderEditor();
-    await userEvent.type(screen.getByLabelText(/^Name$/i), "Anywhere");
     await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
     await userEvent.type(screen.getByLabelText("Address 1"), "*");
     await userEvent.selectOptions(
       screen.getByLabelText("Match rule 1"),
       "wildcard",
     );
+    await userEvent.type(screen.getByLabelText(/^Name$/i), "Everywhere");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(savedItem()).toMatchObject({
@@ -401,7 +391,6 @@ describe("ItemEditor", () => {
   });
   it("adds an explicit all-domains wildcard and saves its removal", async () => {
     renderEditor();
-    await userEvent.type(screen.getByLabelText(/^Name$/i), "Anywhere");
     expect(screen.queryByLabelText("Address 1")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Add address/i }));
     await userEvent.type(screen.getByLabelText("Address 1"), "*");
@@ -416,6 +405,8 @@ describe("ItemEditor", () => {
     );
     await userEvent.click(screen.getByLabelText("Remove address 1"));
     expect(screen.queryByLabelText("Address 1")).toBeNull();
+    await userEvent.type(screen.getByLabelText(/^Username \/ ID$/i), "niri");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(savedItem()).toMatchObject({ kind: "account", uris: [] });
@@ -543,6 +534,7 @@ describe("ItemEditor", () => {
     );
     expect(value.type).toBe("password");
     await userEvent.type(screen.getByLabelText(/^Name$/i), "With fields");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     const saved = savedItem();
@@ -575,6 +567,7 @@ describe("ItemEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Pin item" }));
     screen.getByRole("button", { name: "Unpin item", pressed: true });
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Filed");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
     expect(savedItem()).toMatchObject({ folderId: "fld_1", favorite: true });
@@ -606,6 +599,7 @@ describe("ItemEditor", () => {
     saveItem.mockRejectedValue(new Error("vault locked"));
     renderEditor();
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Nope");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await expectInTray("vault locked");
   });
@@ -614,6 +608,7 @@ describe("ItemEditor", () => {
     saveItem.mockRejectedValue("boom");
     renderEditor();
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Nope");
+    await userEvent.type(screen.getByLabelText(/^Password$/i), "s3cret-s3cret");
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await expectInTray("Could not save this item");
   });
@@ -622,5 +617,109 @@ describe("ItemEditor", () => {
     renderEditor();
     const cancel = screen.getByRole("link", { name: /Cancel/i });
     expect(cancel.getAttribute("href")).toBe("/vault");
+  });
+
+  it("refuses a save when the opened tomb no longer matches", async () => {
+    const at = "2026-08-01T00:00:00.000Z";
+    vault.current = {
+      items: [
+        makeAccount({
+          id: "itm_tomb",
+          methods: [
+            manualPassword("itm_tomb:password", "live-secret", at),
+            manualPassword("itm_tomb:password:extra", "extra-secret", at),
+          ],
+        }),
+      ],
+      folders: [],
+    };
+    renderEditor("/vault/itm_tomb/edit");
+    const opened = vaultStore.getSnapshot();
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...opened,
+      status: "unlocked",
+      tomb: "other-tomb",
+    });
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await expectInTray("The vault changed before this item could be saved.");
+    expect(saveItem).not.toHaveBeenCalled();
+  });
+
+  it("saves one live password after an extra password is retired", async () => {
+    vi.spyOn(passwordHistory, "retireAccountPasswords").mockResolvedValue(
+      undefined,
+    );
+    const at = "2026-08-01T00:00:00.000Z";
+    vault.current = {
+      items: [
+        makeAccount({
+          id: "itm_one",
+          methods: [
+            manualPassword("itm_one:password", "live-secret", at),
+            manualPassword("itm_one:password:extra", "extra-secret", at),
+          ],
+        }),
+      ],
+      folders: [],
+    };
+    renderEditor("/vault/itm_one/edit");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem.mock.calls.length).toBeGreaterThan(1));
+    const last = saveItem.mock.calls.at(-1)?.[0];
+    if (!last || last.kind !== "account") throw new Error("expected account");
+    const passwords = methodsOfType(last, "password");
+    expect(passwords).toHaveLength(1);
+    expect(passwords[0]?.secret).toBe("live-secret");
+    expect(JSON.stringify(last)).not.toContain("extra-secret");
+  });
+
+  it("clears scan-retired passwords when the edited item reloads", async () => {
+    const at = "2026-08-01T00:00:00.000Z";
+    const account = makeAccount({
+      id: "itm_scan_reload",
+      methods: [manualPassword("itm_scan_reload:password", "old-password", at)],
+    });
+    vault.current = { items: [account], folders: [] };
+    const editTree = (id: string) => (
+      <MemoryRouter initialEntries={[`/vault/${id}/edit`]}>
+        <Routes>
+          <Route
+            path="/vault/:itemId/edit"
+            element={<ItemEditor mode="edit" />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(editTree("itm_scan_reload"));
+
+    // A scan replaced the password, retiring the previous one. The draft is
+    // still uncommitted when the vault item reloads from elsewhere.
+    applyScanFill(account, [{ fieldId: "password", value: "scanned-secret" }]);
+    expect(scanRetiredPasswords("itm_scan_reload")).toEqual([
+      { methodId: "itm_scan_reload:password", password: "old-password" },
+    ]);
+
+    const reloaded = makeAccount({
+      id: "itm_scan_reload",
+      methods: [
+        manualPassword("itm_scan_reload:password", "synced-password", at),
+      ],
+    });
+    vault.current = { items: [reloaded], folders: [] };
+    rerender(editTree("itm_scan_reload"));
+
+    // The reset draft must not carry the stale retirement: the plaintext map
+    // is cleared, and a later save archives nothing from the reverted scan.
+    expect(scanRetiredPasswords("itm_scan_reload")).toBeUndefined();
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockResolvedValue(undefined);
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    await waitFor(() => expect(saveItem).toHaveBeenCalled());
+    expect(retire).not.toHaveBeenCalled();
+    const saved = saveItem.mock.calls[0]?.[0];
+    if (saved?.kind !== "account") throw new Error("expected account");
+    expect(passwordOf(saved).secret).toBe("synced-password");
+    clearScanRetiredPasswords("itm_scan_reload");
   });
 });

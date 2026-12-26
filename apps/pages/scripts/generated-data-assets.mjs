@@ -34,7 +34,7 @@ const capabilityCatalogSources = Object.freeze(
     ],
     [
       "catalog-optional-vault.ts",
-      "81452e9111a9db7ce304f51b821600b14826d4ce11c528125bb2b2aca16e5972",
+      "11c72f7a31e364413fae2dd4c50517e40b454e3c63a1e0970996b937fa0d0454",
     ],
     [
       "catalog-optional-identity.ts",
@@ -60,7 +60,7 @@ const capabilityCatalogDescriptor = Object.freeze({
   exportName: "CAPABILITY_CATALOG",
   assetName: "generated-data/capability-catalog.json",
   sources: capabilityCatalogSources,
-  valueHash: "1d4590233e0e826e47b91bd3bc0da02d2a79f3706d0117a35a5869ed9f868e6d",
+  valueHash: "95614b9e5503d0657bf7a5147e93656ed2dd6e66771164d77c3c0de9bb6f80b7",
 });
 const capabilityTutorialDescriptor = Object.freeze({
   kind: "bundled-export",
@@ -238,7 +238,7 @@ const generatedModules = Object.freeze([
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/feature-catalog.ts`,
-    hash: "d21ec9fffef3f7c2c7e28015c95a2c288eb057dea717aea741457c5b73809a2a",
+    hash: "6186d0e2e428fbed5c4deefc9c15011ae3b12882272ebc20d1f60247e8eb2246",
     exportName: "FEATURE_TARGETS",
     assetName: "generated-data/tutorial-feature-targets.json",
   },
@@ -276,7 +276,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/tutorial/registry/areas.ts`,
-    hash: "caf2d957fb71626e1f96037654a21a6e3cdae9c8175b53ae8e8cbf56b8477968",
+    hash: "310189736a3b5d2e17cc8e86570d453155158af8b0a55960d392c30bf7e03a27",
     exportName: "TUTORIAL_AREAS",
     assetName: "generated-data/tutorial-areas.json",
     declaration: "export const TUTORIAL_AREAS: readonly TutorialArea[] =",
@@ -301,7 +301,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "feature-goals",
-    "50adeb08e0d9c15495f71ed6b706742961037abe43e28876f89c72c76b7eb835",
+    "5ce13b251a7b86273a51d33f51ff58e90571d508b4ff3cf61dfbe33008b05fc7",
     ["FEATURE_GOALS", "FEATURE_TUTORIALS"],
   ),
   tutorialDataModule(

@@ -1,6 +1,7 @@
 import { packsNeeded } from "@opensesame/app-core/lib/type-packs/requires.js";
 import { isPackOn } from "@opensesame/app-core/lib/type-packs/state.js";
 import { replaceAccountPasswordMethod } from "@opensesame/app-core/lib/vault/account-single-password.js";
+import { isLegacyMethod } from "@opensesame/app-core/lib/vault/generators/legacy.js";
 import {
   type AccountItem,
   type CredentialItem,
@@ -113,16 +114,16 @@ export function AccountMethods({
   onMethods: (methods: LoginMethod[]) => void;
 }) {
   const [picking, setPicking] = useState(false);
-  const landing = useRef<string | null>(null);
   const packs = usePackSnapshot();
   const { items } = useVault();
   const { methods } = account;
-  // The row a person can edit. A blank canonical slot shows the extra that
-  // still holds plaintext, so that secret can be seen and kept. A missing
-  // canonical id falls back to the first password. Hidden extras are not that
-  // row, so they do not block adding a password when nothing is on screen.
   const primaryPassword = editorLivePassword(account);
-  const hasPassword = primaryPassword !== undefined;
+  // A hidden legacy password is not a field the person can edit, so it must
+  // not block Add password. A readable, non-empty primary still does.
+  const hasPassword =
+    primaryPassword !== undefined &&
+    !isLegacyMethod(primaryPassword) &&
+    primaryPassword.secret.trim() !== "";
   const visibleMethods = methods.filter(
     (method) => method.type !== "password" || method.id === primaryPassword?.id,
   );
@@ -134,10 +135,11 @@ export function AccountMethods({
   );
   const opener = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const claimPack = useDraftPacks(packs);
   // Same commit as the new block: a passive effect focuses a frame late, and
   // iOS scrolls to the block before it has its height. Keep the id when the
   // row is not mounted yet so the next layout pass can focus it.
+  const landing = useRef<string | null>(null);
+  const claimPack = useDraftPacks(packs);
   useLayoutEffect(() => {
     const id = landing.current;
     if (id === null) return;
@@ -155,9 +157,6 @@ export function AccountMethods({
   });
 
   const replace = (next: LoginMethod) => {
-    // Editing the live password keeps any older password methods on the draft
-    // until save collapses them and records their history. Adding or binding
-    // a password replaces the live one so a second is never appended.
     onMethods(methods.map((entry) => (entry.id === next.id ? next : entry)));
   };
   const add = (type: LoginMethodType) => {
@@ -165,7 +164,6 @@ export function AccountMethods({
     // vault keeps it when the account is saved with a credential of it.
     claimPack(credentialTypeId(type));
     const made = newMethod(account, type);
-    landing.current = made.id;
     if (type === "password") {
       onMethods(
         replaceAccountPasswordMethod(account, made as PasswordMethod).methods,
@@ -174,9 +172,9 @@ export function AccountMethods({
       onMethods([...methods, made]);
     }
     setPicking(false);
+    landing.current = made.id;
   };
   const bind = (credential: CredentialItem) => {
-    landing.current = credential.method.id;
     if (credential.method.type === "password") {
       onMethods(
         replaceAccountPasswordMethod(account, credential.method).methods,
@@ -185,6 +183,7 @@ export function AccountMethods({
       onMethods([...methods, credential.method]);
     }
     setPicking(false);
+    landing.current = credential.method.id;
   };
   const remove = (method: LoginMethod) => {
     onMethods(methods.filter((entry) => entry.id !== method.id));

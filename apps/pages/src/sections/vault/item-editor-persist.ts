@@ -7,7 +7,10 @@ import {
   acknowledgeCertificateDelivery,
   issueCertificate,
 } from "@opensesame/app-core/lib/certs.js";
-import type { RetiredAccountPassword } from "@opensesame/app-core/lib/vault/account-single-password.js";
+import {
+  type RetiredAccountPassword,
+  primaryPasswordMethod,
+} from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   ENVIRONMENT_ITEM_TYPE,
   renderEnvironmentSchemaItem,
@@ -17,35 +20,35 @@ import { resolveItemPath } from "@opensesame/app-core/lib/vault/item-path.js";
 import { retireAccountPasswords } from "@opensesame/app-core/lib/vault/password-history.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
-import { normalizeWebsiteUri } from "@opensesame/app-core/lib/vault/website-uri.js";
+import { normalizeAccountWebsites } from "@opensesame/app-core/lib/vault/website-uri.js";
 import { isString } from "@opensesame/os-domain";
 import {
   type AccountItem,
   type Folder,
-  type LoginUri,
   type VaultItem,
+  boundCredentialName,
   definitionFor,
+  itemDisplayName,
+  passwordMethod,
   resolveAccountSaveName,
   resolveSaveName,
 } from "@opensesame/vault-core";
 import { missingRequired } from "@opensesame/vault-item-types";
 import {
   type ItemWriter,
-  editorLivePassword,
   saveWithCredentials,
   settleForSave,
   settleMethods,
 } from "./account-secrets.js";
+import {
+  commitSavedAccount,
+  restoreRetiredPasswords,
+} from "./commit-saved-account.js";
 
 export type EditorPersistResult =
   | { ok: true; id: string; folderId: string | null }
   | { ok: false; message: string };
 
-/**
- * Where save puts the caret. `name`, `username`, and `password` are the
- * built-in controls. Anything else is the id of the field that failed
- * (a typed field, `cert-cn`, or an environment schema control).
- */
 export type EditorSaveFocus = string;
 
 export type EditorSaveIssue = { message: string; focus?: EditorSaveFocus };
@@ -62,8 +65,16 @@ export type EditorPersistInput = {
   items: readonly VaultItem[];
   writer: ItemWriter;
   locate: () => Located;
-  /** The title was typed. A stock or derived name does not count. */
   accountNameExplicit?: boolean;
+  /** Passwords removed when the editor opened, still owed to history. */
+  retiredPasswords?: readonly RetiredAccountPassword[];
+  /**
+   * Tomb the editor opened this item against. Required when passwords are
+   * retired. History is written only when the save still sees this tomb.
+   */
+  openedTomb?: string;
+  /** Called after removed passwords are in history and the stripped item is stored. */
+  onRetiredRecorded?: () => void;
   pendingDeliveryId: string | undefined;
   issuanceKey: string;
   rememberIssued: (next: VaultItem, deliveryId: string | undefined) => void;
@@ -71,37 +82,11 @@ export type EditorPersistInput = {
 };
 
 function accountPasswordEmpty(account: AccountItem): boolean {
-  // The row on screen. A blank canonical slot is not empty while another
-  // method still holds plaintext: that secret is the live row. A missing
-  // canonical id still shows the legacy password.
-  const method = editorLivePassword(account);
-  // An account may hold no password row. Only a visible row can be empty.
+  const method = primaryPasswordMethod(account) ?? passwordMethod(account);
   if (!method) return false;
-  // Legacy pepper seals and Sphinx keep the password outside `secret`
-  // (`produce.ts`). An empty secret there is not a blank password field.
+  // Legacy pepper seals and Sphinx keep the password outside `secret`.
   if (method.sealed || method.generator.id === "sphinx") return false;
   return method.secret.trim() === "";
-}
-
-/**
- * A domain row can still be a pattern. Blur leaves `*`, `\`, `|`, and `^`
- * as written (`leavePatternAsWritten` in AccountWebsites) because the match
- * rule is often chosen after the address. Save must not add a scheme or
- * percent-encode that anchor. Wildcard and regex rows are patterns too.
- * A query string is an address: `?` does not count.
- */
-function domainPatternLeftAsWritten(entry: LoginUri): boolean {
-  return entry.match === "domain" && /[*\\|^]/.test(entry.uri);
-}
-
-function websitesForSave(uris: readonly LoginUri[]): LoginUri[] {
-  return uris.map((entry) =>
-    entry.match === "wildcard" ||
-    entry.match === "regex" ||
-    domainPatternLeftAsWritten(entry)
-      ? entry
-      : { ...entry, uri: normalizeWebsiteUri(entry.uri) },
-  );
 }
 
 /** What blocks save before sealing. Null when the draft can be saved. */
@@ -109,10 +94,12 @@ export function editorSaveIssue(
   draft: VaultItem,
   input: { accountNameExplicit?: boolean; typedName?: string },
 ): EditorSaveIssue | null {
-  const explicit = input.accountNameExplicit ?? false;
-  const typedName = input.typedName ?? draft.name;
   if (draft.kind === "account") {
-    const resolved = resolveAccountSaveName(draft, explicit, typedName);
+    const resolved = resolveAccountSaveName(
+      draft,
+      input.accountNameExplicit ?? false,
+      input.typedName ?? draft.name,
+    );
     if (!resolved) {
       return {
         message: "Enter a username or give this account a name.",
@@ -137,10 +124,13 @@ export function editorSaveIssue(
       focus: "cert-cn",
     };
   }
-  const trimmed = typedName.trim();
+  const trimmed = (input.typedName ?? draft.name).trim();
   if (!trimmed && draft.kind !== "certificate") {
     const derived = resolveSaveName(draft, false, "");
-    if (!derived) {
+    // A new secret or credential has no stored title yet. Save labels it
+    // (Untitled, or the account it was bound to). Clearing a title that was
+    // already stored still has to be replaced or derived.
+    if (!derived && !unlabeledDraft(draft)) {
       return {
         message: "Give this item a name so you can find it again.",
         focus: "name",
@@ -180,9 +170,7 @@ export function editorSaveIssue(
 /**
  * @deprecated Use `editorSaveIssue` for focus-aware validation.
  *
- * Forwards `accountNameExplicit` and `typedName` the way save does. Omitted,
- * both stay at `editorSaveIssue`'s defaults. A null result means the draft
- * can be saved; it does not mean `draft.name` is the name that will be sealed.
+ * Forwards `accountNameExplicit` and `typedName` the way save does.
  */
 export function editorDraftError(
   draft: VaultItem,
@@ -210,26 +198,54 @@ function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
-type PendingRetirement = {
-  tomb: string;
-  passwords: RetiredAccountPassword[];
-  /** Account before collapse. Written back if history does not land. */
-  restore: VaultItem;
-};
-
 type PreparedEditorDraft = {
   next: VaultItem;
   deliveryId: string | undefined;
-  /** Plaintext removed from `next`, recorded only after the vault write commits. */
-  retirement?: PendingRetirement;
+  retiredPasswords: readonly RetiredAccountPassword[];
 };
 
-/** Where retired passwords can be recorded. A locked vault has no such place. */
-function retirementTomb(): string | undefined {
+/**
+ * Why this save must not write history or a stripped account. Null when the
+ * vault is still the one the editor opened.
+ */
+function openedTombProblem(input: EditorPersistInput): string | null {
   const snapshot = vaultStore.getSnapshot();
-  if (snapshot.status !== "unlocked") return undefined;
-  const tomb = snapshot.tomb.trim();
-  return tomb.length > 0 ? tomb : undefined;
+  if (snapshot.status !== "unlocked") {
+    return "Unlock the vault before saving so removed passwords stay in history.";
+  }
+  const opened = input.openedTomb;
+  if (opened === undefined || opened === "" || snapshot.tomb !== opened) {
+    return "The vault changed before this item could be saved.";
+  }
+  return null;
+}
+
+/**
+ * The wrong-tomb portion of `openedTombProblem`, for the one write a locked
+ * vault still attempts. Only an unlocked vault can receive a write at all, so
+ * a locked snapshot gates nothing here; but between that snapshot and the
+ * write the scope can be replaced, and an account's secrets must not land in
+ * whatever vault answers the write. While nothing is unlocked the store
+ * refuses the write itself, so there is nothing to gate.
+ */
+function wrongTombRefusal(input: EditorPersistInput): string | null {
+  const snapshot = vaultStore.getSnapshot();
+  if (snapshot.status !== "unlocked") return null;
+  const opened = input.openedTomb;
+  if (opened === undefined || opened === "" || snapshot.tomb !== opened) {
+    return "The vault changed before this item could be saved.";
+  }
+  return null;
+}
+
+function historyTomb(input: EditorPersistInput): string {
+  const problem = openedTombProblem(input);
+  if (problem) throw new Error(problem);
+  const opened = input.openedTomb;
+  if (opened === undefined || opened === "") {
+    throw new Error("The vault changed before this item could be saved.");
+  }
+  return opened;
 }
 
 /**
@@ -242,9 +258,9 @@ async function prepareEditorDraft(
 ): Promise<PreparedEditorDraft> {
   let next = located;
   let deliveryId = input.pendingDeliveryId;
-  let retirement: PendingRetirement | undefined;
+  let retiredPasswords: readonly RetiredAccountPassword[] = [];
   if (next.kind === "account") {
-    next = { ...next, uris: websitesForSave(next.uris) };
+    next = { ...next, uris: normalizeAccountWebsites(next.uris) };
     await validateWebsitePatterns(next.uris);
   }
   if (next.kind === "certificate" && !next.certificatePem) {
@@ -270,30 +286,13 @@ async function prepareEditorDraft(
     input.rememberIssued(next, deliveryId);
   }
   if (next.kind === "account") {
-    const existing =
-      input.existing?.kind === "account" ? input.existing : undefined;
-    const settled = settleForSave(next, existing);
-    const tomb = retirementTomb();
-    // Collapsed methods are part of the save, and their history is written
-    // only after that save commits. With no tomb, the extras stay: dropping
-    // them here would lose secrets history cannot record. The pre-collapse
-    // account is kept so a failed history write can put those methods back.
-    if (settled.retiredPasswords.length > 0 && !tomb) {
-      next = {
-        ...next,
-        methods: settleMethods(next.methods, existing?.methods ?? []),
-      };
-    } else {
-      const restore = next;
-      next = settled.account;
-      if (tomb && settled.retiredPasswords.length > 0) {
-        retirement = {
-          tomb,
-          passwords: settled.retiredPasswords,
-          restore,
-        };
-      }
-    }
+    const settled = settleForSave(
+      next,
+      input.existing?.kind === "account" ? input.existing : undefined,
+      input.retiredPasswords,
+    );
+    next = settled.account;
+    retiredPasswords = settled.retiredPasswords;
   }
   if (next.kind === "credential") {
     const [method = next.method] = settleMethods(
@@ -302,7 +301,7 @@ async function prepareEditorDraft(
     );
     next = { ...next, method };
   }
-  return { next, deliveryId, retirement };
+  return { next, deliveryId, retiredPasswords };
 }
 
 /**
@@ -326,6 +325,36 @@ function assertDerivedTitleLocatable(name: string): void {
   }
 }
 
+/** A draft that was never titled. Save can still label it. */
+function unlabeledDraft(draft: VaultItem): boolean {
+  return (
+    draft.name.trim() === "" &&
+    (draft.kind === "secret" || draft.kind === "credential")
+  );
+}
+
+/**
+ * A findable label for a secret or credential the person did not title.
+ * A credential bound to an account takes that account's name. Anything else
+ * uses the list label, which is never the secret itself.
+ */
+function labelForUnnamed(input: EditorPersistInput): string {
+  const { draft } = input;
+  if (draft.kind === "credential" && draft.accountId) {
+    const account = input.items.find(
+      (item): item is AccountItem =>
+        item.kind === "account" &&
+        item.id === draft.accountId &&
+        item.deletedAt == null,
+    );
+    if (account) {
+      return boundCredentialName(account.name, draft.method, [draft.method]);
+    }
+  }
+  const shown = itemDisplayName({ ...draft, name: "" });
+  return shown.trim() === "" ? "Untitled" : shown;
+}
+
 function saveNameFor(input: EditorPersistInput, typedName: string): string {
   if (input.draft.kind === "account") {
     const explicit = input.accountNameExplicit ?? false;
@@ -340,8 +369,12 @@ function saveNameFor(input: EditorPersistInput, typedName: string): string {
   }
   if (!typedName.trim()) {
     const derived = resolveSaveName(input.draft, false, "");
-    if (derived !== null) assertDerivedTitleLocatable(derived);
-    return derived ?? typedName;
+    if (derived !== null) {
+      assertDerivedTitleLocatable(derived);
+      return derived;
+    }
+    if (unlabeledDraft(input.draft)) return labelForUnnamed(input);
+    return typedName;
   }
   return typedName;
 }
@@ -360,56 +393,70 @@ export async function persistEditorDraft(
       typedName: location.name,
     });
     if (rejected) return { ok: false, message: rejected.message };
+    const saveName = saveNameFor(input, location.name);
     const prepared = await prepareEditorDraft(
-      {
-        ...input.draft,
-        name: saveNameFor(input, location.name),
-        folderId: location.folderId,
-      },
+      { ...input.draft, name: saveName, folderId: location.folderId },
       input,
     );
-    await saveWithCredentials(
-      input.writer,
-      input.items,
-      prepared.next,
-      location.folder,
-    );
-    if (prepared.retirement) {
-      try {
-        await retireAccountPasswords(
-          prepared.retirement.tomb,
-          prepared.next.id,
-          prepared.retirement.passwords,
+    const retired = prepared.retiredPasswords;
+    let retiredHistoryRecorded = false;
+    if (prepared.next.kind === "account" && retired.length > 0) {
+      const account = prepared.next;
+      const write = (item: VaultItem) =>
+        saveWithCredentials(input.writer, input.items, item, location.folder);
+      // Read again at the write. A snapshot from prepare would miss a lock
+      // or a switch that landed while the draft was settling.
+      const snapshot = vaultStore.getSnapshot();
+      // A locked vault cannot take history. Put the removed secrets back on
+      // the one write. A lock is not a tomb mismatch.
+      if (snapshot.status !== "unlocked") {
+        // The store refuses the write while nothing is open. Between this
+        // snapshot and the write the scope can still be replaced, so the
+        // write re-checks that the vault now answering is the opened one.
+        const save = async (item: VaultItem) => {
+          const refused = wrongTombRefusal(input);
+          if (refused) throw new Error(refused);
+          await write(item);
+        };
+        await save(restoreRetiredPasswords(account, retired));
+      } else {
+        const problem = openedTombProblem(input);
+        // Refuse before any write. A holding account saved first would commit
+        // the draft into whatever vault is open now.
+        if (problem) return { ok: false, message: problem };
+        // Every vault write re-checks the opened tomb. The retire callback
+        // is not the only gate: the strip write has to refuse a switch too.
+        const save = async (item: VaultItem) => {
+          const refused = openedTombProblem(input);
+          if (refused) throw new Error(refused);
+          await write(item);
+        };
+        await commitSavedAccount(
+          save,
+          async (entries) => {
+            const secrets = entries.filter((entry) => entry.password !== "");
+            if (secrets.length === 0) return;
+            const tomb = historyTomb(input);
+            await retireAccountPasswords(tomb, account.id, secrets);
+          },
+          account,
+          retired,
         );
-      } catch (error) {
-        // The vault write already dropped the extra methods. Put them back
-        // before the editor reports failure, or the secrets are gone and
-        // history has no record of them.
-        try {
-          await saveWithCredentials(
-            input.writer,
-            input.items,
-            prepared.retirement.restore,
-            location.folder,
-          );
-        } catch (restoreError) {
-          const history =
-            error instanceof Error
-              ? error.message
-              : "Could not record the previous password.";
-          const restore =
-            restoreError instanceof Error
-              ? restoreError.message
-              : "Could not restore the saved item.";
-          throw new Error(`${history} ${restore}`);
-        }
-        throw error;
+        retiredHistoryRecorded = true;
       }
+    } else {
+      await saveWithCredentials(
+        input.writer,
+        input.items,
+        prepared.next,
+        location.folder,
+      );
     }
     if (prepared.deliveryId) {
       await acknowledgeCertificateDelivery(prepared.deliveryId);
       input.clearDelivery();
     }
+    if (retiredHistoryRecorded) input.onRetiredRecorded?.();
     return {
       ok: true,
       id: prepared.next.id,

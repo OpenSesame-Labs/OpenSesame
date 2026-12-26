@@ -15,6 +15,9 @@ export function normalizeWebsiteUri(raw: string): string {
     httpUrl(work) ??
     (prefixHttps(work) ? httpUrl(`https://${work}`) : null);
   if (url === null) return trimmed;
+  // `*` and `?` are match-pattern tokens, not a host. `new URL("https://*")`
+  // parses, and sealing it would turn a wildcard rule into a different URI.
+  if (/[*?]/.test(url.hostname)) return trimmed;
   const scheme = url.protocol.toLowerCase();
   const host = sealHost(url.hostname);
   const defaultPort =
@@ -39,7 +42,7 @@ export function normalizeAccountWebsites<T extends { uri: string }>(
  * Host for the sealed URL. `URL.hostname` sometimes omits the brackets an
  * IPv6 literal needs, so `https://[::1]:8080/a` would seal as
  * `https://::1:8080/a`. Implementations that already include the brackets
- * are left with one pair.
+ * are left with one pair. Stripping `www.` must not collapse `www.com`.
  */
 function sealHost(hostname: string): string {
   const bare =
@@ -47,7 +50,10 @@ function sealHost(hostname: string): string {
       ? hostname.slice(1, -1)
       : hostname;
   if (bare.includes(":")) return `[${bare.toLowerCase()}]`;
-  return bare.replace(/^www\./i, "").toLowerCase();
+  const withoutWww = bare.replace(/^www\./i, "");
+  const host =
+    withoutWww.includes(".") || withoutWww.includes(":") ? withoutWww : bare;
+  return host.toLowerCase();
 }
 
 /** Schemes a website field must not rewrite into `https://`. */

@@ -105,6 +105,42 @@ test("NET-06: header CSP carries frame-ancestors; the meta variant drops what br
   assert.equal(result.headers["X-Frame-Options"], "DENY");
 });
 
+test("blob: connect-src requires vault.scan-fill; script and worker stay on self", () => {
+  const without = generate(profile(policy()));
+  for (const name of ["script-src", "worker-src", "connect-src"]) {
+    assert.equal(directive(without.csp, name).includes("blob:"), false, name);
+  }
+  assert.ok(directive(without.csp, "img-src").includes("blob:"));
+  const scanPolicy = policy({
+    capabilities: {
+      default: "deny",
+      required: [],
+      optional: ["vault.scan-fill"],
+      prohibited: [],
+    },
+  });
+  const withScan = generate(profile(scanPolicy, ["vault.scan-fill"]));
+  assert.equal(directive(withScan.csp, "script-src").includes("blob:"), false);
+  assert.deepEqual(directive(withScan.csp, "worker-src"), ["'self'"]);
+  assert.ok(directive(withScan.csp, "connect-src").includes("blob:"));
+  const banned = generate(
+    profile(
+      policy({
+        capabilities: {
+          default: "deny",
+          required: ["vault.scan-fill"],
+          optional: [],
+          prohibited: ["vault.scan-fill"],
+        },
+      }),
+      ["vault.scan-fill"],
+    ),
+  );
+  assert.equal(directive(banned.csp, "script-src").includes("blob:"), false);
+  assert.deepEqual(directive(banned.csp, "worker-src"), ["'self'"]);
+  assert.equal(directive(banned.csp, "connect-src").includes("blob:"), false);
+});
+
 test("NET-07: a strict profile has no http:/https: wildcard and no unlisted origin", () => {
   const result = generate(profile(policy()));
   const connect = directive(result.csp, "connect-src");

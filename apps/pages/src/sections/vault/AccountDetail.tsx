@@ -10,8 +10,8 @@ import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import type { MethodRowPorts } from "./AccountMethodRows.js";
 import { AccountWebsiteRows } from "./AccountWebsiteRows.js";
-import { MethodRow } from "./MethodRow.js";
 import { editorLivePassword } from "./account-secrets.js";
+import { MethodRow } from "./MethodRow.js";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -72,9 +72,12 @@ export function AccountDetail({
   const extraPasswords = methodsOfType(item, "password").filter(
     (method) => method.id !== firstPassword?.id,
   );
-  const [older, setOlder] = useState({ id: item.id, open: false });
-  if (older.id !== item.id) setOlder({ id: item.id, open: false });
-  const showOlder = older.id === item.id && older.open;
+  const [showOlder, setShowOlder] = useState(false);
+  const [olderFor, setOlderFor] = useState(item.id);
+  if (olderFor !== item.id) {
+    setOlderFor(item.id);
+    setShowOlder(false);
+  }
   const passwordChanged = firstPassword
     ? formatDate(firstPassword.changedAt)
     : null;
@@ -119,7 +122,7 @@ export function AccountDetail({
               type="button"
               className="btn btn--sm btn--ghost"
               aria-expanded={showOlder}
-              onClick={() => setOlder({ id: item.id, open: !showOlder })}
+              onClick={() => setShowOlder((open) => !open)}
             >
               {showOlder ? "Hide" : "Show"} older passwords (
               {extraPasswords.length})

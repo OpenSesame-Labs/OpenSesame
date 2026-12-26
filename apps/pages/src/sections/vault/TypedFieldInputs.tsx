@@ -11,9 +11,11 @@ import {
   type FieldDefinition,
   type FieldValue,
 } from "@opensesame/vault-item-types";
+import type { ReactNode } from "react";
 import { RevealButton } from "../../components/FieldRow.js";
 import { IconPlus, IconX } from "../../components/Icons.js";
 import { BlobInput } from "./BlobField.js";
+import { Scanned } from "./ScanFillControl.js";
 
 export type ChangeField = (fieldId: string, value: FieldValue) => void;
 
@@ -85,8 +87,21 @@ export function ScalarInput({
   onChange: (next: string) => void;
 }) {
   const spec = FIELD_TYPES[field.type];
+  const text = (
+    <input
+      id={field.id}
+      type={inputType(field, revealed)}
+      autoComplete="off"
+      spellCheck={false}
+      maxLength={fieldMaxLength(field)}
+      value={value}
+      placeholder={field.placeholder}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+  let control: ReactNode;
   if (spec.multiline) {
-    return (
+    control = (
       <textarea
         id={field.id}
         rows={4}
@@ -97,9 +112,8 @@ export function ScalarInput({
         onChange={(event) => onChange(event.target.value)}
       />
     );
-  }
-  if (field.type === "select") {
-    return (
+  } else if (field.type === "select") {
+    control = (
       <select
         id={field.id}
         value={value}
@@ -113,9 +127,8 @@ export function ScalarInput({
         ))}
       </select>
     );
-  }
-  if (field.type === "boolean") {
-    return (
+  } else if (field.type === "boolean") {
+    control = (
       <input
         id={field.id}
         type="checkbox"
@@ -123,29 +136,29 @@ export function ScalarInput({
         onChange={(event) => onChange(event.target.checked ? "true" : "")}
       />
     );
+  } else if (spec.concealed) {
+    control = (
+      <div className="editor__inline editor__inline--adorned">
+        {text}
+        <RevealButton
+          revealed={revealed}
+          label={field.label.toLowerCase()}
+          onToggle={onToggle}
+        />
+      </div>
+    );
+  } else {
+    control = text;
   }
-  const input = (
-    <input
-      id={field.id}
-      type={inputType(field, revealed)}
-      autoComplete="off"
-      spellCheck={false}
-      maxLength={fieldMaxLength(field)}
-      value={value}
-      placeholder={field.placeholder}
-      onChange={(event) => onChange(event.target.value)}
-    />
-  );
-  if (!spec.concealed) return input;
+  if (field.type === "select" || field.type === "boolean") return control;
   return (
-    <div className="editor__inline editor__inline--adorned">
-      {input}
-      <RevealButton
-        revealed={revealed}
-        label={field.label.toLowerCase()}
-        onToggle={onToggle}
-      />
-    </div>
+    <Scanned
+      fieldId={field.id}
+      label={field.label.toLowerCase()}
+      tall={spec.multiline === true}
+    >
+      {control}
+    </Scanned>
   );
 }
 

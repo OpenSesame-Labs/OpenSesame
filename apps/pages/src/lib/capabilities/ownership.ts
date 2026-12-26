@@ -109,6 +109,10 @@ export const HTML_ENTRY_OWNERSHIP: Readonly<Record<string, CapabilityId>> =
 export const PUBLIC_FILE_OWNERSHIP: Readonly<
   Record<string, CapabilityId | null>
 > = Object.freeze({
+  "scan-fill/eng.traineddata.gz": "vault.scan-fill",
+  "scan-fill/worker.min.js": "vault.scan-fill",
+  "scan-fill/tesseract-core-simd-lstm.wasm.js": "vault.scan-fill",
+  "scan-fill/tesseract-core-simd-lstm.wasm": "vault.scan-fill",
   [onepasswordArtifacts.assets.wasm]: "connectors.external",
   [onepasswordArtifacts.assets.runtime]: "connectors.external",
   [onepasswordArtifacts.assets.license]: "connectors.external",
@@ -153,6 +157,12 @@ export const PUBLIC_FILE_OWNERSHIP: Readonly<
  */
 export const GENERATED_PUBLIC_FILES: Readonly<Record<string, string>> =
   Object.freeze({
+    "scan-fill/eng.traineddata.gz": "scripts/scan-fill-tesseract-assets.mjs",
+    "scan-fill/worker.min.js": "scripts/scan-fill-tesseract-assets.mjs",
+    "scan-fill/tesseract-core-simd-lstm.wasm.js":
+      "scripts/scan-fill-tesseract-assets.mjs",
+    "scan-fill/tesseract-core-simd-lstm.wasm":
+      "scripts/scan-fill-tesseract-assets.mjs",
     [onepasswordArtifacts.assets.wasm]: "scripts/onepassword-wasm-assets.mjs",
     [onepasswordArtifacts.assets.runtime]:
       "scripts/onepassword-wasm-assets.mjs",

@@ -1,5 +1,4 @@
 import {
-  DEFAULT_RULES,
   type PasswordMethod,
   createItem,
   manualPassword,
@@ -8,8 +7,11 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   collapseAccountPasswordMethods,
+  mergeRetiredPasswords,
   primaryPasswordMethod,
+  readableAccountPassword,
   replaceAccountPasswordMethod,
+  retainAccountPasswords,
 } from "./account-single-password.js";
 
 describe("account single password", () => {
@@ -34,59 +36,56 @@ describe("account single password", () => {
     expect(retired).toEqual([{ methodId: second.id, password: "two" }]);
   });
 
-  it("keeps sealed, Sphinx, peppered, and blank extras", () => {
+  it("keeps unreadable methods when replacing the live password", () => {
     const account = createItem("account", "Site");
     if (account.kind !== "account") throw new Error("fixture");
-    const live = manualPassword(
-      `${account.id}:password`,
-      "one",
-      account.createdAt,
-    );
-    const sealed: PasswordMethod = {
-      ...manualPassword(`${account.id}:sealed`, "", account.createdAt),
-      pepper: true,
-      sealed: {
-        v: 2,
-        kdf: { alg: "PBKDF2-SHA256", saltB64: "AA", iterations: 1 },
-        seal: { ivB64: "AA", ctB64: "AA" },
-      },
-    };
-    const sphinx: PasswordMethod = {
-      id: `${account.id}:sphinx`,
-      type: "password",
-      generator: {
-        id: "sphinx",
-        rules: { ...DEFAULT_RULES },
-        realm: "bank.example",
-        counter: 0,
-        oprfKeyB64: "AAAA",
-      },
-      pepper: true,
-      secret: "",
-      changedAt: account.createdAt,
-    };
-    const blank = manualPassword(`${account.id}:blank`, "", account.createdAt);
-    const peppered: PasswordMethod = {
+    const peppered = {
       ...manualPassword(
-        `${account.id}:pepper`,
-        "abcdefghij",
+        `${account.id}:password:pepper`,
+        "hidden",
         account.createdAt,
       ),
-      pepper: true,
-      pepperAt: "3",
+      pepper: true as const,
     };
-    const plain = manualPassword(
-      `${account.id}:plain`,
-      "two",
+    const sealed = {
+      ...manualPassword(
+        `${account.id}:password:sealed`,
+        "",
+        account.createdAt,
+      ),
+      sealed: {
+        v: 2 as const,
+        kdf: {
+          alg: "PBKDF2-SHA256" as const,
+          saltB64: "AA==",
+          iterations: 1,
+        },
+        seal: { ivB64: "AA==", ctB64: "AA==" },
+      },
+    };
+    const legacy = {
+      ...manualPassword(
+        `${account.id}:password:legacy`,
+        "",
+        account.createdAt,
+      ),
+      generator: { id: "sphinx" } as PasswordMethod["generator"],
+    };
+    const readable = manualPassword(
+      `${account.id}:password:old`,
+      "old",
       account.createdAt,
     );
-    account.methods = [sealed, sphinx, blank, peppered, plain, live];
-    const { account: collapsed, retired } =
-      collapseAccountPasswordMethods(account);
-    expect(
-      methodsOfType(collapsed, "password").map((method) => method.id),
-    ).toEqual([sealed.id, sphinx.id, blank.id, peppered.id, live.id]);
-    expect(retired).toEqual([{ methodId: plain.id, password: "two" }]);
+    account.methods = [peppered, sealed, legacy, readable];
+    const next = manualPassword(
+      `${account.id}:password`,
+      "new",
+      account.createdAt,
+    );
+    const replaced = replaceAccountPasswordMethod(account, next);
+    expect(methodsOfType(replaced, "password").map((method) => method.id)).toEqual(
+      [peppered.id, sealed.id, legacy.id, next.id],
+    );
   });
 
   it("replaces instead of appending a password method", () => {
@@ -104,251 +103,259 @@ describe("account single password", () => {
     expect(methodsOfType(replaced, "password")).toEqual([next]);
   });
 
-  it("keeps sealed, Sphinx, pepper, and blank methods when replacing", () => {
+  it("keeps an extra password that cannot be read", () => {
     const account = createItem("account", "Site");
     if (account.kind !== "account") throw new Error("fixture");
-    const sealed: PasswordMethod = {
-      ...manualPassword(`${account.id}:sealed`, "", account.createdAt),
-      pepper: true,
-      sealed: {
-        v: 2,
-        kdf: { alg: "PBKDF2-SHA256", saltB64: "AA", iterations: 1 },
-        seal: { ivB64: "AA", ctB64: "AA" },
-      },
-    };
-    const sphinx: PasswordMethod = {
-      id: `${account.id}:sphinx`,
-      type: "password",
-      generator: {
-        id: "sphinx",
-        rules: { ...DEFAULT_RULES },
-        realm: "bank.example",
-        counter: 0,
-        oprfKeyB64: "AAAA",
-      },
-      pepper: true,
-      secret: "",
-      changedAt: account.createdAt,
-    };
-    const blank = manualPassword(`${account.id}:blank`, "", account.createdAt);
-    const peppered: PasswordMethod = {
-      ...manualPassword(
-        `${account.id}:pepper`,
-        "abcdefghij",
-        account.createdAt,
-      ),
-      pepper: true,
-      pepperAt: "3",
-    };
-    const plain = manualPassword(
-      `${account.id}:plain`,
-      "two",
-      account.createdAt,
-    );
-    const next = manualPassword(
+    const keep = manualPassword(
       `${account.id}:password`,
-      "new",
+      "one",
       account.createdAt,
     );
-    account.methods = [sealed, sphinx, blank, peppered, plain];
-    const replaced = replaceAccountPasswordMethod(account, next);
-    expect(
-      methodsOfType(replaced, "password").map((method) => method.id),
-    ).toEqual([sealed.id, sphinx.id, blank.id, peppered.id, next.id]);
-  });
-
-  it("keeps plaintext when the canonical slot is missing and earlier methods are sealed or blank", () => {
-    const account = createItem("account", "Site");
-    if (account.kind !== "account") throw new Error("fixture");
-    const sealed: PasswordMethod = {
-      ...manualPassword(`${account.id}:sealed`, "", account.createdAt),
-      pepper: true,
-      sealed: {
-        v: 2,
-        kdf: { alg: "PBKDF2-SHA256", saltB64: "AA", iterations: 1 },
-        seal: { ivB64: "AA", ctB64: "AA" },
-      },
-    };
-    const sphinx: PasswordMethod = {
-      id: `${account.id}:sphinx`,
-      type: "password",
-      generator: {
-        id: "sphinx",
-        rules: { ...DEFAULT_RULES },
-        realm: "bank.example",
-        counter: 0,
-        oprfKeyB64: "AAAA",
-      },
-      pepper: true,
-      secret: "",
-      changedAt: account.createdAt,
-    };
-    const blank = manualPassword(`${account.id}:blank`, "", account.createdAt);
-    const peppered: PasswordMethod = {
+    const peppered = {
       ...manualPassword(
-        `${account.id}:pepper`,
-        "abcdefghij",
+        `${account.id}:password:pepper`,
+        "hidden",
         account.createdAt,
       ),
-      pepper: true,
-      pepperAt: "3",
+      pepper: true as const,
     };
-    const plain = manualPassword(
-      `${account.id}:password:legacy`,
-      "two",
+    const absent = manualPassword(
+      `${account.id}:password:absent`,
+      "",
       account.createdAt,
     );
-    account.methods = [sealed, sphinx, blank, peppered, plain];
-    expect(primaryPasswordMethod(account)?.id).toBe(plain.id);
+    const sealed = {
+      ...manualPassword(`${account.id}:password:sealed`, "", account.createdAt),
+      sealed: {
+        v: 2 as const,
+        kdf: {
+          alg: "PBKDF2-SHA256" as const,
+          saltB64: "AA==",
+          iterations: 1,
+        },
+        seal: { ivB64: "AA==", ctB64: "AA==" },
+      },
+    };
+    account.methods = [keep, peppered, absent, sealed];
     const { account: collapsed, retired } =
       collapseAccountPasswordMethods(account);
     expect(
       methodsOfType(collapsed, "password").map((method) => method.id),
-    ).toEqual([sealed.id, sphinx.id, blank.id, peppered.id, plain.id]);
-    expect(retired).toEqual([]);
-    expect(primaryPasswordMethod(collapsed)?.secret).toBe("two");
-    const next = manualPassword(
-      `${account.id}:password:next`,
-      "three",
-      account.createdAt,
-    );
-    const replaced = replaceAccountPasswordMethod(collapsed, next);
-    const { account: again, retired: retiredAgain } =
-      collapseAccountPasswordMethods(replaced);
-    expect(primaryPasswordMethod(again)?.id).toBe(next.id);
-    expect(primaryPasswordMethod(again)?.secret).toBe("three");
-    expect(retiredAgain).toEqual([]);
-    expect(methodsOfType(again, "password").map((method) => method.id)).toEqual(
-      [sealed.id, sphinx.id, blank.id, peppered.id, next.id],
-    );
-  });
-
-  it("keeps a readable password when the canonical slot is blank", () => {
-    const account = createItem("account", "Site");
-    if (account.kind !== "account") throw new Error("fixture");
-    const canonical = manualPassword(
-      `${account.id}:password`,
-      "",
-      account.createdAt,
-    );
-    const plain = manualPassword(
-      `${account.id}:password:legacy`,
-      "real",
-      account.createdAt,
-    );
-    account.methods = [canonical, plain];
-    expect(primaryPasswordMethod(account)?.id).toBe(plain.id);
-    const { account: collapsed, retired } =
-      collapseAccountPasswordMethods(account);
-    expect(retired).toEqual([]);
-    expect(
-      methodsOfType(collapsed, "password").map((method) => method.id),
-    ).toEqual([canonical.id, plain.id]);
-    expect(primaryPasswordMethod(collapsed)?.secret).toBe("real");
-    // The editor writes the readable row. Replacing the blank canonical
-    // instead would drop "real" with no retired record.
-    const edited = manualPassword(plain.id, "updated", account.createdAt);
-    const replaced = replaceAccountPasswordMethod(collapsed, edited);
-    expect(
-      methodsOfType(replaced, "password").map((method) => method.id),
-    ).toEqual([canonical.id, edited.id]);
-    expect(primaryPasswordMethod(replaced)?.secret).toBe("updated");
-  });
-
-  it("keeps a readable password when the canonical slot is blank with pepper on", () => {
-    const account = createItem("account", "Site");
-    if (account.kind !== "account") throw new Error("fixture");
-    const canonical: PasswordMethod = {
-      ...manualPassword(`${account.id}:password`, "", account.createdAt),
-      pepper: true,
-    };
-    const plain = manualPassword(
-      `${account.id}:password:legacy`,
-      "real",
-      account.createdAt,
-    );
-    account.methods = [canonical, plain];
-    expect(primaryPasswordMethod(account)?.id).toBe(plain.id);
-    const { retired } = collapseAccountPasswordMethods(account);
+    ).toEqual([keep.id, peppered.id, absent.id, sealed.id]);
     expect(retired).toEqual([]);
   });
 
-  it("keeps a sealed, Sphinx, or pepper canonical slot over a readable extra", () => {
-    const account = createItem("account", "Site");
-    if (account.kind !== "account") throw new Error("fixture");
-    const sealed: PasswordMethod = {
-      ...manualPassword(`${account.id}:password`, "", account.createdAt),
-      pepper: true,
-      sealed: {
-        v: 2,
-        kdf: { alg: "PBKDF2-SHA256", saltB64: "AA", iterations: 1 },
-        seal: { ivB64: "AA", ctB64: "AA" },
-      },
-    };
-    const sphinx: PasswordMethod = {
-      id: `${account.id}:password`,
-      type: "password",
-      generator: {
-        id: "sphinx",
-        rules: { ...DEFAULT_RULES },
-        realm: "bank.example",
-        counter: 0,
-        oprfKeyB64: "AAAA",
-      },
-      pepper: true,
-      secret: "",
-      changedAt: account.createdAt,
-    };
-    const peppered: PasswordMethod = {
+  it("retires a readable password the draft dropped and restores an unreadable one", () => {
+    const existing = createItem("account", "Site");
+    if (existing.kind !== "account") throw new Error("fixture");
+    const primary = manualPassword(
+      `${existing.id}:password`,
+      "live",
+      existing.createdAt,
+    );
+    const readable = manualPassword(
+      `${existing.id}:password:old`,
+      "retired-secret",
+      existing.createdAt,
+    );
+    const unreadable = {
       ...manualPassword(
-        `${account.id}:password`,
-        "abcdefghij",
-        account.createdAt,
+        `${existing.id}:password:pepper`,
+        "hidden",
+        existing.createdAt,
       ),
-      pepper: true,
-      pepperAt: "3",
+      pepper: true as const,
     };
-    const plain = () =>
-      manualPassword(
-        `${account.id}:password:legacy`,
-        "real",
-        account.createdAt,
-      );
-    for (const canonical of [sealed, sphinx, peppered]) {
-      account.methods = [plain(), canonical];
-      expect(primaryPasswordMethod(account)?.id).toBe(canonical.id);
-      const { account: collapsed, retired } =
-        collapseAccountPasswordMethods(account);
-      expect(retired).toEqual([
-        { methodId: `${account.id}:password:legacy`, password: "real" },
-      ]);
-      expect(primaryPasswordMethod(collapsed)?.id).toBe(canonical.id);
-      const next = manualPassword(
-        `${account.id}:password:next`,
-        "typed",
-        account.createdAt,
-      );
-      const replaced = replaceAccountPasswordMethod(collapsed, next);
-      expect(
-        methodsOfType(replaced, "password").map((method) => method.id),
-      ).toEqual([canonical.id, next.id]);
-    }
+    existing.methods = [primary, readable, unreadable];
+    const draft = replaceAccountPasswordMethod(
+      existing,
+      manualPassword(`${existing.id}:password`, "new", existing.createdAt),
+    );
+    const { account, retired } = retainAccountPasswords(draft, existing);
+    expect(retired).toEqual([
+      { methodId: primary.id, password: "live" },
+      { methodId: readable.id, password: "retired-secret" },
+    ]);
+    const ids = methodsOfType(account, "password").map((method) => method.id);
+    expect(ids).toContain(unreadable.id);
+    expect(ids).not.toContain(readable.id);
+    expect(primaryPasswordMethod(account)?.secret).toBe("new");
   });
 
-  it("uses the first method when no password has plaintext", () => {
+  it("keeps a readable extra when the canonical password cannot be read", () => {
     const account = createItem("account", "Site");
     if (account.kind !== "account") throw new Error("fixture");
-    const earlier = manualPassword(
-      `${account.id}:password:earlier`,
-      "",
+    const peppered = {
+      ...manualPassword(`${account.id}:password`, "hidden", account.createdAt),
+      pepper: true as const,
+    };
+    const usable = manualPassword(
+      `${account.id}:password:extra`,
+      "usable",
       account.createdAt,
     );
-    const canonical = manualPassword(
+    account.methods = [peppered, usable];
+    const once = collapseAccountPasswordMethods(account);
+    expect(once.retired).toEqual([]);
+    expect(readableAccountPassword(primaryPasswordMethod(once.account)!)).toBe(
+      "usable",
+    );
+    const twice = collapseAccountPasswordMethods(once.account);
+    expect(twice.retired).toEqual([]);
+    expect(
+      methodsOfType(twice.account, "password").map((method) => method.id),
+    ).toEqual(
+      methodsOfType(once.account, "password").map((method) => method.id),
+    );
+    expect(readableAccountPassword(primaryPasswordMethod(twice.account)!)).toBe(
+      "usable",
+    );
+
+    const sealedAccount = createItem("account", "Sealed");
+    if (sealedAccount.kind !== "account") throw new Error("fixture");
+    const sealed = {
+      ...manualPassword(
+        `${sealedAccount.id}:password`,
+        "",
+        sealedAccount.createdAt,
+      ),
+      sealed: {
+        v: 2 as const,
+        kdf: {
+          alg: "PBKDF2-SHA256" as const,
+          saltB64: "AA==",
+          iterations: 1,
+        },
+        seal: { ivB64: "AA==", ctB64: "AA==" },
+      },
+    };
+    const sealedUsable = manualPassword(
+      `${sealedAccount.id}:password:extra`,
+      "usable",
+      sealedAccount.createdAt,
+    );
+    sealedAccount.methods = [sealed, sealedUsable];
+    const sealedCollapsed = collapseAccountPasswordMethods(sealedAccount);
+    expect(sealedCollapsed.retired).toEqual([]);
+    expect(
+      readableAccountPassword(primaryPasswordMethod(sealedCollapsed.account)!),
+    ).toBe("usable");
+
+    const emptyAccount = createItem("account", "Empty");
+    if (emptyAccount.kind !== "account") throw new Error("fixture");
+    const absent = manualPassword(
+      `${emptyAccount.id}:password`,
+      "",
+      emptyAccount.createdAt,
+    );
+    const emptyUsable = manualPassword(
+      `${emptyAccount.id}:password:extra`,
+      "usable",
+      emptyAccount.createdAt,
+    );
+    emptyAccount.methods = [absent, emptyUsable];
+    const emptyCollapsed = collapseAccountPasswordMethods(emptyAccount);
+    expect(emptyCollapsed.retired).toEqual([]);
+    expect(
+      readableAccountPassword(primaryPasswordMethod(emptyCollapsed.account)!),
+    ).toBe("usable");
+  });
+
+  it("retains a new readable password beside a peppered canonical", () => {
+    const existing = createItem("account", "Site");
+    if (existing.kind !== "account") throw new Error("fixture");
+    const peppered = {
+      ...manualPassword(`${existing.id}:password`, "hidden", existing.createdAt),
+      pepper: true as const,
+    };
+    existing.methods = [peppered];
+    const next = {
+      ...existing,
+      methods: [
+        manualPassword(
+          `${existing.id}:password:new`,
+          "usable",
+          existing.createdAt,
+        ),
+      ],
+    };
+    const retained = retainAccountPasswords(next, existing);
+    const again = collapseAccountPasswordMethods(retained.account);
+    expect(again.retired).toEqual([]);
+    expect(readableAccountPassword(primaryPasswordMethod(again.account)!)).toBe(
+      "usable",
+    );
+    expect(
+      methodsOfType(again.account, "password").map((method) => method.id),
+    ).toEqual(
+      expect.arrayContaining([peppered.id, `${existing.id}:password:new`]),
+    );
+  });
+
+  it("merges carried retirements without archiving a password that is still live", () => {
+    const account = createItem("account", "Site");
+    if (account.kind !== "account") throw new Error("fixture");
+    const live = manualPassword(
       `${account.id}:password`,
-      "",
+      "live",
       account.createdAt,
     );
-    account.methods = [earlier, canonical];
-    expect(primaryPasswordMethod(account)?.id).toBe(earlier.id);
+    account.methods = [live];
+    expect(
+      mergeRetiredPasswords(
+        account,
+        [
+          { methodId: live.id, password: "live" },
+          { methodId: live.id, password: "previous" },
+        ],
+        [
+          { methodId: "extra", password: "gone" },
+          { methodId: "extra", password: "gone-again" },
+          { methodId: "blank", password: "" },
+        ],
+      ),
+    ).toEqual([
+      { methodId: live.id, password: "previous" },
+      { methodId: "extra", password: "gone" },
+      { methodId: "extra", password: "gone-again" },
+    ]);
+  });
+
+  it("archives a vault password that differs from the one collapse already retired", () => {
+    const existing = createItem("account", "Site");
+    if (existing.kind !== "account") throw new Error("fixture");
+    const kept = manualPassword(
+      `${existing.id}:password`,
+      "live",
+      existing.createdAt,
+    );
+    const vaultCopy = manualPassword(
+      `${existing.id}:password:extra`,
+      "vault-secret",
+      existing.createdAt,
+    );
+    existing.methods = [kept, vaultCopy];
+    const next = {
+      ...existing,
+      methods: [
+        manualPassword(
+          `${existing.id}:password`,
+          "live",
+          existing.createdAt,
+        ),
+        manualPassword(
+          `${existing.id}:password:extra`,
+          "draft-secret",
+          existing.createdAt,
+        ),
+      ],
+    };
+    const retained = retainAccountPasswords(next, existing);
+    expect(retained.retired).toEqual(
+      expect.arrayContaining([
+        { methodId: vaultCopy.id, password: "draft-secret" },
+        { methodId: vaultCopy.id, password: "vault-secret" },
+      ]),
+    );
   });
 });

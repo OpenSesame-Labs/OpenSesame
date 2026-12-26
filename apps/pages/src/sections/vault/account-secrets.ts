@@ -15,8 +15,10 @@ import {
 import { countPackItems } from "@opensesame/app-core/lib/type-packs/watch.js";
 import {
   type RetiredAccountPassword,
-  collapseAccountPasswordMethods,
+  mergeRetiredPasswords,
   primaryPasswordMethod,
+  replaceAccountPasswordMethod,
+  retainAccountPasswords,
 } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import type { OfferedGeneratorId } from "@opensesame/app-core/lib/vault/generators/index.js";
 import {
@@ -172,18 +174,15 @@ export function settleMethods(
   });
 }
 
-export type SettledAccountSave = {
+export type SettledAccount = {
   account: AccountItem;
   retiredPasswords: RetiredAccountPassword[];
 };
 
 /**
  * The editor shows one password. A blank canonical slot is not that row when
- * another method still has plaintext. Collapse keeps the blank slot, and a
- * whitespace slot counts as plaintext, so the extra is retired and the secret
- * on screen is not what gets sealed. Copy the visible method into the
- * canonical id first. That secret stays live, so it is not retired. Other
- * plaintext extras still collapse into history.
+ * another method still has plaintext. Collapse keeps the blank slot unless
+ * the visible secret is copied into the canonical id first.
  */
 function promoteVisiblePassword(account: AccountItem): AccountItem {
   const shown = editorLivePassword(account);
@@ -211,28 +210,39 @@ function promoteVisiblePassword(account: AccountItem): AccountItem {
 }
 
 /**
- * The account as it is saved: one live password, `changedAt` moved when that
- * password changed, and the plaintext of any password methods that were
- * collapsed so history can record them.
+ * The account as it is saved: one readable password, methods settled, extras
+ * retired. `carried` is the retirement list captured when the editor opened,
+ * so a later edit still archives passwords the draft no longer holds.
  */
 export function settleForSave(
   account: AccountItem,
   existing: AccountItem | undefined,
-): SettledAccountSave {
-  const collapsed = collapseAccountPasswordMethods(
+  carried?: readonly RetiredAccountPassword[],
+): SettledAccount {
+  const retained = retainAccountPasswords(
     promoteVisiblePassword(account),
+    existing,
   );
+  const keptIds = new Set(
+    retained.account.methods
+      .filter((method) => method.type === "password")
+      .map((method) => method.id),
+  );
+  // Passwords retain just removed must not be merged back from the baseline.
+  const baseline = (existing?.methods ?? []).filter(
+    (method) => method.type !== "password" || keptIds.has(method.id),
+  );
+  const saved = {
+    ...retained.account,
+    methods: settleMethods(retained.account.methods, baseline),
+  };
   return {
-    account: {
-      ...collapsed.account,
-      methods: settleMethods(
-        collapsed.account.methods,
-        existing?.methods ?? [],
-      ),
-    },
-    retiredPasswords: collapsed.retired,
+    account: saved,
+    retiredPasswords: mergeRetiredPasswords(saved, retained.retired, carried),
   };
 }
+
+export { replaceAccountPasswordMethod };
 
 /**
  * An account as the editor holds it, split into what is written as the account

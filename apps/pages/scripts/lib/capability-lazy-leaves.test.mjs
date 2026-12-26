@@ -397,3 +397,86 @@ test("keeps the real NKeys signer with NATS without claiming virtual wrappers or
     undefined,
   );
 });
+test("keeps scan-fill OCR off the capability runtime chunk", () => {
+  const entry = {
+    classification: "optional",
+    capability: "vault.scan-fill",
+  };
+  expectLeaf(
+    "/workspace/apps/pages/src/modules/vault.scan-fill/ocr-runtime.ts",
+    entry,
+    "scan-fill-ocr",
+  );
+  expectLeaf(
+    "/workspace/packages/app-core/src/lib/vault/scan-fill/ocr-engine.ts",
+    entry,
+    "scan-fill-ocr",
+  );
+  const tesseract = classifyModule(
+    "/workspace/node_modules/tesseract.js/src/createWorker.js",
+    PACKAGE_RULES,
+    { repoRoot: "/workspace" },
+  );
+  assert.equal(tesseract.classification, "optional");
+  assert.equal(tesseract.capability, "vault.scan-fill");
+  expectLeaf(
+    "/workspace/node_modules/tesseract.js/src/createWorker.js",
+    tesseract,
+    "scan-fill-ocr",
+  );
+  const zxing = classifyModule(
+    "/workspace/node_modules/zxing-wasm/dist/es/reader/index.js",
+    PACKAGE_RULES,
+    { repoRoot: "/workspace" },
+  );
+  assert.equal(zxing.capability, "vault.scan-fill");
+  expectLeaf(
+    "/workspace/node_modules/zxing-wasm/dist/es/reader/index.js",
+    zxing,
+    "scan-fill-ocr",
+  );
+  const core = classifyModule(
+    "/workspace/node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+    PACKAGE_RULES,
+    { repoRoot: "/workspace" },
+  );
+  assert.equal(core.capability, "vault.scan-fill");
+  expectLeaf(
+    "/workspace/node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+    core,
+    "scan-fill-ocr",
+  );
+  const runtime = classifyModule(
+    "/workspace/node_modules/regenerator-runtime/runtime.js",
+    PACKAGE_RULES,
+    { repoRoot: "/workspace" },
+  );
+  assert.equal(runtime.classification, "shared");
+  assert.notEqual(runtime.capability, "vault.scan-fill");
+  assert.equal(runtime.capability, null);
+  for (const file of [
+    "/workspace/node_modules/idb-keyval/dist/index.js",
+    "/workspace/node_modules/is-url/index.js",
+    "/workspace/node_modules/zlibjs/bin/zlib.js",
+    "/workspace/node_modules/wasm-feature-detect/dist/index.js",
+    "/workspace/node_modules/opencollective-postinstall/index.js",
+    "/workspace/node_modules/bmp-js/index.js",
+    "/workspace/node_modules/regenerator-runtime/runtime.js",
+  ]) {
+    assert.equal(lazyLeafChunk(file, entry), undefined);
+  }
+  assert.equal(
+    lazyLeafChunk("/workspace/node_modules/tesseract.js/src/createWorker.js", {
+      classification: "optional",
+      capability: "vault.passwords",
+    }),
+    undefined,
+  );
+  assert.equal(
+    lazyLeafChunk(
+      "/workspace/apps/pages/src/modules/vault.scan-fill/runtime.ts",
+      entry,
+    ),
+    undefined,
+  );
+});

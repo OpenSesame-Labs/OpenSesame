@@ -211,7 +211,13 @@ function networkOf(profile) {
 }
 
 function connectSources(profile, deploymentProfile, brokers, notes) {
-  const sources = ["'self'", ...brokers];
+  // blob: is the on-device OCR traineddata fetch. Builds without
+  // vault.scan-fill must not widen connect-src for it.
+  const sources = ["'self'"];
+  if (approvedCapabilities(profile).includes("vault.scan-fill")) {
+    sources.push("blob:");
+  }
+  sources.push(...brokers);
   const network = networkOf(profile);
   if (network.externalServices === "allow") {
     if (network.allowedServiceOrigins.length === 0) {
@@ -296,6 +302,9 @@ export function generateSecurityHeaders(input) {
   const approved = approvedCapabilities(profile);
   const google = googleGisSources(profile, approved, headerSecurity);
   const https = canonicalOrigin.startsWith("https://");
+  // The OCR worker is the same-origin worker.min.js (`workerBlobURL: false`).
+  // script-src and worker-src stay on 'self'. connect-src blob: is only the
+  // inflated traineddata fetch, and only when vault.scan-fill is approved.
   const directives = {
     "default-src": ["'self'"],
     "script-src": ["'self'", "'wasm-unsafe-eval'", ...google.script],

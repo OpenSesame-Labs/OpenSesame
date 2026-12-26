@@ -1,6 +1,7 @@
 import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
 import { setStatusNotice } from "@opensesame/app-core/lib/notices.js";
 import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
+import { mergeRetiredPasswords } from "@opensesame/app-core/lib/vault/account-single-password.js";
 import {
   acceptsDraftUsername,
   isGeneratedDraftName,
@@ -60,9 +61,26 @@ import {
   persistEditorDraft,
 } from "./item-editor-persist.js";
 import { NativeItemFields } from "./NativeItemFields.js";
+import { ScanFillEditorControl, ScanFillProvider } from "./ScanFillControl.js";
 import { SecretValueField } from "./SecretInput.js";
-import { readKeptDraftId, useKeptDraft, useSeededDraft } from "./seed-draft.js";
+import {
+  type RetiredPasswordMap,
+  clearRetiredPasswords,
+  noteRetiredHistoryRecorded,
+  readKeptDraftId,
+  rememberRetiredPasswords,
+  retiredPasswordsFor,
+  useKeptDraft,
+  useLiveRetirementMap,
+  useSeededDraft,
+} from "./seed-draft.js";
 import { TypedFieldInputs } from "./TypedFields.js";
+import {
+  applyScanFill,
+  clearScanRetiredPasswords,
+  scanRetiredPasswords,
+  shapeScanFields,
+} from "./use-scan-fill.js";
 import { useEditorPath } from "./useEditorPath.js";
 
 export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
@@ -92,12 +110,7 @@ function useLatest<T>(value: T): { readonly current: T } {
 
 type EditorFormProps = { mode: "new" | "edit"; renew: () => void };
 
-/**
- * The name this product would show for a blank title. `Untitled` and `Drop`
- * are the fallback when nothing was derived, so they are not a stored title.
- * An account username of `Untitled` still counts: that string came from the
- * username, not from the fallback.
- */
+/** The label the title field would show when the stored name is still derived. */
 function derivedDisplayName(item: VaultItem): string | null {
   if (item.kind === "account") return deriveAccountDisplayName(item);
   const derived = itemDisplayName({ ...item, name: "" });
@@ -105,7 +118,11 @@ function derivedDisplayName(item: VaultItem): string | null {
   return derived;
 }
 
-/** A title the person typed, not one this product filled in from the type or the fields. */
+/**
+ * A stored title the person chose. Generated drafts, `Login`/`Account` hex
+ * names, and a derived label (including `example.com/ada` on a passkey) stay
+ * implicit on edit as well as on a new draft.
+ */
 function nameStartsExplicit(item: VaultItem | undefined): boolean {
   if (!item) return false;
   const stored = item.name.trim();
@@ -117,25 +134,22 @@ function nameStartsExplicit(item: VaultItem | undefined): boolean {
   ) {
     return false;
   }
-  // Every kind: a stored title equal to the derived display name was not typed.
   return derivedDisplayName(item) !== stored;
 }
 
-/** The name control shows a placeholder instead of the stored title. */
+/** Blank the field when save would replace it with the derived label. */
 function nameFieldBlank(item: VaultItem, explicit: boolean): boolean {
   if (explicit) return false;
-  // Accounts keep every implicit title out of the field, including a
-  // generated one, so `host/user` is not typed as a folder.
   if (item.kind === "account") return true;
   const stored = item.name.trim();
   return stored !== "" && derivedDisplayName(item) === stored;
 }
 
 /**
- * Leaf passed to the path control. A derived title such as `example.com/alice`
- * is a label, not a folder. The leaf is empty when save would write that same
- * title back. A note whose title matches its body preview keeps the stored
- * name: save would otherwise replace it with the non-secret note label.
+ * Leaf passed to the path control. A derived title such as `example.com/ada`
+ * is a label, not a folder, for every kind. An explicit title is the leaf.
+ * A note whose stored title matches its body keeps that title: save would
+ * otherwise replace it with the non-secret note label.
  */
 function pathLeaf(item: VaultItem, explicit: boolean): string {
   if (explicit) return item.name;
@@ -154,15 +168,13 @@ function namePlaceholder(item: VaultItem): string | undefined {
   return derived;
 }
 
-/** The control `focus` names. Typed and environment ids are not the title. */
+/** The control `focus` names, inside this form. Typed ids may be a suffix. */
 function editorField(
   form: HTMLFormElement,
   focus: EditorSaveFocus,
 ): HTMLElement | null {
   if (focus === "username") return form.querySelector<HTMLElement>("#username");
   if (focus === "password") {
-    // The unlock screen and the importer also have password inputs. The
-    // editor's own field is the one inside this form.
     return form.querySelector<HTMLInputElement>(
       "input[autocomplete='new-password'], input[type='password']",
     );
@@ -199,7 +211,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   const { kind: kindParam, itemId } = useParams();
   const [search] = useSearchParams();
   const { fromList, listPath } = useOpenedFromList(search);
-  const { items, folders } = useVault();
+  const { items, folders, tomb: liveTomb } = useVault();
   const store = useVaultStore();
   const existing = items.find((candidate) => candidate.id === itemId);
   const liveAccounts = useMemo(
@@ -221,9 +233,15 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   const [error, setError] = useState<string | null>(initial.error);
   const [pendingDeliveryId, setPendingDeliveryId] = useState<string>();
   const [issuanceKey, setIssuanceKey] = useState(() => crypto.randomUUID());
+  const draftRef = useLatest(draft);
 
   // Reset before paint so input entered on arrival is not erased.
   useLayoutEffect(() => {
+    // A reset or reload discards the draft a scan retired passwords for. The
+    // retired-password map is plaintext and outlives this editor, so drop the
+    // entries for the draft being replaced; a stale entry must not merge into
+    // a later save after the person reverts the draft.
+    clearScanRetiredPasswords(draftRef.current?.id);
     setDraft(initial.item);
     setNameExplicit(nameStartsExplicit(initial.item ?? undefined));
     setError(initial.error);
@@ -232,8 +250,32 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     setIssuanceKey(crypto.randomUUID());
   }, [initial]);
 
-  const draftRef = useLatest(draft);
   const nameExplicitRef = useLatest(nameExplicit);
+  const openedTombByItem = useRef(new Map<string, string>());
+  const pinOpenedTomb = (
+    itemId: string | undefined,
+    tomb: string | undefined,
+  ): void => {
+    if (!itemId || tomb === undefined || tomb === "") return;
+    if (openedTombByItem.current.has(itemId)) return;
+    openedTombByItem.current.set(itemId, tomb);
+  };
+  const openedTombFor = (itemId: string | undefined): string | undefined => {
+    if (!itemId) return undefined;
+    return openedTombByItem.current.get(itemId);
+  };
+  // Pin when the draft is first seen. Save only reads the map. Pinning from
+  // the live tomb at save time would compare the vault to itself.
+  pinOpenedTomb(initial.item?.id, initial.openedTomb);
+  if (draft?.id && draft.id !== initial.item?.id) {
+    pinOpenedTomb(draft.id, liveTomb);
+  }
+  const retiredByItem = useRef<RetiredPasswordMap>(new Map());
+  // During render, before save or the layout reset can see another item.
+  rememberRetiredPasswords(retiredByItem.current, initial);
+  // Lock clears the map: the plaintext it holds must not be readable for a
+  // later commit disposition once the vault session is gone.
+  useLiveRetirementMap(retiredByItem.current);
   const formRef = useRef<HTMLFormElement>(null);
   const batch = useBatchAdd(mode, formRef, renew);
   const persistRef = useRef<() => Promise<EditorPersistResult>>(async () => ({
@@ -257,9 +299,10 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     setDraft((current) =>
       current ? overlapCast({ ...current, ...changes }) : current,
     );
-  const pathName = draft === null ? "" : pathLeaf(draft, nameExplicit);
   const path = useEditorPath(
-    { name: pathName, folderId: draft?.folderId ?? null },
+    draft
+      ? { ...draft, name: pathLeaf(draft, nameExplicit) }
+      : { name: "", folderId: null },
     folders,
     patch,
     setError,
@@ -300,6 +343,9 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       (isGeneratedDraftName(draft.name, itemTypeId(draft))
         ? undefined
         : draft.name);
+    // The rebuilt draft is a different item; retired passwords the scan held
+    // for the old one must not merge into a later save.
+    clearScanRetiredPasswords(draft.id);
     setDraft({
       ...newItemDraft(typeId, carried),
       folderId: folder?.id ?? null,
@@ -380,6 +426,20 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       },
       clearDelivery: () => setPendingDeliveryId(undefined),
       accountNameExplicit: nameExplicitRef.current,
+      retiredPasswords:
+        current.kind === "account"
+          ? mergeRetiredPasswords(
+              current,
+              retiredPasswordsFor(retiredByItem.current, current.id),
+              scanRetiredPasswords(current.id),
+            )
+          : retiredPasswordsFor(retiredByItem.current, current.id),
+      openedTomb: openedTombFor(current.id),
+      onRetiredRecorded: () => {
+        noteRetiredHistoryRecorded(current.id);
+        clearRetiredPasswords(retiredByItem.current, current.id);
+        clearScanRetiredPasswords(current.id);
+      },
     });
   };
 
@@ -426,106 +486,141 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   const saveVerb = editorSaveVerb(draft, mode, saving);
 
   return (
-    <div className="detail">
-      <form
-        ref={formRef}
-        className="editor"
-        onSubmit={(event) => void onSubmit(event)}
-      >
-        <EditorTitle
-          value={
-            nameFieldBlank(draft, nameExplicit) ? { ...draft, name: "" } : draft
-          }
-          folders={path.choices}
-          onName={(text) => {
-            setNameExplicit(text.trim() !== "");
-            path.typed(text);
-          }}
-          onFolder={(folder) => path.select(folder ?? undefined)}
-          onBlur={path.blur}
-          typeId={draftTypeId}
-          onTypeChange={onTypeChange}
-          placeholder={namePlaceholder(draft)}
-          focusName
-          onPin={(favorite) => patch({ favorite })}
-        />
-        {mode === "new" && Suggestions ? (
-          <Suggestions
-            key={`${draftTypeId}:${draft.kind === "account" ? draft.uris[0]?.uri : ""}`}
-            typeId={draftTypeId}
-            website={draft.kind === "account" ? draft.uris[0]?.uri : undefined}
-            onApply={(labels) => {
-              if (labels.name.trim()) setNameExplicit(true);
-              patch({ name: labels.name });
-              if (draft.kind === "account" || draft.kind === "passkey")
-                patch({ username: labels.username });
-              if (draft.kind === "typed" && acceptsDraftUsername(draftTypeId))
-                patchValue("username", labels.username);
+    <ScanFillProvider
+      typeId={draftTypeId}
+      kind={draft.kind}
+      itemId={draft.id}
+      definition={definitionFor(draft)}
+      disabled={saving}
+      onApply={(fields) => {
+        const item = draftRef.current;
+        if (!item) return;
+        if (
+          fields.some(
+            (field) =>
+              field.fieldId === "name" &&
+              typeof field.value === "string" &&
+              field.value.trim() !== "",
+          )
+        ) {
+          setNameExplicit(true);
+        }
+        // Notices from a scan belong in this handler. setDraft stores the draft.
+        const filled = applyScanFill(
+          item,
+          shapeScanFields(definitionFor(item), fields),
+        );
+        setDraft(filled);
+      }}
+    >
+      <div className="detail">
+        <form
+          ref={formRef}
+          className="editor"
+          onSubmit={(event) => void onSubmit(event)}
+        >
+          <EditorTitle
+            value={
+              nameFieldBlank(draft, nameExplicit)
+                ? { ...draft, name: "" }
+                : draft
+            }
+            folders={path.choices}
+            onName={(text) => {
+              setNameExplicit(text.trim() !== "");
+              path.typed(text);
             }}
+            onFolder={(folder) => path.select(folder ?? undefined)}
+            onBlur={path.blur}
+            typeId={draftTypeId}
+            onTypeChange={onTypeChange}
+            placeholder={namePlaceholder(draft)}
+            focusName
+            onPin={(favorite) => patch({ favorite })}
+            trailing={<ScanFillEditorControl />}
           />
-        ) : null}
-        {draft.kind === "account" ? (
-          <AccountFields
+          {mode === "new" && Suggestions ? (
+            <Suggestions
+              key={`${draftTypeId}:${draft.kind === "account" ? draft.uris[0]?.uri : ""}`}
+              typeId={draftTypeId}
+              website={
+                draft.kind === "account" ? draft.uris[0]?.uri : undefined
+              }
+              onApply={(labels) => {
+                patch({ name: labels.name });
+                if (labels.name.trim() !== "") setNameExplicit(true);
+                if (draft.kind === "account" || draft.kind === "passkey")
+                  patch({ username: labels.username });
+                if (draft.kind === "typed" && acceptsDraftUsername(draftTypeId))
+                  patchValue("username", labels.username);
+              }}
+            />
+          ) : null}
+          {draft.kind === "account" ? (
+            <AccountFields
+              draft={draft}
+              liveRoll={mode === "new"}
+              onPatch={patch}
+            />
+          ) : null}
+
+          {draft.kind === "credential" ? (
+            <CredentialFields
+              draft={draft}
+              accounts={liveAccounts}
+              liveRoll={mode === "new"}
+              onPatch={patch}
+            />
+          ) : null}
+
+          {draft.kind === "secret" ? (
+            <SecretValueField
+              value={draft.value}
+              reveal={reveal}
+              onReveal={() => setReveal((value) => !value)}
+              onChange={(value) => patch({ value })}
+            />
+          ) : null}
+
+          <NativeItemFields
+            key={`native:${draft.id}`}
             draft={draft}
-            liveRoll={mode === "new"}
-            onPatch={patch}
+            onChange={patch}
           />
-        ) : null}
 
-        {draft.kind === "credential" ? (
-          <CredentialFields
-            draft={draft}
-            accounts={liveAccounts}
-            liveRoll={mode === "new"}
-            onPatch={patch}
+          {typedDefinition !== undefined && draft.kind === "typed" ? (
+            <TypedFieldInputs
+              definition={typedDefinition}
+              itemName={draft.name}
+              values={draft.values}
+              onChange={patchValue}
+            />
+          ) : null}
+
+          {draft.kind === "typed" && typedDefinition === undefined ? (
+            <p className="hint">Definition not installed.</p>
+          ) : null}
+
+          <EditorExtras key={draft.id} draft={draft} onChange={patch} />
+
+          <FailureNotice
+            id={`vault:item-editor:${draft.id}`}
+            title="Item"
+            message={error}
           />
-        ) : null}
-
-        {draft.kind === "secret" ? (
-          <SecretValueField
-            value={draft.value}
-            reveal={reveal}
-            onReveal={() => setReveal((value) => !value)}
-            onChange={(value) => patch({ value })}
+          {mode === "new" ? <NoBackupNote busy={saving} /> : null}
+          <BatchAddNote run={batch.run} items={items} />
+          <EditorActions
+            busy={saving}
+            label={saveVerb}
+            closeTo={
+              mode === "edit" ? `/vault/${draft.id}${fromList}` : listPath
+            }
+            item={draft}
+            onAnother={batch.start}
           />
-        ) : null}
-
-        <NativeItemFields
-          key={`native:${draft.id}`}
-          draft={draft}
-          onChange={patch}
-        />
-
-        {typedDefinition !== undefined && draft.kind === "typed" ? (
-          <TypedFieldInputs
-            definition={typedDefinition}
-            itemName={draft.name}
-            values={draft.values}
-            onChange={patchValue}
-          />
-        ) : null}
-
-        {draft.kind === "typed" && typedDefinition === undefined ? (
-          <p className="hint">Definition not installed.</p>
-        ) : null}
-
-        <EditorExtras key={draft.id} draft={draft} onChange={patch} />
-
-        <FailureNotice
-          id={`vault:item-editor:${draft.id}`}
-          title="Item"
-          message={error}
-        />
-        {mode === "new" ? <NoBackupNote busy={saving} /> : null}
-        <BatchAddNote run={batch.run} items={items} />
-        <EditorActions
-          busy={saving}
-          label={saveVerb}
-          closeTo={mode === "edit" ? `/vault/${draft.id}${fromList}` : listPath}
-          item={draft}
-          onAnother={batch.start}
-        />
-      </form>
-    </div>
+        </form>
+      </div>
+    </ScanFillProvider>
   );
 }

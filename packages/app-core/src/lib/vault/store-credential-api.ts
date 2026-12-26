@@ -9,6 +9,7 @@ import { headerWithNewPassword, headerWithPassword } from "./master-wrap.js";
 import { assertNewVaultScopeEmpty } from "./new-vault-scope-guard.js";
 import { wrapVaultKeyWithPin } from "./unlock-methods.js";
 import {
+  PasswordSealRefused,
   assertNewPassword,
   assertNewPin,
   passwordSealLegacyAllowed,
@@ -82,8 +83,13 @@ function creation(host: CredentialHost) {
         return createVault(password, hint);
       }),
     createWithPin: (pin: string) =>
-      create(pin, async () => {
-        if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
+      create(pin, () => {
+        // A PIN never creates a vault: the product is passkey-only. Refuse
+        // with the PIN-specific error; the test allowance is the only bypass,
+        // same as the password path, and enroll paths keep their own gates.
+        if (!passwordSealLegacyAllowed()) {
+          throw new PasswordSealRefused(host.tomb(), "pin");
+        }
         return createPinMaterial(pin);
       }),
   };

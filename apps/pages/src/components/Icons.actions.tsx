@@ -384,6 +384,16 @@ export function IconPlay(props: IconProps) {
   );
 }
 
+/** A camera: scan a picture into the item editor. */
+export function IconCamera(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M8.2 7.2 9.4 5.5h5.2l1.2 1.7H19a1.6 1.6 0 0 1 1.6 1.6v8.2A1.6 1.6 0 0 1 19 18.6H5a1.6 1.6 0 0 1-1.6-1.6V8.8A1.6 1.6 0 0 1 5 7.2h3.2z" />
+      <circle cx="12" cy="12.6" r="3" />
+    </Svg>
+  );
+}
+
 /** The door and the arrow leaving it: end this session. */
 export function IconSignOut(props: IconProps) {
   return (

@@ -218,6 +218,12 @@ PLAYWRIGHT_CHROMIUM=<chromium-binary> \
 # opens again with its password, on one page load, with each mistake explained
 # beside the field. FIRST_VAULT_URL walks a deployed site instead of dist/;
 # FIRST_VAULT_OUT writes screenshots to an ignored folder.
+# WebKit on an iPhone and an iPad: each of passport, driving licence, and
+# card opens its editor, Scan uploads a synthetic fixture, the preview shows
+# the mapped fields, and Apply fills the inputs. A request to any other host
+# during that read fails the run. The script builds Pages first unless
+# VERIFY_SKIP_BUILD=1. Fixtures live in apps/pages/test/scan-fill/fixtures.
+npm run verify:scan-fill -w @opensesame/pages
 PLAYWRIGHT_CHROMIUM=<chromium-binary> \
   npm run verify:mobile -w @opensesame/pages
 # Same harness, the phone journey (DESIGN.md § Touch): 320, 390, 430 and

@@ -332,6 +332,12 @@ describe("SOURCE_CLASSIFICATION (S02-A)", () => {
       "node_modules/@opensesame/webmcp": "agents.webmcp",
       "node_modules/@opensesame/support-agent": "support.guided-help",
       "node_modules/@opensesame/guide-lang": "support.guided-help",
+      "node_modules/tesseract.js/src/createWorker.js": "vault.scan-fill",
+      "node_modules/zxing-wasm/dist/es/reader/index.js": "vault.scan-fill",
+      "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js":
+        "vault.scan-fill",
+      "node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz":
+        "vault.scan-fill",
     };
     for (const [pkg, capability] of Object.entries(expectations)) {
       expect(classify(pkg)?.capability, pkg).toBe(capability);
@@ -344,6 +350,17 @@ describe("SOURCE_CLASSIFICATION (S02-A)", () => {
     expect(classify("node_modules/age-encryption")?.capability).toBe(
       "backup.cloud-secrets",
     );
+    // Worker-bundle and postinstall packages are not scan-fill graph modules.
+    for (const path of [
+      "node_modules/bmp-js/index.js",
+      "node_modules/idb-keyval/dist/index.js",
+      "node_modules/is-url/index.js",
+      "node_modules/wasm-feature-detect/dist/index.js",
+      "node_modules/zlibjs/bin/zlib.js",
+      "node_modules/opencollective-postinstall/index.js",
+      "node_modules/regenerator-runtime/runtime.js",
+    ])
+      expect(classify(path), path).toBeNull();
   });
 
   it("keeps SIOP social optional and limits ownership to exact files", () => {

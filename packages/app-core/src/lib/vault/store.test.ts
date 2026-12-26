@@ -1,5 +1,6 @@
 import { overlapCast } from "@opensesame/os-domain";
 import {unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "./password-unlock.test-support.js";
+import { allowPasswordSealForTests } from "./unlock-secret-guard.js";
 import {
   PBKDF2_ITERATIONS,
   createItem,
@@ -184,6 +185,9 @@ describe("VaultStore multi-method unlock", () => {
   });
 
   it("seals a new vault with a PIN and no master password", async () => {
+    // PIN creation is harness-only since the passkey-only change; the wrap
+    // mechanics underneath `enrollPin` are what this exercises.
+    allowPasswordSealForTests();
     const store = new VaultStore();
     await store.createWithPin("48291037");
     const header = store.getSnapshot().header;
@@ -400,6 +404,7 @@ describe("VaultStore multi-method unlock", () => {
   });
 
   it("rejects a weak PIN without creating a vault", async () => {
+    allowPasswordSealForTests();
     const store = new VaultStore();
     await expect(store.createWithPin("11111111")).rejects.toThrow(/repeated/);
     expect(store.getSnapshot().status).toBe("empty");

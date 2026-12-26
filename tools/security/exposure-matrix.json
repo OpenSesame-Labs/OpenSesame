@@ -1768,14 +1768,14 @@
       "ef45c4a3"
     ],
     "packages/vault-core/src/index.ts": [
-      "5de87474",
-      "ef494859",
-      "d8bf98e7",
-      "41a365be",
-      "6bb66b7c",
-      "29cbd3bc",
-      "0121536c",
-      "cbe573c7"
+      "8e5dfccb",
+      "27eea5d6",
+      "78c95c39",
+      "14414465",
+      "30243db3",
+      "36572a01",
+      "73e30158",
+      "0da8bb8e"
     ],
     "packages/vault-core/src/drop-format.ts": [
       "7b0ca446",
@@ -4298,14 +4298,14 @@
       "49291a53"
     ],
     "packages/app-core/src/lib/vault/store.ts": [
-      "32cc7a57",
-      "26b53b10",
-      "5d2069c8",
-      "e2cee94f",
-      "7e50d300",
-      "7c6f3211",
-      "ce9646c5",
-      "a6395c00"
+      "a7257405",
+      "1ddb9f62",
+      "ca80f9fb",
+      "4ed0fefb",
+      "8324da0f",
+      "84171ee7",
+      "efdf5d81",
+      "3646ba62"
     ],
     "packages/app-core/src/lib/vault/store-unlock-session.ts": [
       "324d400e",
@@ -4318,14 +4318,14 @@
       "28b3bff4"
     ],
     "packages/app-core/src/lib/vault/store-unlock-races.fixture.ts": [
-      "eddb02ad",
-      "26119410",
-      "eac0556c",
-      "4cce3139",
-      "387f6045",
-      "ddf8ed61",
-      "786f25f2",
-      "d961aae2"
+      "44c63d16",
+      "4cfce830",
+      "5e63213f",
+      "4d8733c7",
+      "08aede8d",
+      "b80f7d24",
+      "b8ae3de5",
+      "b54f71d3"
     ],
     "packages/app-core/src/lib/vault/store-operation-check.ts": [
       "e3692f85",
@@ -4508,14 +4508,14 @@
       "b6584543"
     ],
     "packages/app-core/src/lib/vault/passkey-unlock-session.ts": [
-      "d94335ee",
-      "16e8b11b",
-      "487ae6e1",
-      "ad601ba9",
-      "513ee588",
-      "fc69bd0c",
-      "32daca89",
-      "ceaf3b0c"
+      "f5e62d99",
+      "a1788cff",
+      "6399d765",
+      "7a36ec94",
+      "2ce82327",
+      "5c7c4b7b",
+      "3ec01a1f",
+      "f04de340"
     ],
     "packages/app-core/src/lib/vault/protector-unlock-session.ts": [
       "5e08495e",
@@ -4578,14 +4578,14 @@
       "667b153c"
     ],
     "packages/app-core/src/lib/vault/unlock-methods.ts": [
-      "b625cf1f",
-      "9ea64f1a",
-      "d90ece69",
-      "0b203ee2",
-      "ab7537bc",
-      "c4aebaa3",
-      "f3534e27",
-      "1d23896f"
+      "5764a0c3",
+      "308ca998",
+      "90ccaf62",
+      "cd976c69",
+      "3be8397f",
+      "f9e6e9ee",
+      "940f2b2f",
+      "ff50618a"
     ],
     "packages/app-core/src/lib/vault/unlock-factor-crypto.ts": [
       "4eec72a2",
@@ -4918,44 +4918,44 @@
       "f56397a3"
     ],
     "packages/app-core/src/lib/vault/store-unlock-activation.test.ts": [
-      "d6189ac3",
-      "9067cf7d",
-      "09c8873e",
-      "1274e43e",
-      "e6867fb4",
-      "1156bd0f",
-      "81bbbbe7",
-      "88675e9b"
+      "75aed697",
+      "ae318f75",
+      "f035f670",
+      "9ba9408a",
+      "61085467",
+      "4f6a576d",
+      "9c38be09",
+      "45ff44a8"
     ],
     "packages/app-core/src/lib/vault/store-unlock-remote-expiry.test.ts": [
-      "86805288",
-      "59c1e53d",
-      "564613a2",
-      "3b6ee0ea",
-      "ceadb6e3",
-      "559f543f",
-      "a13f8bc6",
-      "eab91c97"
+      "9dae6843",
+      "f5dad342",
+      "a445d486",
+      "624a28d0",
+      "b59d7fb9",
+      "0f6f8474",
+      "bb8ae1b1",
+      "d6e856a9"
     ],
     "packages/app-core/src/lib/vault/store-unlock-cache-lifetime.test.ts": [
-      "c00a7055",
-      "9ac5d005",
-      "d837d61c",
-      "20aa1e7b",
-      "85ea00aa",
-      "6f00b606",
-      "44ba7a64",
-      "8f9374af"
+      "44917511",
+      "b91ca2a8",
+      "d4048eca",
+      "e96abcdf",
+      "81a49585",
+      "bb02ff90",
+      "3efc17c7",
+      "7bdb5d4e"
     ],
     "packages/app-core/src/lib/vault/store-unlock-device-lifetime.test.ts": [
-      "e1550152",
-      "2b7871c9",
-      "b5d9a2b6",
-      "b446fcdd",
-      "b34b71fb",
-      "b8e3feaf",
-      "cbe4e3f0",
-      "eec812c2"
+      "27df14d6",
+      "c70fea2a",
+      "f26aa158",
+      "53663402",
+      "6ce95ec7",
+      "72fc0ac5",
+      "3dc476fe",
+      "04263147"
     ],
     "packages/app-core/src/lib/vault/store-unlock-trusted-custody.test.ts": [
       "8c2a570f",
@@ -4968,54 +4968,54 @@
       "bf018ea7"
     ],
     "packages/app-core/src/lib/vault/store-unlock-lifecycle.test.ts": [
-      "783794e6",
-      "4198282a",
-      "b8758ad5",
-      "42314c95",
-      "ccd1a279",
-      "5de60d00",
-      "e9d4de13",
-      "524979b5"
+      "00463e76",
+      "47de3b9b",
+      "86fd1ed7",
+      "8cd05890",
+      "6c80f8e3",
+      "82016d72",
+      "d51a6597",
+      "5763173e"
     ],
     "packages/app-core/src/lib/vault/store-second-step.test.ts": [
-      "b56531a7",
-      "06f369ad",
-      "ee9a56ec",
-      "a25af51b",
-      "e8fcbb95",
-      "e6ef94fb",
-      "0f6e22d2",
-      "60826aa7"
+      "5ac7f0e9",
+      "988bb337",
+      "51a7a579",
+      "cec746e0",
+      "7814135f",
+      "7ef06022",
+      "5835854d",
+      "ef62615b"
     ],
     "packages/app-core/src/lib/vault/store-passkey.test.ts": [
-      "c3c05312",
-      "30648279",
-      "cd66de0a",
-      "dfba0f81",
-      "a9ae885a",
-      "c177a5ac",
-      "87f6ef63",
-      "76f7c4ae"
+      "e05c8bf0",
+      "4e381d92",
+      "78386bd8",
+      "a9e5a146",
+      "841a238c",
+      "4a73051a",
+      "dd49b6f2",
+      "bc22fdda"
     ],
     "packages/app-core/src/lib/vault/store-protector-unlock.test.ts": [
-      "ff108bb0",
-      "0ac02bae",
-      "e01e2a5f",
-      "5bbef42a",
-      "52039f9d",
-      "260a5f3d",
-      "dc72b71e",
-      "d056316a"
+      "b27f3a59",
+      "f5ee3090",
+      "6d3768c5",
+      "b6603c36",
+      "2d88a3ae",
+      "b121dcee",
+      "42a3ae96",
+      "9165cdf8"
     ],
     "packages/app-core/src/lib/vault/store-body.test.ts": [
-      "cdd93f3f",
-      "27226d3e",
-      "4a7033f6",
-      "39bc0df1",
-      "9e3b50ea",
-      "41d6680a",
-      "5523bf44",
-      "d81d1625"
+      "33bdef9c",
+      "4c94a7de",
+      "27863800",
+      "4ab2e0f8",
+      "ea4fc99d",
+      "486eb75b",
+      "cce02e79",
+      "c9f17250"
     ],
     "packages/app-core/src/lib/vault/tomb-migration.test.ts": [
       "c7e25807",
@@ -5038,24 +5038,24 @@
       "f0669847"
     ],
     "packages/app-core/src/lib/trusted-unlock-access.test.ts": [
-      "e4e02dc9",
-      "821e1c8e",
-      "e45fc4fe",
-      "234aa3fd",
-      "e9244636",
-      "813bd164",
-      "84055745",
-      "4cb0e8ae"
+      "2254c424",
+      "b19353a4",
+      "7c2456f7",
+      "dba209c3",
+      "03b27e26",
+      "a15b159e",
+      "bd70b2dc",
+      "97695c1f"
     ],
     "packages/app-core/src/lib/trusted-unlock.test.ts": [
-      "a3e5c308",
-      "8c72e726",
-      "33e9468f",
-      "f67d9d17",
-      "757d633a",
-      "7b9be390",
-      "87cc67aa",
-      "00cb9e3f"
+      "b41b9eef",
+      "af4ca1eb",
+      "7d81c7cd",
+      "2e8320ea",
+      "86a16231",
+      "f247cb56",
+      "cd7dbd33",
+      "e408edb4"
     ],
     "packages/app-core/src/lib/local-passkeys.test.ts": [
       "500c343a",
@@ -5178,14 +5178,14 @@
       "1f6f2126"
     ],
     "packages/app-core/src/lib/vault/protection/browser-rotate-keyless.test.ts": [
-      "d43275fe",
-      "f9a77799",
-      "eb315aa9",
-      "21e9cbc4",
-      "fe18201b",
-      "c97f3691",
-      "ae1f7cb2",
-      "6e26d2f1"
+      "ab7206e4",
+      "ae77c5af",
+      "4d04ad7e",
+      "f1727ffd",
+      "d80360e3",
+      "a18fd80a",
+      "4716aa28",
+      "6423b633"
     ],
     "packages/app-core/src/lib/kv.refresh-ephemeral.test.ts": [
       "ceb6199a",
@@ -5308,14 +5308,14 @@
       "e42cab82"
     ],
     "packages/app-core/src/lib/vault/store-ops.fixture.ts": [
-      "e93bc7a1",
-      "ebba3094",
-      "2d4ca4e4",
-      "d521c434",
-      "44556fc2",
-      "8bb8f183",
-      "530b1875",
-      "f0da6bc4"
+      "1ec04c1a",
+      "71ae8e38",
+      "ca479140",
+      "a70fab3e",
+      "99558bd4",
+      "82d4059b",
+      "166b99ed",
+      "56b35800"
     ],
     "packages/app-core/src/lib/vault/store-totp.fixture.ts": [
       "91735fb6",
@@ -5368,14 +5368,14 @@
       "c1755340"
     ],
     "packages/app-core/src/lib/trusted-unlock-access-legacy.test.ts": [
-      "12e6c065",
-      "f8688e09",
-      "112c1d29",
-      "a3033804",
-      "efd275a9",
-      "29bf3580",
-      "c0e6fea3",
-      "b2312ac4"
+      "c3cc1516",
+      "d782c155",
+      "bc2f39ed",
+      "c8a3f70a",
+      "32ff68ab",
+      "384b0701",
+      "19a503ea",
+      "8e4e1405"
     ],
     "packages/app-core/src/lib/vfs-sealed-index.ts": [
       "5d941ba1",
@@ -5448,14 +5448,14 @@
       "8ea092d7"
     ],
     "packages/app-core/src/lib/vault/store-unlock-deadman-lifetime.test.ts": [
-      "b0e6ddb3",
-      "37983d1c",
-      "3923ca9e",
-      "b9f46038",
-      "f5dd441b",
-      "027917fd",
-      "de5aaaed",
-      "e1a8a30b"
+      "c3a7089e",
+      "a88e8908",
+      "b89ef9e6",
+      "fad626db",
+      "28453fb7",
+      "d738c3bd",
+      "831324a8",
+      "4e10348e"
     ],
     "packages/app-core/src/lib/vault/store-unlock-registration-lifetime.test.ts": [
       "a6080a69",
@@ -5478,14 +5478,14 @@
       "b0fac1e5"
     ],
     "packages/app-core/src/lib/deadman/deadman.test.ts": [
-      "27cbabab",
-      "c7ab44d6",
-      "e128c26e",
-      "3423049b",
-      "eb063b23",
-      "a1d06353",
-      "5f2bbf3d",
-      "f881db82"
+      "c51476c5",
+      "e5d1bf66",
+      "8bd30160",
+      "494392c9",
+      "0b2cc316",
+      "4adf3cb9",
+      "c9d5f40a",
+      "fce53d92"
     ],
     "packages/app-core/src/browser/oidc/oidc.test-support.ts": [
       "1459fdad",
@@ -5558,34 +5558,34 @@
       "4ff91b84"
     ],
     "packages/app-core/src/browser/oidc/admission.test.ts": [
-      "6aa27240",
-      "b2048525",
-      "53e764ea",
-      "69c7e50b",
-      "ec76a1e4",
-      "cc07f00b",
-      "d88dc9b5",
-      "99451baa"
+      "f8072b0b",
+      "193a9987",
+      "fed1fa5e",
+      "04fbc746",
+      "fd06cfb8",
+      "5768392e",
+      "6430c28c",
+      "b27c83c4"
     ],
     "packages/app-core/src/lib/tailnet-sync/device-identity-sync.test.ts": [
-      "23475b33",
-      "1c86d4f2",
-      "8e30edf6",
-      "49bdc5ec",
-      "f3d2aae4",
-      "c20ef0ed",
-      "5338b3ef",
-      "66249507"
+      "4f6a2a81",
+      "184693ab",
+      "4eff738e",
+      "27c1a075",
+      "4eff39fb",
+      "82411083",
+      "48d6b46d",
+      "5ce4d148"
     ],
     "packages/app-core/src/lib/tailnet-sync/device-identity-restore-sync.test.ts": [
-      "d63623d8",
-      "8ad584fd",
-      "017ca3be",
-      "9f2850d4",
-      "c749493f",
-      "61731dbc",
-      "bf59691e",
-      "f0dfbab1"
+      "22d83e36",
+      "4d1823d3",
+      "4d515711",
+      "49008005",
+      "39f84ba6",
+      "d9fd9174",
+      "ef3c17c3",
+      "bd1e96d6"
     ],
     "packages/app-core/src/lib/tailnet-sync/devices-lifecycle.test.ts": [
       "21f81a1e",
@@ -6768,14 +6768,14 @@
       "e98abddc"
     ],
     "packages/app-core/src/lib/native-oauth-resource.test.ts": [
-      "de26515d",
-      "d4c0f0b1",
-      "c239e4fb",
-      "d5cb0a70",
-      "527b6a76",
-      "0732d574",
-      "fdd78957",
-      "7265113a"
+      "89e93445",
+      "69fe5933",
+      "d85f35ea",
+      "1940f655",
+      "4b14bff5",
+      "57370637",
+      "81ff9783",
+      "3b92e793"
     ],
     "packages/app-core/src/lib/native-oauth-resource-acceptance.test.ts": [
       "731bbb60",
@@ -6808,14 +6808,14 @@
       "44dd6e69"
     ],
     "packages/app-core/src/lib/native-oauth-client-retention.integration.test.ts": [
-      "4faefb62",
-      "ac47f534",
-      "0c3ba299",
-      "f7f07db8",
-      "eca0589c",
-      "f1b67858",
-      "1248e4ff",
-      "9ab2c7d5"
+      "b4f1b91b",
+      "62409fdc",
+      "a2871844",
+      "15bf79da",
+      "68778e4e",
+      "0e620b94",
+      "136ae91a",
+      "f99c2b00"
     ],
     "packages/app-core/src/lib/vault-credential-custody.test.ts": [
       "610a9c05",
@@ -7068,34 +7068,34 @@
       "c8364734"
     ],
     "packages/app-core/src/lib/secret-fs/vault-on-files.conformance.ts": [
-      "f4d18038",
-      "f5325d05",
-      "cedda8f5",
-      "a693ccf5",
-      "816883aa",
-      "21aa26a6",
-      "5b740abe",
-      "79e2334e"
+      "8b017857",
+      "ed884bb2",
+      "bbc1bdaf",
+      "0e13a53b",
+      "247fa420",
+      "982939d8",
+      "77476000",
+      "e0de50ec"
     ],
     "packages/app-core/src/lib/secret-fs/vault-on-files-tamper.conformance.ts": [
-      "57d027f2",
-      "c6bf02b1",
-      "7c099eaf",
-      "64acb4d8",
-      "7e9047f2",
-      "6756fbb7",
-      "f95751f5",
-      "410d65ee"
+      "d2e30aff",
+      "f736e92b",
+      "7742bbb0",
+      "c32e935f",
+      "9d4b83c8",
+      "b7c3dc73",
+      "efc8cf35",
+      "26417c78"
     ],
     "packages/app-core/src/lib/secret-fs/vault-on-files.support.ts": [
-      "b2a50918",
-      "c71037cf",
-      "ebe5a066",
-      "455259bc",
-      "200b3059",
-      "c80c7a87",
-      "d5a66290",
-      "18dafcbf"
+      "de3f35d7",
+      "312da875",
+      "18a52ef1",
+      "420cb0fe",
+      "6d0ec49a",
+      "9ee5f38e",
+      "9f0ccaca",
+      "6dffa14d"
     ],
     "packages/app-core/src/node/secret-files.test.ts": [
       "5aa42d3d",
@@ -7108,14 +7108,14 @@
       "1c41a397"
     ],
     "packages/app-core/src/lib/secret-fs/device-identity-carry.test.ts": [
-      "5a9d42f2",
-      "25e409ec",
-      "8b567483",
-      "97ab0709",
-      "bd0d5b0d",
-      "96a0bfca",
-      "d4f3437f",
-      "00eaeef8"
+      "7cfb909f",
+      "0a7944f1",
+      "8cda6482",
+      "6c486c9e",
+      "ef6885da",
+      "8092a6e2",
+      "b52ba23c",
+      "453dbf44"
     ],
     "packages/app-core/src/lib/secret-fs/guarded-backends.test.ts": [
       "7ce00f01",
@@ -7238,14 +7238,14 @@
       "7b15649d"
     ],
     "packages/app-core/src/lib/secret-fs/vault-on-files-lifecycle.test.ts": [
-      "e3b62564",
-      "f2488c65",
-      "b68c40ea",
-      "fccd6017",
-      "ed2e9db5",
-      "1f6618d8",
-      "d4fb34fa",
-      "3ca84c04"
+      "d383924f",
+      "22d97d81",
+      "0fe0a2d0",
+      "f001a557",
+      "476eae0a",
+      "ff04d635",
+      "e95be326",
+      "1c05799e"
     ],
     "crates/gateway/Cargo.toml": [
       "013bce75",

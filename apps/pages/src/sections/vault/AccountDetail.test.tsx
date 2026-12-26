@@ -5,6 +5,7 @@ import {
   sphinxPassword,
   vaultEvaluator,
 } from "@opensesame/app-core/lib/vault/generators/sphinx.js";
+import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
 import {
   type AccountItem,
   DEFAULT_RULES,
@@ -407,6 +408,30 @@ describe("account detail", () => {
     );
     expect(within(older).getByText("extra-secret-value")).toBeTruthy();
     expect(within(main).getByText("canonical-secret-value")).toBeTruthy();
+  });
+
+  it("shows the extra that holds the secret when the canonical slot is blank", async () => {
+    const account = makeAccount({ id: "itm_blank", username: "ada" });
+    account.methods = [
+      manualPassword(`${account.id}:password`, "   ", account.createdAt),
+      {
+        ...manualPassword("extra-pass", "kept-secret", account.createdAt),
+        pepper: true,
+      },
+    ];
+    vault.current = { items: [account], folders: [] };
+    renderAt("itm_blank");
+    const main = screen.getByText("Password").closest(".frow");
+    if (!(main instanceof HTMLElement)) throw new Error("password row");
+    const copy = within(main).getByRole("button", { name: "Copy password" });
+    expect(resolveGuideTargetElement("item.copy-password")).toBe(copy);
+    await userEvent.click(
+      within(main).getByRole("button", { name: "Reveal password" }),
+    );
+    expect(within(main).getByText("kept-secret")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /older passwords/i }),
+    ).toBeTruthy();
   });
 
   it("collapses older passwords when the account changes", async () => {

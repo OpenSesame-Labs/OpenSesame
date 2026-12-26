@@ -3,7 +3,7 @@ import {
   clampTypedPath,
 } from "@opensesame/app-core/lib/vault/field-limits.js";
 import type { Folder } from "@opensesame/vault-core";
-import { type KeyboardEvent, useCallback, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useRef } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import { IconStar } from "../../components/Icons.js";
 import { isTouchPointer } from "../../lib/gestures.js";
@@ -59,6 +59,7 @@ export function EditorTitle({
   placeholder = "Untitled",
   focusName = false,
   onPin,
+  trailing,
 }: {
   value: { name: string; folderId: string | null; favorite?: boolean };
   folders: Folder[];
@@ -71,6 +72,8 @@ export function EditorTitle({
   focusName?: boolean;
   /** Pin to the top of the list: a pressed star on the title, not a form row. */
   onPin?: (pinned: boolean) => void;
+  /** A control beside the pin, such as the editor's Scan key. */
+  trailing?: ReactNode;
 }) {
   const nameField = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLDivElement>(null);
@@ -131,6 +134,7 @@ export function EditorTitle({
           <IconStar size={16} filled={Boolean(value.favorite)} />
         </IconKey>
       ) : null}
+      {trailing}
     </div>
   );
 }

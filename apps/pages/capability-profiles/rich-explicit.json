@@ -41,6 +41,7 @@
       "vault.derived-records",
       "vault.environments",
       "vault.passkey-records",
+      "vault.scan-fill",
       "vault.security-checks",
       "wallet.spending"
     ],

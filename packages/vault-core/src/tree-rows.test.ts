@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Folder, createItem } from "./model.js";
+import { type Folder, createItem, newUri } from "./model.js";
 import { buildRows } from "./tree-rows.js";
 
 function login(name: string, folderId?: string) {
@@ -50,6 +50,37 @@ describe("buildRows", () => {
       "mail",
     );
     expect(rows.map((row) => row.path)).toEqual(["Work/", "Work/mail.account"]);
+  });
+
+  it("keeps a derived account label as one row, with a unique path", () => {
+    const item = createItem("account", "Account 43a84f2f");
+    if (item.kind !== "account") throw new Error("fixture");
+    item.id = "43a84f2f-bbbb-cccc-dddd-eeeeeeeeeeee";
+    item.username = "niri";
+    item.uris = [newUri("https://example.com")];
+    const rows = buildRows([item], [], new Set(), "");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      type: "item",
+      path: "example.com／niri 43a84f2f.account",
+      name: "example.com／niri",
+    });
+    expect(rows[0]?.path.includes("/")).toBe(false);
+  });
+
+  it("finds a derived account by the slash form of its name", () => {
+    const item = createItem("account", "Account 43a84f2f");
+    if (item.kind !== "account") throw new Error("fixture");
+    item.id = "43a84f2f-bbbb-cccc-dddd-eeeeeeeeeeee";
+    item.username = "niri";
+    item.uris = [newUri("https://example.com")];
+    const rows = buildRows([item], [], new Set(), "example.com/niri");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      type: "item",
+      name: "example.com／niri",
+      path: "example.com／niri 43a84f2f.account",
+    });
   });
 
   it("a search that names a folder keeps the folder whole", () => {

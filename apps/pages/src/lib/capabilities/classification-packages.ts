@@ -19,6 +19,35 @@ export const PACKAGE_RULES = [
     "connectors.external",
     "official save control loads only after an explicit item selection",
   ),
+  // Longer paths precede the generic package. `ruleMatches` treats `-` as a
+  // continuation, so `tesseract.js` would also claim `tesseract.js-core`.
+  // The trailing slash keeps the generic package on its own directory.
+  // Do not classify hoisted `node-fetch`: gaxios uses that copy.
+  // idb-keyval, is-url, zlibjs, wasm-feature-detect, and bmp-js are inside
+  // the prebuilt worker asset, not the scan-fill module graph.
+  // opencollective-postinstall is a postinstall hook, not a runtime import.
+  optional(
+    `${NM}tesseract.js-core`,
+    "vault.scan-fill",
+    "LSTM WASM core, fetched only as the single script scan-fill ships",
+  ),
+  optional(
+    `${NM}@tesseract.js-data`,
+    "vault.scan-fill",
+    "English traineddata copied into the scan-fill public path",
+  ),
+  optional(
+    `${NM}tesseract.js/`,
+    "vault.scan-fill",
+    "on-device OCR runtime, loaded only by the scan-fill OCR chunk",
+  ),
+  // regenerator-runtime is a shared polyfill. Claiming it for scan-fill
+  // would drop it, or draw a core edge, when that capability is excluded.
+  optional(
+    `${NM}zxing-wasm`,
+    "vault.scan-fill",
+    "on-device PDF417 reader, loaded only when a driving-licence scan decodes a barcode",
+  ),
   // --- exclusive to one optional capability ----------------------------------
   optional(
     `${NM}@azure/msal-browser`,

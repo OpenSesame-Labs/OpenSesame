@@ -123,7 +123,7 @@ describe("first-run passkey submit", () => {
       throw new Error("storage quota exceeded");
     });
     const { form, setError } = input(createWithPasskey);
-    await submitUnlockForm(form);
+    await submitUnlockForm(overlapCast(form));
     const started = startPasskeyCreateHandshake.mock.calls[0]?.[1] as
       | AbortSignal
       | undefined;
@@ -150,7 +150,7 @@ describe("first-run passkey submit", () => {
       });
     const { form, setError, setBusy } = input(createWithPasskey);
     try {
-      await submitUnlockForm(form);
+      await submitUnlockForm(overlapCast(form));
     } finally {
       begin.mockRestore();
     }

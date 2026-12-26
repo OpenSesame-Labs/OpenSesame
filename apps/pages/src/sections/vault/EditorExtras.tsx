@@ -2,6 +2,7 @@ import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import {
   type CustomField,
   type VaultItem,
+  itemTypeId,
   newId,
 } from "@opensesame/vault-core";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import {
   IconX,
 } from "../../components/Icons.js";
 import { focusFieldWithoutJitter } from "./focus-field-without-jitter.js";
+import { Scanned } from "./ScanFillControl.js";
 
 /**
  * The keyboard goes to the row just added. Left on the add key, the letters
@@ -247,13 +249,21 @@ export function EditorExtras({
       >
         <div className="field">
           <label htmlFor="notes">Notes</label>
-          <textarea
-            id="notes"
-            maxLength={FIELD_LIMITS.text}
-            value={draft.notes}
-            rows={draft.kind === "note" ? 12 : 4}
-            onChange={(event) => patch({ notes: event.target.value })}
-          />
+          <Scanned
+            fieldId="notes"
+            label="notes"
+            typeId={itemTypeId(draft)}
+            kind={draft.kind}
+            tall
+          >
+            <textarea
+              id="notes"
+              maxLength={FIELD_LIMITS.text}
+              value={draft.notes}
+              rows={draft.kind === "note" ? 12 : 4}
+              onChange={(event) => patch({ notes: event.target.value })}
+            />
+          </Scanned>
         </div>
       </OptionalField>
 

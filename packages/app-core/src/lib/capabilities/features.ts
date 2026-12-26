@@ -40,6 +40,7 @@ export type FeatureId =
   | "item-types"
   | "environments"
   | "security-checks"
+  | "scan-fill"
   | "directory"
   | "certificates"
   | "encrypted-search"
@@ -80,8 +81,9 @@ const section = (
 /**
  * In page order, by topic: who signs in, who may do what, what the vault
  * holds, then what this installation does with others and with models. A
- * feature is a flag to switch (though Certificate authority and Telemetry
- * draw one only while a plan approves them, `NO_SURFACE`): the site broker and git backup are
+ * feature is a flag to switch (though Certificate authority, Telemetry, and
+ * Scan to fill draw one only while a plan approves them, `NO_SURFACE`). The
+ * site broker and git backup are
  * always on (ADR 0142), so they are not here — their providers are
  * integrations. Identity, Connections, Access and item types are optional
  * extensions (ADR 0153): off until their switch is on.
@@ -107,6 +109,7 @@ export const FEATURES: readonly Feature[] = [
   ]),
   section("environments", "Environments", ["vault.environments"]),
   section("security-checks", "Breach checks", ["vault.security-checks"]),
+  section("scan-fill", "Scan to fill", ["vault.scan-fill"]),
   // Runtime-installed plugins (ADR 0150 §7): advanced, default off, and
   // nothing of the plugin itself is in the bundle — the section shows what
   // the paired daemon has installed and switches it there.

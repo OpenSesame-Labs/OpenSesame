@@ -5,7 +5,6 @@ import "fake-indexeddb/auto";
 import {
   offerRecoveryKey,
   recoveryKeyOffered,
-  recoveryQuestionOpen,
   settleRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";

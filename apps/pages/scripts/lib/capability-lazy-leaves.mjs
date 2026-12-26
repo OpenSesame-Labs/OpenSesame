@@ -162,6 +162,27 @@ const LAZY_LEAVES = [
     "vault.security-checks",
     "vault-security-checks-panel",
   ],
+  // On-device OCR. The runtime module stays in the capability chunk; these
+  // leaves load only when something imports the OCR entry.
+  [
+    "/src/modules/vault.scan-fill/ocr-runtime",
+    "vault.scan-fill",
+    "scan-fill-ocr",
+  ],
+  [
+    "/packages/app-core/src/lib/vault/scan-fill/",
+    "vault.scan-fill",
+    "scan-fill-ocr",
+  ],
+  ["/node_modules/zxing-wasm", "vault.scan-fill", "scan-fill-ocr"],
+  // `includes` is first-match. `tesseract.js` is a prefix of `tesseract.js-core`,
+  // so the longer package paths have to win before the generic package.
+  ["/node_modules/tesseract.js-core", "vault.scan-fill", "scan-fill-ocr"],
+  ["/node_modules/@tesseract.js-data", "vault.scan-fill", "scan-fill-ocr"],
+  ["/node_modules/tesseract.js/", "vault.scan-fill", "scan-fill-ocr"],
+  // regenerator-runtime is a shared polyfill, same as idb-keyval, is-url,
+  // zlibjs, wasm-feature-detect, bmp-js, and opencollective-postinstall.
+  // Those packages are not scan-fill graph modules.
   ["/src/modules/sharing.live/carriers/nostr", "sharing.live", "live-nostr"],
   ["/node_modules/nostr-tools/", "sharing.live", "live-nostr"],
   // Plugin pairing is reached by the tailnet sync and device-management

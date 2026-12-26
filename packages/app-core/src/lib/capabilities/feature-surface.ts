@@ -13,16 +13,19 @@ import type { Feature } from "./features.js";
  * Optional capabilities with no Pages code behind them. Each exists so an
  * operator can name it in a policy — prohibit it, or leave it out of a
  * distribution — and its module registers nothing: External telemetry has no
- * collector, Certificate authority no Host issuance surface, and Household
- * sharing no members or share action (`modules/<id>/runtime.ts` say so). A
- * switch for one changes nothing a person can see, so Settings draws none
- * (ADR 0158). Trusted contacts left this set when its module registered the
- * Settings › Trusted contacts tab.
+ * collector, Certificate authority no Host issuance surface, Household
+ * sharing no members or share action, and Scan to fill's runtime still
+ * registers nothing (`modules/<id>/runtime.ts`). The item editor reads that
+ * flag; Settings draws its switch once a plan already approves it. A switch
+ * for any of these changes nothing a person can see until then, so Settings
+ * draws none (ADR 0158). Trusted contacts left this set when its module
+ * registered the Settings › Trusted contacts tab.
  */
 export const NO_SURFACE: ReadonlySet<CapabilityId> = new Set([
   "telemetry.external",
   "enterprise.ca-administration",
   "sharing.household",
+  "vault.scan-fill",
 ]);
 
 /**

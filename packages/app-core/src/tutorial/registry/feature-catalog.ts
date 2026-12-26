@@ -88,6 +88,14 @@ export const FEATURE_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: null,
   },
   {
+    id: "feature.scan-fill",
+    description:
+      "Recognize text from a photo on this device when a plan approves it.",
+    role: "surface",
+    routes: ["/settings/features"],
+    capabilityId: null,
+  },
+  {
     id: "feature.autofill",
     description: "Manage the companion autofill extension on a paired daemon.",
     role: "surface",

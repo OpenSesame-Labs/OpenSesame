@@ -74,7 +74,6 @@ const PASSWORD_SEAL_PATTERNS = [
   ["vaultStore.create(", /vaultStore\.create\(/],
   [
     "store.create(",
-    // No bare `store` alternative: it also matches those letters inside a longer name.
     /(?:(?<![\w.])store|\.store)\??\.create\(/,
   ],
   ["enrollPassword", /\benrollPassword\b/],

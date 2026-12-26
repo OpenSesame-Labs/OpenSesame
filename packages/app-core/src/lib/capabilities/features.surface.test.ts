@@ -22,6 +22,7 @@ describe("capabilities with no Pages code behind them", () => {
     }
     expect(isSwitchable(featureById("telemetry"))).toBe(false);
     expect(isSwitchable(featureById("certificates"))).toBe(false);
+    expect(isSwitchable(featureById("scan-fill"))).toBe(false);
     // Live sessions, Trusted contacts and org-vault relay keep Sharing
     // switchable. Household sharing does not (NO_SURFACE until a plan names it).
     expect(isSwitchable(featureById("sharing"))).toBe(true);

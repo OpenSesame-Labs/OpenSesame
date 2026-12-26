@@ -17,7 +17,7 @@ A dependency is code written by someone else that runs with our access. This pag
 
 ## Lifecycle scripts
 
-Nine packages in the lockfile declare an install script. None is needed:
+Ten packages in the lockfile declare an install script. None is needed:
 
 | Package | What its script does | Without it |
 |---|---|---|
@@ -26,6 +26,7 @@ Nine packages in the lockfile declare an install script. None is needed:
 | `ssh2`, `cpu-features` | Compile optional native acceleration | Pure JavaScript fallback |
 | `protobufjs` (four copies) | Prints a version notice | Nothing lost |
 | `fsevents` | macOS only; ships prebuilt | Nothing lost |
+| `tesseract.js` | `opencollective-postinstall` phones home at install | `.npmrc` `ignore-scripts=true` skips it, and CI also passes `--ignore-scripts`. OCR loads the vendored scan-fill worker, core, and language files. `hasInstallScript` does not mean a runtime network request |
 
 No workspace declares a `pre*` or `post*` npm script, so `ignore-scripts` changes nothing about `npm run`.
 

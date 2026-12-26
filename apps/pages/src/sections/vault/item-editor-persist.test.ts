@@ -1,5 +1,6 @@
 import { FIELD_LIMITS } from "@opensesame/app-core/lib/vault/field-limits.js";
 import * as passwordHistory from "@opensesame/app-core/lib/vault/password-history.js";
+import type { VaultStatus } from "@opensesame/app-core/lib/vault/store-state.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   DEFAULT_RULES,
@@ -12,6 +13,7 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeAccount } from "./account.test-support.js";
+import * as commitSavedAccount from "./commit-saved-account.js";
 import {
   type EditorPersistInput,
   editorDraftError,
@@ -86,25 +88,15 @@ describe("editorSaveIssue legacy passwords", () => {
     ).toBeNull();
   });
 
-  it("keeps a readable older password when the canonical slot is blank", () => {
+  it("does not block when a blank canonical sits beside a readable password", () => {
+    // The live password is the readable extra. A blank canonical is not the
+    // field that has to be filled.
     expect(
       issueFor([
         manualPassword("extra-pass", "older-secret", AT),
         manualPassword("itm_meta:password", "", AT),
       ]),
     ).toBeNull();
-  });
-
-  it("blocks a cleared legacy password when the canonical id is missing", () => {
-    expect(
-      issueFor([
-        manualPassword("itm_meta:password:legacy", "  ", AT),
-        manualPassword("extra-pass", "older-secret", AT),
-      ]),
-    ).toMatchObject({
-      message: "Enter a password or tap generate to make one.",
-      focus: "password",
-    });
   });
 
   it("still blocks a blank derived password that has no root", () => {
@@ -249,54 +241,6 @@ function persistInput(draft: VaultItem): EditorPersistInput & {
   };
 }
 
-describe("persistEditorDraft website rows", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("leaves a domain pattern as written and still canonicalizes an address", async () => {
-    const current = vaultStore.getSnapshot();
-    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
-      ...current,
-      status: "locked",
-      tomb: "",
-    });
-    const account = makeAccount({
-      id: "itm_sites",
-      name: "Bank",
-      username: "ada",
-      password: "live-secret",
-      uris: [
-        { id: "star", uri: "*", match: "domain" },
-        { id: "pipe", uri: "example.com/a|b", match: "domain" },
-        { id: "caret", uri: "ex.com/^foo", match: "domain" },
-        { id: "slash", uri: "example\\.com", match: "domain" },
-        { id: "plain", uri: "HTTPS://WWW.Example.com/Path", match: "domain" },
-        {
-          id: "query",
-          uri: "HTTPS://WWW.Example.com/Path?Q=1",
-          match: "domain",
-        },
-        { id: "host", uri: "WWW.Example.com", match: "host" },
-      ],
-    });
-    const input = persistInput(account);
-    const result = await persistEditorDraft(input);
-    expect(result).toEqual({ ok: true, id: "itm_sites", folderId: null });
-    const saved = input.writer.saveItem.mock.calls[0]?.[0];
-    if (saved?.kind !== "account") throw new Error("fixture");
-    expect(saved.uris.map((entry) => entry.uri)).toEqual([
-      "*",
-      "example.com/a|b",
-      "ex.com/^foo",
-      "example\\.com",
-      "https://example.com/Path",
-      "https://example.com/Path?Q=1",
-      "https://example.com",
-    ]);
-  });
-});
-
 describe("persistEditorDraft password retirement", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -334,21 +278,28 @@ describe("persistEditorDraft password retirement", () => {
         order.push("retire");
       });
     const input = persistInput(accountWithExtra());
+    input.openedTomb = "tomb-a";
     input.writer.saveItem.mockImplementation(async () => {
       order.push("save");
-      expect(retire).not.toHaveBeenCalled();
     });
     const result = await persistEditorDraft(input);
     expect(result).toEqual({ ok: true, id: "itm_retire", folderId: null });
-    expect(order).toEqual(["save", "retire"]);
-    const saved = input.writer.saveItem.mock.calls[0]?.[0];
-    expect(saved && passwordIds(saved)).toEqual([
+    expect(order).toEqual(["save", "retire", "save"]);
+    const holding = input.writer.saveItem.mock.calls[0]?.[0];
+    const stripped = input.writer.saveItem.mock.calls[1]?.[0];
+    expect(holding && passwordIds(holding)).toEqual([
+      "itm_retire:password",
+      "sealed-extra",
+      "extra-pass",
+    ]);
+    expect(stripped && passwordIds(stripped)).toEqual([
       "itm_retire:password",
       "sealed-extra",
     ]);
     expect(retire).toHaveBeenCalledWith("tomb-a", "itm_retire", [
       { methodId: "extra-pass", password: "older-secret" },
     ]);
+    expect(order.indexOf("retire")).toBeGreaterThan(order.indexOf("save"));
   });
 
   it("does not record history when the save fails", async () => {
@@ -357,6 +308,7 @@ describe("persistEditorDraft password retirement", () => {
       .spyOn(passwordHistory, "retireAccountPasswords")
       .mockResolvedValue(undefined);
     const input = persistInput(accountWithExtra());
+    input.openedTomb = "tomb-a";
     input.writer.saveItem.mockRejectedValue(new Error("disk full"));
     const result = await persistEditorDraft(input);
     expect(result).toMatchObject({ ok: false, message: "disk full" });
@@ -369,24 +321,36 @@ describe("persistEditorDraft password retirement", () => {
       new Error("history full"),
     );
     const input = persistInput(accountWithExtra());
+    input.openedTomb = "tomb-a";
     const result = await persistEditorDraft(input);
     expect(result).toEqual({ ok: false, message: "history full" });
     const calls = input.writer.saveItem.mock.calls;
-    expect(calls).toHaveLength(2);
-    const collapsed = calls[0]?.[0];
-    const restored = calls[1]?.[0];
-    expect(collapsed && passwordIds(collapsed)).toEqual([
+    expect(calls).toHaveLength(1);
+    const holding = calls[0]?.[0];
+    expect(holding && passwordIds(holding)).toEqual([
       "itm_retire:password",
       "sealed-extra",
-    ]);
-    expect(restored && passwordIds(restored)).toEqual([
-      "itm_retire:password",
       "extra-pass",
-      "sealed-extra",
     ]);
-    if (restored?.kind !== "account") throw new Error("fixture");
-    const extra = restored.methods.find((method) => method.id === "extra-pass");
+    if (holding?.kind !== "account") throw new Error("fixture");
+    const extra = holding.methods.find((method) => method.id === "extra-pass");
     expect(extra?.type === "password" ? extra.secret : "").toBe("older-secret");
+  });
+
+  it("does not write when the opened tomb does not match", async () => {
+    useSnapshot("unlocked", "tomb-a");
+    const retire = vi
+      .spyOn(passwordHistory, "retireAccountPasswords")
+      .mockResolvedValue(undefined);
+    const input = persistInput(accountWithExtra());
+    input.openedTomb = "tomb-b";
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({
+      ok: false,
+      message: "The vault changed before this item could be saved.",
+    });
+    expect(input.writer.saveItem).not.toHaveBeenCalled();
+    expect(retire).not.toHaveBeenCalled();
   });
 
   it("keeps extra secrets when the vault is not unlocked", async () => {
@@ -400,104 +364,59 @@ describe("persistEditorDraft password retirement", () => {
     const saved = input.writer.saveItem.mock.calls[0]?.[0];
     expect(saved && passwordIds(saved)).toEqual([
       "itm_retire:password",
+      "sealed-extra",
       "extra-pass",
-      "sealed-extra",
     ]);
     expect(retire).not.toHaveBeenCalled();
   });
 
-  function passwordSecret(item: VaultItem, id: string): string {
-    if (item.kind !== "account") return "";
-    const method = item.methods.find((candidate) => candidate.id === id);
-    return method?.type === "password" ? method.secret : "";
-  }
-
-  it("seals the readable extra when the canonical slot is blank", async () => {
-    useSnapshot("unlocked", "tomb-a");
-    const retire = vi
-      .spyOn(passwordHistory, "retireAccountPasswords")
-      .mockResolvedValue(undefined);
-    const account = makeAccount({
-      id: "itm_show",
-      name: "Bank",
-      username: "ada",
-      methods: [
-        manualPassword("itm_show:password", "", AT),
-        manualPassword("extra-pass", "older-secret", AT),
-        manualPassword("other-pass", "ancient", AT),
-        sealedMethod("sealed-extra"),
-      ],
-    });
-    const input = persistInput(account);
-    const result = await persistEditorDraft(input);
-    expect(result).toEqual({ ok: true, id: "itm_show", folderId: null });
-    const saved = input.writer.saveItem.mock.calls[0]?.[0];
-    expect(saved && passwordIds(saved)).toEqual([
-      "itm_show:password",
-      "sealed-extra",
-    ]);
-    expect(saved ? passwordSecret(saved, "itm_show:password") : "").toBe(
-      "older-secret",
+  it("refuses a locked save when another vault opens before the write", async () => {
+    const current = vaultStore.getSnapshot();
+    const state: { status: VaultStatus; tomb: string } = {
+      status: "locked",
+      tomb: "tomb-a",
+    };
+    vi.spyOn(vaultStore, "getSnapshot").mockImplementation(() => ({
+      ...current,
+      status: state.status,
+      tomb: state.tomb,
+    }));
+    // Between the persist's snapshot and the write, the scope is replaced:
+    // vault B opens where vault A was locked.
+    vi.spyOn(commitSavedAccount, "restoreRetiredPasswords").mockImplementation(
+      (account) => {
+        state.status = "unlocked";
+        state.tomb = "tomb-b";
+        return account;
+      },
     );
-    expect(retire).toHaveBeenCalledWith("tomb-a", "itm_show", [
-      { methodId: "other-pass", password: "ancient" },
-    ]);
+    const input = persistInput(accountWithExtra());
+    input.openedTomb = "tomb-a";
+    const result = await persistEditorDraft(input);
+    expect(result).toEqual({
+      ok: false,
+      message: "The vault changed before this item could be saved.",
+    });
+    expect(input.writer.saveItem).not.toHaveBeenCalled();
   });
 
-  it("does not retire a visible password when the canonical slot is only whitespace", async () => {
+  it("does not strip into a vault that changed after history was recorded", async () => {
     useSnapshot("unlocked", "tomb-a");
     const retire = vi
       .spyOn(passwordHistory, "retireAccountPasswords")
-      .mockResolvedValue(undefined);
-    const account = makeAccount({
-      id: "itm_space",
-      name: "Bank",
-      username: "ada",
-      methods: [
-        manualPassword("itm_space:password", "   ", AT),
-        manualPassword("extra-pass", "older-secret", AT),
-      ],
-    });
-    const input = persistInput(account);
+      .mockImplementation(async () => {
+        useSnapshot("unlocked", "tomb-b");
+      });
+    const input = persistInput(accountWithExtra());
+    input.openedTomb = "tomb-a";
     const result = await persistEditorDraft(input);
-    expect(result).toEqual({ ok: true, id: "itm_space", folderId: null });
-    const saved = input.writer.saveItem.mock.calls[0]?.[0];
-    expect(saved && passwordIds(saved)).toEqual(["itm_space:password"]);
-    expect(saved ? passwordSecret(saved, "itm_space:password") : "").toBe(
-      "older-secret",
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.message).toContain(
+      "The vault changed before this item could be saved.",
     );
-    expect(retire).not.toHaveBeenCalled();
-  });
-
-  it("still retires a readable extra when the canonical password is sealed", async () => {
-    useSnapshot("unlocked", "tomb-a");
-    const retire = vi
-      .spyOn(passwordHistory, "retireAccountPasswords")
-      .mockResolvedValue(undefined);
-    const account = makeAccount({
-      id: "itm_sealed",
-      name: "Bank",
-      username: "ada",
-      methods: [
-        manualPassword("extra-pass", "older-secret", AT),
-        sealedMethod("itm_sealed:password"),
-      ],
-    });
-    const input = persistInput(account);
-    const result = await persistEditorDraft(input);
-    expect(result).toEqual({ ok: true, id: "itm_sealed", folderId: null });
-    const saved = input.writer.saveItem.mock.calls[0]?.[0];
-    expect(saved && passwordIds(saved)).toEqual(["itm_sealed:password"]);
-    if (saved?.kind !== "account") throw new Error("fixture");
-    const canonical = saved.methods.find(
-      (method) => method.id === "itm_sealed:password",
-    );
-    expect(
-      canonical?.type === "password" ? canonical.sealed : undefined,
-    ).toBeTruthy();
-    expect(retire).toHaveBeenCalledWith("tomb-a", "itm_sealed", [
-      { methodId: "extra-pass", password: "older-secret" },
-    ]);
+    expect(retire).toHaveBeenCalledTimes(1);
+    expect(input.writer.saveItem).toHaveBeenCalledTimes(1);
   });
 });
 

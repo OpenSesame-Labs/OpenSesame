@@ -17,6 +17,7 @@ import { type IconProps, Svg } from "./icon-frame.js";
 export {
   IconAlert,
   IconArrowRight,
+  IconCamera,
   IconCheck,
   IconChevronDown,
   IconChevronLeft,

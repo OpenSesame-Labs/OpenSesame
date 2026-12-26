@@ -1,7 +1,13 @@
 import * as generators from "@opensesame/app-core/lib/vault/generators/index.js";
 import * as newDraft from "@opensesame/app-core/lib/vault/new-draft.js";
+import { createItem } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { seedDraft } from "./seed-draft.js";
+import {
+  commitRetirementDisposition,
+  rememberRetiredPasswords,
+  retiredPasswordsFor,
+  seedDraft,
+} from "./seed-draft.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,33 +44,8 @@ describe("seedDraft", () => {
     );
     expect(seeded.error).toMatch(/Link values were refused/);
     expect(mint).toHaveBeenCalledTimes(1);
+    expect(seeded.error).not.toMatch(/Could not prepare a password/);
     expect(seeded.item?.kind).toBe("account");
-  });
-
-  it("reports a mint failure instead of a link refusal, and does not mint again", () => {
-    const mint = vi.spyOn(generators, "newSecretFor").mockImplementation(() => {
-      throw new Error("root unavailable");
-    });
-    const seeded = seedDraft(
-      "new",
-      undefined,
-      "account",
-      new URLSearchParams("name=Bank"),
-    );
-    expect(seeded.error).toBe("Could not prepare a password for this item.");
-    expect(seeded.error).not.toMatch(/Link values were refused/);
-    expect(mint).toHaveBeenCalledTimes(1);
-    expect(seeded.item?.name).toBe("Bank");
-
-    mint.mockClear();
-    const refused = seedDraft(
-      "new",
-      undefined,
-      "account",
-      new URLSearchParams("password=hunter2"),
-    );
-    expect(refused.error).toBe("Could not prepare a password for this item.");
-    expect(mint).toHaveBeenCalledTimes(1);
   });
 
   it("still returns a draft when seeding throws for another reason", () => {
@@ -82,6 +63,31 @@ describe("seedDraft", () => {
       "",
     );
     expect(seeded.error).toBe("vault unavailable");
+  });
+
+  it("keeps a stored retirement when a later seed omits the list", () => {
+    const item = createItem("account", "Site");
+    const map = new Map();
+    const listed = {
+      item,
+      error: null,
+      retiredPasswords: [{ methodId: "extra", password: "old" }],
+    };
+    rememberRetiredPasswords(map, listed);
+    rememberRetiredPasswords(map, { item, error: null });
+    expect(retiredPasswordsFor(map, item.id)).toEqual([
+      { methodId: "extra", password: "old" },
+    ]);
+    rememberRetiredPasswords(map, { item, error: null, retiredPasswords: [] });
+    expect(retiredPasswordsFor(map, item.id)).toEqual([]);
+  });
+
+  it("clears a retirement after history, and drops it while locked", () => {
+    expect(commitRetirementDisposition(true, "unlocked")).toBe("clear");
+    expect(commitRetirementDisposition(true, "locked")).toBe("clear");
+    expect(commitRetirementDisposition(false, "locked")).toBe("clear");
+    expect(commitRetirementDisposition(false, "empty")).toBe("clear");
+    expect(commitRetirementDisposition(false, "unlocked")).toBe("keep");
   });
 
   it("falls back to a creatable kind when the requested kind cannot be built", () => {

@@ -6,7 +6,7 @@
  */
 import { itemDisplayName } from "./display-name.js";
 import type { Folder, VaultItem } from "./model.js";
-import { itemExtension, pathSegment } from "./paths.js";
+import { itemExtension, itemPathSegment, pathSegment } from "./paths.js";
 
 export type DirRow = {
   type: "dir";
@@ -30,7 +30,10 @@ export type ItemRow = {
 export type TreeRow = DirRow | ItemRow;
 
 export function itemMatches(item: VaultItem, query: string): boolean {
-  return `${pathSegment(itemDisplayName(item))}${itemExtension(item)}`
+  const label = itemDisplayName(item);
+  // Search both the derived name (`example.com/niri`) and the path form
+  // (`example.com／niri`). The row name stays the path form.
+  return `${label} ${pathSegment(label)}${itemExtension(item)}`
     .toLowerCase()
     .includes(query);
 }
@@ -77,7 +80,7 @@ function itemRow(item: VaultItem, prefix: string): ItemRow {
   return {
     type: "item",
     key: item.id,
-    path: `${prefix}${pathSegment(label)}${itemExtension(item)}`,
+    path: `${prefix}${itemPathSegment(item)}${itemExtension(item)}`,
     name: pathSegment(label),
     ext: itemExtension(item),
     child: prefix !== "",
