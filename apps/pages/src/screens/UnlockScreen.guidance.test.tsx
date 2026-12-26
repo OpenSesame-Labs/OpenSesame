@@ -24,7 +24,7 @@ beforeEach(resetUnlockHarness);
 afterEach(cleanup);
 
 describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
-  it("binds the first-vault guide to the PIN controls a person can use", () => {
+  it("binds the first-vault guide to the PIN controls a person can use", async () => {
     setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
@@ -37,7 +37,7 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     v.methods = ["password"];
     v.host = { ok: true };
     render(<UnlockScreen />);
-    goLocalOnly();
+    await goLocalOnly();
     const pinTab = screen.getByRole("tab", { name: "PIN" });
     expect(pinTab.getAttribute("data-guide-targets")).toContain(
       "unlock.seal-pin",
@@ -57,7 +57,7 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     );
   });
 
-  it("names the PIN format problem live beside the field on first run", () => {
+  it("names the PIN format problem live beside the field on first run", async () => {
     setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
@@ -70,7 +70,7 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     v.methods = ["password"];
     v.host = { ok: true };
     render(<UnlockScreen />);
-    goLocalOnly();
+    await goLocalOnly();
     chooseSealMethod("PIN");
     const pin = screen.getByLabelText("Device PIN");
     expect(pin.getAttribute("title")).toBe(
@@ -105,7 +105,7 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     expect(statusNotices()).toEqual([]);
   });
 
-  it("reports only whether each PIN step is ready", () => {
+  it("reports only whether each PIN step is ready", async () => {
     setupHolder.current = ANSWERED;
     v.state = {
       status: "empty",
@@ -118,7 +118,7 @@ describe("UnlockScreen — guidance is drawn in the page, not trayed", () => {
     v.methods = ["password"];
     v.host = { ok: true };
     render(<UnlockScreen />);
-    goLocalOnly();
+    await goLocalOnly();
     chooseSealMethod("PIN");
     const pin = screen.getByLabelText("Device PIN");
     const confirm = screen.getByLabelText("Confirm PIN");

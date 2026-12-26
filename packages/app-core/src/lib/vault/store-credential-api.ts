@@ -32,6 +32,7 @@ type CredentialHost = Readonly<{
   ) => Promise<void>;
 }>;
 async function createPinMaterial(pin: string) {
+  if (!passwordSealLegacyAllowed()) refusePasswordUnseal();
   await assertNewPin(pin);
   const material = await mintVaultKey();
   try {
@@ -50,7 +51,9 @@ async function createPinMaterial(pin: string) {
 function creation(host: CredentialHost) {
   const create = async (
     candidate: string,
-    material: () => ReturnType<typeof createVault> | Promise<Awaited<ReturnType<typeof createPinMaterial>>>,
+    material: () =>
+      | ReturnType<typeof createVault>
+      | Promise<Awaited<ReturnType<typeof createPinMaterial>>>,
   ) => {
     host.allowCreation();
     await withCurrentCredentialRetiredGuard(
@@ -81,7 +84,11 @@ function creation(host: CredentialHost) {
         await assertNewPassword(password);
         return createVault(password, hint);
       }),
-    createWithPin: (pin: string) => create(pin, () => createPinMaterial(pin)),
+    createWithPin: (pin: string) =>
+      create(pin, () => {
+        if (!passwordSealLegacyAllowed()) refusePasswordUnseal(host.tomb());
+        return createPinMaterial(pin);
+      }),
   };
 }
 export function createStoreCredentialApi(host: CredentialHost) {

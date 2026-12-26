@@ -285,7 +285,12 @@ export function chooseSealMethod(name: string): void {
  * which reads the record on render, paints the seal.
  */
 export async function goLocalOnly(): Promise<void> {
-  if (screen.queryByRole("heading", { name: "Use a passkey" })) return;
+  // Callers must await this. The seal heading can appear only after the
+  // setup write flushes; querying passkey tabs before that reads the door.
+  if (screen.queryByRole("heading", { name: "Use a passkey" })) {
+    await act(async () => {});
+    return;
+  }
   const passkey = screen.queryByRole("button", {
     name: "Use a passkey instead",
   });

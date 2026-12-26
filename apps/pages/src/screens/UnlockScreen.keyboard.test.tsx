@@ -64,21 +64,21 @@ describe("UnlockScreen — where the keyboard lands", () => {
     );
   });
 
-  it("lands on the PIN once a device key is chosen on a host with no passkey", () => {
+  it("lands on the PIN once a device key is chosen on a host with no passkey", async () => {
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
     render(<UnlockScreen />);
-    goLocalOnly();
+    await goLocalOnly();
     expect(document.activeElement).toBe(screen.getByLabelText("Device PIN"));
   });
 
-  it("lands on the seal button when the seal form opens on passkey", () => {
+  it("lands on the seal button when the seal form opens on passkey", async () => {
     // Passkey has nothing to type, so the button is the first answer.
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     render(<UnlockScreen />);
-    goLocalOnly();
+    await goLocalOnly();
     expect(document.activeElement).toBe(submitButton());
   });
 
