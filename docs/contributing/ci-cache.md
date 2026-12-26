@@ -45,3 +45,11 @@ changed packages and their transitive consumers. Turbo builds those packages
 with `--filter=<package>` and follows `^build` for prerequisites. A full-graph
 fallback runs without filters. Avoid a second comparison with `origin/main`,
 which can already point at the pushed commit and select no tasks.
+
+For repeated local Pages builds, set `OPENSESAME_LOCAL_TERSER_CACHE` to a
+private absolute directory outside the checkout. Only use a directory owned
+by the current trusted build. Never share it with untrusted code or restore
+it from PR artifacts. Leave the variable unset on hosted runners. The cache
+keys include Node, lockfile, minifier options, output format and chunk bytes.
+Every build still runs Vite and its bundle checks. Delete the directory to
+reclaim space or force clean minification.

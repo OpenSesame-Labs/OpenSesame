@@ -35,6 +35,7 @@ import {
   tailscaleWasmAssets,
   tailscaleWorkerFileName,
 } from "./scripts/tailscale-wasm-assets.mjs";
+import { terserCache } from "./scripts/terser-cache.mjs";
 import { webAuthnBrowserEntry } from "./scripts/webauthn-browser-entry.mjs";
 import { zodCsp } from "./scripts/zod-csp-plugin.mjs";
 
@@ -276,6 +277,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    terserCache(process.env.OPENSESAME_LOCAL_TERSER_CACHE),
     mqttPacketDebugGuard(fileURLToPath(new URL("../..", import.meta.url))),
     preactCompat(),
     agUiBrowserEntry(),
