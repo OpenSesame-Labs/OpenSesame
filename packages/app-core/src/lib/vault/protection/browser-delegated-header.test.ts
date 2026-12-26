@@ -148,9 +148,9 @@ it("refuses a rotation whose actual old-password wrap completes after the owner 
     expect(kvGet(HEADER_KEY)).toBe(header);
     expect(kvGet(BODY_KEY)).toBe(body);
     store.lock();
-    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      vaultCore.WrongPasswordError,
-    );
+    await expect(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    ).rejects.toBeInstanceOf(vaultCore.WrongPasswordError);
     await unlockVaultWithPasswordForTests(store, NEXT_PASSWORD);
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,

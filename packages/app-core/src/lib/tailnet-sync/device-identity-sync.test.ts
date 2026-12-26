@@ -17,11 +17,17 @@ import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { deviceKeyCarrier } from "../device-identity-carrier.js";
 import { deviceVaultSeams } from "../device-identity-vault.js";
 import { clearNotices, listNotices } from "../notices.js";
+const noticesExcludingPasswordSeal = () =>
+  listNotices().filter((notice) => notice.id !== "vault:password-seal-refused");
 import { bodyPortOf } from "../vault/store-device-key.js";
 import { adoptSnapshot } from "./adopt.js";
 import { device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
-import { unlockVaultWithPasswordForTests, createVaultWithPasswordForTests} from "../vault/password-unlock.test-support.js";
+import {
+  createVaultWithPasswordForTests,
+  unlockVaultWithPasswordForTests,
+} from "../vault/password-unlock.test-support.js";
+import {
   PASSWORD,
   acting,
   connect,
@@ -47,6 +53,7 @@ async function pair(mintOnLaptopFirst: boolean) {
   await onDevice(laptop, async () => {
     await createVaultWithPasswordForTests(laptop.store, PASSWORD);
     await laptop.store.saveItem(createItem("note", "bank"));
+    clearNotices();
   });
   if (mintOnLaptopFirst) await connect(laptop);
   await sync(laptop, drive);
@@ -56,6 +63,7 @@ async function pair(mintOnLaptopFirst: boolean) {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
     await unlockVaultWithPasswordForTests(phone.store, PASSWORD);
+    clearNotices();
   });
   return { drive, laptop, phone };
 }
@@ -83,7 +91,7 @@ describe("two devices syncing one vault", () => {
     expect(await principalOf(phone)).toBe(laptopPrincipal);
     // The phone minted nothing of its own: it opened the vault and adopted.
     expect((await connect(phone)).principalId).toBe(laptopPrincipal);
-    expect(listNotices()).toEqual([]);
+    expect(noticesExcludingPasswordSeal()).toEqual([]);
   });
 
   it("keep their session bearers per device: the principal is shared, the bearer is not", async () => {
@@ -137,8 +145,10 @@ describe("two devices that each minted a key before they met", () => {
     await sync(phone, drive);
     expect((await whoAmI(phone, onPhone.token)).status).toBe(401);
     expect((await whoAmI(laptop, onLaptop.token)).status).toBe(200);
-    expect(listNotices()).toHaveLength(1);
-    expect(listNotices()[0]?.title).toBe("Device identity changed");
+    expect(noticesExcludingPasswordSeal()).toHaveLength(1);
+    expect(noticesExcludingPasswordSeal()[0]?.title).toBe(
+      "Device identity changed",
+    );
     // A new session on the phone is the laptop's principal.
     expect((await connect(phone)).principalId).toBe(onLaptop.principalId);
   });
@@ -192,7 +202,7 @@ describe("a body that carries something that is not a key", () => {
           genuine?.slice("prn_".length),
         );
       }
-      expect(listNotices()).toEqual([]);
+      expect(noticesExcludingPasswordSeal()).toEqual([]);
     },
   );
 

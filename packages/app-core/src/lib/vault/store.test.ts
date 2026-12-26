@@ -71,9 +71,9 @@ describe("VaultStore unlock lockout", () => {
 
   it("counts a wrong master password", async () => {
     const store = await storeWithVault();
-    await expect(store.unlock("not the password")).rejects.toBeInstanceOf(
-      WrongPasswordError,
-    );
+    await expect(
+      unlockVaultWithPasswordForTests(store, "not the password"),
+    ).rejects.toBeInstanceOf(WrongPasswordError);
     expect(kvGet(ATTEMPTS_KEY)).toContain('"fails":1');
   });
 
@@ -83,9 +83,9 @@ describe("VaultStore unlock lockout", () => {
     kvSet(HEADER_KEY, JSON.stringify({ ...header, v: 2 }));
     const store = new VaultStore();
 
-    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      VaultCorruptError,
-    );
+    await expect(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    ).rejects.toBeInstanceOf(VaultCorruptError);
     expect(kvGet(ATTEMPTS_KEY)).toBeNull();
   });
 
@@ -101,9 +101,9 @@ describe("VaultStore unlock lockout", () => {
     );
     const store = new VaultStore();
 
-    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      VaultCorruptError,
-    );
+    await expect(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    ).rejects.toBeInstanceOf(VaultCorruptError);
     expect(kvGet(ATTEMPTS_KEY)).toBeNull();
   });
 });
@@ -131,7 +131,9 @@ describe("VaultStore rollback detection", () => {
     // Put the older file back, exactly as a restore would.
     kvSet(BODY_KEY, overlapCast(snapshot));
     const reopened = new VaultStore();
-    await expect(reopened.unlock(PASSWORD)).rejects.toThrow(/older/u);
+    await expect(
+      unlockVaultWithPasswordForTests(reopened, PASSWORD),
+    ).rejects.toThrow(/older/u);
   }, 15_000);
 
   // A write that fails must not count. If it did, the body would sit one behind
@@ -456,7 +458,9 @@ describe("VaultStore multi-method unlock", () => {
     const reopened = new VaultStore();
     // A challenge the vault no longer enrolls fails like a wrong secret —
     // same generic error, same lockout count.
-    await expect(reopened.unlock(PASSWORD)).rejects.toThrow(/did not unlock/);
+    await expect(
+      unlockVaultWithPasswordForTests(reopened, PASSWORD),
+    ).rejects.toThrow(/did not unlock/);
     await reopened.unlockWithPin("48291037");
     expect(reopened.getSnapshot().status).toBe("unlocked");
   });

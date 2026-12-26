@@ -171,8 +171,23 @@ async function gotoVaultRoute(page, route) {
   }, target);
 }
 
-/** Password login item when the profile includes passwords; minimal shows the expert-only road. */
+async function ensurePasswordsCapability(page) {
+  const passwordsRow = page
+    .locator(".vtree__row", { hasText: /^passwords$/i })
+    .first();
+  if (await passwordsRow.isVisible().catch(() => false)) return;
+  const enable = page.getByRole("button", {
+    name: "Turn on passwords, cards and notes",
+    exact: true,
+  });
+  if (!(await enable.isVisible().catch(() => false))) return;
+  await enable.click();
+  await passwordsRow.waitFor(PATIENCE);
+}
+
+/** Password login item; minimal turns on core types first, then saves a login. */
 async function captureAddPasswordItem(page) {
+  await ensurePasswordsCapability(page);
   await gotoVaultRoute(page, "vault/new/login");
   const nameField = page.getByLabel("Name", { exact: true });
   await nameField.waitFor(PATIENCE);

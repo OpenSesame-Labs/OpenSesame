@@ -224,7 +224,9 @@ it("real ordinary password unlock preserves original vault and clears local iden
   const c = await localCeremony("password");
   const identity = await c.runtime.admit(c.proof, c.target);
   expect(vaultStore.getSnapshot().status).toBe("locked");
-  await expect(vaultStore.unlock("wrong ordinary password")).rejects.toThrow();
+  await expect(
+    unlockVaultWithPasswordForTests(vaultStore, "wrong ordinary password"),
+  ).rejects.toThrow();
   expect(loadSession()).toBe(identity);
   await unlockVaultWithPasswordForTests(vaultStore, "ordinary local test password");
   expect(material()).toBe(c.before);

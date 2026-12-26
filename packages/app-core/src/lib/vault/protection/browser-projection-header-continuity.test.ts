@@ -130,7 +130,7 @@ it("refuses a delayed genuine projection after a same-Store password change, pre
   const { store, item } = await unprojectedOwner();
   const before = physical();
   const delivery = holdFirstSealCompletion();
-  const pending = track(store.unlock(PASSWORD));
+  const pending = track(unlockVaultWithPasswordForTests(store, PASSWORD));
   const refusal = expect(pending).rejects.toMatchObject({
     code: "stale_operation",
   });
@@ -156,7 +156,7 @@ it("refuses a delayed genuine projection after a same-Store password change, pre
 it("allows two queued genuine projections and preserves their authenticated idempotent header and real payload", async () => {
   const { store, item } = await unprojectedOwner();
   const delivery = holdFirstSealCompletion();
-  const first = track(store.unlock(PASSWORD));
+  const first = track(unlockVaultWithPasswordForTests(store, PASSWORD));
   await delivery.entered;
   const second = track(store.protection.ensureProtectionProjected());
   try {

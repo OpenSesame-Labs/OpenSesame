@@ -5,6 +5,7 @@
  */
 
 import { createVault } from "@opensesame/vault-core";
+import { unlockVaultWithPasswordForTests } from "../../vault/password-unlock.test-support.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvSet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
@@ -14,7 +15,6 @@ import { HEADER_PATH, PERSONAL_TOMB, tombFileKey } from "../../vfs.js";
 import { HOLD_KEY } from "../store/boot-keys.js";
 import { clearJournal } from "../store/journal.js";
 import { HOUR_MS, extendHold } from "./record.js";
-import { unlockVaultWithPasswordForTests } from "../../vault/password-unlock.test-support.js";
 
 // Every raw key a credential unwrapped, seen through the store's own seam: the
 // real unwrapping still runs, and the bytes it hands back are kept to be read.
@@ -81,7 +81,9 @@ describe("a frozen refusal releases what the credential opened", () => {
     const store = await lockedStoreWithPin();
     opened.length = 0;
     await extendHold(1);
-    await expect(store.unlock(PASSWORD)).rejects.toThrow();
+    await expect(
+      unlockVaultWithPasswordForTests(store, PASSWORD),
+    ).rejects.toThrow();
     expectReleased(store);
   });
 

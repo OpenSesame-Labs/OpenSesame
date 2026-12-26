@@ -119,7 +119,9 @@ describe("unlock with an enrolled recovery key", () => {
     await expect(
       locked.unlockWithProtector({ method: "recovery", secret }),
     ).rejects.toThrow(/Too many attempts/);
-    await expect(locked.unlock(PASSWORD)).rejects.toThrow(/Too many attempts/);
+    await expect(
+      unlockVaultWithPasswordForTests(locked, PASSWORD),
+    ).rejects.toThrow(/Too many attempts/);
     expect(locked.getSnapshot().status).toBe("locked");
   });
 
