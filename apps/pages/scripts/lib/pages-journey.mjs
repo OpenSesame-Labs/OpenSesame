@@ -37,7 +37,7 @@ export async function waitOpen(page) {
 }
 
 /** Seal a first vault with a PIN, from the create page or the form itself. */
-export async function sealLocalOnly(page) {
+export async function sealLocalOnly(page, chooseBackup) {
   await openDeviceKeyForm(page);
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
@@ -46,7 +46,7 @@ export async function sealLocalOnly(page) {
     .getByRole("button", { name: /^(Create vault|Seal) with PIN$/ })
     .click();
   await waitOpen(page);
-  await remindMeLater(page);
+  await remindMeLater(page, chooseBackup);
 }
 
 /** First-run PIN seal, under the name most walks know it by. */

@@ -2,6 +2,7 @@
 
 import { reloadIsHeld } from "@opensesame/app-core/lib/dirty-edit.js";
 import { createRef } from "react";
+import { MemoryRouter } from "react-router";
 import {
   VAULT_ELSEWHERE,
   makeVaultDependencies,
@@ -83,7 +84,6 @@ describe("the create form", () => {
     Object.assign(createVaultDependencies, original);
     Object.assign(makeVaultDependencies, originalMaking);
   });
-
   it("warns first when this browser cannot keep a vault", () => {
     expect(screen.queryByText(/won’t keep your vault/)).toBeNull();
     cleanup();
@@ -104,7 +104,6 @@ describe("the create form", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
-
   it("makes the vault with the usual features, then offers the recovery key", async () => {
     type(GOOD);
     press();
@@ -113,7 +112,6 @@ describe("the create form", () => {
     expect(applyDefaults).toHaveBeenCalledTimes(1);
     expect(completeSetup).toHaveBeenCalledTimes(1);
   });
-
   it("keeps the features a person already chose", async () => {
     makeVaultDependencies.loadSetup = () => ({
       completedAt: new Date().toISOString(),
@@ -184,7 +182,6 @@ describe("the create form", () => {
     // The fields went quiet and lost the caret; it is on the way to try again.
     expect(document.activeElement).toBe(button);
   });
-
   it("holds an app update until the recovery offer has taken over", async () => {
     let heldAtOffer = false;
     offerKey.mockImplementation(() => {
@@ -196,7 +193,6 @@ describe("the create form", () => {
     expect(heldAtOffer).toBe(true);
     await waitFor(() => expect(recoveryQuestionOpen()).toBe(false));
   });
-
   it("points at the vault another tab made", async () => {
     create.mockRejectedValueOnce(
       new Error(
@@ -213,7 +209,6 @@ describe("the create form", () => {
     );
     expect(reload).toHaveBeenCalledTimes(1);
   });
-
   it("points there from the passkey and PIN form too", () => {
     cleanup();
     render(<GoToMyVault said={VAULT_ELSEWHERE} />);
@@ -223,7 +218,6 @@ describe("the create form", () => {
     const { container } = render(<GoToMyVault said="That PIN is too short." />);
     expect(container.childElementCount).toBe(0);
   });
-
   it("makes one vault for two quick presses", async () => {
     type(GOOD);
     const button = screen.getByRole("button", { name: "Create my vault" });
@@ -232,7 +226,6 @@ describe("the create form", () => {
     await waitFor(() => expect(offerKey).toHaveBeenCalled());
     expect(create).toHaveBeenCalledTimes(1);
   });
-
   it("shows both passwords at once, and hides them again", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show password" }));
     expect(screen.getByLabelText("Password").getAttribute("type")).toBe("text");
@@ -260,14 +253,18 @@ const saveFile = vi.fn<(text: string) => Promise<string>>();
 const print = vi.fn();
 const noteUnanswered = vi.fn();
 
+const SKIP = "Continue without a backup";
 const shownKey = () =>
   screen.getByRole("status", { name: "Recovery key" }).textContent;
 const pressKey = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
-async function open(): Promise<void> {
-  render(<RecoveryKeyOffer />);
+function showOffer() {
+  render(<RecoveryKeyOffer />, { wrapper: MemoryRouter });
   act(() => offerRecoveryKey());
+}
+async function open(): Promise<void> {
+  showOffer();
   await waitFor(() => expect(shownKey()).toBe(KEY.replaceAll("-", "")));
 }
 
@@ -307,17 +304,14 @@ describe("the recovery key sheet", () => {
     Object.assign(vaultHooksSeams, originalHooks);
     Object.assign(recoveryKeyOfferDependencies, originalWays);
   });
-
   it("waits for the unlock screen to go, then reads its title first", async () => {
     const leave = enterGate();
-    render(<RecoveryKeyOffer />);
-    act(() => offerRecoveryKey());
+    showOffer();
     expect(screen.queryByRole("dialog")).toBeNull();
     act(leave);
     await screen.findByRole("dialog", { name: "Save your recovery key" });
     expect(document.activeElement?.textContent).toBe("Save your recovery key");
   });
-
   it("puts the key in the vault before showing it", async () => {
     let land: () => void = () => {};
     protection.commitEnrollment.mockReturnValueOnce(
@@ -325,8 +319,7 @@ describe("the recovery key sheet", () => {
         land = resolve;
       }),
     );
-    render(<RecoveryKeyOffer />);
-    act(() => offerRecoveryKey());
+    showOffer();
     await waitFor(() =>
       expect(protection.commitEnrollment).toHaveBeenCalledWith("op-1"),
     );
@@ -334,26 +327,25 @@ describe("the recovery key sheet", () => {
     await act(async () => land());
     expect(shownKey()).toBe(KEY.replaceAll("-", ""));
   });
-
   it("keeps the key for I’ve saved it", async () => {
     await open();
     expect(noteUnanswered.mock.calls).toEqual([["recovery-1"]]);
     pressKey("I’ve saved it");
+    pressKey(SKIP);
     expect(noteUnanswered).toHaveBeenLastCalledWith(undefined);
     expect(recoveryKeyOffered()).toBe(false);
     expect(protection.removeProtector).not.toHaveBeenCalled();
   });
-
   it("takes the key out again for Remind me later, having said so", async () => {
     await open();
     expect(screen.getByText(/this key stops working/)).toBeTruthy();
     pressKey("Remind me later");
-    await waitFor(() => expect(recoveryKeyOffered()).toBe(false));
-    expect(protection.removeProtector).toHaveBeenCalledExactlyOnceWith(
-      "recovery-1",
-    );
+    await screen.findByText("Back up your vault");
+    pressKey(SKIP);
+    expect(recoveryKeyOffered()).toBe(false);
+    const remove = protection.removeProtector;
+    expect(remove).toHaveBeenCalledExactlyOnceWith("recovery-1");
   });
-
   it("stays when the key could not be taken out", async () => {
     protection.removeProtector.mockRejectedValueOnce(new Error("disk"));
     await open();
@@ -363,14 +355,12 @@ describe("the recovery key sheet", () => {
     );
     expect(recoveryKeyOffered()).toBe(true);
   });
-
   it("does nothing for Escape: a key may already be on paper", async () => {
     await open();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(recoveryKeyOffered()).toBe(true);
     expect(protection.removeProtector).not.toHaveBeenCalled();
   });
-
   it("prints, and downloads; a cancelled download changes nothing", async () => {
     await open();
     pressKey("Print");
@@ -383,11 +373,9 @@ describe("the recovery key sheet", () => {
       screen.getByRole("button", { name: "Remind me later" }),
     ).toBeTruthy();
   });
-
   it("lets a person go on when no key can be made", async () => {
     protection.commitEnrollment.mockReset().mockRejectedValue(new Error("no"));
-    render(<RecoveryKeyOffer />);
-    act(() => offerRecoveryKey());
+    showOffer();
     await waitFor(() =>
       expect(
         screen.getAllByText(/could not be made just now/).length,
@@ -395,6 +383,7 @@ describe("the recovery key sheet", () => {
     );
     expect(shownKey()).toBe("");
     pressKey("Go on");
+    pressKey(SKIP);
     expect(recoveryKeyOffered()).toBe(false);
   });
 });
