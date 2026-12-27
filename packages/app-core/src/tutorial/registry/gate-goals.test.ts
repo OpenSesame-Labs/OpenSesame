@@ -97,6 +97,12 @@ describe("the gate tutorials", () => {
     }
   });
 
+  it("points beginners straight to the setup that includes passwords", () => {
+    const guide = guideGoal("gate.setup.choose")?.guide ?? "";
+    expect(pointedAt(guide)).toEqual(["setup.default"]);
+    expect(guide).toContain("Select Default");
+  });
+
   it("describes the PIN already selected on the typed unlock form", () => {
     const known = vi
       .spyOn(state, "isKnownGuidePredicate")
