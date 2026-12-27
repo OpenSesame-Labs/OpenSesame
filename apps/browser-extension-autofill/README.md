@@ -36,6 +36,37 @@ extension.
 
 ## Build and install
 
+### If you came here from OpenSesame
+
+Autofill lets you fill a login without copying your password. The switch in
+OpenSesame is one part of setup. You also need Chrome on a computer, the
+separate autofill extension and the OpenSesame app running locally on that
+computer. Setup and approvals currently require terminal commands.
+
+1. **Set up the computer.** If someone manages your computer, ask them to
+   install the autofill extension and enable the matching OpenSesame plugin
+   using the instructions below. Keep your vault and passwords private.
+2. **Manage the plugin from your vault (optional).** If you want to use
+   the switch in Settings to manage the plugin, use the **Plugin code
+   from the OpenSesame app** field. The person setting up your computer
+   can generate that code with [the plugin pairing command](../../docs/operators/plugins.md).
+   Only enter it in your own vault on the site you chose. You can skip
+   this step if the plugin is already on and you just want to fill logins.
+3. **Choose a site.** Go to its sign-in page and open the extension. Check
+   the site address, turn on the site switch and accept Chrome's permission
+   prompt. The pairing button appears once the site is enabled.
+4. **Pair Chrome.** Start pairing in the extension. This is a separate
+   approval for Chrome. Check that the code on your computer matches the
+   one in the extension before approving. Keep this code out of the vault's
+   plugin field. Pair again after restarting Chrome.
+5. **Fill a login.** Click the username or password field and press
+   `Alt+Shift+O`. If asked, approve just the requested field on this
+   computer and retry. Each fill needs its own approval.
+
+You can keep copying passwords as usual if you skip setup.
+
+### Instructions for the person setting up this computer
+
 ```bash
 npm run build -w @opensesame/browser-extension-autofill   # .output/chrome-mv3/
 npm run zip -w @opensesame/browser-extension-autofill     # .output/browser-autofill-0.1.0-chrome.zip

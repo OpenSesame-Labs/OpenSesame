@@ -95,14 +95,16 @@ export async function startSession({
       secret,
     },
   ];
-  const daemon = await startDaemonStub({ entries: stored, requireApproval });
-  const extension = stage(workdir, standing);
   const profile = path.join(workdir, "profile");
+  let daemon;
   let context;
   try {
+    const extension = stage(workdir, standing);
+    daemon = await startDaemonStub({ entries: stored, requireApproval });
     context = await chromium.launchPersistentContext(profile, {
       ...browserChoice(),
       headless: true,
+      ignoreDefaultArgs: ["--disable-extensions"],
       args: [
         `--disable-extensions-except=${extension}`,
         `--load-extension=${extension}`,
@@ -114,13 +116,23 @@ export async function startSession({
       ],
     });
   } catch (cause) {
-    await Promise.all([daemon.close(), sites.close()]);
+    await Promise.all([daemon?.close(), sites.close()]);
+    rmSync(workdir, { recursive: true, force: true });
     throw cause;
   }
   const consoles = [];
   context.on("console", (message) => consoles.push(message.text()));
   const worker = () => readyWorker(context);
-  const id = new URL((await worker()).url()).host;
+  let id;
+  try {
+    id = new URL((await worker()).url()).host;
+  } catch (cause) {
+    // Failure before a session is returned never reaches the suite's after hook.
+    await context.close().catch(() => undefined);
+    await Promise.all([daemon.close(), sites.close()]);
+    rmSync(workdir, { recursive: true, force: true });
+    throw cause;
+  }
   return {
     context,
     /** The browser profile directory (holds `DevToolsActivePort`). */

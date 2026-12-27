@@ -35,7 +35,10 @@ function wireState(overrides: BoundaryObject = {}) {
 
 type Daemon = Readonly<{ open: boolean; accept: boolean }>;
 
-function mount(daemonState: Daemon = { open: true, accept: true }) {
+function mount(
+  daemonState: Daemon = { open: true, accept: true },
+  plugin: Parameters<typeof pluginById>[0] = "surrogate-proxy",
+) {
   const { open, accept } = daemonState;
   let paired = false;
   const listeners = new Set<() => void>();
@@ -69,7 +72,7 @@ function mount(daemonState: Daemon = { open: true, accept: true }) {
     pair,
     forget,
   };
-  const session = createPluginSession(pluginById("surrogate-proxy"), daemon);
+  const session = createPluginSession(pluginById(plugin), daemon);
   render(
     <PluginPanel session={session} guideId="settings.surrogate-credentials" />,
   );
@@ -91,6 +94,16 @@ describe("PluginPanel pairing", () => {
   afterEach(() => {
     cleanup();
     for (const revoke of undeclare) revoke();
+  });
+
+  it("asks for the app's plugin code separately from Chrome pairing", () => {
+    mount(undefined, "browser-autofill");
+    const input = screen.getByLabelText("Plugin code from the OpenSesame app");
+    fireEvent.change(input, { target: { value: CODE } });
+    expect(
+      screen.getByRole("button", { name: "Pair with the OpenSesame app" }),
+    ).toBeTruthy();
+    expect(noPairKey()).toBeNull();
   });
 
   it("takes a pasted code with one icon key, then draws the daemon's answer", async () => {
