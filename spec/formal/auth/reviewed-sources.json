@@ -3,9 +3,9 @@
   "sources": [
     {
       "path": "packages/control-plane/src/middleware/auth.ts",
-      "base_blob": "b722af75833c7ea1d9b96e61f5da10aa6bac66f9",
-      "reviewed_blob": "b0faf205e3e807a673ae56ce96f68a1900692707",
-      "sha256": "9965ac9d8fe4cc34f320eef98605ca53bbf554539f072467f172d04ac94c22f6"
+      "base_blob": "a5bfeb2c1907bb4d9e29d87f9e7fe07014ba3aa8",
+      "reviewed_blob": "a5bfeb2c1907bb4d9e29d87f9e7fe07014ba3aa8",
+      "sha256": "765116ba52061c09b14bdae1d89e3e200dba98d3efdaffb185bfdc1628a1bc55"
     },
     {
       "path": "packages/control-plane/src/proofs/verified-principal.ts",
@@ -27,9 +27,69 @@
     },
     {
       "path": "packages/os-domain/src/types.ts",
-      "base_blob": "64a59799d61bf1048a51f330531d4f2d33367950",
-      "reviewed_blob": "64a59799d61bf1048a51f330531d4f2d33367950",
-      "sha256": "7dab9fac6425638e62b09fbbc656f2a25e4590d8c7b5ec01bdac717f61c01ec8"
+      "base_blob": "9ffd47fd54a6a288aca82f6ea4a24d2b38914b6a",
+      "reviewed_blob": "9ffd47fd54a6a288aca82f6ea4a24d2b38914b6a",
+      "sha256": "ea339ae932aa353c6de1f3a9b94ac6b138d150c34a220a76ec5321aa7f47c31f"
+    },
+    {
+      "path": "packages/control-plane/src/middleware/bound-cookie.ts",
+      "base_blob": "efd509dc6622042ebcf330f19731cde112b82d5d",
+      "reviewed_blob": "efd509dc6622042ebcf330f19731cde112b82d5d",
+      "sha256": "6e1e0909f41edccf8dab0d70be9be78a65bfe05f091ec9ba09b0c4209b9a1cf0"
+    },
+    {
+      "path": "packages/control-plane/src/middleware/bound-cookie-name.ts",
+      "base_blob": "de9e46234b8db3844b84e83e3de41908f3964728",
+      "reviewed_blob": "de9e46234b8db3844b84e83e3de41908f3964728",
+      "sha256": "ce941caaca57fb09ed62446d04f4fa2c9ab5aaf1f8ba51f966ec250e44268329"
+    },
+    {
+      "path": "packages/control-plane/src/repos/durable-map.ts",
+      "base_blob": "8544266995789cf9bc872519a0b8670e15cd221a",
+      "reviewed_blob": "8544266995789cf9bc872519a0b8670e15cd221a",
+      "sha256": "53a67d280c22905f366b9697b8c1fcf7fbeed7e308e3fb1c12fcaaf244a8bcab"
+    },
+    {
+      "path": "packages/control-plane/src/repos/durable-map-legacy.ts",
+      "base_blob": "85b6169780a175a7df39c46d5f743d26164e9b6e",
+      "reviewed_blob": "85b6169780a175a7df39c46d5f743d26164e9b6e",
+      "sha256": "f81a4d57ce66b116ebef0d1ba296dbfd25ef5bd98e9f6f9a72fff5d7e45f775b"
+    },
+    {
+      "path": "packages/control-plane/src/repos/durable-record.ts",
+      "base_blob": "a80b1673a94f0cecae04265731bef22d859b67ee",
+      "reviewed_blob": "a80b1673a94f0cecae04265731bef22d859b67ee",
+      "sha256": "ef0b37fecf351ecb92f098fb92eea1f0966408296718e02d705664440b5b8a5b"
+    },
+    {
+      "path": "packages/control-plane/src/repos/security-map-rekey.ts",
+      "base_blob": "69916191e8e523aacb082d568528910bac223776",
+      "reviewed_blob": "69916191e8e523aacb082d568528910bac223776",
+      "sha256": "d8d9b2389b3370c249f2590285958a5d852570c08dea0f1cf5034e68b3b51a5c"
+    },
+    {
+      "path": "packages/control-plane/src/transport/listener.ts",
+      "base_blob": "dc87843c1416684fc546ba9efe0160ca1ce59828",
+      "reviewed_blob": "dc87843c1416684fc546ba9efe0160ca1ce59828",
+      "sha256": "6bed3ed34a01485ae683b245c62b309229f5cb417e3544a458f337a28549fd7d"
+    },
+    {
+      "path": "packages/control-plane/src/transport/request-evidence.ts",
+      "base_blob": "47dadf4594445e6715ff376abbcf233a8f2c573f",
+      "reviewed_blob": "47dadf4594445e6715ff376abbcf233a8f2c573f",
+      "sha256": "89f5572c83e96be18765d186e06bcd5a98bc9735bfa93d1f862ce1b6c96e9f28"
+    },
+    {
+      "path": "packages/control-plane/src/transport/service-admission.ts",
+      "base_blob": "26c6d9b1727cf50c3a66861634abe71b5e28bbf3",
+      "reviewed_blob": "26c6d9b1727cf50c3a66861634abe71b5e28bbf3",
+      "sha256": "02eb66939e4982228bcace12fd5ec1c2a022a3704248fab60b1be93073813300"
+    },
+    {
+      "path": "packages/app-core/src/lib/session-exit.ts",
+      "base_blob": "90e425d76dbdc26d529d461dc4f515523c93ae03",
+      "reviewed_blob": "ca0dfe7a4d3b9a12ae9b792f69a554662f5574ef",
+      "sha256": "0c3daf5cc63839b50aee9084e2643cd0a074703f079d909e5e76695cf8132362"
     }
   ]
 }
