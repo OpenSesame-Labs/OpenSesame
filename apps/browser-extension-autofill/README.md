@@ -36,6 +36,35 @@ extension.
 
 ## Build and install
 
+### If you came here from OpenSesame
+
+Autofill lets you fill a login without copying your password. The switch in
+OpenSesame is one part of setup. You also need Chrome on a computer, the
+separate autofill extension and the OpenSesame app running locally on that
+computer. Setup and approvals currently require terminal commands.
+
+1. **Set up the computer.** If someone manages your computer, ask them to
+   install the autofill extension and enable the matching OpenSesame plugin
+   using the instructions below. Keep your vault and passwords private.
+2. **Manage the plugin from your vault (optional).** If you want to use
+   the switch in Settings to manage the plugin, use the **Plugin code
+   from the OpenSesame app** field. The person setting up your computer
+   can generate that code with [the plugin pairing command](../../docs/operators/plugins.md).
+   Only enter it in your own vault on the site you chose. You can skip
+   this step if the plugin is already on and you just want to fill logins.
+3. **Pair Chrome.** Open the extension and start pairing. This is a
+   separate approval for Chrome. Keep this code in the extension. Check that the
+   code on your computer matches the one in the extension before approving.
+   Pair again after restarting Chrome.
+4. **Choose a site.** On the sign-in page, open the extension and turn it on
+   for that site. Click the username or password field and press
+   `Alt+Shift+O`. If asked, approve just the requested field on this
+   computer and retry. Each fill needs its own approval.
+
+You can keep copying passwords as usual if you skip setup.
+
+### Instructions for the person setting up this computer
+
 ```bash
 npm run build -w @opensesame/browser-extension-autofill   # .output/chrome-mv3/
 npm run zip -w @opensesame/browser-extension-autofill     # .output/browser-autofill-0.1.0-chrome.zip

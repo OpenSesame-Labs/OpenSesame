@@ -11,8 +11,6 @@ import { IconConnection } from "../../../components/Icons.js";
 import { useVault } from "../../../lib/vault/hooks.js";
 import { useFocusHandoff } from "./useFocusHandoff.js";
 
-const ACTION = "Pair with the daemon";
-
 /**
  * A row acts, or it is not drawn (ADR 0150): with no open vault to keep the
  * key in there is no field, and the key appears once there is a code to send.
@@ -32,6 +30,10 @@ export function PairForm({
   const key = useFocusHandoff<HTMLButtonElement>(home);
   if (!session.canPair()) return null;
   const id = `plugin-pair-${session.plugin.id}`;
+  const autofill = session.plugin.id === "browser-autofill";
+  const action = autofill
+    ? "Pair with the OpenSesame app"
+    : "Pair with the daemon";
   const ready = code.trim().length > 0;
   return (
     <form
@@ -41,7 +43,9 @@ export function PairForm({
         if (ready) void session.pair(code);
       }}
     >
-      <label htmlFor={id}>Pairing code</label>
+      <label htmlFor={id}>
+        {autofill ? "Plugin code from the OpenSesame app" : "Pairing code"}
+      </label>
       <div className="field-inline">
         <input
           ref={field}
@@ -61,8 +65,8 @@ export function PairForm({
             type="submit"
             className="icon-btn"
             aria-busy={view.busy || undefined}
-            aria-label={ACTION}
-            title={ACTION}
+            aria-label={action}
+            title={action}
           >
             <IconConnection size={16} />
           </button>
