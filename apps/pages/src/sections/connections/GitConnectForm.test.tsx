@@ -1,14 +1,15 @@
 import { backupSeams } from "@opensesame/app-core/lib/backup.js";
+import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import {
   ConnectionsError,
   connectionSeams,
 } from "@opensesame/app-core/lib/connections.js";
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import {
   forgetAllLocalGitRemotes,
   listLocalGitRemotes,
 } from "@opensesame/app-core/lib/git-remote-local.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { dropPack } from "@opensesame/vault-item-types";
 /** @vitest-environment jsdom */
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -48,6 +49,27 @@ function gitProvider(id = "git"): Provider {
 }
 
 describe("GitConnectForm", () => {
+  it("offers SSH keys only for private key authentication", async () => {
+    dropPack("ssh-key");
+    render(
+      <GitConnectForm
+        provider={gitProvider()}
+        online
+        onFlash={vi.fn()}
+        onConnected={vi.fn()}
+      />,
+    );
+    const offer = () =>
+      screen.queryByRole("button", { name: "Install SSH key type" });
+    expect(offer()).toBeNull();
+    await userEvent.click(
+      screen.getByRole("radio", { name: "SSH private key" }),
+    );
+    expect(offer()).toBeTruthy();
+    await userEvent.click(screen.getByRole("radio", { name: "SSH agent" }));
+    expect(offer()).toBeNull();
+  });
+
   it("seals an HTTPS token remote locally and binds backup", async () => {
     vi.spyOn(vaultStore, "isUnlocked").mockReturnValue(true);
     vi.spyOn(vaultStore, "addItems").mockResolvedValue(undefined);

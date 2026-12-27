@@ -1,8 +1,8 @@
 /**
- * `vault.derived-records` — every built-in item type other than the base
- * secret, passkey, certificate and drop. Each one projects onto the native
- * secret. The contribution is the creation surface (SURFACE-08): a record
- * already in the vault still opens when this capability is off.
+ * `vault.derived-records` — everyday vault item types. Developer
+ * types stay available separately in Settings and connector setup. Each one
+ * projects onto the native secret. The contribution is the creation surface
+ * (SURFACE-08). Existing records still open when this capability is off.
  *
  * The definitions are packs (ADR 0165). The kinds are registered at once from
  * the pack index, which is in the bundle, so nothing here waits on the network;

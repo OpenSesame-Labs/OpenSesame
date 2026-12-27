@@ -41,6 +41,7 @@ export function providerApiKeyFields(
 ): NativeField[] {
   const primary: NativeField = {
     id: "api_key",
+    vaultType: "api-key",
     label: `${name} API key`,
     kind: "text",
     secret: true,

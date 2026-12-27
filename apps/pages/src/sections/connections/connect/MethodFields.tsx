@@ -5,8 +5,9 @@ import {
 } from "@opensesame/app-core/lib/connect-draft.js";
 import type { ConnectPlan } from "@opensesame/app-core/lib/connect-plan.js";
 import { FieldShell } from "../../../components/FieldShell.js";
-import { OauthClientFields, OauthServerFields } from "./OauthFields.js";
+import { VaultTypeOffer } from "../VaultTypeOffer.js";
 import { Facts, OutLink, SelectField } from "./fields.js";
+import { OauthClientFields, OauthServerFields } from "./OauthFields.js";
 
 type Props = {
   plan: ConnectPlan;
@@ -42,6 +43,7 @@ function McpFields({ plan, state, onState }: Props) {
       />
       {mcp.registration === "manual" ? (
         <div className="cx-grid">
+          <VaultTypeOffer id="oauth-client" />
           <FieldShell
             label="Client ID"
             value={state.mcpClientId}
@@ -106,6 +108,9 @@ function KeyFields({ plan, state, onState, local }: Props) {
           mono
           onValueChange={(key) => onState({ ...state, key })}
         />
+      ) : null}
+      {local || state.keySubject === "app" ? (
+        <VaultTypeOffer id="api-key" />
       ) : null}
       <FieldShell
         label="API"

@@ -6,6 +6,7 @@ import type {
   NativeField,
   NativeMethodDescriptor,
 } from "./native-connector-ui.js";
+
 function publicEndpoint(
   id: string,
   label: string,
@@ -106,6 +107,7 @@ function oauthClientSecretField(
 ): NativeField {
   return {
     id: "client_secret",
+    vaultType: "oauth-client",
     label: "OAuth client secret",
     kind: "text",
     secret: true,

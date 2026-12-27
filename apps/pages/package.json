@@ -35,6 +35,7 @@
     "test:mcp-cross-realm": "node test/mcp-cross-realm/runner.mjs ../..",
     "test:browser-sessions": "VITE_BASE=/OpenSesame/ npm run build && npm run verify:browser-sessions",
     "verify:keyboard": "node scripts/verify-keyboard.mjs",
+    "verify:onboarding-types": "node scripts/verify-onboarding-types.mjs",
     "verify:ui-model": "node scripts/verify-ui-model.mjs",
     "verify:behavior-models": "node scripts/verify-ui-model.mjs",
     "verify:ui-properties": "node scripts/verify-ui-properties.mjs",

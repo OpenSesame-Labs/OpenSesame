@@ -1,20 +1,21 @@
 import { useId } from "react";
 import { FieldShell } from "../../../components/FieldShell.js";
 import { StatusMark } from "../../../components/StatusMark.js";
+import { VaultTypeOffer } from "../VaultTypeOffer.js";
 import { ConfigSelections } from "./ConfigSelections.js";
+import { OutLink, SelectField } from "./fields.js";
 import {
   NativeProviderInstructions,
   nativeProviderInstructionText,
 } from "./NativeProviderInstructions.js";
-import { OutLink, SelectField } from "./fields.js";
-import {
-  nativePublicUrl,
-  nativeVisibleFields,
-} from "./native-connector-ui-values.js";
 import type {
   NativeField,
   NativeMethodDescriptor,
 } from "./native-connector-ui.js";
+import {
+  nativePublicUrl,
+  nativeVisibleFields,
+} from "./native-connector-ui-values.js";
 
 function methodLinks(links: NativeMethodDescriptor["links"]) {
   const unique = new Map<string, { label: string; url: string }>();
@@ -119,12 +120,16 @@ export function NativeConnectorFields({
   const fields = method.fields.filter(
     (field) => (field.required || field.secret) && !field.displayOnly,
   );
+  const pack = nativeVisibleFields(fields, values).find(
+    (field) => field.vaultType && field.secret && !field.readOnly,
+  )?.vaultType;
   const options = method.fields.filter(
     (field) => (!field.required && !field.secret) || field.displayOnly,
   );
   return (
     <>
       <NativeInputFields fields={fields} values={values} onChange={onValue} />
+      {pack ? <VaultTypeOffer id={pack} /> : null}
       {options.length || method.scopeGroups.length ? (
         <details className="cx-application">
           <summary>Sign-in options</summary>

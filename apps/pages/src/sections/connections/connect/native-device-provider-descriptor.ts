@@ -91,6 +91,7 @@ function instanceMethod(
           },
           {
             id: "api_key",
+            vaultType: "token",
             label: "Provider token",
             kind: "text",
             secret: true,

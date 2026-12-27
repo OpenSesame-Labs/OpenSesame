@@ -1,11 +1,15 @@
+import { isPackOn } from "@opensesame/app-core/lib/type-packs/state.js";
 import {
   type AccountItem,
   type CredentialItem,
   type LoginMethod,
   type LoginMethodType,
+  credentialTypeId,
   newLoginMethod,
 } from "@opensesame/vault-core";
+import { packEntry } from "@opensesame/vault-item-types";
 import { type RefObject, useEffect, useRef } from "react";
+import { usePackSnapshot } from "../../bindings/type-packs.js";
 
 export const METHOD_LABELS = {
   password: "Password",
@@ -56,6 +60,14 @@ export function MethodPicker({
   onBind: (credential: CredentialItem) => void;
   onClose: () => void;
 }) {
+  const packs = usePackSnapshot();
+  const choiceLabel = (type: LoginMethodType) => {
+    const id = credentialTypeId(type);
+    return packEntry(id)?.categories.includes("developer") &&
+      !isPackOn(id, packs)
+      ? `Install ${METHOD_LABELS[type]}`
+      : METHOD_LABELS[type];
+  };
   const group = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     group.current?.querySelector<HTMLElement>("button")?.focus();
@@ -80,7 +92,7 @@ export function MethodPicker({
           className="btn btn--sm choice"
           onClick={() => onPick(type)}
         >
-          {METHOD_LABELS[type]}
+          {choiceLabel(type)}
         </button>
       ))}
       {existing.length > 0 ? (

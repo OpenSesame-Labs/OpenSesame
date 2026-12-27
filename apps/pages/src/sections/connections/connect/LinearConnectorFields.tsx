@@ -8,6 +8,7 @@ import {
 import { selfHostedConfig } from "@opensesame/app-core/lib/self-hosted-config.js";
 import type { SelfHostedConnectorOptions } from "@opensesame/app-core/lib/self-hosted-connectors.js";
 import { FieldShell } from "../../../components/FieldShell.js";
+import { VaultTypeOffer } from "../VaultTypeOffer.js";
 import { ConfigSelections } from "./ConfigSelections.js";
 import { ConnectorIconField } from "./ConnectorIconField.js";
 import { ConnectorModes } from "./ConnectorModes.js";
@@ -93,6 +94,7 @@ function LinearAuthentication({
             mono
             onValueChange={(key) => onState({ ...state, key })}
           />
+          <VaultTypeOffer id="api-key" />
           <OutLink href="https://linear.app/settings/account/security">
             Linear API keys
           </OutLink>
@@ -111,6 +113,9 @@ function LinearAuthentication({
             selected={options.userScopes}
             onChange={(userScopes) => onOptions({ ...options, userScopes })}
           />
+          {options.mode !== "managed" ? (
+            <VaultTypeOffer id="oauth-client" />
+          ) : null}
           <FieldShell
             label="Linear OAuth client ID"
             value={state.oauth.clientId}
