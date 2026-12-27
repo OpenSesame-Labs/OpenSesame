@@ -4,8 +4,10 @@
  * loads application sign-in consent.
  */
 
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { useLocation } from "react-router";
+import { MissingPart } from "../../components/VaultShellSkeleton.js";
+import { lazy } from "../../lib/stale-asset.js";
 
 const LocalAuthorizeScreen = lazy(() =>
   import("./AuthorizeConsentScreen.js").then((m) => ({
@@ -24,13 +26,13 @@ export function LocalAuthorizeRoute() {
   const cli = new URLSearchParams(search).get("cli") === "1";
   if (cli) {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<MissingPart />}>
         <CliAuthorizePanel />
       </Suspense>
     );
   }
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<MissingPart />}>
       <LocalAuthorizeScreen />
     </Suspense>
   );

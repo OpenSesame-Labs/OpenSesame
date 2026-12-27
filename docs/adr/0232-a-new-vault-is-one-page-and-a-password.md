@@ -82,13 +82,22 @@ itself as automated, and such a browser is never given the automatic tour.
    and erases one being tried without saving. The update lands when
    the vault is locked, or in a tab hidden for 30 seconds, and never there over
    a guest's vault.
+   A file of the app that fails to load does not reload the page over an open
+   vault either. The page says so where the part belongs, keeps the vault
+   open, and tries again when asked or when the connection returns. Only when
+   the file is gone for good does it offer to load the page again, and it says
+   what that costs.
+   An unlock that was refused holds an update for two more minutes, so the
+   refusal can be read. A lock waits at most three seconds for a draft to be
+   saved: a lock that hangs is worse than a draft that is lost.
 8. **A failure is said beside the form it is about**, as well as in the tray.
    The pages that join a session do the same, and a join link with its end
    missing opens a page that says so, not the page that makes a vault.
 9. **Two worded keys.** "Create my vault" and "I've saved it" carry their
    words. DESIGN.md's rule that an executing action is an icon key assumes a
    person who knows the product; these two are pressed once, by a person who
-   does not. No other key is exempted.
+   does not. Consent keys and the "Try again" of a part that did not load are
+   worded for the same reason. No other key is exempted.
 
 `npm run verify:first-vault` walks the page as such a person would: tutorials
 on, the browser not declaring itself automated, a service worker that arrives

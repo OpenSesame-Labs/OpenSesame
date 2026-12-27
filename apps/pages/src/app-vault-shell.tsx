@@ -3,7 +3,7 @@ import type {
   ShellWrapperContribution,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { JOIN_COMMAND_PATH } from "@opensesame/app-core/lib/command-bar/types.js";
-import { type ComponentType, Suspense, lazy } from "react";
+import { type ComponentType, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import type { AppSlots } from "./app-root.js";
 import { useRenewingShellWrappers } from "./bindings/shell-wrappers.js";
@@ -13,6 +13,7 @@ import {
   VaultContentSkeleton,
   VaultShellSkeleton,
 } from "./components/VaultShellSkeleton.js";
+import { lazy } from "./lib/stale-asset.js";
 import { JoinRoadRoute } from "./screens/join/JoinRoad.js";
 
 const DefaultSaveRequestScreen = lazy(() =>

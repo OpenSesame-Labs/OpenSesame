@@ -75,7 +75,7 @@ function finishReload(saveFirst: boolean): void {
 
 /**
  * A release change wants a reload. An unsaved edit holds the automatic ones
- * and says so (`updateReady`). Lock, idle, and a stale chunk do not hold.
+ * and says so (`updateReady`). Lock and idle do not hold.
  */
 export function requestReload(cause: ReloadCause): void {
   if (state.reloadStarted) return;
@@ -96,7 +96,8 @@ export function updateIsOwed(): boolean {
 /**
  * Lock and idle apply a release that was waiting on an edit. A stale chunk
  * reloads even when no release change is waiting: the page cannot fetch what
- * it was built against.
+ * it was built against. `reloadForStaleAsset` asks for that only when nothing
+ * here would be lost.
  */
 export function forceSessionReload(
   cause: "lock" | "idle" | "stale-chunk",
@@ -106,20 +107,14 @@ export function forceSessionReload(
 }
 
 /**
- * A lazy chunk 404'd. Persist an edit when one is registered, then reload
- * once. A second failure in the same session returns false so the page can
- * say so instead of reloading forever.
+ * A lazy chunk did not arrive. With nothing open here, reload once. An open
+ * vault, an unlock under way or an unsaved edit is worth more than the missing
+ * part: return false so the page can say so and try again in place. So does a
+ * second failure in the same session, instead of reloading forever.
  */
 export async function reloadForStaleAsset(): Promise<boolean> {
-  if (staleAssetReload.already()) return false;
+  if (reloadIsHeld() || staleAssetReload.already()) return false;
   if (!staleAssetReload.mark()) return false;
-  if (!state.reloadStarted && anyDirtyEdit() && hasDraftSaver()) {
-    try {
-      await saveDirtyDrafts();
-    } catch {
-      // The chunk is gone either way.
-    }
-  }
   requestReload("stale-chunk");
   return true;
 }
@@ -215,7 +210,7 @@ export function reloadOnce(): void {
  * worker that does not answer in time, and a
  * controller that cannot be reached all reload. An unsaved edit holds that
  * reload until the edit is gone, the vault locks, or the tab sits idle;
- * a chunk that fails to load does not wait.
+ * a chunk that fails to load waits for the same things.
  */
 export function onControllerChange(): void {
   state.takeover?.cancel();

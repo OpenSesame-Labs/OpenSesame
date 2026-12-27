@@ -8,7 +8,11 @@
 
 import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { holdDirtyEdit, registerDraftSaver } from "../dirty-edit.js";
+import {
+  holdDirtyEdit,
+  holdReload,
+  registerDraftSaver,
+} from "../dirty-edit.js";
 import {
   CORE_URL,
   DISTRIBUTION,
@@ -203,6 +207,18 @@ describe("an unsaved edit", () => {
     resetWorkerController();
     expect(await reloadForStaleAsset()).toBe(true);
     expect(env.reloads).toBe(2);
+  });
+
+  it("never reloads for a missing chunk over an open vault or an unsaved edit", async () => {
+    for (const hold of [holdReload, () => holdDirtyEdit("item")]) {
+      const release = hold();
+      expect(await reloadForStaleAsset()).toBe(false);
+      expect(env.reloads).toBe(0);
+      release();
+    }
+    // Refusing did not use up the one automatic reload.
+    expect(await reloadForStaleAsset()).toBe(true);
+    expect(env.reloads).toBe(1);
   });
 
   it("does not reload when it cannot persist the retry guard", async () => {

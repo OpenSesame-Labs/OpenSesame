@@ -12,7 +12,6 @@ import {
   type ReactNode,
   Suspense,
   createContext,
-  lazy,
   useContext,
   useEffect,
   useSyncExternalStore,
@@ -33,6 +32,7 @@ import { Notices } from "./components/Notices.js";
 import { Framed, UngatedRoute, ungatedRoute } from "./components/RouteFrame.js";
 import { VaultShellSkeleton } from "./components/VaultShellSkeleton.js";
 import { usePaneEscape } from "./lib/pane-escape.js";
+import { lazy } from "./lib/stale-asset.js";
 import { useStorageRiskNotice } from "./lib/storage-risk-notice.js";
 import { useSwUpdateHost } from "./lib/sw-update-guard.js";
 import { unlockCeremonyStore } from "./lib/unlock-ceremony-store.js";

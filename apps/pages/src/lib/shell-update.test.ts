@@ -2,6 +2,7 @@
 
 import * as worker from "@opensesame/app-core/lib/capabilities/worker-controller.js";
 import {
+  holdReload,
   reloadIsHeld,
   resetDirtyEdits,
 } from "@opensesame/app-core/lib/dirty-edit.js";
@@ -14,15 +15,16 @@ import {
   shellPresenceLabel,
   syncShellUpdateNotice,
 } from "./shell-update.js";
+import { loadPart } from "./stale-asset.js";
 import {
   HIDDEN_UPDATE_MS,
   holdUpdateWhileOpen,
   installSessionReload,
 } from "./sw-update-guard.js";
-import { withUnlockCeremony } from "./unlock-ceremony-arm.js";
+import { AFTER_ATTEMPT_MS, withUnlockCeremony } from "./unlock-ceremony-arm.js";
 
 type Read = Pick<VaultState, "status" | "guest"> &
-  Partial<Pick<VaultState, "awaitingSecondStep">>;
+  Partial<Pick<VaultState, "awaitingSecondStep" | "trustedUnlock">>;
 let state: Read;
 let tell: () => void = () => {};
 let stop: () => void = () => {};
@@ -52,6 +54,15 @@ function vaultIs(next: typeof state): void {
   tell();
 }
 
+/** An attempt to open the vault that fails when told to. */
+function refusable() {
+  let refuse = () => {};
+  const held = new Promise<void>((_, reject) => {
+    refuse = () => reject(new Error("refused"));
+  });
+  return { refuse, attempt: withUnlockCeremony(() => held) };
+}
+
 describe("an update and an open vault", () => {
   it("waits from the moment a vault opens until it is locked", () => {
     stop = holdUpdateWhileOpen();
@@ -71,7 +82,22 @@ describe("an update and an open vault", () => {
     expect(reloadIsHeld()).toBe(false);
   });
 
-  it("waits while a vault is being opened, and no longer when that fails", async () => {
+  it("waits while trusted contacts are asked", () => {
+    stop = holdUpdateWhileOpen();
+    const trustedUnlock = {
+      name: "Family",
+      threshold: 1,
+      members: [],
+      approved: [],
+    };
+    vaultIs({ status: "locked", guest: false, trustedUnlock });
+    expect(reloadIsHeld()).toBe(true);
+    vaultIs({ status: "locked", guest: false, trustedUnlock: null });
+    expect(reloadIsHeld()).toBe(false);
+  });
+
+  it("waits while a vault is being opened, and until a refusal has been read", async () => {
+    vi.useFakeTimers();
     let settle: (error?: Error) => void = () => {};
     const attempt = withUnlockCeremony(
       () =>
@@ -82,6 +108,45 @@ describe("an update and an open vault", () => {
     expect(reloadIsHeld()).toBe(true);
     settle(new Error("wrong password"));
     await expect(attempt).rejects.toThrow("wrong password");
+    await vi.advanceTimersByTimeAsync(AFTER_ATTEMPT_MS - 1);
+    expect(reloadIsHeld()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reloadIsHeld()).toBe(false);
+  });
+
+  it("leaves nothing waiting once an attempt has opened the vault", async () => {
+    await withUnlockCeremony(async () => {});
+    expect(reloadIsHeld()).toBe(true);
+    await withUnlockCeremony(async () => {
+      state = { status: "unlocked", guest: false };
+    });
+    expect(reloadIsHeld()).toBe(false);
+  });
+
+  it("lets go when attempts overlapped and all were refused", async () => {
+    vi.useFakeTimers();
+    const attempts = [refusable(), refusable()];
+    for (const { refuse, attempt } of attempts) {
+      refuse();
+      await expect(attempt).rejects.toThrow("refused");
+    }
+    await vi.advanceTimersByTimeAsync(AFTER_ATTEMPT_MS);
+    expect(reloadIsHeld()).toBe(false);
+  });
+
+  it("says the page is out of date when the unlock's own file is gone", async () => {
+    stop = holdReload();
+    const gone = "Failed to fetch dynamically imported module: /assets/pin.js";
+    await expect(
+      withUnlockCeremony(() => Promise.reject(new Error(gone))),
+    ).rejects.toThrow("This page is out of date");
+    await vi.waitFor(() =>
+      expect(
+        listNotices().find((notice) => notice.id === "shell:stale-asset")
+          ?.retryLabel,
+      ).toBe("Reload"),
+    );
+    stop();
     expect(reloadIsHeld()).toBe(false);
   });
 
@@ -120,6 +185,53 @@ describe("an update and an open vault", () => {
 });
 
 afterEach(clearNotices);
+
+describe("a part of the page that did not arrive", () => {
+  const gone = () =>
+    Promise.reject(
+      new Error("Failed to fetch dynamically imported module: /assets/x.js"),
+    );
+  const said = () =>
+    listNotices().find((notice) => notice.id === "shell:stale-asset");
+
+  it("waits in place while a vault is open, and arrives when asked again", async () => {
+    state = { status: "unlocked", guest: true };
+    stop = holdReload();
+    const part = vi.fn<() => Promise<string>>(gone);
+    const loaded = loadPart(part);
+    await vi.waitFor(() => expect(said()?.retryLabel).toBe("Try again"));
+    part.mockResolvedValue("here");
+    said()?.retry?.();
+    expect(await loaded).toBe("here");
+    await vi.waitFor(() => expect(said()).toBeUndefined());
+  });
+
+  it("tries again by itself when the connection returns", async () => {
+    stop = holdReload();
+    const part = vi.fn<() => Promise<string>>(gone);
+    const loaded = loadPart(part);
+    await vi.waitFor(() => expect(said()).toBeDefined());
+    part.mockResolvedValue("here");
+    window.dispatchEvent(new Event("online"));
+    expect(await loaded).toBe("here");
+  });
+
+  it("says what loading the page again costs when the file is really gone", async () => {
+    state = { status: "unlocked", guest: true };
+    stop = holdReload();
+    void loadPart(gone);
+    await vi.waitFor(() => expect(said()?.retryLabel).toBe("Try again"));
+    said()?.retry?.();
+    await vi.waitFor(() => expect(said()?.retryLabel).toBe("Reload"));
+    expect(said()?.body).toContain("erases this temporary vault");
+  });
+
+  it("passes any other failure on", async () => {
+    await expect(
+      loadPart(() => Promise.reject(new Error("broken"))),
+    ).rejects.toThrow("broken");
+  });
+});
 
 describe("shell presence", () => {
   it("names offline and a waiting release, and says nothing when neither is true", () => {

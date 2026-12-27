@@ -6,7 +6,9 @@
  * `/device` and `/claim` never load them.
  */
 
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
+import { MissingPart } from "../../components/VaultShellSkeleton.js";
+import { lazy } from "../../lib/stale-asset.js";
 
 const InteractionScreen = lazy(() =>
   import("./InteractionScreen.js").then((m) => ({
@@ -24,7 +26,7 @@ const InvokeScreen = lazy(() =>
 
 export function InteractionRoute() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<MissingPart />}>
       <InteractionScreen />
     </Suspense>
   );
@@ -32,7 +34,7 @@ export function InteractionRoute() {
 
 export function ApproveRoute() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<MissingPart />}>
       <ApproveScreen />
     </Suspense>
   );
@@ -40,7 +42,7 @@ export function ApproveRoute() {
 
 export function InvokeRoute() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<MissingPart />}>
       <InvokeScreen />
     </Suspense>
   );

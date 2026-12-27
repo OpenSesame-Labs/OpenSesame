@@ -17,7 +17,7 @@ import {
   currentHostCarriers,
   endHosting,
 } from "@opensesame/app-core/lib/live/session.js";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
 import { CeremonySheet } from "../../components/CeremonySheet.js";
 import { CeremonyShell } from "../../components/CeremonyShell.js";
 import {
@@ -28,6 +28,8 @@ import {
 import { IconX } from "../../components/Icons.js";
 import { QrCode } from "../../components/QrCode.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { MissingPart } from "../../components/VaultShellSkeleton.js";
+import { lazy } from "../../lib/stale-asset.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { DeviceRequests } from "./LiveHostDevices.js";
 import { GuestRows, RequestPaste } from "./LiveHostGuests.js";
@@ -77,7 +79,10 @@ function Log({ host, state }: { host: LiveHost; state: HostState }) {
 export function LiveHostSession({
   host,
   state,
-}: { host: LiveHost; state: HostState }) {
+}: {
+  host: LiveHost;
+  state: HostState;
+}) {
   const [endAsk, setEndAsk] = useState(false);
   const { copied, failed, copy } = useCopyFeedback();
   const automatic = useRendezvousReady(currentHostCarriers());
@@ -161,7 +166,7 @@ export function LiveHostSession({
       {automatic ? null : <RequestPaste host={host} />}
       <details className="live-advanced">
         <summary>Peer trust signal</summary>
-        <Suspense fallback={null}>
+        <Suspense fallback={<MissingPart />}>
           <LivePeerTrustExport />
         </Suspense>
       </details>

@@ -9,6 +9,7 @@ import {
 } from "@opensesame/app-core/lib/certs.js";
 import { contributionsSnapshot } from "@opensesame/app-core/lib/contributions.js";
 import { typedItemFormatIssues } from "@opensesame/app-core/lib/vault/field-formatters/index.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
 import {
   type Folder,
@@ -149,6 +150,12 @@ async function prepareEditorDraft(
   return { next, deliveryId };
 }
 
+/** Which vault is open. Issuing can outlast it: a lock does not wait for a server. */
+function openVault(): string {
+  const { status, tomb, header } = vaultStore.getSnapshot();
+  return JSON.stringify([status, tomb, header?.createdAt]);
+}
+
 /** Seal `draft`. The caller navigates; this only writes. */
 export async function persistEditorDraft(
   input: EditorPersistInput,
@@ -156,11 +163,17 @@ export async function persistEditorDraft(
   const rejected = editorDraftError(input.draft);
   if (rejected) return { ok: false, message: rejected };
   try {
+    const vault = openVault();
     const location = input.locate();
     const prepared = await prepareEditorDraft(
       { ...input.draft, name: location.name, folderId: location.folderId },
       input,
     );
+    // Nothing is awaited between this and the write, which goes to whatever
+    // vault is open when it is asked for.
+    if (openVault() !== vault) {
+      throw new Error("The vault was locked before this could be saved.");
+    }
     await saveWithCredentials(
       input.writer,
       input.items,

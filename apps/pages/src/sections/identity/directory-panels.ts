@@ -9,8 +9,9 @@ import {
   type LazyExoticComponent,
   Suspense,
   createElement,
-  lazy,
 } from "react";
+import { MissingPart } from "../../components/VaultShellSkeleton.js";
+import { lazy } from "../../lib/stale-asset.js";
 import type { DirectoryPanels } from "./directory-panel-slot.js";
 
 function renderLazy<Props extends object>(
@@ -19,7 +20,7 @@ function renderLazy<Props extends object>(
 ) {
   return createElement(
     Suspense,
-    { fallback: null },
+    { fallback: createElement(MissingPart) },
     createElement(component, props),
   );
 }

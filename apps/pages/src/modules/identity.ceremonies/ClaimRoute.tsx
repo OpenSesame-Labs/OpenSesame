@@ -30,16 +30,11 @@ import {
 import { CLAIM_WORDS } from "@opensesame/app-core/lib/claims/ceremony.js";
 import type { ClaimArrival } from "@opensesame/app-core/lib/claims/link.js";
 import { claimEntry } from "@opensesame/app-core/lib/claims/route-model.js";
-import {
-  type RefObject,
-  Suspense,
-  lazy,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { MissingPart } from "../../components/VaultShellSkeleton.js";
 import { firstControl, keyboardIsIdle, landFocus } from "../../lib/focus.js";
+import { lazy } from "../../lib/stale-asset.js";
 import { useOnline } from "../../lib/use-online.js";
 import { ConnectIdentityNote } from "../../sections/identity/ConnectIdentityNote.js";
 import {
@@ -156,7 +151,7 @@ export function ClaimRoute() {
           <h1>{drop ? "Open a drop" : "Accept a claim"}</h1>
         </div>
         {drop ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<MissingPart />}>
             <DropClaimScreen
               token={drop.token}
               fragmentKey={drop.key}
@@ -178,7 +173,7 @@ export function ClaimRoute() {
         )}
       </div>
       {arrival.kind !== "none" ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={drop ? null : <MissingPart />}>
           <ClaimDifferentLink
             onChoose={() => {
               forgetClaim();

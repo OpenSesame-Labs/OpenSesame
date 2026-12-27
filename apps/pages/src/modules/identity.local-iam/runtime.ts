@@ -33,7 +33,8 @@ import {
 } from "@opensesame/app-core/tutorial/registry/identity-catalog.js";
 import { IDENTITY_GOALS } from "@opensesame/app-core/tutorial/registry/identity-goals.js";
 import { NAV_IDENTITY_GOALS } from "@opensesame/app-core/tutorial/registry/section-nav-goals.js";
-import { Suspense, createElement, lazy } from "react";
+import { Suspense, createElement } from "react";
+import { lazy } from "../../lib/stale-asset.js";
 import { contributeIdentityViews } from "../../sections/identity/identity-views.js";
 import { createActivation } from "../activation.js";
 import { registerIdentityViewPaths } from "../identity-view-paths.js";

@@ -24,6 +24,8 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useEffect, useSyncExternalStore } from "react";
 import { useDirtyFormWatch } from "./dirty-forms.js";
 import { syncShellUpdateNotice } from "./shell-update.js";
+import { attemptJustEnded } from "./unlock-ceremony-arm.js";
+import { unlockCeremonyStore } from "./unlock-ceremony-store.js";
 
 /** How long a hidden tab may hold a release before the reload lands. */
 export const HIDDEN_UPDATE_MS = 30_000;
@@ -40,8 +42,14 @@ export function lockAfterDraft(store: { lock: () => void }): void {
   void saveDirtyDrafts().finally(() => store.lock());
 }
 
-/** The first step is done and the person has gone to fetch their code. */
-const awaitsCode = () => vaultStore.getSnapshot().awaitingSecondStep === true;
+/**
+ * The first step is done, and the person has gone to fetch their code or to
+ * ask the people they trust.
+ */
+const awaitsCode = () => {
+  const { awaitingSecondStep, trustedUnlock } = vaultStore.getSnapshot();
+  return awaitingSecondStep === true || Boolean(trustedUnlock);
+};
 
 /** Hold a release while a vault is open here, or halfway to it. */
 export function holdUpdateWhileOpen(): () => void {
@@ -69,6 +77,8 @@ function mayUpdateUnseen(): boolean {
     document.visibilityState === "hidden" &&
     updateIsOwed() &&
     !awaitsCode() &&
+    !unlockCeremonyStore.getSnapshot() &&
+    !attemptJustEnded() &&
     vaultStore.getSnapshot().guest !== true
   );
 }

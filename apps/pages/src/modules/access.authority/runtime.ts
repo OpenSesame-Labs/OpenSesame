@@ -38,7 +38,8 @@ import { ACCESS_GOALS } from "@opensesame/app-core/tutorial/registry/access-goal
 import { AUTHORITY_GOALS } from "@opensesame/app-core/tutorial/registry/authority-help.js";
 import { IDENTITY_GOALS } from "@opensesame/app-core/tutorial/registry/identity-goals.js";
 import { NAV_ACCESS_GOALS } from "@opensesame/app-core/tutorial/registry/section-nav-goals.js";
-import { Suspense, createElement, lazy } from "react";
+import { Suspense, createElement } from "react";
+import { lazy } from "../../lib/stale-asset.js";
 import { createActivation } from "../activation.js";
 import { registerTutorial } from "../tutorial-contributions.js";
 import { pickById } from "../tutorial-pick-b.js";

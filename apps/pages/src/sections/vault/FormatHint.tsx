@@ -1,4 +1,5 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
+import { lazy } from "../../lib/stale-asset.js";
 
 export type FormatHintProps = {
   /** The item type whose field is being edited, when there is one. */
