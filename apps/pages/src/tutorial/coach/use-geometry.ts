@@ -73,6 +73,8 @@ function needsRoom(element: HTMLElement): boolean {
   const box = element.getBoundingClientRect();
   const above = box.top - view.offsetTop;
   const below = view.offsetTop + view.height - box.bottom;
+  // Zoomed in, a field can be on the page and still be cut off by the screen.
+  if (box.height <= view.height && Math.min(above, below) < -1) return true;
   const room = Math.min(70, Math.max(0, view.height - box.height));
   return Math.max(above, below) + 1 < room;
 }

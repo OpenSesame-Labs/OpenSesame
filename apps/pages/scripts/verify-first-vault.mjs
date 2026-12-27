@@ -181,6 +181,35 @@ async function comeBack(page, walk, password = PASSWORD) {
   await vaultOpen(page);
 }
 
+/** A tour may open by itself in an open vault; this person closes it. */
+async function leaveTheTour(page) {
+  const tour = page.getByRole("button", { name: "Exit tutorial" });
+  await tour.waitFor({ timeout: 8_000 }).then(
+    () => tour.click(),
+    () => {},
+  );
+}
+
+/** What they came for: one login, kept, and its password on the clipboard. */
+async function saveTheFirstLogin(page, walk) {
+  await leaveTheTour(page);
+  await page.getByRole("link", { name: "Add your first password" }).click();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  const user = page.getByRole("textbox", { name: "Username / ID" });
+  await name.waitFor(PATIENCE);
+  await shot(page, walk, "8-first-login");
+  assert.equal(await name.inputValue(), "", "no invented name to delete");
+  assert.equal(await user.inputValue(), "", "no invented user name either");
+  await name.fill("Webmail");
+  await user.fill("someone@example.com");
+  await page.getByRole("button", { name: "Save item", exact: true }).click();
+  await page.getByRole("button", { name: "Copy password" }).click();
+  await page.getByText("password copied to the clipboard").waitFor(PATIENCE);
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copied.length >= 12, "a strong password was made and copied");
+  await shot(page, walk, "9-copied");
+}
+
 /**
  * They forget the password. The question that says so leads to the key they
  * wrote down, not to deleting; then Settings takes a new password, and that
@@ -203,11 +232,7 @@ async function forgetThePassword(page, walk, key) {
   await field.fill(key.replace(/\s/g, ""));
   await field.press("Enter");
   await vaultOpen(page);
-  const tour = page.getByRole("button", { name: "Exit tutorial" });
-  await tour.waitFor({ timeout: 8_000 }).then(
-    () => tour.click(),
-    () => {},
-  );
+  await leaveTheTour(page);
   const row = page
     .locator("#unlock-methods .sw", { hasText: /^Password/ })
     .first();
@@ -226,6 +251,7 @@ async function walkOnce(walk) {
     viewport: { width: 1280, height: 800 },
     ...walk.device,
     ignoreHTTPSErrors: Boolean(deployed),
+    permissions: ["clipboard-read", "clipboard-write"],
   });
   const errors = [];
   try {
@@ -263,6 +289,7 @@ async function walkOnce(walk) {
       "the first visit never reloads itself",
     );
     await comeBack(page, walk);
+    await saveTheFirstLogin(page, walk);
     await forgetThePassword(page, walk, key);
     assert.deepEqual(errors, [], "no page errors");
     console.log(`PASS ${walk.name}: a first-time visitor has a vault`);

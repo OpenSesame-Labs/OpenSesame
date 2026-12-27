@@ -388,8 +388,9 @@ Two things keep the browser's own menu: a text field (paste and spelling are
 the browser's) and a right-click with Shift held.
 
 Hidden items are hidden the way a file manager hides them: the vault's
-`trash/` and every settings directory's `config.yaml` are left out of the rail
-until its menu's **Show hidden items** is checked (per device), and are drawn
+`trash/`, a specialised item type the vault holds none of (passports, SSH keys)
+and every settings directory's `config.yaml` are left out of the rail until
+its menu's **Show hidden items** is checked (per device), and are drawn
 dim when they are. Hiding never closes a road — a hidden path still opens by
 link, key and command bar, and the trash row is drawn while you stand in it.
 

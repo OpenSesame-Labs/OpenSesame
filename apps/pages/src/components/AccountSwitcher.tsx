@@ -15,12 +15,12 @@
  * the same flow run for us by the Identity API (ADR 0056, D7/D8).
  */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { useNavigate } from "react-router";
-
 import { personGlyphId } from "@opensesame/app-core/lib/account.js";
 import { readLocalDirectory } from "@opensesame/app-core/lib/local-directory.js";
-import { guestVaultLabel } from "@opensesame/app-core/lib/local-guest.js";
+import {
+  guestVaultLabel,
+  isGuestDisplayName,
+} from "@opensesame/app-core/lib/local-guest.js";
 import { subscribeLocalIamChanges } from "@opensesame/app-core/lib/local-iam-events.js";
 import {
   GUEST_PROFILE_ID,
@@ -35,10 +35,16 @@ import {
   signOut,
   switchAccount,
 } from "@opensesame/app-core/lib/session-exit.js";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useNavigate } from "react-router";
+import { useAccount } from "../bindings/account.js";
+import { useIdentitySession } from "../bindings/identity.js";
 import { isTouchPointer } from "../lib/gestures.js";
+import { useVault } from "../lib/vault/hooks.js";
 import { brandFor } from "../screens/unlock/ProviderBrand.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { AddOrganization } from "./AddOrganization.js";
+import { openContextMenu } from "./context-menu/menu-model.js";
 import { GlyphMark } from "./GlyphMark.js";
 import {
   IconCheck,
@@ -48,20 +54,11 @@ import {
   IconUser,
 } from "./Icons.js";
 import { PromptGlyph } from "./PromptGlyph.js";
-import { openContextMenu } from "./context-menu/menu-model.js";
 import { glyphStandsForName } from "./prompt-glyph.js";
 import { useHold } from "./use-hold.js";
 
-import { useAccount } from "../bindings/account.js";
-import { useIdentitySession } from "../bindings/identity.js";
-import { useVault } from "../lib/vault/hooks.js";
-function guestLabel(hasSession: boolean, assurance?: string): string {
-  if (!hasSession) return guestVaultLabel();
-  if (assurance === "provisional" || !assurance) {
-    return guestVaultLabel();
-  }
-  return "account";
-}
+/** A name the app made up for a person who has not given one. */
+const madeUp = (name: string) => name === "Owner" || isGuestDisplayName(name);
 
 export type AccountSwitcherProps = { glyphHost?: HTMLElement | null };
 
@@ -86,6 +83,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
   const session = useIdentitySession();
   const account = useAccount();
   const vault = useVault();
+  const vouched = Boolean(account && !account.guest);
   const [localName, setLocalName] = useState<string | null>(null);
   const segRef = useGuideTarget<HTMLButtonElement>("shell.account");
   const activeId = useSyncExternalStore(
@@ -97,7 +95,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
   const [memberships, setMemberships] = useState<OrgMembership[]>([]);
 
   useEffect(() => {
-    if (account || vault.status !== "unlocked") {
+    if (vouched || vault.status !== "unlocked") {
       setLocalName(null);
       return;
     }
@@ -121,7 +119,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
       live = false;
       stop();
     };
-  }, [account, vault.status, vault.tomb]);
+  }, [vouched, vault.status, vault.tomb]);
 
   useEffect(() => {
     if (!session || !open) return;
@@ -140,17 +138,16 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
   }, [session, open]);
 
   const activeOrg = memberships.find((org) => org.id === activeId);
-  // The prompt's first segment: the org profile when one is active, else the
-  // account — the person's name where the assertion carries one, otherwise
-  // the provider's account ("Google account"), and guest-N for a provisional
-  // principal nobody vouches for. On a deployment with no Identity API the
-  // broker's assertion is the whole identity (ADR 0090), so it is never
-  // called a guest.
-  const label =
-    activeOrg?.displayName ??
-    account?.name ??
-    localName ??
-    guestLabel(Boolean(session));
+  // The person: the account's name where one vouches for them, else the name
+  // they gave in this vault. In their own vault a person with neither is
+  // "you"; only somebody trying the app without saving is a guest.
+  const ownVault = vault.status === "unlocked" && !vault.guest;
+  const given = localName && !madeUp(localName) ? localName : null;
+  const person =
+    (vouched ? account?.name : given) ??
+    (ownVault ? "you" : (account?.name ?? guestVaultLabel()));
+  // The prompt's first segment: the org profile when one is active.
+  const label = activeOrg?.displayName ?? person;
   const brand = account?.providerId ? brandFor(account.providerId) : null;
   // What the prompt wears in place of the name on a phone: the organization's
   // face while one is active, else the person's.
@@ -184,6 +181,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
   );
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape forwarding only — focus and actions stay on the button and menu inside
     <div
       className="account-switcher"
       onKeyDown={(event) => {
@@ -240,7 +238,6 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
 
       {open ? (
         <>
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: backdrop mirrors Escape, handled on the menu */}
           <div
             className="account-switcher__backdrop"
             onClick={() => {
@@ -248,15 +245,17 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
             }}
             aria-hidden="true"
           />
-          <div className="account-switcher__menu" aria-label="Accounts">
+          <section className="account-switcher__menu" aria-label="Accounts">
             {account ? (
               <div className="account-switcher__who">
                 <span className="who__mark" aria-hidden="true">
                   {brand ? <brand.Icon size={16} /> : <IconUser size={16} />}
                 </span>
                 <span className="who__body">
-                  <span className="who__name">{account.name}</span>
-                  <span className="who__sub">{account.detail}</span>
+                  <span className="who__name">{person}</span>
+                  <span className="who__sub">
+                    {vouched ? account.detail : "Temporary account"}
+                  </span>
                 </span>
               </div>
             ) : null}
@@ -270,9 +269,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
               onClick={() => select(GUEST_PROFILE_ID)}
             >
               <GlyphMark kind="person" id={personId} />
-              <span className="account-switcher__item-name">
-                {guestLabel(Boolean(session))}
-              </span>
+              <span className="account-switcher__item-name">{person}</span>
               {!activeOrg ? <IconCheck size={14} /> : null}
             </button>
             {memberships.map((org) => (
@@ -375,7 +372,7 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
                 </>
               ) : null}
             </div>
-          </div>
+          </section>
         </>
       ) : null}
     </div>

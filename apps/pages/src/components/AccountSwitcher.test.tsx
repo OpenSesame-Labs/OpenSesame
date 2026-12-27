@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 /** @vitest-environment jsdom */
@@ -17,6 +18,7 @@ const orgs = vi.hoisted(() => ({
 }));
 
 import { orgSeams } from "@opensesame/app-core/lib/orgs.js";
+
 Object.assign(orgSeams, {
   lookupOrgTenant: orgs.lookupOrgTenant,
   listOrgMemberships: orgs.listOrgMemberships,
@@ -24,6 +26,7 @@ Object.assign(orgSeams, {
 });
 
 import { identitySeams } from "@opensesame/app-core/lib/identity.js";
+
 Object.assign(identitySeams, {
   currentSession: () => null,
   connectProvisional: vi.fn(),
@@ -34,6 +37,7 @@ Object.assign(identityHookSeams, {
 });
 
 import { federationSeams } from "@opensesame/app-core/lib/federation.js";
+
 const beginSignIn = vi.fn();
 federationSeams.beginSignIn = beginSignIn;
 
@@ -41,6 +45,8 @@ import {
   GUEST_PROFILE_ID,
   setActiveOrgProfileId,
 } from "@opensesame/app-core/lib/orgs.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import { AccountSwitcher } from "./AccountSwitcher.js";
 import { ContextMenuLayer } from "./context-menu/ContextMenuLayer.js";
 
@@ -56,6 +62,13 @@ function openMenu() {
   const toggle = document.querySelector(".account-switcher .prompt__seg");
   if (!toggle) throw new Error("account switcher toggle not rendered");
   fireEvent.click(toggle);
+}
+
+function typeOrganization(slug: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Add organization" }));
+  fireEvent.change(screen.getByLabelText("Organization slug"), {
+    target: { value: slug },
+  });
 }
 
 describe("AccountSwitcher", () => {
@@ -78,6 +91,7 @@ describe("AccountSwitcher", () => {
     (source) => {
       const outerEscape = vi.fn();
       render(
+        // biome-ignore lint/a11y/noStaticElementInteractions: observes bubbling to an ancestor, not an interactive control
         <div onKeyDown={outerEscape}>
           <MemoryRouter>
             <AccountSwitcher />
@@ -87,12 +101,11 @@ describe("AccountSwitcher", () => {
       const opener = screen.getByTitle("Switch account");
       opener.focus();
       fireEvent.click(opener);
-      const popup = document.querySelector(".account-switcher__menu");
+      const menu = within(screen.getByLabelText("Accounts"));
       const target =
-        source === "opener" ? opener : popup?.querySelector("button");
-      if (!target) throw new Error("switcher focus target missing");
-      target.focus();
-      fireEvent.keyDown(target, { key: "Escape" });
+        source === "opener" ? opener : menu.getAllByRole("button")[0];
+      target?.focus();
+      fireEvent.keyDown(target ?? opener, { key: "Escape" });
       expect(screen.queryByLabelText("Accounts")).toBeNull();
       expect(document.activeElement).toBe(opener);
       expect(outerEscape).not.toHaveBeenCalled();
@@ -110,10 +123,7 @@ describe("AccountSwitcher", () => {
       .getAllByRole("button", { name: /^guest(-[1-9]\d*)?$/ })
       .find((el) => el.className.includes("account-switcher__item"));
     expect(guestItem).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Add organization" }));
-    fireEvent.change(screen.getByLabelText("Organization slug"), {
-      target: { value: "acme" },
-    });
+    typeOrganization("acme");
     orgs.lookupOrgTenant.mockResolvedValue({
       slug: "acme",
       displayName: "Acme",
@@ -146,10 +156,7 @@ describe("AccountSwitcher", () => {
     beginSignIn.mockResolvedValue(undefined);
     renderSwitcher();
     openMenu();
-    fireEvent.click(screen.getByRole("button", { name: "Add organization" }));
-    fireEvent.change(screen.getByLabelText("Organization slug"), {
-      target: { value: "acme" },
-    });
+    typeOrganization("acme");
     orgs.lookupOrgTenant.mockResolvedValue({
       slug: "acme",
       displayName: "Acme",
@@ -180,10 +187,7 @@ describe("AccountSwitcher", () => {
     beginSignIn.mockResolvedValue(undefined);
     renderSwitcher();
     openMenu();
-    fireEvent.click(screen.getByRole("button", { name: "Add organization" }));
-    fireEvent.change(screen.getByLabelText("Organization slug"), {
-      target: { value: "acme" },
-    });
+    typeOrganization("acme");
     orgs.lookupOrgTenant.mockResolvedValue({
       slug: "acme",
       displayName: "Acme",
@@ -231,10 +235,7 @@ describe("AccountSwitcher", () => {
   it("explains a tenant with no login methods", async () => {
     renderSwitcher();
     openMenu();
-    fireEvent.click(screen.getByRole("button", { name: "Add organization" }));
-    fireEvent.change(screen.getByLabelText("Organization slug"), {
-      target: { value: "empty" },
-    });
+    typeOrganization("empty");
     orgs.lookupOrgTenant.mockResolvedValue({
       slug: "empty",
       displayName: "Empty Co",
@@ -333,6 +334,27 @@ describe("AccountSwitcher — the roads out", () => {
     expect(attachAccount).toHaveBeenCalledTimes(1);
     openMenu();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  });
+
+  it("calls the person in their own vault you, never a guest", () => {
+    accountSeams.describeAccount = () => ({
+      name: "guest-1",
+      detail: "prn · 8f3c · provisional",
+      providerId: null,
+      guest: true,
+    });
+    const original = vaultHooksSeams.useVault;
+    vaultHooksSeams.useVault = () => ({
+      ...vaultStore.getSnapshot(),
+      status: "unlocked",
+      guest: false,
+    });
+    renderSwitcher();
+    openMenu();
+    vaultHooksSeams.useVault = original;
+    expect(screen.getByTitle("Switch account").textContent).toBe("you");
+    expect(screen.queryByText(/guest|provisional/)).toBeNull();
+    expect(screen.getByText("Temporary account")).toBeTruthy();
   });
 
   it("offers only sign-in when nobody is signed in at all", () => {

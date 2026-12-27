@@ -1,4 +1,5 @@
 import { foldersForKind } from "@opensesame/app-core/components/vault-rail-model.js";
+import { isSpecialisedKind } from "@opensesame/app-core/lib/derived-item-kinds.js";
 import type { ItemKindRow } from "@opensesame/app-core/lib/item-kinds.js";
 import {
   type Folder,
@@ -34,7 +35,7 @@ export function VaultRail({
   selectedTo: string;
   /** One directory per item type: platform kinds, then installed types. */
   kinds: readonly ItemKindRow[];
-  /** List the hidden `trash/` (the rail's "show hidden items"). */
+  /** List `trash/` and empty specialised types ("show hidden items"). */
   showHidden?: boolean;
   /**
    * The "all items" entry's address. A desktop's is the vault itself; a
@@ -52,6 +53,15 @@ export function VaultRail({
     sharedCount > 0 ||
     selectedTo === "/vault?f=shared" ||
     selectedTo === "/vault?f=owned";
+  // Empty specialised types are hidden entries, like `trash/`: listed with
+  // "Show hidden items", or while one is where you are.
+  const listed = kinds.filter(
+    ({ id }) =>
+      showHidden ||
+      !isSpecialisedKind(id) ||
+      (counts.byKind.get(id) ?? 0) > 0 ||
+      selectedTo.split("&")[0] === `/vault?f=${id}`,
+  );
   const nested = new Set(
     kinds.flatMap(({ id }) =>
       foldersForKind(id, items, folders).map((folder) => folder.id),
@@ -100,7 +110,7 @@ export function VaultRail({
           />
         </>
       ) : null}
-      {kinds.map(({ id, segment }) => (
+      {listed.map(({ id, segment }) => (
         <KindFilter
           key={id}
           id={id}

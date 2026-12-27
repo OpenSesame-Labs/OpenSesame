@@ -354,41 +354,47 @@ it.each(["wheel", "touch", "drag", "keyboard", "tab", "other field"])(
   },
 );
 
-it("moves a focused field to the edge when zoom and the keyboard leave little room", () => {
-  let nextFrame: FrameRequestCallback = () => {};
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    nextFrame = callback;
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  const viewport = Object.assign(new EventTarget(), {
-    width: 160,
-    height: 120,
-    offsetLeft: 0,
-    offsetTop: 0,
-  });
-  vi.stubGlobal("visualViewport", viewport);
-  let top = 38;
-  const field = document.createElement("input");
-  field.getBoundingClientRect = () => new DOMRect(0, top, 280, 44);
-  const scroll = vi.fn(() => {
-    top = 0;
-  });
-  field.scrollIntoView = scroll;
-  document.body.append(field);
-  field.focus();
-  const { unmount } = renderHook(() => useLiveRect(() => field, "step"));
-  expect(scroll).toHaveBeenCalledWith({
-    block: "start",
-    inline: "nearest",
-    behavior: "auto",
-  });
-  act(() => nextFrame(0));
-  expect(scroll).toHaveBeenCalledOnce();
-  act(() => field.dispatchEvent(new Event("pointerdown", { bubbles: true })));
-  top = 600;
-  act(() => nextFrame(0));
-  expect(scroll).toHaveBeenCalledTimes(2);
-  unmount();
-  field.remove();
-});
+it.each([
+  ["leave little room", 38],
+  ["cut it off", 96],
+])(
+  "moves a focused field to the edge when zoom and the keyboard %s",
+  (_why, start) => {
+    let nextFrame: FrameRequestCallback = () => {};
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      nextFrame = callback;
+      return 1;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const viewport = Object.assign(new EventTarget(), {
+      width: 160,
+      height: 120,
+      offsetLeft: 0,
+      offsetTop: 0,
+    });
+    vi.stubGlobal("visualViewport", viewport);
+    let top = start;
+    const field = document.createElement("input");
+    field.getBoundingClientRect = () => new DOMRect(0, top, 280, 44);
+    const scroll = vi.fn(() => {
+      top = 0;
+    });
+    field.scrollIntoView = scroll;
+    document.body.append(field);
+    field.focus();
+    const { unmount } = renderHook(() => useLiveRect(() => field, "step"));
+    expect(scroll).toHaveBeenCalledWith({
+      block: "start",
+      inline: "nearest",
+      behavior: "auto",
+    });
+    act(() => nextFrame(0));
+    expect(scroll).toHaveBeenCalledOnce();
+    act(() => field.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    top = 600;
+    act(() => nextFrame(0));
+    expect(scroll).toHaveBeenCalledTimes(2);
+    unmount();
+    field.remove();
+  },
+);

@@ -106,17 +106,13 @@ async function openLocalOnlySeal(page: Page): Promise<void> {
 }
 
 /**
- * The vault goes on moving after the seal: the walkthrough offer (ADR 0221)
- * arrives once a screen has stood for a moment and pushes the page down, and
- * the notice the seal raised leaves the bell. Both have happened here.
+ * The notice the seal raised leaves the bell. No walkthrough offer arrives
+ * above the page: the empty vault makes that offer itself (ADR 0232).
  */
 async function settleVault(page: Page): Promise<void> {
   await expect(
-    page.getByRole("complementary", {
-      name: "New password walkthrough",
-      exact: true,
-    }),
-  ).toBeVisible();
+    page.locator(".vault").getByRole("button", { name: "Walk me through it" }),
+  ).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "Notifications — none", exact: true }),
   ).toBeVisible();

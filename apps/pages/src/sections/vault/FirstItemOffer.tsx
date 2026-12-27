@@ -201,7 +201,11 @@ export function FirstItemOffer({
     );
   }
   return (
-    <div className="empty__first" ref={roads}>
+    <div
+      className="empty__first"
+      ref={roads}
+      data-offers-tour={support && first ? first.id : undefined}
+    >
       <Link
         className="btn btn--primary choice empty__first-key"
         to={createPath}

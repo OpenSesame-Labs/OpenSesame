@@ -28,7 +28,9 @@ const vault = vi.hoisted(
   (): VaultFixture => ({ current: { items: [], folders: [] } }),
 );
 const saveItem = vi.hoisted(() => vi.fn<(item: VaultItem) => Promise<void>>());
+
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -82,21 +84,26 @@ describe("ItemEditor", () => {
     vi.clearAllMocks();
   });
 
-  it("requires a name before saving", async () => {
+  it("opens with no invented name or user name, and saves one left empty", async () => {
     renderEditor();
+    expect(screen.getByLabelText(/^Name$/i)).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Username / ID")).toHaveProperty("value", "");
+    await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
+    expect(savedItem().name).toMatch(/^Account [0-9a-f]{8}$/);
+  });
+
+  it("names an item left unnamed after its website", async () => {
+    renderEditor("/vault/new/account?uri=https%3A%2F%2Fwww.example.com");
     await userEvent.clear(screen.getByLabelText(/^Name$/i));
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
-    await expectInTray("Give this item a name");
-    expect(saveItem).not.toHaveBeenCalled();
+    expect(savedItem().name).toBe("example.com");
   });
 
   it("creates a new account and navigates to its detail", async () => {
     renderEditor();
     expect(screen.queryByLabelText(/^Type$/i)).toBeNull();
     expect(screen.getByText(".account")).toBeTruthy();
-    await userEvent.clear(screen.getByLabelText(/^Name$/i));
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Webmail");
-    await userEvent.clear(screen.getByLabelText(/^Username \/ ID$/i));
     await userEvent.type(
       screen.getByLabelText(/^Username \/ ID$/i),
       "me@example.com",
@@ -146,7 +153,6 @@ describe("ItemEditor", () => {
     const revoke = registerLegacyItemKinds();
     try {
       renderEditor("/vault/new");
-      await userEvent.clear(screen.getByLabelText(/^Name$/i));
       await userEvent.type(screen.getByLabelText(/^Name$/i), "My card");
       await choose("Type", "card");
       expect(screen.getByLabelText(/Cardholder/i)).toBeTruthy();
@@ -222,10 +228,7 @@ describe("ItemEditor", () => {
     renderEditor();
     await userEvent.click(screen.getByRole("button", { name: /Save item/i }));
     await waitFor(() => expect(saveItem).toHaveBeenCalled());
-    expect(savedItem()).toMatchObject({
-      kind: "account",
-      uris: [],
-    });
+    expect(savedItem()).toMatchObject({ kind: "account", uris: [] });
   });
   it("saves an all-domains wildcard only when explicitly chosen", async () => {
     renderEditor();
@@ -316,7 +319,6 @@ describe("ItemEditor", () => {
   it("saves a secret value and leaves the connection reference empty", async () => {
     const sent = vi.spyOn(globalThis, "fetch");
     renderEditor("/vault/new/secret?ref=conn/github/pat");
-    await userEvent.clear(screen.getByLabelText(/^Name$/i));
     await userEvent.type(screen.getByLabelText(/^Name$/i), "Deploy hook");
     await userEvent.clear(screen.getByLabelText(/Secret value/i));
     await userEvent.type(screen.getByLabelText(/Secret value/i), "whsec_1");
@@ -355,11 +357,7 @@ describe("ItemEditor", () => {
     cleanup();
     const secret = createItem("secret");
     secret.ceiling = [
-      {
-        id: "g1",
-        action: "http.post",
-        resource: "https://deploy.example.com",
-      },
+      { id: "g1", action: "http.post", resource: "https://deploy.example.com" },
     ];
     vault.current.items = [secret];
     renderEditor(`/vault/${secret.id}/edit`);

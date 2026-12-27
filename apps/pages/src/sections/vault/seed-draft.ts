@@ -6,6 +6,11 @@
  * and what the link may fill in. Link values are refused on anything secret,
  * and that refusal is the error the form opens with.
  *
+ * A form a person fills in opens with no invented name or user name: they read
+ * as somebody's real account and have to be deleted first (ADR 0232). The
+ * password it makes stays, because that is what a new login needs. A program
+ * that asks for a draft still gets the made-up labels (`newItemDraft`).
+ *
  * And the one exception: a draft the person had begun and was taken away from
  * is held for them, and seeds the form when they come back to it.
  */
@@ -16,11 +21,20 @@ import {
 } from "@opensesame/app-core/lib/notices.js";
 import { onVaultLock } from "@opensesame/app-core/lib/vault/lock-events.js";
 import {
+  acceptsDraftUsername,
+  draftWebsite,
+  generateDraftLabels,
+  isGeneratedDraftName,
   newItemDraft,
   prefillNewDraft,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import type { Folder, VaultItem } from "@opensesame/vault-core";
+import { isString } from "@opensesame/os-domain";
+import {
+  type Folder,
+  type VaultItem,
+  itemTypeId,
+} from "@opensesame/vault-core";
 import {
   type RefObject,
   useEffect,
@@ -30,6 +44,69 @@ import {
 } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { withoutListContext } from "../../lib/vault-list-path.js";
+
+const MADE_UP_USERNAME = /^user_[0-9a-f]{16}$/;
+
+/** The same draft, without the labels nobody typed. */
+function withoutMadeUpLabels(draft: VaultItem): VaultItem {
+  // A share is made in one press, under the name it is given here.
+  if (draft.kind === "drop") return draft;
+  const typeId = itemTypeId(draft);
+  const name = isGeneratedDraftName(draft.name, typeId) ? "" : draft.name;
+  if (draft.kind === "account" || draft.kind === "passkey") {
+    const username = MADE_UP_USERNAME.test(draft.username)
+      ? ""
+      : draft.username;
+    return { ...draft, name, username };
+  }
+  if (draft.kind === "typed" && acceptsDraftUsername(typeId)) {
+    const { username } = draft.values;
+    const madeUp = isString(username) && MADE_UP_USERNAME.test(username);
+    return madeUp
+      ? { ...draft, name, values: { ...draft.values, username: "" } }
+      : { ...draft, name };
+  }
+  return { ...draft, name };
+}
+
+/** An empty form of one type, under a name the person already typed, if any. */
+export const blankDraft = (typeId: string, name?: string): VaultItem =>
+  withoutMadeUpLabels(newItemDraft(typeId, name));
+
+/**
+ * The name to carry to another type: what the person typed. A name the
+ * previous type generated belongs to that type, so it stays behind.
+ */
+export const typedName = (draft: VaultItem): string | undefined =>
+  isGeneratedDraftName(draft.name, itemTypeId(draft)) ? undefined : draft.name;
+
+/**
+ * What a new item is called when it is saved with the name left empty: its
+ * website, else its type and a few characters that tell two apart. Saving is
+ * never refused for want of a name.
+ */
+function nameLeftEmpty(draft: VaultItem): string {
+  const site = draft.kind === "account" ? draft.uris[0]?.uri.trim() : "";
+  if (site) {
+    try {
+      return draftWebsite(site).hostname.replace(/^www\./, "");
+    } catch {
+      // A pattern, not an address: it names no one site.
+    }
+  }
+  return generateDraftLabels(itemTypeId(draft)).name;
+}
+
+/** The draft as it will be saved: a new one always has a name. */
+export function named(
+  draft: VaultItem | null,
+  mode: "new" | "edit",
+): VaultItem | null {
+  if (draft === null || mode === "edit") return draft;
+  // A certificate takes its common name, and asks for that itself.
+  if (draft.name.trim() || draft.kind === "certificate") return draft;
+  return { ...draft, name: nameLeftEmpty(draft) };
+}
 
 export type SeededDraft = {
   readonly item: VaultItem | null;
@@ -55,10 +132,11 @@ export function seedDraft(
   try {
     // The list the link was pressed on travels with it; it fills in nothing.
     const prefill = withoutListContext(search);
-    return { item: prefillNewDraft(kind, prefill), error: null };
+    const item = withoutMadeUpLabels(prefillNewDraft(kind, prefill));
+    return { item, error: null };
   } catch {
     return {
-      item: newItemDraft(kind),
+      item: blankDraft(kind),
       error:
         "Link values were refused. Use public metadata parameters or supported field.<id> values; never put secrets in links.",
     };

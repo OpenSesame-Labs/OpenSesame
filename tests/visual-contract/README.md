@@ -290,6 +290,14 @@ new capture was opened and reviewed. The desktop vault list was captured again
 after main shortened a new vault's starting list (`0d2a454e6`, #3168). No
 application UI, threshold, font, viewport or comparison logic changed.
 
+**2026-12-27, a shorter first screen.** The two vault-list fixtures were
+deliberately refreshed; the other four still matched and were kept. A new
+vault now lists the everyday kinds of item only, names its owner "you", and no
+longer shows a walkthrough offer above an empty page that makes the same offer
+(ADR 0232). The spec checks that the page makes it once. Both old fixtures and
+new captures were opened and reviewed, and a normal run then passed all six.
+No threshold, font, viewport or comparison logic changed.
+
 ## What the orchestrator should do next
 
 If `apps/pages` changes in a way that's expected to alter its rendering,
