@@ -32,6 +32,17 @@ describe("cli runtime image", () => {
     expect(runtime).toMatch(/adduser -D -u 10001 app/);
   });
 
+  it("keeps source and release payloads out of both install layers", () => {
+    const [builder, runtime] = cliDockerfile.split(CLI_ALPINE_DIGEST);
+    expect(builder).toMatch(
+      /COPY --from=manifests[\s\S]*npm ci --ignore-scripts[\s\S]*cp -a --no-preserve=ownership[\s\S]*npm rebuild --workspaces --ignore-scripts --offline/,
+    );
+    expect(builder).not.toContain("COPY . .");
+    expect(runtime).toMatch(
+      /release\/package.json[\s\S]*npm-shrinkwrap.json[\s\S]*npm ci --omit=dev --ignore-scripts[\s\S]*--chown=10001:10001 .*release\/ \.\//,
+    );
+  });
+
   it("strips nested lockfiles and typescript after production install", () => {
     expect(cliDockerfile).toMatch(/npm ci --omit=dev --ignore-scripts/);
     expect(cliDockerfile).toMatch(
