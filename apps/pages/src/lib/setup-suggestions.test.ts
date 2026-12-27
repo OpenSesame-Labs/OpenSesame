@@ -2,7 +2,14 @@ import { planWith } from "@opensesame/app-core/lib/capabilities/__tests__/plan-w
 import { CAPABILITY_CATALOG } from "@opensesame/app-core/lib/capabilities/catalog.js";
 import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import { describe, expect, it } from "vitest";
-import { type SetupTopic, setupLink } from "./setup-suggestions.js";
+import {
+  type SetupTopic,
+  canSetUpDirectory,
+  featureSetup,
+  providerSetup,
+  resetSetup,
+  setupLink,
+} from "./setup-suggestions.js";
 
 Object.assign(capabilityPorts, { CAPABILITY_CATALOG });
 const context = {
@@ -98,5 +105,36 @@ describe("task-specific setup", () => {
         context,
       ),
     ).toBeNull();
+  });
+
+  // A core-only build drops this code (OPENSESAME_OPTIONAL_FEATURES). That is
+  // safe only while the policy already answers null for everything it drops.
+  it("has nothing but item types to offer where no optional feature ships", () => {
+    const plan = planWith(
+      [],
+      new Map(
+        CAPABILITY_CATALOG.capabilities
+          .filter(({ tier }) => tier !== "core")
+          .map(({ id }) => [id, { distributed: false }]),
+      ),
+    );
+    expect(setupLink("types", plan, context)?.to).toBe("/settings/item-types");
+    expect(canSetUpDirectory(plan)).toBeFalsy();
+    for (const connectorsOpen of [false, true]) {
+      const open = { ...context, connectorsOpen };
+      expect(setupLink("backup", plan, open)).toBeNull();
+      for (const [topic] of destinations)
+        expect(setupLink(topic, plan, open), topic).toBeNull();
+      expect(featureSetup(plan, "autofill")).toBeNull();
+      expect(providerSetup(plan, "backups", connectorsOpen)).toBeNull();
+      expect(providerSetup(plan, "password-reset", connectorsOpen)).toBeNull();
+      for (const reason of [
+        "feature-off",
+        "runtime",
+        "model",
+        "approval",
+      ] as const)
+        expect(resetSetup(plan, reason, connectorsOpen), reason).toBeNull();
+    }
   });
 });

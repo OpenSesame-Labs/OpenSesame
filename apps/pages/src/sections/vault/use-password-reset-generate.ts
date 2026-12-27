@@ -50,7 +50,7 @@ function usePasswordResetReadiness(
     null,
   );
   useEffect(() => {
-    if (!key) return;
+    if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false || !key) return;
     let live = true;
     setReady(null);
     void passwordResetVaultUiSeams
@@ -81,7 +81,10 @@ export function usePasswordResetGenerate(item: VaultItem, scope: string) {
   const generate = async (): Promise<PasswordResetGenerateResult> => {
     if (!eligible) return "ineligible";
     const approved = plan?.approvedCapabilities;
-    if (approved?.includes("ai.password-reset") !== true) {
+    if (
+      import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false ||
+      approved?.includes("ai.password-reset") !== true
+    ) {
       promptConfigurePasswordReset({ ok: false, reason: "feature-off" }, plan);
       return "prompted";
     }

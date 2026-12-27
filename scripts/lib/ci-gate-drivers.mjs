@@ -72,6 +72,8 @@ export const DRIVER_GATES = {
   "verify-fresh-vault-login.mjs": ["journeys"],
   // A fresh vault installs an item type while it adds a connector (journeys-2).
   "verify-onboarding-types.mjs": ["journeys"],
+  // Each setup suggestion leads to a usable first step.
+  "verify-setup-suggestions.mjs": ["auth"],
   // Vault password-reset setup and local password generation.
   "verify-vault-password-reset.mjs": ["journeys"],
   // #2776: before/after evidence capture for setup profiles and the tutorial

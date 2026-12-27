@@ -39,7 +39,12 @@ export function useSetupLanding() {
   const location = useLocation();
   const navigation = useNavigationType();
   useEffect(() => {
-    if (navigation !== "PUSH" || location.state?.fromSetup !== true) return;
+    if (
+      import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false ||
+      navigation !== "PUSH" ||
+      location.state?.fromSetup !== true
+    )
+      return;
     if (location.hash === "") {
       const target = panel.current?.querySelector(
         '.panel__head [role="switch"], .conn-tile a[href]',
@@ -68,6 +73,7 @@ export function useSetupLanding() {
 export function useSetupTitle(id: string, title: string) {
   const { state } = useLocation();
   const [params] = useSearchParams();
+  if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false) return title;
   if (id === "connections") {
     if (params.get("setup") === "backups")
       return "Connections for encrypted backups";
@@ -86,13 +92,16 @@ export function useSetupTitle(id: string, title: string) {
 
 /** Once a feature is available, offer its first usable action. Never
  * contact a service or install software from a suggestion. */
-export function FeatureSetup({
-  feature,
-  selected,
-}: {
-  feature: FeatureId;
-  selected?: string | undefined;
-}) {
+export function FeatureSetup(props: SetupProps) {
+  // Each of these belongs to an optional feature; a core-only build has none.
+  return import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false ? null : (
+    <OptionalSetup {...props} />
+  );
+}
+
+type SetupProps = { feature: FeatureId; selected?: string | undefined };
+
+function OptionalSetup({ feature, selected }: SetupProps) {
   const { plan, generation } = useComposition();
   if (!plan?.policyValid) return null;
   if (

@@ -69,6 +69,7 @@ const GATES = [
   "verify:peering-diagnostics",
   "verify:fresh-vault-login",
   "verify:onboarding-types",
+  "verify:setup-suggestions",
   "verify:vault-password-reset",
   "verify:cli-public-site",
 ];

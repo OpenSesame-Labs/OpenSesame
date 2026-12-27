@@ -812,6 +812,15 @@ jobs:
           PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
           VITE_BASE: /OpenSesame/
         run: npm run verify:auth -w @opensesame/pages
+      - name: Setup suggestions
+        # Each suggestion leads to a control that works, and a dismissed one
+        # stays away; static dist only.
+        # It runs here because journeys-2 is close to its time limit.
+        if: matrix.shard == 'auth'
+        env:
+          PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
+          VITE_BASE: /OpenSesame/
+        run: npm run verify:setup-suggestions -w @opensesame/pages
       - name: Trusted-contact vault unlock quorum
         if: matrix.shard == 'auth'
         # Real browser passkeys: below-threshold stays locked for 2-of-3 and 3-of-3.

@@ -23,7 +23,10 @@ function createSession() {
       return true;
     },
     checkModel() {
-      modelSupport ??= commandModelAvailable();
+      modelSupport ??=
+        import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false
+          ? Promise.resolve(false)
+          : commandModelAvailable();
       return modelSupport;
     },
     take(topic: string, owner: symbol) {

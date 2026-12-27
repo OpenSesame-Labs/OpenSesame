@@ -73,7 +73,8 @@ export function rotationGap(
   routed: boolean,
 ) {
   const step = plan && resetSetup(plan, reason, routed);
-  if (!step) {
+  // A core-only build has no Password reset, so there is never a next step.
+  if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false || !step) {
     const starting =
       reason === "feature-off" &&
       plan?.capabilities["ai.password-reset"]?.approved;

@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { FEATURES } from "./capabilities/features.js";
 import { INTEGRATIONS } from "./capabilities/integrations.js";
 import {
+  CORE_RECOMMENDATIONS,
   RECOMMENDATIONS,
   RECOMMENDATIONS_FOR,
   RECOMMENDATION_TRIGGERS,
   type RecommendationFacts,
+  type RecommendationTrigger,
   pickRecommendation,
   recommendationById,
   signalRecommendation,
@@ -25,7 +27,22 @@ function facts(over: Partial<RecommendationFacts> = {}): RecommendationFacts {
   };
 }
 
+const pick = (
+  trigger: RecommendationTrigger,
+  given: RecommendationFacts,
+  made: ReadonlySet<string>,
+) => pickRecommendation(trigger, given, made, RECOMMENDATIONS);
+
 describe("the recommendation registry", () => {
+  it("wants only the core ones where no optional feature ships", () => {
+    const none = facts({
+      featureAvailable: () => false,
+      recoveryKeySaved: false,
+    });
+    const wanted = RECOMMENDATIONS.filter((entry) => entry.wanted(none));
+    expect(wanted).toEqual(CORE_RECOMMENDATIONS);
+  });
+
   it("names only recommendations that exist, each under some act", () => {
     const named = new Set(Object.values(RECOMMENDATIONS_FOR).flat());
     for (const id of named) {
@@ -70,9 +87,9 @@ describe("the recommendation registry", () => {
 
 describe("what an act recommends", () => {
   it("offers password reset after a password is generated", () => {
-    expect(
-      pickRecommendation("password.generated", facts(), new Set())?.id,
-    ).toBe("password-reset");
+    expect(pick("password.generated", facts(), new Set())?.id).toBe(
+      "password-reset",
+    );
   });
 
   it("moves on to the runtime once the feature is on but not ready", () => {
@@ -80,7 +97,7 @@ describe("what an act recommends", () => {
       featureOn: (id) => id === "password-reset",
       passwordResetBlocker: "runtime",
     });
-    expect(pickRecommendation("password.generated", on, new Set())?.id).toBe(
+    expect(pick("password.generated", on, new Set())?.id).toBe(
       "password-reset-runtime",
     );
   });
@@ -90,7 +107,7 @@ describe("what an act recommends", () => {
       featureOn: (id) => id === "password-reset",
       passwordResetBlocker: "model",
     });
-    expect(pickRecommendation("password.generated", on, new Set())?.id).toBe(
+    expect(pick("password.generated", on, new Set())?.id).toBe(
       "password-reset-model",
     );
   });
@@ -100,9 +117,7 @@ describe("what an act recommends", () => {
       featureOn: (id) => id === "password-reset" || id === "security-checks",
       passwordResetBlocker: null,
     });
-    expect(
-      pickRecommendation("password.generated", ready, new Set()),
-    ).toBeNull();
+    expect(pick("password.generated", ready, new Set())).toBeNull();
   });
 
   it("offers backups on opening the vault, a save, an export and an import", () => {
@@ -112,41 +127,33 @@ describe("what an act recommends", () => {
       "vault.exported",
       "vault.imported",
     ] as const) {
-      expect(pickRecommendation(act, facts(), new Set())?.id).toBe("backups");
+      expect(pick(act, facts(), new Set())?.id).toBe("backups");
     }
   });
 
   it("does not offer backups that are already saved", () => {
     const saved = facts({ backupSaved: true });
-    expect(pickRecommendation("vault.exported", saved, new Set())).toBeNull();
-    expect(pickRecommendation("vault.opened", saved, new Set())).toBeNull();
-    expect(pickRecommendation("item.saved", saved, new Set())?.id).toBe(
-      "breach-checks",
-    );
+    expect(pick("vault.exported", saved, new Set())).toBeNull();
+    expect(pick("vault.opened", saved, new Set())).toBeNull();
+    expect(pick("item.saved", saved, new Set())?.id).toBe("breach-checks");
   });
 
   it("offers backups on opening the vault only the first time", () => {
     const made = new Set(["backups"]);
-    expect(pickRecommendation("vault.opened", facts(), made)).toBeNull();
+    expect(pick("vault.opened", facts(), made)).toBeNull();
   });
 
   it("asks for a recovery key before anything else, until there is one", () => {
     const bare = facts({ recoveryKeySaved: false });
-    expect(pickRecommendation("vault.opened", bare, new Set())?.id).toBe(
-      "recovery-key",
-    );
-    expect(pickRecommendation("vault.opened", facts(), new Set())?.id).toBe(
-      "backups",
-    );
+    expect(pick("vault.opened", bare, new Set())?.id).toBe("recovery-key");
+    expect(pick("vault.opened", facts(), new Set())?.id).toBe("backups");
   });
 
   it("makes each recommendation once", () => {
     const made = new Set(["backups", "breach-checks"]);
-    expect(pickRecommendation("item.saved", facts(), made)?.id).toBe(
-      "autofill",
-    );
+    expect(pick("item.saved", facts(), made)?.id).toBe("autofill");
     made.add("autofill");
-    expect(pickRecommendation("item.saved", facts(), made)).toBeNull();
+    expect(pick("item.saved", facts(), made)).toBeNull();
   });
 
   it("never names a feature this build cannot switch on", () => {
@@ -155,7 +162,7 @@ describe("what an act recommends", () => {
       integrationDrawn: () => false,
     });
     for (const act of RECOMMENDATION_TRIGGERS) {
-      expect(pickRecommendation(act, bare, new Set()), act).toBeNull();
+      expect(pick(act, bare, new Set()), act).toBeNull();
     }
   });
 });

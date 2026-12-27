@@ -81,11 +81,13 @@ function Explainer({
     mode === "automatic" && readiness?.ok === false
       ? rotationGap(readiness.reason, plan, roads.pages)
       : null;
-  const setup = gap?.step;
+  // A core-only build has no Password reset: never ready, no next step.
+  const canReset = import.meta.env.OPENSESAME_OPTIONAL_FEATURES !== false;
+  const setup = canReset && gap?.step;
   return (
     <>
       <p className="hint">{rotationSummary(mode)}</p>
-      {mode === "automatic" && readiness?.ok ? (
+      {canReset && mode === "automatic" && readiness?.ok ? (
         <p className="hint">{ROTATION_READY}</p>
       ) : null}
       {gap ? <p className="hint">{gap.text}</p> : null}

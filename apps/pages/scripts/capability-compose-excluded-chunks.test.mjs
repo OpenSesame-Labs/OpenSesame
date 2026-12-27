@@ -181,3 +181,17 @@ test("excluded ownership defers to the caller while selected and shared pins ret
     [runtime, api],
   ]);
 });
+
+test("a build says whether it ships any optional feature", async () => {
+  for (const selected of [false, true]) {
+    const [main] = capabilityCompose(options(selected));
+    const { define } = await main.config(
+      { build: {} },
+      { command: "build", mode: "production" },
+    );
+    assert.equal(
+      define["import.meta.env.OPENSESAME_OPTIONAL_FEATURES"],
+      String(selected),
+    );
+  }
+});
