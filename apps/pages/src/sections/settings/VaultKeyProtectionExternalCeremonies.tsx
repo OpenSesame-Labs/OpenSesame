@@ -63,7 +63,9 @@ function identityFile(identity: string, recipient: string): string {
 
 export function AgeRecipientBody({
   onDone,
-}: { onDone: () => void }): ReactNode {
+}: {
+  onDone: () => void;
+}): ReactNode {
   const store = useVaultStore();
   const tomb = useTomb();
   const [recipient, setRecipient] = useState("");
@@ -99,7 +101,7 @@ export function AgeRecipientBody({
             : "Enrolled, not yet proven. Test it with its identity.",
       );
       onDone();
-    }, "Could not enroll an age recipient.").finally(() => setBusy(false));
+    }, "Could not add an age recipient.").finally(() => setBusy(false));
   };
 
   return (
@@ -200,7 +202,7 @@ export function AwsKmsBody({ onDone }: { onDone: () => void }): ReactNode {
             });
             status("info", "AWS KMS", "Enrolled and proven with the key.");
             onDone();
-          }, "Could not enroll AWS KMS.").finally(() => setBusy(false));
+          }, "Could not add AWS KMS.").finally(() => setBusy(false));
         }}
       />
     </>
@@ -264,9 +266,7 @@ export function GcpKmsBody({ onDone }: { onDone: () => void }): ReactNode {
               "Enrolled and proven with the key.",
             );
             onDone();
-          }, "Could not enroll Google Cloud KMS.").finally(() =>
-            setBusy(false),
-          );
+          }, "Could not add Google Cloud KMS.").finally(() => setBusy(false));
         }}
       />
     </>
@@ -303,11 +303,11 @@ export function TestAgeCeremony({
             });
             status(
               "info",
-              "Vault key protection",
-              "Protector proof succeeded.",
+              "Keys to this vault",
+              "It works. This key opens this vault.",
             );
             onDone();
-          }, "Protector proof failed.").finally(() => setBusy(false));
+          }, "That key could not be tested.").finally(() => setBusy(false));
         },
       }}
     >

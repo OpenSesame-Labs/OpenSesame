@@ -12,7 +12,7 @@ import {
 import { ProtectorRow } from "./VaultProtectorRow.js";
 
 /**
- * Settings › Security › Vault key protection — the protectors enrolled on an
+ * Settings › Security › Keys to this vault — the protectors enrolled on an
  * open vault, each with the three things a person can do to it (test, prefer,
  * remove), and the two ways to change the set (add, rotate).
  *
@@ -63,7 +63,7 @@ export function VaultKeyProtectionPanel({
       >
         <div className="panel__head">
           <div>
-            <h2 id="vault-key-protection-title">Vault key protection</h2>
+            <h2 id="vault-key-protection-title">Keys to this vault</h2>
           </div>
           <div className="actions">
             <button

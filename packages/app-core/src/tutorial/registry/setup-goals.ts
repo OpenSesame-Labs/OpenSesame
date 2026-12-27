@@ -106,7 +106,7 @@ export const SETUP_HELP: readonly HelpTopic[] = [
     id: "help.unlock",
     title: "How do I unlock the vault?",
     answer:
-      "The unlock screen is the passkey or PIN challenge for this device (an older vault may still hold a master password). Signing in with an identity provider is a separate tab and does not unwrap the vault key.",
+      "Type the password you chose for this vault, or use the passkey or PIN you added. If you forgot it, choose Recovery key and type the key you saved. Signing in to an account does not open the vault.",
     routes: ["/unlock"],
     goal: "gate.unlock",
     keywords: [

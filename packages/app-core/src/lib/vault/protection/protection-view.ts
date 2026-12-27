@@ -1,5 +1,5 @@
 /**
- * View-model for Settings → Security → Vault key protection (C12).
+ * View-model for Settings → Security → Keys to this vault (C12).
  * The header's manifest is the authority: a row is an enrolled protector.
  */
 
@@ -60,18 +60,18 @@ export function protectionMechanismLabel(
 function identityLabel(record: ProtectionRecord): string {
   switch (record.kind) {
     case "password":
-      return "Password wrap";
+      return "Change it under Unlock methods.";
     case "pin":
-      return "PIN wrap";
+      return "Change it under Unlock methods.";
     case "webauthn-prf":
-      return record.credentialIdB64.slice(0, 12);
+      return `Passkey ${record.credentialIdB64.slice(0, 12)}`;
     case "age-recipient":
       return record.recipients.join(", ");
     case "age-webauthn":
     case "yubikey-piv-age":
       return record.recipient;
     case "recovery-key":
-      return record.fingerprintB64;
+      return `The one you saved. Key number ${record.fingerprintB64}`;
     case "aws-kms":
       return record.keyArn;
     case "azure-key-vault-keys":

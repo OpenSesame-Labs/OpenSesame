@@ -285,7 +285,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/lib/field-guidance.ts`,
-    hash: "bf70dc3b5cd2b80e650d8ee48f368758dbd0d3caef9e1e2b6a50959fb41bc482",
+    hash: "0b8bf2c9ed808925a6f2927d1e4534ae9ba24acc00a80b913364a898ea9d07b8",
     exportName: "FIELD_GUIDANCE",
     assetName: "generated-data/field-guidance.json",
     declaration: "const FIELD_GUIDANCE = new Map<string, FieldGuidance>(",

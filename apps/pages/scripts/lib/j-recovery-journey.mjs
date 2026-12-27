@@ -18,7 +18,7 @@ export async function walkJRecovery({ page, origin, base, check, snap }) {
     .locator("..")
     .innerText();
   check(
-    /does not unwrap the vault/i.test(hint),
+    /signing in to an account does not/i.test(hint),
     "identity recovery copy refuses vault unwrap",
   );
   await snap(page, "J-RECOVERY-security");

@@ -259,7 +259,6 @@ function SecurityPanels({
   const duressShown = useDuressPanelShown();
   return (
     <>
-      <VaultKeyProtectionPanel />
       <UnlockMethodsPanel />
       {contributed.map(({ id, Panel }) => (
         <Panel key={id} />
@@ -267,6 +266,7 @@ function SecurityPanels({
       <DuressPanel />
       <DeadmanPanel />
       {duressShown ? <TravelPanel /> : null}
+      <VaultKeyProtectionPanel />
     </>
   );
 }

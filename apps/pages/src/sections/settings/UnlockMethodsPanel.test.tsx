@@ -121,7 +121,7 @@ describe("UnlockMethodsPanel", () => {
       expect(store.enrollPin).toHaveBeenCalledWith("48291037"),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByText(/PIN unlock enrolled/)).toBeTruthy();
+    expect(await screen.findByText(/PIN added/)).toBeTruthy();
   });
 
   it("names the PIN rule live and keeps the button disabled until it holds", async () => {

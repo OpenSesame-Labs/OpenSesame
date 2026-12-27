@@ -143,7 +143,6 @@ const SECTION_BUILDERS = {
   // SecurityPanels' order: a capability's panels take the slot after the
   // unlock methods and the account's own factors.
   security: (snapshot, contributed) => [
-    panel("security", "vault-key-protection", "Vault key protection"),
     panel("security", "unlock-methods", "Unlock methods"),
     panel("security", "second-step", "Second step"),
     ...(snapshot.recovery ? [panel("security", "recovery", "Recovery")] : []),
@@ -162,6 +161,7 @@ const SECTION_BUILDERS = {
           ...(snapshot.duress ? [panel("security", "travel", "Travel")] : []),
         ]
       : []),
+    panel("security", "vault-key-protection", "Keys to this vault"),
   ],
   vaults: (snapshot, contributed) => [
     ...(snapshot.vaults ?? []).map((vault) => ({
@@ -285,12 +285,11 @@ const SETTINGS_EXPLAIN = new Map<string, string>(
     "settings-macros":
       "Recorded key sequences you can replay with @ and a letter, or bind to a key.",
     "vault-key-protection":
-      "What seals this vault's key, and how to rotate it.",
+      "The keys kept for this vault, and what to do if someone else has one.",
     "unlock-methods":
-      "The passkeys and other ways that can open this vault. Add a second one so losing a device does not lock you out.",
+      "The password, passkey or PIN you open this vault with. Add a second one so losing a device does not lock you out.",
     "second-step": "An extra code after unlocking, from an authenticator app.",
-    recovery:
-      "How to get back in if every unlock method is lost. Set this up before you need it.",
+    recovery: "Codes that each stand in for your second step once.",
     "account-factors": "The sign-in methods on your account.",
     "duress-profiles":
       "A decoy vault that opens if you are forced to unlock. It shows only what you chose to carry.",
