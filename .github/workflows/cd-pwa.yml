@@ -41,6 +41,7 @@ on:
       - "scripts/release/npm-publish-names.mjs"
       - "scripts/release/npm-local-package-smoke.mjs"
       - "scripts/release/pages-pwa-serve.mjs"
+      - "scripts/release/npm-pages-consumer.mjs"
       - "scripts/release/cd-release-meta.mjs"
       - "scripts/release/cd-main-ci-gate.mjs"
       - "scripts/release/cd-pwa-stranded-deploy.mjs"

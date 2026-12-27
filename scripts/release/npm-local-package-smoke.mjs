@@ -121,7 +121,7 @@ function packLocalPackage(
   return item;
 }
 
-function installAndCheckCli(root, cwd, env, filename, expectedVersion) {
+function installAndCheck(root, cwd, env, item, packageDir) {
   const install = join(root, "install");
   runNpm(
     [
@@ -131,17 +131,29 @@ function installAndCheckCli(root, cwd, env, filename, expectedVersion) {
       "--no-audit",
       "--prefix",
       install,
-      join(root, filename),
+      join(root, item.filename),
     ],
     cwd,
     env,
   );
+  if (item.name === NPM_PUBLISH.webPwa.name) {
+    run(
+      process.execPath,
+      [
+        join(import.meta.dirname, "npm-pages-consumer.mjs"),
+        resolve(packageDir, "dist/index.html"),
+      ],
+      install,
+      { HOME: root, PATH: env.PATH },
+    );
+    return;
+  }
   const bin = join(install, "node_modules", ".bin", "opensesame");
   if (
-    run(process.execPath, [bin, "--version"], cwd, {
+    run(process.execPath, [bin, "--version"], install, {
       PATH: env.PATH,
       HOME: env.HOME,
-    }).trim() !== expectedVersion
+    }).trim() !== item.version
   ) {
     throw new Error("Staged CLI reported a different version");
   }
@@ -167,8 +179,8 @@ export function smokeLocalPackage(
       cwd,
       env,
     );
-    if (runCli)
-      installAndCheckCli(root, cwd, env, item.filename, expectedVersion);
+    if (runCli || item.name === NPM_PUBLISH.webPwa.name)
+      installAndCheck(root, cwd, env, item, packageDir);
     return { name: item.name, version: item.version };
   } finally {
     rmSync(root, { recursive: true, force: true });

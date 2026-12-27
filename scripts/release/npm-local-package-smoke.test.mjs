@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -76,7 +77,10 @@ function fixture(t, name) {
   } else {
     manifest.bin = { "opensesame-pages": "bin/serve.mjs" };
     mkdirSync(join(root, "bin"));
-    writeFileSync(join(root, "bin/serve.mjs"), "export {};\n");
+    copyFileSync(
+      join(import.meta.dirname, "pages-pwa-serve.mjs"),
+      join(root, "bin/serve.mjs"),
+    );
     writeFileSync(join(root, "dist/index.html"), "<title>Pages</title>\n");
   }
   writeFileSync(join(root, "package.json"), JSON.stringify(manifest));
@@ -110,7 +114,7 @@ test("installs and runs the staged CLI locally without lifecycle scripts or cred
   }
 });
 
-test("checks that the staged PWA tarball includes its server and Pages payload", (t) => {
+test("installs the PWA tarball and serves the staged bytes over loopback", (t) => {
   const f = fixture(t, pwaName);
   assert.deepEqual(smokeLocalPackage(f.root, pwaName, version), {
     name: pwaName,
@@ -225,4 +229,14 @@ test("the intentional smoke failure blocks the local proof", () => {
   );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /intentional promotion gate proof failure/);
+});
+
+test("rejects a packed but unusable Pages server", (t) => {
+  const f = fixture(t, pwaName);
+  writeFileSync(join(f.root, "bin/serve.mjs"), "export {};");
+  assert.throws(
+    () => smokeLocalPackage(f.root, pwaName, version),
+    /local package proof failed/,
+  );
+  assert.equal(existsSync(f.sentinel), false);
 });
