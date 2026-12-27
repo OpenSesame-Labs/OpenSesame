@@ -334,6 +334,7 @@ async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
     await expect.poll(async () => (await read(page)) !== created).toBe(true);
     const edited = await read(page);
     await expect(page.getByLabel("Vault backup")).toHaveCount(0);
+    await expect(page.locator('[data-setup-topic="backup"]')).toHaveCount(0);
     const forbidden = [FIRST, OLD, canary.name, canary.secret];
     h.check(
       !forbidden.some(

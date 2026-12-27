@@ -46,6 +46,7 @@ secret.value = "private-test-value";
 function mount(settings = false) {
   return render(
     <MemoryRouter>
+      <Link to="/vault">Vault list</Link>
       <BackupReminder />
       {settings && <BackupFileSettings />}
     </MemoryRouter>,
@@ -93,16 +94,22 @@ it("offers a one-time copy after creation and edit, unless a backup is configure
   await act(() => vaultStore.saveItem(secret));
   expect(screen.queryByText("Sync to file")).toBeNull();
   expect(screen.getByText("Download encrypted copy")).toBeTruthy();
-  fireEvent.click(screen.getByLabelText("Dismiss backup reminder"));
+  const list = screen.getByText("Vault list");
+  list.focus();
+  const dismiss = screen.getByLabelText("Dismiss backup reminder");
+  dismiss.focus();
+  fireEvent.click(dismiss);
+  expect(document.activeElement).toBe(list);
   expect(screen.queryByText("Download encrypted copy")).toBeNull();
   await act(() => vaultStore.saveItem({ ...secret, name: "Edited" }));
   expect(screen.getByText("Download encrypted copy")).toBeTruthy();
   const download = vi
     .spyOn(files, "downloadBlob")
     .mockImplementation(() => undefined);
-  fireEvent.click(
-    screen.getByRole("button", { name: "Download encrypted copy" }),
-  );
+  const copy = screen.getByRole("button", { name: "Download encrypted copy" });
+  copy.focus();
+  fireEvent.click(copy);
+  expect(document.activeElement).toBe(list);
   const [blob, name] = download.mock.calls[0];
   expect(name).toMatch(/\.json$/);
   const contents = await new Promise<string>((resolve, reject) => {
@@ -183,7 +190,7 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   expect(text).toBe("external change");
 });
 
-function supportFileSync(choose: () => Promise<unknown>) {
+function supportFileSync<T>(choose: () => Promise<T>) {
   vi.stubGlobal("showSaveFilePicker", choose);
   vi.stubGlobal("indexedDB", {});
   vi.stubGlobal(
@@ -193,9 +200,9 @@ function supportFileSync(choose: () => Promise<unknown>) {
         value: {
           request: (
             _: string,
-            options: object,
-            run?: (lock: object) => Promise<void>,
-          ) => (run ? run({}) : typeof options === "function" && options()),
+            options: LockOptions | (() => Promise<void>),
+            run?: (lock: Pick<Lock, "name">) => Promise<void>,
+          ) => (run ? run({ name: "test" }) : "apply" in options && options()),
         },
       },
     }),

@@ -33,3 +33,17 @@
     display: none;
   }
 }
+
+/* A phone's password and copy controls remain usable after saving. */
+.backup-reminder {
+  flex: none;
+  max-block-size: 45dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.backup-reminder summary {
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}

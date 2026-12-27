@@ -150,6 +150,7 @@ function Shell({ children }: { children?: ReactNode }) {
           aria-live="polite"
         />
         <div className="recommendation-seat" ref={placeRecommendation} />
+        <BackupReminder />
         <Crumbs />
 
         <DuressPresentationOverlay />
@@ -158,9 +159,7 @@ function Shell({ children }: { children?: ReactNode }) {
 
       {/* Transient echoes float over the frame; recommendations use the row
           above so an unanswered offer cannot cover the current task. */}
-      <ToastStack inlineSeat={recommendationSeat} active={!gatePresent}>
-        <BackupReminder />
-      </ToastStack>
+      <ToastStack inlineSeat={recommendationSeat} active={!gatePresent} />
       {/* What the person just did may be worth one recommendation (ADR 0221). */}
       <Recommender />
       {/* After the recommender, so it is listening when the vault opens. */}

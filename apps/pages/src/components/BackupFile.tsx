@@ -8,8 +8,9 @@ import {
   fileScope,
   observeBackupFile,
 } from "../lib/backup-file-sync.js";
-import { landFocus } from "../lib/focus.js";
+import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import { useModalFocus } from "../lib/modal-focus.js";
+import { useNarrow } from "../lib/use-narrow.js";
 import { useVault } from "../lib/vault/hooks.js";
 import { FormCommit } from "./FormCommit.js";
 import { RoadButton } from "./GateTools.js";
@@ -157,6 +158,7 @@ export function BackupFileSettings() {
 function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
   const state = useFileState(scope);
   const location = useLocation();
+  const narrow = useNarrow();
   const creating = useMatch("/vault/new/*");
   const editing = useMatch("/vault/:id/edit");
   const inEditor = !!creating || !!editing;
@@ -186,17 +188,46 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     }
   }, [state]);
   const failed = state === "paused" || state === "changed";
-  if (
+  const before = useRef<Element | null>(null);
+  const closed =
     inEditor ||
     location.pathname === "/settings/integrations" ||
     hidden ||
-    (!failed && (!saved || state !== "off"))
-  )
-    return null;
+    (!failed && (!saved || state !== "off"));
+  useEffect(() => {
+    if (!closed) return;
+    if (keyboardIsIdle()) landFocus(before.current);
+    before.current = null;
+  }, [closed]);
+  if (closed) return null;
+  const remember = (event: React.FocusEvent<HTMLElement>) => {
+    const from = event.relatedTarget;
+    if (from instanceof Element && !event.currentTarget.contains(from))
+      before.current = from;
+  };
+  const dismiss = () => setHidden(true);
+  const choices = <Options scope={scope} dismiss={dismiss} />;
+  if (narrow)
+    return (
+      <details
+        className="backup-reminder"
+        aria-label="Vault backup"
+        onFocusCapture={remember}
+      >
+        <summary>{failed ? "File sync paused" : "Back up your vault"}</summary>
+        <div className="notice-card">{choices}</div>
+      </details>
+    );
   return (
-    <article className="notice-card toast" aria-label="Vault backup">
-      <Options scope={scope} dismiss={() => setHidden(true)} />
-    </article>
+    <output className="toasts" aria-live="polite">
+      <article
+        className="notice-card toast"
+        aria-label="Vault backup"
+        onFocusCapture={remember}
+      >
+        {choices}
+      </article>
+    </output>
   );
 }
 

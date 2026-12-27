@@ -17,12 +17,21 @@ import {
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { sealMark } from "@opensesame/app-core/lib/vault/store-fresh.js";
 import { openOwnedDatabase } from "@opensesame/app-core/ports.js";
+import { isFunction } from "@opensesame/os-domain";
 import { z } from "zod";
 import { downloadBlob } from "./file-system.js";
 
+type PermissionCheck = (options: {
+  mode: "readwrite";
+}) => Promise<PermissionState>;
+type BackupHandle = FileSystemFileHandle & {
+  requestPermission?: PermissionCheck;
+  queryPermission?: PermissionCheck;
+};
+
 /** File handles are structured-cloneable capabilities. Never store vault contents here. */
 export type Binding = {
-  handle: FileSystemFileHandle;
+  handle: BackupHandle;
   digest: string;
   revision: number;
   mark: string;
@@ -109,8 +118,8 @@ export const fileBindings = {
 
 export function canSyncFile() {
   return (
-    typeof globalThis.showSaveFilePicker === "function" &&
-    typeof indexedDB !== "undefined" &&
+    isFunction(globalThis.showSaveFilePicker) &&
+    !!globalThis.indexedDB &&
     !!navigator.locks
   );
 }
@@ -206,19 +215,19 @@ export const backupFile = {
   },
   async choose(scope: string) {
     try {
-      const handle = await globalThis.showSaveFilePicker?.({
-        suggestedName: "opensesame-vault.backup.json",
-        types: [
-          {
-            description: "Encrypted vault",
-            accept: { "application/json": [".json"] },
-          },
-        ],
-      });
+      const handle: BackupHandle | undefined =
+        await globalThis.showSaveFilePicker?.({
+          suggestedName: "opensesame-vault.backup.json",
+          types: [
+            {
+              description: "Encrypted vault",
+              accept: { "application/json": [".json"] },
+            },
+          ],
+        });
       if (!handle) return "cancelled" as const;
       if (
-        "requestPermission" in handle &&
-        typeof handle.requestPermission === "function" &&
+        handle.requestPermission &&
         (await handle.requestPermission({ mode: "readwrite" })) !== "granted"
       )
         return "cancelled" as const;
@@ -264,8 +273,7 @@ export function observeBackupFile(scope: string) {
 async function checkFile(previous: Binding) {
   const { handle } = previous;
   if (
-    "queryPermission" in handle &&
-    typeof handle.queryPermission === "function" &&
+    handle.queryPermission &&
     (await handle.queryPermission({ mode: "readwrite" })) !== "granted"
   )
     return "paused";
