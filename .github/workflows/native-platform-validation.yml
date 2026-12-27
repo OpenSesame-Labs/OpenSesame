@@ -132,7 +132,7 @@ jobs:
       - name: Execute actual core tests on this host
         run: |
           set -euo pipefail
-          cargo test --frozen --target "$NATIVE_HOST_TARGET" -p opensesame-human-vault -p opensesame-sealed-store --all-targets -- --nocapture 2>&1 | tee "$NATIVE_AUDIT_DIR/tests.log"
+          cargo test --frozen --target "$NATIVE_HOST_TARGET" -p opensesame-human-vault -p opensesame-sealed-store --all-targets --no-fail-fast -- --nocapture 2>&1 | tee "$NATIVE_AUDIT_DIR/tests.log"
       - name: Check core Clippy without warning waivers
         run: |
           set -euo pipefail
@@ -282,7 +282,7 @@ jobs:
         id: journeys
         run: |
           set -euo pipefail
-          cargo test --frozen --target "$NATIVE_HOST_TARGET" -p opensesame-cli --all-targets -- --nocapture 2>&1 | tee "$NATIVE_AUDIT_DIR/tests.log"
+          cargo test --frozen --target "$NATIVE_HOST_TARGET" -p opensesame-cli --all-targets --no-fail-fast -- --nocapture 2>&1 | tee "$NATIVE_AUDIT_DIR/tests.log"
       - name: Check cli Clippy without warning waivers
         run: |
           set -euo pipefail

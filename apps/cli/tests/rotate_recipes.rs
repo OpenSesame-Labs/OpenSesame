@@ -56,9 +56,11 @@ fn the_document_embeds_the_example_recipe_it_runs() {
     let file: Value = serde_json::from_str(EXAMPLE).unwrap();
     let fenced = fenced_block(DOC, "```json");
     assert_eq!(serde_json::from_str::<Value>(fenced).unwrap(), file);
+    // A Windows checkout may give the document CRLF line endings; the recipe is
+    // always LF. Nothing else may differ.
     assert_eq!(
-        fenced.trim(),
-        EXAMPLE.trim(),
+        fenced.trim().replace("\r\n", "\n"),
+        EXAMPLE.trim().replace("\r\n", "\n"),
         "verbatim, not merely equivalent"
     );
     RecipeDocument::parse(EXAMPLE.as_bytes()).expect("the example is a valid recipe");

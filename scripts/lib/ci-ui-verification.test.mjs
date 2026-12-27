@@ -306,4 +306,25 @@ describe("generated browser evidence", () => {
     const covered = { left: 1, right: 2, home: 3, end: 4 };
     expect(tabsCoverage(trace(covered))).toEqual(covered);
   });
+
+  it("reads the last recorded state when the time limit cut an action short", () => {
+    const state = (coverage) =>
+      JSON.stringify({
+        metadata: { snapshots: [{ name: "state", value: { coverage } }] },
+      });
+    const stopped = JSON.stringify({
+      action: null,
+      error: { kind: "time_limit" },
+    });
+    const first = { left: 1, right: 0, home: 1, end: 1 };
+    const last = { left: 1, right: 2, home: 3, end: 4 };
+    expect(
+      tabsCoverage([state(first), state(last), stopped].join("\n")),
+    ).toEqual(last);
+    // An earlier, fuller state never stands in for the last one.
+    expect(() =>
+      tabsCoverage([state(last), state(first), stopped].join("\n")),
+    ).toThrow(/right/);
+    expect(() => tabsCoverage(stopped)).toThrow(/left/);
+  });
 });

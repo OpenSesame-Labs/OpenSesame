@@ -9,13 +9,23 @@ export function checkExploration(result, target, width, mutant) {
   }
 }
 
-/** Check that exploration actually attempted each switch scenario. */
+/**
+ * The counts of the last state the trace recorded. A run stopped by its time
+ * limit in the middle of an action ends with a line that holds no state.
+ */
+function lastCoverage(trace) {
+  for (const line of trace.trim().split("\n").reverse()) {
+    const coverage = JSON.parse(line || "null")?.metadata?.snapshots?.find(
+      (snapshot) => snapshot.name === "state",
+    )?.value?.coverage;
+    if (coverage) return coverage;
+  }
+  return undefined;
+}
+
+/** Check that exploration actually attempted each scenario. */
 function checkCoverage(trace, scenarios, label) {
-  const lines = trace.trim().split("\n");
-  const last = JSON.parse(lines.at(-1) ?? "null");
-  const coverage = last?.metadata?.snapshots?.find(
-    (snapshot) => snapshot.name === "state",
-  )?.value?.coverage;
+  const coverage = lastCoverage(trace);
   for (const scenario of scenarios) {
     if (!Number.isInteger(coverage?.[scenario]) || coverage[scenario] < 1) {
       throw new Error(`Bombadil did not exercise ${scenario} ${label}`);

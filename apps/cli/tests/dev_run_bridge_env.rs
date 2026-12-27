@@ -213,11 +213,17 @@ fn said(output: &Output) -> String {
     )
 }
 
-/// The bridge's whole environment, as `names` reads it.
+/// The bridge's whole environment, as `names` reads it. On macOS, less the one
+/// variable `CoreFoundation` adds to its own process as `node` starts: it holds
+/// the user id and text encoding, and nothing the CLI passed on.
 fn bridge_names(sandbox: &Sandbox) -> BTreeSet<String> {
     let seen = sandbox.recorded("bridge").expect("the trusted node ran");
     assert!(!seen.contains(PASSPHRASE), "the bridge saw:\n{seen}");
-    names(&seen)
+    let mut names = names(&seen);
+    if cfg!(target_os = "macos") {
+        names.remove("__CF_USER_TEXT_ENCODING");
+    }
+    names
 }
 
 fn allowed() -> BTreeSet<String> {
