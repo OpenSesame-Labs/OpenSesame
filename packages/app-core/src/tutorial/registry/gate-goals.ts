@@ -31,7 +31,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.guest"',
-      'focus "unlock.guest" "Select Try it without saving to start a temporary vault. Its items are deleted when it locks, unless you add a vault key first." side=top',
+      'focus "unlock.guest" "Select Try it without saving to practice. Use sample details. Locking a guest vault deletes its items unless you add a key first." side=top',
       'success "To keep items between sessions, add a vault key in Settings."',
       "end",
     ].join("\n"),
@@ -70,7 +70,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       'focus "unlock.signin" "Select a provider to sign in. Your vault still needs its own password, chosen next." side=top',
       'focus "unlock.local-only" "No account? Select this to create a vault without one." side=top',
       'wait target "unlock.create-password" event=appear timeout=60000',
-      'success "Choose a password and select Create my vault."',
+      'success "Enter a vault password of at least 12 characters twice. Select Create my vault."',
       "end",
     ].join("\n"),
   },
@@ -87,14 +87,14 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         'goal "gate.unlock"',
         creating
           ? 'say "A PIN protects the vault on this device only. To use a password instead, select Use a password instead."'
-          : 'say "Use an enrolled key to unlock your vault."',
+          : 'say "Use the same method you chose when you set up your vault."',
         creating
           ? 'focus "unlock.methods" "Select PIN, then select Next." side=bottom'
           : 'focus "unlock.methods" "Keep the selected method for this walkthrough." side=bottom',
         ...(creating
           ? FIRST_VAULT_PIN_STEPS
           : [
-              'focus "unlock.secret" "Enter the credential for the selected method." side=bottom',
+              'focus "unlock.secret" "Enter the password, PIN or recovery key for the selected option." side=bottom',
               'focus "unlock.submit" "Select Unlock. If you set up a second step, enter its code when asked." side=top',
             ]),
         'success "You can review vault keys and second steps in Settings → Security."',
@@ -114,12 +114,12 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
       return [
         "guide/1",
         'goal "gate.unlock.passkey"',
-        'say "A passkey uses your device authenticator, such as a fingerprint, face, security key or screen lock."',
+        'say "A passkey lets you use your fingerprint, face, screen lock or security key."',
         'focus "unlock.passkey" "Select the Passkey tab." side=bottom',
         creating
           ? FIRST_VAULT_PASSKEY_STEPS.join("\n")
           : 'focus "unlock.submit" "Select Unlock with passkey, then approve the prompt." side=top',
-        'success "If you enrolled a second step, enter its code when asked."',
+        'success "If asked, enter your verification code."',
         "end",
       ].join("\n");
     },
@@ -145,9 +145,9 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.setup.choose"',
-      'say "Choose a setup or select Skip all. You can change features later."',
-      'focus "setup.default" "Default turns on what most people use." side=bottom',
-      'focus "setup.minimal" "Minimal turns on only what a vault needs." side=bottom',
+      'say "Choose Default to save passwords right away."',
+      'focus "setup.default" "Default includes passwords. You can leave the other settings alone." side=bottom',
+      'focus "setup.minimal" "Minimal leaves passwords off. If you chose it, select Turn on passwords, cards and notes in your empty vault." side=bottom',
       'focus "setup.full" "Full turns on everything." side=bottom',
       'focus "setup.custom" "Custom lets you choose each feature." side=bottom',
       'success "Change these choices later in Settings → Features."',
@@ -161,7 +161,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.setup"',
-      'say "Configure the available features, or skip any tab."',
+      'say "You can skip these tabs and start using your vault."',
       'focus "setup.tabs" "Use these tabs to configure features, connections and sign-in." side=bottom',
       'focus "setup.finish" "Select Finish to save your choices, Skip this step to continue, or Skip all to finish setup." side=top',
       "end",
@@ -174,7 +174,7 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.setup.ways"',
-      'say "Choose which sign-in providers this installation offers."',
+      'say "You can save passwords without signing in. Skip this step unless you want to add a sign-in option."',
       'focus "setup.ways" "Add the providers you want to show on the sign-in screen. You can also use a vault without an account." side=bottom',
       'hint "setup.finish" "Select Finish to save your choices and return to sign-in." side=top',
       "end",
@@ -187,8 +187,8 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.setup.connectors"',
-      'say "Import existing connection references from a Nango-compatible directory. Tokens are not imported."',
-      'focus "setup.connectors" "Enter the directory endpoint and key, then select Sync." side=bottom',
+      'say "Skip this step for passwords. Use it only if you already have connections in a Nango directory."',
+      'focus "setup.connectors" "Enter the directory address and key, then select Sync." side=bottom',
       "end",
     ].join("\n"),
   },
@@ -207,12 +207,12 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
   },
   {
     id: "gate.broker.consent",
-    title: "Approve a static site's sign-in",
+    title: "Approve a website sign-in",
     routes: ["/broker/authorize"],
     guide: [
       "guide/1",
       'goal "gate.broker.consent"',
-      'say "A static site asked OpenSesame to sign you in. This window is OpenSesame\'s own: the site never sees your vault, only an identity assertion you choose to release."',
+      'say "A website wants to sign you in. It cannot see your vault."',
       'focus "broker.consent" "Review the requesting site and permissions. Select Allow or Deny, or sign in with a different account." side=bottom',
       'success "You can close this window when it says Done."',
       "end",
@@ -220,14 +220,14 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
   },
   {
     id: "gate.federation.return",
-    title: "Finish an identity-provider sign-in",
+    title: "Finish signing in",
     routes: ["/federation"],
     guide: [
       "guide/1",
       'goal "gate.federation.return"',
       'say "Wait while sign-in finishes."',
       'focus "federation.return" "If sign-in fails, select Back to sign-in and try again." side=bottom',
-      'success "A sign-in that finished takes you back to where you started."',
+      'success "After sign-in, you return to where you started."',
       "end",
     ].join("\n"),
   },

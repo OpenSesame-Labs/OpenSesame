@@ -17,18 +17,18 @@ import type { GuideGoalDescriptor } from "./goal-types.js";
 export const SETTINGS_GOALS: readonly GuideGoalDescriptor[] = [
   {
     id: "vault.password.change",
-    title: "Change your password",
+    title: "Change your vault password",
     routes: ["/settings/security"],
     libraryOnly: true,
     guide: [
       "guide/1",
       'goal "vault.password.change"',
-      'say "Your password opens this vault. You can change it while the vault is open, and nothing inside changes."',
+      'say "This changes how you unlock your vault. Your website passwords stay the same."',
       'navigate "/settings/security"',
       'wait route "/settings/security" timeout=15000',
-      'focus "settings.password" "Select this to choose a new password. It needs 12 characters or more. Never type a password into a tour." side=left',
+      'focus "settings.password" "Select Change beside Password." side=left',
       'wait target "settings.password" event=activate timeout=60000',
-      'success "Type the new password twice here."',
+      'success "Choose at least 12 characters. Enter the new password twice in the form."',
       "end",
     ].join("\n"),
   },
@@ -142,7 +142,7 @@ export const SETTINGS_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "settings.auto-lock.set"',
-      'say "The vault can lock automatically after a period of inactivity. Use your unlock method to open it again."',
+      'say "Choose how long to wait before locking your vault when you stop using it."',
       'navigate "/settings"',
       'wait route "/settings" timeout=15000',
       'focus "settings.auto-lock" "Choose only when I ask, or an idle time from one minute to twenty-four hours." side=top',

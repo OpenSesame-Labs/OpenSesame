@@ -42,6 +42,8 @@ export async function openSupport(page) {
 export async function openLibrary(page) {
   const sheet = await openSupport(page);
   await sheet.getByRole("tab", { name: "Tutorials", exact: true }).click();
+  const more = sheet.locator("details.support__more:not([open]) > summary");
+  if (await more.isVisible()) await more.click();
   await sheet.locator("[data-tutorial]").first().waitFor({ timeout: 10000 });
   return sheet;
 }

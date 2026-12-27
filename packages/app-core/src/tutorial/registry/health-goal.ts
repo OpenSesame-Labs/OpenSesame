@@ -12,7 +12,7 @@ export const HEALTH_REVIEW_GOAL = {
     'navigate "/vault/health"',
     'wait route "/vault/health" timeout=15000',
     'annotate "vault.health.summary" "Review how many passwords were checked and how many are weak, reused or aging." side=bottom',
-    'focus "vault.health.findings" "Review each finding and open the item to update its password." side=top',
+    'focus "vault.health.findings" "Start with a reused password. Change it on the website, then update the saved copy in your vault." side=top',
     "end",
   ].join("\n"),
 } satisfies GuideGoalDescriptor;

@@ -96,7 +96,7 @@ describe("asking whether OpenSesame is healthy", { timeout: 20_000 }, () => {
     expect(await stepOf()).toBe("Complete");
     expect(
       within(await tutorialCard()).getByText(
-        "Open an item to update its password.",
+        "Change a weak or reused password on the website first. Then update the saved password in your vault.",
       ),
     ).toBeTruthy();
     await finishTutorial(user);
@@ -113,7 +113,9 @@ describe("asking whether OpenSesame is healthy", { timeout: 20_000 }, () => {
 
     await openSupport(user);
     expect(
-      await screen.findByText("Open an item to update its password."),
+      await screen.findByText(
+        "Change a weak or reused password on the website first. Then update the saved password in your vault.",
+      ),
     ).toBeTruthy();
   }, 20_000);
 });

@@ -64,7 +64,7 @@ type TourProgress = { offset: number; count: number };
  * CoachHud.test.tsx re-derives it from the guide, so an edit that changes the
  * walk's length fails the meter test instead of drifting the counter silently.
  */
-export const FIRST_VAULT_SHELL_STEPS = 7;
+export const FIRST_VAULT_SHELL_STEPS = 6;
 
 /** Join the create page's steps to their continuation in the shell. */
 export function firstVaultTourProgress(target: string | null): TourProgress {
@@ -341,11 +341,13 @@ export function viewportDockStyle(
   };
 }
 
-const NARROW_FILTER_GOALS = new Set(["vault.item.find", "vault.item.accounts"]);
+const NARROW_FILTER_GOALS = new Set([
+  "vault.item.favorite",
+  "vault.item.accounts",
+]);
 const NARROW_FILTER_TARGETS = new Set([
   "vault.filter.favorites",
   "vault.filter.logins",
-  "shell.command-bar",
 ]);
 const GATE_CREATE = new Set([
   "unlock.create-password",
@@ -366,6 +368,7 @@ const BACK_BLOCKED_TARGETS = new Set([
   "item.editor.name",
   "item.copy-generated",
   "editor.password-options",
+  "editor.generate-password",
 ]);
 
 function narrowFilterHidden(goal: string, target: string): boolean {

@@ -86,6 +86,10 @@ const RECOVERY_TARGETS = {
   save: "item.editor.save",
 } as const;
 
+function saveRecoverySnapshot() {
+  return recoverySnapshot() || generationRecoverySnapshot();
+}
+
 function useRecoveryTarget(tour: GuideTourView, firstPassword: boolean) {
   const saving = firstPassword && tour.target === "item.editor.save";
   const copying = firstPassword && tour.target === "item.copy-generated";
@@ -94,7 +98,7 @@ function useRecoveryTarget(tour: GuideTourView, firstPassword: boolean) {
   const recovery = useSyncExternalStore(
     saving || copying || generating ? subscribeRecovery : noSubscription,
     saving
-      ? recoverySnapshot
+      ? saveRecoverySnapshot
       : copying
         ? copyRecoverySnapshot
         : generating

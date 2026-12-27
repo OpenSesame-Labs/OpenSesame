@@ -115,7 +115,7 @@ describe("the gate tutorials", () => {
         "Keep the selected method for this walkthrough.",
       );
       expect(goal?.guide).toContain(
-        "Enter the credential for the selected method.",
+        "Enter the password, PIN or recovery key for the selected option.",
       );
     } finally {
       known.mockRestore();

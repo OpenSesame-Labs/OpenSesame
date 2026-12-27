@@ -276,7 +276,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/tutorial/registry/areas.ts`,
-    hash: "9de149f0815a8fbfcaee94030771a5b6b57086c2fabacfc1738f699d7d36ac42",
+    hash: "9172aaf9c7dc2aebfe77cc1b253cd5e6ade7f8313801018ec4a09b08ed3fa188",
     exportName: "TUTORIAL_AREAS",
     assetName: "generated-data/tutorial-areas.json",
     declaration: "export const TUTORIAL_AREAS: readonly TutorialArea[] =",
@@ -316,7 +316,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "settings-goals",
-    "9df301569d6b037f479fc31e609c863015c550d9f83ebce7fdeb08bfeb496901",
+    "450e38269ec67fe6bf1af1ab9bbcfa5fad17c116d66c32c6f8f0e7220d6a6a10",
     ["SETTINGS_GOALS"],
   ),
   tutorialDataModule(
@@ -326,7 +326,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "keyboard-goals",
-    "9c781e4f8a0fb3cdc7c95391b3022f7876e6246b488aea62dad07cb1aee5a697",
+    "42b534b264e67fd2bead9d095101444c7f99b982f53cad53067941f8e722f90c",
     ["KEYBOARD_GOALS"],
   ),
   tutorialDataModule(
@@ -362,7 +362,7 @@ const generatedModules = Object.freeze([
   ),
   tutorialDataModule(
     "health-goal",
-    "8e04f737787fc2d09df151d2e28d8200b4893be57652f93e02cb4c0286b02a28",
+    "cda23804bac56ca84c7cb5761355a62fa1471df9d2c140e8c89254003ca0fae7",
     ["HEALTH_REVIEW_GOAL"],
   ),
 ]);

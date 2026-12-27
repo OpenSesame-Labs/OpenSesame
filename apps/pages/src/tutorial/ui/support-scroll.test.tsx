@@ -111,7 +111,7 @@ describe("support scroll, entry by entry", () => {
           name: "Where do I lock the vault?",
         }),
       );
-      await screen.findByText(/Locking drops the vault keys/);
+      await screen.findByText(/Select Lock beside your profile/);
       const body = panel.querySelector(".support__body");
       // The pair arrived in one breath; the question in it is still causal.
       expect(scrolled.length).toBeGreaterThan(0);
@@ -248,12 +248,14 @@ describe("tab follow and jump focus (Kimi a11y seat)", () => {
     const originalRect = HTMLElement.prototype.getBoundingClientRect;
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
       if (this.classList.contains("support__body")) return rect(100);
-      return rect(this.textContent?.includes("The lock sits") ? 300 : 60);
+      return rect(
+        this.textContent?.includes("Select Lock beside your profile")
+          ? 300
+          : 60,
+      );
     };
     try {
-      mount(
-        fakeAgentAnswering("The lock sits at the right of the statusline."),
-      );
+      mount(fakeAgentAnswering("Select Lock beside your profile."));
       await openPanel(user);
       await ask(user, "where is the lock");
       const chip = await screen.findByRole("button", {

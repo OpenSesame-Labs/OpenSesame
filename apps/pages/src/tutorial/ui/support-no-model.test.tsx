@@ -46,7 +46,7 @@ describe("support with nothing to answer", () => {
     );
 
     expect(
-      await screen.findByText(/Locking drops the vault keys held in memory/),
+      await screen.findByText(/Select Lock beside your profile/),
     ).toBeTruthy();
   });
 
@@ -64,12 +64,12 @@ describe("support with nothing to answer", () => {
     await user.type(field, "healthy{Enter}");
     expect(document.activeElement).toBe(
       screen.getByRole("button", {
-        name: "How do I tell whether OpenSesame is healthy?",
+        name: "How do I check my passwords?",
       }),
     );
     expect(
       await screen.findByRole("button", {
-        name: "How do I tell whether OpenSesame is healthy?",
+        name: "How do I check my passwords?",
       }),
     ).toBeTruthy();
     expect(

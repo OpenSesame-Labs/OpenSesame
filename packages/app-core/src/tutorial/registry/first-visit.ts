@@ -48,13 +48,13 @@ export const FIRST_VISIT_TOURS = {
   "/federation": ["gate.federation.return"],
   "/identity/authorize": ["identity.local.siop.authorize"],
 
-  // The vault. An empty one starts with the first item; after that, the way
-  // around, then finding things.
+  // The vault. An empty one starts with the first item; after that, finding
+  // a saved item, then navigation.
   "/vault": [
     "vault.item.first",
+    "vault.item.find",
     "shell.sections",
     "shell.sections.phone",
-    "vault.item.find",
     "vault.import",
     "vault.export",
     "vault.lock",
@@ -75,6 +75,7 @@ export const FIRST_VISIT_TOURS = {
   ],
   "/vault/list": [
     "vault.item.first",
+    "vault.item.existing",
     "vault.item.create",
     "vault.item.password-options",
     "vault.item.find",
@@ -223,7 +224,14 @@ export function firstVisitTour(
 ): Tutorial | null {
   const candidates = firstVisitCandidates(route);
   if (candidates.some((id) => answered.has(id))) return null;
+  // An empty or restricted vault must not fall through to a keyboard,
+  // integration or shell tour when its password guide is unavailable.
+  const basics =
+    route === "/vault" || route === "/vault/list" || route === "/vault/item"
+      ? TUTORIAL_AREAS.find((area) => area.id === "passwords")
+      : undefined;
   for (const id of candidates) {
+    if (basics && !basics.goals.includes(id)) continue;
     const goal = guideGoal(id);
     if (goal === null) continue;
     if (!tutorialStartsFrom(goal, route)) continue;
