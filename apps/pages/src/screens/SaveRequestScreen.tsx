@@ -56,28 +56,13 @@ function label(autocomplete: string): string {
     .replace(/\b\w/gu, (letter) => letter.toUpperCase());
 }
 
-export function SaveRequestScreen() {
-  const store = useVaultStore();
+function useSiteRequest(saved: boolean) {
   const [request, setRequest] = useState<SaveRequest | null>(null);
   const [type, setType] = useState<SaveRequestType>("login");
   const [source, setSource] = useState("");
   const [title, setTitle] = useState("");
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{
-    id: string;
-    topic: "backup" | "wallet" | null;
-  } | null>(null);
-  const openItem = useRef<HTMLAnchorElement>(null);
-  const changingPassword =
-    type === "login" &&
-    request?.fields.some(({ autocomplete }) => autocomplete === "new-password");
-
-  useEffect(() => {
-    if (saved && keyboardIsIdle()) landFocus(openItem.current);
-  }, [saved]);
-
   useEffect(() => {
     if (saved) return;
     const opener: Window | null = window.opener;
@@ -129,6 +114,38 @@ export function SaveRequestScreen() {
       return next;
     });
 
+  function clearRequest() {
+    setRequest(null);
+    setRevealed(new Set());
+  }
+  return {
+    request,
+    type,
+    source,
+    title,
+    setTitle,
+    revealed,
+    toggle,
+    error,
+    setError,
+    clearRequest,
+  };
+}
+
+function useSaveRequest() {
+  const store = useVaultStore();
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<{
+    id: string;
+    topic: "backup" | "wallet" | null;
+  } | null>(null);
+  const openItem = useRef<HTMLAnchorElement>(null);
+  const review = useSiteRequest(saved !== null);
+  const { request, source, type, title, setError, clearRequest } = review;
+  useEffect(() => {
+    if (saved && keyboardIsIdle()) landFocus(openItem.current);
+  }, [saved]);
+
   async function save() {
     if (!request || !source) return;
     setBusy(true);
@@ -150,8 +167,7 @@ export function SaveRequestScreen() {
       }
       await store.saveItem(result.item);
       const item = result.item;
-      setRequest(null);
-      setRevealed(new Set());
+      clearRequest();
       setSaved({
         id: item.id,
         topic:
@@ -184,6 +200,77 @@ export function SaveRequestScreen() {
     window.close();
   }
 
+  return { review, saved, openItem, busy, save, close };
+}
+
+function RequestedFields({
+  request,
+  type,
+  revealed,
+  toggle,
+}: {
+  request: SaveRequest;
+  type: SaveRequestType;
+  revealed: ReadonlySet<string>;
+  toggle: (key: string) => void;
+}) {
+  const changingPassword =
+    type === "login" &&
+    request.fields.some(({ autocomplete }) => autocomplete === "new-password");
+
+  return (
+    <>
+      <section className="detail__group" aria-label="Fields to save">
+        <h2 className="detail__grouphead">Fields</h2>
+        {request.fields.map((field, index) => {
+          const key = `${index}:${field.autocomplete}`;
+          const concealed = CONCEALED.has(field.autocomplete);
+          const name = label(field.autocomplete);
+          const skipped =
+            changingPassword &&
+            (field.autocomplete === "current-password" ||
+              field.autocomplete === "password");
+          return (
+            <FieldRow
+              key={key}
+              label={skipped ? `${name} · skipped` : name}
+              actions={
+                concealed ? (
+                  <RevealButton
+                    label={name}
+                    revealed={revealed.has(key)}
+                    onToggle={() => toggle(key)}
+                  />
+                ) : null
+              }
+            >
+              {concealed ? (
+                <ConcealedValue
+                  label={name}
+                  value={field.value}
+                  revealed={revealed.has(key)}
+                />
+              ) : (
+                <span className="frow__value">{field.value}</span>
+              )}
+            </FieldRow>
+          );
+        })}
+      </section>
+      {request.notes ? (
+        <section className="detail__group">
+          <h2 className="detail__grouphead">Notes</h2>
+          <p className="frow__notes">{request.notes}</p>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+export function SaveRequestScreen() {
+  const { review, saved, openItem, busy, save, close } = useSaveRequest();
+  const { request, source, type, title, setTitle, revealed, toggle, error } =
+    review;
   return (
     <div className="section__inner">
       <header className="section__head">
@@ -215,49 +302,12 @@ export function SaveRequestScreen() {
               onChange={(event) => setTitle(event.target.value)}
             />
           </div>
-          <section className="detail__group" aria-label="Fields to save">
-            <h2 className="detail__grouphead">Fields</h2>
-            {request.fields.map((field, index) => {
-              const key = `${index}:${field.autocomplete}`;
-              const concealed = CONCEALED.has(field.autocomplete);
-              const name = label(field.autocomplete);
-              const skipped =
-                changingPassword &&
-                (field.autocomplete === "current-password" ||
-                  field.autocomplete === "password");
-              return (
-                <FieldRow
-                  key={key}
-                  label={skipped ? `${name} · skipped` : name}
-                  actions={
-                    concealed ? (
-                      <RevealButton
-                        label={name}
-                        revealed={revealed.has(key)}
-                        onToggle={() => toggle(key)}
-                      />
-                    ) : null
-                  }
-                >
-                  {concealed ? (
-                    <ConcealedValue
-                      label={name}
-                      value={field.value}
-                      revealed={revealed.has(key)}
-                    />
-                  ) : (
-                    <span className="frow__value">{field.value}</span>
-                  )}
-                </FieldRow>
-              );
-            })}
-          </section>
-          {request.notes ? (
-            <section className="detail__group">
-              <h2 className="detail__grouphead">Notes</h2>
-              <p className="frow__notes">{request.notes}</p>
-            </section>
-          ) : null}
+          <RequestedFields
+            request={request}
+            type={type}
+            revealed={revealed}
+            toggle={toggle}
+          />
           <FailureNotice
             id="vault:save-request"
             title="Save in OpenSesame"

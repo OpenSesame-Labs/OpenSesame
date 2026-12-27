@@ -91,6 +91,23 @@ export function SetupTip(props: Props) {
   return <Candidate key={props.topic} {...props} session={session} />;
 }
 
+function useSetupLink(topic: SetupTopic) {
+  const { status, plan } = useComposition();
+  const roads = useConnectorRoads();
+  const backup = useSyncExternalStore(
+    subscribeLocalBackupTarget,
+    () => topic === "backup" && hasBackup(),
+  );
+  return status === "ready" && plan
+    ? setupLink(topic, plan, {
+        hasLocalAI: "LanguageModel" in globalThis,
+        canPair: topic === "autofill" && canSetUpAutofill(),
+        backupConfigured: backup,
+        connectorsOpen: roads.pages,
+      })
+    : null;
+}
+
 function Candidate({
   topic,
   missingType,
@@ -99,25 +116,11 @@ function Candidate({
   onDismiss,
   session,
 }: Props & { session: NonNullable<ContextType<typeof SetupSession>> }) {
-  const { status, plan } = useComposition();
   const id = answer(topic);
   const support = useSupportIfMounted();
-  const roads = useConnectorRoads();
-  const backup = useSyncExternalStore(
-    subscribeLocalBackupTarget,
-    () => topic === "backup" && hasBackup(),
-  );
+  const link = useSetupLink(topic);
   const [owner] = useState(() => Symbol());
   const [visible, setVisible] = useState(false);
-  const link =
-    status === "ready" && plan
-      ? setupLink(topic, plan, {
-          hasLocalAI: "LanguageModel" in globalThis,
-          canPair: topic === "autofill" && canSetUpAutofill(),
-          backupConfigured: backup,
-          connectorsOpen: roads.pages,
-        })
-      : null;
   const eligible =
     link !== null &&
     !support?.view.open &&

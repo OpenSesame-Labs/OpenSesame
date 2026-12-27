@@ -1,4 +1,4 @@
-import { itemTypeId, typeLabel } from "@opensesame/vault-core";
+import { type VaultItem, itemTypeId, typeLabel } from "@opensesame/vault-core";
 import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import {
@@ -29,21 +29,9 @@ function formatDate(iso: string): string {
   });
 }
 
-export function ItemDetail() {
-  const { itemId } = useParams();
-  const location = useLocation();
-  const { listPath, backLabel } = useVaultList(location.search);
-  const { items, folders, guest } = useVault();
-  const store = useVaultStore();
-  const tomb = store.activeTomb?.() ?? "";
-  const sharedItems = useSharedItems(tomb, items);
-  const { copied, failed, copy } = useCopyFeedback();
-  const { offer } = useContext(VaultTipContext);
+function useItemControls(itemId: string | undefined) {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [confirmPurge, setConfirmPurge] = useState(false);
-
-  const item = items.find((candidate) => candidate.id === itemId);
-  const { tool: share, ceremony } = useItemShare(item, location.search);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: itemId is the trigger, not an input — a revealed secret must not survive a move to another item
   useEffect(() => {
@@ -51,9 +39,6 @@ export function ItemDetail() {
     setConfirmPurge(false);
   }, [itemId]);
 
-  if (!item) return <ItemGone listPath={listPath} />;
-
-  const incoming = sharedItems.get(item.id)?.incoming ?? [];
   const toggle = (key: string) =>
     setRevealed((current) => {
       const next = new Set(current);
@@ -62,6 +47,28 @@ export function ItemDetail() {
       return next;
     });
 
+  return { revealed, toggle, confirmPurge, setConfirmPurge };
+}
+
+export function ItemDetail() {
+  const { itemId } = useParams();
+  const location = useLocation();
+  const { listPath, backLabel } = useVaultList(location.search);
+  const { items, folders, guest } = useVault();
+  const store = useVaultStore();
+  const tomb = store.activeTomb?.() ?? "";
+  const sharedItems = useSharedItems(tomb, items);
+  const copying = useCopyFeedback();
+  const { offer } = useContext(VaultTipContext);
+  const { revealed, toggle, confirmPurge, setConfirmPurge } =
+    useItemControls(itemId);
+
+  const item = items.find((candidate) => candidate.id === itemId);
+  const { tool: share, ceremony } = useItemShare(item, location.search);
+
+  if (!item) return <ItemGone listPath={listPath} />;
+
+  const incoming = sharedItems.get(item.id)?.incoming ?? [];
   const folder = folders.find((candidate) => candidate.id === item.folderId);
   const inTrash = item.deletedAt !== null;
 
@@ -109,9 +116,7 @@ export function ItemDetail() {
         item={item}
         revealed={revealed}
         toggle={toggle}
-        copied={copied}
-        failed={failed}
-        copy={copy}
+        {...copying}
         onUpdateSecret={async (next) => {
           await updateItemSecret(item, next, store.saveItem);
           offer("updated");
@@ -121,6 +126,36 @@ export function ItemDetail() {
       <RotationPanel item={item} scope={guest ? "" : tomb} />
       {ceremony}
 
+      <ItemExtras
+        item={item}
+        revealed={revealed}
+        toggle={toggle}
+        copying={copying}
+      />
+      {confirmPurge ? (
+        <p className="visually-hidden" role="alert">
+          Purging deletes the encrypted record permanently. Press the trash key
+          again to confirm — this cannot be undone.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ItemExtras({
+  item,
+  revealed,
+  toggle,
+  copying,
+}: {
+  item: VaultItem;
+  revealed: ReadonlySet<string>;
+  toggle: (key: string) => void;
+  copying: ReturnType<typeof useCopyFeedback>;
+}) {
+  const { copied, failed, copy } = copying;
+  return (
+    <>
       {item.fields.length > 0 ? (
         <section className="detail__group">
           <h2 className="detail__grouphead">Custom fields</h2>
@@ -170,13 +205,6 @@ export function ItemDetail() {
           </div>
         </section>
       ) : null}
-
-      {confirmPurge ? (
-        <p className="visually-hidden" role="alert">
-          Purging deletes the encrypted record permanently. Press the trash key
-          again to confirm — this cannot be undone.
-        </p>
-      ) : null}
-    </div>
+    </>
   );
 }

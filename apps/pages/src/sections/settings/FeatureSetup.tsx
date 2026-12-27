@@ -1,5 +1,6 @@
 import type { FeatureId } from "@opensesame/app-core/lib/capabilities/features.js";
 import { settingsPath } from "@opensesame/app-core/lib/crumbs.js";
+import type { EffectivePlan } from "@opensesame/capability-composition";
 import { useEffect, useRef } from "react";
 import {
   Link,
@@ -20,6 +21,16 @@ import { useVault } from "../../lib/vault/hooks.js";
 import { useEnabledIdentityViews } from "../identity/identity-views.js";
 import { providerTileItems } from "./provider-tile-items.js";
 import { ResetSetupCheck } from "./ResetSetupCheck.js";
+
+function focusProvider(group: Element | null | undefined) {
+  // A chosen service can still need a repository. Its switch stays off
+  // until then, but its setup page is already useful.
+  landFocus(
+    group?.querySelector(".conn-tile.is-on a[href]") ??
+      group?.querySelector("[data-backup-choice] a[href]") ??
+      group?.querySelector("a[href]"),
+  );
+}
 
 /** A suggestion is an explicit jump to a control. Ordinary Settings visits,
  * Back and rail previews keep their normal landing. Never activate a switch. */
@@ -47,14 +58,7 @@ export function useSetupLanding() {
       location.hash === "#integration-backups" ||
       location.hash === "#integration-password-reset"
     ) {
-      const group = panel.current?.querySelector(location.hash);
-      // A chosen service can still need a repository. Its switch stays off
-      // until then, but its setup page is already useful.
-      landFocus(
-        group?.querySelector(".conn-tile.is-on a[href]") ??
-          group?.querySelector("[data-backup-choice] a[href]") ??
-          group?.querySelector("a[href]"),
-      );
+      focusProvider(panel.current?.querySelector(location.hash));
     }
   }, [location, navigation]);
   return panel;
@@ -89,9 +93,7 @@ export function FeatureSetup({
   feature: FeatureId;
   selected?: string | undefined;
 }) {
-  const [params] = useSearchParams();
   const { plan, generation } = useComposition();
-  const roads = useConnectorRoads();
   if (!plan?.policyValid) return null;
   if (
     feature === "directory" &&
@@ -105,33 +107,46 @@ export function FeatureSetup({
     plan.capabilities["sharing.live"]?.approved
   )
     return <LiveSetup />;
-  if (feature === "autofill") {
-    if (
-      !plan.capabilities["vault.browser-autofill"]?.approved &&
-      !featureSetup(plan, "autofill")
-    )
-      return null;
-    return (
-      <p className="setup-tip">
-        <a
-          href="https://github.com/OpenSesame-Labs/OpenSesame/blob/main/apps/browser-extension-autofill/README.md#build-and-install"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Set up the Chrome extension and the OpenSesame app on this computer.
-          Open the installation and pairing guide on GitHub.
-        </a>
-      </p>
-    );
-  }
-  if (
+  if (feature === "autofill") return <AutofillSetup plan={plan} />;
+  if (feature === "connections") return <ConnectionSetup plan={plan} />;
+  if (canCheckReset(feature, plan))
+    return <ResetSetupCheck key={generation} plan={plan} />;
+  return null;
+}
+
+function canCheckReset(feature: FeatureId, plan: EffectivePlan) {
+  return (
     feature === "password-reset" &&
     plan.capabilities["ai.password-reset"]?.approved &&
     plan.network.externalServices === "allow" &&
     !plan.conflicts.length
+  );
+}
+
+function AutofillSetup({ plan }: { plan: EffectivePlan }) {
+  if (
+    !plan.capabilities["vault.browser-autofill"]?.approved &&
+    !featureSetup(plan, "autofill")
   )
-    return <ResetSetupCheck key={generation} plan={plan} />;
-  if (feature !== "connections" || !roads.pages) return null;
+    return null;
+  return (
+    <p className="setup-tip">
+      <a
+        href="https://github.com/OpenSesame-Labs/OpenSesame/blob/main/apps/browser-extension-autofill/README.md#build-and-install"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Set up the Chrome extension and the OpenSesame app on this computer.
+        Open the installation and pairing guide on GitHub.
+      </a>
+    </p>
+  );
+}
+
+function ConnectionSetup({ plan }: { plan: EffectivePlan }) {
+  const [params] = useSearchParams();
+  const roads = useConnectorRoads();
+  if (!roads.pages) return null;
   const group = params.get("setup");
   if (group !== "backups" && group !== "password-reset") {
     if (

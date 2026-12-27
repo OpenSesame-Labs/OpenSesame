@@ -37,6 +37,18 @@ function resetRunHint(phase: VaultResetRunPhase | null): string | null {
   }
 }
 
+function useResetRunPhase(scope: string, itemId: string) {
+  // The module can finish activating after this panel mounts. Follow
+  // its run tracker as soon as the real subscription becomes available.
+  const subscribeRuns = useSyncExternalStore(
+    subscribePasswordResetVaultUi,
+    () => passwordResetVaultUiSeams.subscribeRuns,
+  );
+  return useSyncExternalStore(subscribeRuns, () =>
+    passwordResetVaultUiSeams.runPhaseFor(scope, itemId),
+  );
+}
+
 export function useRotationPanel(item: VaultItem, scope: string) {
   const typeId = itemTypeId(item);
   const mode = itemRotationMode(typeId);
@@ -58,15 +70,7 @@ export function useRotationPanel(item: VaultItem, scope: string) {
     () => subscribeRotationQueue(() => setRevision((value) => value + 1)),
     [],
   );
-  // The module can finish activating after this panel mounts. Follow
-  // its run tracker as soon as the real subscription becomes available.
-  const subscribeRuns = useSyncExternalStore(
-    subscribePasswordResetVaultUi,
-    () => passwordResetVaultUiSeams.subscribeRuns,
-  );
-  const runPhase = useSyncExternalStore(subscribeRuns, () =>
-    passwordResetVaultUiSeams.runPhaseFor(scope, item.id),
-  );
+  const runPhase = useResetRunPhase(scope, item.id);
 
   useEffect(() => {
     if (mode === "automatic" && origin && scope && item.deletedAt === null)

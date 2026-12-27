@@ -10,6 +10,7 @@ import {
   readCommand,
 } from "@opensesame/app-core/lib/command-bar/parse.js";
 import type { SlashSuggestion } from "@opensesame/app-core/lib/command-bar/slash.js";
+import type { AppCommand } from "@opensesame/app-core/lib/command-bar/types.js";
 import { listedItems } from "@opensesame/vault-core";
 import {
   type FormEvent,
@@ -52,112 +53,108 @@ function useCommandNames(items: ReturnType<typeof useVault>["items"]) {
     [items],
   );
 }
-function useCommandRunner() {
+
+function useCommandActions() {
   const navigate = useNavigate();
-  const base = useHref("/");
-  const activation = useCommandActivation();
-  // The on-device model reads what the parser cannot, when it is on.
   const [assist] = useContributions("command-assist");
   const copy = useCopySecret();
-  const { items, status: vaultStatus } = useVault();
+  const { items, status } = useVault();
+  const names = useCommandNames(items);
+  const { notice, setNotice, tip, report } = useCommandNotice();
+  function noMatch(text: string, reason: string) {
+    report(reason, !assist && !text.startsWith("/") ? "assist" : undefined);
+  }
+  async function execute(command: AppCommand, current: () => boolean) {
+    let topic: "assist" | "autofill" | undefined =
+      !assist && command.action === "help" ? "assist" : undefined;
+    const outcome = await executeCommand(command, {
+      onPasswordCopied: () => {
+        topic = "autofill";
+      },
+      navigate: (path) => {
+        if (current()) navigate(path);
+      },
+      copy: (value) =>
+        current() ? copy(value) : Promise.resolve("unavailable"),
+      items: () => (current() ? items : []),
+      vaultLocked: () => !current() || status !== "unlocked",
+    });
+    return { outcome, topic };
+  }
+  return {
+    navigate,
+    assist,
+    names,
+    notice,
+    setNotice,
+    tip,
+    report,
+    noMatch,
+    execute,
+  };
+}
+
+function useCommandRunner() {
+  const actions = useCommandActions();
+  const { navigate, assist, names, notice, setNotice, tip } = actions;
+  const base = useHref("/");
+  const activation = useCommandActivation();
   const [value, setValue] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
-  const { notice, setNotice, tip, report } = useCommandNotice();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { canAsk, support } = useSupportRoad(assist != null);
 
-  const names = useCommandNames(items);
-  const ports = useMemo(
-    () => ({
-      navigate: (path: string) => navigate(path),
-      copy,
-      items: () => items,
-      vaultLocked: () => vaultStatus !== "unlocked",
-    }),
-    [copy, items, navigate, vaultStatus],
-  );
-
-  const run = useCallback(
-    async (utterance: string) => {
-      const text = utterance.trim();
-      if (!text || busy) return;
-      const current = activation.capture();
-      if (current === null || !current()) return;
-      const local = runScreenCommand(text, {
-        base,
-        navigate,
-        support,
-        guide: () => setGuideOpen(true),
-      });
-      if (local) {
-        if (local.ok) setValue("");
-        setNotice(local.message);
-        return;
-      }
-      setBusy(true);
-      setNotice("Working…");
-      try {
-        const interpreted = orSearch(
-          assist
-            ? await assist.interpret(text, { itemNames: names })
-            : readCommand(text),
-          text,
-          names,
-        );
-        if (!current()) return;
-        if (interpreted.source === "none") {
-          if (canAsk && support !== null) {
-            support.open("ask");
-            void support.ask(text);
-            setNotice(null);
-            setValue("");
-            return;
-          }
-          report(
-            interpreted.reason,
-            !assist && !text.startsWith("/") ? "assist" : undefined,
-          );
+  async function run(utterance: string) {
+    const text = utterance.trim();
+    if (!text || busy) return;
+    const current = activation.capture();
+    if (current === null || !current()) return;
+    const local = runScreenCommand(text, {
+      base,
+      navigate,
+      support,
+      guide: () => setGuideOpen(true),
+    });
+    if (local) {
+      if (local.ok) setValue("");
+      setNotice(local.message);
+      return;
+    }
+    setBusy(true);
+    setNotice("Working…");
+    try {
+      const interpreted = orSearch(
+        assist
+          ? await assist.interpret(text, { itemNames: names })
+          : readCommand(text),
+        text,
+        names,
+      );
+      if (!current()) return;
+      if (interpreted.source === "none") {
+        if (canAsk && support !== null) {
+          support.open("ask");
+          void support.ask(text);
+          setNotice(null);
+          setValue("");
           return;
         }
-        let topic: "assist" | "autofill" | undefined =
-          !assist && interpreted.command.action === "help"
-            ? "assist"
-            : undefined;
-        const outcome = await executeCommand(interpreted.command, {
-          onPasswordCopied: () => {
-            topic = "autofill";
-          },
-          navigate: (path) => {
-            if (current()) ports.navigate(path);
-          },
-          copy: (value) =>
-            current() ? ports.copy(value) : Promise.resolve("unavailable"),
-          items: () => (current() ? ports.items() : []),
-          vaultLocked: () => !current() || ports.vaultLocked(),
-        });
-        if (!current()) return;
-        report(outcome.message, topic);
-        if (outcome.ok) setValue("");
-      } finally {
-        if (!current()) setNotice(null);
-        setBusy(false);
+        actions.noMatch(text, interpreted.reason);
+        return;
       }
-    },
-    [
-      activation,
-      assist,
-      base,
-      busy,
-      canAsk,
-      names,
-      navigate,
-      ports,
-      report,
-      setNotice,
-      support,
-    ],
-  );
+      const { outcome, topic } = await actions.execute(
+        interpreted.command,
+        current,
+      );
+      if (!current()) return;
+      actions.report(outcome.message, topic);
+      if (outcome.ok) setValue("");
+    } finally {
+      if (!current()) setNotice(null);
+      setBusy(false);
+    }
+  }
 
   return {
     value,

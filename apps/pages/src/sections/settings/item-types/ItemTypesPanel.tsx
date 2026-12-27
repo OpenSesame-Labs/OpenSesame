@@ -38,16 +38,9 @@ import "./item-types.css";
 
 type View = "types" | "marketplace";
 
-export function ItemTypesPanel({
-  setup,
-}: {
-  setup?: { setupType?: string; creating?: boolean };
-}) {
-  const files = useItemTypeFiles();
-  // The head, not the panel: the lit control has to be small enough for the
-  // tutorial card to sit beside it (ADR 0163), and the list below is long.
-  const guide = useGuideTarget<HTMLDivElement>("settings.item-types");
-  const [view, setView] = useState<View>("types");
+type Setup = { setupType?: string; creating?: boolean };
+
+function usePackList(setup: Setup | undefined) {
   const pack = setup?.setupType ? packEntry(setup.setupType) : undefined;
   const [search, setQuery] = useState<string>();
   const query = search ?? pack?.title ?? "";
@@ -61,10 +54,6 @@ export function ItemTypesPanel({
     );
   }, [pack, setup]);
   const snapshot = usePackSnapshot();
-  const packs = usePackActions(snapshot);
-  const market = useMarketplaces(view === "marketplace", files);
-  const { busy, outcome: fileOutcome, install, remove } = useFileActions(files);
-  const outcome = packs.outcome ?? fileOutcome;
   // Built-ins a capability contributes: their switch is the capability's.
   const managed = new Set(
     useContributions("item-kind").map((entry) => entry.kind),
@@ -82,6 +71,52 @@ export function ItemTypesPanel({
           }))
           .filter((group) => group.rows.length > 0)
       : matches;
+  return { panel, pack, query, setQuery, snapshot, groups };
+}
+
+function CreateItemLink({
+  pack,
+  query,
+  creating,
+}: {
+  pack: ReturnType<typeof packEntry>;
+  query: string;
+  creating: boolean | undefined;
+}) {
+  if (
+    !creating ||
+    !pack ||
+    query !== pack.title ||
+    !itemTypeRegistry().has(pack.id) ||
+    !isCreatableItemKind(pack.id)
+  )
+    return null;
+  return (
+    <p className="setup-tip">
+      <Link to={`/vault/new/${pack.id}`}>Create a new item · {pack.title}</Link>
+    </p>
+  );
+}
+
+function PendingPacks({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label = `Installing ${count} item ${count === 1 ? "type" : "types"}`;
+  return (
+    <span className="pack__spin" role="img" aria-label={label} title={label} />
+  );
+}
+
+export function ItemTypesPanel({ setup }: { setup?: Setup }) {
+  const files = useItemTypeFiles();
+  // The head, not the panel: the lit control has to be small enough for the
+  // tutorial card to sit beside it (ADR 0163), and the list below is long.
+  const guide = useGuideTarget<HTMLDivElement>("settings.item-types");
+  const [view, setView] = useState<View>("types");
+  const { panel, pack, query, setQuery, snapshot, groups } = usePackList(setup);
+  const packs = usePackActions(snapshot);
+  const market = useMarketplaces(view === "marketplace", files);
+  const { busy, outcome: fileOutcome, install, remove } = useFileActions(files);
+  const outcome = packs.outcome ?? fileOutcome;
   // Types a person wrote or took from a marketplace, beside the built-ins.
   const community = itemTypeRegistry()
     .list()
@@ -93,14 +128,7 @@ export function ItemTypesPanel({
         <h2>Item types</h2>
         <span className="itype-head__end">
           <span className="itype-count">{packTally(snapshot)}</span>
-          {snapshot.pending > 0 ? (
-            <span
-              className="pack__spin"
-              role="img"
-              aria-label={`Installing ${snapshot.pending} item ${snapshot.pending === 1 ? "type" : "types"}`}
-              title={`Installing ${snapshot.pending} item ${snapshot.pending === 1 ? "type" : "types"}`}
-            />
-          ) : null}
+          <PendingPacks count={snapshot.pending} />
           {outcome ? (
             <StatusMark tone={outcome.tone} label={outcome.text} />
           ) : null}
@@ -140,17 +168,11 @@ export function ItemTypesPanel({
               onQuery={setQuery}
               onToggle={packs.toggle}
             />
-            {setup?.creating &&
-            pack &&
-            query === pack.title &&
-            itemTypeRegistry().has(pack.id) &&
-            isCreatableItemKind(pack.id) ? (
-              <p className="setup-tip">
-                <Link to={`/vault/new/${pack.id}`}>
-                  Create a new item · {pack.title}
-                </Link>
-              </p>
-            ) : null}
+            <CreateItemLink
+              pack={pack}
+              creating={setup?.creating}
+              query={query}
+            />
             {community > 0 || query === "" ? (
               <InstalledTypes files={files} busy={busy} onRemove={remove} />
             ) : null}

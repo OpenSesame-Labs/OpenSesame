@@ -23,6 +23,10 @@ import { ManifestCard } from "./ManifestCard.js";
 import { type ImportFlow, useImportFlow } from "./useImportFlow.js";
 import "./import.css";
 
+function importedItems(stage: Extract<ImportFlow["stage"], { step: "done" }>) {
+  return !stage.restored && (stage.added > 0 || (stage.updated ?? 0) > 0);
+}
+
 function StageBody({
   flow,
   onClose,
@@ -113,9 +117,7 @@ function StageBody({
             updated={stage.updated}
             onClose={onClose}
           />
-          {!stage.restored &&
-          !error &&
-          (stage.added > 0 || (stage.updated ?? 0) > 0) ? (
+          {!error && importedItems(stage) ? (
             <SetupTip topic="backup" onOpen={onClose} />
           ) : null}
         </>

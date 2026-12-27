@@ -63,6 +63,12 @@ function Schedule({
   );
 }
 
+function usePasswordUpdated(): boolean {
+  const { action } = useContext(VaultTipContext);
+  const { state } = useLocation();
+  return action === "updated" || state?.passwordUpdated === true;
+}
+
 /**
  * Says what rotation is before any control, and — for a website password —
  * whether anything installed will actually change it. Default installs no
@@ -78,15 +84,13 @@ function Explainer({
   readiness: PasswordResetReadinessSnapshot | null;
 }) {
   const { plan } = useComposition();
-  const { action } = useContext(VaultTipContext);
-  const { state } = useLocation();
+  const updated = usePasswordUpdated();
   const roads = useConnectorRoads();
   const gap =
     mode === "automatic" && readiness?.ok === false
       ? rotationGap(readiness.reason, plan, roads.pages)
       : null;
   // An edit already has one place for the optional setup link.
-  const updated = action === "updated" || state?.passwordUpdated === true;
   const setup =
     updated && readiness?.ok === false && readiness.reason === "feature-off"
       ? null

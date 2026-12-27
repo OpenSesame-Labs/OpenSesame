@@ -270,13 +270,15 @@ export function Recommender(): null {
     };
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let mounted = true;
+    const guidanceFor = (trigger: RecommendationTrigger) => {
+      if (hold(trigger)) return null;
+      const guidance = loadGuidance();
+      return tipsMaySpeak(guidance) && !vaultStore.getSnapshot().decoy
+        ? guidance
+        : null;
+    };
     const consider = async (trigger: RecommendationTrigger) => {
-      if (
-        hold(trigger) ||
-        !tipsMaySpeak(loadGuidance()) ||
-        vaultStore.getSnapshot().decoy
-      )
-        return;
+      if (!guidanceFor(trigger)) return;
       // Readiness is asked only where a recommendation turns on it.
       const passwordResetBlocker =
         trigger === "password.generated" &&
@@ -289,13 +291,8 @@ export function Recommender(): null {
       // person who switched guidance off meanwhile, or a shell that is
       // gone, is not answered with a recommendation recorded as made.
       if (!mounted) return;
-      const guidance = loadGuidance();
-      if (
-        hold(trigger) ||
-        !tipsMaySpeak(guidance) ||
-        vaultStore.getSnapshot().decoy
-      )
-        return;
+      const guidance = guidanceFor(trigger);
+      if (!guidance) return;
       const now = live.current;
       const facts: RecommendationFacts = {
         featureOn: now.device.featureOn,

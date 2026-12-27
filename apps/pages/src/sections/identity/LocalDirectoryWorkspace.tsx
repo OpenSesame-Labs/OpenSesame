@@ -34,20 +34,12 @@ export function LocalDirectoryWorkspace({ kind }: { kind: LocalIdentityKind }) {
   return <DirectoryWorkspace key={`${tomb}:${kind}`} tomb={tomb} kind={kind} />;
 }
 
-function DirectoryWorkspace({
-  tomb,
-  kind,
-}: {
-  tomb: string;
-  kind: LocalIdentityKind;
-}) {
+function useDirectoryRoute(
+  tomb: string,
+  listPath: string,
+  forContacts: boolean,
+) {
   const navigate = useNavigate();
-  const { hash, state } = useLocation();
-  const forContacts = kind === "person" && state?.forContacts === true;
-  const [params] = useSearchParams();
-  const selectedId = identityRecordId(hash);
-  const action = params.get("action");
-  const listPath = `/identity?view=${KIND_VIEW[kind]}`;
   const model = useDirectory(tomb, (next, command) => {
     const id =
       command.action === "create"
@@ -67,6 +59,24 @@ function DirectoryWorkspace({
       state: forContacts ? { forContacts: true } : null,
     });
   });
+  return model;
+}
+
+function DirectoryWorkspace({
+  tomb,
+  kind,
+}: {
+  tomb: string;
+  kind: LocalIdentityKind;
+}) {
+  const navigate = useNavigate();
+  const { hash, state } = useLocation();
+  const forContacts = kind === "person" && state?.forContacts === true;
+  const [params] = useSearchParams();
+  const selectedId = identityRecordId(hash);
+  const action = params.get("action");
+  const listPath = `/identity?view=${KIND_VIEW[kind]}`;
+  const model = useDirectoryRoute(tomb, listPath, forContacts);
   const { directory, draft, setDraft, busy, seeding, error, load } = model;
   const label = LABELS[kind];
   const entries =

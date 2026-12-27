@@ -44,6 +44,14 @@ export const VaultTipContext = createContext<ReturnType<typeof useVaultTip>>({
   offer: () => {},
 });
 
+function needsBackup(item: VaultItem) {
+  return (
+    item.kind === "secret" ||
+    (item.kind === "account" && passwordMethod(item) !== undefined) ||
+    (item.kind === "credential" && item.method.type === "password")
+  );
+}
+
 export function VaultSetupTip({ item }: { item: VaultItem }) {
   const { action } = useContext(VaultTipContext);
   const { state } = useLocation();
@@ -61,12 +69,5 @@ export function VaultSetupTip({ item }: { item: VaultItem }) {
   if (item.kind === "card" || itemTypeId(item) === "bank-account") {
     return <SetupTip topic="wallet" />;
   }
-  if (
-    item.kind === "secret" ||
-    (item.kind === "account" && passwordMethod(item)) ||
-    (item.kind === "credential" && item.method.type === "password")
-  ) {
-    return <SetupTip topic="backup" />;
-  }
-  return null;
+  return needsBackup(item) ? <SetupTip topic="backup" /> : null;
 }

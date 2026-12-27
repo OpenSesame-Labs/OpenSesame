@@ -133,6 +133,14 @@ function FeatureBindingFace({
   );
 }
 
+function selectedForSetup(provider: Provider, bound: boolean) {
+  return provider.category === "backup_recovery" &&
+    !bound &&
+    isHistorySelected(provider.id)
+    ? true
+    : undefined;
+}
+
 export function FeatureBindingTile({
   provider,
   href,
@@ -171,13 +179,7 @@ export function FeatureBindingTile({
   return (
     <li
       className={`conn-tile${enabled ? " is-on" : ""}`}
-      data-backup-choice={
-        provider.category === "backup_recovery" &&
-        !bound &&
-        isHistorySelected(provider.id)
-          ? true
-          : undefined
-      }
+      data-backup-choice={selectedForSetup(provider, bound)}
     >
       <div className="conn-tile__row">
         {provider.id === "github" ? (
