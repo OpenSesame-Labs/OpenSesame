@@ -99,18 +99,18 @@ function KeyFields({ plan, state, onState, local }: Props) {
         />
       )}
       {local || state.keySubject === "app" ? (
-        <FieldShell
-          label="API key"
-          type="password"
-          value={state.key}
-          placeholder={preset?.keyPrefix ? `${preset.keyPrefix}…` : ""}
-          autoComplete="new-password"
-          mono
-          onValueChange={(key) => onState({ ...state, key })}
-        />
-      ) : null}
-      {local || state.keySubject === "app" ? (
-        <VaultTypeOffer id="api-key" />
+        <>
+          <FieldShell
+            label="API key"
+            type="password"
+            value={state.key}
+            placeholder={preset?.keyPrefix ? `${preset.keyPrefix}…` : ""}
+            autoComplete="new-password"
+            mono
+            onValueChange={(key) => onState({ ...state, key })}
+          />
+          <VaultTypeOffer id="api-key" />
+        </>
       ) : null}
       <FieldShell
         label="API"

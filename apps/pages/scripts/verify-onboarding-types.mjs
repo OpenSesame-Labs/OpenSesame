@@ -64,6 +64,106 @@ async function install(page, name, phone) {
   ).toBeVisible();
 }
 
+const mode = (page, name) => page.getByRole("radio", { name, exact: true });
+
+async function createVault(page) {
+  await page.goto(origin + base);
+  await page.getByLabel("Password", { exact: true }).fill(OWN_PASSWORD);
+  await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
+  await page.getByRole("button", { name: "Create my vault" }).click();
+  const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
+  await sheet.getByRole("button", { name: "I’ve saved it" }).click();
+  await waitOpen(page);
+  console.log("Created vault and acknowledged recovery key");
+  await checkTypes(page, []);
+  console.log("Fresh vault has everyday types only");
+}
+
+async function offerFollowsGitAuthentication(page, phone) {
+  await nativeVisit(page, base, "connections/git");
+  await mode(page, "HTTPS token").waitFor();
+  await expect(offer(page, "Token")).toBeVisible();
+  await expect(offer(page, "SSH key")).toHaveCount(0);
+  await mode(page, "SSH private key").check();
+  await expect(offer(page, "SSH key")).toBeVisible();
+  await expect(offer(page, "Token")).toHaveCount(0);
+  await mode(page, "SSH agent").check();
+  await expect(offer(page, "SSH key")).toHaveCount(0);
+  await mode(page, "SSH private key").check();
+  await install(page, "SSH key", phone);
+  console.log("SSH prompt follows private key authentication");
+}
+
+async function connectAlgolia(page, context, phone) {
+  const authority = await routeNativeApiAuthority(context, harness);
+  const fixture = authority.fixtures.find(
+    (row) => row.providerId === "algolia",
+  );
+  assert.ok(fixture);
+  await nativeVisit(page, base, "connections/algolia");
+  await page
+    .getByRole("heading", { name: fixture.name, exact: true })
+    .waitFor();
+  const radio = page.getByRole("radio", { name: "API Key", exact: true });
+  if (await radio.count()) await radio.check();
+  await expect(offer(page, "API key")).toBeVisible();
+  await fillNativeApiFixture(page, fixture);
+  const before = authority.state.calls.length;
+  if (!phone) await install(page, "API key", phone);
+  assert.equal(authority.state.calls.length, before);
+  await page
+    .getByRole("button", {
+      name: `Verify and connect ${fixture.name}`,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("img", { name: /^Algolia (connected|access verified)$/ })
+    .waitFor();
+  assert.ok(
+    authority.state.calls.some((call) => call.providerId === "algolia"),
+  );
+  console.log(
+    "Connected to test provider",
+    phone ? "without installing" : "after installing",
+  );
+}
+
+async function choicesSurviveReload(page, phone) {
+  await page.reload();
+  const password = page.getByLabel(/password/i).first();
+  await password.fill(OWN_PASSWORD);
+  await password.press("Enter");
+  await page
+    .getByRole("button", { name: "Lock vault" })
+    .locator("visible=true")
+    .first()
+    .waitFor();
+  await checkTypes(page, phone ? ["SSH key"] : ["SSH key", "API key"]);
+  await nativeVisit(page, base, "connections/git");
+  await mode(page, "SSH private key").check();
+  await expect(offer(page, "SSH key")).toHaveCount(0);
+}
+
+async function offerFollowsOauthClientSecret(page, phone) {
+  await nativeVisit(page, base, "connections/agentmail");
+  await page.getByRole("radio", { name: "Bring Your Own OAuth App" }).check();
+  const auth = page.getByLabel("Token endpoint authentication", {
+    exact: true,
+  });
+  await auth.selectOption("none");
+  await expect(offer(page, "OAuth client")).toHaveCount(0);
+  await auth.selectOption("client_secret_basic");
+  await install(page, "OAuth client", phone);
+  await checkTypes(
+    page,
+    phone
+      ? ["SSH key", "OAuth client"]
+      : ["SSH key", "API key", "OAuth client"],
+  );
+  console.log("OAuth prompt follows client secret selection");
+}
+
 async function walk(phone) {
   const { page, context } = await harness.newPage(browser, {
     device: phone ? phoneContext({ width: 390, height: 844 }) : undefined,
@@ -72,90 +172,11 @@ async function walk(phone) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.name));
   try {
-    await page.goto(origin + base);
-    await page.getByLabel("Password", { exact: true }).fill(OWN_PASSWORD);
-    await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
-    await page.getByRole("button", { name: "Create my vault" }).click();
-    const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
-    await sheet.getByRole("button", { name: "I’ve saved it" }).click();
-    await waitOpen(page);
-    console.log("Created vault and acknowledged recovery key");
-    await checkTypes(page, []);
-    console.log("Fresh vault has everyday types only");
-    await nativeVisit(page, base, "connections/git");
-    const mode = (name) => page.getByRole("radio", { name, exact: true });
-    await mode("HTTPS token").waitFor();
-    await expect(offer(page, "Token")).toBeVisible();
-    await expect(offer(page, "SSH key")).toHaveCount(0);
-    await mode("SSH private key").check();
-    await expect(offer(page, "SSH key")).toBeVisible();
-    await expect(offer(page, "Token")).toHaveCount(0);
-    await mode("SSH agent").check();
-    await expect(offer(page, "SSH key")).toHaveCount(0);
-    await mode("SSH private key").check();
-    await install(page, "SSH key", phone);
-    console.log("SSH prompt follows private key authentication");
-    const authority = await routeNativeApiAuthority(context, harness);
-    const fixture = authority.fixtures.find(
-      (row) => row.providerId === "algolia",
-    );
-    assert.ok(fixture);
-    await nativeVisit(page, base, "connections/algolia");
-    await page
-      .getByRole("heading", { name: fixture.name, exact: true })
-      .waitFor();
-    const radio = page.getByRole("radio", { name: "API Key", exact: true });
-    if (await radio.count()) await radio.check();
-    await expect(offer(page, "API key")).toBeVisible();
-    await fillNativeApiFixture(page, fixture);
-    const before = authority.state.calls.length;
-    if (!phone) await install(page, "API key", phone);
-    assert.equal(authority.state.calls.length, before);
-    await page
-      .getByRole("button", {
-        name: `Verify and connect ${fixture.name}`,
-        exact: true,
-      })
-      .click();
-    await page
-      .getByRole("img", { name: /^Algolia (connected|access verified)$/ })
-      .waitFor();
-    assert.ok(
-      authority.state.calls.some((call) => call.providerId === "algolia"),
-    );
-    console.log(
-      "Connected to test provider",
-      phone ? "without installing" : "after installing",
-    );
-    await page.reload();
-    const password = page.getByLabel(/password/i).first();
-    await password.fill(OWN_PASSWORD);
-    await password.press("Enter");
-    await page
-      .getByRole("button", { name: "Lock vault" })
-      .locator("visible=true")
-      .first()
-      .waitFor();
-    await checkTypes(page, phone ? ["SSH key"] : ["SSH key", "API key"]);
-    await nativeVisit(page, base, "connections/git");
-    await mode("SSH private key").check();
-    await expect(offer(page, "SSH key")).toHaveCount(0);
-    await nativeVisit(page, base, "connections/agentmail");
-    await page.getByRole("radio", { name: "Bring Your Own OAuth App" }).check();
-    const auth = page.getByLabel("Token endpoint authentication", {
-      exact: true,
-    });
-    await auth.selectOption("none");
-    await expect(offer(page, "OAuth client")).toHaveCount(0);
-    await auth.selectOption("client_secret_basic");
-    await install(page, "OAuth client", phone);
-    await checkTypes(
-      page,
-      phone
-        ? ["SSH key", "OAuth client"]
-        : ["SSH key", "API key", "OAuth client"],
-    );
-    console.log("OAuth prompt follows client secret selection");
+    await createVault(page);
+    await offerFollowsGitAuthentication(page, phone);
+    await connectAlgolia(page, context, phone);
+    await choicesSurviveReload(page, phone);
+    await offerFollowsOauthClientSecret(page, phone);
     assert.deepEqual(errors, []);
     console.log("Choices survived reload", phone ? "phone" : "desktop");
   } catch (error) {
