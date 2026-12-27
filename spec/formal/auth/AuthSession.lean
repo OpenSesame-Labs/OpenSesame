@@ -218,7 +218,7 @@ end OpenSesame.AuthPolicy.Session
 
 namespace OpenSesame.AuthPolicy.SignOut
 
-/-! `signOutDefault` (app-core session-exit.ts lines 48–88). Each local
+/-! `signOutDefault` (app-core session-exit.ts lines 48–92). Each local
 clearing step runs inside `step` (lines 52–58), which catches a throw and only
 marks the exit incomplete. What each step clears, browser storage, the notice
 UI and `settleSignOut`'s network outcome are outside the model. -/
@@ -236,9 +236,9 @@ def steps : List Step := [.fenceLocalSignOut, .cancelAllTransactions, .clearFede
 
 structure Exit where (attempted : List Step) (incomplete settles : Bool)
 
-/-- The run for the steps that throw (`fails`); the vault locks when it is open
-or awaiting a second step (lines 77–79); an incomplete exit reports and returns
-before `settleSignOut` (lines 80–87). -/
+/-- The run for the steps that throw (`fails`); the vault locks when it is
+open, or awaiting a second step or its trusted contacts (lines 77–83); an
+incomplete exit reports and returns before `settleSignOut` (lines 84–91). -/
 def signOut (fails : Step → Bool) (vaultOpen : Bool) : Exit :=
   let attempted := steps ++ (if vaultOpen then [.lockVault] else [])
   ⟨attempted, attempted.any fails, !(attempted.any fails)⟩

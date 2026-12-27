@@ -41,7 +41,8 @@ The thirty-five controls disable or alter:
   trust-generation bump on reload, the socket registry's generation check and
   the per-request `isCurrent` capture;
 - sign-out (`signout` group, app-core `session-exit.ts`): the catching runner,
-  the `endSession` step, a step run outside the runner and the lock guard.
+  the `endSession` step, a step run outside the runner and, in the lock guard,
+  the second-step and trusted-contact conditions, one control each.
 
 The scratch copy links the database package so PGlite can apply the real
 migrations, and copies the translator helpers (`spec/auth-verification/source/ast.mjs`)

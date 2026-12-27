@@ -74,7 +74,11 @@ function signOutDefault(intent: SignOutIntent = "leave"): void {
     ),
   );
   step(() => endSession({ signOut: true }));
-  if (vaultStore.isUnlocked() || vaultStore.getSnapshot().awaitingSecondStep) {
+  if (
+    vaultStore.isUnlocked() ||
+    vaultStore.getSnapshot().awaitingSecondStep ||
+    vaultStore.getSnapshot().trustedUnlock
+  ) {
     step(() => vaultStore.lock());
   }
   if (incomplete) {

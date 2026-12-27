@@ -318,7 +318,7 @@ describe("Lean auth policy correspondence", () => {
     expect(body?.slice(13).map(tokensOf)).toEqual(tail.map(sourceTokens));
     const lock = body?.[12];
     const guard =
-      "vaultStore.isUnlocked() || vaultStore.getSnapshot().awaitingSecondStep";
+      "vaultStore.isUnlocked() || vaultStore.getSnapshot().awaitingSecondStep || vaultStore.getSnapshot().trustedUnlock";
     expect(lock && ts.isIfStatement(lock) && !lock.elseStatement).toBe(true);
     if (lock && ts.isIfStatement(lock))
       expect(tokensOf(lock.expression)).toBe(sourceTokens(guard));

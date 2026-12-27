@@ -4958,14 +4958,14 @@
       "04263147"
     ],
     "packages/app-core/src/lib/vault/store-unlock-trusted-custody.test.ts": [
-      "8c2a570f",
-      "eeef1dae",
-      "75704a17",
-      "5b092050",
-      "c73a99d0",
-      "739d2afe",
-      "c4497eb2",
-      "bf018ea7"
+      "a99178d6",
+      "adbab71f",
+      "6da2f4c2",
+      "86405fa8",
+      "e8fb8048",
+      "5876040b",
+      "0af6a619",
+      "ca82e7f5"
     ],
     "packages/app-core/src/lib/vault/store-unlock-lifecycle.test.ts": [
       "00463e76",

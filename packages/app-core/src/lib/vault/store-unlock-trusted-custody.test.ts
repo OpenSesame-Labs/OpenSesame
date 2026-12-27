@@ -1,6 +1,11 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { federationSeams } from "../federation.js";
+import { identitySeams } from "../identity.js";
+import { signOut } from "../session-exit.js";
 import { trustedUnlockSeams } from "../trusted-unlock.js";
 import { readFile } from "../vfs.js";
+import { vaultStore } from "./store.js";
+import { PASSWORD } from "./store-ops.fixture.js";
 import {
   MARKER,
   MARKER_PATH,
@@ -68,4 +73,60 @@ it("cancel revokes an in-flight real contact proof before it can publish custody
     gate.release();
     await refused;
   }
+});
+
+describe("signing out while trusted contacts are being asked", () => {
+  /** The device's own vault, past its second step and waiting for a contact. */
+  async function waitingVault() {
+    const fixture = await pendingTotp();
+    const [contact] = await trustedContacts(fixture.store, fixture.code, 1);
+    if (!contact) throw new Error("the fixture made no contact");
+    fixture.store.lock();
+    vaultStore.lock();
+    vaultStore.rehydrate();
+    await vaultStore.unlock(PASSWORD);
+    await vaultStore.confirmTotp(await fixture.code());
+    vi.spyOn(identitySeams, "endSession").mockImplementation(() => {});
+    vi.spyOn(federationSeams, "clearSession").mockImplementation(() => {});
+    expect(vaultStore.getSnapshot().trustedUnlock?.name).toBe("Family");
+    return contact;
+  }
+
+  it("opens on the approval when nobody signed out", async () => {
+    const contact = await waitingVault();
+    await vaultStore.confirmTrustedContact(contact);
+    expect(vaultStore.isUnlocked()).toBe(true);
+  });
+
+  it("refuses an approval that arrives after sign-out", async () => {
+    const contact = await waitingVault();
+    signOut();
+    expect(vaultStore.getSnapshot().trustedUnlock).toBeNull();
+    await expect(vaultStore.confirmTrustedContact(contact)).rejects.toThrow(
+      "No trusted-contact approval is waiting",
+    );
+    expect(vaultStore.isUnlocked()).toBe(false);
+  });
+
+  it("refuses an approval already on its way at sign-out", async () => {
+    const contact = await waitingVault();
+    const started = deferred();
+    const gate = deferred();
+    const authenticate = trustedUnlockSeams.authenticate;
+    vi.spyOn(trustedUnlockSeams, "authenticate").mockImplementation(
+      async (...args) => {
+        await authenticate(...args);
+        started.release();
+        await gate.promise;
+      },
+    );
+    const approval = expect(
+      vaultStore.confirmTrustedContact(contact),
+    ).rejects.toThrow();
+    await started.promise;
+    signOut();
+    gate.release();
+    await approval;
+    expect(vaultStore.isUnlocked()).toBe(false);
+  });
 });
