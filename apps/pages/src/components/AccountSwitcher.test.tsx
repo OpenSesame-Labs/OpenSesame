@@ -336,7 +336,9 @@ describe("AccountSwitcher — the roads out", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 
-  it("calls the person in their own vault you, never a guest", () => {
+  const own = { guest: false, decoy: false };
+  const decoy = { guest: true, decoy: true };
+  it.each([own, decoy])("says you in a vault or its decoy: %o", (kind) => {
     accountSeams.describeAccount = () => ({
       name: "guest-1",
       detail: "prn · 8f3c · provisional",
@@ -347,7 +349,7 @@ describe("AccountSwitcher — the roads out", () => {
     vaultHooksSeams.useVault = () => ({
       ...vaultStore.getSnapshot(),
       status: "unlocked",
-      guest: false,
+      ...kind,
     });
     renderSwitcher();
     openMenu();
