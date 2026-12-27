@@ -1,7 +1,9 @@
-import { drawRingGlyphs } from "./draw-ring-glyphs.js";
-import type { DialLayout, RingSpec } from "./layout-types.js";
+export { drawOverlay };
 
-export { drawOverlay } from "./draw-overlay-index.js";
+import { drawCipherRingGlyphs } from "./draw-cipher-glyphs.js";
+import { drawOverlay } from "./draw-overlay-index.js";
+import { drawTickRingGlyphs } from "./draw-tick-ring.js";
+import type { DialLayout, RingSpec } from "./layout-types.js";
 
 export function paintRingLayer(
   g: CanvasRenderingContext2D,
@@ -14,4 +16,40 @@ export function paintRingLayer(
   if (!g) return;
   drawRingGlyphs(g, layout, q, k, ink, dpr);
   q.lastK = k;
+}
+
+export function drawRingGlyphs(
+  g: CanvasRenderingContext2D,
+  layout: DialLayout,
+  q: RingSpec,
+  k: number,
+  ink: [number, number, number],
+  dpr: number,
+): void {
+  g.setTransform(dpr, 0, 0, dpr, -q.bx0 * dpr, -q.by0 * dpr);
+  g.clearRect(q.bx0, q.by0, q.bx1 - q.bx0, q.by1 - q.by0);
+  if (q.isTick) {
+    drawTickRingGlyphs(g, layout, q, k, ink);
+    return;
+  }
+  drawCipherRingGlyphs(g, layout, q, k, ink, dpr);
+}
+
+export function paintDialStaticFrame(input: {
+  layout: DialLayout;
+  rings: RingSpec[];
+  lit: number;
+  ink: [number, number, number];
+  ringCanvasRefs: Map<number, HTMLCanvasElement>;
+  overlay: HTMLCanvasElement | null;
+}): void {
+  const { layout, rings, lit, ink, ringCanvasRefs, overlay } = input;
+  const d = window.devicePixelRatio || 1;
+  for (const q of rings) {
+    const cv = ringCanvasRefs.get(q.i);
+    const g = cv?.getContext("2d");
+    if (g) paintRingLayer(g, layout, q, q.to, ink, d);
+  }
+  const og = overlay?.getContext("2d");
+  if (og) drawOverlay(og, layout, rings, lit, ink, d);
 }
