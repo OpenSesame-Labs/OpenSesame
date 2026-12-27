@@ -81,8 +81,12 @@ async function circleForm(page, run) {
     `${stop("trusted-contacts-form")}: the circle name can be entered`,
   );
   harness.check(
-    (await form.getByRole("group", { name: "People", exact: true }).count()) ===
-      1,
+    (await form
+      .getByRole("group", {
+        name: "People who approve unlocks on this device",
+        exact: true,
+      })
+      .count()) === 1,
     `${stop("trusted-contacts-form")}: the circle's people are grouped and named`,
   );
   harness.check(
