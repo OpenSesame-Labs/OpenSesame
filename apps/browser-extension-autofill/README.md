@@ -52,12 +52,14 @@ computer. Setup and approvals currently require terminal commands.
    can generate that code with [the plugin pairing command](../../docs/operators/plugins.md).
    Only enter it in your own vault on the site you chose. You can skip
    this step if the plugin is already on and you just want to fill logins.
-3. **Pair Chrome.** Open the extension and start pairing. This is a
-   separate approval for Chrome. Keep this code in the extension. Check that the
-   code on your computer matches the one in the extension before approving.
-   Pair again after restarting Chrome.
-4. **Choose a site.** On the sign-in page, open the extension and turn it on
-   for that site. Click the username or password field and press
+3. **Choose a site.** Go to its sign-in page and open the extension. Check
+   the site address, turn on the site switch and accept Chrome's permission
+   prompt. The pairing button appears once the site is enabled.
+4. **Pair Chrome.** Start pairing in the extension. This is a separate
+   approval for Chrome. Check that the code on your computer matches the
+   one in the extension before approving. Keep this code out of the vault's
+   plugin field. Pair again after restarting Chrome.
+5. **Fill a login.** Click the username or password field and press
    `Alt+Shift+O`. If asked, approve just the requested field on this
    computer and retry. Each fill needs its own approval.
 
