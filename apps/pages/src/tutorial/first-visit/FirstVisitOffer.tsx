@@ -57,9 +57,15 @@ export const firstVisitSeams = {
   delayMs: 900,
   /** How often a waiting offer looks again for the sheet to have closed. */
   retryMs: 1000,
-  /** A sheet or dialog owns the screen: an offer waits for it to close. */
+  /**
+   * A sheet or dialog owns the screen, or a step marked `data-holds-tour`
+   * does (joining a live session): an offer waits for it to go, since one
+   * drawn above it moves the control being pressed.
+   */
   modalOpen: (): boolean =>
-    document.querySelector('[aria-modal="true"], dialog[open]') !== null,
+    document.querySelector(
+      '[aria-modal="true"], dialog[open], [data-holds-tour]',
+    ) !== null,
   /**
    * An editor is open, or something on the page is unsaved. A tour navigates
    * as it goes, and navigating away from an editor discards the draft, so a
