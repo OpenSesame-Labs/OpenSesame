@@ -74,9 +74,16 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
   const synced = state === "synced";
   const failed = state === "paused" || state === "changed";
   const supported = canSyncFile();
-  const download = () => {
+  const syncButton = useRef<HTMLButtonElement>(null);
+  const retryFocus = useRef(false);
+  useEffect(() => {
+    if (busy || !retryFocus.current) return;
+    retryFocus.current = false;
+    if (keyboardIsIdle()) landFocus(syncButton.current);
+  }, [busy]);
+  const download = async () => {
     try {
-      backupFile.download(scope);
+      await backupFile.download(scope);
       setError(false);
       dismiss?.();
     } catch {
@@ -104,13 +111,15 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
       {error && <p>Download failed. Try exporting from the vault.</p>}
       {supported && !synced && (
         <FormCommit
+          buttonRef={syncButton}
           label={failed ? "Choose file again" : "Sync to file"}
           icon={<IconRefresh size={18} />}
           busy={busy}
           disabled={busy || state === "checking"}
           onClick={async () => {
             setBusy(true);
-            await backupFile.choose(scope);
+            const outcome = await backupFile.choose(scope);
+            retryFocus.current = outcome !== "synced";
             setBusy(false);
             if (backupFile.state(scope) === "synced") dismiss?.();
           }}
@@ -265,12 +274,14 @@ function useBackupSetup(done: () => void) {
     );
   }
 
-  function download() {
-    if (!scope) return;
+  async function download() {
+    if (!scope || busy) return;
+    setBusy(true);
     try {
-      backupFile.download(scope);
+      await backupFile.download(scope);
       done();
     } catch {
+      setBusy(false);
       setMessage("Download failed. Try again or choose another option.");
     }
   }

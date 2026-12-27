@@ -7,6 +7,7 @@ import {
 import { writeSavedItems } from "@opensesame/app-core/lib/vault/item-writes.js";
 import * as policy from "@opensesame/app-core/lib/vault/password-history.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { withBodyWriteLock } from "@opensesame/app-core/lib/vault/vault-shared-locks.js";
 import {
   BODY_PATH,
   HEADER_PATH,
@@ -108,7 +109,12 @@ it("offers a one-time copy after creation and edit, unless a backup is configure
     .mockImplementation(() => undefined);
   const copy = screen.getByRole("button", { name: "Download encrypted copy" });
   copy.focus();
-  fireEvent.click(copy);
+  await withBodyWriteLock(PERSONAL_TOMB, async () => {
+    fireEvent.click(copy);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(download).not.toHaveBeenCalled();
+  });
+  await waitFor(() => expect(download).toHaveBeenCalledOnce());
   expect(document.activeElement).toBe(list);
   const [blob, name] = download.mock.calls[0];
   expect(name).toMatch(/\.json$/);
@@ -161,6 +167,7 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   await act(async () => {
     fireEvent.click(sync);
   });
+  expect(document.activeElement).toBe(sync);
   expect(binding).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "Sync to file" }));
   await waitFor(() => expect(binding).toBeDefined());
@@ -232,7 +239,7 @@ it("offers a download and explicit opt-out when file access is unavailable", asy
   fireEvent.click(
     screen.getByRole("button", { name: "Download encrypted copy" }),
   );
-  expect(download).toHaveBeenCalledOnce();
+  await waitFor(() => expect(download).toHaveBeenCalledOnce());
   expect(done).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Continue without a backup"));
   expect(done).toHaveBeenCalledOnce();
@@ -310,7 +317,7 @@ it("can finish with a one-time download after declining file access", async () =
   fireEvent.click(
     screen.getByRole("button", { name: "Download encrypted copy" }),
   );
-  expect(download).toHaveBeenCalledOnce();
+  await waitFor(() => expect(download).toHaveBeenCalledOnce());
   expect(save).not.toHaveBeenCalled();
   expect(done).toHaveBeenCalledOnce();
 });

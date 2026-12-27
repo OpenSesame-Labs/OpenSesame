@@ -21,6 +21,8 @@ import {
 } from "@opensesame/app-core/lib/vault/offline-backup-file.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { sealMark } from "@opensesame/app-core/lib/vault/store-fresh.js";
+import { readTombHeader } from "@opensesame/app-core/lib/vault/store-header.js";
+import { withBodyWriteLockOrBare } from "@opensesame/app-core/lib/vault/vault-shared-locks.js";
 import { openOwnedDatabase } from "@opensesame/app-core/ports.js";
 import { isFunction } from "@opensesame/os-domain";
 import { z } from "zod";
@@ -181,6 +183,21 @@ async function write(handle: FileSystemFileHandle, text: string) {
   }
 }
 
+// The store may be replacing both the wrapping header and the sealed body.
+// Capture one generation under its lock, then release before external I/O.
+function capture(scope: string) {
+  return withBodyWriteLockOrBare(current(scope).tomb, async () => {
+    const vault = current(scope);
+    const header = readTombHeader(vault.tomb);
+    const seal = sealMark(vault.tomb);
+    if (!header || !seal || fileScope({ ...vault, header }) !== scope)
+      throw new Error("Vault changed");
+    const file = offlineBackupFile({ ...vault, header });
+    const mark = await fingerprint(JSON.stringify([seal, header]));
+    return { file, mark, revision: header.bodyRev ?? 0 };
+  });
+}
+
 /** Re-read the binding inside the cross-tab lock, including after Stop. */
 async function update(
   scope: string,
@@ -200,13 +217,10 @@ async function update(
     const problem = await checkFile(previous);
     if (problem) return problem;
   }
-  const vault = current(scope);
-  const revision = vault.header?.bodyRev ?? 0;
-  const seal = sealMark(vault.tomb);
-  if (!seal || (previous && previous.revision > revision)) return "paused";
-  const mark = await fingerprint(JSON.stringify([seal, vault.header]));
+  const { file, revision, mark } = await capture(scope);
+  if (previous && previous.revision > revision) return "paused";
   if (previous?.mark === mark) return "synced";
-  const { text } = offlineBackupFile(current(scope));
+  const { text } = file;
   const digest = await fingerprint(text);
   current(scope);
   await write(handle, text);
@@ -273,8 +287,11 @@ export const backupFile = {
       return "paused" as const;
     }
   },
-  download(scope: string) {
-    const { text, fileName } = offlineBackupFile(current(scope));
+  async download(scope: string) {
+    const {
+      file: { text, fileName },
+    } = await capture(scope);
+    current(scope);
     downloadBlob(new Blob([text], { type: "application/json" }), fileName);
   },
 };
