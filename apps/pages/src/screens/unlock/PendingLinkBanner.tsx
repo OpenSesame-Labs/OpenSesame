@@ -26,9 +26,10 @@ import { recoverPendingFederatedLink } from "@opensesame/app-core/lib/guest-auth
 import { setStatusNotice } from "@opensesame/app-core/lib/notices.js";
 import { signOut } from "@opensesame/app-core/lib/session-exit.js";
 import { describeOutcome } from "@opensesame/app-core/screens/unlock/pending-link-banner-model.js";
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useSyncExternalStore } from "react";
 import { IconKey } from "../../components/IconKey.js";
 import { IconSignOut } from "../../components/Icons.js";
+import { unlockCeremonyStore } from "../../lib/unlock-ceremony-store.js";
 import { ResetLeftNotice } from "./ResetLeftNotice.js";
 
 export function PendingLinkBanner() {
@@ -40,6 +41,10 @@ export function PendingLinkBanner() {
   }, []);
 
   const [, bump] = useReducer((epoch: number) => epoch + 1, 0);
+  const unlocking = useSyncExternalStore(
+    unlockCeremonyStore.subscribe,
+    unlockCeremonyStore.getSnapshot,
+  );
 
   const outcome = readAuthOutcome();
   const model = outcome ? describeOutcome(outcome) : null;
@@ -82,6 +87,8 @@ export function PendingLinkBanner() {
           <IconKey
             label="Sign out"
             small
+            // The vault would still open behind a sign-out pressed now.
+            disabled={unlocking}
             onClick={() => {
               signOut();
               bump();

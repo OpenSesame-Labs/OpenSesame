@@ -15,8 +15,15 @@ import {
   listNotices,
   pushNotice,
 } from "@opensesame/app-core/lib/notices.js";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { unlockCeremonyStore } from "../../lib/unlock-ceremony-store.js";
 import { PendingLinkBanner } from "./PendingLinkBanner.js";
 
 afterEach(() => {
@@ -49,6 +56,17 @@ describe("PendingLinkBanner", () => {
     render(<PendingLinkBanner />);
 
     expect(screen.getByText(/Signed in as sam@acme.com/)).toBeTruthy();
+  });
+
+  it("offers no sign-out while a vault is being unlocked", () => {
+    storeAuthOutcome({ kind: "authenticated", who: "sam@acme.com" });
+    render(<PendingLinkBanner />);
+    const key = screen.getByRole("button", { name: "Sign out" });
+    expect(key.hasAttribute("disabled")).toBe(false);
+    act(() => unlockCeremonyStore.begin());
+    expect(key.hasAttribute("disabled")).toBe(true);
+    act(() => unlockCeremonyStore.end());
+    expect(key.hasAttribute("disabled")).toBe(false);
   });
 
   it("sends a link failure to the tray and spends the stored record", () => {

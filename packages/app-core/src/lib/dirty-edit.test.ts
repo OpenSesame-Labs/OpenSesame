@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  DRAFT_SAVE_MS,
   anyDirtyEdit,
   hasDraftSaver,
   holdDirtyEdit,
@@ -85,6 +86,18 @@ describe("dirty edits", () => {
     expect(hasDraftSaver()).toBe(true);
     await saveDirtyDrafts();
     expect(order.sort()).toEqual(["no", "ok"]);
+  });
+
+  it("stops waiting for a saver that never answers", async () => {
+    vi.useFakeTimers();
+    registerDraftSaver("stuck", () => new Promise(() => {}));
+    const saved = vi.fn();
+    void saveDirtyDrafts().then(saved);
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_MS - 1);
+    expect(saved).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(saved).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("drops a saver when its editor unmounts", async () => {

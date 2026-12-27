@@ -1,7 +1,8 @@
-import { type ReactElement, Suspense, lazy, useId, useRef } from "react";
+import { type ReactElement, Suspense, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { IconHelp, IconX } from "../../components/Icons.js";
 import { useModalFocus } from "../../lib/modal-focus.js";
+import { lazy } from "../../lib/stale-asset.js";
 import { FirstVisitOffer } from "../first-visit/FirstVisitOffer.js";
 import { useGateSeat } from "../gate-seat.js";
 import { useGuideTarget } from "../registry/react.jsx";
