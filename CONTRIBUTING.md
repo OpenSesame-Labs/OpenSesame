@@ -76,6 +76,13 @@ Reviewers must reject plans requiring another package release, a compatibility
 shim, or an untested assumption about persistent state. CI checks the two
 fields on opening, editing and updating a ready PR.
 
+Keep each PR within **400 added plus deleted lines and 20 files**. At 300
+lines or 16 files the hook lists the largest changes. Root npm and Cargo
+lockfiles and binary files count toward the file limit only. A move counts
+as deletion and addition. Check the full branch with
+`node scripts/quality/pr-scope-gate.mjs --push-refs </dev/null`. Split by
+independently reversible behavior so each layer has its own rollback plan.
+
 **One purpose, at most one package.** Each PR must build and merge on its own
 without coordinating another package release. Keep its tests and necessary
 lockfile or documentation edits together. Split unrelated cleanup, other
