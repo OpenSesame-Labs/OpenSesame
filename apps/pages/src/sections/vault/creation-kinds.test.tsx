@@ -42,12 +42,15 @@ import {
   vi,
 } from "vitest";
 
-const vault = vi.hoisted(() => ({
-  current: { items: [] as VaultItem[], folders: [] as Folder[] },
-}));
+const vault = vi.hoisted(() => {
+  const items: VaultItem[] = [];
+  const folders: Folder[] = [];
+  return { current: { items, folders } };
+});
 const saveItem = vi.hoisted(() => vi.fn(async () => undefined));
 
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -166,6 +169,40 @@ describe("what a Personal plan offers when an item is created", () => {
     expect(filters).not.toContain("/vault?f=passkey");
     expect(filters).not.toContain("/vault?f=certificate");
     expect(filters).not.toContain("/vault?f=drop");
+  });
+
+  it.each([
+    ["hides an empty specialised type", 0, false, "/vault", false],
+    ["lists it once the vault holds one", 1, false, "/vault", true],
+    ["lists it with the hidden items", 0, true, "/vault", true],
+    ["lists it while it is open", 0, false, "/vault?f=passport", true],
+  ])("%s", (_, held, showHidden, selectedTo, listed) => {
+    const row = { label: "", order: 0 };
+    const { container } = render(
+      <MemoryRouter>
+        <VaultRail
+          items={[]}
+          folders={[]}
+          counts={{
+            all: held,
+            favorites: 0,
+            trash: 0,
+            byKind: new Map([["passport", held]]),
+            byFolder: new Map(),
+          }}
+          selectedTo={selectedTo}
+          showHidden={showHidden}
+          kinds={[
+            { ...row, id: "account", segment: "accounts" },
+            { ...row, id: "passport", segment: "passports" },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+    const has = (href: string) =>
+      container.querySelector(`a[href="${href}"]`) !== null;
+    expect(has("/vault?f=account")).toBe(true);
+    expect(has("/vault?f=passport")).toBe(listed);
   });
 
   it("still finds the drop already sealed in this vault", () => {

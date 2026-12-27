@@ -150,14 +150,17 @@ try {
       await page.getByRole("combobox", { name: /type/i }).count(),
       0,
     );
-    assert.ok(await page.getByLabel("Name", { exact: true }).inputValue());
+    // A person's form opens with no invented labels (ADR 0232); a program
+    // asks for them with "suggest", below.
+    const named = await page.getByLabel("Name", { exact: true }).inputValue();
+    assert.equal(named, "");
     if (kind === "account") {
       const password = page.getByLabel("Password", { exact: true });
       assert.equal((await password.inputValue()).length, 20);
       assert.equal(await password.getAttribute("type"), "password");
-      assert.match(
+      assert.equal(
         await page.getByLabel("Username / ID", { exact: true }).inputValue(),
-        /^user_/,
+        "",
       );
     }
   }

@@ -1,8 +1,15 @@
+import {
+  approvedPlan,
+  readySnapshot,
+} from "@opensesame/app-core/lib/capabilities/__tests__/plan-fixtures.js";
+import { activatedGeneration } from "@opensesame/app-core/lib/capabilities/change.js";
 import type {
   RouteContribution,
   ShellWrapperContribution,
   UnlockEffectContribution,
 } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
+import type { CompositionSnapshot } from "@opensesame/app-core/lib/capabilities/store-types.js";
+import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Outlet } from "react-router";
 /** @vitest-environment jsdom */
@@ -205,13 +212,51 @@ describe("App", () => {
       "/connections/github",
       "/wallet",
       "/activity",
+      "/live",
     ]) {
       const { unmount } = renderApp(route);
-      expect(screen.getByText("Not available here.")).toBeTruthy();
-      expect(screen.getByRole("link", { name: "Vault" })).toBeTruthy();
+      expect(screen.getByText("This page is off.")).toBeTruthy();
+      expect(
+        screen.getByRole("link", { name: "Back to your vault" }),
+      ).toBeTruthy();
       expect(screen.queryByText("vault welcome")).toBeNull();
       unmount();
     }
+  });
+
+  it("never calls a page off when it is on and failed, or is still loading", () => {
+    env.vaultStatus = "unlocked";
+    const base = capabilityPorts.compositionStore.getSnapshot();
+    const read = vi.spyOn(capabilityPorts.compositionStore, "getSnapshot");
+    const show = (
+      lifecycle: CompositionSnapshot["lifecycle"],
+      generation: number,
+      route = "/connections",
+    ) => {
+      const plan = approvedPlan(["connectors.external"]);
+      read.mockReturnValue({
+        ...base,
+        ...readySnapshot(plan, generation),
+        lifecycle,
+      });
+      return renderApp(route);
+    };
+    const done = activatedGeneration();
+    const failed = { "connectors.external": "approved-not-loaded" } as const;
+
+    const pending = show(failed, done + 1);
+    expect(screen.queryByText(/This page/)).toBeNull();
+    expect(screen.queryByText("vault welcome")).toBeNull();
+    pending.unmount();
+
+    const broken = show(failed, done);
+    expect(screen.getByText("This page didn’t load.")).toBeTruthy();
+    expect(screen.queryByText("This page is off.")).toBeNull();
+    broken.unmount();
+
+    // The section works; it just has no such page.
+    show({ "connectors.external": "active" }, done, "/connections/a/b/c");
+    expect(screen.getByText("vault welcome")).toBeTruthy();
   });
 
   it("nests contributed shell wrappers around the shell, outermost first", () => {

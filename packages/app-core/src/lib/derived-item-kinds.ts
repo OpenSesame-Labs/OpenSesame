@@ -27,3 +27,14 @@ export function derivedKindOrder(id: string, index: number): number {
 export function derivedKindSegment(id: string, fallback: string): string {
   return LEGACY_SEGMENT.get(id) ?? fallback;
 }
+
+/**
+ * A specialised derived type (bank accounts, passports, SSH keys): any but the
+ * accounts, cards and notes most people use. The rail lists one once the vault
+ * holds an item of it; before that it is a hidden entry, so a new vault opens
+ * on a few everyday types, not on thirty empty rows. New item offers every
+ * type either way.
+ */
+export function isSpecialisedKind(id: string): boolean {
+  return DERIVED_ITEM_KINDS.includes(id) && !LEGACY_ORDER.has(id);
+}

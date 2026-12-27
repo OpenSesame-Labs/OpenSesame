@@ -361,9 +361,7 @@ describe("vault editor route types", () => {
     await userEvent.click(screen.getByRole("link", { name: "New card" }));
     expect(screen.queryByLabelText("Username")).toBeNull();
     expect(screen.getByLabelText("Cardholder")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toMatch(
-      /^Card /,
-    );
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("");
     expect(screen.queryByLabelText("Type")).toBeNull();
     await userEvent.click(screen.getByRole("link", { name: "New any type" }));
     expect(screen.getByLabelText("Type")).toBeTruthy();

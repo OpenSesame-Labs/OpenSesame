@@ -2,9 +2,7 @@ import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
 import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import {
   acceptsDraftUsername,
-  isGeneratedDraftName,
   nameForPickedFile,
-  newItemDraft,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
 import { overlapCast } from "@opensesame/os-domain";
 import {
@@ -53,7 +51,14 @@ import {
 } from "./item-editor-persist.js";
 import { NativeItemFields } from "./NativeItemFields.js";
 import { SecretValueField } from "./SecretInput.js";
-import { readKeptDraftId, useKeptDraft, useSeededDraft } from "./seed-draft.js";
+import {
+  blankDraft,
+  named,
+  readKeptDraftId,
+  typedName,
+  useKeptDraft,
+  useSeededDraft,
+} from "./seed-draft.js";
 import { TypedFieldInputs } from "./TypedFields.js";
 import { useEditorPath } from "./useEditorPath.js";
 
@@ -175,16 +180,8 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     folder: Folder | null = selectedFolder ?? null,
   ) => {
     path.stage(folder ?? undefined);
-    // A name the previous type generated belongs to that type, so it is
-    // replaced with this type's own; a name the person typed is theirs and
-    // travels with the draft.
-    const carried =
-      name ??
-      (isGeneratedDraftName(draft.name, itemTypeId(draft))
-        ? undefined
-        : draft.name);
     setDraft({
-      ...newItemDraft(typeId, carried),
+      ...blankDraft(typeId, name ?? typedName(draft)),
       folderId: folder?.id ?? null,
       notes: draft.notes,
     });
@@ -234,7 +231,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
     });
 
   persistRef.current = () => {
-    const current = draftRef.current;
+    const current = named(draftRef.current, mode);
     if (!current || current.kind === "drop") {
       return Promise.resolve({ ok: false, message: "Nothing to edit" });
     }
@@ -246,7 +243,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       locate: () => {
         const location = path.resolve();
         return {
-          name: location.name,
+          name: location.name.trim() ? location.name : current.name,
           folderId: location.folderId,
           folder: location.folder,
         };
@@ -264,7 +261,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const land = batch.begin();
-    const current = draftRef.current;
+    const current = named(draftRef.current, mode);
     if (!current) return;
     // The no-backup note's key saves first, so leaving keeps the item.
     const then = takeSaveThen(formRef.current);
@@ -308,6 +305,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
           onBlur={path.blur}
           typeId={draftTypeId}
           onTypeChange={onTypeChange}
+          placeholder="Name it"
           focusName
           onPin={(favorite) => patch({ favorite })}
         />

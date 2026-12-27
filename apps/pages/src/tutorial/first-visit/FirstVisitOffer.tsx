@@ -80,6 +80,9 @@ export const firstVisitSeams = {
    * (ADR 0232). The help key still has every walkthrough.
    */
   outside: (): boolean => vaultStore.getSnapshot().status !== "unlocked",
+  /** The page itself already offers this tour, in its own words. */
+  offeredInPage: (goal: string): boolean =>
+    document.querySelector(`[data-offers-tour="${goal}"]`) !== null,
   /** The library's own gate: what is drawn, what holds, what is installed. */
   useGate: useTutorialGate,
 };
@@ -96,6 +99,12 @@ export function effectiveMode(guidance: GuidanceRecord): GuidanceMode {
 
 const githubSetupReady = () =>
   isMountedGuideTarget("connections.github.method");
+
+/** The page is not ready for this tour, or already offers it itself. */
+function keepsQuiet(goal: string, mode: string, githubReady: boolean): boolean {
+  if (goal === "connection.github.setup" && !githubReady) return true;
+  return mode !== "auto" && firstVisitSeams.offeredInPage(goal);
+}
 
 const NAVIGATE = /^\s*navigate\s+"([^"]+)"/gm;
 
@@ -240,7 +249,7 @@ function useFirstVisitPlacement({
       const tour = firstVisitTour(route, answered, gate);
       if (tour === null) return;
       const { goal, steps } = tour;
-      if (goal.id === "connection.github.setup" && !githubReady) return;
+      if (keepsQuiet(goal.id, mode, githubReady)) return;
       const answer = () => {
         noteScreenAnswered(route);
         rememberTourAnswered(goal.id);

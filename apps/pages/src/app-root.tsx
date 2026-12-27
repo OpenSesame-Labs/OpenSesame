@@ -7,6 +7,7 @@ import type {
 import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
 import { hasAuthResponse as defaultHasAuthResponse } from "@opensesame/app-core/lib/federation-response.js";
 import { recoverPendingFederatedLink as defaultRecoverPendingFederatedLink } from "@opensesame/app-core/lib/guest-auth.js";
+import type { CapabilityId } from "@opensesame/capability-composition";
 import {
   type ComponentType,
   type ReactNode,
@@ -25,12 +26,15 @@ import {
   useVaultLanding,
 } from "./app-root-hooks.js";
 import { AppVaultShell } from "./app-vault-shell.js";
-import { usePlanSettling } from "./bindings/capabilities.js";
+import { useComposition, usePlanSettling } from "./bindings/capabilities.js";
 import { ContextMenuLayer } from "./components/context-menu/ContextMenuLayer.js";
 import { ExplainCard } from "./components/explain/ExplainCard.js";
 import { Notices } from "./components/Notices.js";
 import { Framed, UngatedRoute, ungatedRoute } from "./components/RouteFrame.js";
-import { VaultShellSkeleton } from "./components/VaultShellSkeleton.js";
+import {
+  MissingPart,
+  VaultShellSkeleton,
+} from "./components/VaultShellSkeleton.js";
 import { usePaneEscape } from "./lib/pane-escape.js";
 import { lazy } from "./lib/stale-asset.js";
 import { useStorageRiskNotice } from "./lib/storage-risk-notice.js";
@@ -154,49 +158,71 @@ const defaultSlots: AppSlots = {
 const AppSlotsContext = createContext<AppSlots>(defaultSlots);
 
 /**
- * Path prefixes that belong to optional sections. While the capability that
- * owns one is unapproved, a deep link there is answered with
- * `UnavailableRoute` rather than a silent redirect, so the person learns the
- * function is absent on this installation (SURFACE/LOAD-03). S02 may replace
- * the list from the catalog's section ownership.
+ * Path prefixes that belong to optional sections, and the capability that
+ * registers each. While its owner is unapproved, a deep link there is answered
+ * with `UnavailableRoute` rather than a silent redirect, so the person learns
+ * the function is absent on this installation (SURFACE/LOAD-03).
  */
-export const appRootSeams = {
-  optionalSectionPrefixes: (): readonly string[] => [
-    "/access",
-    "/agents",
-    "/sites",
-    "/identity",
-    "/connections",
-    "/wallet",
-    "/activity",
-    "/broker",
-  ],
-};
+const OPTIONAL_SECTIONS: ReadonlyArray<readonly [string, CapabilityId]> = [
+  ["/access", "access.authority"],
+  ["/agents", "access.authority"],
+  ["/sites", "access.authority"],
+  ["/identity", "identity.local-iam"],
+  ["/connections", "connectors.external"],
+  ["/wallet", "wallet.spending"],
+  ["/activity", "activity.log"],
+  ["/broker", "identity.site-broker"],
+  ["/live", "sharing.live"],
+];
 
-export function matchesOptionalSection(pathname: string): boolean {
-  return appRootSeams
-    .optionalSectionPrefixes()
-    .some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+function sectionOwner(pathname: string): CapabilityId | null {
+  const section = OPTIONAL_SECTIONS.find(
+    ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+  return section?.[1] ?? null;
 }
 
 /** Neutral answer for a known optional path this installation does not carry. */
 export function UnavailableRoute() {
   return (
     <main id="main" className="section" tabIndex={-1}>
-      <p className="hint">Not available here.</p>
-      <Link to="/vault">Vault</Link>
+      <p className="hint">This page is off.</p>
+      <p>
+        <Link to="/settings/features">See what you can turn on</Link>
+      </p>
+      <p>
+        <Link to="/vault">Back to your vault</Link>
+      </p>
+    </main>
+  );
+}
+
+/** The page is on, but its files or its start failed: never "off". */
+function UnloadedRoute() {
+  return (
+    <main id="main" className="section" tabIndex={-1}>
+      <MissingPart>
+        <p className="hint">This page didn’t load.</p>
+      </MissingPart>
+      <p>
+        <Link to="/vault">Back to your vault</Link>
+      </p>
     </main>
   );
 }
 
 function Fallback() {
   const location = useLocation();
+  const snapshot = useComposition();
   const settling = usePlanSettling();
   // Nothing is decided while the plan is still coming up: an approved
   // capability registers its routes when its module activates, and a cold
   // deep link can match before that (`lib/capabilities/settling.ts`).
   if (settling) return null;
-  if (matchesOptionalSection(location.pathname)) return <UnavailableRoute />;
+  const owner = sectionOwner(location.pathname);
+  if (owner && !snapshot.plan?.approvedCapabilities.includes(owner))
+    return <UnavailableRoute />;
+  if (owner && snapshot.lifecycle[owner] !== "active") return <UnloadedRoute />;
   return <Navigate to="/vault" replace />;
 }
 

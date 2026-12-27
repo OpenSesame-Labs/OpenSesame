@@ -98,6 +98,13 @@ itself as automated, and such a browser is never given the automatic tour.
    person who knows the product; these two are pressed once, by a person who
    does not. Consent keys and the "Try again" of a part that did not load are
    worded for the same reason. No other key is exempted.
+10. **The first login asks for a name and a user name.** A new item's form no
+    longer opens with an invented name and user name: they read as somebody's
+    real account and had to be deleted first. Left empty, the name becomes the
+    website or the type. The password is still made for the person. Where the
+    page already offers a tour, no card repeats the offer.
+11. **A person in their own vault is "you".** Only somebody trying the app
+    without saving is called a guest.
 
 `npm run verify:first-vault` walks the page as such a person would: tutorials
 on, the browser not declaring itself automated, a service worker that arrives

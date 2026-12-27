@@ -130,6 +130,16 @@ describe("the first-visit offer", () => {
     ).toBeTruthy();
   });
 
+  it("does not repeat an offer the page already makes", () => {
+    const page = document.createElement("div");
+    page.dataset.offersTour = "settings.danger.review";
+    document.body.append(page);
+    mount(controller().support);
+    settle();
+    page.remove();
+    expect(offered()).toBeNull();
+  });
+
   it("starts the tour and remembers the answer", () => {
     const { support, started } = controller();
     mount(support);
