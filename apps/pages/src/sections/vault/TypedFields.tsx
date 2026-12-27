@@ -11,7 +11,6 @@
  * concealed in the item list and the search index too.
  */
 
-import { ENVIRONMENT_ITEM_TYPE } from "@opensesame/app-core/lib/vault/environment-item.js";
 import { asList } from "@opensesame/app-core/sections/vault/typed-field-inputs-model.js";
 import { isString } from "@opensesame/os-domain";
 import {
@@ -30,12 +29,9 @@ import {
 } from "../../components/FieldRow.js";
 import { BlobRow } from "./BlobField.js";
 import { OptionalField } from "./EditorExtras.js";
-import {
-  EnvironmentFields,
-  EnvironmentFieldsRead,
-} from "./EnvironmentFields.js";
 import { FormatHint } from "./FormatHint.js";
 import { editorSectionFields, formattedFieldText } from "./formatted-field.js";
+import { useTypedKind } from "./item-contributions.js";
 import { type ChangeField, FieldControl } from "./TypedFieldInputs.js";
 /** The editor for every plugin-defined type, drawn from its definition. */
 export function TypedFieldInputs({
@@ -51,13 +47,10 @@ export function TypedFieldInputs({
   values: FieldValues;
   onChange: ChangeField;
 }) {
-  if (definition.metadata.id === ENVIRONMENT_ITEM_TYPE)
+  const kind = useTypedKind(definition.metadata.id);
+  if (kind)
     return (
-      <EnvironmentFields
-        itemName={itemName}
-        values={values}
-        onChange={onChange}
-      />
+      <kind.Fields itemName={itemName} values={values} onChange={onChange} />
     );
   return (
     <GenericTypedFieldInputs
@@ -235,8 +228,8 @@ export function TypedFieldRows({
   failed: string | null;
   copy: (key: string, value: string) => Promise<void>;
 }) {
-  if (definition.metadata.id === ENVIRONMENT_ITEM_TYPE)
-    return <EnvironmentFieldsRead itemName={itemName} values={values} />;
+  const kind = useTypedKind(definition.metadata.id);
+  if (kind) return <kind.View itemName={itemName} values={values} />;
   return (
     <GenericTypedFieldRows
       definition={definition}

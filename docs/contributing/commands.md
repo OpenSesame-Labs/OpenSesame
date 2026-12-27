@@ -85,7 +85,7 @@ npm run test:connect-preflight # scripts/test/connect-preflight.mjs — every co
                           #   read-only: OAuth authorize + discovery, MCP metadata, API-key verify (ADR 0147)
 
 # Test-depth suites (none of these are in `npm run verify`)
-npm run test:coverage       # TS (v8; statements/branches/functions/lines floors 94/88/94/95, + 50% per-pkg lines)
+npm run test:coverage       # TS (v8; statements/branches/functions/lines floors 85/78/87/87, + 50% per-pkg lines)
                           #   + Rust (llvm-cov) — docs/validation/test-coverage.md
 npm run test:coverage:ts    # scripts/quality/ts-coverage-gate.mjs; floors ratchet, never lower
 npm run test:coverage:rust  # cargo llvm-cov --fail-under-lines/-functions

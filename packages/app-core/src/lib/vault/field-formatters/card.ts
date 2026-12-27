@@ -13,9 +13,10 @@ import {
 } from "@opensesame/vault-core";
 import {
   contextValue,
+  digitsOnly,
+  invalidInput,
   maskedFormatter,
   numericAttributes,
-  statusValidation,
   validInput,
 } from "./generic.js";
 import type { FieldFormatter, FieldFormatterContext } from "./index.js";
@@ -91,47 +92,35 @@ export const cardNumberFormatter: FieldFormatter = maskedFormatter({
     const brand = brandForNumberDigits(digits, context);
     const max = brandMax(brand);
     if (digits.length > max) {
-      return statusValidation("invalid", "That card number is too long.");
+      return invalidInput("That card number is too long.");
     }
     if (!checksumReady(digits.length, brand)) return validInput;
     if (!cardChecksumValid(digits)) {
-      return statusValidation(
-        "invalid",
-        "The card number doesn't match its check digit.",
-      );
+      return invalidInput("The card number doesn't match its check digit.");
     }
     return validInput;
   },
   inputAttributes: () => numericAttributes("cc-number"),
 });
 
-function canonicalMonth(value: string): string {
-  return value.replaceAll(/\D/gu, "").slice(0, 2);
-}
-
 export const cardExpMonthFormatter: FieldFormatter = maskedFormatter({
-  canonicalize: canonicalMonth,
-  format: (digits) => digits,
+  canonicalize: (value) => digitsOnly(value, 2),
   validate(digits) {
     if (digits.length < 2) return validInput;
     const month = Number(digits);
     if (month >= 1 && month <= 12) return validInput;
-    return statusValidation("invalid", "Enter a month from 01 to 12.");
+    return invalidInput("Enter a month from 01 to 12.");
   },
   inputAttributes: () => numericAttributes("cc-exp-month"),
 });
 
 export const cardExpYearFormatter: FieldFormatter = maskedFormatter({
-  canonicalize: (value) => value.replaceAll(/\D/gu, "").slice(0, 4),
-  format: (digits) => digits,
+  canonicalize: (value) => digitsOnly(value, 4),
   validate(digits) {
-    if (digits.length === 0 || digits.length === 1 || digits.length === 3) {
-      return validInput;
-    }
-    if (digits.length === 2) return validInput;
+    if (digits.length < 4) return validInput;
     const year = Number(digits);
     if (year >= 1900 && year <= 2199) return validInput;
-    return statusValidation("invalid", "Enter the expiry year.");
+    return invalidInput("Enter the expiry year.");
   },
   inputAttributes: () => numericAttributes("cc-exp-year"),
 });
@@ -148,14 +137,13 @@ function codeLength(context?: FieldFormatterContext): number | null {
 export const cardCodeFormatter: FieldFormatter = maskedFormatter({
   canonicalize(value, context) {
     const max = codeLength(context) ?? 4;
-    return value.replaceAll(/\D/gu, "").slice(0, max);
+    return digitsOnly(value, max);
   },
-  format: (digits) => digits,
   validate(digits, context) {
     if (digits.length === 0) return validInput;
     const expected = codeLength(context);
     if (expected !== null && digits.length > expected) {
-      return statusValidation("invalid", "Check the security code length.");
+      return invalidInput("Check the security code length.");
     }
     return validInput;
   },

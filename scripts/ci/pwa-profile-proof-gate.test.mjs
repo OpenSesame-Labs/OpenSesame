@@ -201,11 +201,11 @@ test("assert module does not import sharp", () => {
   assert.doesNotMatch(source, /from "sharp"/);
 });
 
-/** The text of one workflow job, up to the job that follows it. */
+/** One job's lines, up to the job that follows it in the file. */
 function jobText(workflow, job, next) {
   const start = workflow.indexOf(`\n  ${job}:\n`);
-  const end = workflow.indexOf(`\n  ${next}:\n`, start);
-  assert.ok(start >= 0 && end > start, `expected job ${job} before ${next}`);
+  const end = workflow.indexOf(`\n  ${next}:\n`, start + 1);
+  assert.ok(start >= 0 && end > start, `${job} must come before ${next}`);
   return workflow.slice(start, end);
 }
 

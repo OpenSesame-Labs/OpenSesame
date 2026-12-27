@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { test } from "vitest";
 import { bundleChunk } from "./bundle-chunk.mjs";
 import {
-  assetFileName,
   chunkFileName,
   chunkName,
   firstLoadGroup,
   mergeable,
-  ocrCore,
 } from "./lib/code-splitting.mjs";
 
 test("schema initialization remains an evaluated dependency without workers", () => {
@@ -141,54 +138,6 @@ test("only a merged chunk loses its list of importers", () => {
     "assets/first-load-[hash].js",
   );
   assert.equal(chunkFileName({ name: "main" }), "assets/[name]-[hash].js");
-});
-
-test("the OCR model keeps its name, so Tesseract can build its URL", () => {
-  assert.equal(
-    assetFileName({ names: ["eng.traineddata.gz"] }),
-    "assets/ocr-[hash]/[name][extname]",
-  );
-  assert.equal(
-    assetFileName({ names: ["logo.svg"] }),
-    "assets/[name]-[hash][extname]",
-  );
-  assert.equal(assetFileName({}), "assets/[name]-[hash][extname]");
-});
-
-test("the text reader's WebAssembly ships as its own hashed file", () => {
-  const core = createRequire(import.meta.url).resolve(
-    "tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
-  );
-  const files = [];
-  const context = { emitFile: (file) => `ref${files.push(file)}` };
-  const { load, generateBundle } = ocrCore();
-  assert.equal(load.call(context, core), null);
-  assert.equal(
-    load.call(context, `${core}?url`),
-    'export default "__VITE_ASSET__ref2__"',
-  );
-  const [wasm, script] = files;
-  assert.match(
-    wasm.fileName,
-    /^assets\/tesseract-core-simd-lstm-[0-9a-f]{8}\.wasm$/,
-  );
-  assert.equal(wasm.source.subarray(1, 4).toString(), "asm");
-  const name = wasm.fileName.slice("assets/".length);
-  assert.equal(script.source.split(`"${name}"`).length, 3);
-  assert.ok(!script.source.includes('"tesseract-core-simd-lstm.wasm"'));
-
-  // Offline copies follow these lists, so the script's owner names both files.
-  const owner = { importedAssets: new Set(["assets/core.js"]) };
-  const other = { importedAssets: new Set(["assets/other.js"]) };
-  const bundled = { getFileName: () => "assets/core.js" };
-  const bundle = { a: { viteMetadata: owner }, b: { viteMetadata: other } };
-  generateBundle.handler.call(bundled, {}, bundle);
-  assert.deepEqual(
-    [...owner.importedAssets],
-    ["assets/core.js", wasm.fileName],
-  );
-  assert.deepEqual([...other.importedAssets], ["assets/other.js"]);
-  assert.throws(() => generateBundle.handler.call(bundled, {}, {}));
 });
 
 test("packages, capability modules and checked file names stay put", () => {

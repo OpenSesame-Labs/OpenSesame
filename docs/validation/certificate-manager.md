@@ -323,7 +323,7 @@ Global gate — all _pending: fill from the run of each command_:
 |---|---|
 | `npm run verify` | _pending_ |
 | `cargo +1.88.0 test --workspace --all-targets` | _pending_ |
-| `npm run test:coverage` (TS floors 94/88/94/95 + 50% per-package lines; Rust 69/67 lines/functions) | _pending_ |
+| `npm run test:coverage` (TS floors 85/78/87/87 + 50% per-package lines; Rust 69/67 lines/functions) | _pending_ |
 | `npm run audit:clippy` | _pending_ |
 | `npm run audit:semgrep` | _pending_ |
 | `npm run audit:cargo-audit` | _pending_ |

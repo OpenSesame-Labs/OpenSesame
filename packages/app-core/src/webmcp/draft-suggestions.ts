@@ -43,12 +43,10 @@ export async function suggestItemMetadata(args: JsonObject) {
  * never imported here.
  */
 async function suggestOnDevice(typeId: string, website: string | undefined) {
-  const suggest = contributionsSnapshot("item-draft-assist").find(
-    (entry) => entry.suggest,
-  )?.suggest;
-  if (!suggest) throw new Error("on_device_model_not_enabled");
+  const [assist] = contributionsSnapshot("item-draft-assist");
+  if (!assist) throw new Error("on_device_model_not_enabled");
   // The retired `login` name suggests for an account (ADR 0172).
-  return suggest(
+  return assist.suggest(
     { typeId: resolveTypeId(typeId), website },
     AbortSignal.timeout(30_000),
   );

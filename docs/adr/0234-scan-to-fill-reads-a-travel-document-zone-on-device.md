@@ -1,7 +1,11 @@
 # ADR 0234 — Scan to fill reads a passport or ID card zone on the device
 
-- **Status:** Accepted
-- **Date:** 2026-12-26
+- **Status:** Withdrawn
+- **Date:** 2026-12-26, withdrawn 2026-12-27
+- **Why withdrawn:** The readers put the app over its size limits. The owner kept
+  the limits, so scan to fill was removed the day after it landed: the capability,
+  the text reader and its model, and the packages. The rest of this record describes what was
+  built, for whoever proposes it again.
 - **Deciders:** OpenSesame maintainers
 - **Relates to:** [ADR 0233](0233-scan-to-fill-reads-a-licence-barcode-on-device.md)
   (the first slice and its barcode reader),

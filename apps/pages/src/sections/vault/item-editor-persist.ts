@@ -7,13 +7,9 @@ import {
   acknowledgeCertificateDelivery,
   issueCertificate,
 } from "@opensesame/app-core/lib/certs.js";
-import {
-  ENVIRONMENT_ITEM_TYPE,
-  renderEnvironmentSchemaItem,
-} from "@opensesame/app-core/lib/vault/environment-item.js";
+import { contributionsSnapshot } from "@opensesame/app-core/lib/contributions.js";
 import { typedItemFormatIssues } from "@opensesame/app-core/lib/vault/field-formatters/index.js";
 import { validateWebsitePatterns } from "@opensesame/app-core/lib/vault/website-pattern.js";
-import { isString } from "@opensesame/os-domain";
 import {
   type Folder,
   type VaultItem,
@@ -68,18 +64,10 @@ export function editorDraftError(draft: VaultItem): string | null {
       if (missing.length > 0) {
         return `Fill in ${missing.map((field) => field.label).join(", ")} before saving.`;
       }
-      if (definition.metadata.id === ENVIRONMENT_ITEM_TYPE) {
-        const text = (id: string) => {
-          const value = draft.values[id];
-          return isString(value) ? value : "";
-        };
-        const rendered = renderEnvironmentSchemaItem(draft.name, {
-          environment: text("environment"),
-          schema: text("schema"),
-          aliases: text("aliases"),
-        });
-        if (rendered.problems[0]) return rendered.problems[0].message;
-      }
+      const problem = contributionsSnapshot("item-kind")
+        .find((entry) => entry.kind === definition.metadata.id)
+        ?.typed?.problem(draft.name, draft.values);
+      if (problem) return problem;
       // Checksums and shapes. Empty and unfinished values stay saveable.
       const formatIssue = typedItemFormatIssues(definition, draft.values);
       if (formatIssue) return formatIssue.message;

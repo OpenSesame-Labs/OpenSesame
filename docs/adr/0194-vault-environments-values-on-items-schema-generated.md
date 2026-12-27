@@ -302,3 +302,8 @@ The generated file is named
 `@vaultItem=` comment above its key; the file still contains no values. The
 item's values are sealed with the rest of the vault, and the existing
 per-item environment cells remain readable data, not a surface.
+
+The capability also brings the item's own editor, record view and save check,
+as part of its `item-kind` contribution (`typed`). A build without the
+capability ships none of them; a stored Environment item then opens in the
+generic typed fields, readable and editable, without the generated file.

@@ -76,15 +76,15 @@ function answersOk(port, path) {
   return ran.status === 0;
 }
 
-/** Ask from inside: the container has no network, so nothing can be mapped. */
+/** Asked from inside a container that has no external interfaces. */
 function answersInside(id, plan) {
   const url = `http://127.0.0.1:${plan.port}${plan.path}`;
   const check = `for (let i = 0; i < 60; i++) {
-    const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(1000)}).catch(() => undefined);
-    if (response?.status === 200) process.exit(0);
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
-  process.exit(1);`;
+        const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(1000)}).catch(() => undefined);
+        if (response?.status === 200) process.exit(0);
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      process.exit(1);`;
   const result = spawnSync(
     "docker",
     ["exec", id, "node", "--input-type=module", "-e", check, url],
@@ -93,8 +93,8 @@ function answersInside(id, plan) {
   return result.status === 0;
 }
 
-/** Ask through the loopback port Docker mapped. */
-function answersMapped(id, plan) {
+/** Asked from this machine, through the port Docker published. */
+function answersOnHost(id, plan) {
   const mapped = spawnSync("docker", ["port", id, `${plan.port}/tcp`], {
     encoding: "utf8",
   });
@@ -130,11 +130,12 @@ function probeHttp(reference, plan) {
   }
   const id = started.stdout.trim();
   try {
-    const answers = plan.loopback ? answersInside : answersMapped;
-    if (!answers(id, plan))
-      return fail(`oci-image-smoke: ${reference} did not answer 200`);
-    process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
-    return 0;
+    const answers = plan.loopback ? answersInside : answersOnHost;
+    if (answers(id, plan)) {
+      process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
+      return 0;
+    }
+    return fail(`oci-image-smoke: ${reference} did not answer 200`);
   } finally {
     spawnSync("docker", ["rm", "-f", id], { encoding: "utf8" });
   }
