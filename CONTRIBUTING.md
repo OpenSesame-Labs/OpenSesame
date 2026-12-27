@@ -29,6 +29,13 @@ vulnerabilities go through [SECURITY.md](SECURITY.md) private reporting instead.
 
 ## Standards and tests
 
+- Import another workspace through its package name and declared `exports`.
+  This applies to tests, re-exports and type imports too. When a new entry
+  point is necessary, land it in the owning package first. Never expose
+  internals through a compatibility alias. Pre-commit and TypeScript PR CI
+  check changed JS and TS files. To inspect all committed files run
+  `node scripts/quality/workspace-api-gate.mjs --audit`.
+
 - Coding standards are enforced by tooling, not convention: Biome (lint +
   format) and the anti-slop Oxlint preset on TypeScript, rustfmt and Clippy on
   Rust (the hooks run them; `npm run lint`, `npm run audit:clippy`).
@@ -55,6 +62,40 @@ To exercise a changed boot, sign-in, shell, control, keyboard or touch path
 locally: `npm run verify:<keyboard|mobile|static|auth|local-iam>`. -w @opensesame/pages
 
 ## Your pull request
+
+Include a **Rollback** section in each PR body. Give one concrete action
+that restores service independently and an observable check. For example,
+
+```markdown
+## Rollback
+Action: Revert this PR and redeploy the Pages bundle from the previous build.
+Verify: Open the guest vault and confirm the home screen loads without errors.
+```
+
+Reviewers must reject plans requiring another package release, a compatibility
+shim, or an untested assumption about persistent state. CI checks the two
+fields on opening, editing and updating a ready PR.
+
+Keep each PR within **400 added plus deleted lines and 20 files**. At 300
+lines or 16 files the hook lists the largest changes. Root npm and Cargo
+lockfiles and binary files count toward the file limit only. A move counts
+as deletion and addition. Check the full branch with
+`node scripts/quality/pr-scope-gate.mjs --push-refs </dev/null`. Split by
+independently reversible behavior so each layer has its own rollback plan.
+
+**One purpose, at most one package.** Each PR must build and merge on its own
+without coordinating another package release. Keep its tests and necessary
+lockfile or documentation edits together. Split unrelated cleanup, other
+apps, crates, consumers and registry entries into their own PRs. Repository
+maintenance can touch zero packages. Before v1, make breaking changes
+directly. Do not add compatibility shims, legacy aliases or dual behavior.
+
+Use a [native GitHub PR stack](docs/contributing/shipping.md#incremental-commits-and-stacked-pull-requests)
+for dependent slices. Submit with `gh stack submit` and check the stack in
+GitHub. Only the bottom PR is ready for review. The commit hook checks staged
+paths, the push hook checks each branch even in `off` mode, and CI checks the
+PR against its actual base. Reviewers also check that shared files do not
+hide a second release and that every change serves the stated purpose.
 
 - **Commits carry a GitHub-verified signature** (`git commit -S` with a signing
   key registered on your GitHub account, or commits GitHub itself creates). The

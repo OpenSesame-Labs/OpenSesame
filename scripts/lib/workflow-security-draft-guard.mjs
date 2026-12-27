@@ -15,11 +15,11 @@ export const PULL_REQUEST_TYPES_ERROR =
 
 const DRAFT_IS_FALSE = "github.event.pull_request.draft == false";
 
-function exactPullRequestTypes(types) {
+function exactPullRequestTypes(types, expected) {
   return (
     Array.isArray(types) &&
-    types.length === PULL_REQUEST_CI_TYPES.length &&
-    PULL_REQUEST_CI_TYPES.every((type, index) => types[index] === type)
+    types.length === expected.length &&
+    expected.every((type, index) => types[index] === type)
   );
 }
 
@@ -256,10 +256,18 @@ export function pullRequestDraftGuardFindings(doc) {
   for (const name of events) {
     const config = triggers[name];
     const types = isJsonObject(config) ? config.types : undefined;
-    if (!exactPullRequestTypes(types))
-      findings.push(
-        `${name} types must be exactly [opened, synchronize, reopened, ready_for_review, converted_to_draft]`,
+    // Only the PR admission job needs to recheck the description after edits.
+    const checksBody =
+      name === "pull_request" &&
+      doc.name === "CI" &&
+      doc.jobs?.changes?.steps?.some(
+        (step) => step.run === "node scripts/quality/pr-scope-gate.mjs --pr",
       );
+    const expected = checksBody
+      ? [...PULL_REQUEST_CI_TYPES, "edited"]
+      : PULL_REQUEST_CI_TYPES;
+    if (!exactPullRequestTypes(types, expected))
+      findings.push(`${name} types must be exactly [${expected.join(", ")}]`);
   }
   for (const [id, job] of Object.entries(doc?.jobs ?? {})) {
     if (isDraftFailReporter(job)) continue;
