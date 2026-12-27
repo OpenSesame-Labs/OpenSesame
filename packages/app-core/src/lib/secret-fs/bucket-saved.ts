@@ -9,7 +9,7 @@ import {
   readDeviceRows,
 } from "../device-connector-records.js";
 import { kvHydrate } from "../kv.js";
-import { S3_PROVIDER_ID } from "./s3-config.js";
+import { S3_PROVIDER_ID } from "./s3-provider.js";
 
 export async function hasSavedBucket(): Promise<boolean> {
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);

@@ -1047,6 +1047,7 @@
         "packages/app-core/src/lib/secret-fs/filesystem-guard.ts",
         "packages/app-core/src/lib/secret-fs/s3.ts",
         "packages/app-core/src/lib/secret-fs/s3-config.ts",
+        "packages/app-core/src/lib/secret-fs/s3-provider.ts",
         "packages/app-core/src/lib/secret-fs/s3-listing.ts",
         "packages/app-core/src/lib/secret-fs/s3-response.ts",
         "packages/app-core/src/lib/secret-fs/s3-response.test-support.ts",
@@ -6978,14 +6979,24 @@
       "9c7281cb"
     ],
     "packages/app-core/src/lib/secret-fs/s3-config.ts": [
-      "a5b2038c",
-      "7bc7ac66",
-      "c0a1e087",
-      "0c914b74",
-      "50d0a0e8",
-      "142ff59c",
-      "a83380dc",
-      "c8837825"
+      "c34ae1f6",
+      "7650db35",
+      "11255bc8",
+      "e9ed38ea",
+      "061e2caa",
+      "7e1dc87f",
+      "ac6d4f52",
+      "547e6c92"
+    ],
+    "packages/app-core/src/lib/secret-fs/s3-provider.ts": [
+      "8a778faf",
+      "0de4f446",
+      "fccacb13",
+      "a4249cc9",
+      "62a88ec8",
+      "765aac94",
+      "b45327f4",
+      "03f39aa2"
     ],
     "packages/app-core/src/lib/secret-fs/s3-listing.ts": [
       "ad34c0d3",

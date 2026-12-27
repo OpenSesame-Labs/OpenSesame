@@ -23,6 +23,7 @@ export type ControllerState = {
   container: ServiceWorkerContainer | null;
   distribution: DistributionContract | null;
   latest: CompositionSnapshotForWorker | null;
+  offlineDeferred: boolean;
   registeredThisPage: boolean;
   listenersAttached: boolean;
   workerReleaseId: string | null;
@@ -88,6 +89,7 @@ function initialFields(): ControllerState {
     container: null,
     distribution: null,
     latest: null,
+    offlineDeferred: false,
     registeredThisPage: false,
     listenersAttached: false,
     workerReleaseId: null,

@@ -277,6 +277,7 @@ export function syncPlan(snapshot: CompositionSnapshotForWorker): void {
     askWorker();
     return;
   }
+  if (state.offlineDeferred) return;
   const moduleIds = pageModuleIds(plan);
   const key = `${state.workerReleaseId}|${plan.identity.planDigest}|${moduleIds.join(",")}`;
   if (key === state.lastPlanKey) return;
