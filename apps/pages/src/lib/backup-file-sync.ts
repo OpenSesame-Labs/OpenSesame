@@ -229,6 +229,7 @@ async function update(
   return "synced";
 }
 
+let changes: BroadcastChannel | undefined;
 const listeners = new Set<() => void>();
 let active: string | null = null;
 let state: State = "off";
@@ -251,6 +252,11 @@ export const backupFile = {
       return await navigator.locks.request("vault-backup-file", async () => {
         const result = await update(scope, key, operation);
         if (scope === active) publish(result);
+        if (
+          operation !== "refresh" &&
+          (result === "off" || result === "synced")
+        )
+          changes?.postMessage("changed");
         return result;
       });
     } catch {
@@ -309,10 +315,26 @@ export function observeBackupFile(scope: string) {
     last = next;
     void backupFile.run(scope, "refresh");
   }
+  // Only persistent bindings are shared. No handle or vault identifier
+  // crosses the channel. Re-read under the same lock as a local change.
+  function recheck() {
+    last = "";
+    refresh();
+  }
+  if (canSyncFile() && rememberFile()) {
+    window.addEventListener("focus", recheck);
+    if ("BroadcastChannel" in globalThis) {
+      changes = new BroadcastChannel(BACKUP_FILE_DATABASE);
+      changes.onmessage = recheck;
+    }
+  }
   refresh();
   const stop = vaultStore.subscribe(refresh);
   return () => {
     stop();
+    window.removeEventListener("focus", recheck);
+    changes?.close();
+    changes = undefined;
     active = null;
     last = "";
   };

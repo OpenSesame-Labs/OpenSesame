@@ -67,20 +67,38 @@ function FileStatus({
   );
 }
 
+function useFileChoice(scope: string, dismiss?: () => void) {
+  const [busy, setBusy] = useState(false);
+  const syncButton = useRef<HTMLButtonElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const handBack = useRef(false);
+  useEffect(() => {
+    if (busy || !handBack.current) return;
+    handBack.current = false;
+    if (keyboardIsIdle()) landFocus(syncButton.current ?? stopButton.current);
+  }, [busy]);
+  async function changeFile(stop: boolean) {
+    setBusy(true);
+    const outcome = stop
+      ? await backupFile.run(scope, "stop")
+      : await backupFile.choose(scope);
+    handBack.current = !dismiss || outcome !== "synced";
+    setBusy(false);
+    if (outcome === "synced") dismiss?.();
+  }
+  return { syncButton, stopButton, busy, changeFile };
+}
+
 function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
   const state = useFileState(scope);
   const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
   const synced = state === "synced";
   const failed = state === "paused" || state === "changed";
   const supported = canSyncFile();
-  const syncButton = useRef<HTMLButtonElement>(null);
-  const retryFocus = useRef(false);
-  useEffect(() => {
-    if (busy || !retryFocus.current) return;
-    retryFocus.current = false;
-    if (keyboardIsIdle()) landFocus(syncButton.current);
-  }, [busy]);
+  const { syncButton, stopButton, busy, changeFile } = useFileChoice(
+    scope,
+    dismiss,
+  );
   const download = async () => {
     try {
       await backupFile.download(scope);
@@ -116,20 +134,16 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
           icon={<IconRefresh size={18} />}
           busy={busy}
           disabled={busy || state === "checking"}
-          onClick={async () => {
-            setBusy(true);
-            const outcome = await backupFile.choose(scope);
-            retryFocus.current = outcome !== "synced";
-            setBusy(false);
-            if (backupFile.state(scope) === "synced") dismiss?.();
-          }}
+          onClick={() => void changeFile(false)}
         />
       )}
       {(synced || failed) && (
         <div className="actions">
           <IconKey
             label="Stop sync"
-            onClick={() => void backupFile.run(scope, "stop")}
+            keyRef={stopButton}
+            disabled={busy}
+            onClick={() => void changeFile(true)}
           >
             <IconPause size={18} />
           </IconKey>
@@ -139,7 +153,11 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
         </div>
       )}
       <div className="actions">
-        <IconKey label="Download encrypted copy" onClick={download}>
+        <IconKey
+          label="Download encrypted copy"
+          disabled={busy}
+          onClick={download}
+        >
           <IconDownload size={18} />
         </IconKey>
         <span className="go-verb" aria-hidden="true">
@@ -188,12 +206,11 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     () =>
       subscribeItemSaves((savedTomb) => {
         if (tomb !== savedTomb) return;
-        setSaved(
-          backupFile.state(scope) !== "synced" && !persistenceProvided(),
-        );
+        // The queued refresh may still discover a disconnect from another tab.
+        setSaved(!persistenceProvided());
         setHidden(false);
       }),
-    [scope, tomb],
+    [tomb],
   );
   useEffect(() => {
     if (state === "synced") {

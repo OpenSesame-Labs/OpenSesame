@@ -306,9 +306,9 @@ async function reopenFileSync(page, origin, base, durable) {
     await page
       .getByRole("button", { name: "Sync to file", exact: true })
       .click();
-  await expect(
-    page.getByText("File sync is on", { exact: true }),
-  ).toBeVisible();
+  const stop = page.getByRole("button", { name: "Stop sync" });
+  if (!durable) await expect(stop).toBeFocused();
+  else await expect(stop).toBeEnabled();
 }
 
 async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
@@ -355,7 +355,7 @@ async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
     await page.getByRole("button", { name: "Stop sync", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Sync to file", exact: true }),
-    ).toBeEnabled();
+    ).toBeFocused();
     await nativeVisit(page, BASE, "vault/new/secret");
     await save(page, "After disconnect", "fixture-new-secret");
     await expect(page.getByLabel("Vault backup")).toBeVisible();
