@@ -112,7 +112,9 @@ async function main() {
   const evidenceStarted = Date.now();
   let evidence;
   try {
-    evidence = await captureLiveSmokeEvidence(process.env);
+    evidence = await captureLiveSmokeEvidence(process.env, {
+      indexDigest: variables.sha256_index,
+    });
   } catch (error) {
     if (error?.phaseWritten !== true) {
       await recordPhaseFailure("capture", error);

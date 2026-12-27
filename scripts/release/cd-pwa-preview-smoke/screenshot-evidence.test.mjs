@@ -15,6 +15,14 @@ const sha = "a".repeat(40);
 test("smokeBrowserEntryUrl matches pages.hurl index release query", () => {
   const hurl = readFileSync(new URL("./pages.hurl", import.meta.url), "utf8");
   assert.match(hurl, /index\.html\?release=\{\{github_sha\}\}/);
+  assert.ok(
+    hurl.includes("index.html?release={{github_sha}}&digest={{sha256_index}}"),
+  );
+  const base = "https://opensesame-labs.github.io/OpenSesame/";
+  const first = smokeBrowserEntryUrl(base, sha, "b".repeat(64));
+  const second = smokeBrowserEntryUrl(base, sha, "c".repeat(64));
+  assert.notEqual(first, second);
+  assert.equal(new URL(first).searchParams.get("digest"), "b".repeat(64));
   const url = new URL(
     smokeBrowserEntryUrl("https://opensesame-labs.github.io/OpenSesame", sha),
   );
