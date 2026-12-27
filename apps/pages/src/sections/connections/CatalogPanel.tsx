@@ -26,7 +26,6 @@ import { useListingSearch } from "../../components/SlashSearch.js";
 import { StatusMark, statusTone } from "../../components/StatusMark.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { ConnectorMark } from "./ConnectorMark.js";
-import { InstalledConnectorActions } from "./InstalledConnectorActions.js";
 import {
   catalogConnectorAction,
   preferredCatalogConnection,
@@ -36,6 +35,7 @@ import {
   curatedCatalogProviders,
   matchesCatalog,
 } from "./catalog-selection.js";
+import { InstalledConnectorActions } from "./InstalledConnectorActions.js";
 import { identityConnectionMethodLabel } from "./identity/identity-ui-values.js";
 
 export function authKindLabel(provider: Provider): string {
@@ -170,6 +170,17 @@ export function CatalogPanel({
   );
 }
 
+/** What the method line adds to the name and the tags: a row says it once. */
+function untaggedKind(provider: Provider, methods: readonly string[]): string {
+  const said = new Set(
+    [provider.displayName, ...methods].map((text) => text.toLowerCase()),
+  );
+  return catalogMethodLabel(provider)
+    .split(" · ")
+    .filter((part) => !said.has(part.toLowerCase()))
+    .join(" · ");
+}
+
 function ProviderTile({
   provider,
   methods,
@@ -190,10 +201,7 @@ function ProviderTile({
             : undefined,
         )
       : null;
-  const kind = catalogMethodLabel(provider);
-  const repeats =
-    provider.displayName.toLowerCase() === kind.toLowerCase() ||
-    methods.some((method) => method.toLowerCase() === kind.toLowerCase());
+  const kind = untaggedKind(provider, methods);
   const tagsId = `catalog-${encodeURIComponent(provider.id)}-tags`;
   const { hash } = useLocation();
   return (
@@ -209,7 +217,7 @@ function ProviderTile({
         />
         <span className="conn-tile__copy">
           <span className="conn-tile__name">{provider.displayName}</span>
-          {repeats ? null : <span className="conn-tile__kind">{kind}</span>}
+          {kind ? <span className="conn-tile__kind">{kind}</span> : null}
           <span className="conn-tile__tags" id={tagsId}>
             {methods.map((method) => (
               <span className="conn-tag conn-tag--method" key={method}>

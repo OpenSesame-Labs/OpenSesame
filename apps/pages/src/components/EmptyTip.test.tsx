@@ -30,14 +30,14 @@ describe("EmptyTip", () => {
 
     it("carries both voices where the call site names a tip", () => {
       // Hidden whole on a phone, a keyboard tip left the empty state bare.
-      render(<EmptyTip tip="rail" />);
+      render(<EmptyTip tip="escBack" />);
       const tip = screen.getByRole("note");
       expect(tip.className).toBe("empty__tip");
       expect(tip.querySelector(".empty__tip-keys")?.textContent).toBe(
-        emptyTips.rail,
+        emptyTips.escBack,
       );
       expect(tip.querySelector(".empty__tip-touch")?.textContent).toBe(
-        "The menu key at the top opens every section.",
+        "Swipe right to go back.",
       );
     });
 
@@ -126,7 +126,8 @@ describe("callsites", () => {
           if (key !== undefined && isEmptyTipKey(key)) named.add(key);
         }
       }
-      expect(named.size).toBeGreaterThanOrEqual(5);
+      // Every tip is used somewhere: one no page draws is dead copy.
+      expect([...named].sort()).toEqual([...emptyTipKeys].sort());
       for (const key of named) {
         render(<EmptyTip tip={key} />);
         const note = screen.getByRole("note");

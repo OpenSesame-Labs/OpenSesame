@@ -297,11 +297,20 @@ describe("methods integration", () => {
       (provider) => provider.id === "linear",
     );
     if (!linearProvider) throw new Error("Missing Linear");
+    const linear = document.getElementById("catalog-linear");
+    const tags = [...(linear?.querySelectorAll(".conn-tag") ?? [])].map(
+      (tag) => tag.textContent,
+    );
+    // Each way to connect is on the tile, and only once: the tags carry it.
+    for (const label of catalogMethodLabel(linearProvider).split(" · "))
+      expect(tags.filter((tag) => tag === label)).toEqual([label]);
+    expect(linear?.querySelector(".conn-tile__kind")).toBeNull();
+    // What the tags do not carry keeps its line.
     expect(
       document
-        .getElementById("catalog-linear")
+        .getElementById("catalog-anthropic")
         ?.querySelector(".conn-tile__kind")?.textContent,
-    ).toBe(catalogMethodLabel(linearProvider));
+    ).toBe("Anthropic Messages");
   });
   it("uses compiled provider protocols across the full public catalog and keeps legacy feature labels", () => {
     for (const provider of mergeVercelCatalog(getBundledProviders())) {

@@ -118,7 +118,7 @@ describe("activity log repeats", () => {
   const changed = {
     category: "identity",
     type: "identity.changed",
-    summary: "Identity or access state changed",
+    summary: "People, devices or access changed",
   } as const;
 
   it("folds a burst of the same event into one line", async () => {
