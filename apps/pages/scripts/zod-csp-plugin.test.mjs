@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { it } from "vitest";
-import { zodCsp } from "./zod-csp-plugin.mjs";
+import { zodCsp, zodWithoutJsonSchema } from "./zod-csp-plugin.mjs";
 
 async function bundledSchema(enabled) {
   const root = fileURLToPath(new URL("..", import.meta.url));
@@ -113,4 +113,58 @@ it("matches installed core files without transforming unrelated modules", () => 
     file.replace("core.js", "util.js"),
   ])
     assert.equal(plugin.transform("original", id), null);
+});
+
+async function bundledWithout(source, applies) {
+  const { output } = await build({
+    configFile: false,
+    root: fileURLToPath(new URL("..", import.meta.url)),
+    publicDir: false,
+    logLevel: "silent",
+    plugins: [
+      zodWithoutJsonSchema(() => applies),
+      {
+        name: "json-schema-fixture",
+        resolveId: (id) => (id === "fixture" ? "\0fixture" : undefined),
+        load: (id) =>
+          id === "\0fixture"
+            ? `import { z } from "zod"; const schema = z.object({ ok: z.boolean().optional() }).strict(); ${source}`
+            : undefined,
+      },
+    ],
+    build: {
+      write: false,
+      rollupOptions: {
+        input: "fixture",
+        preserveEntrySignatures: "allow-extension",
+      },
+    },
+  });
+  const [{ code }] = output;
+  const module = await import(
+    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+  );
+  return { code, module };
+}
+
+it("still checks a value in a build without the JSON Schema export", async () => {
+  const source =
+    "export const good = schema.safeParse({ ok: true }).success; export const bad = schema.safeParse({ no: 1 }).success;";
+  const kept = await bundledWithout(source, false);
+  const left = await bundledWithout(source, true);
+  for (const { module } of [kept, left]) {
+    assert.equal(module.good, true);
+    assert.equal(module.bad, false);
+  }
+  assert.ok(kept.code.length - left.code.length > 10_000);
+});
+
+it("refuses a build that leaves the export out and still calls it", async () => {
+  const source = "export const described = z.toJSONSchema(schema);";
+  const { module } = await bundledWithout(source, false);
+  assert.equal(module.described.type, "object");
+  await assert.rejects(
+    bundledWithout(source, true),
+    /which this build leaves out/,
+  );
 });

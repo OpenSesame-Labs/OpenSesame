@@ -45,8 +45,9 @@ import {
   mergeable,
   partitionable,
 } from "./lib/code-splitting.mjs";
-import { itemTypePackChunk } from "./lib/item-type-pack-chunks.mjs";
+import { compactPrecache } from "./lib/sw-revision.mjs";
 import { walk } from "./lib/verify-dist-checks.mjs";
+import { zodWithoutJsonSchema } from "./zod-csp-plugin.mjs";
 
 export { buildGraph } from "./lib/capability-build-graph.mjs";
 export { loadInventory } from "./lib/capability-compose-state.mjs";
@@ -91,9 +92,6 @@ function installCodeSplitting(build, state) {
     installChunkName(output, (id, api) => {
       const runtime = commonJsRuntimeChunk(id);
       if (runtime) return runtime;
-      // A built-in item type is a pack, a download of its own (ADR 0165).
-      const pack = itemTypePackChunk(id);
-      if (pack) return pack;
       // A lazy leaf first: a carrier inside a module directory would
       // otherwise join the module's chunk and load with it.
       const source = natsCommonJsSource(id) ?? id;
@@ -365,6 +363,7 @@ function graphPlugin(ctx) {
         // generateBundle gate still runs, but there is no disk graph to amend.
         if (!graph || ctx.resolved.build.write === false) return;
         const dist = ctx.outDir();
+        compactPrecache(join(dist, "sw.js"));
         pruneRemovedChunks(graph, dist);
         await recordElidedDynamicImports(graph, dist, state.repoRoot);
         measureEmittedFiles(state, graph, dist);
@@ -383,5 +382,13 @@ export function capabilityCompose(options = {}) {
     outDir: () => resolve(ctx.resolved.root, ctx.resolved.build.outDir),
     logger: () => ctx.resolved?.logger ?? console,
   };
-  return [mainPlugin(options, ctx), graphPlugin(ctx)];
+  // `distributed` holds the core set and whatever optional ships beside it.
+  const coreOnly = () =>
+    ctx.state !== null &&
+    ctx.state.sets.distributed.size === ctx.state.sets.core.size;
+  return [
+    mainPlugin(options, ctx),
+    zodWithoutJsonSchema(coreOnly),
+    graphPlugin(ctx),
+  ];
 }

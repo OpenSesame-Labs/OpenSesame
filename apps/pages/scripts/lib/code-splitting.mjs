@@ -72,7 +72,8 @@ function staticClosure(roots, api) {
  * scripts, each repeating its imports. `$initial` holds this to modules the
  * page runs before any `import()`: a lazy screen loads nothing it did not load
  * before. The sign-in callback pages are entries too, and small on purpose, so
- * whatever they run (`apart`) stays where Rolldown puts it.
+ * whatever they run (`apart`) stays where Rolldown puts it. The threshold is as
+ * high as it goes before one part passes the hardened largest-asset budget.
  */
 export function firstLoadGroup(apart, eligible) {
   let held;
@@ -83,7 +84,7 @@ export function firstLoadGroup(apart, eligible) {
     },
     tags: ["$initial"],
     entriesAware: true,
-    entriesAwareMergeThreshold: 60_000,
+    entriesAwareMergeThreshold: 300_000,
     minShareCount: 2,
     priority: -1,
   };

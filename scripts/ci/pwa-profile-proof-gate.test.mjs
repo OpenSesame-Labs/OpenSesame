@@ -201,6 +201,14 @@ test("assert module does not import sharp", () => {
   assert.doesNotMatch(source, /from "sharp"/);
 });
 
+/** One job's text, from its key to the key of the job after it. */
+function job(text, name, next) {
+  const from = text.indexOf(`\n  ${name}:\n`);
+  const to = text.indexOf(`\n  ${next}:\n`, from);
+  assert.ok(from >= 0 && to > from, `${name} comes before ${next}`);
+  return text.slice(from, to);
+}
+
 test("cd-pwa proves the full install profile only", () => {
   const text = readFileSync(
     new URL("../../.github/workflows/cd-pwa.yml", import.meta.url),
@@ -221,35 +229,27 @@ test("cd-pwa proves the full install profile only", () => {
     text,
     /timeout-minutes: 10\n {4}env:\n {6}PWA_PROFILE_PROOF_NAME: full/s,
   );
-  const build = text.split("\n  build:\n")[1]?.split("\n  npm_preview:\n")[0];
-  assert.doesNotMatch(build ?? "", /needs:.*proof/);
-  const preview = text
-    .split("\n  npm_preview:\n")[1]
-    ?.split("\n  deploy:\n")[0];
-  const deploy = text
-    .split("\n  deploy:\n")[1]
-    ?.split("\n  preview_smoke:\n")[0];
-  assert.match(preview ?? "", /needs: \[main_ci, build, proof\]/);
-  assert.match(deploy ?? "", /needs: \[main_ci, build, proof\]/);
-  const profile = text
-    .split("\n  build_full_profile:\n")[1]
-    ?.split("\n  proof:\n")[0];
-  assert.doesNotMatch(profile ?? "", /needs:|continue-on-error:/);
+  const build = job(text, "build", "npm_preview");
+  assert.doesNotMatch(build, /needs:.*proof/);
+  const preview = job(text, "npm_preview", "deploy");
+  const deploy = job(text, "deploy", "preview_smoke");
+  assert.match(preview, /needs: \[main_ci, build, proof\]/);
+  assert.match(deploy, /needs: \[main_ci, build, proof\]/);
+  const profile = job(text, "build_full_profile", "proof");
+  assert.doesNotMatch(profile, /needs:|continue-on-error:/);
   assert.match(
-    profile ?? "",
+    profile,
     /run: node scripts\/ci\/pwa-full-profile-dist-build\.mjs/,
   );
-  const proof = text.split("\n  proof:\n")[1]?.split("\n  build:\n")[0];
-  assert.match(proof ?? "", /needs: \[main_ci, build_full_profile\]/);
+  const proof = job(text, "proof", "build");
+  assert.match(proof, /needs: \[main_ci, build_full_profile\]/);
   assert.match(
-    proof ?? "",
+    proof,
     /run: node scripts\/release\/cd-resolve-main-ci-run\.mjs[\s\S]+actions\/download-artifact@/,
   );
-  assert.doesNotMatch(proof ?? "", /playwright install --with-deps/);
-  const smoke = text
-    .split("\n  preview_smoke:\n")[1]
-    ?.split("\n  production:\n")[0];
-  assert.match(smoke ?? "", /timeout-minutes: 30/);
+  assert.doesNotMatch(proof, /playwright install --with-deps/);
+  const smoke = job(text, "preview_smoke", "production");
+  assert.match(smoke, /timeout-minutes: 30/);
   assert.match(
     text,
     /needs: \[main_ci, proof, build, deploy, npm_preview, preview_smoke\]/,

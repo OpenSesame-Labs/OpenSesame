@@ -1,3 +1,27 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+/**
+ * List a file whose name already holds its hash as its name alone.
+ *
+ * A browser downloads this script again on every update check, and hundreds of entries each
+ * said `"revision":null`. The worker reads both forms (`src/sw/release.ts`).
+ *
+ * @param {string} path the built `sw.js`; a build without one is left alone
+ */
+export function compactPrecache(path) {
+  if (!existsSync(path)) return;
+  const source = readFileSync(path, "utf8");
+  writeFileSync(path, compactEntries(source));
+}
+
+/** @param {string} source */
+export function compactEntries(source) {
+  return source.replace(
+    /\{"revision":null,"url":("[^"\\]*")\}/g,
+    (_entry, url) => url,
+  );
+}
+
 /**
  * Change the built service worker's shell revision and nothing else.
  *

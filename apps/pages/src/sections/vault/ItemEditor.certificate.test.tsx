@@ -174,8 +174,9 @@ describe("ItemEditor certificates", () => {
     expect(screen.queryByLabelText(/^Private key$/i)).toBeNull();
     expect(screen.queryByLabelText(/^Issuing CA$/i)).toBeNull();
     expect({
-      labels: Array.from(container.querySelectorAll("label"), (label) =>
-        label.textContent?.trim(),
+      labels: Array.from(
+        container.querySelectorAll("label:not([aria-hidden])"),
+        (label) => label.textContent?.trim(),
       ),
       actions: Array.from(
         container.querySelectorAll("button"),

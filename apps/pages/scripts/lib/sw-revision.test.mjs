@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { bumpShellRevision } from "./sw-revision.mjs";
+import { bumpShellRevision, compactEntries } from "./sw-revision.mjs";
+
+describe("compactEntries", () => {
+  it("keeps every file, and the revision of a file whose name has no hash", () => {
+    const shell = { revision: "abc123", url: "index.html" };
+    const list = [
+      shell,
+      { revision: null, url: "assets/app-AbCd1234.js" },
+      { revision: null, url: "assets/app-EfGh5678.css" },
+    ];
+    const source = `f({manifest:n(${JSON.stringify(list)})});`;
+    expect(compactEntries(source)).toBe(
+      `f({manifest:n(${JSON.stringify([shell, "assets/app-AbCd1234.js", "assets/app-EfGh5678.css"])})});`,
+    );
+  });
+});
 
 describe("bumpShellRevision", () => {
   it("changes only the index.html revision, url first or revision first", () => {

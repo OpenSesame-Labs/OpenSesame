@@ -1,10 +1,10 @@
 /**
- * One chunk per built-in item-type pack (ADR 0165).
+ * Which module is a built-in item-type pack (ADR 0165).
  *
- * A pack's definition is ~2 KB, so automatic chunking may place it in a larger
- * eagerly loaded chunk. Naming each module here keeps it a leaf of its own:
- * reached only through the loader's dynamic `import()`, fetched when a person
- * switches the type on.
+ * A pack is reached only through the loader's dynamic `import()`, so Rolldown
+ * gives each a file of its own, fetched when a person switches the type on.
+ * A chunk name of our own split each in two: the pack, and a file that only
+ * forwards to it.
  */
 
 const toPosix = (path) => path.replace(/\\/g, "/");

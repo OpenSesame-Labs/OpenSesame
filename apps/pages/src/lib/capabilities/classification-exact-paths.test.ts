@@ -1,3 +1,6 @@
+import { statSync } from "node:fs";
+import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { classify } from "./classification.js";
 
@@ -61,4 +64,72 @@ it("keeps the operator-supplied OIDC implementation and its tests with external 
     classification: "optional",
     capability: "connectors.external",
   });
+});
+
+it.each([
+  ["file-system", null, [".ts", ".test.ts"]],
+  ["wake-lock", null, [".ts", ".test.ts"]],
+  ["direct-sockets", null, [".ts", ".test.ts"]],
+  ["honey-tokens", null, [".ts", ".test.ts"]],
+  ["save-request", null, [".ts", ".test.ts"]],
+  ["pwa-refresh", "install.pwa", [".ts", ".test.ts"]],
+  ["launch-intake", "install.pwa", [".ts", ".test.ts"]],
+  ["share-target", "install.pwa", [".ts", "-intake.ts", "-intake.test.ts"]],
+] as const)(
+  "retains the actual core owner for %s and its inventory",
+  (stem, capability, suffixes) => {
+    for (const suffix of suffixes)
+      expect(classify(`src/lib/${stem}${suffix}`)).toMatchObject({
+        pattern: `src/lib/${stem}`,
+        classification: "core",
+        capability,
+      });
+    expect(classify(`src/lib/${stem}s.ts`)).toBeNull();
+  },
+);
+
+it("owns the common native identity admission family under the core sign-in road", () => {
+  for (const path of [
+    "src/lib/native-identity-admission.ts",
+    "src/lib/native-identity-admission.test.ts",
+  ])
+    expect(classify(path), path).toMatchObject({
+      pattern: "src/lib/native-identity-admission",
+      classification: "core",
+      capability: "identity.brokered-signin",
+    });
+  for (const path of [
+    "src/lib/native-identity-admissions.ts",
+    "src/lib/native-identity-admit.ts",
+    "src/lib/native-identity-admissionary.ts",
+  ])
+    expect(classify(path), path).toMatchObject({
+      pattern: "src/lib/native-",
+      classification: "optional",
+      capability: "connectors.external",
+    });
+});
+
+it("owns the actual shared UI lock fixture without assigning it to an optional feature", () => {
+  const pagesRoot = fileURLToPath(new URL("../../../", import.meta.url));
+  const fixture = fileURLToPath(
+    new URL("../../test-support/lock-manager.ts", import.meta.url),
+  );
+  expect(statSync(fixture).isFile()).toBe(true);
+  const source = relative(pagesRoot, fixture).replaceAll("\\", "/");
+  expect(classify(source)).toMatchObject({
+    pattern: source,
+    classification: "shared",
+    capability: null,
+  });
+});
+
+it.each([
+  "src/test-support/lock-manager.tsx",
+  "src/test-support/lock-managers.ts",
+  "src/test-support/lock-manager-live.ts",
+  "src/test-support/other-lock-manager.ts",
+  "src/test-support/unowned-fixture.ts",
+])("leaves the unrelated test-support module %s unclassified", (source) => {
+  expect(classify(source)).toBeNull();
 });

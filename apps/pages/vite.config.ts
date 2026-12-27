@@ -53,12 +53,9 @@ const osDomainWallet = fileURLToPath(
   new URL("../../packages/os-domain/src/wallet/index.ts", import.meta.url),
 );
 /**
- * app-core already depends on this copy. @scure/bip32 and nostr-tools pin
- * curves 2.0.1, which emits a second secp256k1 (Point, getPublicKey, sign
- * and verify with `prehash: false`, schnorr). One resolution keeps a single
- * copy. Those callers use the surface 2.4.0 still exports. The copy is the one
- * app-core resolves, wherever the install placed it. @noble/hashes is the same
- * case: the 2.0.1 those two pin is a second sha256.
+ * The copy app-core resolves, wherever the install placed it. @scure/bip32 and
+ * nostr-tools pin @noble/curves and @noble/hashes 2.0.1, which would ship a
+ * second secp256k1 and sha256; what they use of either, app-core's still has.
  */
 const appCoreCopy = (name: string) =>
   dependencyRoot(
@@ -216,6 +213,7 @@ export default defineConfig({
     target: ["es2022", "chrome100", "firefox100", "safari15"],
     chunkSizeWarningLimit: entryChunkWarningKb,
     rollupOptions: {
+      experimental: { onDemandWrapping: true }, // Wrap only where order is at risk.
       onwarn(warning, warn) {
         // @scure/base (2.4.0, the latest) explains its pure annotations in a
         // line comment that quotes one. Rollup reads the quote as a misplaced
