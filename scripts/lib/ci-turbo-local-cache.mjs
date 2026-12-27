@@ -3,8 +3,8 @@ import {
   appendFileSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
-  unlinkSync,
 } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,6 +69,12 @@ function taskLog(path) {
   }
 }
 
+// A file that is already gone is fine; any other failure still throws.
+function removeArchive(base) {
+  for (const suffix of [".tar.zst", "-manifest.json", "-meta.json"])
+    rmSync(base + suffix, { force: true });
+}
+
 export function compactBuildArchives(directory) {
   const groups = new Map();
   if (!taskArchiveFingerprint(directory)) return;
@@ -87,13 +93,7 @@ export function compactBuildArchives(directory) {
     group.sort((a, b) => b.time - a.time);
     for (const archive of group.slice(2)) {
       if (archive.time >= group[1].time) continue;
-      for (const suffix of [".tar.zst", "-manifest.json", "-meta.json"]) {
-        try {
-          unlinkSync(archive.base + suffix);
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
-        }
-      }
+      removeArchive(archive.base);
     }
   }
 }
