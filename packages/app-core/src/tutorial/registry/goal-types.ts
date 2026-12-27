@@ -61,3 +61,14 @@ export type HelpTopic = {
    */
   readonly keywords: readonly string[];
 };
+
+/**
+ * The sections of Settings › Features and Settings › Integrations a
+ * walkthrough points at, by their full target ids: `feature.<id>` for a
+ * switch's section, `integration.<id>` for a third party's.
+ */
+export function goalSections(guide: string): readonly string[] {
+  return [
+    ...guide.matchAll(/^focus\s+"((?:feature|integration)\.[a-z-]+)"/gm),
+  ].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
+}

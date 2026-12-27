@@ -9,6 +9,7 @@
 
 import type { GuideGoalId } from "@opensesame/guide-lang";
 import { FIRST_VAULT_SHELL_GUIDE } from "./first-vault-guide.js";
+import { goalSections } from "./goal-types.js";
 import { type GuideGoalDescriptor, mergedGuideGoals } from "./goals.js";
 import {
   GUIDE_OVERLAY_ROUTES,
@@ -302,17 +303,6 @@ export function tutorialStartsFrom(
     (scope) =>
       guideRouteWithin(route, scope) || !GUIDE_OVERLAY_ROUTES.has(scope),
   );
-}
-
-/**
- * The sections of Settings › Features and Settings › Integrations a
- * walkthrough points at, by their full target ids: `feature.<id>` for a
- * switch's section, `integration.<id>` for a third party's.
- */
-export function goalSections(guide: string): readonly string[] {
-  return [
-    ...guide.matchAll(/^focus\s+"((?:feature|integration)\.[a-z-]+)"/gm),
-  ].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 }
 
 /** The engine refuses a guide naming a control this plan never registers. */

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FEATURES } from "../../lib/capabilities/features.js";
 import { INTEGRATIONS } from "../../lib/capabilities/integrations.js";
-import { goalSections, tutorialLibrary } from "./areas.js";
+import { tutorialLibrary } from "./areas.js";
+import { goalSections } from "./goal-types.js";
 import {
   FEATURE_TUTORIALS,
   INTEGRATION_TUTORIALS,
