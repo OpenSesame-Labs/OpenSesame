@@ -56,7 +56,7 @@ function FileStatus({
       {!synced && !failed && reminder && (
         <p>Clearing browser data can erase this vault.</p>
       )}
-      {supported && (
+      {supported && !reminder && (
         <p>
           {synced
             ? "Changes update the encrypted file. Stopping sync leaves the file on your device."
@@ -107,7 +107,7 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
         )}
       </div>
       <FileStatus state={state} reminder={!!dismiss} />
-      <p>Download a one-time encrypted copy to import later.</p>
+      {!dismiss && <p>Download a one-time encrypted copy to import later.</p>}
       {error && <p>Download failed. Try exporting from the vault.</p>}
       {supported && !synced && (
         <FormCommit
@@ -233,9 +233,9 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
       </details>
     );
   return (
-    <output className="toasts" aria-live="polite">
+    <output className="backup-reminder" aria-live="polite">
       <article
-        className="notice-card toast"
+        className="notice-card backup-reminder__options"
         aria-label="Vault backup"
         onFocusCapture={remember}
       >
