@@ -223,15 +223,15 @@ describe("settingsPageTree", () => {
       "vault-key-protection",
       "unlock-methods",
       "second-step",
-      "recovery",
     ]);
-    // Duress (and Travel with it) and the account's factors draw only when
+    // Recovery codes, duress (and Travel with it) and the account's factors draw only when
     // they apply; a capability's panels take the slot after the account.
     expect(
       childIds(
         settingsPageTree({
           duress: true,
           account: true,
+          recovery: true,
           contributed: [FORMATS, AMBIENT],
         }),
         "security",

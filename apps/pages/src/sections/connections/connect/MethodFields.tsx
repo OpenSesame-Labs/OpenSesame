@@ -75,6 +75,7 @@ const SUBJECTS = [
 function KeyFields({ plan, state, onState, local }: Props) {
   const method = methodOf(plan, "api-key");
   const preset = method?.kind === "api-key" ? method.preset : null;
+  const keyIsHere = local || state.keySubject === "app";
   return (
     <fieldset className="cx-block">
       <legend>API key</legend>
@@ -98,19 +99,19 @@ function KeyFields({ plan, state, onState, local }: Props) {
           onChange={(keySubject) => onState({ ...state, keySubject })}
         />
       )}
-      {local || state.keySubject === "app" ? (
-        <FieldShell
-          label="API key"
-          type="password"
-          value={state.key}
-          placeholder={preset?.keyPrefix ? `${preset.keyPrefix}…` : ""}
-          autoComplete="new-password"
-          mono
-          onValueChange={(key) => onState({ ...state, key })}
-        />
-      ) : null}
-      {local || state.keySubject === "app" ? (
-        <VaultTypeOffer id="api-key" />
+      {keyIsHere ? (
+        <>
+          <FieldShell
+            label="API key"
+            type="password"
+            value={state.key}
+            placeholder={preset?.keyPrefix ? `${preset.keyPrefix}…` : ""}
+            autoComplete="new-password"
+            mono
+            onValueChange={(key) => onState({ ...state, key })}
+          />
+          <VaultTypeOffer id="api-key" />
+        </>
       ) : null}
       <FieldShell
         label="API"

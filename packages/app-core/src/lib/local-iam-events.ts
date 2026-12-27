@@ -61,7 +61,7 @@ export function notifyLocalIamChange(): void {
   emitActivity({
     category: "identity",
     type: "identity.changed",
-    summary: "Identity or access state changed",
+    summary: "People, devices or access changed",
     outcome: "info",
   });
 }

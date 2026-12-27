@@ -14,14 +14,13 @@ import {
 } from "@opensesame/app-core/sections/connections/shared.js";
 import { type ReactNode, useState, useTransition } from "react";
 import { Link, useLocation } from "react-router";
-import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconPlus, IconSettings } from "../../components/Icons.js";
 import { StatusMark, statusTone } from "../../components/StatusMark.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { ConnectorMark } from "./ConnectorMark.js";
-import { InstalledConnectorActions } from "./InstalledConnectorActions.js";
 import { catalogConnectorAction } from "./catalog-connector-action.js";
+import { InstalledConnectorActions } from "./InstalledConnectorActions.js";
 import { CONNECTIONS_PAGE_SIZE, nextPageCount } from "./page-cap.js";
 
 const READ_FAILED = "Connections could not be read.";
@@ -73,7 +72,7 @@ function nothingConnected() {
   return (
     <div className="empty">
       <h3>Nothing connected</h3>
-      <EmptyTip tip="rail" />
+      <p>Pick a service below.</p>
     </div>
   );
 }
