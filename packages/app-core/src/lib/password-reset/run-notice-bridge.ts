@@ -8,7 +8,12 @@
  * Never a password, candidate, link, or page body.
  */
 
-import { appendStatusNotice, dismissNotice, listNotices } from "../notices.js";
+import {
+  appendStatusNotice,
+  dismissNotice,
+  listNotices,
+  setStatusNotice,
+} from "../notices.js";
 import {
   listVaultResetRuns,
   setVaultResetRunPhase,
@@ -33,7 +38,12 @@ export type ResetRunNoticeDeps = {
   getRotationJob: (jobId: string) => Promise<RotationJobView | null>;
 };
 
-const PARKED = new Set(["awaiting_human", "handoff_requested", "suspended"]);
+const PARKED = new Set([
+  "awaiting_human",
+  "handoff_requested",
+  "suspended",
+  "human_driving",
+]);
 
 export function agentRunNoticeId(agentRunId: string): string {
   return `agent-run:${agentRunId}`;
@@ -70,47 +80,50 @@ async function syncOne(
   runs: AgentRunView[],
   signal?: AbortSignal,
 ): Promise<void> {
-  const agentRun = runs.find((run) => run.job_id === record.runId) ?? null;
+  if (vaultResetRunFor(record.scope, record.itemId)?.runId !== record.runId)
+    return;
+  const agentRun =
+    runs.find((run) => run.job_id === record.runId && !run.closed_at) ?? null;
   if (signal?.aborted) return;
-  if (agentRun && !agentRun.closed_at && PARKED.has(agentRun.control_state)) {
+  if (agentRun && PARKED.has(agentRun.control_state)) {
     parkNotice(record, agentRun);
     return;
   }
-  if (agentRun && !agentRun.closed_at) {
+  if (agentRun) {
     dismissNotice(agentRunNoticeId(record.runId ?? agentRun.id));
     if (record.phase === "needs-you")
       setVaultResetRunPhase(record.scope, record.itemId, "in-progress", null);
     return;
   }
-  await settleFromJob(deps, record, agentRun, signal);
+  await settleFromJob(deps, record, signal);
 }
 
 function parkNotice(record: TrackedRecord, agentRun: AgentRunView): void {
   const noticeId = agentRunNoticeId(record.runId ?? agentRun.id);
-  if (!listNotices().some((notice) => notice.id === noticeId)) {
-    appendStatusNotice({
-      id: noticeId,
-      tone: "warn",
-      title: "Password reset needs you",
-      body:
-        agentRun.blocked_reason ??
-        "The agent is paused on the provider site. Take over the browser session to continue.",
-      open: { to: takeoverRoute(agentRun.id), label: "Take over" },
-    });
-  }
-  if (record.phase !== "needs-you")
-    setVaultResetRunPhase(
-      record.scope,
-      record.itemId,
-      "needs-you",
-      agentRun.blocked_reason ?? "The reset needs you.",
-    );
+  const inControl = agentRun.control_state === "human_driving";
+  const body = inControl
+    ? "Finish the checks on the website, then hand control back to continue."
+    : "Open the reset to check the website and complete any verification yourself.";
+  const publish = listNotices().some((notice) => notice.id === noticeId)
+    ? setStatusNotice
+    : appendStatusNotice;
+  publish({
+    id: noticeId,
+    tone: "warn",
+    title: "Password reset needs you",
+    body,
+    open: {
+      to: takeoverRoute(agentRun.id),
+      label: inControl ? "Continue" : "Take over",
+    },
+  });
+  if (record.phase !== "needs-you" || record.detail !== body)
+    setVaultResetRunPhase(record.scope, record.itemId, "needs-you", body);
 }
 
 async function settleFromJob(
   deps: ResetRunNoticeDeps,
   record: TrackedRecord,
-  agentRun: AgentRunView | null,
   signal?: AbortSignal,
 ): Promise<void> {
   const jobId = record.runId;

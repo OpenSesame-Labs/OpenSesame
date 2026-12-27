@@ -34,6 +34,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "gate.features",
       "gate.join",
       "gate.sign-in",
+      "gate.local-only",
       "gate.unlock",
       "gate.unlock.passkey",
       "gate.unlock.account",

@@ -3,7 +3,7 @@
 export const tutorialPins = Object.freeze({
   "access-goals":
     "a2b8695984d89f5cff21e4a0120cbd2158aa16a9da7baae900345327996d1543",
-  areas: "86a801ffed4b9803667a2e4759a4f09b23bb2b50b6ae1c4da9e3cc68a46efa0c",
+  areas: "0159d5bc944bed8551394d51ce8b7599d4c6617197ff6d80882ab6ade3427606",
   "authority-help":
     "4f167e9ac40a96addd300ddc723117777e40d05d64d1a9f24d5d683ddcbd072c",
   "capability-tutorials":
@@ -17,7 +17,7 @@ export const tutorialPins = Object.freeze({
   "feature-catalog":
     "d21ec9fffef3f7c2c7e28015c95a2c288eb057dea717aea741457c5b73809a2a",
   "feature-goals":
-    "50adeb08e0d9c15495f71ed6b706742961037abe43e28876f89c72c76b7eb835",
+    "c609d21f2b2874255fb23024e37c3e7ccc50deff8ca23dda959118e671f4dfcb",
   "health-goal":
     "cda23804bac56ca84c7cb5761355a62fa1471df9d2c140e8c89254003ca0fae7",
   "identity-goals":
@@ -25,7 +25,7 @@ export const tutorialPins = Object.freeze({
   "integration-catalog":
     "5fcf73f4a41454724d933db1ef0a0add81c6c47718d9e9bcdd63554ecc743b37",
   "integration-goals":
-    "340015b877394cda788a5c47d3ccd564c6d8034514f815f6c8252fdeb6c96f89",
+    "0d723af7cf94cce642a3eba81d44ce2b909fa66bbf85c921b37c92f3efc34445",
   "item-reference-help":
     "8160b85723a61aa53135a5ef1e6b73529f64c45e60ac72018100549864980652",
   "keyboard-goals":

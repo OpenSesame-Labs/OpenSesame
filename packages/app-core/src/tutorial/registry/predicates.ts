@@ -276,6 +276,11 @@ export const GUIDE_PREDICATES: readonly GuidePredicateDescriptor[] = [
     read: () => connectionsPresent,
   },
   {
+    id: "unlock.local-only-available",
+    description: "The sign-in screen offers a vault without an account.",
+    read: () => isMountedGuideTarget("unlock.local-only"),
+  },
+  {
     id: "connections.can-revoke",
     description: "This provider page shows the Revoke button.",
     read: () =>

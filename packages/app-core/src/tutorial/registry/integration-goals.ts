@@ -203,7 +203,7 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "integration.password-reset"',
-      'say "Password reset can use a computer-use runtime you configure. Its model provider is connected separately in AI."',
+      'say "For automated resets, choose a browser under Integrations › Password reset and a model under Features › AI."',
       'navigate "/settings/integrations"',
       'wait route "/settings/integrations" timeout=15000',
       'scroll "integration.password-reset"',
@@ -213,7 +213,7 @@ export const INTEGRATION_GOALS: readonly GuideGoalDescriptor[] = [
         "bottom",
       ),
       ...CONNECT_PROVIDER_STEPS,
-      'success "The runtime is connected. Each password reset that uses it still asks for your approval."',
+      'success "Approve each reset yourself. If the site needs you, open the reset notice, take over and finish the checks before handing back."',
       "end",
     ].join("\n"),
   },

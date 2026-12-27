@@ -77,10 +77,12 @@ it("holds every way of making a vault until one is open", () => {
   }
 });
 
-it("never ends the sign-in tour on a screen with no vault and no next step", () => {
-  expect(guideGoal("gate.sign-in")?.guide).toContain(
-    'wait target "unlock.create-password" event=appear',
-  );
+it("hands off provider checks without timing out or requiring a local vault form", () => {
+  const guide = guideGoal("gate.sign-in")?.guide;
+  expect(guide).toContain("human check");
+  expect(guide).toContain("Return here to set up your vault");
+  expect(guide).not.toContain("wait target");
+  expect(guide).not.toContain('focus "unlock.local-only"');
 });
 
 it("keeps password options and pepper out of the first-password walk", () => {
