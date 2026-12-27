@@ -33,6 +33,12 @@ export const SECTION_RULES = [
     "support.local-ai",
     "draft labels from the on-device model",
   ),
+  ...each(
+    "src/sections/vault/",
+    ["EnvironmentFields", "environment-item"],
+    (p) =>
+      optional(p, "vault.environments", "the Environment item's own fields"),
+  ),
   optional(
     "src/sections/vault/import/",
     "vault.interop-formats",

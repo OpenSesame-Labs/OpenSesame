@@ -10,16 +10,6 @@ const NM = "node_modules/";
 
 export const PACKAGE_RULES = [
   optional(
-    `${NM}tesseract.js`,
-    "vault.scan-fill",
-    "on-device OCR of a passport or ID card's machine-readable zone, loaded only when a picture is read for scan to fill",
-  ),
-  optional(
-    `${NM}zxing-wasm`,
-    "vault.scan-fill",
-    "on-device PDF417 reader, loaded only when a picture is read for scan to fill",
-  ),
-  optional(
     `${NM}@bitwarden/sdk-wasm`,
     "connectors.external",
     "Bitwarden Secrets Manager cryptography loads only in its chosen adapter worker",

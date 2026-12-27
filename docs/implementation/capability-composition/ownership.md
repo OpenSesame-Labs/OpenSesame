@@ -319,7 +319,7 @@ Optional (`optional(...)`, default off), 30: `identity.local-iam`,
 `ai.password-reset`, `support.remote-ai`, `wallet.spending`,
 `notifications.local`, `notifications.web-push`, `notifications.routing`,
 `telemetry.external`, `networking.tailnet`, `networking.tailnet-devices`,
-`vault.derived-records`, `sharing.live`, `vault.environments`, `vault.scan-fill`,
+`vault.derived-records`, `sharing.live`, `vault.environments`,
 `storage.encrypted-search`, `vault.security-checks`, `sharing.household`
 (alternatives slot `transport` → `sharing.drops`), `sharing.trusted-contacts`
 (the Settings › Security › Trusted contacts section: Circles and Recovery

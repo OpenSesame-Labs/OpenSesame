@@ -148,29 +148,10 @@ const LAZY_LEAVES = [
   ],
   ["/packages/app-core/src/lib/live/nats-jwt", "sharing.live", "live-nats"],
   [
-    "/packages/app-core/src/lib/vault/environments",
+    "/packages/app-core/src/lib/vault/environment",
     "vault.environments",
     "cap-vault.environments",
   ],
-  // Scan to fill: the readers and parsers load only when a picture is read.
-  // OCR is its own chunk, so a licence scan never downloads it.
-  [
-    "/packages/app-core/src/lib/vault/scan-fill/mrz",
-    "vault.scan-fill",
-    "scan-fill-ocr",
-  ],
-  [
-    "/packages/app-core/src/lib/vault/scan-fill/text-fields",
-    "vault.scan-fill",
-    "scan-fill-ocr",
-  ],
-  ["/node_modules/tesseract.js/", "vault.scan-fill", "scan-fill-ocr"],
-  [
-    "/packages/app-core/src/lib/vault/scan-fill/",
-    "vault.scan-fill",
-    "scan-fill-barcode",
-  ],
-  ["/node_modules/zxing-wasm", "vault.scan-fill", "scan-fill-barcode"],
   [
     "/packages/app-core/src/lib/vault/security-checks",
     "vault.security-checks",

@@ -199,7 +199,7 @@ describe("ItemEditor certificates", () => {
         "Save and add another",
       ],
       guidance: [],
-      labels: ["Common name", "TTL (hours)"],
+      labels: ["Common name", "TTL (hours)", "Create certificate"],
     });
   });
 

@@ -40,7 +40,6 @@
       "vault.certificate-records",
       "vault.derived-records",
       "vault.environments",
-      "vault.scan-fill",
       "vault.passkey-records",
       "vault.security-checks",
       "wallet.spending"

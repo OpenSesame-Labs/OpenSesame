@@ -11,21 +11,70 @@
  * community type uses.
  */
 
+import type { Folder, VaultItem } from "@opensesame/vault-core";
 import {
   KIND_LABEL,
   itemTypeRegistry,
   typeLabel,
 } from "@opensesame/vault-core";
+import type { FieldValue, FieldValues } from "@opensesame/vault-item-types";
 import {
   BUILTIN_TYPE_IDS,
   RESERVED_DIRECTORIES,
   RESERVED_TYPE_IDS,
   directoryName,
 } from "@opensesame/vault-item-types";
-import type { ItemKindContribution } from "./capabilities/runtime-contract.js";
+import type { ComponentType } from "react";
 import { contributionsSnapshot } from "./contributions.js";
 import { derivedKindOrder, derivedKindSegment } from "./derived-item-kinds.js";
 import { getPackSnapshot, isPackOn } from "./type-packs/state.js";
+
+/** The form that creates an item of a contributed kind (a drop's ceremony). */
+export type ItemCreateProps = Readonly<{
+  initialName?: string;
+  initialFolder?: Folder;
+  onTypeChange?: (typeId: string, name: string, folder: Folder | null) => void;
+}>;
+
+/** A typed item's values, as its kind's own editor and view receive them. */
+export type TypedKindProps = Readonly<{
+  itemName: string;
+  values: FieldValues;
+}>;
+
+/**
+ * What a kind draws in place of the fields its definition lists, and the
+ * check its draft passes before it is sealed. A stored item still opens in
+ * the generic fields when the capability is off.
+ */
+export type TypedKindContribution = Readonly<{
+  Fields: ComponentType<
+    TypedKindProps &
+      Readonly<{ onChange: (fieldId: string, value: FieldValue) => void }>
+  >;
+  View: ComponentType<TypedKindProps>;
+  /** Why this draft cannot be saved, or null when it can. */
+  problem: (itemName: string, values: FieldValues) => string | null;
+}>;
+
+export type ItemKindContribution = Readonly<{
+  kind: string;
+  label: string;
+  segment: string;
+  Icon?: ComponentType;
+  order: number;
+  /**
+   * Stored records of this kind still render when this is false, and no
+   * creation surface offers the kind.
+   */
+  creatable?: boolean;
+  /** The record view for a stored item of this kind. */
+  Record?: ComponentType<{ item: VaultItem }>;
+  /** Creating one opens this form in place of the item editor. */
+  Create?: ComponentType<ItemCreateProps>;
+  /** The kind's own fields, for a type the generic ones do not serve. */
+  typed?: TypedKindContribution;
+}>;
 
 export type ItemKindRow = Readonly<{
   /** The item type id, also the `?f=` filter value. */

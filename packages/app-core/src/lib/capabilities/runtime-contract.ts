@@ -17,8 +17,7 @@ import type {
   RegistrationHandle,
   RuntimeHandle,
 } from "@opensesame/capability-composition";
-import type { Folder, VaultItem } from "@opensesame/vault-core";
-import type { FieldValues } from "@opensesame/vault-item-types";
+import type { VaultItem } from "@opensesame/vault-core";
 import type { WebMcpToolSpec } from "@opensesame/webmcp";
 import type { ComponentType, ReactNode } from "react";
 import type { VirtualFileProvider } from "../../sections/settings/virtual-files.js";
@@ -26,8 +25,16 @@ import type { GuideGoalDescriptor } from "../../tutorial/registry/goals.js";
 import type { GuideRouteDescriptor } from "../../tutorial/registry/routes.js";
 import type { GuideTargetDescriptor } from "../../tutorial/registry/targets.js";
 import type { InterpretResult } from "../command-bar/types.js";
+import type { ItemKindContribution } from "../item-kinds.js";
 import type { ParsedRuntimeConfig } from "../runtime-config.js";
 import type { DraftLabels } from "../vault/new-draft.js";
+
+export type {
+  ItemCreateProps,
+  ItemKindContribution,
+  TypedKindContribution,
+  TypedKindProps,
+} from "../item-kinds.js";
 
 /** Icon keys the shell knows how to draw (`components/Icons.tsx`). */
 export type IconName =
@@ -143,30 +150,6 @@ export type SettingsPanelContribution = Readonly<{
 export type CommandPathContribution = Readonly<{ path: string; label: string }>;
 export type KeymapJumpContribution = Readonly<{ key: string; path: string }>;
 
-/** The form that creates an item of a contributed kind (a drop's ceremony). */
-export type ItemCreateProps = Readonly<{
-  initialName?: string;
-  initialFolder?: Folder;
-  onTypeChange?: (typeId: string, name: string, folder: Folder | null) => void;
-}>;
-
-export type ItemKindContribution = Readonly<{
-  kind: string;
-  label: string;
-  segment: string;
-  Icon?: ComponentType;
-  order: number;
-  /**
-   * Stored records of this kind still render when this is false, and no
-   * creation surface offers the kind.
-   */
-  creatable?: boolean;
-  /** The record view for a stored item of this kind. */
-  Record?: ComponentType<{ item: VaultItem }>;
-  /** Creating one opens this form in place of the item editor. */
-  Create?: ComponentType<ItemCreateProps>;
-}>;
-
 /**
  * A way to share a stored item once. The item's toolbar draws the key; this
  * draws the ceremony under the item's fields while the key is pressed.
@@ -185,17 +168,15 @@ export type DraftAssistProps = Readonly<{
   typeId: string;
   website?: string;
   onApply: (labels: DraftLabels) => void;
-  /** Writes field values onto the draft; the person still saves it. */
-  onFill?: (values: FieldValues) => void;
 }>;
 
-/** Help beside a new item's fields, from a model or a picture; all are drawn. */
+/** Labels a new item's draft from a model, beside the editor's fields. */
 export type DraftAssistContribution = Readonly<{
   id: string;
   order: number;
   Suggestions: ComponentType<DraftAssistProps>;
   /** The same labels for a caller with no editor: the WebMCP draft tools. */
-  suggest?: (
+  suggest: (
     context: Readonly<{ typeId: string; website?: string }>,
     signal: AbortSignal,
   ) => Promise<DraftLabels>;

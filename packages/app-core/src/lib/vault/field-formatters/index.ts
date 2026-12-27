@@ -11,9 +11,6 @@ import {
   cardNumberFormatter,
 } from "./card.js";
 
-export type { UsDriverLicenseRule } from "./drivers-license.js";
-export { usDriverLicenseRules } from "./drivers-license.js";
-
 import { driversLicenseNumberFormatter } from "./drivers-license.js";
 import {
   accountNumberFormatter,
@@ -145,8 +142,7 @@ function bindParts(
   }
 }
 
-const memberIdFormatter = referenceCodeFormatter({ min: 4, max: 32 });
-const groupNumberFormatter = referenceCodeFormatter({ min: 2, max: 32 });
+const memberCodeFormatter = referenceCodeFormatter(32);
 
 const ADDRESS_FIELDS = [
   ["address", "postal"],
@@ -178,12 +174,12 @@ bind(countryFormatter, "identity-document", "issuingCountry");
 bind(passportNumberFormatter, "passport", "documentNumber");
 bind(identityDocumentNumberFormatter, "identity-document", "documentNumber");
 
-bind(memberIdFormatter, "health-insurance", "memberId");
-bind(groupNumberFormatter, "health-insurance", "groupNumber");
+bind(memberCodeFormatter, "health-insurance", "memberId");
+bind(memberCodeFormatter, "health-insurance", "groupNumber");
 bind(phoneFormatter, "health-insurance", "memberServices");
-bind(memberIdFormatter, "membership", "memberId");
-bind(memberIdFormatter, "membership", "memberNumber");
-bind(groupNumberFormatter, "membership", "groupNumber");
+bind(memberCodeFormatter, "membership", "memberId");
+bind(memberCodeFormatter, "membership", "memberNumber");
+bind(memberCodeFormatter, "membership", "groupNumber");
 bind(phoneFormatter, "membership", "phone");
 bind(phoneFormatter, "membership", "phones");
 

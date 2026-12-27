@@ -34,6 +34,15 @@ function valuesOf(values: FieldValues): EnvironmentSchemaValues {
   };
 }
 
+/** Why this draft cannot be saved, or null when its file can be generated. */
+export function environmentProblem(
+  itemName: string,
+  values: FieldValues,
+): string | null {
+  const { problems } = renderEnvironmentSchemaItem(itemName, valuesOf(values));
+  return problems[0]?.message ?? null;
+}
+
 function ProblemList({
   problems,
 }: Readonly<{ problems: readonly EnvironmentSchemaProblem[] }>) {

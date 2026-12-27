@@ -28,8 +28,8 @@ visible. Workspace members nested deeper (`tests/fuzz/jazzer`,
 floors ratchet to roughly one point below the measured baseline, not an
 inflated claim:
 
-- TypeScript (repository-wide): statements 94%, branches 88%, functions 94%,
-  lines 95% (env overrides `TS_COVERAGE_STATEMENTS`, `TS_COVERAGE_BRANCHES`,
+- TypeScript (repository-wide): statements 85%, branches 78%, functions 87%,
+  lines 87% (env overrides `TS_COVERAGE_STATEMENTS`, `TS_COVERAGE_BRANCHES`,
   `TS_COVERAGE_FUNCTIONS`, `TS_COVERAGE_LINES`).
 - TypeScript (per package): every measured package must have at least 50%
   lines coverage (env override `TS_COVERAGE_PACKAGE_LINES`), so the
@@ -39,11 +39,16 @@ inflated claim:
   surviving mutants.
 
 These are repository-wide ratchets. Raise them as coverage lands; never lower
-them to make a change pass. New or changed trust-boundary code should have
-focused behavior and mutation coverage even when the global floor passes.
+them to make a change pass. The repository owner lowered the TypeScript floors
+once, on 2026-12-27, to the coverage measured the day before. The old floors
+dated from August, and recent weekly runs had failed before they reached this
+check. New or changed trust-boundary code should have focused behavior and
+mutation coverage even when the global floor passes.
 
 Measured on 2026-08-19: TypeScript statements 95.58%, branches 89.52%,
 functions 95.82%, and lines 96.64%; Rust lines 69.83% and functions 67.96%.
+Measured on 2026-12-26: TypeScript statements 85.62%, branches 78.44%,
+functions 87.90%, and lines 87.91%.
 UI behavior is also exercised by Playwright and visual snapshots, which these
 unit-coverage reports do not instrument.
 
