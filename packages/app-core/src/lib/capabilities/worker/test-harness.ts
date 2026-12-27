@@ -1,13 +1,4 @@
-/**
- * The fake page platform the worker-controller tests run against.
- *
- * A `ServiceWorkerContainer` that records every registration, message and
- * unregistration; a composition store whose snapshot the test moves by hand;
- * and the plan/selection/receipt fixtures those two are driven with. Nothing
- * here imports vitest — a test file owns its own lifecycle hooks and calls
- * `installSeams` / `restoreSeams`.
- */
-
+/** Fake worker registrations, messages, and composition plans for controller tests. */
 import type {
   ConsentReceipt,
   DistributionContract,
@@ -392,9 +383,13 @@ export function arm(
   container: FakeContainer | null,
   store: FakeStore,
   distribution = DISTRIBUTION,
+  offlineReady?: Promise<void>,
 ) {
   workerControllerSeams.serviceWorkerContainer = () =>
     container?.asContainer() ?? null;
-  const stop = registerWorkerForPlan(store, { distribution });
+  const options = offlineReady
+    ? { distribution, offlineReady }
+    : { distribution };
+  const stop = registerWorkerForPlan(store, options);
   return { stop, settled: workerControllerSettled };
 }
