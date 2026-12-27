@@ -70,6 +70,8 @@ export const DRIVER_GATES = {
   "verify-peering-diagnostic-observation.mjs": ["journeys"],
   // P8-4: fresh-vault Passwords onboarding and a saved account (journeys-2).
   "verify-fresh-vault-login.mjs": ["journeys"],
+  // A fresh vault installs an item type while it adds a connector (journeys-2).
+  "verify-onboarding-types.mjs": ["journeys"],
   // Vault password-reset setup and local password generation.
   "verify-vault-password-reset.mjs": ["journeys"],
   // #2776: before/after evidence capture for setup profiles and the tutorial
