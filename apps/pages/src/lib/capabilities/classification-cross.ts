@@ -118,6 +118,7 @@ const CONNECTOR_RECORDS = [
   "connect-provider-auth-schema",
   "connect-update",
   "connections",
+  "connections-consent",
   "connections-integrations",
   "connections-local-git",
   "model-api",
