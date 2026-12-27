@@ -63,6 +63,19 @@ locally: `npm run verify:<keyboard|mobile|static|auth|local-iam>`. -w @opensesam
 
 ## Your pull request
 
+Include a **Rollback** section in each PR body. Give one concrete action
+that restores service independently and an observable check. For example,
+
+```markdown
+## Rollback
+Action: Revert this PR and redeploy the Pages bundle from the previous build.
+Verify: Open the guest vault and confirm the home screen loads without errors.
+```
+
+Reviewers must reject plans requiring another package release, a compatibility
+shim, or an untested assumption about persistent state. CI checks the two
+fields on opening, editing and updating a ready PR.
+
 **One purpose, at most one package.** Each PR must build and merge on its own
 without coordinating another package release. Keep its tests and necessary
 lockfile or documentation edits together. Split unrelated cleanup, other

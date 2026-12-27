@@ -77,11 +77,37 @@ function checkPush() {
   }
 }
 
+function requireRollback(body) {
+  const text = (body ?? "")
+    .replace(/<!--[\s\S]*?-->/gu, "")
+    .replaceAll("\r", "");
+  const section = text
+    .split(/^## Rollback[ \t]*$/imu)[1]
+    ?.split(/^#{1,6} /mu)[0];
+  const action = /^Action:[ \t]*(.+)$/imu.exec(section ?? "")?.[1].trim();
+  const verify = /^Verify:[ \t]*(.+)$/imu.exec(section ?? "")?.[1].trim();
+  if (
+    !action ||
+    !verify ||
+    action === verify ||
+    [action, verify].some(
+      (value) =>
+        !/\p{L}/u.test(value) ||
+        /^(?:todo|tbd|none|n\/?a|pending)\b/iu.test(value),
+    )
+  ) {
+    throw new Error(
+      "Fill in ## Rollback with Action: how to undo this PR independently and Verify: how to confirm recovery.",
+    );
+  }
+}
+
 function checkPR() {
   const pr = JSON.parse(
     readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"),
   ).pull_request;
   check(`PR #${pr.number}`, `${pr.base.sha}...${pr.head.sha}`);
+  if (!pr.draft) requireRollback(pr.body);
   if (pr.base.ref === "main") return;
   // gh stack submit creates the PRs before registering the stack.
   if (!pr.stack) {

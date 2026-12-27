@@ -133,6 +133,9 @@ Full local gate: `npm run verify`. A user-visible change carries before/after ev
 
 ## 9. Starting, parallelizing, and shipping a task
 
+Give each PR its own `## Rollback` section with a concrete `Action:` and
+`Verify:` check. Never rely on another PR or coordinated release for recovery.
+
 Plan one small, independently mergeable change per PR, touching at most one
 package, app or crate. Never coordinate releases to land a PR. Before v1,
 make clean breaks without compatibility shims, aliases or dual paths. Split
