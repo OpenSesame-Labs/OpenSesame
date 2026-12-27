@@ -222,6 +222,6 @@ describe("GitConnectForm", () => {
     const remote = screen.getByLabelText(/Remote URL/i);
     expect(remote.getAttribute("type")).toBe("text");
     await userEvent.type(remote, "git@host:org/repo.git");
-    expect((remote as HTMLInputElement).value).toBe("git@host:org/repo.git");
+    expect(remote).toHaveProperty("value", "git@host:org/repo.git");
   });
 });
