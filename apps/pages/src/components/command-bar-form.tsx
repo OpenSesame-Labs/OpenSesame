@@ -1,6 +1,11 @@
 import type { CommandVoiceProps } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import type { SlashSuggestion } from "@opensesame/app-core/lib/command-bar/slash.js";
-import { isFunction, isString } from "@opensesame/os-domain";
+import {
+  type Constructable,
+  isFunction,
+  isString,
+  overlapCast,
+} from "@opensesame/os-domain";
 import type { ComponentType, FormEvent, RefObject } from "react";
 import {
   useCallback,
@@ -187,11 +192,15 @@ function VoiceHint({ ready, close }: { ready: boolean; close: () => void }) {
         secrets.
       </p>
     );
+  // SAFETY: the browser may expose either name. Only test for a function.
+  // The optional voice module owns construction and microphone permission.
+  const browser: {
+    SpeechRecognition?: Constructable;
+    webkitSpeechRecognition?: Constructable;
+  } = overlapCast(globalThis);
   const speech =
-    ("SpeechRecognition" in globalThis &&
-      isFunction(globalThis.SpeechRecognition)) ||
-    ("webkitSpeechRecognition" in globalThis &&
-      isFunction(globalThis.webkitSpeechRecognition));
+    isFunction(browser.SpeechRecognition) ||
+    isFunction(browser.webkitSpeechRecognition);
   const setup = speech && plan && featureSetup(plan, "assist");
   if (!setup) {
     return (
