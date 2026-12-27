@@ -327,10 +327,10 @@
       "max-lines": 801
     },
     "crates/daemon/src/lib.rs": {
-      "max-lines": 1322
+      "max-lines": 1320
     },
     "crates/daemon/src/promote.rs": {
-      "max-lines": 1338
+      "max-lines": 1335
     },
     "crates/daemon/src/tailscale.rs": {
       "max-lines": 422

@@ -9,7 +9,7 @@ mod duration;
 mod error;
 mod format;
 mod naive;
-#[cfg(feature = "sqlx")]
+#[cfg(all(feature = "sqlx", not(target_arch = "wasm32")))]
 mod sqlx;
 
 pub use datetime::{DateTime, FixedOffset, LocalResult, TimeZone, Utc};

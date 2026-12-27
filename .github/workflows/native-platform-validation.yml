@@ -35,7 +35,7 @@ jobs:
           - platform: Linux
             runner: ubuntu-24.04
           - platform: macOS
-            runner: macos-14
+            runner: macos-15
           - platform: Windows
             runner: windows-2025
     env:
@@ -167,7 +167,7 @@ jobs:
           - platform: Linux
             runner: ubuntu-24.04
           - platform: macOS
-            runner: macos-14
+            runner: macos-15
           - platform: Windows
             runner: windows-2025
     env:
@@ -323,7 +323,7 @@ jobs:
           - platform: Linux
             runner: ubuntu-24.04
           - platform: macOS
-            runner: macos-14
+            runner: macos-15
           - platform: Windows
             runner: windows-2025
     env:

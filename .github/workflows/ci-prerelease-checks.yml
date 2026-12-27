@@ -569,7 +569,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: ${{ matrix.shard == 'native-public-protocol' && 30 || 15 }}
+    # journeys-1 is the only shard that also compiles the CLI, for the relay join.
+    timeout-minutes: ${{ contains(fromJSON('["journeys-1","native-public-protocol"]'), matrix.shard) && 30 || 15 }}
     strategy:
       fail-fast: false
       # The legs are listed once, in scripts/lib/ci-bundle-shards.json; `changes`

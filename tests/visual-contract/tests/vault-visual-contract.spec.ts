@@ -105,13 +105,33 @@ async function openLocalOnlySeal(page: Page): Promise<void> {
   await expect(page.getByLabel("Confirm PIN", { exact: true })).toBeVisible();
 }
 
+/**
+ * The vault goes on moving after the seal: the walkthrough offer (ADR 0221)
+ * arrives once a screen has stood for a moment and pushes the page down, and
+ * the notice the seal raised leaves the bell. Both have happened here.
+ */
+async function settleVault(page: Page): Promise<void> {
+  await expect(
+    page.getByRole("complementary", {
+      name: "New password walkthrough",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Notifications — none", exact: true }),
+  ).toBeVisible();
+}
+
 async function completeFirstRunSeal(
   page: Page,
   mobile: boolean,
 ): Promise<void> {
   await openLocalOnlySeal(page);
 
-  const seal = page.getByRole("button", { name: "Seal with PIN", exact: true });
+  const seal = page.getByRole("button", {
+    name: "Create vault with PIN",
+    exact: true,
+  });
   await expect(seal).toBeDisabled();
   await page.getByLabel("Device PIN", { exact: true }).fill(DEVICE_PIN);
   await expect(seal).toBeDisabled();
@@ -130,11 +150,7 @@ async function completeFirstRunSeal(
     includeHidden: true,
   });
   await expect(empty).toHaveCount(1);
-  // The backup offer arrives after the seal and moves everything below it.
   if (mobile) {
-    await expect(
-      page.getByRole("button", { name: /^Dismiss recommendation: / }),
-    ).toBeVisible();
     // Main's phone landing draws its section tree; the empty list stays mounted behind it.
     await expect(empty).toBeHidden();
     const sections = page.getByRole("tree", { name: "Sections", exact: true });
@@ -160,6 +176,7 @@ async function completeFirstRunSeal(
   } else {
     await expect(empty).toBeVisible();
   }
+  await settleVault(page);
 }
 
 test.describe("Pages visual contract", () => {
@@ -189,12 +206,12 @@ test.describe("Pages visual contract", () => {
   }, testInfo) => {
     await openLocalOnlySeal(page);
     await expect(
-      page.getByRole("heading", { name: "Seal this device" }),
+      page.getByRole("heading", { name: "Use a passkey or PIN" }),
     ).toBeVisible();
     await expect(page.getByLabel("Device PIN", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Confirm PIN", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Seal with PIN", exact: true }),
+      page.getByRole("button", { name: "Create vault with PIN", exact: true }),
     ).toBeVisible();
     await expect(
       page.locator(".unlock__hero-wordmark.cipher-wordmark--settled"),

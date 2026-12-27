@@ -61,7 +61,7 @@ This drives `playwright test` (config: `playwright.config.ts`), which:
    the create page (`apps/pages/src/screens/FrontDoor.tsx`, `.door`), the
    "Use a passkey or PIN instead" link to the seal form
    (`apps/pages/src/screens/UnlockScreen.tsx`: select the PIN tab, fill
-   Device PIN and Confirm PIN, use the "Seal with PIN" button, then put off
+   Device PIN and Confirm PIN, use the "Create vault with PIN" button, then put off
    the recovery key; ADR 0232), and the vault
    (`apps/pages/src/sections/VaultSection.tsx`, `.vault`). Desktop shows
    the empty `"Your vault is empty"` list; phone opens its Sections tree with Vault
@@ -275,6 +275,20 @@ backup offer: the last tap used to leave a random button drawn as hovered.
 Three runs then reproduced all six captures byte for byte. Each old fixture and
 new capture was opened and reviewed, and a normal run then passed all six. No application UI, threshold, font, viewport or comparison
 logic changed.
+
+**2026-12-27.** All six fixtures were deliberately refreshed. They predated
+the create page with a password on it (`38199cd69`, #3089), the plainer words
+on the device-key form (`a1f9929c5`, #3098), and an empty vault that starts
+with passwords on and offers a walkthrough. The spec still waited for "Seal
+with PIN", "Seal this device" and the phone's old backup tip. The app's own
+source is identical to main's in this change, so one production build of it was
+captured. The spec now waits for the walkthrough offer and for the bell to
+clear before the vault capture: both arrive within three seconds of the seal,
+and an earlier capture showed the page without them. Three further runs, on a
+busy machine, reproduced all six captures byte for byte. Each old fixture and
+new capture was opened and reviewed. The desktop vault list was captured again
+after main shortened a new vault's starting list (`0d2a454e6`, #3168). No
+application UI, threshold, font, viewport or comparison logic changed.
 
 ## What the orchestrator should do next
 

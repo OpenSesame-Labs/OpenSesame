@@ -17,15 +17,41 @@ const carrier = fileURLToPath(
   new URL("../src/modules/sharing.live/carriers/mqtt.ts", import.meta.url),
 );
 
-async function compile(guarded) {
+/**
+ * MQTT.js behind the carrier's shape. The app has its own MQTT client, so this
+ * is the control: unguarded it leaks, which shows the capture would see a leak.
+ */
+const SDK_ENTRY = "mqtt-sdk-control";
+const sdkPath = fileURLToPath(import.meta.resolve("mqtt/dist/mqtt.esm"));
+const sdkControl = {
+  name: SDK_ENTRY,
+  enforce: "pre",
+  // Vite hands a library entry over as a path under its root.
+  resolveId: (id) => (id.endsWith(SDK_ENTRY) ? `\0${SDK_ENTRY}` : null),
+  load: (id) =>
+    id === `\0${SDK_ENTRY}`
+      ? `import mqtt from ${JSON.stringify(sdkPath)};
+export async function mqttCarrier({ url, username, password }, topic) {
+  const client = await mqtt.connectAsync(url, { username, password, log() {} });
+  await client.subscribeAsync(topic);
+  return {
+    listen: (tell) => client.on("message", (_topic, body) => tell(body.toString())),
+    post: (frame) => client.publishAsync(topic, frame),
+    close: () => client.end(true),
+  };
+}`
+      : null,
+};
+
+async function compile(entry, guarded) {
   const result = await build({
     root: pages,
     configFile: false,
     logLevel: "error",
-    plugins: guarded ? [mqttPacketDebugGuard(root)] : [],
+    plugins: [sdkControl, ...(guarded ? [mqttPacketDebugGuard(root)] : [])],
     build: {
       write: false,
-      lib: { entry: carrier, formats: ["es"] },
+      lib: { entry, formats: ["es"], fileName: "mqtt" },
       target: "es2022",
       minify: "terser",
     },
@@ -67,24 +93,7 @@ async function capture(page, origin, moduleUrl, shouldLeak) {
   await page.goto(origin);
   const received = await page.evaluate(
     async ({ moduleUrl, origin }) => {
-      const module = await import(moduleUrl);
-      let mqttCarrier = module.mqttCarrier;
-      if (!mqttCarrier) {
-        // The application build exposes its lazily initialized module under
-        // Rolldown's generated export names. Find the initializer and namespace
-        // by shape, rather than assuming those names remain stable.
-        const values = Object.values(module);
-        const initializers = values.filter(
-          (value) => value instanceof Function,
-        );
-        const namespaces = values.filter(
-          (value) => value?.mqttCarrier instanceof Function,
-        );
-        if (initializers.length !== 1 || namespaces.length !== 1)
-          throw new Error("could not initialize the built MQTT carrier");
-        initializers[0]();
-        mqttCarrier = namespaces[0].mqttCarrier;
-      }
+      const { mqttCarrier } = await import(moduleUrl);
       const endpoint = new URL("/mqtt", origin);
       endpoint.protocol = "ws:";
       const connection = await mqttCarrier(
@@ -125,21 +134,19 @@ async function capture(page, origin, moduleUrl, shouldLeak) {
 test("MQTT debug logging cannot expose credentials or frames", {
   timeout: 90000,
 }, async () => {
-  let protectedBundle = "";
-  let baselineBundle = "";
+  const bundles = {};
   let authentications = 0;
   const dist = process.env.PAGES_MQTT_TEST_DIST
     ? resolve(root, process.env.PAGES_MQTT_TEST_DIST)
     : null;
+  // The module the app imports when a session goes through a broker.
   const fullChunks = dist
     ? readdirSync(join(dist, "assets")).filter((name) =>
-        /^live-mqtt-.*\.js$/.test(name),
+        /^mqtt-.*\.js$/.test(name),
       )
     : [];
   if (dist) assert.equal(fullChunks.length, 1, "the app emits one MQTT chunk");
   const server = createHttpServer((request, response) => {
-    const bundle =
-      request.url === "/protected.js" ? protectedBundle : baselineBundle;
     const asset = /^\/assets\/([a-zA-Z0-9_.-]+)$/.exec(request.url ?? "")?.[1];
     if (asset && dist) {
       try {
@@ -150,12 +157,9 @@ test("MQTT debug logging cannot expose credentials or frames", {
         response.writeHead(404);
         response.end();
       }
-    } else if (
-      request.url === "/protected.js" ||
-      request.url === "/baseline.js"
-    ) {
+    } else if (request.url in bundles) {
       response.writeHead(200, { "content-type": "text/javascript" });
-      response.end(bundle);
+      response.end(bundles[request.url]);
     } else {
       response.writeHead(200, { "content-type": "text/html" });
       response.end("<!doctype html><title>MQTT test</title>");
@@ -184,8 +188,9 @@ test("MQTT debug logging cannot expose credentials or frames", {
     );
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const origin = `http://127.0.0.1:${server.address().port}`;
-    protectedBundle = await compile(true);
-    baselineBundle = await compile(false);
+    bundles["/sdk.js"] = await compile(SDK_ENTRY, false);
+    bundles["/sdk-guarded.js"] = await compile(SDK_ENTRY, true);
+    bundles["/carrier.js"] = await compile(carrier, true);
     dev = await createViteServer({
       root: pages,
       configFile: false,
@@ -201,8 +206,9 @@ test("MQTT debug logging cannot expose credentials or frames", {
       args: ["--no-sandbox"],
     });
     const scenarios = [
-      ["/baseline.js", true],
-      ["/protected.js", false],
+      ["/sdk.js", true],
+      ["/sdk-guarded.js", false],
+      ["/carrier.js", false],
       [devUrl, false],
     ];
     if (dist) scenarios.push([`/assets/${fullChunks[0]}`, false]);

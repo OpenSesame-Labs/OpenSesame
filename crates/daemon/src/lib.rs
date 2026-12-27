@@ -690,6 +690,11 @@ mod tests {
         }
     }
 
+    pub(crate) async fn body_json(res: Response) -> Value {
+        let body = axum::body::to_bytes(res.into_body(), 64 * 1024).await;
+        serde_json::from_slice(&body.unwrap()).unwrap()
+    }
+
     fn origin_request(
         request: axum::http::request::Builder,
         origin: Option<&str>,
@@ -864,7 +869,7 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_returns_bad_gateway_when_host_is_partitioned() {
-        use axum::body::{to_bytes, Body};
+        use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
 
@@ -875,8 +880,7 @@ mod tests {
             .unwrap();
         let res = app.oneshot(request).await.unwrap();
         assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
-        let body = to_bytes(res.into_body(), 1024).await.unwrap();
-        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let json = body_json(res).await;
         assert_eq!(json["error"], "upstream_unreachable");
         assert!(json.get("token").is_none());
         assert!(json.get("operator_token").is_none());
@@ -960,7 +964,7 @@ mod tests {
 
     #[tokio::test]
     async fn health_is_opaque() {
-        use axum::body::{to_bytes, Body};
+        use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
 
@@ -971,8 +975,7 @@ mod tests {
             .unwrap();
         let res = app.oneshot(request).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
-        let body = to_bytes(res.into_body(), 1024).await.unwrap();
-        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let json = body_json(res).await;
         assert_eq!(json["status"], "ok");
         let text = json.to_string();
         assert!(!text.contains(test_operator_token()));
@@ -1093,7 +1096,7 @@ mod tests {
 
     #[tokio::test]
     async fn discover_is_rate_limited_per_caller() {
-        use axum::body::{to_bytes, Body};
+        use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
 
@@ -1124,8 +1127,7 @@ mod tests {
             .and_then(|v| v.parse().ok())
             .expect("Retry-After header");
         assert!((1..=5).contains(&retry), "retry_after {retry}");
-        let body = to_bytes(second.into_body(), 1024).await.unwrap();
-        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let json = body_json(second).await;
         assert_eq!(json["error"], "rate_limited");
     }
 
@@ -1168,7 +1170,6 @@ mod tests {
 
     #[tokio::test]
     async fn promote_is_rate_limited_on_its_own_bucket() {
-        use axum::body::to_bytes;
         use tower::ServiceExt;
 
         let (app, _) = test_app("http://127.0.0.1:8787");
@@ -1177,8 +1178,7 @@ mod tests {
         assert_eq!(first.status(), StatusCode::BAD_REQUEST);
         let second = app.oneshot(promote_request()).await.unwrap();
         assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
-        let body = to_bytes(second.into_body(), 1024).await.unwrap();
-        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let json = body_json(second).await;
         assert_eq!(json["error"], "rate_limited");
     }
 
@@ -1260,7 +1260,7 @@ mod tests {
     #[cfg(test)]
     mod characterization {
         use super::*;
-        use axum::body::{to_bytes, Body};
+        use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
 
@@ -1285,9 +1285,9 @@ mod tests {
                 .unwrap();
             let res = app.oneshot(request).await.unwrap();
             assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-            let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
-            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            insta::assert_json_snapshot!(body);
+            let body = body_json(res).await;
+            let hint = "X-OpenSesame-Operator or Bearer operator:<token> required";
+            assert_eq!(body, json!({"error":"operator_unauthorized","hint":hint}));
         }
 
         #[cfg(unix)]
@@ -1300,8 +1300,7 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-            let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
-            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            let body = body_json(res).await;
             assert_eq!(body, json!({"error":"uds_peer_unauthorized"}));
         }
 
@@ -1314,9 +1313,8 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
-            let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
-            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            insta::assert_json_snapshot!(body);
+            let body = body_json(res).await;
+            assert_eq!(body, json!({"error":"uds_peer_unattested"}));
         }
     }
 }
