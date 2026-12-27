@@ -17,20 +17,24 @@ describe("oci image smoke", () => {
       kind: "version",
     });
     assert.equal(probePlan("web-pwa:local").port, 5180);
-    assert.equal(probePlan("control-plane:local").optional, true);
+    assert.equal(probePlan("control-plane:local").loopback, true);
     assert.equal(probePlan("control-plane:local").path, "/v1/health/live");
   });
 
-  it("skips when docker is missing or no image was named", () => {
+  it("requires Docker for named images", () => {
     const ran = spawnSync(
       process.execPath,
       [join(root, "scripts/ci/oci-image-smoke.mjs")],
       { encoding: "utf8" },
     );
     assert.equal(ran.status, 0, ran.stderr);
-    assert.match(
-      ran.stdout,
-      /oci-image-smoke: (docker unavailable, skip|no image arguments, skip)/,
+    assert.match(ran.stdout, /oci-image-smoke: no image arguments, skip/);
+    const missing = spawnSync(
+      process.execPath,
+      [join(root, "scripts/ci/oci-image-smoke.mjs"), "control-plane:local"],
+      { encoding: "utf8", env: { PATH: "" } },
     );
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /docker unavailable/);
   });
 });
