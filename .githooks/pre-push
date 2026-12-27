@@ -3,7 +3,7 @@
 # Installed via `npm run setup:hooks` (see scripts/dev/setup-hooks.sh).
 #
 # Mode is controlled by OPENSESAME_PREPUSH:
-#   off  -> skip optional checks; exposure and mapped proofs remain mandatory
+#   off  -> skip optional checks; exposure, scope and mapped proofs remain mandatory
 #   fast -> lint, static quality and typecheck (default when unset)
 #   full -> npm run verify, including tests (explicit local opt-in)
 set -e
@@ -26,7 +26,7 @@ case "$mode" in
     ;;
 esac
 
-# Both mandatory gates must see the same ref updates supplied by Git.
+# All mandatory gates must see the same ref updates supplied by Git.
 refs_file=$(mktemp "${TMPDIR:-/tmp}/opensesame-push-refs.XXXXXXXX")
 trap 'rm -f "$refs_file"' EXIT
 cat > "$refs_file"
@@ -34,6 +34,8 @@ exec < "$refs_file"
 node scripts/security/exposure-matrix-gate.mjs --push-refs
 exec < "$refs_file"
 node scripts/security/formal-proof-push-gate.mjs "$@"
+exec < "$refs_file"
+node scripts/quality/pr-scope-gate.mjs --push-refs
 
 case "$mode" in
   off)

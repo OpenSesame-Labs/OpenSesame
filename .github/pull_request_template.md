@@ -2,6 +2,13 @@
 
 <!-- What changed, and why. -->
 
+## Scope
+
+<!-- Name the one package (or repo-only), the single change, and how you verified it independently. For dependent work, link the native GitHub stack and identify this layer. -->
+
+- [ ] This PR can land without coordinating another release. It adds no pre-v1 compatibility path.
+- [ ] Any dependent PRs appear together in GitHub’s stack view. Upper PRs are drafts.
+
 ## Checklist
 
 - [ ] This follows [CONTRIBUTING.md](https://github.com/OpenSesame-Labs/OpenSesame/blob/main/CONTRIBUTING.md). Commits are signed, the branch is up to date with `main`, and review threads are resolved so this can squash-merge.

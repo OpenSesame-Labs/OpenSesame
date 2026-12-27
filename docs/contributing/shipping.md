@@ -51,6 +51,42 @@ One logical slice per commit. A multi-slice task is a stack: the first pull
 request targets `main`, and each next pull request targets the previous
 branch.
 
+Keep each layer independently buildable and releasable. Count each direct
+child directory of `apps/`, `crates/`, `packages/` and `examples/` separately,
+plus individual workspace tools and test packages (see
+[`pr-scope-gate.mjs`](../../scripts/quality/pr-scope-gate.mjs)). Deletions and
+both sides of a move count. Split a package move into separate layers.
+Include only directly related shared files. If a breaking change would
+break the build, first remove the dependency in the consumer, then change
+the provider and reconnect the consumer in a later PR. Before v1, never
+bridge the gap with compatibility code. Never require synchronized releases.
+
+Use [GitHub stacked pull requests](https://docs.github.com/en/pull-requests/reference/stacked-prs-cli-commands)
+in the same repository. For example, with two existing branches in order
+from bottom to top, use a current GitHub CLI and run the following.
+
+```bash
+gh extension install github/gh-stack  # once
+gh stack init --base main provider consumer
+git config --local branch.consumer.prBase refs/heads/provider
+gh stack submit --auto
+gh stack view
+```
+
+The hook defaults to `origin/main`. Set `branch.<child>.prBase` for each
+upper branch to its immediate local parent before pushing. The setting only
+selects the local diff. GitHub CI uses the PR's base and head SHAs and checks
+native stack membership for non-main targets when marked ready. A title, label or branch
+chain alone is insufficient. Check the stack in GitHub after submission and
+rerun CI if the opening event preceded stack registration. For forks, land
+one independent PR at a time since GitHub cannot stack across forks.
+
+`--auto` opens drafts. Complete each description and mark only the bottom
+ready. After it squash-merges, rebase just the next layer onto updated
+`origin/main`, retarget to `main`, clear its local override with
+`git config --local --unset branch.consumer.prBase` (substitute the promoted
+branch), and resubmit. Verify the new diff before marking it ready.
+
 Only the bottom of a stack runs CI. Open every pull request above it as a
 draft: a draft runs no suite, and the required checks fail on it by
 design so a draft's head SHA can never read green. Mark a pull request ready
