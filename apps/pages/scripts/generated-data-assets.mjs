@@ -276,7 +276,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/tutorial/registry/areas.ts`,
-    hash: "9172aaf9c7dc2aebfe77cc1b253cd5e6ade7f8313801018ec4a09b08ed3fa188",
+    hash: "aeedaf07ef3d49f53192b9c384a093faffba4f7007d68780ed60a49495e4e6aa",
     exportName: "TUTORIAL_AREAS",
     assetName: "generated-data/tutorial-areas.json",
     declaration: "export const TUTORIAL_AREAS: readonly TutorialArea[] =",
