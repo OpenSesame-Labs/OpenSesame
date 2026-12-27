@@ -9,6 +9,14 @@
 - [ ] This PR can land without coordinating another release. It adds no pre-v1 compatibility path.
 - [ ] Any dependent PRs appear together in GitHub’s stack view. Upper PRs are drafts.
 
+## Rollback
+
+<!-- Explain how to undo just this PR without another release and how to confirm recovery. -->
+
+Action:
+
+Verify:
+
 ## Checklist
 
 - [ ] This follows [CONTRIBUTING.md](https://github.com/OpenSesame-Labs/OpenSesame/blob/main/CONTRIBUTING.md). Commits are signed, the branch is up to date with `main`, and review threads are resolved so this can squash-merge.
