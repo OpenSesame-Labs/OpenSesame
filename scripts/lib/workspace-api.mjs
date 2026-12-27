@@ -2,12 +2,12 @@
 // Let the compiler check symbol names and actual files behind public subpaths.
 import { posix } from "node:path";
 import ts from "@typescript/typescript6";
+import { isJsonObject, isString } from "./json-boundary.mjs";
 
 function targetExists(target) {
-  if (typeof target === "string") return target.startsWith("./");
+  if (isString(target)) return target.startsWith("./");
   return (
-    target != null &&
-    typeof target === "object" &&
+    (Array.isArray(target) || isJsonObject(target)) &&
     Object.values(target).some(targetExists)
   );
 }
