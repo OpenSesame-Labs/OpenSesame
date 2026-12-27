@@ -286,8 +286,9 @@ captured. The spec now waits for the walkthrough offer and for the bell to
 clear before the vault capture: both arrive within three seconds of the seal,
 and an earlier capture showed the page without them. Three further runs, on a
 busy machine, reproduced all six captures byte for byte. Each old fixture and
-new capture was opened and reviewed. No application UI, threshold, font,
-viewport or comparison logic changed.
+new capture was opened and reviewed. The desktop vault list was captured again
+after main shortened a new vault's starting list (`0d2a454e6`, #3168). No
+application UI, threshold, font, viewport or comparison logic changed.
 
 ## What the orchestrator should do next
 

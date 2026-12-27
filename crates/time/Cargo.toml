@@ -14,6 +14,10 @@ sqlx = ["dep:sqlx-core", "dep:sqlx-postgres", "dep:sqlx-sqlite"]
 [dependencies]
 serde = { workspace = true }
 time = { workspace = true }
+
+# The database adapters. A browser build has no database, and bundled SQLite
+# needs a C library that wasm32-unknown-unknown does not have.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sqlx-core = { version = "=0.9.1", default-features = false, features = ["time"], optional = true }
 sqlx-postgres = { version = "=0.9.1", default-features = false, features = ["time"], optional = true }
 # Pinned to the reviewed vendored patch at patches/vendor/sqlx-sqlite-0.9.1; an

@@ -182,7 +182,7 @@ impl<Tz: TimeZone> DateTime<Tz> {
             .to_offset(UtcOffset::from_whole_seconds(self.offset).expect("validated offset"))
     }
 
-    #[cfg(feature = "sqlx")]
+    #[cfg(all(feature = "sqlx", not(target_arch = "wasm32")))]
     pub(crate) fn from_offset_date_time(value: OffsetDateTime) -> Option<Self> {
         Self::from_raw(
             value.unix_timestamp(),
