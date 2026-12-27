@@ -50,7 +50,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     title: "Password basics",
     goals: [
       "vault.item.first",
-      "vault.item.create",
+      "vault.item.existing",
       "vault.import",
       "vault.item.find",
       "vault.item.copy",
@@ -99,6 +99,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     id: "vault",
     title: "Your vault",
     goals: [
+      "vault.item.create",
       "vault.item.password-options",
       "vault.item.accounts",
       "vault.item.favorite",

@@ -26,7 +26,7 @@ export const VAULT_TRASH_ROUTE = "/vault/trash";
 const ACCOUNT_LIST_GOALS = new Set([
   "gate.front-door",
   "vault.item.first",
-  "vault.item.create",
+  "vault.item.existing",
   "vault.item.password-options",
 ]);
 

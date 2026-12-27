@@ -28,6 +28,7 @@ import { SHELL_HELP } from "./shell-goals.js";
 import { isKnownGuidePredicate, readGuidePredicate } from "./state.js";
 import {
   CREATE_ITEM_GOAL,
+  EXISTING_PASSWORD_GOAL,
   FIRST_ITEM_GOAL,
   PASSWORD_OPTIONS_GOAL,
 } from "./vault-create-goals.js";
@@ -92,6 +93,7 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
   FIRST_ITEM_GOAL,
   PASSWORD_OPTIONS_GOAL,
   CREATE_ITEM_GOAL,
+  EXISTING_PASSWORD_GOAL,
   HEALTH_REVIEW_GOAL,
   ENVIRONMENTS_GOAL,
   {
@@ -242,7 +244,7 @@ export const CORE_HELP_TOPICS: readonly HelpTopic[] = [
     id: "help.vault.item.create",
     title: "How do I add an account or a secret?",
     answer:
-      "Open Vault and select New item (+). For an account, enter the website name and username. To save an existing password, replace the suggested one with your current password. Select Save item.",
+      "Open Vault, choose the item type and select New item (+). For an account, enter the website name and username. Replace the suggested password if you already have one. Select Save item.",
     routes: [],
     goal: "vault.item.create",
     keywords: [

@@ -37,22 +37,36 @@ export const PASSWORD_OPTIONS_GOAL: GuideGoalDescriptor = {
   ].join("\n"),
 };
 
-export const CREATE_ITEM_GOAL: GuideGoalDescriptor = {
-  id: "vault.item.create",
+export const EXISTING_PASSWORD_GOAL: GuideGoalDescriptor = {
+  id: "vault.item.existing",
   title: "Save an existing password",
   capabilities: ["vault.derived-records"],
+  libraryOnly: true,
   routes: [],
-  get guide() {
-    return [
-      "guide/1",
-      'goal "vault.item.create"',
-      'say "Have a login already? Save the password you use on that website."',
-      'navigate "/vault/list"',
-      'wait route "/vault/list" timeout=15000',
-      'focus "vault.create" "Select New item (+) to add an account." side=bottom',
-      'wait target "vault.create" event=activate timeout=60000',
-      'success "Enter the website and username. Replace the suggested password with your current one and select Save item."',
-      "end",
-    ].join("\n");
-  },
+  guide: [
+    "guide/1",
+    'goal "vault.item.existing"',
+    'navigate "/vault/list"',
+    'wait route "/vault/list" timeout=15000',
+    'focus "vault.create" "Select New item (+) to add an account." side=bottom',
+    'wait target "vault.create" event=activate timeout=60000',
+    'success "Enter the website name and username. Replace the suggested password with your current one and select Save item."',
+    "end",
+  ].join("\n"),
+};
+
+export const CREATE_ITEM_GOAL: GuideGoalDescriptor = {
+  id: "vault.item.create",
+  title: "Add another kind of item",
+  routes: [],
+  guide: [
+    "guide/1",
+    'goal "vault.item.create"',
+    'navigate "/vault/list"',
+    'wait route "/vault/list" timeout=15000',
+    'focus "vault.create" "Choose the type of item you want in the list, then select New item (+)." side=bottom',
+    'wait target "vault.create" event=activate timeout=60000',
+    'success "Enter the details and select Save item."',
+    "end",
+  ].join("\n"),
 };

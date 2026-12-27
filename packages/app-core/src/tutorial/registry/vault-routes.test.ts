@@ -33,10 +33,20 @@ describe("where a tour's navigate goes", () => {
     ).toBeNull();
   });
 
+  it("keeps the chosen type in the general item walkthrough", () => {
+    expect(
+      guideNavigationPath(
+        "/vault/list",
+        here("/vault", "?f=note"),
+        "vault.item.create",
+      ),
+    ).toBeNull();
+  });
+
   it.each([
     "gate.front-door",
     "vault.item.first",
-    "vault.item.create",
+    "vault.item.existing",
     "vault.item.password-options",
   ])("opens an account-producing list for the %s walkthrough", (goal) => {
     expect(

@@ -75,6 +75,7 @@ export const FIRST_VISIT_TOURS = {
   ],
   "/vault/list": [
     "vault.item.first",
+    "vault.item.existing",
     "vault.item.create",
     "vault.item.password-options",
     "vault.item.find",
