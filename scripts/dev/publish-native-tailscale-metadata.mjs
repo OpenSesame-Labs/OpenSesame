@@ -28,6 +28,7 @@ import {
   readNativeDistribution,
 } from "../../tools/pwa-tailscale-native-http/distribution-cache.mjs";
 import {
+  NATIVE_BUILD_TIMEOUT_MS,
   assertNativeColdBuildHost,
   nativeDistributionDirectory,
   nativePreparationCommand,
@@ -200,7 +201,7 @@ async function coldArtifacts(root, here, pins, sourceMetadataSha256) {
     [join(here, "build.mjs"), source, compiler, output],
     join(work, "build.log"),
     work,
-    600_000,
+    NATIVE_BUILD_TIMEOUT_MS,
   );
   const refreshed = await assertNativeSourceInputs(here, sourceMetadataSha256);
   const loaded = await loadVerifiedArtifacts(join(output, "artifacts"));

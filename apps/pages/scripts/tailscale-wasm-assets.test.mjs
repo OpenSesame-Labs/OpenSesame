@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { NATIVE_BUILD_TIMEOUT_MS } from "../../../tools/pwa-tailscale-native-http/prepare-distribution.mjs";
 import {
   TAILSCALE_ASSETS,
   TAILSCALE_SDK,
@@ -11,9 +12,9 @@ import {
 
 test.skipIf(process.arch !== "x64")(
   "ships exact source-built native WASM, isolated runtime, jitless bridge and complete notices",
-  // A cold cache may wait on the 600s preparation lock, download two archives
-  // (125s each), then run the separately bounded 600s native build.
-  { timeout: 1_500_000 },
+  // Allow one lock wait and a fresh build if the first builder fails.
+  // Each attempt gets six extra minutes for downloads and verification.
+  { timeout: 2 * (NATIVE_BUILD_TIMEOUT_MS + 6 * 60_000) },
   async () => {
     const assets = await loadTailscaleAssets();
     assert.equal(assets.get(TAILSCALE_ASSETS.wasm).length, 6843190);
