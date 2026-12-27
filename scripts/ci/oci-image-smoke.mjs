@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Smoke-check local images when docker is installed.
- * Without docker, or with no image arguments, exit 0 and say why.
+ * Named images require Docker.
  *
  *   node scripts/ci/oci-image-smoke.mjs cli:local web-pwa:local
  */
@@ -15,18 +15,18 @@ export function imageLeaf(reference) {
   return base.split(":")[0] ?? base;
 }
 
-/** How to probe one image. Control-plane curl is optional without operator env. */
+/** How to probe one image. */
 export function probePlan(reference) {
   const leaf = imageLeaf(reference);
   if (leaf === "web-pwa") {
-    return { kind: "http", port: 5180, path: "/", optional: false };
+    return { kind: "http", port: 5180, path: "/", loopback: false };
   }
   if (leaf === "control-plane") {
     return {
       kind: "http",
       port: 8788,
       path: "/v1/health/live",
-      optional: true,
+      loopback: true,
     };
   }
   return { kind: "version" };
@@ -77,64 +77,72 @@ function answersOk(port, path) {
 }
 
 function probeHttp(reference, plan) {
-  const name = `oci-smoke-${plan.port}-${process.pid}`;
-  const started = spawnSync(
-    "docker",
-    ["run", "-d", "--name", name, "-p", `127.0.0.1::${plan.port}`, reference],
-    { encoding: "utf8" },
-  );
-  const remove = () => {
-    spawnSync("docker", ["rm", "-f", name], { encoding: "utf8" });
-  };
+  const networking = plan.loopback
+    ? [
+        "--network=none",
+        "-e",
+        "OPENSESAME_CONTROL_PLANE_HOST=127.0.0.1",
+        "-e",
+        "OPENSESAME_ALLOW_NONLOCAL=0",
+        "-e",
+        "OPENSESAME_ALLOW_DEV_DEFAULTS=1",
+      ]
+    : ["-p", `127.0.0.1::${plan.port}`];
+  const started = spawnSync("docker", ["run", "-d", ...networking, reference], {
+    encoding: "utf8",
+  });
   if (started.status !== 0) {
-    remove();
-    if (plan.optional) {
-      process.stdout.write(
-        `oci-image-smoke: ${reference} did not start; skip\n`,
-      );
-      return 0;
-    }
     return fail(
       started.stderr || `oci-image-smoke: ${reference} did not start`,
     );
   }
-  const mapped = spawnSync("docker", ["port", name, `${plan.port}/tcp`], {
-    encoding: "utf8",
-  });
-  const port = hostPort(mapped.stdout);
-  let ok = false;
-  if (port !== undefined) {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      spawnSync("sleep", ["0.5"]);
-      if (answersOk(port, plan.path)) {
-        ok = true;
-        break;
+  const id = started.stdout.trim();
+  try {
+    if (plan.loopback) {
+      // Keep development defaults confined to a container with no external interfaces.
+      const url = `http://127.0.0.1:${plan.port}${plan.path}`;
+      const check = `for (let i = 0; i < 60; i++) {
+        const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(1000)}).catch(() => undefined);
+        if (response?.status === 200) process.exit(0);
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      process.exit(1);`;
+      const result = spawnSync(
+        "docker",
+        ["exec", id, "node", "--input-type=module", "-e", check, url],
+        { encoding: "utf8", timeout: 35000 },
+      );
+      if (result.status === 0) {
+        process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
+        return 0;
+      }
+    } else {
+      const mapped = spawnSync("docker", ["port", id, `${plan.port}/tcp`], {
+        encoding: "utf8",
+      });
+      const port = hostPort(mapped.stdout);
+      if (port !== undefined) {
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          spawnSync("sleep", ["0.5"]);
+          if (answersOk(port, plan.path)) {
+            process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
+            return 0;
+          }
+        }
       }
     }
+    return fail(`oci-image-smoke: ${reference} did not answer 200`);
+  } finally {
+    spawnSync("docker", ["rm", "-f", id], { encoding: "utf8" });
   }
-  remove();
-  if (ok) {
-    process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
-    return 0;
-  }
-  if (plan.optional) {
-    process.stdout.write(
-      `oci-image-smoke: ${reference} did not answer 200; skip (operator env required)\n`,
-    );
-    return 0;
-  }
-  return fail(`oci-image-smoke: ${reference} did not answer 200`);
 }
 
 export function smokeImages(references) {
-  if (!dockerReady()) {
-    process.stdout.write("oci-image-smoke: docker unavailable, skip\n");
-    return 0;
-  }
   if (references.length === 0) {
     process.stdout.write("oci-image-smoke: no image arguments, skip\n");
     return 0;
   }
+  if (!dockerReady()) return fail("oci-image-smoke: docker unavailable");
   for (const reference of references) {
     const plan = probePlan(reference);
     const status =
