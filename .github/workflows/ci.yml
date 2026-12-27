@@ -116,7 +116,7 @@ jobs:
     outputs:
       base_sha: ${{ steps.scope.outputs.base_sha }}
       head_sha: ${{ steps.scope.outputs.head_sha }}
-      typescript: ${{ github.event.pull_request.draft == true && 'false' || steps.packages.outputs.selected }}
+      typescript: ${{ github.event.pull_request.draft == true && 'false' || steps.imports.outputs.selected || steps.packages.outputs.selected }}
       rust: ${{ github.event.pull_request.draft == true && 'false' || steps.crates.outputs.selected }}
       rust_shards: ${{ steps.crates.outputs.shards }}
       draft: ${{ github.event.pull_request.draft == true && 'true' || 'false' }}
@@ -196,6 +196,17 @@ jobs:
           BASE_SHA: ${{ steps.scope.outputs.base_sha }}
           HEAD_SHA: ${{ steps.scope.outputs.head_sha }}
         run: node scripts/lib/ci-affected-builds.mjs plan-ts
+      # A tooling-only PR may have no package to compile. Still run the
+      # import gate in the job with the frozen TypeScript parser installed.
+      - name: Select workspace import checks outside the build graph
+        id: imports
+        if: github.event_name == 'pull_request' && steps.packages.outputs.selected == 'false'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          sources=$(git diff --name-only --no-renames --diff-filter=AMT "$BASE_SHA...$HEAD_SHA" -- '*.[jt]s' '*.[jt]sx' '*.[cm][jt]s' '*.[cm][jt]sx')
+          if [ -n "$sources" ]; then echo "selected=true" >> "$GITHUB_OUTPUT"; fi
       - name: Select affected Rust crates
         id: crates
         env:
@@ -344,6 +355,12 @@ jobs:
           CACHE_PRIMARY_KEY: ${{ steps.npm-cache.outputs.cache-primary-key }}
           MAIN_SEED_PREFIX: npm-download-v2-${{ runner.os }}-seed-main-
         run: node scripts/lib/ci-cache-seed.mjs
+      - name: Check public workspace imports
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/quality/workspace-api-gate.mjs --pr "$BASE_SHA" "$HEAD_SHA"
       - name: Prepare the local Turborepo cache key
         id: turbo_local_meta
         if: env.TRUSTED_CACHE_SAVE == 'true'

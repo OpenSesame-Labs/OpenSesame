@@ -69,6 +69,13 @@ describe("integration compiles only the impacted graph", () => {
   it("never turns tests, static analysis or browser qualification into a trunk gate", () => {
     const commands = source
       .split(/\n {6}- /)
+      .map((step) => {
+        const check =
+          'node scripts/quality/workspace-api-gate.mjs --pr "$BASE_SHA" "$HEAD_SHA"';
+        if (!step.includes(check)) return step;
+        expect(step).toContain("if: github.event_name == 'pull_request'\n");
+        return step.replace(check, "");
+      })
       .filter((step) => /\n {8}run:/.test(step))
       .map((step) => step.split(/\n {8}run:/)[1])
       .join("\n")

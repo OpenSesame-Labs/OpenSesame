@@ -16,6 +16,7 @@ node scripts/security/exposure-matrix-gate.mjs --staged
 node scripts/quality/evidence-gate.mjs --staged
 node scripts/quality/repository-size-gate.mjs --staged
 node scripts/dev/sync-agent-skills.mjs --check
+node scripts/quality/workspace-api-gate.mjs --staged
 
 staged_files=$(git diff --cached --name-only --diff-filter=ACMR)
 

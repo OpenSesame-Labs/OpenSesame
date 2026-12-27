@@ -29,6 +29,13 @@ vulnerabilities go through [SECURITY.md](SECURITY.md) private reporting instead.
 
 ## Standards and tests
 
+- Import another workspace through its package name and declared `exports`.
+  This applies to tests, re-exports and type imports too. When a new entry
+  point is necessary, land it in the owning package first. Never expose
+  internals through a compatibility alias. Pre-commit and TypeScript PR CI
+  check changed JS and TS files. To inspect all committed files run
+  `node scripts/quality/workspace-api-gate.mjs --audit`.
+
 - Coding standards are enforced by tooling, not convention: Biome (lint +
   format) and the anti-slop Oxlint preset on TypeScript, rustfmt and Clippy on
   Rust (the hooks run them; `npm run lint`, `npm run audit:clippy`).
