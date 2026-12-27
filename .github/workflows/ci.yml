@@ -404,8 +404,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.rust == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     # GitHub-hosted larger runners stay off. Tyler has not approved them.
-    # Opt-in, default off: runs-on ubuntu-latest-4-cores or ubuntu-latest-8-cores,
-    # and raise CARGO_BUILD_JOBS to that core count. Do not enable this.
+    # Use only the CPUs already allocated to the standard hosted runner.
     runs-on: ${{ fromJSON(needs.changes.outputs.linux_runner) }}
     timeout-minutes: 45
     strategy:
@@ -524,6 +523,14 @@ jobs:
         run: |
           export CACHE_PROBE_DIR="${HOME}/.cargo/registry/cache"
           node scripts/lib/ci-cache-seed.mjs
+      # rust-cache hashes CARGO_* before restoring. Keep its existing key and
+      # the self-hosted limit, then size both builds to the hosted CPU quota.
+      - name: Set Cargo parallelism on standard hosted runners
+        if: runner.environment == 'github-hosted'
+        run: |
+          jobs="$(nproc)"
+          echo "Cargo build jobs: $jobs"
+          echo "CARGO_BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
       - name: Build affected crates and their prerequisites
         env:
           BASE_SHA: ${{ needs.changes.outputs.base_sha }}

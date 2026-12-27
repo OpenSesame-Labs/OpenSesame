@@ -47,6 +47,20 @@ describe("typescript and rust graphs share one parallel edge", () => {
     );
   });
 
+  it("sizes hosted builds after cache restore and leaves self-hosted builds capped", () => {
+    const rust = jobs(ci)["rust-build"];
+    const setup = rust.indexOf("Set Cargo parallelism");
+    const restore = rust.indexOf("uses: Swatinem/rust-cache@");
+    const build = rust.indexOf("ci-affected-builds.mjs run-cargo");
+    assert.ok(restore >= 0 && restore < setup && setup < build);
+    assert.ok(build < rust.indexOf("--features bitwarden-compat"));
+    assert.match(rust.slice(0, restore), /CARGO_BUILD_JOBS: 2/);
+    const step = rust.slice(setup, build).split("\n      - ")[0];
+    assert.ok(step.includes("if: runner.environment == 'github-hosted'"));
+    assert.ok(step.includes('jobs="$(nproc)"'));
+    assert.ok(step.includes('echo "CARGO_BUILD_JOBS=$jobs" >> "$GITHUB_ENV"'));
+  });
+
   it("keeps the required reporter names and their always() edges", () => {
     const current = jobs(ci);
     assert.match(current.typescript, /name: TypeScript\n/);
