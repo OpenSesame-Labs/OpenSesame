@@ -133,6 +133,14 @@ Full local gate: `npm run verify`. A user-visible change carries before/after ev
 
 ## 9. Starting, parallelizing, and shipping a task
 
+Plan one small, independently mergeable change per PR, touching at most one
+package, app or crate. Never coordinate releases to land a PR. Before v1,
+make clean breaks without compatibility shims, aliases or dual paths. Split
+provider, registry and consumer edits into separate PRs. Register dependent
+PRs as a **native GitHub stack** with `gh stack submit`, verify membership,
+and keep upper layers in draft. See [shipping](docs/contributing/shipping.md)
+for local bases and restacking.
+
 Generic sequence: fetch `origin/main` → isolated worktree → one coherent slice per commit/PR → stacked PRs for dependent slices → required checks green, review threads resolved, up to date with `main` → squash-merge. Commits are signed and verified under the repository's governance in `ops/github/`; use your own configured identity and signing key. Full procedure (worktrees, shared caches, stacked PRs, done criteria, task queue): [shipping](docs/contributing/shipping.md) and [agent routines](docs/contributing/agent-routines.md).
 <!-- instructify:formal-auth-verification:start -->
 <!-- instructify:meta {"created": false, "owner": "fd19639e4fbc17660cbc8e7c", "separator": "", "sha256": "0b5c06eeaa137704ca2b51936eeeacaf92a3e09b41db1e0ff9ea2c16ea0ecbab"} -->

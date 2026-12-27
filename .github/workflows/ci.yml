@@ -125,6 +125,7 @@ jobs:
       typescript_runner: ${{ (steps.packages.outputs.scope == 'all' || contains(steps.packages.outputs.packages, '@opensesame/pages')) && '"ubuntu-latest"' || steps.runner.outputs.linux }}
     permissions:
       contents: read
+      pull-requests: read
       actions: read
     steps:
       - name: Choose the Linux runner
@@ -180,6 +181,11 @@ jobs:
             /tsconfig.base.json
             /.env.schema
             /.dockerignore
+      - name: Enforce PR package scope and native stack membership
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/quality/pr-scope-gate.mjs --pr
       - name: Resolve the cumulative integration diff
         id: scope
         env:
