@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { isFunction } from "@opensesame/os-domain";
 import { defineConfig, devices } from "@playwright/test";
 import { resolveChromium } from "./src/browser.js";
@@ -67,7 +68,11 @@ if (usePrebuilt) {
  */
 const isRoot = isFunction(process.getuid) && process.getuid() === 0;
 
+/** One set of fonts on every Linux host, so a capture shows the app and not the machine. */
+const FONTCONFIG_FILE = fileURLToPath(new URL("./fonts.conf", import.meta.url));
+
 const launchOptions = {
+  env: { ...process.env, FONTCONFIG_FILE },
   ...(chromiumPath ? { executablePath: chromiumPath } : undefined),
   ...(isRoot ? { args: ["--no-sandbox"] } : undefined),
 };
