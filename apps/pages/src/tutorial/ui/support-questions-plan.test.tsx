@@ -85,7 +85,7 @@ describe("help questions follow the installed plan", () => {
         expect(listed, `${route}: ${title}`).not.toContain(title);
       }
       expect(listed).toContain("Where do I lock the vault?");
-      expect(listed).toContain("How do I tell whether OpenSesame is healthy?");
+      expect(listed).toContain("How do I check my passwords?");
     }
   });
 

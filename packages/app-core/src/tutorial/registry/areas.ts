@@ -9,6 +9,7 @@
 
 import type { GuideGoalId } from "@opensesame/guide-lang";
 import { FIRST_VAULT_SHELL_GUIDE } from "./first-vault-guide.js";
+import { goalSections } from "./goal-types.js";
 import { type GuideGoalDescriptor, mergedGuideGoals } from "./goals.js";
 import {
   GUIDE_OVERLAY_ROUTES,
@@ -43,6 +44,20 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "gate.setup.keep",
       "gate.broker.consent",
       "gate.federation.return",
+    ],
+  },
+  {
+    id: "passwords",
+    title: "Password basics",
+    goals: [
+      "vault.item.first",
+      "vault.item.existing",
+      "vault.import",
+      "vault.item.find",
+      "vault.item.copy",
+      "vault.item.edit",
+      "vault.lock",
+      "vault.export",
     ],
   },
   {
@@ -85,14 +100,10 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     id: "vault",
     title: "Your vault",
     goals: [
-      "vault.item.first",
-      "vault.item.password-options",
       "vault.item.create",
-      "vault.item.find",
+      "vault.item.password-options",
       "vault.item.accounts",
       "vault.item.favorite",
-      "vault.item.edit",
-      "vault.item.copy",
       "vault.item.trash",
       "vault.item.restore",
       "vault.item.share",
@@ -100,11 +111,8 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "vault.health.review",
       "vault.item-types.install",
       "vault.environments",
-      "vault.import",
-      "vault.export",
       "vaults.switch",
       "vaults.manage",
-      "vault.lock",
       "host.health.check",
       "feature.item-types",
       "feature.environments",
@@ -295,17 +303,6 @@ export function tutorialStartsFrom(
     (scope) =>
       guideRouteWithin(route, scope) || !GUIDE_OVERLAY_ROUTES.has(scope),
   );
-}
-
-/**
- * The sections of Settings › Features and Settings › Integrations a
- * walkthrough points at, by their full target ids: `feature.<id>` for a
- * switch's section, `integration.<id>` for a third party's.
- */
-export function goalSections(guide: string): readonly string[] {
-  return [
-    ...guide.matchAll(/^focus\s+"((?:feature|integration)\.[a-z-]+)"/gm),
-  ].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 }
 
 /** The engine refuses a guide naming a control this plan never registers. */

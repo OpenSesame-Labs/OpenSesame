@@ -122,9 +122,15 @@ describe("first-visit tours", () => {
 
   it("skips a tour whose requirement does not hold", () => {
     const full = { holds: (predicate: string) => predicate !== "vault.empty" };
-    expect(firstVisitTour("/vault", new Set(), full)?.goal.id).not.toBe(
-      "vault.item.first",
+    expect(firstVisitTour("/vault", new Set(), full)?.goal.id).toBe(
+      "vault.item.find",
     );
+  });
+
+  it("does not substitute advanced tours for unavailable password tasks", () => {
+    const options = { holds: () => false, installed: () => false };
+    expect(firstVisitTour("/vault/item", new Set(), options)).toBeNull();
+    expect(firstVisitTour("/vault/list", new Set(), options)).toBeNull();
   });
 
   it("offers nothing once every candidate is answered", () => {
@@ -147,7 +153,7 @@ describe("first-visit tours", () => {
       read.mockReturnValue(true);
       const tour = firstVisitTour("/unlock/door", new Set());
       expect(tour?.goal.id).toBe("gate.front-door");
-      expect(tour?.steps).toBe(10);
+      expect(tour?.steps).toBe(9);
     } finally {
       known.mockRestore();
       read.mockRestore();

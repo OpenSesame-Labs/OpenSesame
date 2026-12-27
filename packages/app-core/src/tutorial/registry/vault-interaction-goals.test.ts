@@ -93,10 +93,18 @@ describe("the tutorials for what a person does with an item", () => {
     }
   });
 
+  it("searches all items without making phone users choose Favorites", () => {
+    provideGuideDeviceForm(() => ({ narrow: true, keys: false, touch: true }));
+    const find = GOALS.find((goal) => goal.id === "vault.item.find");
+    expect(find?.guide).toContain('focus "shell.command-bar"');
+    expect(find?.guide).not.toContain("vault.filter");
+    provideGuideDeviceForm(() => ({ narrow: false, keys: true }));
+  });
+
   it("opens the phone filter sheet before asking for Favorites or Accounts", () => {
     provideGuideDeviceForm(() => ({ narrow: true, keys: true, touch: false }));
     for (const [id, target] of [
-      ["vault.item.find", "vault.filter.favorites"],
+      ["vault.item.favorite", "vault.filter.favorites"],
       ["vault.item.accounts", "vault.filter.logins"],
     ]) {
       const guide = GOALS.find((goal) => goal.id === id)?.guide ?? "";
@@ -109,7 +117,7 @@ describe("the tutorials for what a person does with an item", () => {
     }
     provideGuideDeviceForm(() => ({ narrow: false, keys: true, touch: true }));
     expect(
-      GOALS.find((goal) => goal.id === "vault.item.find")?.guide,
+      GOALS.find((goal) => goal.id === "vault.item.favorite")?.guide,
     ).not.toContain('focus "vault.filter"');
   });
 
@@ -122,7 +130,7 @@ describe("the tutorials for what a person does with an item", () => {
     const unbindFavorite = mountGuideTarget("vault.filter.favorites", favorite);
     try {
       const guide = () =>
-        GOALS.find((goal) => goal.id === "vault.item.find")?.guide ?? "";
+        GOALS.find((goal) => goal.id === "vault.item.favorite")?.guide ?? "";
       expect(guide()).not.toContain('focus "vault.filter"');
       opener.style.display = "none";
       expect(guide()).toContain('focus "vault.filter"');
@@ -154,6 +162,13 @@ describe("the tutorials for what a person does with an item", () => {
       );
     }
     provideGuideDeviceForm(() => ({ narrow: true, keys: true, touch: false }));
-    expect(guide("vault.item.copy")).toContain("press y on a row");
+    for (const id of [
+      "vault.item.create",
+      "vault.item.copy",
+      "vault.item.edit",
+    ]) {
+      expect(guide(id)).not.toMatch(/press [nuey] /i);
+    }
+    expect(guide("vault.keys.move")).toContain("press y on a row");
   });
 });

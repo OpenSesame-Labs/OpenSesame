@@ -34,14 +34,6 @@ export function filterLibrary(
     .filter((group) => group.tutorials.length > 0);
 }
 
-/**
- * Where a new person starts, in the order a first run meets them: make a
- * first item, bring passwords in, keep a copy safe. Only tours this route
- * offers are named — the strip is drawn from the library itself, so it can
- * never promise a walkthrough the gate would refuse.
- */
-const START_HERE = ["vault.item.create", "vault.import", "vault.export"];
-
 export function SupportTutorials({
   query,
   route,
@@ -53,36 +45,38 @@ export function SupportTutorials({
 }): ReactElement {
   // The one gate the Ask tab reads too: sections drawn, requirements held.
   const gate = useTutorialGate();
-  const groups = useMemo(() => {
-    const matches = filterLibrary(tutorialLibrary(route, gate), query);
-    if (query.trim() !== "") return matches;
-    const offered = new Map(
-      matches.flatMap((group) =>
-        group.tutorials.map((entry) => [entry.goal.id, entry] as const),
-      ),
-    );
-    const first = START_HERE.flatMap((id) => offered.get(id) ?? []);
-    if (first.length === 0) return matches;
-    // Promote these rows instead of duplicating them. Speech users can
-    // name a single control and Tab visits each walkthrough just once.
-    return [
-      { id: "featured", title: "Start here", tutorials: first },
-      ...matches
-        .map((group) => ({
-          ...group,
-          tutorials: group.tutorials.filter(
-            ({ goal }) => !START_HERE.includes(goal.id),
-          ),
-        }))
-        .filter((group) => group.tutorials.length > 0),
-    ];
-  }, [query, route, gate]);
+  const groups = useMemo(
+    () => filterLibrary(tutorialLibrary(route, gate), query),
+    [query, route, gate],
+  );
+  const [first, ...rest] = groups;
+  const simplify = first?.id === "passwords" && !query.trim();
   return (
     <section className="support__library" aria-label="Tutorials">
-      <TutorialPreference id="support-guidance-mode" />
       {groups.length === 0 ? (
         <output className="hint">No matching tutorials.</output>
       ) : null}
+      <TutorialRows groups={simplify ? [first] : groups} support={support} />
+      {simplify && rest.length > 0 ? (
+        <details className="support__more">
+          <summary>More tutorials</summary>
+          <TutorialRows groups={rest} support={support} />
+        </details>
+      ) : null}
+      <TutorialPreference id="support-guidance-mode" />
+    </section>
+  );
+}
+
+function TutorialRows({
+  groups,
+  support,
+}: {
+  groups: readonly TutorialGroup[];
+  support: SupportController;
+}) {
+  return (
+    <>
       {groups.map((group) => (
         <div key={group.id} className="support__group">
           <h3 className="support__section-label">{group.title}</h3>
@@ -108,6 +102,6 @@ export function SupportTutorials({
           </ul>
         </div>
       ))}
-    </section>
+    </>
   );
 }

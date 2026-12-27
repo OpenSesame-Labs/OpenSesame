@@ -330,6 +330,15 @@
   gap: 1.1rem;
 }
 
+.support__more > summary {
+  cursor: pointer;
+  padding-block: 0.8rem;
+}
+
+.support__more .support__group {
+  margin-block-end: 1.1rem;
+}
+
 .support__group {
   display: grid;
   gap: 0.4rem;

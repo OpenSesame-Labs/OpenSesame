@@ -16,7 +16,7 @@ import type { GuideGoalDescriptor } from "./goal-types.js";
 export const KEYBOARD_GOALS: readonly GuideGoalDescriptor[] = [
   {
     id: "vault.keys.move",
-    title: "Move through the list from the keyboard",
+    title: "Use keyboard shortcuts in the vault",
     routes: [],
     libraryOnly: true,
     requires: ["shell.keyboard-primary"],
@@ -31,6 +31,8 @@ export const KEYBOARD_GOALS: readonly GuideGoalDescriptor[] = [
       'say "H, M and L go to the top, middle and bottom row of what is on screen."',
       'say "Ctrl-d and Ctrl-u move half a page down and up. Ctrl-f and Ctrl-b, or Page Down and Page Up, move a whole page."',
       'say "Press l or Right Arrow to open an item or folder. Press h, Left Arrow or Backspace to go back."',
+      'say "Press n in the list to open New item, or press e on a row to open its editor."',
+      'say "In the list, press u on a row to copy the username or press y on a row to copy its password or secret."',
       'success "Change shortcuts in Settings → Keybindings."',
       "end",
     ].join("\n"),

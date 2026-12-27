@@ -280,7 +280,7 @@ function compactRowFor(
 const HELD_ACTION_GOALS: ReadonlySet<string> = new Set([
   "vault.item.first",
   "vault.item.password-options",
-  "vault.item.find",
+  "vault.item.favorite",
   "vault.item.accounts",
 ]);
 

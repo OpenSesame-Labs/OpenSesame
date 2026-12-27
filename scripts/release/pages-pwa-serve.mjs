@@ -57,6 +57,6 @@ const server = createServer(async (request, response) => {
 
 server.listen(port, host, () => {
   process.stdout.write(
-    `OpenSesame Pages PWA at http://${host}:${port}/ (dist: ${distRoot})\n`,
+    `OpenSesame Pages PWA at http://${host}:${server.address().port}/ (dist: ${distRoot})\n`,
   );
 });

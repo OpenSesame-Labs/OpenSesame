@@ -47,7 +47,7 @@ describe("support panel", () => {
 
     expect(await screen.findByRole("dialog", { name: "Support" })).toBeTruthy();
     expect(
-      await screen.findByText(/Locking drops the vault keys held in memory/),
+      await screen.findByText(/Select Lock beside your profile/),
     ).toBeTruthy();
   });
 

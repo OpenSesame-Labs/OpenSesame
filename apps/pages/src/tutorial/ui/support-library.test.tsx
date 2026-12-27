@@ -66,9 +66,9 @@ describe("the Tutorials tab", () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Search", "Tutorials"]);
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("false");
     expect(tabs[1]?.getAttribute("aria-selected")).toBe("true");
-    // Start here leads the library a first run opens on.
+    // Password basics leads the library a first run opens on.
     expect(
-      within(sheet).getByRole("heading", { name: "Start here", level: 3 }),
+      within(sheet).getByRole("heading", { name: "Password basics", level: 3 }),
     ).toBeTruthy();
     await user.click(only(tabs[0]));
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
@@ -107,9 +107,19 @@ describe("the Tutorials tab", () => {
     const { library } = await openLibrary();
     const groups = within(library)
       .getAllByRole("heading", { level: 3 })
+      .filter((heading) => !heading.closest("details:not([open])"))
       .map((heading) => heading.textContent);
-    expect(groups).toContain("Your vault");
-    expect(groups).toContain("Keys and unlocking");
+    expect(groups[0]).toBe("Password basics");
+    expect(groups).toHaveLength(1);
+    const more = within(library).getByText("More tutorials");
+    expect(more.closest("details")?.open).toBe(false);
+    await userEvent.click(more);
+    expect(
+      within(library).getByRole("heading", { name: "Your vault" }),
+    ).toBeTruthy();
+    expect(
+      within(library).getByRole("heading", { name: "Keys and unlocking" }),
+    ).toBeTruthy();
 
     const lock = library.querySelector('[data-tutorial="vault.lock"]');
     expect(lock?.textContent).toContain("Lock the vault");
@@ -120,6 +130,18 @@ describe("the Tutorials tab", () => {
     ].map((row) => row.dataset.tutorial);
     expect(offered.length).toBeGreaterThanOrEqual(20);
     expect(new Set(offered).size).toBe(offered.length);
+  });
+
+  it("finds optional tutorials without opening the disclosure", async () => {
+    const { user, sheet, library } = await openLibrary();
+    await user.type(
+      within(sheet).getByLabelText("Search the written help"),
+      "Keys and unlocking{Enter}",
+    );
+    expect(within(library).queryByText("More tutorials")).toBeNull();
+    expect(document.activeElement).toBe(
+      library.querySelector("[data-tutorial]"),
+    );
   });
 
   it("moves focus from search to the first result without starting it", async () => {

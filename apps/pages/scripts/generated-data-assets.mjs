@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { tutorialPins } from "../../../scripts/lib/tutorial-pins.mjs";
 import { createGeneratedDataAssets } from "./lib/generated-data-plugin.mjs";
 import { readPackedGeneratedData } from "./lib/generated-data-read.mjs";
 import { renderGeneratedDataModule } from "./lib/generated-data-render.mjs";
@@ -65,27 +66,27 @@ const capabilityCatalogDescriptor = Object.freeze({
 const capabilityTutorialDescriptor = Object.freeze({
   kind: "bundled-export",
   path: `${root}/packages/app-core/src/tutorial/registry/capability-tutorials.ts`,
-  hash: "714555a12f22bfeeb12e59ef27d0356a6a336e157fdb85cf1c957d24d9a290c3",
+  hash: tutorialPins["capability-tutorials"],
   exportName: "CAPABILITY_TUTORIALS",
   assetName: "generated-data/capability-tutorials.json",
   sources: [
     {
       path: `${root}/packages/app-core/src/tutorial/registry/capability-tutorials.ts`,
-      hash: "714555a12f22bfeeb12e59ef27d0356a6a336e157fdb85cf1c957d24d9a290c3",
+      hash: tutorialPins["capability-tutorials"],
     },
     {
       path: `${root}/packages/app-core/src/tutorial/registry/authority-help.ts`,
-      hash: "4f167e9ac40a96addd300ddc723117777e40d05d64d1a9f24d5d683ddcbd072c",
+      hash: tutorialPins["authority-help"],
     },
   ],
   valueHash: "5e949fc2903db2f7881705fef07edcc27b548431a8b3028b1e53a09df9e57ac5",
 });
 
-function tutorialDataModule(file, hash, exportNames) {
+function tutorialDataModule(file, exportNames) {
   return {
     kind: "literal-module",
     path: `${root}/packages/app-core/src/tutorial/registry/${file}.ts`,
-    hash,
+    hash: tutorialPins[file],
     exportName: exportNames[0],
     exportNames,
     assetName: `generated-data/tutorial-${file}.json`,
@@ -238,28 +239,28 @@ const generatedModules = Object.freeze([
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/feature-catalog.ts`,
-    hash: "d21ec9fffef3f7c2c7e28015c95a2c288eb057dea717aea741457c5b73809a2a",
+    hash: tutorialPins["feature-catalog"],
     exportName: "FEATURE_TARGETS",
     assetName: "generated-data/tutorial-feature-targets.json",
   },
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/vault-catalog.ts`,
-    hash: "b6fe3420df46f14901d1dc22b5c34f9de20f3289251ba948c3a266b34061efa3",
+    hash: tutorialPins["vault-catalog"],
     exportName: "VAULT_TARGETS",
     assetName: "generated-data/tutorial-vault-targets.json",
   },
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/integration-catalog.ts`,
-    hash: "5fcf73f4a41454724d933db1ef0a0add81c6c47718d9e9bcdd63554ecc743b37",
+    hash: tutorialPins["integration-catalog"],
     exportName: "INTEGRATION_TARGETS",
     assetName: "generated-data/tutorial-integration-targets.json",
   },
   {
     kind: "literal-array",
     path: `${root}/packages/app-core/src/tutorial/registry/shell-catalog.ts`,
-    hash: "5cd00570720724e4150977a2ae437fe1da40bf665d68c8df52276b42bdb543b7",
+    hash: tutorialPins["shell-catalog"],
     exportName: "SHELL_TARGETS",
     assetName: "generated-data/tutorial-shell-targets.json",
   },
@@ -276,7 +277,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/tutorial/registry/areas.ts`,
-    hash: "9de149f0815a8fbfcaee94030771a5b6b57086c2fabacfc1738f699d7d36ac42",
+    hash: tutorialPins.areas,
     exportName: "TUTORIAL_AREAS",
     assetName: "generated-data/tutorial-areas.json",
     declaration: "export const TUTORIAL_AREAS: readonly TutorialArea[] =",
@@ -294,77 +295,35 @@ const generatedModules = Object.freeze([
   // These modules retain runtime state, touch detection, or live imports:
   // gate-goals, vault-item-goals, shell-tour-goals, and vault-create-goals.
   // Keep them as JavaScript so JSON extraction cannot freeze their behavior.
-  tutorialDataModule(
-    "identity-goals",
-    "a57a48a5b1928c0b843474e1d00f65b45f285da0786fd00da3aa8cffd6f13a60",
-    ["IDENTITY_GOALS", "IDENTITY_HELP"],
-  ),
-  tutorialDataModule(
-    "feature-goals",
-    "50adeb08e0d9c15495f71ed6b706742961037abe43e28876f89c72c76b7eb835",
-    ["FEATURE_GOALS", "FEATURE_TUTORIALS"],
-  ),
-  tutorialDataModule(
-    "connections-goals",
-    "984b51901359238d6e6da6359052669f81c96739ba026a759602717c21a23638",
-    ["CONNECTIONS_GOALS", "CONNECTIONS_HELP"],
-  ),
-  tutorialDataModule(
-    "integration-goals",
-    "340015b877394cda788a5c47d3ccd564c6d8034514f815f6c8252fdeb6c96f89",
-    ["INTEGRATION_GOALS", "INTEGRATION_TUTORIALS"],
-  ),
-  tutorialDataModule(
-    "settings-goals",
-    "9df301569d6b037f479fc31e609c863015c550d9f83ebce7fdeb08bfeb496901",
-    ["SETTINGS_GOALS"],
-  ),
-  tutorialDataModule(
-    "access-goals",
-    "a2b8695984d89f5cff21e4a0120cbd2158aa16a9da7baae900345327996d1543",
-    ["ACCESS_GOALS", "ACCESS_HELP"],
-  ),
-  tutorialDataModule(
-    "keyboard-goals",
-    "9c781e4f8a0fb3cdc7c95391b3022f7876e6246b488aea62dad07cb1aee5a697",
-    ["KEYBOARD_GOALS"],
-  ),
-  tutorialDataModule(
-    "duress-goals",
-    "18a04785c8dde1c3cfac5f8f668f669a45b7ae91cbdcec7f8147994d0ad33ab9",
-    ["DURESS_GOALS", "DURESS_HELP"],
-  ),
-  tutorialDataModule(
-    "section-nav-goals",
-    "73e84986d1f05a616c29f979ea741d2876b73caf39abaa64f847faccd6414b9b",
-    [
-      "NAV_ACCESS_GOALS",
-      "NAV_ACTIVITY_GOALS",
-      "NAV_CONNECTIONS_GOALS",
-      "NAV_IDENTITY_GOALS",
-      "NAV_WALLET_GOALS",
-    ],
-  ),
-  tutorialDataModule(
-    "authority-help",
-    "4f167e9ac40a96addd300ddc723117777e40d05d64d1a9f24d5d683ddcbd072c",
-    ["AUTHORITY_HELP", "AUTHORITY_GOALS", "AUTHORITY_TUTORIALS"],
-  ),
-  tutorialDataModule(
-    "item-reference-help",
-    "8160b85723a61aa53135a5ef1e6b73529f64c45e60ac72018100549864980652",
-    ["ITEM_REFERENCE_HELP"],
-  ),
-  tutorialDataModule(
-    "environments-goal",
-    "851a6a9f6a39c6065af69759a245f5dd49e5de59bc1708124ed470d7a07cd115",
-    ["ENVIRONMENTS_GOAL"],
-  ),
-  tutorialDataModule(
-    "health-goal",
-    "8e04f737787fc2d09df151d2e28d8200b4893be57652f93e02cb4c0286b02a28",
-    ["HEALTH_REVIEW_GOAL"],
-  ),
+  tutorialDataModule("identity-goals", ["IDENTITY_GOALS", "IDENTITY_HELP"]),
+  tutorialDataModule("feature-goals", ["FEATURE_GOALS", "FEATURE_TUTORIALS"]),
+  tutorialDataModule("connections-goals", [
+    "CONNECTIONS_GOALS",
+    "CONNECTIONS_HELP",
+  ]),
+  tutorialDataModule("integration-goals", [
+    "INTEGRATION_GOALS",
+    "INTEGRATION_TUTORIALS",
+  ]),
+  tutorialDataModule("settings-goals", ["SETTINGS_GOALS"]),
+  tutorialDataModule("access-goals", ["ACCESS_GOALS", "ACCESS_HELP"]),
+  tutorialDataModule("keyboard-goals", ["KEYBOARD_GOALS"]),
+  tutorialDataModule("duress-goals", ["DURESS_GOALS", "DURESS_HELP"]),
+  tutorialDataModule("section-nav-goals", [
+    "NAV_ACCESS_GOALS",
+    "NAV_ACTIVITY_GOALS",
+    "NAV_CONNECTIONS_GOALS",
+    "NAV_IDENTITY_GOALS",
+    "NAV_WALLET_GOALS",
+  ]),
+  tutorialDataModule("authority-help", [
+    "AUTHORITY_HELP",
+    "AUTHORITY_GOALS",
+    "AUTHORITY_TUTORIALS",
+  ]),
+  tutorialDataModule("item-reference-help", ["ITEM_REFERENCE_HELP"]),
+  tutorialDataModule("environments-goal", ["ENVIRONMENTS_GOAL"]),
+  tutorialDataModule("health-goal", ["HEALTH_REVIEW_GOAL"]),
 ]);
 
 export function generatedDataAssets() {

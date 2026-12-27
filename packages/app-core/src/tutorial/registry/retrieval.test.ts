@@ -72,12 +72,12 @@ describe("searchHelpTopics", () => {
     expect(searchHelpTopics("add a user")[0]?.id).toBe(
       "help.identity.account.add",
     );
-    // "kdbx" is a keyword. "ocking dro" is no word of any topic, so the
+    // "kdbx" is a keyword. "ock besi" is no word of any topic, so the
     // ranking finds nothing and only a substring of the lock answer
-    // ("Locking drops the vault keys…") reaches it.
+    // ("Lock besips the vault keys…") reaches it.
     expect(searchHelpTopics("kdbx")[0]?.id).toBe("help.vault.import");
-    expect(rankHelpTopics("ocking dro")).toEqual([]);
-    expect(searchHelpTopics("ocking dro").map((topic) => topic.id)).toEqual([
+    expect(rankHelpTopics("ock besi")).toEqual([]);
+    expect(searchHelpTopics("ock besi").map((topic) => topic.id)).toEqual([
       "help.lock",
     ]);
     expect(searchHelpTopics("   ")).toBe(HELP_TOPICS);
