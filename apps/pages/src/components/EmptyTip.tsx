@@ -4,10 +4,8 @@ import { IconInfo } from "./Icons.js";
 
 /** Short keyboard tips for empty screens. Keep each one line. */
 export const emptyTips = {
-  navigate: "Try using your keyboard to navigate.",
   vaultMove: "Use the arrow keys or j/k to move through vault items.",
   vaultEmpty: "Try the keyboard — n new, / search, ? for every key.",
-  rail: "j/k moves the rail · Enter opens · g then a letter jumps.",
   keymap: "Press ? to see every shortcut.",
   escBack: "Esc returns focus to the listing.",
 } as const;
@@ -26,10 +24,8 @@ export const emptyTipKeys: readonly EmptyTipKey[] =
  * `emptyTips` is so a call site names the tip and gets both voices.
  */
 export const touchTips = {
-  navigate: "Tap a row to open it.",
   vaultMove: "Tap an item to open it.",
   vaultEmpty: "The + button adds the first item.",
-  rail: "The menu key at the top opens every section.",
   // Names the ⋯ menu's own row (`keymapLabel`), not the one that opens Support.
   keymap: `${keymapLabel(true)} in the ⋯ menu lists every gesture.`,
   escBack: "Swipe right to go back.",

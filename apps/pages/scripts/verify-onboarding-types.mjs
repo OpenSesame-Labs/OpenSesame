@@ -64,7 +64,9 @@ async function install(page, name, phone) {
   ).toBeVisible();
 }
 
-const mode = (page, name) => page.getByRole("radio", { name, exact: true });
+function gitMode(page, name) {
+  return page.getByRole("radio", { name, exact: true });
+}
 
 async function createVault(page) {
   await page.goto(origin + base);
@@ -75,21 +77,20 @@ async function createVault(page) {
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
   await waitOpen(page);
   console.log("Created vault and acknowledged recovery key");
-  await checkTypes(page, []);
-  console.log("Fresh vault has everyday types only");
 }
 
-async function offerFollowsGitAuthentication(page, phone) {
+async function offersFollowGit(page, phone) {
+  const mode = (name) => gitMode(page, name);
   await nativeVisit(page, base, "connections/git");
-  await mode(page, "HTTPS token").waitFor();
+  await mode("HTTPS token").waitFor();
   await expect(offer(page, "Token")).toBeVisible();
   await expect(offer(page, "SSH key")).toHaveCount(0);
-  await mode(page, "SSH private key").check();
+  await mode("SSH private key").check();
   await expect(offer(page, "SSH key")).toBeVisible();
   await expect(offer(page, "Token")).toHaveCount(0);
-  await mode(page, "SSH agent").check();
+  await mode("SSH agent").check();
   await expect(offer(page, "SSH key")).toHaveCount(0);
-  await mode(page, "SSH private key").check();
+  await mode("SSH private key").check();
   await install(page, "SSH key", phone);
   console.log("SSH prompt follows private key authentication");
 }
@@ -129,7 +130,7 @@ async function connectAlgolia(page, context, phone) {
   );
 }
 
-async function choicesSurviveReload(page, phone) {
+async function unlockAgain(page) {
   await page.reload();
   const password = page.getByLabel(/password/i).first();
   await password.fill(OWN_PASSWORD);
@@ -139,13 +140,9 @@ async function choicesSurviveReload(page, phone) {
     .locator("visible=true")
     .first()
     .waitFor();
-  await checkTypes(page, phone ? ["SSH key"] : ["SSH key", "API key"]);
-  await nativeVisit(page, base, "connections/git");
-  await mode(page, "SSH private key").check();
-  await expect(offer(page, "SSH key")).toHaveCount(0);
 }
 
-async function offerFollowsOauthClientSecret(page, phone) {
+async function offersFollowOauth(page, phone) {
   await nativeVisit(page, base, "connections/agentmail");
   await page.getByRole("radio", { name: "Bring Your Own OAuth App" }).check();
   const auth = page.getByLabel("Token endpoint authentication", {
@@ -155,13 +152,20 @@ async function offerFollowsOauthClientSecret(page, phone) {
   await expect(offer(page, "OAuth client")).toHaveCount(0);
   await auth.selectOption("client_secret_basic");
   await install(page, "OAuth client", phone);
-  await checkTypes(
-    page,
-    phone
-      ? ["SSH key", "OAuth client"]
-      : ["SSH key", "API key", "OAuth client"],
+}
+
+/** Where the walk stood when it failed. */
+async function reportPlace(page) {
+  console.log(
+    "At",
+    new URL(page.url()).pathname,
+    await page.getByRole("heading").allTextContents(),
   );
-  console.log("OAuth prompt follows client secret selection");
+  console.log(
+    await page
+      .getByRole("radio")
+      .evaluateAll((nodes) => nodes.map((node) => node.textContent)),
+  );
 }
 
 async function walk(phone) {
@@ -173,23 +177,27 @@ async function walk(phone) {
   page.on("pageerror", (error) => errors.push(error.name));
   try {
     await createVault(page);
-    await offerFollowsGitAuthentication(page, phone);
+    await checkTypes(page, []);
+    console.log("Fresh vault has everyday types only");
+    await offersFollowGit(page, phone);
     await connectAlgolia(page, context, phone);
-    await choicesSurviveReload(page, phone);
-    await offerFollowsOauthClientSecret(page, phone);
+    await unlockAgain(page);
+    await checkTypes(page, phone ? ["SSH key"] : ["SSH key", "API key"]);
+    await nativeVisit(page, base, "connections/git");
+    await gitMode(page, "SSH private key").check();
+    await expect(offer(page, "SSH key")).toHaveCount(0);
+    await offersFollowOauth(page, phone);
+    await checkTypes(
+      page,
+      phone
+        ? ["SSH key", "OAuth client"]
+        : ["SSH key", "API key", "OAuth client"],
+    );
+    console.log("OAuth prompt follows client secret selection");
     assert.deepEqual(errors, []);
     console.log("Choices survived reload", phone ? "phone" : "desktop");
   } catch (error) {
-    console.log(
-      "At",
-      new URL(page.url()).pathname,
-      await page.getByRole("heading").allTextContents(),
-    );
-    console.log(
-      await page
-        .getByRole("radio")
-        .evaluateAll((nodes) => nodes.map((node) => node.textContent)),
-    );
+    await reportPlace(page);
     throw error;
   } finally {
     await context.close();

@@ -39,6 +39,8 @@ export type SettingsRailSnapshot = {
   duress?: boolean;
   /** Security › Deadman switch draws (the owner of an open vault). */
   deadman?: boolean;
+  /** Security › Recovery draws (recovery codes were made). */
+  recovery?: boolean;
   /** Security › Your account draws (an Identity session is held). */
   account?: boolean;
   /**
@@ -144,7 +146,7 @@ const SECTION_BUILDERS = {
     panel("security", "vault-key-protection", "Vault key protection"),
     panel("security", "unlock-methods", "Unlock methods"),
     panel("security", "second-step", "Second step"),
-    panel("security", "recovery", "Recovery"),
+    ...(snapshot.recovery ? [panel("security", "recovery", "Recovery")] : []),
     ...(snapshot.account
       ? [panel("security", "account-factors", "Your account")]
       : []),

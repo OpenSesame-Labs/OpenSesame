@@ -7,12 +7,13 @@ import { useMemo } from "react";
 import { useComposition } from "../../bindings/capabilities.js";
 import { useContributions } from "../../bindings/contributions.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
+import { useVault } from "../../lib/vault/hooks.js";
 import { useGuestRowShown } from "./CapabilitySwitch.js";
 import { useInstallPanelShown } from "./InstallPanel.js";
 import type { SettingsRailSnapshot } from "./page-tree.js";
+import { useAccountFactorsOffered } from "./security/account-offered.js";
 import { useDeadmanPanelShown } from "./security/DeadmanPanel.js";
 import { useDuressPanelShown } from "./security/DuressPanel.js";
-import { useAccountFactorsOffered } from "./security/account-offered.js";
 import { useIntegrationsDrawn } from "./use-integrations-drawn.js";
 import { useDeviceOperator } from "./useDeviceOperator.js";
 
@@ -26,6 +27,7 @@ export function useSettingsPanels(): SettingsRailSnapshot {
   const guests = useGuestRowShown();
   const instancePolicy = useDeviceOperator();
   const account = useAccountFactorsOffered();
+  const recovery = Boolean(useVault().header?.unlocks?.recovery);
   const duress = useDuressPanelShown();
   const deadman = useDeadmanPanelShown();
   const panels = useContributions("settings-panel");
@@ -54,6 +56,7 @@ export function useSettingsPanels(): SettingsRailSnapshot {
     guests,
     instancePolicy,
     account,
+    recovery,
     contributed,
     duress,
     deadman,

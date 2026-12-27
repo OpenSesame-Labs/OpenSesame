@@ -75,6 +75,7 @@ const SUBJECTS = [
 function KeyFields({ plan, state, onState, local }: Props) {
   const method = methodOf(plan, "api-key");
   const preset = method?.kind === "api-key" ? method.preset : null;
+  const keyIsHere = local || state.keySubject === "app";
   return (
     <fieldset className="cx-block">
       <legend>API key</legend>
@@ -98,7 +99,7 @@ function KeyFields({ plan, state, onState, local }: Props) {
           onChange={(keySubject) => onState({ ...state, keySubject })}
         />
       )}
-      {local || state.keySubject === "app" ? (
+      {keyIsHere ? (
         <>
           <FieldShell
             label="API key"
