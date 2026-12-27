@@ -26,10 +26,13 @@ The six baselines it enforces:
 
 ## Running it locally
 
-Run it explicitly — pixel baselines are deliberately *not* part of `npm test`
-or of `.github/workflows/ci.yml`. Screenshots depend on the host's fonts and
-renderer, so a hosted CI runner would fail them for reasons that have nothing
-to do with the diff under review. `npm test` in this package runs the unit
+Pixel baselines are deliberately *not* part of `npm test` or of
+`.github/workflows/ci.yml`. They do run in the weekly release checks, whose
+`complete-verify` job runs `npm run verify` on a hosted runner, so a capture
+must not depend on the host. `fonts.conf` fixes the fonts on Linux: the
+suite's browser sees Liberation Sans and Liberation Mono and nothing else
+(Debian and Ubuntu package `fonts-liberation`), whatever the machine prefers.
+`npm test` in this package runs the unit
 suite (`src/*.test.ts`) only. The package's `test:integration` script is the
 same `playwright test` as `test:visual`, so the root `npm run test:integration`
 (and therefore `npm run test:all` and `npm run verify`) does run the pixel contract.
@@ -140,9 +143,9 @@ they're correct. In practice that means:
   `transition: none`, so the `.unlock__card` settle and the wordmark's slot
   reel stand on their final frame (the reel's letters are its static state,
   `apps/pages/src/components/wordmark.css`). Every capture waits for
-  `document.fonts.ready`. Pages uses the system font stacks plus the
-  self-hosted Share Tech Mono of the wordmark, so there is no webfont
-  network dependency. Two consecutive runs reproduce five of the six
+  `document.fonts.ready`. Pages uses the system font stacks, answered here by
+  `fonts.conf`, plus the self-hosted Share Tech Mono of the wordmark, so there
+  is no webfont network dependency. Two consecutive runs reproduce five of the six
   captures byte for byte; `pages-mobile` varies by about 200 pixels of
   antialiasing in the wordmark (0.06%, far inside the budget).
 - **Resolved: desktop viewport now matches the checked-in baselines.** This
@@ -297,6 +300,18 @@ longer shows a walkthrough offer above an empty page that makes the same offer
 (ADR 0232). The spec checks that the page makes it once. Both old fixtures and
 new captures were opened and reviewed, and a normal run then passed all six.
 No threshold, font, viewport or comparison logic changed.
+
+**2026-12-27, one set of fonts.** All six fixtures were deliberately
+refreshed because the suite now draws with `fonts.conf`. The previous ones came
+from a container whose own font rules answer the sans stack with Inter; the
+hosted runner answers it with Liberation Sans, so the weekly's four front-door
+and PIN captures wrapped at other places and failed. With the file in place the
+container reproduced the runner's four failures against the old fixtures. The
+new fixtures equal the runner's own captures pixel for pixel on the three phone
+screens and within 0.36% on the three desktop ones, which were taken before the
+runner had the file. Each old fixture and new capture was opened and reviewed,
+and two normal runs then passed all six. No application UI, threshold, viewport
+or comparison logic changed.
 
 ## What the orchestrator should do next
 
