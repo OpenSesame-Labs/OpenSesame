@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, readFileSync, readdirSync } from "node:fs";
+import {
+  appendFileSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  unlinkSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRootFromHere } from "./ci-affected-graph.mjs";
-import { isString } from "./json-boundary.mjs";
+import { isJsonObject, isString } from "./json-boundary.mjs";
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -47,8 +53,54 @@ export function taskArchiveFingerprint(directory) {
     : "";
 }
 
+// Each saved snapshot otherwise carries every previous revision of each task.
+// Use only Turbo's task log to group archives. Unknown formats stay untouched.
+function taskLog(path) {
+  try {
+    const data = JSON.parse(readFileSync(path, "utf8"));
+    if (!isJsonObject(data) || data.version !== 1 || !isJsonObject(data.files))
+      return;
+    const logs = Object.keys(data.files).filter((file) =>
+      file.endsWith("/.turbo/turbo-build.log"),
+    );
+    if (logs.length === 1) return logs[0];
+  } catch (error) {
+    if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+  }
+}
+
+export function compactBuildArchives(directory) {
+  const groups = new Map();
+  if (!taskArchiveFingerprint(directory)) return;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isFile() || !/^[a-f0-9]{16}\.tar\.zst$/.test(entry.name))
+      continue;
+    const base = resolve(directory, entry.name.slice(0, 16));
+    const task = taskLog(base + "-manifest.json");
+    if (!task) continue;
+    const group = groups.get(task) ?? [];
+    group.push({ base, time: statSync(base + ".tar.zst").mtimeMs });
+    groups.set(task, group);
+  }
+  for (const group of groups.values()) {
+    // Retain a fallback revision. Avoid guessing when timestamps tie.
+    group.sort((a, b) => b.time - a.time);
+    for (const archive of group.slice(2)) {
+      if (archive.time >= group[1].time) continue;
+      for (const suffix of [".tar.zst", "-manifest.json", "-meta.json"]) {
+        try {
+          unlinkSync(archive.base + suffix);
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      }
+    }
+  }
+}
+
 function main() {
-  if (process.argv[2] === "snapshot") {
+  if (process.argv[2] === "compact") compactBuildArchives(".turbo/cache");
+  if (process.argv[2] === "snapshot" || process.argv[2] === "compact") {
     const fingerprint = taskArchiveFingerprint(".turbo/cache");
     appendFileSync(process.env.GITHUB_OUTPUT, `archives=${fingerprint}\n`);
     return;
