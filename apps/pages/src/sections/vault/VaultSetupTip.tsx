@@ -56,7 +56,12 @@ export function VaultSetupTip({ item }: { item: VaultItem }) {
   const { action } = useContext(VaultTipContext);
   const { state } = useLocation();
   const navigation = useNavigationType();
-  if (item.deletedAt !== null) return null;
+  // Autofill, reset, wallet and backup are all optional features.
+  if (
+    import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false ||
+    item.deletedAt !== null
+  )
+    return null;
   if (action === "copied") return <SetupTip topic="autofill" />;
   // Back/forward or reloading the item is not a new save.
   const saved = navigation === "PUSH" && state?.saved === true;

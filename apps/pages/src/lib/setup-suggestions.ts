@@ -15,6 +15,11 @@ import { featureConfigPath } from "../sections/settings/feature-config-path.js";
 
 export type SetupLink = { label: string; to: string };
 
+/** Set by the build (`capability-compose-plugin.mjs`). Without optional
+ * features every suggestion below is null; naming it lets the build drop them.
+ * Read in place: a constant imported from another chunk is not folded. */
+const coreOnly = import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false;
+
 const FEATURES = {
   assist: [
     "support.local-ai",
@@ -86,6 +91,7 @@ export function featureSetup(
   plan: EffectivePlan,
   topic: keyof typeof FEATURES,
 ): SetupLink | null {
+  if (coreOnly) return null;
   const [id, label] = FEATURES[topic];
   if (
     !plan.policyValid ||
@@ -111,6 +117,7 @@ export type ProviderSetup = "backups" | "password-reset";
 
 /** A circle draws its members from People on this device. */
 export function canSetUpDirectory(plan: EffectivePlan) {
+  if (coreOnly) return false;
   const id = "enterprise.directory-provisioning";
   const feature = featureOf(id);
   return (
@@ -131,6 +138,7 @@ export function providerSetup(
   routed: boolean,
 ): SetupLink | null {
   if (
+    coreOnly ||
     !plan.policyValid ||
     plan.conflicts.length ||
     plan.network.externalServices !== "allow"
@@ -180,12 +188,14 @@ export function setupLink(
   context: SetupContext,
 ): SetupLink | null {
   if (!plan.policyValid || plan.conflicts.length) return null;
+  if (topic === "types") {
+    return {
+      label: "Find and install more item types",
+      to: settingsPath("item-types"),
+    };
+  }
+  if (coreOnly) return null;
   switch (topic) {
-    case "types":
-      return {
-        label: "Find and install more item types",
-        to: settingsPath("item-types"),
-      };
     case "backup":
       if (context.backupConfigured) return null;
       return providerSetup(plan, "backups", context.connectorsOpen);
@@ -207,12 +217,33 @@ type Missing = Extract<PasswordResetReadinessSnapshot, { ok: false }>["reason"];
 export const RESET_APPROVAL_NEEDED =
   "This browser doesn’t have permission to start automatic password changes. Change your password on the website, then update it in the vault.";
 
+function modelSetup(plan: EffectivePlan) {
+  const enabled = plan.capabilities["support.local-ai"]?.approved;
+  const to = enabled
+    ? featureConfigPath("ai", "support.local-ai")
+    : featureSetup(plan, "assist")?.to;
+  // Tray actions carry only a URL. Both entry points need the same
+  // reset-specific model picker and route back to the setup check.
+  return to
+    ? {
+        to: `${to}?setup=password-reset`,
+        label: enabled
+          ? "Choose an AI model for password changes"
+          : "Turn on the on-device model for password changes",
+        body: enabled
+          ? "Choose an AI model to guide the remote browser through the password change."
+          : "Turn on the on-device model to guide the remote browser through the password change.",
+      }
+    : null;
+}
+
 export function resetSetup(
   plan: EffectivePlan,
   reason: Missing,
   routed: boolean,
 ) {
   if (
+    coreOnly ||
     !plan.policyValid ||
     plan.conflicts.length ||
     plan.network.externalServices !== "allow"
@@ -237,21 +268,5 @@ export function resetSetup(
       }
     );
   }
-  const enabled = plan.capabilities["support.local-ai"]?.approved;
-  const to = enabled
-    ? featureConfigPath("ai", "support.local-ai")
-    : featureSetup(plan, "assist")?.to;
-  // Tray actions carry only a URL. Both entry points need the same
-  // reset-specific model picker and route back to the setup check.
-  return to
-    ? {
-        to: `${to}?setup=password-reset`,
-        label: enabled
-          ? "Choose an AI model for password changes"
-          : "Turn on the on-device model for password changes",
-        body: enabled
-          ? "Choose an AI model to guide the remote browser through the password change."
-          : "Turn on the on-device model to guide the remote browser through the password change.",
-      }
-    : null;
+  return modelSetup(plan);
 }

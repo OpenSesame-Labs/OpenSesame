@@ -52,6 +52,7 @@ function answer(topic: SetupTopic) {
 
 function canSetUpAutofill() {
   return (
+    import.meta.env.OPENSESAME_OPTIONAL_FEATURES !== false &&
     localNetworkFetchSeams.eligible() &&
     /Chrome\//.test(navigator.userAgent) &&
     !/Android|Mobile/.test(navigator.userAgent)

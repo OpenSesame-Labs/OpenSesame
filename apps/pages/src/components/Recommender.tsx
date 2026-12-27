@@ -37,6 +37,8 @@ import {
 } from "@opensesame/app-core/lib/notices.js";
 import { passwordResetVaultUiSeams } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
 import {
+  CORE_RECOMMENDATIONS,
+  RECOMMENDATIONS,
   type Recommendation,
   type RecommendationFacts,
   type RecommendationTrigger,
@@ -98,6 +100,7 @@ function useDevice(): RecommenderDevice {
 
 /** Switch a feature on in place: its own switch, pressed from a notice. */
 async function turnOn(feature: FeatureId): Promise<string | null> {
+  if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false) return "";
   const snapshot = capabilityPorts.compositionStore.getSnapshot();
   const proposal = switchFeature(
     {
@@ -131,6 +134,7 @@ export const recommenderSeams = {
   passwordResetBlocker: async (
     approved: readonly string[] | undefined,
   ): Promise<"runtime" | "model" | null> => {
+    if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false) return null;
     const readiness =
       await passwordResetVaultUiSeams.evaluateReadiness(approved);
     if (
@@ -142,6 +146,12 @@ export const recommenderSeams = {
     return readiness.reason;
   },
 };
+
+/** A core-only build could never want the ones that need a feature. */
+const OFFERED =
+  import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false
+    ? CORE_RECOMMENDATIONS
+    : RECOMMENDATIONS;
 
 const noticeId = (id: string) => `recommend.${id}`;
 
@@ -186,6 +196,8 @@ function make(entry: Recommendation, navigate: (to: string) => void): void {
       navigate(action.to);
       return;
     }
+    // A core-only build has no optional feature to switch on in place.
+    if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false) return;
     const title = featureById(action.feature).title;
     const settings = {
       to: action.next ?? `/settings/features#feature-${action.feature}`,
@@ -306,11 +318,8 @@ export function Recommender(): null {
         recoveryKeySaved: recommenderSeams.recoveryKeySaved(),
         passwordResetBlocker,
       };
-      const entry = pickRecommendation(
-        trigger,
-        facts,
-        new Set(guidance.recommendations),
-      );
+      const made = new Set(guidance.recommendations);
+      const entry = pickRecommendation(trigger, facts, made, OFFERED);
       if (entry === null || (session && !session.allowNotice(entry.id))) return;
       rememberRecommendationMade(entry.id);
       make(entry, now.navigate);

@@ -283,6 +283,11 @@ function mainPlugin(options, ctx) {
           "import.meta.env.OPENSESAME_CAPABILITY_PROFILE": JSON.stringify(
             state.profile.name,
           ),
+          // A build with core capabilities only drops the code that suggests
+          // optional ones: `available()` could never offer them there.
+          "import.meta.env.OPENSESAME_OPTIONAL_FEATURES": JSON.stringify(
+            [...state.sets.distributed].some((id) => !state.sets.core.has(id)),
+          ),
         },
       };
     },

@@ -82,7 +82,30 @@ const offAndAvailable =
   (facts: RecommendationFacts): boolean =>
     facts.featureAvailable(id) && !facts.featureOn(id);
 
-export const RECOMMENDATIONS: readonly Recommendation[] = [
+/** Wanted in every build: neither needs an optional feature. */
+export const CORE_RECOMMENDATIONS: readonly Recommendation[] = [
+  {
+    id: "recovery-key",
+    title: "Save a recovery key",
+    compactTitle: "Save recovery key",
+    body: "If you ever can't unlock this vault, a recovery key opens it. Nobody can reset it for you, so keep the key on paper.",
+    label: "Make a recovery key",
+    action: { kind: "open", to: "/settings/security#vault-key-protection" },
+    wanted: (facts) => !facts.recoveryKeySaved,
+  },
+  {
+    id: "backups",
+    title: "Back this vault up automatically",
+    compactTitle: "Back up vault",
+    body: "Choose a service to keep an encrypted copy of your vault so you can recover your saved items if you lose this device.",
+    label: "Set up backups",
+    action: { kind: "open", to: "/settings/integrations#integration-backups" },
+    wanted: (facts) => !facts.backupSaved && facts.integrationDrawn("backups"),
+  },
+];
+
+/** Each needs an optional feature, so a core-only build leaves them out. */
+const FEATURE_RECOMMENDATIONS: readonly Recommendation[] = [
   {
     id: "password-reset",
     title: "Get help changing passwords on websites",
@@ -128,24 +151,6 @@ export const RECOMMENDATIONS: readonly Recommendation[] = [
     wanted: offAndAvailable("security-checks"),
   },
   {
-    id: "recovery-key",
-    title: "Save a recovery key",
-    compactTitle: "Save recovery key",
-    body: "If you ever can't unlock this vault, a recovery key opens it. Nobody can reset it for you, so keep the key on paper.",
-    label: "Make a recovery key",
-    action: { kind: "open", to: "/settings/security#vault-key-protection" },
-    wanted: (facts) => !facts.recoveryKeySaved,
-  },
-  {
-    id: "backups",
-    title: "Back this vault up automatically",
-    compactTitle: "Back up vault",
-    body: "Choose a service to keep an encrypted copy of your vault so you can recover your saved items if you lose this device.",
-    label: "Set up backups",
-    action: { kind: "open", to: "/settings/integrations#integration-backups" },
-    wanted: (facts) => !facts.backupSaved && facts.integrationDrawn("backups"),
-  },
-  {
     id: "autofill",
     title: "Fill passwords instead of copying them",
     compactTitle: "Password autofill",
@@ -158,6 +163,11 @@ export const RECOMMENDATIONS: readonly Recommendation[] = [
     },
     wanted: offAndAvailable("autofill"),
   },
+];
+
+export const RECOMMENDATIONS: readonly Recommendation[] = [
+  ...CORE_RECOMMENDATIONS,
+  ...FEATURE_RECOMMENDATIONS,
 ];
 
 /** Which recommendations an act may bring up, most useful first. */
@@ -182,15 +192,17 @@ export function recommendationById(id: string): Recommendation | null {
 /**
  * The recommendation to make after `trigger`, or null: the first one authored
  * for that act that has not been made on this device and is still wanted.
+ * `entries` are the ones this build carries.
  */
 export function pickRecommendation(
   trigger: RecommendationTrigger,
   facts: RecommendationFacts,
   made: ReadonlySet<string>,
+  entries: readonly Recommendation[],
 ): Recommendation | null {
   for (const id of RECOMMENDATIONS_FOR[trigger]) {
     if (made.has(id)) continue;
-    const entry = recommendationById(id);
+    const entry = entries.find((candidate) => candidate.id === id);
     if (entry?.wanted(facts)) return entry;
   }
   return null;

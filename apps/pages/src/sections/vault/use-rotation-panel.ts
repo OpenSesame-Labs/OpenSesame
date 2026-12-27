@@ -82,7 +82,11 @@ export function useRotationPanel(item: VaultItem, scope: string) {
   const schedule =
     mode === "automatic" ? rotationScheduleFor(scope, item.id) : null;
   const event = rotationEventFor(scope, item.id);
-  const runHint = resetRunHint(runPhase);
+  // Only Password reset, an optional feature, reports a run.
+  const runHint =
+    import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false
+      ? null
+      : resetRunHint(runPhase);
 
   const toggle = () => {
     if (!schedule) return;

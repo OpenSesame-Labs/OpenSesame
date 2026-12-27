@@ -184,7 +184,8 @@ export const guideId = "command-guide";
 
 function VoiceHint({ ready, close }: { ready: boolean; close: () => void }) {
   const { plan } = useComposition();
-  if (ready)
+  // The on-device model, an optional feature, provides the voice input.
+  if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES !== false && ready)
     return (
       <p>
         Press the mic, say a command, then press it again to run. Use Cancel or
@@ -202,7 +203,7 @@ function VoiceHint({ ready, close }: { ready: boolean; close: () => void }) {
     isFunction(browser.SpeechRecognition) ||
     isFunction(browser.webkitSpeechRecognition);
   const setup = speech && plan && featureSetup(plan, "assist");
-  if (!setup) {
+  if (import.meta.env.OPENSESAME_OPTIONAL_FEATURES === false || !setup) {
     return (
       <p>
         In-app voice input is unavailable here. Use your device’s voice controls
