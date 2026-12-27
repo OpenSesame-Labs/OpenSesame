@@ -939,6 +939,14 @@ jobs:
           PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
           VITE_BASE: /OpenSesame/
         run: npm run verify:fresh-vault-login -w @opensesame/pages
+      - name: Item types installed during onboarding
+        # Desktop and phone: a fresh vault has everyday types only, and a
+        # connector installs the type it needs; static dist only.
+        if: matrix.shard == 'journeys-2'
+        env:
+          PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
+          VITE_BASE: /OpenSesame/
+        run: npm run verify:onboarding-types -w @opensesame/pages
       - name: Vault password reset prompts
         # Both generate entry points prompt to configure, then name the
         # missing runtime once the feature is on; static dist only.
