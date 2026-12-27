@@ -8,7 +8,6 @@ import {
 } from "./constants.js";
 import type { DialGeometry } from "./layout-geometry.js";
 import type { RingSpec } from "./layout-types.js";
-import { mulberry32 } from "./rng.js";
 
 export function buildRingSpecs(input: {
   w: number;
@@ -20,7 +19,7 @@ export function buildRingSpecs(input: {
   const { w, h, geo, nowMs, prev } = input;
   const { cx, cy, R0, dr, fs, order } = geo;
 
-  const rings: RingSpec[] = LETTERS.map((letter, i) => {
+  const rings: RingSpec[] = LETTERS.map((_letter, i) => {
     const li = order > 0 ? i : RING_COUNT - 1 - i;
     const ringLetter = LETTERS[li];
     const r = R0 + i * dr;
@@ -81,4 +80,12 @@ export function buildRingSpecs(input: {
     q.from = q.to = q.k;
   }
   return rings;
+}
+
+export function mulberry32(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
 }
