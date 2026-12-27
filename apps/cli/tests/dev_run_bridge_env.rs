@@ -198,10 +198,15 @@ process.stdout.write({document});
     }
 }
 
+/// `CoreFoundation` sets this in every macOS process that loads it, `node`
+/// included, so finding it there does not mean the CLI forwarded it.
+const SET_BY_MACOS: &str = "__CF_USER_TEXT_ENCODING";
+
 fn names(recorded: &str) -> BTreeSet<String> {
     recorded
         .lines()
         .filter_map(|line| line.split_once('=').map(|(name, _)| name.to_owned()))
+        .filter(|name| !(cfg!(target_os = "macos") && name == SET_BY_MACOS))
         .collect()
 }
 

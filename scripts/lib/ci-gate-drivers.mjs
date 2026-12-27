@@ -82,6 +82,8 @@ export const DRIVER_GATES = {
   // ADR 0181: the journeys shard runs the relay join walk.
   "verify-relay-join.mjs": ["journeys"],
   "verify-relay-join-live.mjs": ["journeys"],
+  // Connector setup's offer of a vault type is run locally, by hand.
+  "verify-onboarding-types.mjs": null,
   // Startup verification is a local package command, not a CI shard.
   "verify-startup.mjs": null,
   "verify-live-netns.mjs": null,

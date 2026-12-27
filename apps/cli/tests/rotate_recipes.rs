@@ -56,8 +56,9 @@ fn the_document_embeds_the_example_recipe_it_runs() {
     let file: Value = serde_json::from_str(EXAMPLE).unwrap();
     let fenced = fenced_block(DOC, "```json");
     assert_eq!(serde_json::from_str::<Value>(fenced).unwrap(), file);
+    // Only the JSON file is pinned to LF; the document follows the checkout.
     assert_eq!(
-        fenced.trim(),
+        fenced.trim().replace("\r\n", "\n"),
         EXAMPLE.trim(),
         "verbatim, not merely equivalent"
     );

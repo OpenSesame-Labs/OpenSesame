@@ -101,13 +101,19 @@ export async function walkJCredentials({ page, origin, base, check, snap }) {
   const picker = page.getByRole("group", { name: "Login method type" });
   const types = await picker.getByRole("button").allTextContents();
   check(
-    ["Password", "API key", "Token", "OAuth", "Authenticator"].every((type) =>
-      types.includes(type),
-    ),
+    [
+      "Password",
+      "Install API key",
+      "Install Token",
+      "Install OAuth",
+      "Authenticator",
+    ].every((type) => types.includes(type)),
     "it offers every credential type, switched on or not",
   );
   await snap(page, "J-CREDENTIALS-picker");
-  await page.getByRole("button", { name: "API key", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Install API key", exact: true })
+    .click();
   await page.getByLabel("X-Api-Key value", { exact: true }).fill("ak_first");
   await save(page, "First");
   check(true, "an account saves with an API key of a type it had to switch on");

@@ -305,5 +305,9 @@ describe("generated browser evidence", () => {
     ).toThrow(/home/);
     const covered = { left: 1, right: 2, home: 3, end: 4 };
     expect(tabsCoverage(trace(covered))).toEqual(covered);
+    // A run stopped by its time limit may end with a line that is no state.
+    const stop = '{"action":null,"error":{"kind":"time_limit"}}';
+    expect(tabsCoverage(`${trace(covered)}\n${stop}\n`)).toEqual(covered);
+    expect(() => tabsCoverage(stop)).toThrow(/left/);
   });
 });

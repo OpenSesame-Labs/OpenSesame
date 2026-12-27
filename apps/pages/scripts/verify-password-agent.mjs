@@ -78,7 +78,9 @@ try {
       window.dispatchEvent(new PopStateEvent("popstate"));
     }, `${base}vault/new/account`);
     await page.getByRole("button", { name: "Add login method" }).click();
-    await page.getByRole("button", { name: "API key", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Install API key", exact: true })
+      .click();
     await page.getByRole("group", { name: "API key method" }).waitFor();
     await page.evaluate((route) => {
       history.pushState(null, "", route);
