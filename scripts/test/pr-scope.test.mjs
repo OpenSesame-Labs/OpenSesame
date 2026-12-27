@@ -119,10 +119,67 @@ test("CI uses PR SHAs, requires native membership and draft status above main", 
   assert.equal(check().status, 0);
   pr.stack = { number: 1 };
   pr.draft = false;
+  pr.body =
+    "## Rollback\r\nAction: Revert this PR\r\nVerify: Run the parser tests";
   assert.match(check().stderr, /draft/u);
   pr.base = { ref: "main", sha: main };
   assert.match(check().stderr, /tests\/fuzz\/cargo, tools\/oxlint\/anti-slop/u);
   pr.head.sha = base;
   pr.stack = undefined;
   assert.equal(check().status, 0);
+});
+
+test("ready PRs require an independent rollback action and verification in the section", (t) => {
+  const { run, main } = fixture(t);
+  for (const body of [
+    null,
+    "## Rollback\nAction: <!-- revert -->\nVerify: check",
+    "## Rollback\nAction: TBD\nVerify: check",
+    "## Rollback\nAction: Revert the commit\n## Other\nVerify: check",
+  ]) {
+    const result = run("--pr", "", {
+      base: { sha: main, ref: "main" },
+      head: { sha: main },
+      body,
+    });
+    assert.match(result.stderr, /Fill in ## Rollback/u);
+  }
+});
+
+test("line budget counts deletions and additions but excludes lockfile churn", (t) => {
+  const { cwd, add, git, commit, run } = fixture(t);
+  function stage(path, lines) {
+    writeFileSync(join(cwd, path), "x\n".repeat(lines));
+    git("add", path);
+  }
+  stage("package-lock.json", 500);
+  stage("old", 201);
+  commit();
+  git("rm", "-q", "old");
+  stage("new", 199);
+  stage("package-lock.json", 1);
+  const exact = run("--staged");
+  assert.equal(exact.status, 0);
+  assert.match(exact.stderr, /Approaching.*400\/400/u);
+  add("extra");
+  const over = run("--staged");
+  assert.equal(over.status, 1);
+  assert.match(over.stderr, /401\/400.*"old" \(201\).*Split/u);
+  commit();
+  assert.equal(run("--push-refs").status, 0);
+});
+
+test("CI and push both reject a 21-file branch, including binary files", (t) => {
+  const { git, cwd, commit, run, main } = fixture(t);
+  for (let i = 0; i < 21; i++) {
+    const file = `image${i}`;
+    writeFileSync(join(cwd, file), "\0image");
+    git("add", file);
+  }
+  const sha = commit();
+  assert.match(run("--push-refs").stderr, /21\/20 files/u);
+  assert.match(
+    run("--pr", "", { base: { ref: "main", sha: main }, head: { sha } }).stderr,
+    /21\/20 files/u,
+  );
 });
