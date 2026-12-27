@@ -121,7 +121,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the front door", () => {
-  it("asks for a password and has one main button", () => {
+  it("asks for a passkey and has one main button", () => {
     renderDoor();
     expect(
       screen.getByRole("heading", { level: 1, name: "Create your vault" }),
@@ -153,10 +153,10 @@ describe("the front door", () => {
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
   });
 
-  it("lands the keyboard on the password, even where an Identity API exists", () => {
+  it("lands the keyboard on the create button, even where an Identity API exists", () => {
     state.identityApi = "https://id.example.com";
     renderDoor();
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
+    expect(document.activeElement).toBe(screen.getByText("Create my vault"));
   });
 
   it("opens each other way to start", () => {
