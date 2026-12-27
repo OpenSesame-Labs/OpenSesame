@@ -155,7 +155,18 @@ export const PROOF_CHECKOUT_PLAN = Object.freeze({
   ".github/workflows/cd-pwa.yml": Object.freeze([
     Object.freeze({ paths: SPARSE_CD_RELEASE_SCRIPT }),
     Object.freeze({ paths: SPARSE_WORKSPACE_BUILD }),
-    Object.freeze({ paths: SPARSE_WORKSPACE_BUILD }),
+    Object.freeze({
+      paths: [
+        "scripts",
+        "apps/pages/scripts",
+        "apps/pages/capability-profiles",
+        "/package.json",
+        "/package-lock.json",
+        "/mise.toml",
+        "/mise.lock",
+      ],
+    }),
+
     Object.freeze({ paths: SPARSE_WORKSPACE_BUILD }),
     Object.freeze({ paths: SPARSE_CD_NPM_PROOF }),
     Object.freeze({ paths: SPARSE_CD_PWA_SMOKE }),
