@@ -141,7 +141,8 @@ function AccountSwitcherDefault({ glyphHost }: AccountSwitcherProps = {}) {
   // The person: the account's name where one vouches for them, else the name
   // they gave in this vault. In their own vault a person with neither is
   // "you"; only somebody trying the app without saving is a guest.
-  const ownVault = vault.status === "unlocked" && !vault.guest;
+  // A decoy is a guest vault underneath, and must read like the real one.
+  const ownVault = vault.status === "unlocked" && (!vault.guest || vault.decoy);
   const given = localName && !madeUp(localName) ? localName : null;
   const person =
     (vouched ? account?.name : given) ??
