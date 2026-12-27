@@ -1,5 +1,7 @@
-import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
-import { concealedValue } from "@opensesame/app-core/sections/vault-section-model.js";
+import {
+  concealedValue,
+  username,
+} from "@opensesame/app-core/sections/vault-section-model.js";
 import {
   type AccountItem,
   type VaultItem,
@@ -8,6 +10,9 @@ import {
   produceAccountPassword,
 } from "@opensesame/vault-core";
 
+import type { CopyResult } from "../../lib/vault/hooks.js";
+import { credentialChoices } from "./account-credentials.js";
+
 /**
  * Whether the list's "copy secret" has something to give: an account's
  * password counts when the facade produces one, whole or up to its pepper's slot;
@@ -15,10 +20,7 @@ import {
  */
 export function canCopySecret(item: VaultItem): boolean {
   if (item.kind !== "account") return Boolean(concealedValue(item));
-  return (
-    handoff(produceAccountPassword(item)) !== null ||
-    credentialLine(item) !== null
-  );
+  return accountSecretToCopy(item) !== null;
 }
 
 /**
@@ -27,21 +29,57 @@ export function canCopySecret(item: VaultItem): boolean {
  * request takes. `null` is nothing to copy. The pepper is never asked for.
  */
 export function accountSecretToCopy(item: AccountItem): string | null {
-  return handoff(produceAccountPassword(item))?.now ?? credentialLine(item);
+  return accountCopy(item).value;
 }
 
-/**
- * What to do once an account's copy lands. Where the copy put out the
- * account's password, that is the moment autofill would have saved the trip,
- * so it is said to the recommender (ADR 0221). A copy that failed says
- * nothing, and neither does one that fell back to an API key or token, which
- * autofill does not fill.
- */
-export function accountCopied(item: AccountItem): (result: string) => void {
-  const password = handoff(produceAccountPassword(item)) !== null;
-  return (result) => {
-    if (password && result === "copied") {
-      signalRecommendation("password.copied");
-    }
+function accountCopy(item: AccountItem) {
+  const produced = produceAccountPassword(item);
+  return {
+    value: handoff(produced)?.now ?? credentialLine(item),
+    wholePassword: produced.status === "ok",
+  };
+}
+
+export function vaultCopyActions(
+  copy: (value: string) => Promise<CopyResult>,
+  onPassword: () => void,
+) {
+  async function write(
+    value: string | null | undefined,
+    wholePassword = false,
+  ) {
+    if (value && (await copy(value)) === "copied" && wholePassword)
+      onPassword();
+  }
+  return {
+    copySecret(item: VaultItem) {
+      if (item.kind === "account") {
+        const { value, wholePassword } = accountCopy(item);
+        return write(value, wholePassword);
+      }
+      // The y key also copies a password kept as a standalone credential.
+      // Its saved part alone is still copyable when a pepper goes last.
+      const whole =
+        item.kind === "credential" &&
+        item.method.type === "password" &&
+        !item.method.pepper;
+      return write(concealedValue(item), whole);
+    },
+    async copyCredential(item: VaultItem, choiceId: string) {
+      const holder =
+        item.kind === "account"
+          ? item
+          : item.kind === "credential"
+            ? { methods: [item.method] }
+            : null;
+      if (!holder) return;
+      const choice = credentialChoices(holder).find(
+        (candidate) => candidate.id === choiceId,
+      );
+      if (choice) await write(await choice.read(), choice.wholePassword);
+    },
+    copyUsername(item: VaultItem) {
+      void write(username(item));
+    },
   };
 }

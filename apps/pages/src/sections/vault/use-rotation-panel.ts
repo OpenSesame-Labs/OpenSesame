@@ -1,6 +1,7 @@
 import {
   type VaultResetRunPhase,
   passwordResetVaultUiSeams,
+  subscribePasswordResetVaultUi,
 } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
 import {
   accountWebLoginOrigin,
@@ -18,7 +19,7 @@ import {
   itemRotationWarning,
   itemTypeId,
 } from "@opensesame/vault-core";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePasswordResetGenerate } from "./use-password-reset-generate.js";
 
 function resetRunHint(phase: VaultResetRunPhase | null): string | null {
@@ -36,13 +37,26 @@ function resetRunHint(phase: VaultResetRunPhase | null): string | null {
   }
 }
 
+function useResetRunPhase(scope: string, itemId: string) {
+  // The module can finish activating after this panel mounts. Follow
+  // its run tracker as soon as the real subscription becomes available.
+  const subscribeRuns = useSyncExternalStore(
+    subscribePasswordResetVaultUi,
+    () => passwordResetVaultUiSeams.subscribeRuns,
+  );
+  return useSyncExternalStore(subscribeRuns, () =>
+    passwordResetVaultUiSeams.runPhaseFor(scope, itemId),
+  );
+}
+
 export function useRotationPanel(item: VaultItem, scope: string) {
   const typeId = itemTypeId(item);
   const mode = itemRotationMode(typeId);
   const origin = mode === "automatic" ? accountWebLoginOrigin(item) : null;
+  const payment = typeId === "card" || typeId === "bank-account";
   const warning =
     mode === "automatic" && !origin
-      ? "Add an HTTPS website to enable automatic rotation."
+      ? "Add a website address starting with https:// to set up automatic password changes."
       : itemRotationWarning(typeId);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -56,16 +70,10 @@ export function useRotationPanel(item: VaultItem, scope: string) {
     () => subscribeRotationQueue(() => setRevision((value) => value + 1)),
     [],
   );
-  useEffect(
-    () =>
-      passwordResetVaultUiSeams.subscribeRuns(() =>
-        setRevision((value) => value + 1),
-      ),
-    [],
-  );
+  const runPhase = useResetRunPhase(scope, item.id);
 
   useEffect(() => {
-    if (mode === "automatic" && origin && scope)
+    if (mode === "automatic" && origin && scope && item.deletedAt === null)
       ensureRotationSchedule(item, scope);
   }, [item, mode, origin, scope]);
 
@@ -74,7 +82,6 @@ export function useRotationPanel(item: VaultItem, scope: string) {
   const schedule =
     mode === "automatic" ? rotationScheduleFor(scope, item.id) : null;
   const event = rotationEventFor(scope, item.id);
-  const runPhase = passwordResetVaultUiSeams.runPhaseFor(scope, item.id);
   const runHint = resetRunHint(runPhase);
 
   const toggle = () => {
@@ -124,6 +131,7 @@ export function useRotationPanel(item: VaultItem, scope: string) {
     mode,
     eligible,
     readiness,
+    payment,
     warning,
     schedule,
     event,

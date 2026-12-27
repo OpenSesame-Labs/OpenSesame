@@ -45,13 +45,13 @@ import {
   subscribeRecommendationSignals,
 } from "@opensesame/app-core/lib/recommendations.js";
 import { sessionTutorialsPaused } from "@opensesame/app-core/lib/tutorial-queue.js";
-import { persistenceProvided } from "@opensesame/app-core/lib/vault/password-history.js";
 import { vaultJustCreated } from "@opensesame/app-core/lib/vault/pending-import.js";
 import { capsuleRecordsFor } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useContext, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
+import { hasBackup } from "../lib/setup-suggestions.js";
 import { useIdentityConfigured } from "../lib/use-configured.js";
 import { useVault } from "../lib/vault/hooks.js";
 import { useIntegrationsDrawn } from "../sections/settings/use-integrations-drawn.js";
@@ -61,6 +61,7 @@ import {
 } from "../sections/settings/useCapabilityChange.js";
 import { guideSnapshotActive } from "../tutorial/guide-snapshot-active.js";
 import { SupportContext } from "../tutorial/support-context.js";
+import { SetupSession } from "./SetupTipSession.js";
 
 /**
  * What the recommender needs to know about this device, read at the moment a
@@ -117,11 +118,7 @@ export const recommenderSeams = {
   useDevice,
   /** Resolves null when the switch landed, else why it did not. */
   turnOn,
-  /**
-   * Whether a backup is already set up: the answer the backup sync itself
-   * goes by — an enabled backup target, or a history remote that is bound.
-   */
-  backupSaved: persistenceProvided,
+  backupSaved: hasBackup,
   guest: () => vaultStore.getSnapshot().guest === true,
   /** A recovery key opens this vault, and somebody has said they hold it. */
   recoveryKeySaved: (): boolean => {
@@ -136,7 +133,12 @@ export const recommenderSeams = {
   ): Promise<"runtime" | "model" | null> => {
     const readiness =
       await passwordResetVaultUiSeams.evaluateReadiness(approved);
-    if (readiness.ok || readiness.reason === "feature-off") return null;
+    if (
+      readiness.ok ||
+      readiness.reason === "feature-off" ||
+      readiness.reason === "approval"
+    )
+      return null;
     return readiness.reason;
   },
 };
@@ -244,6 +246,7 @@ export function Recommender(): null {
   const navigate = useNavigate();
   const device = recommenderSeams.useDevice();
   const support = useContext(SupportContext);
+  const session = useContext(SetupSession);
   // Read at signal time: a signal must see the device as it is then, and the
   // subscription must not be torn down and rebuilt on every plan change.
   const live = useRef({ device, navigate });
@@ -267,8 +270,15 @@ export function Recommender(): null {
     };
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let mounted = true;
+    const guidanceFor = (trigger: RecommendationTrigger) => {
+      if (hold(trigger)) return null;
+      const guidance = loadGuidance();
+      return tipsMaySpeak(guidance) && !vaultStore.getSnapshot().decoy
+        ? guidance
+        : null;
+    };
     const consider = async (trigger: RecommendationTrigger) => {
-      if (hold(trigger) || !tipsMaySpeak(loadGuidance())) return;
+      if (!guidanceFor(trigger)) return;
       // Readiness is asked only where a recommendation turns on it.
       const passwordResetBlocker =
         trigger === "password.generated" &&
@@ -281,8 +291,8 @@ export function Recommender(): null {
       // person who switched guidance off meanwhile, or a shell that is
       // gone, is not answered with a recommendation recorded as made.
       if (!mounted) return;
-      const guidance = loadGuidance();
-      if (hold(trigger) || !tipsMaySpeak(guidance)) return;
+      const guidance = guidanceFor(trigger);
+      if (!guidance) return;
       const now = live.current;
       const facts: RecommendationFacts = {
         featureOn: now.device.featureOn,
@@ -301,7 +311,7 @@ export function Recommender(): null {
         facts,
         new Set(guidance.recommendations),
       );
-      if (entry === null) return;
+      if (entry === null || (session && !session.allowNotice(entry.id))) return;
       rememberRecommendationMade(entry.id);
       make(entry, now.navigate);
     };
@@ -328,7 +338,7 @@ export function Recommender(): null {
       release?.();
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [support]);
+  }, [session, support]);
 
   return null;
 }

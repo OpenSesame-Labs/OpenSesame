@@ -12,15 +12,21 @@ import { notifyModelKeys } from "@opensesame/app-core/lib/model-keys/active.js";
 import {
   MODEL_PROVIDER_KEY,
   loadModelProvider,
+  modelProviderRecord,
   modelProviderSeams,
+  saveModelProvider,
 } from "@opensesame/app-core/lib/model-provider.js";
 import { modelSlugSeams } from "@opensesame/app-core/lib/model-slugs.js";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectInTray } from "../../components/tray.test-support.js";
-import { ModelProviderPanel } from "./ModelProviderPanel.js";
+import {
+  EmbeddedModelProviderPanel,
+  ModelProviderPanel,
+} from "./ModelProviderPanel.js";
 
 const originalSeams = { ...browserInferenceSeams };
 const originalList = modelSlugSeams.listConnections;
@@ -69,6 +75,72 @@ afterEach(() => {
   modelSlugSeams.listConnections = originalList;
   resetSpeechSeams();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function commandSetup(state: "available" | "unavailable") {
+  const create = vi.fn();
+  const availability = vi.fn().mockResolvedValue(state);
+  vi.stubGlobal("LanguageModel", { availability, create });
+  render(
+    <MemoryRouter
+      initialEntries={[
+        {
+          pathname: "/settings/features/ai/support.local-ai",
+          state: { forCommands: true },
+        },
+      ]}
+    >
+      <EmbeddedModelProviderPanel />
+      <input id="command-bar-input" defaultValue="Where are my passwords?" />
+    </MemoryRouter>,
+  );
+  return { availability, create };
+}
+
+describe("command setup", () => {
+  it("only checks text support, then returns to the original input without running it", async () => {
+    const { availability, create } = commandSetup("available");
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Try a command/ }),
+    );
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
+    expect(screen.getByRole("textbox")).toHaveProperty(
+      "value",
+      "Where are my passwords?",
+    );
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(availability).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("keeps an existing model until the user agrees to change the shared choice", async () => {
+    const record = modelProviderRecord({
+      kind: "local",
+      provider: "ollama",
+      model: "llama3.2",
+      endpoint: "http://localhost:11434",
+    });
+    await saveModelProvider(record);
+    const { create } = commandSetup("available");
+    const change = await screen.findByRole("button", {
+      name: /Switch commands, Support and password changes/,
+    });
+    expect(loadModelProvider()).toEqual(record);
+    expect(screen.queryByRole("button", { name: /Try a command/ })).toBeNull();
+    await userEvent.click(change);
+    await screen.findByRole("button", { name: /Try a command/ });
+    expect(loadModelProvider().kind).toBe("none");
+    expect(loadModelProvider().voice).toEqual(record.voice);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does not suggest a command or change the model when support has disappeared", async () => {
+    const { create } = commandSetup("unavailable");
+    await screen.findByRole("img", { name: /model is unavailable/ });
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+  });
 });
 
 describe("ModelProviderPanel", () => {

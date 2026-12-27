@@ -57,20 +57,16 @@ function loginItem(request: SaveRequest, sourceOrigin: string): VaultItem {
   // A page may not invent another site's login URL. The item belongs to the
   // origin that presented the button; the person can edit it after review.
   item.uris = [{ id: newId(), uri: sourceOrigin, match: "domain" }];
+  // A change form may send the old and the new password together.
   const password =
+    saveRequestField(request, "new-password") ??
     saveRequestField(request, "current-password") ??
     saveRequestField(request, "password");
-  const first = item.methods[0];
-  if (password && first?.type === "password") {
-    // A new account's password method is derived: its `secret` is the root
-    // an algorithm computes from, not a password, and it leaves a slot for a
-    // pepper. A password the site already chose is kept as it is.
-    item.methods[0] = manualPassword(
-      first.id,
-      password,
-      new Date().toISOString(),
-    );
-  }
+  // As for imports, preserve the submitted password exactly. The editor's
+  // default method would treat it as the root of a generated password.
+  item.methods = password
+    ? [manualPassword(`${item.id}:password`, password, item.createdAt)]
+    : [];
   const otp = saveRequestField(request, "one-time-code");
   if (otp) {
     // `one-time-code` may be a live 6-digit OTP, not a TOTP seed. Only a

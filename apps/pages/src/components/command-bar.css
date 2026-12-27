@@ -114,6 +114,10 @@
   flex: none;
 }
 
+.command-bar__status:has(.setup-tip) .command-bar__status-dismiss {
+  display: none;
+}
+
 /* ——— The slash list ————————————————————————————————————
    Suggestions sit above the field, the way the notice does, so the strip
    never grows a row and the list never covers the input being typed in. */

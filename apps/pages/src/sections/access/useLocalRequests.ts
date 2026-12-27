@@ -47,6 +47,7 @@ export function useLocalRequests(tomb: string) {
     null,
   );
   const [error, setError] = useState("");
+  const [correctable, setCorrectable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const generation = useRef(0);
@@ -58,9 +59,11 @@ export function useLocalRequests(tomb: string) {
       const next = await read(tomb);
       if (!alive.current || turn !== generation.current) return;
       setData(next);
+      setCorrectable(false);
       setError("");
     } catch {
       if (!alive.current || turn !== generation.current) return;
+      setCorrectable(false);
       setError(
         "Could not read local requests. Unlock the vault and reload; existing drafts have been kept.",
       );
@@ -101,6 +104,7 @@ export function useLocalRequests(tomb: string) {
     if (writing.current) return false;
     writing.current = true;
     setBusy(true);
+    setCorrectable(false);
     setError("");
     setMessage("");
     try {
@@ -111,17 +115,21 @@ export function useLocalRequests(tomb: string) {
       setMessage(success);
       return true;
     } catch (failure) {
-      if (alive.current)
+      if (alive.current) {
+        // A rejected selection can be corrected in the draft. A failed
+        // read or an uncertain write still requires a successful reload.
+        setCorrectable(failure instanceof LocalDirectoryError);
         setError(
           failure instanceof LocalDirectoryError
             ? failure.message
             : "The request operation failed. Reload and retry; your draft has been kept.",
         );
+      }
       return false;
     } finally {
       writing.current = false;
       if (alive.current) setBusy(false);
     }
   }
-  return { data, error, busy, message, reload, run };
+  return { data, error, busy, correctable, message, reload, run };
 }

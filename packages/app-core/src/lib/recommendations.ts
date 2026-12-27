@@ -85,23 +85,19 @@ const offAndAvailable =
 export const RECOMMENDATIONS: readonly Recommendation[] = [
   {
     id: "password-reset",
-    title: "Let the vault change passwords for you",
+    title: "Get help changing passwords on websites",
     compactTitle: "Automatic password changes",
-    body: "Password reset signs in to the site and changes the password there whenever you generate a new one. It needs a computer-use runtime, connected next.",
-    label: "Turn on password reset",
-    action: {
-      kind: "feature",
-      feature: "password-reset",
-      next: "/settings/integrations#integration-password-reset",
-    },
+    body: "Generating a password here leaves the website unchanged. Check whether a remote browser can help with future changes. You choose when to request one.",
+    label: "Check password reset setup",
+    action: { kind: "open", to: "/settings/features/password-reset" },
     wanted: offAndAvailable("password-reset"),
   },
   {
     id: "password-reset-runtime",
     title: "Finish setting up password reset",
     compactTitle: "Finish password reset",
-    body: "Password reset is on but has nothing to drive a browser with yet. Connect a computer-use runtime and a generated password is changed on the site too.",
-    label: "Connect a runtime",
+    body: "Connect a remote browser so the agent can visit the website when you request a password change.",
+    label: "Connect a remote browser",
     action: {
       kind: "open",
       to: "/settings/integrations#integration-password-reset",
@@ -115,9 +111,9 @@ export const RECOMMENDATIONS: readonly Recommendation[] = [
     id: "password-reset-model",
     title: "Choose a model for password reset",
     compactTitle: "Password reset model",
-    body: "Password reset is on and has a runtime, but no model to drive it. Choose one and a generated password is changed on the site too.",
-    label: "Choose a model",
-    action: { kind: "open", to: "/settings/features#feature-ai" },
+    body: "Choose an AI model to guide the remote browser when you request a password change. Open Remote browser and AI setup to check what you need.",
+    label: "Review password reset setup",
+    action: { kind: "open", to: "/settings/features/password-reset" },
     wanted: (facts) =>
       facts.featureOn("password-reset") &&
       facts.passwordResetBlocker === "model",
@@ -144,7 +140,7 @@ export const RECOMMENDATIONS: readonly Recommendation[] = [
     id: "backups",
     title: "Back this vault up automatically",
     compactTitle: "Back up vault",
-    body: "Everything here lives in this browser. A connected git forge keeps an encrypted copy current after every change, so a lost device is not a lost vault.",
+    body: "Choose a service to keep an encrypted copy of your vault so you can recover your saved items if you lose this device.",
     label: "Set up backups",
     action: { kind: "open", to: "/settings/integrations#integration-backups" },
     wanted: (facts) => !facts.backupSaved && facts.integrationDrawn("backups"),

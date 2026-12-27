@@ -35,6 +35,11 @@ import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { CapabilitySwitch, useGuestRowShown } from "./CapabilitySwitch.js";
 import { BesideSwitch, sectionCategory } from "./FeatureSections.js";
+import {
+  FeatureSetup,
+  useSetupLanding,
+  useSetupTitle,
+} from "./FeatureSetup.js";
 import { InstanceCapabilitiesPanel } from "./InstanceCapabilitiesPanel.js";
 import { titleOf } from "./SectionMarks.js";
 import { useCapabilityChange } from "./useCapabilityChange.js";
@@ -205,8 +210,9 @@ function Panel({
   children: ReactNode;
   action?: ReactNode;
 }) {
+  const panel = useSetupLanding();
   return (
-    <section className="panel feature-config">
+    <section className="panel feature-config" ref={panel}>
       <div className="panel__head">
         <div>
           {back ? <BackToFeatures /> : null}
@@ -279,10 +285,12 @@ function FeaturePage({
             panel.category === sectionCategory(`feature-${feature.id}`),
         )
       : panels.filter((panel) => ids.includes(panel.id));
-  const title =
+  const title = useSetupTitle(
+    selectedCapability ?? feature.id,
     selectedCapability === undefined
       ? feature.title
-      : titleOf(selectedCapability);
+      : titleOf(selectedCapability),
+  );
   return (
     <Panel
       title={title}
@@ -296,6 +304,7 @@ function FeaturePage({
       }
     >
       {change.notice ? <StatusMark tone="err" label={change.notice} /> : null}
+      <FeatureSetup feature={feature.id} selected={selectedCapability} />
       {own.map(({ id, Panel: OwnPanel }) => (
         <OwnPanel key={id} />
       ))}

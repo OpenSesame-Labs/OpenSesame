@@ -10,6 +10,7 @@ import {
   readCommand,
 } from "@opensesame/app-core/lib/command-bar/parse.js";
 import type { SlashSuggestion } from "@opensesame/app-core/lib/command-bar/slash.js";
+import type { AppCommand } from "@opensesame/app-core/lib/command-bar/types.js";
 import { listedItems } from "@opensesame/vault-core";
 import {
   type FormEvent,
@@ -37,8 +38,8 @@ import {
   CommandBarForm,
   CommandBarNotice,
   CommandGuide,
+  useCommandNotice,
 } from "./command-bar-form.js";
-
 import { useCoarsePointer } from "./use-coarse-pointer.js";
 
 import "./command-bar.css";
@@ -52,90 +53,108 @@ function useCommandNames(items: ReturnType<typeof useVault>["items"]) {
     [items],
   );
 }
-function useCommandRunner() {
+
+function useCommandActions() {
   const navigate = useNavigate();
-  const base = useHref("/");
-  const activation = useCommandActivation();
-  // The on-device model reads what the parser cannot, when it is on.
   const [assist] = useContributions("command-assist");
   const copy = useCopySecret();
-  const { items, status: vaultStatus } = useVault();
+  const { items, status } = useVault();
+  const names = useCommandNames(items);
+  const { notice, setNotice, tip, report } = useCommandNotice();
+  function noMatch(text: string, reason: string) {
+    report(reason, !assist && !text.startsWith("/") ? "assist" : undefined);
+  }
+  async function execute(command: AppCommand, current: () => boolean) {
+    let topic: "assist" | "autofill" | undefined =
+      !assist && command.action === "help" ? "assist" : undefined;
+    const outcome = await executeCommand(command, {
+      onPasswordCopied: () => {
+        topic = "autofill";
+      },
+      navigate: (path) => {
+        if (current()) navigate(path);
+      },
+      copy: (value) =>
+        current() ? copy(value) : Promise.resolve("unavailable"),
+      items: () => (current() ? items : []),
+      vaultLocked: () => !current() || status !== "unlocked",
+    });
+    return { outcome, topic };
+  }
+  return {
+    navigate,
+    assist,
+    names,
+    notice,
+    setNotice,
+    tip,
+    report,
+    noMatch,
+    execute,
+  };
+}
+
+function useCommandRunner() {
+  const actions = useCommandActions();
+  const { navigate, assist, names, notice, setNotice, tip } = actions;
+  const base = useHref("/");
+  const activation = useCommandActivation();
   const [value, setValue] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { canAsk, support } = useSupportRoad(assist != null);
 
-  const names = useCommandNames(items);
-  const ports = useMemo(
-    () => ({
-      navigate: (path: string) => navigate(path),
-      copy,
-      items: () => items,
-      vaultLocked: () => vaultStatus !== "unlocked",
-    }),
-    [copy, items, navigate, vaultStatus],
-  );
-
-  const run = useCallback(
-    async (utterance: string) => {
-      const text = utterance.trim();
-      if (!text || busy) return;
-      const current = activation.capture();
-      if (current === null || !current()) return;
-      const local = runScreenCommand(text, {
-        base,
-        navigate,
-        support,
-        guide: () => setGuideOpen(true),
-      });
-      if (local) {
-        if (local.ok) setValue("");
-        setNotice(local.message);
-        return;
-      }
-      setBusy(true);
-      setNotice("Working…");
-      try {
-        const interpreted = orSearch(
-          assist
-            ? await assist.interpret(text, { itemNames: names })
-            : readCommand(text),
-          text,
-          names,
-        );
-        if (!current()) return;
-        if (interpreted.source === "none") {
-          if (canAsk && support !== null) {
-            support.open("ask");
-            void support.ask(text);
-            setNotice(null);
-            setValue("");
-            return;
-          }
-          setNotice(interpreted.reason);
+  async function run(utterance: string) {
+    const text = utterance.trim();
+    if (!text || busy) return;
+    const current = activation.capture();
+    if (current === null || !current()) return;
+    const local = runScreenCommand(text, {
+      base,
+      navigate,
+      support,
+      guide: () => setGuideOpen(true),
+    });
+    if (local) {
+      if (local.ok) setValue("");
+      setNotice(local.message);
+      return;
+    }
+    setBusy(true);
+    setNotice("Working…");
+    try {
+      const interpreted = orSearch(
+        assist
+          ? await assist.interpret(text, { itemNames: names })
+          : readCommand(text),
+        text,
+        names,
+      );
+      if (!current()) return;
+      if (interpreted.source === "none") {
+        if (canAsk && support !== null) {
+          support.open("ask");
+          void support.ask(text);
+          setNotice(null);
+          setValue("");
           return;
         }
-        const outcome = await executeCommand(interpreted.command, {
-          navigate: (path) => {
-            if (current()) ports.navigate(path);
-          },
-          copy: (value) =>
-            current() ? ports.copy(value) : Promise.resolve("unavailable"),
-          items: () => (current() ? ports.items() : []),
-          vaultLocked: () => !current() || ports.vaultLocked(),
-        });
-        if (!current()) return;
-        setNotice(outcome.message);
-        if (outcome.ok) setValue("");
-      } finally {
-        if (!current()) setNotice(null);
-        setBusy(false);
+        actions.noMatch(text, interpreted.reason);
+        return;
       }
-    },
-    [activation, assist, base, busy, canAsk, names, navigate, ports, support],
-  );
+      const { outcome, topic } = await actions.execute(
+        interpreted.command,
+        current,
+      );
+      if (!current()) return;
+      actions.report(outcome.message, topic);
+      if (outcome.ok) setValue("");
+    } finally {
+      if (!current()) setNotice(null);
+      setBusy(false);
+    }
+  }
 
   return {
     value,
@@ -150,15 +169,13 @@ function useCommandRunner() {
     setGuideOpen,
     Voice: assist?.Voice,
     asks: assist != null,
+    tip,
   };
 }
 
 export { commandPlaceholder } from "./command-bar-form.js";
 
-/**
- * Shell omnibox. With no model it runs parsed commands: navigate, search,
- * copy. A model adds interpretation, the mic, and the ask road.
- */
+/** An optional model adds interpretation and speech to local commands. */
 function useCommandBar() {
   const runner = useCommandRunner();
   const { value, setValue, setNotice, busy, run, names } = runner;
@@ -252,6 +269,7 @@ export function CommandBar() {
   return (
     <search
       className="command-bar"
+      data-owns-escape={notice !== null ? "" : undefined}
       ref={barRef}
       onFocus={(event) => {
         if (event.target === runner.input.current) setGuideOpen(false);
@@ -262,14 +280,17 @@ export function CommandBar() {
       }}
       onKeyDownCapture={(event) => {
         if (
-          !guideOpen ||
+          (!guideOpen && (notice === null || listening)) ||
           event.key !== "Escape" ||
-          event.nativeEvent.isComposing
+          event.nativeEvent.isComposing ||
+          event.defaultPrevented
         )
           return;
         event.preventDefault();
         event.stopPropagation();
-        closeGuide();
+        if (guideOpen) return closeGuide();
+        setNotice(null);
+        runner.input.current?.focus();
       }}
     >
       <CommandBarForm
@@ -317,6 +338,7 @@ export function CommandBar() {
         </output>
       ) : (
         <CommandBarNotice
+          tip={runner.tip}
           notice={notice}
           setNotice={setNotice}
           open={suggestions.open}
@@ -326,13 +348,8 @@ export function CommandBar() {
   );
 }
 
-/**
- * A model capability registers command-assist. Without one, the bar parses
- * commands only: navigate, search, copy. With one, a sentence no verb claims
- * is a question. Support learns whether that model can answer only once it is
- * opened, so an unknown availability is still a road in; a known absence keeps
- * the honest no-match.
- */
+/** Support discovers the model when it first opens. An unknown state
+ * allows asking, but a known absence should keep the no-match result. */
 function useSupportRoad(hasAssist: boolean) {
   const supportAccess = useSupportIfMounted();
   const availability = supportAccess?.view.availability ?? null;
@@ -345,7 +362,6 @@ function useSupportRoad(hasAssist: boolean) {
 }
 
 /** A command belongs to the completed activation pass in which it began. */
-
 function useCommandActivation() {
   const snapshot = useComposition();
   const activated = useSyncExternalStore(

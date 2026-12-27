@@ -31,6 +31,7 @@ import {
   IconPlus,
   IconTrash,
 } from "../../components/Icons.js";
+import { SetupTip } from "../../components/SetupTip.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { AccountFactorsPanel } from "./security/AccountFactorsPanel.js";
@@ -310,6 +311,7 @@ export function UnlockMethodsPanel() {
                 </IconKey>
               }
             />
+            {!busy && !sheet ? <SetupTip topic="contacts" /> : null}
           </div>
         </section>
       ) : null}

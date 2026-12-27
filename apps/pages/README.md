@@ -40,6 +40,73 @@ the `hosted_identity` configuration and the distribution rules are in the
 [Pages origin](../../docs/operators/pages-origin.md); a runnable example is
 [`examples/static-rp`](../../examples/static-rp).
 
+## Setup suggestions
+
+An unlocked personal vault can offer one inline link beside a task. Following
+the link takes you to the relevant setting. You choose whether to turn anything
+on, connect a service or install software. In the command bar, Escape returns
+you to your text. Opening or dismissing a suggestion hides that topic on this
+device. In **Settings › General › Guided tours**, choose **Only when I ask**
+to stop proactive help, **Pause tips until reload** for a break, or **Offer
+tours and recommendations again** to reset your answers.
+
+| Where you are | What the link helps you do |
+| --- | --- |
+| A command the input didn't understand, or command help | Turn on AI assistance on a browser with a built-in language model |
+| Saved a password or secret, imported items, or exported an encrypted copy | Choose an encrypted backup destination, starting with Connections if needed |
+| Copied a complete password from the list, the detail page or a command | Set up the [Chrome extension](../browser-extension-autofill/README.md#build-and-install) on a computer that supports pairing |
+| Updated a website password | Check whether a remote browser can help with future password changes |
+| Reviewed password health | Turn on breach checks |
+| Saved a payment card or bank account | Set spending limits in Wallet |
+| Copied both the link and code for a portable share | Open live sharing and choose which items to share while the tab stays open |
+| Reviewed recovery codes | Set up trusted contacts |
+| Completed a local access request action | Get local notifications about waiting requests |
+| Opened an item whose type is missing | Find installable item types |
+| Opened Integrations with Connections off | Enable service setup |
+
+The same rules cover a site's **Save in OpenSesame** action. A default backup
+provider without a destination still needs setup. A paused backup is left alone.
+If you already selected a backup service, the setup link takes you to its row
+so you can finish connecting it. The other services stay available.
+Copying a username, code, token or part of a password never triggers autofill.
+If a password includes a part you add yourself, the detail page labels the
+saved part and Password health counts it as unchecked.
+The command bar checks browser support without sending input, downloading a
+model or starting a session. After enabling **Password reset**, open **Remote
+browser and AI setup** to check what you still need before trying a reset.
+Starting a change also requires approval for this browser to request password
+changes from the computer running OpenSesame. If it lacks that permission,
+change the password on the website and update the saved copy in your vault.
+An explicit reset request still explains any missing step when suggestions are
+muted.
+
+At most two different topics appear per unlock. Restoring hidden topics keeps
+this limit and leaves topics already shown quiet until the next unlock.
+Ignoring an inline link saves nothing. Opening or dismissing it records
+only the topic in this device's sealed guidance settings.
+Suggestions stay out of setup and sign-in, guest and decoy vaults, active
+guides, approval prompts, destructive actions and failed operations. Settings
+remain available directly. The extension, command-line tools and other clients
+keep their own installation and permission flows.
+
+### Check setup and first use locally
+
+With the standard Pages build and Playwright Chromium installed, run
+`npm run verify:setup-suggestions -w @opensesame/pages`. Each walk uses a
+new test vault. The checks simulate the browser's optional AI model, return
+test responses for breach and two-step sign-in lookups, and use a virtual
+authenticator. They stop at the GitHub App options for backups and verify that
+a browser without approval gets manual instructions for password changes.
+Run `npm run verify:github-app-browser -w @opensesame/pages` with the local
+test build for backup and restore against a test service.
+
+The autofill setup walk needs the local development profile. Run
+`npm run build:secret-backends-verify -w @opensesame/pages`, then
+`npm run verify:setup-suggestions -w @opensesame/pages -- --loopback`.
+This checks the handoff to the installation guide and plugin pairing field.
+The [extension tests](../browser-extension-autofill/README.md) exercise
+authorizing a site, pairing Chrome and filling a field.
+
 ## Cryptography
 
 - Primary unlock peers: master password → PBKDF2-SHA256 (600,000 iterations, OWASP

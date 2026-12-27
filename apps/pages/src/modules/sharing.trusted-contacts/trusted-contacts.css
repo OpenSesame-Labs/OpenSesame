@@ -135,6 +135,13 @@
 .unlock-circle-person label {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .unlock-circle-person label {
+    min-height: 2.75rem;
+  }
 }
 
 .unlock-circle-person__missing {

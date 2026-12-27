@@ -65,7 +65,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const key = (name: string) => screen.findByRole("button", { name });
+const key = (name: string) => screen.findByRole("switch", { name });
 
 describe("the system notification row", () => {
   it("asks the browser for permission on its key and not before", async () => {
@@ -75,7 +75,26 @@ describe("the system notification row", () => {
     expect(requestPermission).not.toHaveBeenCalled();
     fireEvent.click(allow);
     await waitFor(() => expect(requestPermission).toHaveBeenCalledOnce());
-    expect(await key("Turn off system notifications")).toBeTruthy();
+    expect(
+      (await key("Turn off system notifications")).getAttribute("aria-checked"),
+    ).toBe("true");
+  });
+
+  it("lets a person retry when the browser cannot open the permission prompt", async () => {
+    permission("default");
+    requestPermission.mockRejectedValueOnce(new Error("not available"));
+    render(<LocalNotificationsPanel />);
+    const allow = await key("Allow system notifications");
+    fireEvent.click(allow);
+    await waitFor(() =>
+      expect(allow.getAttribute("aria-disabled")).toBe("false"),
+    );
+    expect(allow.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(allow);
+    expect(
+      (await key("Turn off system notifications")).getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(requestPermission).toHaveBeenCalledTimes(2);
   });
 
   it("is off until the person turns it on, even where the browser already permits it", async () => {
@@ -84,7 +103,7 @@ describe("the system notification row", () => {
     // Permission is not a choice: the doorbell is the person's to turn on.
     expect(await key("Turn on system notifications")).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: /Turn off system/ }),
+      screen.queryByRole("switch", { name: /Turn off system/ }),
     ).toBeNull();
     expect((await readPreference(vault.tomb)).destinations).not.toContain(
       "system",
@@ -119,7 +138,7 @@ describe("the system notification row", () => {
       await key("Turn off tab title and badge");
       expect(screen.queryByText("System notifications")).toBeNull();
       expect(
-        screen.queryByRole("button", { name: /system notifications/i }),
+        screen.queryByRole("switch", { name: /system notifications/i }),
       ).toBeNull();
       unmount();
     }
@@ -178,7 +197,7 @@ describe("what the panel is", () => {
     expect(container.textContent).not.toMatch(
       /push|server|service|relay|identity|connect/i,
     );
-    for (const button of screen.getAllByRole("button"))
+    for (const button of screen.getAllByRole("switch"))
       expect(button.hasAttribute("disabled")).toBe(false);
   });
 
@@ -186,7 +205,7 @@ describe("what the panel is", () => {
     permission("default");
     render(<LocalNotificationsPanel />);
     await key("Allow system notifications");
-    for (const button of screen.getAllByRole("button"))
+    for (const button of screen.getAllByRole("switch"))
       expect(button.getAttribute("title")).toBe(
         button.getAttribute("aria-label"),
       );

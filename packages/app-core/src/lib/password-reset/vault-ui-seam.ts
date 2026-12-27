@@ -5,15 +5,11 @@
  */
 
 export type VaultResetRunPhase =
-  | "queued"
-  | "in-progress"
-  | "needs-you"
-  | "done"
-  | "failed";
+  "queued" | "in-progress" | "needs-you" | "done" | "failed";
 
 export type PasswordResetReadinessSnapshot =
   | { ok: true }
-  | { ok: false; reason: "feature-off" | "runtime" | "model" };
+  | { ok: false; reason: "feature-off" | "runtime" | "model" | "approval" };
 
 export type PasswordResetVaultUiSeams = {
   subscribeRuns: (listener: () => void) => () => void;

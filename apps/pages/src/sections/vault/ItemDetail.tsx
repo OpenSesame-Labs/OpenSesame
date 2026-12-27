@@ -1,5 +1,5 @@
-import { itemTypeId, typeLabel } from "@opensesame/vault-core";
-import { useEffect, useState } from "react";
+import { type VaultItem, itemTypeId, typeLabel } from "@opensesame/vault-core";
+import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import {
   ConcealedValue,
@@ -11,21 +11,43 @@ import {
 import { IconChevronLeft } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { UpLink } from "../../components/UpLink.js";
-import { useVaultList } from "../../lib/vault-list-path.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
+import { useVaultList } from "../../lib/vault-list-path.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
 import { ItemTools } from "./ItemTools.js";
-import { RotationPanel } from "./RotationPanel.js";
 import { updateItemSecret } from "./item-secret-update.js";
+import { RotationPanel } from "./RotationPanel.js";
 import { useSharedItems } from "./use-shared-items.js";
+import { VaultSetupTip, VaultTipContext } from "./VaultSetupTip.js";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
   });
+}
+
+function useItemControls(itemId: string | undefined) {
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [confirmPurge, setConfirmPurge] = useState(false);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: itemId is the trigger, not an input — a revealed secret must not survive a move to another item
+  useEffect(() => {
+    setRevealed(new Set());
+    setConfirmPurge(false);
+  }, [itemId]);
+
+  const toggle = (key: string) =>
+    setRevealed((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  return { revealed, toggle, confirmPurge, setConfirmPurge };
 }
 
 export function ItemDetail() {
@@ -36,30 +58,17 @@ export function ItemDetail() {
   const store = useVaultStore();
   const tomb = store.activeTomb?.() ?? "";
   const sharedItems = useSharedItems(tomb, items);
-  const { copied, failed, copy } = useCopyFeedback();
-  const [revealed, setRevealed] = useState<Set<string>>(new Set());
-  const [confirmPurge, setConfirmPurge] = useState(false);
+  const copying = useCopyFeedback();
+  const { offer } = useContext(VaultTipContext);
+  const { revealed, toggle, confirmPurge, setConfirmPurge } =
+    useItemControls(itemId);
 
   const item = items.find((candidate) => candidate.id === itemId);
   const { tool: share, ceremony } = useItemShare(item, location.search);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: itemId is the trigger, not an input — a revealed secret must not survive a move to another item
-  useEffect(() => {
-    setRevealed(new Set());
-    setConfirmPurge(false);
-  }, [itemId]);
-
   if (!item) return <ItemGone listPath={listPath} />;
 
   const incoming = sharedItems.get(item.id)?.incoming ?? [];
-  const toggle = (key: string) =>
-    setRevealed((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-
   const folder = folders.find((candidate) => candidate.id === item.folderId);
   const inTrash = item.deletedAt !== null;
 
@@ -107,14 +116,46 @@ export function ItemDetail() {
         item={item}
         revealed={revealed}
         toggle={toggle}
-        copied={copied}
-        failed={failed}
-        copy={copy}
-        onUpdateSecret={(next) => updateItemSecret(item, next, store.saveItem)}
+        {...copying}
+        onUpdateSecret={async (next) => {
+          await updateItemSecret(item, next, store.saveItem);
+          offer("updated");
+        }}
       />
+      {share?.open ? null : <VaultSetupTip item={item} />}
       <RotationPanel item={item} scope={guest ? "" : tomb} />
       {ceremony}
 
+      <ItemExtras
+        item={item}
+        revealed={revealed}
+        toggle={toggle}
+        copying={copying}
+      />
+      {confirmPurge ? (
+        <p className="visually-hidden" role="alert">
+          Purging deletes the encrypted record permanently. Press the trash key
+          again to confirm — this cannot be undone.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ItemExtras({
+  item,
+  revealed,
+  toggle,
+  copying,
+}: {
+  item: VaultItem;
+  revealed: ReadonlySet<string>;
+  toggle: (key: string) => void;
+  copying: ReturnType<typeof useCopyFeedback>;
+}) {
+  const { copied, failed, copy } = copying;
+  return (
+    <>
       {item.fields.length > 0 ? (
         <section className="detail__group">
           <h2 className="detail__grouphead">Custom fields</h2>
@@ -164,13 +205,6 @@ export function ItemDetail() {
           </div>
         </section>
       ) : null}
-
-      {confirmPurge ? (
-        <p className="visually-hidden" role="alert">
-          Purging deletes the encrypted record permanently. Press the trash key
-          again to confirm — this cannot be undone.
-        </p>
-      ) : null}
-    </div>
+    </>
   );
 }

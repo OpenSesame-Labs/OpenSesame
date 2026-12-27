@@ -43,6 +43,7 @@ const CORE_INFRA = [
   "use-configured",
   // The guidance record as a hook: the settings row and the offer read it.
   "use-guidance",
+  "setup-suggestions",
   // A press that must count once, however fast it is pressed twice.
   "use-once",
   "use-settings",

@@ -1,9 +1,59 @@
+import * as model from "@opensesame/app-core/lib/browser-inference.js";
+import * as pairing from "@opensesame/app-core/lib/browser-pairing.js";
+import * as readiness from "@opensesame/app-core/lib/password-reset/readiness.js";
 import { VAULT_RESET_RUNS_KEY } from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
-import { describe, expect, it } from "vitest";
+import { passwordResetVaultUiSeams } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
+import { describe, expect, it, vi } from "vitest";
 import { createTestContext } from "../test-context.js";
 import { capabilityRuntime } from "./runtime.js";
 
 describe("password reset runtime", () => {
+  it("checks approval before looking for a model or a remote browser", async () => {
+    const handle = await capabilityRuntime.activate(createTestContext().ctx);
+    const grant = {
+      hostApi: "https://host.example.test",
+      clientId: "test",
+      expiresAt: Date.now() + 60_000,
+      capabilities: ["host.sync.read"],
+    };
+    try {
+      const current = vi
+        .spyOn(pairing, "currentBrowserGrant")
+        .mockReturnValue(grant);
+      const probe = vi.spyOn(model, "browserInference");
+      const check = vi
+        .spyOn(readiness, "evaluatePasswordResetReadiness")
+        .mockResolvedValue({ ok: false, reason: "runtime" });
+      const { evaluateReadiness } = passwordResetVaultUiSeams;
+      expect(await evaluateReadiness([])).toEqual({
+        ok: false,
+        reason: "feature-off",
+      });
+      expect(current).not.toHaveBeenCalled();
+      const approved = ["ai.password-reset"];
+      expect(await evaluateReadiness(approved)).toEqual({
+        ok: false,
+        reason: "approval",
+      });
+      expect(probe).not.toHaveBeenCalled();
+      expect(check).not.toHaveBeenCalled();
+      current.mockReturnValue({
+        ...grant,
+        capabilities: ["host.rotations.write"],
+      });
+      expect(await evaluateReadiness(approved)).toEqual({
+        ok: false,
+        reason: "runtime",
+      });
+      expect(check).toHaveBeenCalledOnce();
+      check.mockResolvedValue({ ok: true });
+      expect(await evaluateReadiness(approved)).toEqual({ ok: true });
+    } finally {
+      vi.restoreAllMocks();
+      handle.dispose();
+    }
+  });
+
   it("hydrates tracked jobs before registering the notice bridge", async () => {
     const context = createTestContext();
     let releaseHydration: () => void = () => {

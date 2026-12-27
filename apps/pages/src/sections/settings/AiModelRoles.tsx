@@ -17,6 +17,7 @@ import { type ReactElement, useId } from "react";
 import "./ai-model-roles.css";
 
 export type ModelRoleSelectsProps = {
+  readonly forReset?: boolean;
   readonly record: ModelProviderRecord;
   readonly busy: boolean;
   readonly voiceOptions: readonly ModelSlugOption[];
@@ -27,6 +28,9 @@ export type ModelRoleSelectsProps = {
 export function ModelRoleSelects(props: ModelRoleSelectsProps): ReactElement {
   const voiceId = useId();
   const inferenceId = useId();
+  const modelLabel = props.forReset
+    ? "AI model for password changes"
+    : "Inference";
   const voiceValue = props.voiceOptions.some(
     (option) => option.value === choiceToSlug(props.record.voice),
   )
@@ -36,39 +40,52 @@ export function ModelRoleSelects(props: ModelRoleSelectsProps): ReactElement {
     (option) => option.value === choiceToSlug(props.record.inference),
   )
     ? choiceToSlug(props.record.inference)
-    : "";
+    : props.forReset
+      ? "unavailable"
+      : "";
+  const automatic = props.inferenceOptions.some(
+    (option) => option.choice.kind === "browser",
+  );
 
   return (
     <div className="ai-roles">
-      <label className="label" htmlFor={voiceId}>
-        Voice
-      </label>
-      <select
-        id={voiceId}
-        aria-label="Voice model"
-        disabled={props.busy || props.voiceOptions.length === 0}
-        value={voiceValue}
-        onChange={(event) => {
-          const choice = choiceFromSlug(event.target.value, props.voiceOptions);
-          if (choice) props.onCommit(withVoice(props.record, choice));
-        }}
-      >
-        {props.voiceOptions.length === 0 ? (
-          <option value="">Unavailable</option>
-        ) : null}
-        {props.voiceOptions.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      {props.forReset ? null : (
+        <>
+          <label className="label" htmlFor={voiceId}>
+            Voice
+          </label>
+          <select
+            id={voiceId}
+            aria-label="Voice model"
+            disabled={props.busy || props.voiceOptions.length === 0}
+            value={voiceValue}
+            onChange={(event) => {
+              const choice = choiceFromSlug(
+                event.target.value,
+                props.voiceOptions,
+              );
+              if (choice) props.onCommit(withVoice(props.record, choice));
+            }}
+          >
+            {props.voiceOptions.length === 0 ? (
+              <option value="">Unavailable</option>
+            ) : null}
+            {props.voiceOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
 
       <label className="label" htmlFor={inferenceId}>
-        Inference
+        {modelLabel}
       </label>
       <select
         id={inferenceId}
-        aria-label="Inference model"
+        aria-label={props.forReset ? modelLabel : "Inference model"}
+        data-model-role="inference"
         disabled={props.busy}
         value={inferenceValue}
         onChange={(event) => {
@@ -79,9 +96,16 @@ export function ModelRoleSelects(props: ModelRoleSelectsProps): ReactElement {
           if (choice) props.onCommit(withInference(props.record, choice));
         }}
       >
+        {inferenceValue === "unavailable" ? (
+          <option value="unavailable" disabled>
+            Saved model unavailable
+          </option>
+        ) : null}
         {props.inferenceOptions.map((option) => (
           <option key={option.value || "none"} value={option.value}>
-            {option.label}
+            {automatic && option.value === ""
+              ? "Use this browser automatically"
+              : option.label}
           </option>
         ))}
       </select>

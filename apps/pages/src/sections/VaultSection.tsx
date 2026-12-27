@@ -18,6 +18,7 @@ import {
 } from "react-router";
 import { IconChevronLeft } from "../components/Icons.js";
 import { NavTree } from "../components/NavTree.js";
+import { SetupTip } from "../components/SetupTip.js";
 import { UpLink } from "../components/UpLink.js";
 import { clearCommandBarSearch } from "../lib/command-bar/focus.js";
 import { swipeBack } from "../lib/gestures.js";
@@ -30,8 +31,7 @@ import {
   vaultListPath,
   vaultPane,
 } from "../lib/vault-list-path.js";
-import { accountCopied, accountSecretToCopy } from "./vault/account-copy.js";
-import { credentialChoices } from "./vault/account-credentials.js";
+import { vaultCopyActions } from "./vault/account-copy.js";
 import { firstRunPlacement } from "./vault/FirstItemOffer.js";
 import { LiveSessionBanner } from "./vault/LiveSessionBanner.js";
 
@@ -43,14 +43,13 @@ import { useVaultPaneRefs } from "./vault/use-vault-pane-refs.js";
 import { VaultActions } from "./vault/VaultActions.js";
 import { VaultDropPicker } from "./vault/VaultDropPicker.js";
 import { VaultFilterMenu } from "./vault/VaultFilterMenu.js";
+import { VaultTipContext, useVaultTip } from "./vault/VaultSetupTip.js";
 import { VaultTree } from "./vault/VaultTree.js";
 import { VaultWelcome } from "./vault/VaultWelcome.js";
 import "./vault.css";
 import {
   chipTypeIds,
-  concealedValue,
   shareText,
-  username,
 } from "@opensesame/app-core/sections/vault-section-model.js";
 
 /** Match the status line to the crumb's type label, including its plural. */
@@ -69,6 +68,8 @@ export function VaultSection() {
   const store = useVaultStore();
   const sharedItems = useSharedItems(store.activeTomb?.() ?? "", items);
   const copySecret = useCopySecret();
+  const tip = useVaultTip();
+  const { offer: offerTip } = tip;
   const navigate = useNavigate();
 
   const filter = resolveFilterSlug(params.get("f") ?? "all");
@@ -147,35 +148,7 @@ export function VaultSection() {
           navigate(`/vault/${item.id}${location.search}`, { replace: true });
         }
       },
-      copySecret: (item: VaultItem) => {
-        if (item.kind === "account") {
-          const value = accountSecretToCopy(item);
-          if (value) void copySecret(value).then(accountCopied(item));
-          return;
-        }
-        const value = concealedValue(item);
-        if (value) void copySecret(value);
-      },
-      copyCredential: (item: VaultItem, choiceId: string) => {
-        // An account's credential, or a credential kept on its own (ADR 0179).
-        const holder =
-          item.kind === "account"
-            ? item
-            : item.kind === "credential"
-              ? { methods: [item.method] }
-              : null;
-        if (holder === null) return;
-        const choice = credentialChoices(holder).find(
-          (candidate) => candidate.id === choiceId,
-        );
-        void Promise.resolve(choice?.read()).then((value) => {
-          if (value) void copySecret(value);
-        });
-      },
-      copyUsername: (item: VaultItem) => {
-        const value = username(item);
-        if (value) void copySecret(value);
-      },
+      ...vaultCopyActions(copySecret, () => offerTip("copied")),
       edit: (item: VaultItem) =>
         navigate(`/vault/${item.id}/edit${listContext(location.search)}`),
       trash: (item: VaultItem) => {
@@ -207,6 +180,7 @@ export function VaultSection() {
       armedPurgeId,
       armedTrashId,
       copySecret,
+      offerTip,
       createPath,
       inTrash,
       itemId,
@@ -310,6 +284,9 @@ export function VaultSection() {
           }}
         >
           <LiveSessionBanner />
+          {showing !== "detail" && tip.action === "copied" && !inTrash ? (
+            <SetupTip topic="autofill" />
+          ) : null}
           <VaultTree
             items={visible}
             folders={treeFolders}
@@ -363,7 +340,9 @@ export function VaultSection() {
         {/* Dragging the buffer rightwards goes back to the list — the
           platform's own back gesture, and the touch twin of the ← key. */}
         <div className="vault__detail" ref={detailRef} tabIndex={-1}>
-          <Outlet />
+          <VaultTipContext.Provider value={tip}>
+            <Outlet />
+          </VaultTipContext.Provider>
         </div>
 
         {/* A phone's primary action, pinned to the corner of the list only:

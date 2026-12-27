@@ -21,6 +21,8 @@ export const NOT_AVAILABLE_MESSAGE = "Not available on this installation";
 export type CommandPorts = {
   navigate: (path: string) => void;
   copy: (value: string) => Promise<"copied" | "unavailable">;
+  /** Only a successful whole password, never another concealed field. */
+  onPasswordCopied?: () => void;
   items: () => readonly VaultItem[];
   vaultLocked: () => boolean;
 };
@@ -74,7 +76,12 @@ function concealedValue(item: VaultItem): string | null {
 }
 
 /** What a copy reads: a value, or the reason there is none to copy. */
-type Read = { value: string | null } | { refusal: CommandOutcome };
+type Read =
+  | {
+      value: string | null;
+      password?: "whole" | "pepper-at-end" | "pepper-inside";
+    }
+  | { refusal: CommandOutcome };
 
 /**
  * A password through the facade (ADR 0174). With a pepper in it, the first copy
@@ -99,7 +106,18 @@ function accountPassword(
     // No password: the account's API key or token, as the header line a request takes.
     return { value: part === "now" ? credentialLine(item) : null };
   }
-  return { value: out[part] };
+  if (part === "later") return { value: out.later };
+  // Classify what went to the clipboard once. A later edit must not change
+  // whether this copy was a complete password or only part of one.
+  return {
+    value: out.now,
+    password:
+      produced.status === "ok"
+        ? "whole"
+        : out.later === ""
+          ? "pepper-at-end"
+          : "pepper-inside",
+  };
 }
 
 async function fieldValue(
@@ -183,13 +201,13 @@ async function copyField(
   if (result !== "copied") {
     return { ok: false, message: "Clipboard unavailable." };
   }
-  const produced =
-    item.kind === "account" ? produceAccountPassword(item) : undefined;
-  if (command.field === "password" && produced?.status === "slotted") {
+  if (read.password === "whole") {
+    ports.onPasswordCopied?.();
+  } else if (read.password) {
     return {
       ok: true,
       message:
-        produced.tail === ""
+        read.password === "pepper-at-end"
           ? `Copied password for ${item.name}: add your pepper after it`
           : `Copied the start of the password for ${item.name}: add your pepper, then copy the rest`,
     };

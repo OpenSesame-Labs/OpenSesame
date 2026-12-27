@@ -14,15 +14,11 @@ import {
   itemTypeId,
 } from "@opensesame/vault-core";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useNavigate } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { promptConfigurePasswordReset } from "./rotation-password-reset-prompt.js";
 
 export type PasswordResetGenerateResult =
-  | "queued"
-  | "prompted"
-  | "ineligible"
-  | "no-scope";
+  "queued" | "prompted" | "ineligible" | "no-scope";
 
 /** Same eligibility as the rotation panel: automatic rotation with an https site. */
 export function isPasswordResetEligible(item: VaultItem): boolean {
@@ -79,7 +75,6 @@ function usePasswordResetReadiness(
  * caller to offer to the relay. Never touches a secret.
  */
 export function usePasswordResetGenerate(item: VaultItem, scope: string) {
-  const navigate = useNavigate();
   const { plan } = useComposition();
   const eligible = isPasswordResetEligible(item);
 
@@ -87,23 +82,22 @@ export function usePasswordResetGenerate(item: VaultItem, scope: string) {
     if (!eligible) return "ineligible";
     const approved = plan?.approvedCapabilities;
     if (approved?.includes("ai.password-reset") !== true) {
-      promptConfigurePasswordReset(
-        { ok: false, reason: "feature-off" },
-        navigate,
-      );
+      promptConfigurePasswordReset({ ok: false, reason: "feature-off" }, plan);
       return "prompted";
     }
     const readiness =
       await passwordResetVaultUiSeams.evaluateReadiness(approved);
-    if (!readiness.ok) {
-      promptConfigurePasswordReset(readiness, navigate);
-      return "prompted";
-    }
+    promptConfigurePasswordReset(readiness, plan);
+    if (!readiness.ok) return "prompted";
     if (!scope) return "no-scope";
     if (!enqueueManualRotation(item, scope)) return "ineligible";
     return "queued";
   };
 
-  const readiness = usePasswordResetReadiness(plan?.approvedCapabilities);
+  const readiness = usePasswordResetReadiness(
+    eligible && scope && item.deletedAt === null
+      ? plan?.approvedCapabilities
+      : undefined,
+  );
   return { eligible, readiness, generate };
 }

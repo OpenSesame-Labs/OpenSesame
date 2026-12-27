@@ -8,14 +8,16 @@ import {
 import { itemTypeRegistry, typeExtension } from "@opensesame/vault-core";
 import { Link } from "react-router";
 import { EmptyTip } from "../../components/EmptyTip.js";
+import { SetupTip } from "../../components/SetupTip.js";
 import { PathSegment } from "./PathSegment.js";
 
-export function UnknownItemType() {
+export function UnknownItemType({ kind }: { kind: string }) {
   return (
     <div className="detail">
       <div className="empty">
         <h2>Unknown item type</h2>
         <p>This type is not installed on this device.</p>
+        <SetupTip topic="types" missingType={kind} creating />
         <EmptyTip tip="keymap" />
         <Link className="btn btn--sm" to="/vault/new">
           Choose an item type
@@ -50,7 +52,10 @@ function creatableTypes(): TypeChoice[] {
 export function EditorType({
   typeId,
   onChange,
-}: { typeId: string; onChange?: (typeId: string) => void }) {
+}: {
+  typeId: string;
+  onChange?: (typeId: string) => void;
+}) {
   if (!onChange) {
     return (
       <span className="editor__ext pathfield__ext">

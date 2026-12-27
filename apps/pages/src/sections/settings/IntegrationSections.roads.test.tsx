@@ -9,9 +9,17 @@ import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.j
 import { identitySeams } from "@opensesame/app-core/lib/identity.js";
 import { usesConnect } from "@opensesame/app-core/lib/vercel-connect.js";
 import { hasConnectRoute } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import { screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { Link, MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { AI_LABS } from "./AiLabs.js";
+import { IntegrationsPanel } from "./IntegrationsPanel.js";
 import { settingsPageSources } from "./page-tree.js";
 import {
   installPanelFixture,
@@ -59,6 +67,32 @@ function tileNames(list: string): string[] {
       .querySelectorAll(".conn-tile__name"),
   ].map((node) => node.textContent ?? "");
 }
+
+it("lands on the chosen backup service before its repository is set up", async () => {
+  installConnections();
+  unlockedVault();
+  render(
+    <MemoryRouter>
+      <Link
+        to="/settings/integrations#integration-backups"
+        state={{ fromSetup: true }}
+      >
+        Set up backups
+      </Link>
+      <IntegrationsPanel />
+    </MemoryRouter>,
+  );
+  const group = screen.getByRole("list", { name: "Backups providers" });
+  const github = within(group).getByRole("link", { name: /GitHub/ });
+  expect(
+    within(group)
+      .getByRole("switch", { name: "GitHub backup" })
+      .getAttribute("aria-checked"),
+  ).toBe("false");
+  expect(document.activeElement).not.toBe(github);
+  fireEvent.click(screen.getByText("Set up backups"));
+  await waitFor(() => expect(document.activeElement).toBe(github));
+});
 
 describe("connector tiles while Connections is off", () => {
   it("still lists the main AI labs, without dead links", () => {

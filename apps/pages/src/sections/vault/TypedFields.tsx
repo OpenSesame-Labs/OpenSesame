@@ -27,6 +27,7 @@ import {
   FieldRow,
   RevealButton,
 } from "../../components/FieldRow.js";
+import { SetupTip } from "../../components/SetupTip.js";
 import { BlobRow } from "./BlobField.js";
 import { OptionalField } from "./EditorExtras.js";
 import { FormatHint } from "./FormatHint.js";
@@ -336,6 +337,7 @@ export function UnknownTypeRows({
       <p className="hint">
         <code>{typeId}</code> not installed.
       </p>
+      <SetupTip topic="types" missingType={typeId} />
       {entries.map(([id, value]) => {
         const text = isString(value) ? value : JSON.stringify(value);
         return (

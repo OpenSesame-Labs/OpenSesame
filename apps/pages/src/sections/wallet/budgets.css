@@ -1,0 +1,9 @@
+.budget-method {
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .budget-method {
+    min-height: 2.75rem;
+  }
+}

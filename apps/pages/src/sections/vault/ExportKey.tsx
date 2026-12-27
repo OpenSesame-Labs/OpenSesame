@@ -2,7 +2,6 @@ import {
   dismissNotice,
   setStatusNotice,
 } from "@opensesame/app-core/lib/notices.js";
-import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import {
   exportOpener,
   exportRefusal,
@@ -23,6 +22,7 @@ import {
   IconUpload,
   IconX,
 } from "../../components/Icons.js";
+import { SetupTip } from "../../components/SetupTip.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
   directoryPickerAvailable,
@@ -74,7 +74,6 @@ function useExportActions(vault: ReturnType<typeof useVault>) {
       setSaved(file.fileName);
       setError(null);
       dismissNotice(NOTICE);
-      signalRecommendation("vault.exported");
     } catch (caught) {
       const message = messageOf(caught);
       setError(message);
@@ -97,7 +96,6 @@ function useExportActions(vault: ReturnType<typeof useVault>) {
       setSaved(file.fileName);
       setError(null);
       dismissNotice(NOTICE);
-      signalRecommendation("vault.exported");
     } catch (caught) {
       const message = messageOf(caught);
       setError(message);
@@ -125,7 +123,6 @@ function useExportActions(vault: ReturnType<typeof useVault>) {
       );
       setFolderSaved(directory.name);
       setError(null);
-      signalRecommendation("vault.exported");
     } catch (caught) {
       setError(messageOf(caught));
     }
@@ -209,7 +206,6 @@ function ExportSheet({ onClose }: { onClose: () => void }) {
       <div
         ref={sheetRef}
         className="sheet"
-        // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and paints a blank top-layer surface
         role="dialog"
         aria-label="Export encrypted vault"
         aria-modal="true"
@@ -256,6 +252,9 @@ function ExportSheet({ onClose }: { onClose: () => void }) {
               </p>
             ) : null}
           </CeremonyShell>
+          {problem === null && (saved || folderSaved) ? (
+            <SetupTip topic="backup" onOpen={onClose} />
+          ) : null}
         </div>
       </div>
     </div>

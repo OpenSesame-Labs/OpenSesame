@@ -25,7 +25,7 @@ import {
 } from "./account-secrets.js";
 
 export type EditorPersistResult =
-  | { ok: true; id: string; folderId: string | null }
+  | { ok: true; id: string; folderId: string | null; passwordUpdated?: true }
   | { ok: false; message: string };
 
 type Located = {
@@ -184,11 +184,30 @@ export async function persistEditorDraft(
       await acknowledgeCertificateDelivery(prepared.deliveryId);
       input.clearDelivery();
     }
-    return {
+    const saved = {
       ok: true,
       id: prepared.next.id,
       folderId: prepared.next.folderId,
-    };
+    } as const;
+    // settleForSave already compared each password. Reuse its change stamp,
+    // without producing a password again or passing values to navigation.
+    const before = input.existing;
+    if (
+      before?.kind === "account" &&
+      prepared.next.kind === "account" &&
+      prepared.next.methods.some(
+        (method) =>
+          method.type === "password" &&
+          before.methods.some(
+            (previous) =>
+              previous.type === "password" &&
+              previous.id === method.id &&
+              previous.changedAt !== method.changedAt,
+          ),
+      )
+    )
+      return { ...saved, passwordUpdated: true };
+    return saved;
   } catch (caught) {
     return {
       ok: false,

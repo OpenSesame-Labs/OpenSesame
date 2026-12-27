@@ -23,14 +23,16 @@ export const TRUSTED_CONTACTS_ROUTES: readonly GuideRouteDescriptor[] = [
 export const TRUSTED_CONTACTS_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "settings.trusted-contacts",
-    description: "Manage trusted contact circles on this device.",
+    description:
+      "Manage who can approve an unlock on this device using their own passkeys.",
     role: "navigation",
     routes: ["/settings"],
     capabilityId: "quorum.circle.manage",
   },
   {
     id: "settings.trusted-contacts-circles",
-    description: "Review each circle’s approval rule, contacts and status.",
+    description:
+      "See the people in your circle and how many must approve an unlock.",
     role: "surface",
     routes: ["/settings"],
     capabilityId: "quorum.circle.manage",
@@ -38,7 +40,7 @@ export const TRUSTED_CONTACTS_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "circle.new",
     description:
-      "Create a circle, set its approval rule and timing, and invite trusted contacts.",
+      "Start or edit your circle, enroll passkeys and choose how many people must approve.",
     role: "action",
     routes: ["/settings"],
     capabilityId: "quorum.circle.manage",
@@ -56,25 +58,25 @@ export const TRUSTED_CONTACTS_GOALS: readonly GuideGoalDescriptor[] = [
       'goal "settings.trusted-contacts.circle"',
       'navigate "/settings/security"',
       'wait route "/settings/security" timeout=15000',
-      'focus "settings.trusted-contacts" "A circle lets trusted contacts approve requests. You exchange packets directly, and a delay gives you time to object." side=bottom',
-      'focus "settings.trusted-contacts-circles" "This list shows your circles, their approval rules, contacts and status." side=top',
+      'focus "settings.trusted-contacts" "A circle adds a step to unlocking your vault. After you sign in, the people you choose approve on this device with their own passkeys." side=bottom',
+      'focus "settings.trusted-contacts-circles" "Choose people who can be here when you need to unlock. If you require two approvals, the vault stays locked until two people approve." side=top',
       "end",
     ].join("\n"),
   },
   {
     id: "settings.trusted-contacts.owner",
-    title: "Make a circle and invite its contacts",
+    title: "Choose who approves a vault unlock",
     routes: ["/settings"],
     libraryOnly: true,
     guide: [
       "guide/1",
       'goal "settings.trusted-contacts.owner"',
-      'say "Create a circle, invite trusted contacts, exchange packets directly and choose how many approvals are required."',
+      'say "Have each person ready to use their own passkey on this device."',
       'navigate "/settings/security"',
       'wait route "/settings/security" timeout=15000',
-      'focus "settings.trusted-contacts-circles" "Open a circle to manage contacts, request approval or retire it." side=top',
-      'focus "circle.new" "Select Start a circle. Name it, set its approval rule and timing, then send each contact an invitation." side=bottom',
-      'success "Exchange the invitation packets directly with your contacts."',
+      'focus "settings.trusted-contacts-circles" "Add anyone missing from People in your local directory. Return here to choose them for your circle." side=top',
+      'focus "circle.new" "Start or edit your circle here. Ask each person to enroll a passkey if needed, then select the people you trust." side=bottom',
+      'success "Before saving, check Required approvals. You will need that many people present to unlock your vault."',
       "end",
     ].join("\n"),
   },

@@ -7,6 +7,7 @@ import {
 import type { ReactNode } from "react";
 import { useRef } from "react";
 import { IconDownload, IconFolder, IconX } from "../../../components/Icons.js";
+import { SetupTip } from "../../../components/SetupTip.js";
 import { useModalFocus } from "../../../lib/modal-focus.js";
 import { useVault } from "../../../lib/vault/hooks.js";
 import {
@@ -21,6 +22,10 @@ import { ImportPreview } from "./ImportPreview.js";
 import { ManifestCard } from "./ManifestCard.js";
 import { type ImportFlow, useImportFlow } from "./useImportFlow.js";
 import "./import.css";
+
+function importedItems(stage: Extract<ImportFlow["stage"], { step: "done" }>) {
+  return !stage.restored && (stage.added > 0 || (stage.updated ?? 0) > 0);
+}
 
 function StageBody({
   flow,
@@ -104,13 +109,18 @@ function StageBody({
       ) : null;
     case "done":
       return (
-        <DoneCard
-          added={stage.added}
-          skipped={stage.skipped}
-          restored={stage.restored}
-          updated={stage.updated}
-          onClose={onClose}
-        />
+        <>
+          <DoneCard
+            added={stage.added}
+            skipped={stage.skipped}
+            restored={stage.restored}
+            updated={stage.updated}
+            onClose={onClose}
+          />
+          {!error && importedItems(stage) ? (
+            <SetupTip topic="backup" onOpen={onClose} />
+          ) : null}
+        </>
       );
   }
 }
@@ -152,7 +162,6 @@ export function ImportSheet({
       <div
         ref={sheetRef}
         className="sheet imp"
-        // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and paints a blank top-layer surface
         role="dialog"
         aria-label={scope ? title : "Import items"}
         aria-modal="true"

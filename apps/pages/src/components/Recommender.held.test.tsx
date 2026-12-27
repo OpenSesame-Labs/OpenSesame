@@ -15,6 +15,7 @@ import type { SupportController } from "../tutorial/session.js";
 import { SupportContext } from "../tutorial/support-context.js";
 import { stubSupportController } from "../tutorial/support-controller.test-support.js";
 import { Recommender, recommenderSeams } from "./Recommender.js";
+import { SetupTipSession } from "./SetupTipSession.js";
 
 /**
  * A support controller whose walkthrough slot can be held and let go: a held
@@ -42,7 +43,9 @@ function mount(controller: SupportController) {
   render(
     <MemoryRouter initialEntries={["/vault"]}>
       <SupportContext.Provider value={controller}>
-        <Recommender />
+        <SetupTipSession>
+          <Recommender />
+        </SetupTipSession>
       </SupportContext.Provider>
     </MemoryRouter>,
   );
@@ -121,6 +124,25 @@ describe("a vault opened under a walkthrough", () => {
     await settle();
     expect(listNotices()).toEqual([]);
   });
+});
+
+it("shares the two-topic limit across actions even after clearing the tray", async () => {
+  mount(fakeSupport().controller);
+  signalRecommendation("vault.opened");
+  await settle();
+  expect(listNotices().map((notice) => notice.id)).toEqual([
+    "recommend.backups",
+  ]);
+  clearNotices();
+  signalRecommendation("password.generated");
+  await settle();
+  const [setup] = listNotices();
+  expect(setup?.open?.to).toBe("/settings/features/password-reset");
+  expect(setup?.act?.opens).toBe(true);
+  clearNotices();
+  signalRecommendation("password.copied");
+  await settle();
+  expect(listNotices()).toEqual([]);
 });
 
 describe("whether a recovery key is saved", () => {

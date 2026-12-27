@@ -21,14 +21,13 @@ import type {
 } from "@opensesame/app-core/lib/local-notifications/destinations.js";
 import {
   type LocalPreference,
-  QUIET_PREFERENCE,
   readPreference,
   subscribePreference,
   writePreference,
 } from "@opensesame/app-core/lib/local-notifications/preference.js";
-import { useCallback, useEffect, useState } from "react";
-import { IconKey } from "../../components/IconKey.js";
-import { IconBell, IconPlus, IconX } from "../../components/Icons.js";
+import { useEffect, useState } from "react";
+import { FailureNotice } from "../../components/FailureNotice.js";
+import { IconBell } from "../../components/Icons.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { CeremonyRow } from "../../sections/settings/CeremonyRow.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
@@ -52,11 +51,13 @@ function PlaceRow({
   label,
   on,
   keyLabel,
+  busy,
   onPress,
 }: {
   label: string;
   on: boolean;
   keyLabel: string;
+  busy: boolean;
   onPress: () => void;
 }) {
   return (
@@ -66,9 +67,16 @@ function PlaceRow({
       mark={on ? { tone: "ok", label: "On" } : { tone: "idle", label: "Off" }}
       sub=""
       action={
-        <IconKey small label={keyLabel} onClick={onPress}>
-          {on ? <IconX size={16} /> : <IconPlus size={16} />}
-        </IconKey>
+        <button
+          type="button"
+          className="toggle"
+          role="switch"
+          aria-checked={on}
+          aria-label={keyLabel}
+          title={keyLabel}
+          aria-disabled={busy}
+          onClick={busy ? undefined : onPress}
+        />
       }
     />
   );
@@ -77,38 +85,90 @@ function PlaceRow({
 /** The vault's preference, kept current, and the way to write it. */
 function usePreference(tomb: string) {
   const [preference, setPreference] = useState<LocalPreference | null>(null);
-  const load = useCallback(() => {
-    readPreference(tomb).then(setPreference, () =>
-      setPreference(QUIET_PREFERENCE),
-    );
-  }, [tomb]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
+    let revision = 0;
+    function load() {
+      const request = ++revision;
+      void readPreference(tomb).then(
+        (value) => {
+          if (request === revision) {
+            setPreference(value);
+            setError(null);
+          }
+        },
+        () => {
+          if (request === revision)
+            setError("Could not read notification settings. Reopen to retry.");
+        },
+      );
+    }
     load();
-    return subscribePreference(load);
-  }, [load]);
-  const save = (next: LocalPreference) => {
-    writePreference(tomb, next).catch(() => undefined);
+    const unsubscribe = subscribePreference(load);
+    return () => {
+      revision++;
+      unsubscribe();
+    };
+  }, [tomb]);
+  const save = async (next: LocalPreference) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await writePreference(tomb, next);
+      setPreference(next);
+    } catch {
+      setError("Could not save notification settings. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
-  return { preference, save };
+  return { preference, save, busy, error, setError };
 }
 
 export function LocalNotificationsPanel() {
   const { tomb } = useVault();
-  const { preference, save } = usePreference(tomb);
+  return <DeviceNotifications key={tomb} tomb={tomb} />;
+}
+
+function DeviceNotifications({ tomb }: { tomb: string }) {
+  const { preference, save, busy, error, setError } = usePreference(tomb);
+  const [asking, setAsking] = useState(false);
   const [permission, setPermission] = useState<SystemPermission>(
     () => readEnvironment().system,
   );
   const guide = useGuideTarget<HTMLElement>("settings.local-notifications");
-  if (preference === null) return null;
+  const failure = (
+    <FailureNotice
+      id="settings:local-notifications"
+      title="Local notifications"
+      message={error}
+    />
+  );
+  if (preference === null) return failure;
   const has = (place: LocalDestination) =>
     preference.destinations.includes(place);
   const system = permission === "granted" && has("system");
   const askForSystem = async () => {
     // Asked for here, on this key, and nowhere else.
-    const answer = await Notification.requestPermission();
-    setPermission(answer);
-    if (answer === "granted" && !has("system"))
-      save(toggled(preference, "system", true));
+    setAsking(true);
+    setError(null);
+    try {
+      const answer = await Notification.requestPermission();
+      setPermission(answer);
+      if (answer === "granted" && !has("system"))
+        await save(toggled(preference, "system", true));
+      if (answer === "denied")
+        setError(
+          "System notifications are blocked in your browser's site settings.",
+        );
+    } catch {
+      setError(
+        "Could not ask for notifications. Check your browser's site settings.",
+      );
+    } finally {
+      setAsking(false);
+    }
   };
   const systemKey =
     permission === "default"
@@ -123,9 +183,11 @@ export function LocalNotificationsPanel() {
         <h2>On this device</h2>
       </div>
       <div className="panel__body">
+        {failure}
         {permission === "default" || permission === "granted" ? (
           <PlaceRow
             label="System notifications"
+            busy={busy || asking}
             on={system}
             keyLabel={systemKey}
             onPress={() => {
@@ -137,6 +199,7 @@ export function LocalNotificationsPanel() {
         {hasDocument() ? (
           <PlaceRow
             label="Tab title and badge"
+            busy={busy || asking}
             on={has("tab_title")}
             keyLabel={
               has("tab_title")

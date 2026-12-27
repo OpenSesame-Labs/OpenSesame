@@ -40,6 +40,7 @@ import {
 } from "./RailRows.js";
 import { Recommender, VaultOpenedSignal } from "./Recommender.js";
 import { RecoveryKeyOffer } from "./RecoveryKeyOffer.js";
+import { SetupTipSession } from "./SetupTipSession.js";
 import { Statusline } from "./Statusline.js";
 import { ToastStack } from "./ToastStack.js";
 
@@ -183,7 +184,9 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const { tomb } = useVault();
   return (
     <PageTreeExpansionProvider key={tomb}>
-      <Shell>{children}</Shell>
+      <SetupTipSession>
+        <Shell>{children}</Shell>
+      </SetupTipSession>
     </PageTreeExpansionProvider>
   );
 }

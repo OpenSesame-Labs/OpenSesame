@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import { expect } from "@playwright/test";
 import {
   PIN,
   addCapabilities,
@@ -49,18 +50,12 @@ const check = (condition, what) => {
 };
 const text = async (selector) => page.locator(selector).innerText();
 
-async function unlockThroughPin() {
-  if ((await page.getByLabel("PIN", { exact: true }).count()) === 0) return;
-  await unlockWithPin(page);
-}
-
 async function createPersonPasskey(name) {
   await page.getByRole("button", { name: "New person", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await page.waitForTimeout(350);
+  await page.getByRole("heading", { name, exact: true }).first().waitFor();
   await page.locator("summary", { hasText: "Passkeys" }).first().click();
-  await page.waitForTimeout(200);
   await page
     .getByRole("button", { name: "Enroll passkey", exact: true })
     .click();
@@ -70,14 +65,13 @@ async function createPersonPasskey(name) {
     .waitFor({ timeout: 15_000 });
 }
 
-/** The approval line shows this count; checking a signature takes a while. */
+/** Approval signatures may take a moment to check. */
 const counted = (count) =>
-  page
-    .locator(".unlock__trusted-line")
-    .filter({ hasText: count })
-    .waitFor({ timeout: 15_000 });
+  expect(page.locator(".unlock__trusted-line")).toContainText(count, {
+    timeout: 15_000,
+  });
 
-async function openCircleEditor() {
+async function openCircleEditor(action) {
   await openSettingsCategory(page, "Features");
   await page
     .getByRole("link", { name: "Trusted contacts", exact: true })
@@ -87,7 +81,7 @@ async function openCircleEditor() {
     .first();
   await heading.waitFor({ timeout: 15_000 });
   await heading.scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: "Start a circle" }).click();
+  await page.getByRole("button", { name: action, exact: true }).click();
   await page.getByRole("dialog", { name: "Trusted contacts" }).waitFor();
 }
 
@@ -104,13 +98,15 @@ try {
   await page.goto(`${origin}${base}identity?view=people`, {
     waitUntil: "networkidle",
   });
-  await unlockThroughPin();
+  // A document navigation locks the vault. Wait for the app to present
+  // its PIN field even when the network becomes idle before first paint.
+  await unlockWithPin(page);
   for (const name of ["Ada", "Ben", "Cy"]) {
     await createPersonPasskey(name);
   }
   await harness.snap(page, "trusted-contacts-people");
 
-  await openCircleEditor();
+  await openCircleEditor("Start a circle");
   for (const name of ["Ada", "Ben", "Cy"]) {
     await page.getByRole("checkbox", { name }).check();
   }
@@ -123,7 +119,9 @@ try {
   await harness.snap(page, "trusted-contacts-circle-editor");
   await chooseThreshold("2 of 3");
   await page.getByRole("button", { name: "Save the circle" }).click();
-  await page.waitForTimeout(500);
+  await expect(page.locator(".tc-row")).toContainText(
+    "2 of 3 contacts must approve",
+  );
   check(
     (await text("body")).includes("2 of 3 contacts must approve"),
     "the circle stores 2 of 3 over the directory people",
@@ -140,7 +138,7 @@ try {
     "the vault parks at 0 of 2 approvals",
   );
   await page.getByRole("button", { name: "Approve as Ada" }).click();
-  await counted("1 of");
+  await counted("1 of 2 approvals");
   check(
     (await text(".unlock__trusted-line")).includes("1 of 2 approvals"),
     "one approval is counted",
@@ -154,10 +152,12 @@ try {
   check(true, "two of two unlock the vault");
   await harness.snap(page, "trusted-contacts-2-of-3-unlocked");
 
-  await openCircleEditor();
+  await openCircleEditor("Edit circle");
   await chooseThreshold("3 of 3");
   await page.getByRole("button", { name: "Save the circle" }).click();
-  await page.waitForTimeout(500);
+  await expect(page.locator(".tc-row")).toContainText(
+    "3 of 3 contacts must approve",
+  );
   check(
     (await text("body")).includes("3 of 3 contacts must approve"),
     "the circle stores 3 of 3",
@@ -170,9 +170,9 @@ try {
     timeout: 15_000,
   });
   await page.getByRole("button", { name: "Approve as Ada" }).click();
-  await counted("1 of");
+  await counted("1 of 3 approvals");
   await page.getByRole("button", { name: "Approve as Ben" }).click();
-  await counted("2 of");
+  await counted("2 of 3 approvals");
   check(
     (await text(".unlock__trusted-line")).includes("2 of 3 approvals"),
     "two approvals are counted toward three",

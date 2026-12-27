@@ -1,20 +1,27 @@
+import { planWith } from "@opensesame/app-core/lib/capabilities/__tests__/plan-with.js";
+import { CAPABILITY_CATALOG } from "@opensesame/app-core/lib/capabilities/catalog.js";
+import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import { FIXTURE_MANAGED_POLICY } from "@opensesame/app-core/lib/configuration/doubles/composition-fixture.js";
 import {
   double,
+  installDoublePorts,
   resetDouble,
 } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
-import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 /** @vitest-environment jsdom */
 import {
   connectRoadSeams,
   notifyConnectRoads,
   resetConnectRoadSeams,
 } from "@opensesame/app-core/lib/connect-roads.js";
-import { hasConnectRoute } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { usesConnect } from "@opensesame/app-core/lib/vercel-connect.js";
+import { hasConnectRoute } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import type { InstallationCapabilitySelection } from "@opensesame/capability-composition";
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Link, MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+import { activateForTest } from "../../modules/runtime-test-kit.js";
+import * as localAi from "../../modules/support.local-ai/runtime.js";
+import { FeatureConfigPanel } from "./FeatureConfigPanel.js";
 import {
   PERSONAL_SELECTION,
   installPanelFixture,
@@ -24,9 +31,6 @@ import {
   renderPanel,
   withReceipt,
 } from "./settings-panels.test-support.js";
-
-import { activateForTest } from "../../modules/runtime-test-kit.js";
-import * as localAi from "../../modules/support.local-ai/runtime.js";
 
 installDoublePorts();
 
@@ -66,6 +70,52 @@ describe("what a switch cannot say is said beside it", () => {
         .getByRole("switch", { name: "Household sharing" })
         .getAttribute("aria-checked"),
     ).toBe("true");
+  });
+
+  it("lands a reset setup link on model choice when the feature is already on", async () => {
+    // The small panel fixture omits the optional model from its catalog.
+    const snapshot = {
+      ...double.getSnapshot(),
+      plan: planWith(["support.local-ai", "ai.password-reset"]),
+    };
+    Object.assign(capabilityPorts, {
+      CAPABILITY_CATALOG,
+      compositionStore: { ...double, getSnapshot: () => snapshot },
+    });
+    const revoke = await activateForTest(localAi, ["settings-panel"]);
+    try {
+      render(
+        <MemoryRouter>
+          <Link
+            to="/settings/features/ai/support.local-ai?setup=password-reset"
+            state={{ fromSetup: true }}
+          >
+            Choose a model
+          </Link>
+          <FeatureConfigPanel featureId="ai" capabilityId="support.local-ai" />
+        </MemoryRouter>,
+      );
+      expect(
+        screen
+          .getByRole("switch", { name: "On-device model" })
+          .getAttribute("aria-checked"),
+      ).toBe("true");
+      fireEvent.click(screen.getByText("Choose a model"));
+      expect(
+        screen.getByRole("heading", { name: "AI model for password changes" }),
+      ).toBeTruthy();
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("AI model for password changes"),
+      );
+      expect(screen.queryByLabelText("Voice model")).toBeNull();
+      expect(
+        screen
+          .getByRole("link", { name: "Check password reset setup" })
+          .getAttribute("href"),
+      ).toBe("/settings/features/password-reset");
+    } finally {
+      revoke();
+    }
   });
 
   it("draws AI's model picks on AI's feature page only while AI is on", async () => {

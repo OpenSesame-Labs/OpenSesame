@@ -131,14 +131,14 @@ async function allowSystem({ main }, { site, origin }) {
   await main.goto(`${site}/settings/features`);
   await unlockVault(main);
   await awaitCapabilitySections(main);
-  const allow = main.getByRole("button", {
+  const allow = main.getByRole("switch", {
     name: "Allow system notifications",
   });
   if (await allow.count()) {
     await main.context().grantPermissions(["notifications"], { origin });
     await press(main, allow);
     await expect(
-      main.getByRole("button", { name: "Turn off system notifications" }),
+      main.getByRole("switch", { name: "Turn off system notifications" }),
     ).toBeVisible();
   }
   await main.goto(`${site}/access?view=requests`);

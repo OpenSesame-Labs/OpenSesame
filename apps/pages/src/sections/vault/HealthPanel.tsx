@@ -10,6 +10,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { IconChevronLeft, IconEdit, IconPlus } from "../../components/Icons.js";
+import { SetupTip } from "../../components/SetupTip.js";
 import { StatusMark, statusTone } from "../../components/StatusMark.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
@@ -138,11 +139,14 @@ export function HealthPanel() {
             ) : null}
           </p>
 
+          {watch.phase === "off" ? <SetupTip topic="checks" /> : null}
           {report.findings.length === 0 ? (
             <div className="note note--ok" ref={findingsRef}>
               <span>
-                Every password here is strong, unique, and under a year old.
-                Nothing to do.
+                {report.unchecked
+                  ? "Every reviewed password"
+                  : "Every password here"}{" "}
+                is strong, unique, and under a year old.
               </span>
             </div>
           ) : (

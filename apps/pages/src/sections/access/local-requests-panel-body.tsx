@@ -34,7 +34,7 @@ export function LocalRequestsPanelBody({
             tomb={tomb}
             directory={model.data.directory}
             applications={model.data.applications}
-            busy={disabled}
+            busy={model.busy || (disabled && !model.correctable)}
             run={model.run}
             close={close}
           />

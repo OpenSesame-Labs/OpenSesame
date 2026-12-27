@@ -58,11 +58,11 @@ describe("while there is no desk (locked, a guest, a decoy)", () => {
 });
 
 describe("with nothing yet", () => {
-  it("shows an idle mark in each panel, not prose and not a tip", async () => {
+  it("shows the empty status once the circle has loaded without a setup route", async () => {
     serve(await deskOf(device(new Clock())));
     render(<TrustedContacts />);
     const circles = within(elementById("circles"));
-    expect(circles.getByRole("img", { name: "No circles yet." })).toBeTruthy();
+    await circles.findByRole("img", { name: "No circles yet." });
     expect(
       circles.queryByRole("button", { name: "Start your first circle" }),
     ).toBeNull();
@@ -75,6 +75,7 @@ describe("the panels' frames", () => {
   it("is one Security panel with the circles group and a polite line", async () => {
     serve(await deskOf(device(new Clock())));
     render(<TrustedContacts />);
+    await screen.findByRole("button", { name: "Start a circle" });
     const section = document.querySelector<HTMLElement>(
       "section#trusted-contacts",
     );

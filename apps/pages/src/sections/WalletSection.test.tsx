@@ -29,6 +29,7 @@ const vault = vi.hoisted(() => ({
 }));
 
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
+
 const originalVaultHooksSeams = { ...vaultHooksSeams };
 Object.assign(vaultHooksSeams, {
   useVault: () => vault.current,
@@ -165,7 +166,9 @@ describe("WalletSection", () => {
       "/wallet/budgets?new",
     );
     await user.type(screen.getByLabelText("Name"), "Groceries");
-    const ceiling = screen.getByLabelText("Ceiling (subunits)");
+    const ceiling = screen.getByLabelText(
+      "Spending limit in the smallest currency unit",
+    );
     await user.clear(ceiling);
     await user.type(ceiling, "250");
     await user.click(screen.getByRole("button", { name: "Save budget" }));
@@ -181,7 +184,9 @@ describe("WalletSection", () => {
     const name = screen.getByLabelText("Name");
     await user.clear(name);
     await user.type(name, "Kitchen");
-    const editCeiling = screen.getByLabelText("Ceiling (subunits)");
+    const editCeiling = screen.getByLabelText(
+      "Spending limit in the smallest currency unit",
+    );
     await user.clear(editCeiling);
     await user.type(editCeiling, "400");
     await user.click(screen.getByRole("button", { name: "Save budget" }));
@@ -241,7 +246,9 @@ describe("WalletSection", () => {
     vault.current = { ...vault.current, items: [cardItem()] };
     renderWallet("/wallet/budgets?new");
     await user.type(screen.getByLabelText("Name"), "Travel");
-    const ceiling = screen.getByLabelText("Ceiling (subunits)");
+    const ceiling = screen.getByLabelText(
+      "Spending limit in the smallest currency unit",
+    );
     await user.clear(ceiling);
     await user.type(ceiling, "100");
     await user.click(screen.getByRole("checkbox", { name: "Corporate card" }));
@@ -269,8 +276,16 @@ describe("WalletSection", () => {
     await user.click(rail.getByRole("treeitem", { name: "Budgets" }));
     await user.click(screen.getByRole("link", { name: "Add budget" }));
     await user.type(screen.getByLabelText("Name"), "Travel");
+    const limit = screen.getByLabelText(
+      "Spending limit in the smallest currency unit",
+    );
+    expect(limit.getAttribute("placeholder")).toContain(
+      "2500 cents for $25.00",
+    );
+    await user.type(limit, "2500");
     await user.click(screen.getByRole("button", { name: "Save budget" }));
     const budget = listBudgetRows()[0];
+    expect(budget?.ceiling).toBe(2500n);
     expect(
       rail.getByRole("treeitem", { name: "Travel" }).getAttribute("href"),
     ).toBe(`/wallet/budgets#${budget?.nodeId}`);

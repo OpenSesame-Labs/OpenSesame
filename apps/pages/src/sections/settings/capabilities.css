@@ -79,6 +79,7 @@
 }
 
 @media (pointer: coarse), (max-width: 900px) {
+  .feature-config__back,
   .capsection__titlelink {
     min-height: 2.75rem;
   }
@@ -179,6 +180,22 @@
 
 .feature-config .panel__head h2 {
   margin-top: 0;
+}
+
+.reset-setup {
+  font-size: 0.875rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.reset-setup > summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.reset-setup > summary::before {
+  flex: none;
 }
 
 @media (pointer: coarse), (max-width: 900px) {
