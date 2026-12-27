@@ -38,6 +38,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "gate.unlock.passkey",
       "gate.unlock.account",
       "gate.setup.choose",
+      "gate.setup.options",
       "gate.setup",
       "gate.setup.ways",
       "gate.setup.connectors",
@@ -52,12 +53,10 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     goals: [
       "vault.item.first",
       "vault.item.existing",
-      "vault.import",
       "vault.item.find",
       "vault.item.copy",
       "vault.item.edit",
       "vault.lock",
-      "vault.export",
     ],
   },
   {
@@ -142,6 +141,8 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
     id: "storage",
     title: "Backup, sync and storage",
     goals: [
+      "vault.import",
+      "vault.export",
       "settings.backup",
       "connection.github.setup",
       "settings.tailnet-sync",
@@ -159,6 +160,7 @@ export const TUTORIAL_AREAS: readonly TutorialArea[] = [
       "connection.repair",
       "connection.review",
       "connection.revoke",
+      "connection.revoke.confirm",
       "connection.attention",
       "browser.pair",
       "browser.authenticate",

@@ -40,6 +40,21 @@ describe("the tutorial library", () => {
     }
   });
 
+  it("keeps imports and backups in storage, outside password basics", () => {
+    const storage = TUTORIAL_AREAS.find((area) => area.id === "storage");
+    expect(storage?.goals).toEqual(
+      expect.arrayContaining(["vault.import", "vault.export"]),
+    );
+  });
+
+  it("offers the quick setup lesson before the optional comparison", () => {
+    const ids = tutorialLibrary("/setup/choose", {
+      sectionDrawn: () => true,
+      holds: () => true,
+    }).flatMap((group) => group.tutorials.map((entry) => entry.goal.id));
+    expect(ids).toEqual(["gate.setup.choose", "gate.setup.options"]);
+  });
+
   it("lists nothing under More", () => {
     expect(tutorialLibrary("/vault").some((group) => group.id === "more")).toBe(
       false,
