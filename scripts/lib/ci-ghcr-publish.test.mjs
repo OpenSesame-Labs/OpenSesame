@@ -107,6 +107,18 @@ function assertWebPwaAmd64Build() {
     webPwaDockerfile,
     /ARG PREBUILT_IMAGE=scratch\nFROM --platform=\$BUILDPLATFORM/,
   );
+  const [manifests, build] = webPwaDockerfile.split(/\nFROM .* AS build\n/);
+  assert.doesNotMatch(manifests, /^COPY \. \.$/m);
+  assert.match(manifests, /--mount=type=bind,target=\/run\/context/);
+  assert.match(manifests, /cp -a package.json package-lock.json patches/);
+  assert.match(
+    manifests,
+    /find apps packages examples tests tools -type f -name package\.json/,
+  );
+  assert.match(
+    build,
+    /COPY --from=manifests[\s\S]*--mount=type=cache,target=\/root\/\.npm[\s\S]*npm ci --ignore-scripts[\s\S]*cp -a --no-preserve=ownership[\s\S]*npm rebuild --workspaces --ignore-scripts --offline/,
+  );
   const webPwaAmd64 = workflow.slice(
     workflow.indexOf("  web-pwa-amd64:"),
     workflow.indexOf("  publication-disabled:"),

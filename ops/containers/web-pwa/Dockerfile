@@ -14,13 +14,12 @@
 ARG PREBUILT_IMAGE=scratch
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS manifests
 WORKDIR /src
-COPY . .
-RUN find apps packages examples tests tools -type f ! -name package.json -delete \
-  && find apps packages examples tests tools -type d -empty -delete \
-  && find . -mindepth 1 -maxdepth 1 \
-    ! -name package.json ! -name package-lock.json ! -name .npmrc ! -name patches \
-    ! -name apps ! -name packages ! -name examples ! -name tests ! -name tools \
-    -exec rm -rf -- {} +
+# Project only install inputs so source edits leave the dependency layer reusable.
+RUN --mount=type=bind,target=/run/context \
+  cd /run/context \
+  && cp -a package.json package-lock.json patches /src/ \
+  && if [ -f .npmrc ]; then cp .npmrc /src/; fi \
+  && find apps packages examples tests tools -type f -name package.json -exec cp --parents -t /src/ {} +
 
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 RUN apt-get update \
@@ -28,7 +27,8 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY --from=manifests /src ./
-RUN npm ci --ignore-scripts
+RUN --mount=type=cache,target=/root/.npm \
+  npm ci --ignore-scripts
 # Copy the complete context and create workspace bin links in the same layer.
 RUN --mount=type=bind,target=/run/context \
   cp -a --no-preserve=ownership /run/context/. /src/ \
