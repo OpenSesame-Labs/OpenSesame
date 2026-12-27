@@ -140,3 +140,20 @@ it.each(["ArrowLeft", "ArrowRight"])(
     release();
   },
 );
+
+it("takes from a tour's card only the arrows that step the tour", () => {
+  document.body.innerHTML =
+    '<div class="coach"><section class="coach__card"><button id="next">Next</button></section></div>';
+  const showHelp = vi.fn();
+  const handler = createKeymapHandler({ navigate: vi.fn(), showHelp });
+  const event = new KeyboardEvent("keydown", {
+    key: "?",
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  window.addEventListener("keydown", handler, { capture: true, once: true });
+  document.getElementById("next")?.dispatchEvent(event);
+  expect(showHelp).toHaveBeenCalledOnce();
+  expect(event.defaultPrevented).toBe(true);
+});
