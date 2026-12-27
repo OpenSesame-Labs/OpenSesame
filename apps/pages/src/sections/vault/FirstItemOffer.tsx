@@ -62,6 +62,13 @@ export type PasswordTypesState = Pick<
   "distributed" | "permitted" | "approved"
 >;
 
+/** A build made without the types may leave them out of its plan. */
+const NOT_SHIPPED: PasswordTypesState = {
+  distributed: false,
+  permitted: false,
+  approved: false,
+};
+
 /**
  * Whether this vault has no password type yet and could have one: a Minimal
  * installation, or one whose setup was skipped (ADR 0153), where the plan
@@ -77,8 +84,12 @@ export function passwordTypesMissing(
 
 export const firstItemOfferSeams = {
   /** What the plan says of the item types now, or undefined before it resolves. */
-  usePasswordTypes: (): PasswordTypesState | undefined =>
-    useComposition().plan?.capabilities[PASSWORD_TYPES],
+  usePasswordTypes: (): PasswordTypesState | undefined => {
+    const { plan } = useComposition();
+    return plan
+      ? (plan.capabilities[PASSWORD_TYPES] ?? NOT_SHIPPED)
+      : undefined;
+  },
   /**
    * Whether an account can already be made here. The item types as a whole
    * may be off while the Account pack was switched on by itself in Settings
@@ -172,9 +183,11 @@ export function FirstItemOffer({
   const passwordTypes = firstItemOfferSeams.usePasswordTypes();
   const first = guideGoal("vault.item.first");
   const roads = useRef<HTMLDivElement>(null);
-  const needsTypes =
-    passwordTypesMissing(passwordTypes) &&
+  // Until a plan resolves, the vault is taken to have passwords.
+  const textOnly =
+    passwordTypes?.approved === false &&
     !firstItemOfferSeams.accountCreatable();
+  const needsTypes = textOnly && passwordTypesMissing(passwordTypes);
   // Turning the types on replaces the switch with the first-password road,
   // and takes the pressed key with it. Where that left focus on nothing, it
   // lands on the road that took its place, ready for the next press.
@@ -192,10 +205,20 @@ export function FirstItemOffer({
     (command) => command.id === "import",
   );
   if (listedCount > 0 || inTrash || !makesAccount(createPath)) return null;
-  if (needsTypes) {
+  if (textOnly) {
     return (
       <div className="empty__first" ref={roads}>
-        <PasswordTypesRoad createPath={createPath} />
+        {needsTypes ? (
+          <PasswordTypesRoad createPath={createPath} />
+        ) : (
+          // No switch here could give this vault passwords.
+          <Link
+            className="btn btn--primary choice empty__first-key"
+            to={createPath}
+          >
+            Save private text
+          </Link>
+        )}
         {canImport ? <GuidedImportOffer /> : null}
       </div>
     );
