@@ -51,7 +51,7 @@ export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "vault.derived-records",
     "Derived item types",
-    "Login, note, card and the other built-in item types. Each projects onto the base secret. The minimal vault creates secrets and files.",
+    "Accounts, secure notes, cards and other everyday items. Add more types in Settings when you need them.",
     { itemKinds: [...DERIVED_ITEM_KINDS] },
   ),
   optional(

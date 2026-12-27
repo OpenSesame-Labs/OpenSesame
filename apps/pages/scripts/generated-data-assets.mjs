@@ -34,7 +34,7 @@ const capabilityCatalogSources = Object.freeze(
     ],
     [
       "catalog-optional-vault.ts",
-      "81452e9111a9db7ce304f51b821600b14826d4ce11c528125bb2b2aca16e5972",
+      "e32fb731d990c6c4cafbc199c580b9ebe4fea6405b68a90a10628b46c4f44aeb",
     ],
     [
       "catalog-optional-identity.ts",
@@ -60,7 +60,7 @@ const capabilityCatalogDescriptor = Object.freeze({
   exportName: "CAPABILITY_CATALOG",
   assetName: "generated-data/capability-catalog.json",
   sources: capabilityCatalogSources,
-  valueHash: "1d4590233e0e826e47b91bd3bc0da02d2a79f3706d0117a35a5869ed9f868e6d",
+  valueHash: "b33942508608d882effb7d494c543a76560aa1e1ed5edbfd362e7ffca4e0755c",
 });
 const capabilityTutorialDescriptor = Object.freeze({
   kind: "bundled-export",

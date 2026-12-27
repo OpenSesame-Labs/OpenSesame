@@ -6,6 +6,7 @@ import {
   GitHttpsCredentialFields,
   GitSshKeyFields,
 } from "./GitAuthFields.js";
+import { VaultTypeOffer } from "./VaultTypeOffer.js";
 
 export type GitConnectFieldsModel = {
   nameId: string;
@@ -74,6 +75,11 @@ export function GitConnectFields({ model }: { model: GitConnectFieldsModel }) {
           onSshKey={model.onSshKey}
           onSshPassphrase={model.onSshPassphrase}
         />
+      ) : null}
+      {model.authMode === "ssh_key" ? (
+        <VaultTypeOffer id="ssh-key" />
+      ) : model.authMode === "https_token" ? (
+        <VaultTypeOffer id="token" />
       ) : null}
       <details className="conn-client-alt">
         <summary>Optional settings</summary>

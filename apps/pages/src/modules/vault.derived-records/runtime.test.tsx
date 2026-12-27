@@ -37,11 +37,11 @@ describe("vault.derived-records runtime", () => {
     expect(loaded.effects).toEqual(NO_SIDE_EFFECTS);
   });
 
-  it("registers the twenty-three derived kinds and nothing else (LOAD-09)", async () => {
+  it("registers the sixteen everyday kinds and nothing else (LOAD-09)", async () => {
     await expectLifecycle(runtimeOf(runtime), {
       capability: "vault.derived-records",
       kinds: ["item-kind"],
-      count: 23,
+      count: 16,
     });
   });
 
@@ -51,10 +51,12 @@ describe("vault.derived-records runtime", () => {
     const t = createTestContext();
     const handle = await runtime.capabilityRuntime.activate(t.ctx);
     const kinds = t.entries("item-kind");
-    expect(kinds).toHaveLength(23);
+    expect(kinds).toHaveLength(16);
     const named = Object.fromEntries(
       kinds.map((k) => [k.kind, [k.label, k.segment, k.order]]),
     );
+    expect(named["api-key"]).toBeUndefined();
+    expect(named["ssh-key"]).toBeUndefined();
     expect(named.account).toEqual(["Account", "accounts", 0]);
     expect(named.card).toEqual(["Card", "cards", 30]);
     expect(named.note).toEqual(["Secure note", "notes", 60]);
@@ -72,6 +74,10 @@ describe("vault.derived-records runtime", () => {
     await vi.waitFor(() => expect(getPackSnapshot().pending).toBe(0));
     expect(statusOf("account").phase).toBe("on");
     expect(statusOf("wifi").phase).toBe("on");
+    for (const entry of packEntries()) {
+      if (entry.categories.includes("developer"))
+        expect(statusOf(entry.id).phase, entry.id).toBe("off");
+    }
     await handle.dispose();
   });
 });

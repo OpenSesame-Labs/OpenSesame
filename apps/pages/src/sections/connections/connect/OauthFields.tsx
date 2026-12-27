@@ -6,8 +6,9 @@ import {
 } from "@opensesame/app-core/lib/connect-draft.js";
 import type { ConnectPlan } from "@opensesame/app-core/lib/connect-plan.js";
 import { FieldShell } from "../../../components/FieldShell.js";
-import { AuthorizationParams, ScopeFields } from "./ScopeFields.js";
+import { VaultTypeOffer } from "../VaultTypeOffer.js";
 import { CopyKey, Facts, OutLink, SelectField } from "./fields.js";
+import { AuthorizationParams, ScopeFields } from "./ScopeFields.js";
 
 const TOKEN_AUTH = [
   { id: "client_secret_post", label: "client_secret_post" },
@@ -41,6 +42,7 @@ export function OauthClientFields(props: Props) {
   return (
     <fieldset className="cx-block">
       <legend>OAuth client</legend>
+      {!assisted ? <VaultTypeOffer id="oauth-client" /> : null}
       {preset?.templateParams.map((param) => (
         <FieldShell
           key={param.name}

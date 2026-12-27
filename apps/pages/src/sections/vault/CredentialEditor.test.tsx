@@ -45,9 +45,9 @@ describe("an account can always take a credential", () => {
     );
     expect(picker.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Password",
-      "API key",
-      "Token",
-      "OAuth",
+      "Install API key",
+      "Install Token",
+      "Install OAuth",
       "Authenticator",
     ]);
     // The account still opens on its password: Accounts needs Password.
@@ -61,7 +61,9 @@ describe("an account can always take a credential", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Add login method" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "API key" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Install API key" }),
+    );
     expect(screen.getByRole("group", { name: "API key method" })).toBeTruthy();
     expect(enablePack).toHaveBeenCalledWith("api-key");
   });
@@ -87,7 +89,9 @@ describe("an account can always take a credential", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Add login method" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "API key" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Install API key" }),
+    );
     expect(release).not.toHaveBeenCalled();
     cleanup();
     expect(release).toHaveBeenCalledTimes(1);

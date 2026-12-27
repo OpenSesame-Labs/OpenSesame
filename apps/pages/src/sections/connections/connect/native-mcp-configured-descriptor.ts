@@ -6,6 +6,7 @@ import type {
   NativeField,
   NativeMethodDescriptor,
 } from "./native-connector-ui.js";
+
 function authentication(publicAvailable: boolean): NativeField {
   return {
     id: "mcp_authentication",
@@ -104,6 +105,7 @@ export function configuredMcpDescriptor(
       },
       ...["bearer", "header"].map((value) => ({
         id: "mcp_token",
+        vaultType: "token" as const,
         label: "MCP credential",
         kind: "text" as const,
         secret: true,

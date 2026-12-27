@@ -25,6 +25,7 @@ export function nativeGithubDescriptor(
         fields: [
           {
             id: "api_key",
+            vaultType: "token",
             label: "GitHub personal access token",
             kind: "text",
             secret: true,
