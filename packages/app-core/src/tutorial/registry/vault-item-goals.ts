@@ -65,7 +65,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
           ? 'wait route "/vault/list" timeout=15000'
           : 'wait route "/vault" timeout=15000',
         phone
-          ? 'focus "shell.command-bar" "Tap the bar. Type /? followed by a space and the website name." side=bottom'
+          ? 'focus "shell.command-bar" "Tap the bar. Type /? and a space, then the site name. For example, type /? bank." side=bottom'
           : 'focus "shell.command-bar" "Press / to start a search. Type the website name." side=bottom',
         'success "Open the matching item. If it is missing, choose All items and try again."',
         "end",
@@ -143,8 +143,8 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'say "Changing a password here only updates your saved copy. Change it on the website first."',
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
-        'focus "item.edit" "Select Edit to change this item." side=bottom',
-        'success "Update the details and select Save item. Cancel keeps the original."',
+        'focus "item.edit" "Check that you have the right item, then select Edit." side=bottom',
+        'success "Update your saved details and select Save item. If you keep a secret ending, leave it out here."',
         "end",
       ].join("\n");
     },
@@ -164,7 +164,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'wait route "/vault/item" timeout=15000',
         'focus "item.copy-username" "Copy the username. Paste it into the username field on the website." side=bottom',
         'focus "item.copy-password" "Copy the password and paste it into the password field on the website." side=bottom',
-        'success "If you see “saved part only”, add your secret where it belongs. Use Copy rest if shown, paste that part, then sign in."',
+        'success "If you see “saved part only”, add your secret after you paste. If Copy rest appears, paste that part too. Then sign in."',
         "end",
       ].join("\n");
     },
