@@ -309,10 +309,8 @@ test("pages.hurl runs with properties variables against loopback dist", async ()
     if (
       url.pathname === `${base}index.html` &&
       url.searchParams.get("digest") !== digestFile(join(dist, "index.html"))
-    ) {
-      res.end("previous build");
-      return;
-    }
+    )
+      return res.end("previous build");
     let rel = decodeURIComponent(url.pathname);
     if (rel.startsWith(base)) rel = rel.slice(base.length);
     if (rel === "" || rel.endsWith("/")) {
