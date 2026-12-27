@@ -14,6 +14,17 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+test("visual sandbox matches the project's Playwright version", () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(here, "../../package.json"), "utf8"),
+  );
+  const version = manifest.devDependencies["@playwright/test"];
+  const script = readFileSync(path.join(here, "pr-visual-sandbox.sh"), "utf8");
+  assert.ok(
+    script.includes(`mcr.microsoft.com/playwright:v${version}-noble@sha256:`),
+  );
+});
+
 const fakeDocker = `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\\0' "$@" >> "$DOCKER_TEST_LOG"
@@ -106,7 +117,7 @@ function assertHeadMounts(args, f) {
   for (const value of [
     "/usr/bin/node",
     "/repo/apps/pages/scripts/security-profile.mjs",
-    "mcr.microsoft.com/playwright@sha256:f6fe3cf9a493670b9a20f33597a807262abb25c40c31839ba4ac1dbc51fe7366",
+    "mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe",
     "--network",
     "none",
     "--user",

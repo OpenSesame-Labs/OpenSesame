@@ -7,8 +7,8 @@ workspace="${GITHUB_WORKSPACE:?}"
 scratch="${RUNNER_TEMP:?}/pr-visual"
 base="${workspace}/base"
 head="${workspace}/head"
-# The linux/amd64 manifest from Playwright v1.65.0-noble.
-image='mcr.microsoft.com/playwright@sha256:f6fe3cf9a493670b9a20f33597a807262abb25c40c31839ba4ac1dbc51fe7366'
+# Match the pinned Playwright image used for live join verification.
+image='mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe'
 node_binary="${PR_VISUAL_NODE_BINARY:?locked Node executable required}"
 
 for value in "$workspace" "$scratch" "$node_binary"; do
