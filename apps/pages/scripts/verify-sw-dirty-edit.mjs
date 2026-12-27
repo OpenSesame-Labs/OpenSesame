@@ -54,6 +54,45 @@ const check = (condition, what) => {
   if (!condition) failures.push(what);
 };
 
+/**
+ * Settings is fetched when it is first opened. With no worker to answer for
+ * the network, its file is missing: the open vault must stay, the page must
+ * say so where Settings belongs, and one press must bring it.
+ */
+async function missingPartWaits(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: "block",
+  });
+  const page = await context.newPage();
+  await page.goto(scope, { waitUntil: "domcontentloaded" });
+  await doorGuest(page).click();
+  await waitOpen(page);
+  const before = await page.evaluate(() => performance.timeOrigin);
+  await page.route("**/assets/Settings*.js", (route) => route.abort());
+  await page.evaluate((to) => {
+    history.pushState(null, "", to);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `${base}settings/security`);
+  const again = page
+    .locator(".main")
+    .getByRole("button", { name: "Try again" });
+  await again.waitFor({ timeout: 15_000 });
+  await page.screenshot({ path: path.join(out, "missing-part.png") });
+  await page.unroute("**/assets/Settings*.js");
+  await again.click();
+  await page
+    .getByRole("heading", { name: "Unlock methods" })
+    .first()
+    .waitFor({ timeout: 15_000 });
+  check(true, "a part that did not load arrives when asked for again");
+  check(
+    (await page.evaluate(() => performance.timeOrigin)) === before,
+    "a missing part leaves the guest's vault open",
+  );
+  await context.close();
+}
+
 let exit = 0;
 try {
   const context = await browser.newContext({
@@ -80,6 +119,8 @@ try {
   check(await offline.count(), "offline is a visible status mark");
   await context.setOffline(false);
   await offline.waitFor({ state: "hidden", timeout: 10_000 });
+
+  await missingPartWaits(browser);
 
   await page.getByRole("link", { name: "New item", exact: true }).click();
   const name = page.getByRole("textbox", { name: "Name", exact: true });

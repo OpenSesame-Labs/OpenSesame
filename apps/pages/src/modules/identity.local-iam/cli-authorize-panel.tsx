@@ -1,5 +1,7 @@
 import { readCliAppIntegrationBearer } from "@opensesame/app-core/lib/cli-app-integration/bearer-session.js";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
+import { MissingPart } from "../../components/VaultShellSkeleton.js";
+import { lazy } from "../../lib/stale-asset.js";
 
 const CliAuthorizePairingForm = lazy(() =>
   import("./cli-authorize-pairing-form.js").then((m) => ({
@@ -25,11 +27,17 @@ export function CliAuthorizePanel() {
       </div>
       <div className="panel__body">
         {paired ? (
-          <Suspense fallback={<output>Reading CLI request…</output>}>
+          <Suspense
+            fallback={
+              <MissingPart>
+                <output>Reading CLI request…</output>
+              </MissingPart>
+            }
+          >
             <CliAuthorizePairedPanel />
           </Suspense>
         ) : (
-          <Suspense fallback={null}>
+          <Suspense fallback={<MissingPart />}>
             <CliAuthorizePairingForm onPaired={() => setPaired(true)} />
           </Suspense>
         )}

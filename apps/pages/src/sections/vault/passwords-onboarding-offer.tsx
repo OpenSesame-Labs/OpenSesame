@@ -1,4 +1,5 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
+import { lazy } from "../../lib/stale-asset.js";
 
 /**
  * Where the fresh-vault Passwords offer is drawn: the path strip, beside

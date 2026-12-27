@@ -1,6 +1,8 @@
 import { accessViewFromLocation } from "@opensesame/app-core/lib/access-routes.js";
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { useLocation } from "react-router";
+import { MissingPart } from "../components/VaultShellSkeleton.js";
+import { lazy } from "../lib/stale-asset.js";
 import { useIdentityConfigured } from "../lib/use-configured.js";
 import { useOnline } from "../lib/use-online.js";
 import { useVault } from "../lib/vault/hooks.js";
@@ -48,7 +50,7 @@ export function AccessSection() {
         <LocalSharePanel key={`${tomb}-shares`} tomb={tomb} />
       ) : null}
       {panel === "hosted-requests" && identityConfigured ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<MissingPart />}>
           <HostedRequestsPanel />
         </Suspense>
       ) : null}

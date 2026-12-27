@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import { useMissingPart } from "../lib/stale-asset.js";
+import "../screens/door.css";
 import "./app-header.css";
 import "./vault-shell-skeleton.css";
 
@@ -21,8 +24,8 @@ const CONTENT_ROWS = [
  */
 export function VaultShellSkeleton() {
   return (
-    <div className="app vault-skeleton" aria-hidden="true">
-      <div className="app-header">
+    <div className="app vault-skeleton">
+      <div className="app-header" aria-hidden="true">
         <div className="app-header__brand">
           <span className="vault-skeleton__bar vault-skeleton__wordmark" />
         </div>
@@ -30,7 +33,7 @@ export function VaultShellSkeleton() {
           <span className="vault-skeleton__bar vault-skeleton__prompt" />
         </div>
       </div>
-      <aside className="rail">
+      <aside className="rail" aria-hidden="true">
         <div className="rail__scroll">
           <div className="vault-skeleton__rows">
             {RAIL_ROWS.map((id, index) => (
@@ -44,7 +47,7 @@ export function VaultShellSkeleton() {
         </div>
       </aside>
       <div className="main">
-        <div className="vault-skeleton__topbar">
+        <div className="vault-skeleton__topbar" aria-hidden="true">
           <span className="vault-skeleton__bar vault-skeleton__crumb" />
         </div>
         <VaultContentSkeleton />
@@ -55,6 +58,7 @@ export function VaultShellSkeleton() {
 
 /** The first screen inside the shell: the vault listing's card and rows. */
 export function VaultContentSkeleton() {
+  if (useMissingPart()) return <MissingPart />;
   return (
     <div className="vault-skeleton__content" aria-hidden="true">
       <div className="vault-skeleton__intro">
@@ -72,6 +76,23 @@ export function VaultContentSkeleton() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * What stands where a part belongs while it is on its way: `children`, until its
+ * file fails to load. Then the words and the one key that asks again.
+ */
+export function MissingPart({ children = null }: { children?: ReactNode }) {
+  const missing = useMissingPart();
+  if (!missing) return children;
+  return (
+    <div className="vault-skeleton__content">
+      <output className="vault-skeleton__missing">{missing.body}</output>
+      <button type="button" className="plain-key" onClick={missing.act}>
+        {missing.label}
+      </button>
     </div>
   );
 }

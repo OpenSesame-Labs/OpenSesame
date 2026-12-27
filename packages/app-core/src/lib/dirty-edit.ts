@@ -99,13 +99,22 @@ export function subscribeDirtyEdit(listener: () => void): () => void {
   };
 }
 
+/** How long a lock or a reload waits for a draft before it goes ahead. */
+export const DRAFT_SAVE_MS = 3_000;
+
 /**
  * Ask every saver to persist. One failure does not skip the others, and does
- * not throw: the caller is about to reload either way.
+ * not throw: the caller is about to lock or reload either way. Nor does a slow
+ * one hold it up: a saver may be waiting on a server, and a vault asked to
+ * lock must lock.
  */
 export async function saveDirtyDrafts(): Promise<void> {
   const jobs = [...savers.values()];
-  await Promise.all(
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const enough = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, DRAFT_SAVE_MS);
+  });
+  const saved = Promise.all(
     jobs.map(async (save) => {
       try {
         await save();
@@ -114,6 +123,8 @@ export async function saveDirtyDrafts(): Promise<void> {
       }
     }),
   );
+  await Promise.race([saved, enough]);
+  clearTimeout(timer);
 }
 
 /** Test seam: forget every hold and saver. */

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import type { IssuedCertificate } from "@opensesame/app-core/lib/certs.js";
 import { certsSeams } from "@opensesame/app-core/lib/certs.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   type CertificateItem,
   type Folder,
@@ -125,6 +126,24 @@ describe("ItemEditor certificates", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it("does not save into another vault opened while the certificate was issued", async () => {
+    const before = vaultStore.getSnapshot();
+    const snapshot = vi.spyOn(vaultStore, "getSnapshot");
+    issueCertificateFromHost.mockImplementation(async () => {
+      snapshot.mockReturnValue({ ...before, tomb: "another" });
+      return issuedCertificate;
+    });
+    const user = userEvent.setup();
+    renderEditor("/vault/new/certificate");
+    await user.type(inputByLabel("Common name"), "barber.local");
+    await user.click(
+      screen.getByRole("button", { name: "Create certificate" }),
+    );
+    await expectInTray(/locked before this could be saved/);
+    expect(saveItem).not.toHaveBeenCalled();
+    snapshot.mockRestore();
   });
 
   it("behavior: issues and seals a new certificate in one submit", async () => {
