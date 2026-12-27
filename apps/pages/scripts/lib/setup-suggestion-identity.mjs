@@ -73,9 +73,8 @@ async function registration(page, { visit, button }) {
     .getByLabel("Organization", { exact: true })
     .selectOption({ label: "Example Org" });
   await page
-    .getByLabel("Redirect URIs (one per line)")
+    .getByLabel("Return address after sign-in")
     .fill("https://app.example.test/signin");
-  await page.getByLabel("Allowed scopes (space separated)").fill("openid");
   await button(page, "Save registration").click();
   await page.getByText(/Registered locally/).waitFor();
 }

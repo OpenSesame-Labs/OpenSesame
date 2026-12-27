@@ -4,8 +4,7 @@ import type {
   rotationScheduleFor,
 } from "@opensesame/app-core/lib/vault/rotation-queue.js";
 import type { VaultItem } from "@opensesame/vault-core";
-import { useContext } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -18,7 +17,6 @@ import {
   rotationSummary,
 } from "./rotation-password-reset-prompt.js";
 import { useRotationPanel } from "./use-rotation-panel.js";
-import { VaultTipContext } from "./VaultSetupTip.js";
 
 function date(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -63,12 +61,6 @@ function Schedule({
   );
 }
 
-function usePasswordUpdated(): boolean {
-  const { action } = useContext(VaultTipContext);
-  const { state } = useLocation();
-  return action === "updated" || state?.passwordUpdated === true;
-}
-
 /**
  * Says what rotation is before any control, and — for a website password —
  * whether anything installed will actually change it. Default installs no
@@ -84,17 +76,12 @@ function Explainer({
   readiness: PasswordResetReadinessSnapshot | null;
 }) {
   const { plan } = useComposition();
-  const updated = usePasswordUpdated();
   const roads = useConnectorRoads();
   const gap =
     mode === "automatic" && readiness?.ok === false
       ? rotationGap(readiness.reason, plan, roads.pages)
       : null;
-  // An edit already has one place for the optional setup link.
-  const setup =
-    updated && readiness?.ok === false && readiness.reason === "feature-off"
-      ? null
-      : gap?.step;
+  const setup = gap?.step;
   return (
     <>
       <p className="hint">{rotationSummary(mode)}</p>
@@ -103,7 +90,11 @@ function Explainer({
       ) : null}
       {gap ? <p className="hint">{gap.text}</p> : null}
       {setup ? (
-        <Link className="btn btn--sm" to={setup.to} state={{ fromSetup: true }}>
+        <Link
+          className="btn btn--sm rotation-panel__setup"
+          to={setup.to}
+          state={{ fromSetup: true }}
+        >
           {setup.label}
         </Link>
       ) : null}

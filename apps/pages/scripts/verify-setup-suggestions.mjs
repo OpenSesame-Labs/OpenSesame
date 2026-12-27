@@ -5,7 +5,11 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
-import { activateCapabilitySwitch, sealWithPin } from "./lib/pages-journey.mjs";
+import {
+  activateCapabilitySwitch,
+  chooseMinimal,
+  sealWithPin,
+} from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { alerts, contacts } from "./lib/setup-suggestion-identity.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -66,14 +70,6 @@ async function enable(page, goal) {
   await expect(key).toHaveAttribute("aria-checked", "true", { timeout: 20000 });
 }
 
-async function install(page, type) {
-  await visit(page, "settings/item-types");
-  const key = page.getByRole("switch", { name: type, exact: true });
-  await key.waitFor();
-  if ((await key.getAttribute("aria-checked")) === "false") await key.click();
-  await expect(key).toHaveAttribute("aria-checked", "true", { timeout: 15000 });
-}
-
 async function save(page, name) {
   await page.getByLabel("Name", { exact: true }).first().fill(name);
   await button(page, "Save item").click();
@@ -81,7 +77,6 @@ async function save(page, name) {
 }
 
 async function account(page) {
-  await install(page, "Account");
   await visit(page, "vault/new/account?uri=https%3A%2F%2Fmail.example.test");
   await button(page, "Password options").click();
   await page.getByLabel("Include pepper", { exact: true }).uncheck();
@@ -160,7 +155,6 @@ async function itemType(page) {
 }
 
 async function wallet(page) {
-  await install(page, "Card");
   await visit(page, "vault/new/card");
   await save(page, "Travel card");
   await expect(
@@ -218,7 +212,7 @@ async function checks(page) {
   await page.waitForURL((url) => url.pathname.endsWith(path));
 }
 
-async function reset(page) {
+async function editPassword(page) {
   const path = await account(page);
   await visit(page, `${path}/edit`);
   await page
@@ -231,6 +225,25 @@ async function reset(page) {
     .getByRole("heading", { name: "Example Mail", exact: true })
     .first()
     .waitFor();
+  return path;
+}
+
+async function dismissReset(page) {
+  await editPassword(page);
+  const panel = page.getByRole("region", { name: "Rotation" });
+  const setup = link(panel, "Turn on password reset");
+  await link(page, /remote browser/).waitFor();
+  await expect(panel.getByText(/Password reset is off/)).toBeVisible();
+  await expect(setup).toHaveCount(0);
+  await button(page, "Don't show this suggestion again").click();
+  await setup.click();
+  await expect(
+    page.getByRole("switch", { name: "Password reset", exact: true }),
+  ).toBeFocused();
+}
+
+async function reset(page) {
+  const path = await editPassword(page);
   await enable(page, /remote browser/);
   await page.locator(".reset-setup summary").click();
   const absent = /permission to start automatic password changes/;
@@ -266,7 +279,7 @@ async function live(page) {
   await page
     .context()
     .grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-  await visit(page, "vault/new");
+  await visit(page, "vault/new/secret");
   await page.getByLabel("Secret value", { exact: true }).fill("test-only");
   await save(page, "Demo");
   await button(page, "Share").click();
@@ -318,6 +331,7 @@ const walks = loopback
       wallet,
       checks,
       reset,
+      dismissReset,
       connections,
       live,
       contacts,
@@ -341,6 +355,10 @@ try {
       if (["commands", "download", "reset"].includes(name))
         await model(page, name === "download" ? "downloadable" : "available");
       await page.goto(origin + base);
+      // The default vault already has accounts, cards and Connections.
+      // Start from Minimal to exercise the two missing-feature paths.
+      if (name === "itemType" || name === "connections")
+        await chooseMinimal(page);
       await sealWithPin(page);
       await walk(page, { visit, button, enable, link });
       assert.deepEqual(errors, []);

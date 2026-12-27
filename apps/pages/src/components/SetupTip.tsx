@@ -158,7 +158,7 @@ function Candidate({
     rememberRecommendationMade(id);
   };
   return (
-    <span className="setup-tip">
+    <span className="setup-tip" data-setup-topic={topic}>
       <Link
         to={link.to}
         state={{

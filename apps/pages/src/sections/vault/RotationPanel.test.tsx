@@ -144,7 +144,7 @@ describe("RotationPanel", () => {
     ).toBe("/settings/features/password-reset");
   });
 
-  it("does not repeat the setup link beside a password update", () => {
+  it("keeps setup available after an update without a visible suggestion", () => {
     render(
       <MemoryRouter>
         <VaultTipContext.Provider
@@ -155,7 +155,10 @@ describe("RotationPanel", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(/Password reset is off/u)).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
+    const setup = screen.getByRole("link", { name: "Turn on password reset" });
+    expect(setup.getAttribute("href")).toBe(
+      "/settings/features/password-reset",
+    );
   });
 
   it("says what is still missing when password reset is on but not ready", async () => {

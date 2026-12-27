@@ -24,6 +24,12 @@
   flex: none;
 }
 
+/* The optional link takes the place of the same action in Rotation only
+   while it is on screen. Dismissal restores the ordinary panel control. */
+.setup-tip[data-setup-topic="reset"] + .detail__group .rotation-panel__setup {
+  display: none;
+}
+
 @media (pointer: coarse) {
   .setup-tip a,
   .setup-tip .icon-btn {
