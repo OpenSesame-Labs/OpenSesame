@@ -12,7 +12,9 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
 const MAX_BINARY = 256 * 1024 * 1024;
 const audit = resolve(process.env.NATIVE_AUDIT_DIR ?? "");
 const target = resolve(process.env.CARGO_TARGET_DIR ?? "");
@@ -171,7 +173,12 @@ async function runOriginal(executable, args, input) {
     child.stdin.end(input);
     const { code, signal } = await settled;
     if (failure || timedOut || code !== 0 || signal)
-      throw failure ?? new Error("Original native startup failed.");
+      throw (
+        failure ??
+        new Error(
+          `Original native startup failed (exit ${code}, signal ${signal}, timed out ${timedOut}): ${Buffer.concat(errors).toString("utf8").slice(-2048)}`,
+        )
+      );
     return { output: Buffer.concat(output), errors: Buffer.concat(errors) };
   } finally {
     clearTimeout(timer);
@@ -238,6 +245,31 @@ async function stageReleasePackage(executable, name) {
   if (!help.output.equals(installedHelp.output)) refuse();
   return { original, copied, installed, packageRoot };
 }
+// Only the product's own functions can give a Windows folder the exact private
+// access list the worker requires, so they create the state on every platform.
+// Its own target folder keeps the release build under test untouched.
+function createPrivateState(state, key) {
+  execFileSync(
+    "cargo",
+    [
+      "run",
+      "--locked",
+      "--quiet",
+      "--package",
+      "opensesame-human-vault",
+      "--example",
+      "private_node_state",
+      "--target-dir",
+      `${target}-private-state`,
+      "--",
+      state,
+    ],
+    {
+      input: `${key.toString("base64")}\n`,
+      stdio: ["pipe", "inherit", "inherit"],
+    },
+  );
+}
 async function verifyRegisteredWorker(main, installed) {
   // Current early prefixes lack worker registration. They carry honest CLI release evidence only.
   const registration = (
@@ -257,17 +289,13 @@ async function verifyRegisteredWorker(main, installed) {
       ));
   let workerVerified = false;
   if (hasWorker) {
-    const state = await mkdtemp(
-      join(process.env.RUNNER_TEMP, "opensesame-release-worker-"),
+    const parent = await mkdtemp(
+      join(await realpath(tmpdir()), "opensesame-release-worker-"),
     );
+    const state = join(parent, "state");
     const key = randomBytes(32);
     try {
-      if (process.platform !== "win32") await chmod(state, 0o700);
-      await writeFile(
-        join(state, "at-rest.key"),
-        `${key.toString("base64")}\n`,
-        { flag: "wx", mode: 0o600 },
-      );
+      createPrivateState(state, key);
       key.fill(0);
       const request = Buffer.from(
         JSON.stringify({ v: 1, op: { kind: "close" } }),
@@ -293,7 +321,7 @@ async function verifyRegisteredWorker(main, installed) {
       workerVerified = true;
     } finally {
       key.fill(0);
-      await rm(state, { recursive: true, force: true });
+      await rm(parent, { recursive: true, force: true });
     }
   }
   return { hasWorker, workerVerified };
