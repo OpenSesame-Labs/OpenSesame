@@ -76,7 +76,39 @@ function answersOk(port, path) {
   return ran.status === 0;
 }
 
+/** Asked from inside a container that has no external interfaces. */
+function answersInside(id, plan) {
+  const url = `http://127.0.0.1:${plan.port}${plan.path}`;
+  const check = `for (let i = 0; i < 60; i++) {
+        const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(1000)}).catch(() => undefined);
+        if (response?.status === 200) process.exit(0);
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      process.exit(1);`;
+  const result = spawnSync(
+    "docker",
+    ["exec", id, "node", "--input-type=module", "-e", check, url],
+    { encoding: "utf8", timeout: 35000 },
+  );
+  return result.status === 0;
+}
+
+/** Asked from this machine, through the port Docker published. */
+function answersOnHost(id, plan) {
+  const mapped = spawnSync("docker", ["port", id, `${plan.port}/tcp`], {
+    encoding: "utf8",
+  });
+  const port = hostPort(mapped.stdout);
+  if (port === undefined) return false;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    spawnSync("sleep", ["0.5"]);
+    if (answersOk(port, plan.path)) return true;
+  }
+  return false;
+}
+
 function probeHttp(reference, plan) {
+  // Development defaults stay confined to a container with no external interfaces.
   const networking = plan.loopback
     ? [
         "--network=none",
@@ -98,38 +130,10 @@ function probeHttp(reference, plan) {
   }
   const id = started.stdout.trim();
   try {
-    if (plan.loopback) {
-      // Keep development defaults confined to a container with no external interfaces.
-      const url = `http://127.0.0.1:${plan.port}${plan.path}`;
-      const check = `for (let i = 0; i < 60; i++) {
-        const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(1000)}).catch(() => undefined);
-        if (response?.status === 200) process.exit(0);
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
-      process.exit(1);`;
-      const result = spawnSync(
-        "docker",
-        ["exec", id, "node", "--input-type=module", "-e", check, url],
-        { encoding: "utf8", timeout: 35000 },
-      );
-      if (result.status === 0) {
-        process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
-        return 0;
-      }
-    } else {
-      const mapped = spawnSync("docker", ["port", id, `${plan.port}/tcp`], {
-        encoding: "utf8",
-      });
-      const port = hostPort(mapped.stdout);
-      if (port !== undefined) {
-        for (let attempt = 0; attempt < 20; attempt += 1) {
-          spawnSync("sleep", ["0.5"]);
-          if (answersOk(port, plan.path)) {
-            process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
-            return 0;
-          }
-        }
-      }
+    const answers = plan.loopback ? answersInside : answersOnHost;
+    if (answers(id, plan)) {
+      process.stdout.write(`oci-image-smoke: ${reference} HTTP 200\n`);
+      return 0;
     }
     return fail(`oci-image-smoke: ${reference} did not answer 200`);
   } finally {
