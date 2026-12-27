@@ -14,6 +14,10 @@ continues integrating buildable changes.
 
 ## Decision
 
+PR admission also checks the scope of each review layer and its GitHub
+metadata before build selection. These checks run only on pull requests.
+A merge group or push can contain multiple independently reviewed changes.
+
 PR, merge-group and main CI only compile changed TypeScript packages and Rust
 crates, their transitive consumers and necessary build prerequisites. Shared
 inputs or unreadable diffs select a full build; docs and lint-only changes do
@@ -23,6 +27,11 @@ Git hooks own lint, standalone typechecking and static quality checks. Default
 push verification runs no tests. Build scripts do not add separate no-emit
 TypeScript checks; compiler work that emits library build artifacts remains.
 GitHub's signature ruleset remains in force.
+
+PR admission checks changed JavaScript and TypeScript imports against
+workspace exports. A script-only PR can select the TypeScript job for
+that check with an empty build plan. Push and merge-group builds retain
+their existing selection rules.
 
 Development delivery retains the full TypeScript/Postgres suite and immutable
 artifact smoke. Prerelease retains browser/native/profile coverage, budgets,

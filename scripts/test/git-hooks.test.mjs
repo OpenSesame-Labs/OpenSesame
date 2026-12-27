@@ -44,7 +44,7 @@ function fixture(t) {
       `test -z "\${NODE_OPTIONS:-}" || exit 98
 printf '%s\\n' "${tool} $*" >> "$HOOK_LOG"
 case "${tool} $*" in
-  "node scripts/security/exposure-matrix-gate.mjs --push-refs"|"node scripts/security/formal-proof-push-gate.mjs"*)
+  "node scripts/quality/pr-scope-gate.mjs --push-refs"|"node scripts/security/exposure-matrix-gate.mjs --push-refs"|"node scripts/security/formal-proof-push-gate.mjs"*)
     cat >> "$HOOK_INPUT_LOG"; printf '%s\\n' END >> "$HOOK_INPUT_LOG" ;;
 esac
 test "\${HOOK_FAIL:-}" != "${tool} $*" || exit 17`,
@@ -184,9 +184,9 @@ test("off skips optional checks but still enforces exposure and formal policy; u
   assert.equal(disabled.status, 0, disabled.stderr);
   assert.equal(
     disabled.commands,
-    "node scripts/security/exposure-matrix-gate.mjs --push-refs\nnode scripts/security/formal-proof-push-gate.mjs\n",
+    "node scripts/security/exposure-matrix-gate.mjs --push-refs\nnode scripts/security/formal-proof-push-gate.mjs\nnode scripts/quality/pr-scope-gate.mjs --push-refs\n",
   );
-  assert.equal(disabled.inputs, `${refs}END\n${refs}END\n`);
+  assert.equal(disabled.inputs, `${refs}END\n${refs}END\n${refs}END\n`);
   const invalid = fixture(t).run("pre-push", { OPENSESAME_PREPUSH: "typo" });
   assert.equal(invalid.status, 1);
   assert.equal(invalid.commands, "");
