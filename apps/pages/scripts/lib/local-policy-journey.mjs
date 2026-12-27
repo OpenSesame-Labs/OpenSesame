@@ -1,8 +1,8 @@
-import { expect } from "@playwright/test";
 import {
   accessWorkspace,
   openLocalAccessPage,
 } from "./local-access-journey.mjs";
+import { expect } from "./patient-expect.mjs";
 
 export async function localPolicyJourney({
   width,

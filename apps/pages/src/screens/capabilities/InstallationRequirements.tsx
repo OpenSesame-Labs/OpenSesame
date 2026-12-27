@@ -1,3 +1,4 @@
+import { ActionKey } from "../../components/ActionKey.js";
 /**
  * A managed instance's required roots, awaiting an explicit yes (MODEL-10).
  *
@@ -81,18 +82,9 @@ export function InstallationRequirements({
           ) : null}
         </span>
         <div className="go-row">
-          <button
-            type="button"
-            className="go"
-            aria-label={verb}
-            title={verb}
-            onClick={onAccept}
-          >
+          <ActionKey type="button" aria-label={verb} onClick={onAccept}>
             <IconCheck size={18} />
-          </button>
-          <span className="go-verb" aria-hidden="true">
-            {verb}
-          </span>
+          </ActionKey>
         </div>
       </div>
     </section>

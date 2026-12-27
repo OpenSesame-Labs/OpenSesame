@@ -1,4 +1,5 @@
 import type { NormalizedAuthorizationRequest } from "@opensesame/siop-v2";
+import { ActionKey } from "../../components/ActionKey.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { FormCommit } from "../../components/FormCommit.js";
 import { IconKey } from "../../components/IconKey.js";
@@ -42,7 +43,7 @@ function SiopSocialChoices({
 }) {
   const { socialChoices, person, busy, socialBusy, socialProof } = state;
   return (
-    <div className="siop-social" aria-label="Social sign-in">
+    <section className="siop-social" aria-label="Social sign-in">
       <h2>Social sign-in</h2>
       {!person ? (
         <StatusMark tone="idle" label="Choose a local person first." />
@@ -52,25 +53,26 @@ function SiopSocialChoices({
           const brand = brandFor(choice.providerId);
           return (
             <li key={choice.id} className="siop-social__row">
-              <button
+              <ActionKey
+                verb={
+                  <>
+                    {choice.label}
+                    {choice.accountLabel ? ` · ${choice.accountLabel}` : ""}
+                  </>
+                }
                 type="button"
                 className={`icon-btn icon-btn--sm${brand ? ` ${brand.className}` : ""}`}
                 aria-label={`Continue with ${choice.label}`}
-                title={`Continue with ${choice.label}`}
                 disabled={busy || socialBusy || !person || Boolean(socialProof)}
                 onClick={() => chooseSocial(choice)}
               >
                 {brand ? <brand.Icon size={16} /> : <IconLogin size={16} />}
-              </button>
-              <span className="go-verb" aria-hidden="true">
-                {choice.label}
-                {choice.accountLabel ? ` · ${choice.accountLabel}` : ""}
-              </span>
+              </ActionKey>
             </li>
           );
         })}
       </ul>
-    </div>
+    </section>
   );
 }
 

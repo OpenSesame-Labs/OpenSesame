@@ -1,12 +1,10 @@
-import type {
-  GuestStatus,
-  LiveGuest,
-} from "@opensesame/app-core/lib/live/guest.js";
+import type { GuestStatus } from "@opensesame/app-core/lib/live/guest.js";
 import { CONNECTING_TIMEOUT_MS } from "@opensesame/app-core/lib/live/guest.js";
 import { iceStatusLabel } from "@opensesame/app-core/lib/live/ice-diagnostics.js";
 import { reportLiveOutcome } from "@opensesame/app-core/lib/live/outcome-notices.js";
 import { leaveLive } from "@opensesame/app-core/lib/live/session.js";
 import { useEffect, useState } from "react";
+import { ActionKey } from "../../components/ActionKey.js";
 import { IconArrowRight } from "../../components/Icons.js";
 import type { Standing } from "./live-hooks.js";
 
@@ -67,10 +65,8 @@ export function standing(status: GuestStatus): Standing {
 }
 
 export function ConnectingProgress({
-  guest,
   status,
 }: {
-  guest: LiveGuest;
   status: Extract<GuestStatus, { at: "connecting" }>;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -84,24 +80,22 @@ export function ConnectingProgress({
   return (
     <>
       <p className="vault-row__meta" data-testid="live-join-ice">
-        {iceLine} · {elapsed}s / {limit}s
+        <span id="live-join-detail" aria-live="polite">
+          {iceLine}
+        </span>{" "}
+        · {elapsed}s / {limit}s
       </p>
       <div className="go-row" id="live-start-over">
-        <button
+        <ActionKey
           type="button"
-          className="go"
           aria-label="Start over"
-          title="Start over"
           onClick={() => {
             leaveLive();
             reportLiveOutcome("Live session", "Connecting ended");
           }}
         >
           <IconArrowRight size={18} />
-        </button>
-        <span className="go-verb" aria-hidden="true">
-          Start over
-        </span>
+        </ActionKey>
       </div>
     </>
   );

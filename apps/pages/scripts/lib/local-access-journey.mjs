@@ -1,5 +1,5 @@
-import { expect } from "@playwright/test";
 import { chooseCapabilities, unlockVault } from "./choose-capabilities.mjs";
+import { expect } from "./patient-expect.mjs";
 
 /** Revoke real cross-origin consent from a second, independently unlocked tab. */
 export async function localAccessJourney({

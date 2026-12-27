@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { z } from "zod";
+import { ActionKey } from "../../components/ActionKey.js";
 import {
   IconCheck,
   IconPlus,
@@ -50,21 +51,16 @@ export function EditorActions({
     password !== undefined && hasNoGeneratedPassword(password);
   return (
     <div className="editor__actions go-row">
-      <button
+      <ActionKey
         ref={guideRef}
         type="submit"
-        className="go"
         disabled={busy}
         aria-busy={busy}
         aria-label={label}
-        title={label}
         data-guide-pepper-recovery={pepperEmpty ? "save" : undefined}
       >
         <IconCheck size={18} />
-      </button>
-      <span className="go-verb" aria-hidden="true">
-        {label}
-      </span>
+      </ActionKey>
       {onAnother ? (
         <button
           type="button"

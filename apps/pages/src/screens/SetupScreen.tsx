@@ -1,3 +1,4 @@
+import { ActionKey } from "../components/ActionKey.js";
 /**
  * Deployment setup — one optional ceremony.
  *
@@ -242,21 +243,16 @@ export function SetupScreen({
           </main>
           <div className="setup__foot">
             <div className="go-row setup__skip">
-              <button
+              <ActionKey
+                verb="Skip setup — decide later"
                 type="button"
                 className="icon-btn"
                 disabled={busy}
                 aria-label="Skip all"
-                title="Skip all"
                 onClick={skipAll}
               >
                 <IconSkipAll size={18} />
-              </button>
-              {/* The key's sentence, in sight: a bare chevron pair under four
-                  roads was the one control nobody could name (ADR 0221). */}
-              <span className="go-verb" aria-hidden="true">
-                Skip setup — decide later
-              </span>
+              </ActionKey>
             </div>
           </div>
         </div>
@@ -376,21 +372,16 @@ export function SetupScreen({
               </button>
             )}
             <div className="go-row">
-              <button
+              <ActionKey
                 ref={finishRef}
                 type="button"
-                className="go"
                 disabled={finishing}
                 aria-busy={finishing}
                 aria-label={verb}
-                title={verb}
                 onClick={() => finish(skipped)}
               >
                 <IconCheck size={18} />
-              </button>
-              <span className="go-verb" aria-hidden="true">
-                {verb}
-              </span>
+              </ActionKey>
             </div>
           </div>
         </div>

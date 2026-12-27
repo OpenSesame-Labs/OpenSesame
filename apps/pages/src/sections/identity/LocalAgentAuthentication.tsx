@@ -7,6 +7,7 @@ import { LocalDirectoryError } from "@opensesame/app-core/lib/local-directory.js
 import { signInLocalAgent } from "@opensesame/app-core/lib/local-sessions.js";
 import type { LocalAgentChallenge } from "@opensesame/static-auth";
 import { useEffect, useRef, useState } from "react";
+import { ActionKey } from "../../components/ActionKey.js";
 import { IconCheck, IconX } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 
@@ -149,19 +150,14 @@ export function LocalAgentAuthentication(props: Props) {
       ) : null}
       <div className="actions">
         <div className="go-row">
-          <button
+          <ActionKey
             type="submit"
-            className="go"
             disabled={!challenge || !proof.trim() || disabled || busy}
             aria-busy={busy}
             aria-label="Verify agent"
-            title="Verify agent"
           >
             <IconCheck size={18} />
-          </button>
-          <span className="go-verb" aria-hidden="true">
-            Verify agent
-          </span>
+          </ActionKey>
         </div>
         <button
           type="button"

@@ -80,3 +80,13 @@ describe("command suggestions", () => {
     expect(list.scrollTop).toBe(144);
   });
 });
+
+it("leaves text selection to the command field", () => {
+  render(<Field />);
+  const field = screen.getByRole("textbox");
+  fireEvent.focus(field);
+  expect(fireEvent.keyDown(field, { key: "ArrowDown", shiftKey: true })).toBe(
+    true,
+  );
+  expect(fireEvent.keyDown(field, { key: "ArrowDown" })).toBe(false);
+});

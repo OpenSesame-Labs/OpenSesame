@@ -19,6 +19,13 @@ export function useRovingTabs({
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const moveTab = (event: KeyboardEvent, at: number) => {
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.nativeEvent.isComposing
+    )
+      return;
     const step =
       event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     const edge =

@@ -6,4 +6,6 @@
  */
 import { expect as base } from "@playwright/test";
 
-export const expect = base.configure({ timeout: 30_000 });
+import { EXPECT_TIMEOUT_MS } from "./expect-timeout.mjs";
+
+export const expect = base.configure({ timeout: EXPECT_TIMEOUT_MS });

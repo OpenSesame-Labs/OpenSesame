@@ -2,7 +2,7 @@ import { accountSeams } from "@opensesame/app-core/lib/account.js";
 import { mintGuestSessionPerson } from "@opensesame/app-core/lib/local-guest.js";
 import { GUEST_TOMB, PERSONAL_TOMB } from "@opensesame/app-core/lib/vfs.js";
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnlockUserMenu, unlockAccountLabel } from "./UnlockUserMenu.js";
 
@@ -114,4 +114,30 @@ describe("UnlockUserMenu", () => {
       screen.getByRole("button", { name: `Signed in as ${guest.name}` }),
     ).toBeTruthy();
   });
+});
+
+it("moves through accounts without activating them and gives Escape back to the trigger", () => {
+  const action = vi.fn();
+  render(
+    <UnlockUserMenu
+      currentVaultId={PERSONAL_TOMB}
+      signingIn={false}
+      showAllVaults
+      onOpenVaults={action}
+      onUnlock={action}
+      onPickVault={action}
+      onSignIn={action}
+    />,
+  );
+  const trigger = screen.getByRole("button");
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "ArrowUp" });
+  const items = screen.getAllByRole("menuitem");
+  expect(document.activeElement).toBe(items.at(-1));
+  fireEvent.keyDown(items[items.length - 1], { key: "ArrowDown" });
+  expect(document.activeElement).toBe(items[0]);
+  fireEvent.keyDown(items[0], { key: "Escape" });
+  expect(document.activeElement).toBe(trigger);
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(action).not.toHaveBeenCalled();
 });

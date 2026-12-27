@@ -1,4 +1,3 @@
-import { expect } from "@playwright/test";
 import { dismissFirstVisitOffer } from "./dismiss-first-visit.mjs";
 import {
   accessWorkspace,
@@ -7,6 +6,7 @@ import {
   runAccessCommand,
   tabToAccessControl,
 } from "./local-access-journey.mjs";
+import { expect } from "./patient-expect.mjs";
 
 export async function assertConsumedApplicationRequest(context, width) {
   const page = await openLocalAccessPage(context, width, "requests");

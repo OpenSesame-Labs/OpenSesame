@@ -446,6 +446,17 @@ kbd {
 
 /* The verb, in the margin voice. `aria-hidden`: the square already carries it
    as its accessible name, and a screen reader must not hear it twice. */
+label.go-verb {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  cursor: pointer;
+}
+
+button:disabled + label.go-verb {
+  cursor: not-allowed;
+}
+
 .go-verb {
   font-family: var(--mono);
   font-size: var(--go-verb-size, 0.8125rem);

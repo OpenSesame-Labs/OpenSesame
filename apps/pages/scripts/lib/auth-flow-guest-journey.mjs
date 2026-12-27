@@ -22,7 +22,7 @@ export async function guestMfaJourney({
   setStep("1-guest");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await doorGuest(page).click();
-  await page.waitForTimeout(2000);
+  await page.locator(".vault").first().waitFor({ timeout: 30_000 });
   check(/guest-\d+/.test(await text(page)), "guest landed inside the app");
   await goSecurity(page);
   await guestEnrollMfa(page, { check, snap, PIN });

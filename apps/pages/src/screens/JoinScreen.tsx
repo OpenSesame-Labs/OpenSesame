@@ -1,3 +1,4 @@
+import { ActionKey } from "../components/ActionKey.js";
 /**
  * Join a session — the other road in (ADR 0115, restored by ADR 0136).
  *
@@ -144,14 +145,12 @@ function JoinFoot({
       </div>
       <div className="setup__foot-end">
         <div className="go-row">
-          <button
+          <ActionKey
             ref={goRef}
             type="button"
-            className="go"
             disabled={!done && blocked(join)}
             aria-busy={join.busy || join.waiting}
             aria-label={verb}
-            title={verb}
             onClick={() => {
               if (done) onDone();
               else void join.commit();
@@ -162,10 +161,7 @@ function JoinFoot({
             ) : (
               <IconArrowRight size={18} />
             )}
-          </button>
-          <span className="go-verb" aria-hidden="true">
-            {verb}
-          </span>
+          </ActionKey>
         </div>
       </div>
     </div>

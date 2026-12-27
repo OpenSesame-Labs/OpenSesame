@@ -242,12 +242,13 @@ const browser = await launch();
     "shoo dialect",
   );
   const state = authorize.searchParams.get("state") ?? "";
-
   await page.goto(
     `${ORIGIN}${BASE}?code=verify-code&state=${encodeURIComponent(state)}`,
     { waitUntil: "networkidle" },
   );
-  await page.waitForTimeout(3500);
+  await page.waitForFunction(() =>
+    /test person/i.test(document.body.innerText),
+  );
   const landed = await snap(page, "C-after-return");
   const token = shooCalls.find(
     (call) => call.path === "/token" && call.method === "POST",

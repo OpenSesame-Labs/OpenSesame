@@ -6,7 +6,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { experiencePackages } from "./lib/experience-packages.mjs";
 
@@ -31,7 +31,8 @@ const pages = join(root, "apps/pages");
 
 function run(filter, args) {
   const result = spawnSync(
-    "npm", ["exec", "-w", filter, "--", "vitest", "run", "--maxWorkers=4", ...args],
+    "npm",
+    ["exec", "-w", filter, "--", "vitest", "run", "--maxWorkers=4", ...args],
     { cwd: root, stdio: "inherit", env: process.env },
   );
   if (result.status !== 0) process.exit(result.status ?? 1);
@@ -107,19 +108,28 @@ if (migrateArgs.length > 0 && reached("@opensesame/database")) {
   run("@opensesame/database", migrateArgs);
 }
 
-const dist = join(pages, "dist/index.html");
+// The child walks run from the repository root. Resolve a relative override
+// here so they all inspect the same build the preflight checked.
+const custom = process.env.PAGES_VERIFY_DIST;
+const dist = custom ? resolve(custom) : join(pages, "dist");
+const built = existsSync(join(dist, "index.html"));
 const chromium =
   process.env.PLAYWRIGHT_CHROMIUM ||
   (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : "");
-const skipPages =
-  process.env.OPENSESAME_VERIFY_PAGES === "0" ||
-  !existsSync(dist) ||
-  (chromium !== "" && !existsSync(chromium));
-if (skipPages) {
+if (process.env.OPENSESAME_VERIFY_PAGES === "0") {
   console.log(
-    "verify:experience: skipping Pages browser gates (dist or Chromium unavailable).",
+    "verify:experience: browser gates disabled by OPENSESAME_VERIFY_PAGES=0.",
+  );
+} else if (!built && !custom) {
+  console.log(
+    "verify:experience: browser gates skipped. Run VITE_BASE=/OpenSesame/ npm run build -w @opensesame/pages first.",
   );
 } else {
+  if (!built) throw new Error(`No index.html in PAGES_VERIFY_DIST (${dist}).`);
+  if (chromium && !existsSync(chromium)) {
+    throw new Error(`PLAYWRIGHT_CHROMIUM does not exist (${chromium}).`);
+  }
+  process.env.PAGES_VERIFY_DIST = dist;
   if (chromium && !process.env.PLAYWRIGHT_CHROMIUM) {
     process.env.PLAYWRIGHT_CHROMIUM = chromium;
   }

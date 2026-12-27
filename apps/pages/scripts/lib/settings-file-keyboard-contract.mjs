@@ -17,7 +17,7 @@
  * A page's own document (`settings?file=config.yaml`) is not one of these: it
  * is the page, so a cold load of it must draw the page and no text editor.
  */
-import { expect } from "@playwright/test";
+import { expect } from "./patient-expect.mjs";
 
 const BUILTIN = "settings/item-types/builtin/secret.json";
 const DRAFT = "settings/item-types/installed/new.json";

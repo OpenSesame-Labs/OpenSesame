@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { useGuideCommitRef } from "../tutorial/registry/react.jsx";
+import { ActionKey } from "./ActionKey.js";
 
 import {
   IconAlert,
@@ -188,24 +189,17 @@ function PrimaryKey({ primary }: { primary: CeremonyPrimary }) {
   );
   if (primary.choice) return <ChoiceKey entry={primary} primary />;
   return (
-    <>
-      <button
-        ref={ref}
-        type={primary.submit ? "submit" : "button"}
-        className="go"
-        disabled={primary.disabled || primary.busy}
-        aria-busy={primary.busy || undefined}
-        aria-label={primary.label}
-        title={primary.label}
-        onClick={primary.submit ? undefined : primary.onClick}
-      >
-        {primary.icon ??
-          (danger ? <IconTrash size={18} /> : <IconCheck size={18} />)}
-      </button>
-      <span className="go-verb" aria-hidden="true">
-        {primary.label}
-      </span>
-    </>
+    <ActionKey
+      ref={ref}
+      type={primary.submit ? "submit" : "button"}
+      disabled={primary.disabled || primary.busy}
+      aria-busy={primary.busy || undefined}
+      aria-label={primary.label}
+      onClick={primary.submit ? undefined : primary.onClick}
+    >
+      {primary.icon ??
+        (danger ? <IconTrash size={18} /> : <IconCheck size={18} />)}
+    </ActionKey>
   );
 }
 

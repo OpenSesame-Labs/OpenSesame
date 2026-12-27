@@ -9,13 +9,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect } from "@playwright/test";
 import { doorGuest } from "./lib/front-door.mjs";
 import {
   checkHeaderGeometry,
   headerGeometry,
 } from "./lib/header-layout-contract.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
+import { expect } from "./lib/patient-expect.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
@@ -199,7 +199,19 @@ try {
       width: size.width <= 900 ? 1280 : 390,
       height: 844,
     });
-    await page.waitForTimeout(150);
+    // The viewport changes before the shell's resize handler runs. Wait for
+    // the same geometry the contract measures, including on slower runners.
+    await expect
+      .poll(
+        () =>
+          page
+            .locator(".statusline")
+            .evaluate((bar) =>
+              Math.abs(bar.getBoundingClientRect().bottom - window.innerHeight),
+            ),
+        { message: `${size.width} resized command bar` },
+      )
+      .toBeLessThan(1);
     await measure(page, `${size.width}-resized`);
     await context.close();
   }
