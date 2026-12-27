@@ -119,10 +119,29 @@ test("CI uses PR SHAs, requires native membership and draft status above main", 
   assert.equal(check().status, 0);
   pr.stack = { number: 1 };
   pr.draft = false;
+  pr.body =
+    "## Rollback\r\nAction: Revert this PR\r\nVerify: Run the parser tests";
   assert.match(check().stderr, /draft/u);
   pr.base = { ref: "main", sha: main };
   assert.match(check().stderr, /tests\/fuzz\/cargo, tools\/oxlint\/anti-slop/u);
   pr.head.sha = base;
   pr.stack = undefined;
   assert.equal(check().status, 0);
+});
+
+test("ready PRs require an independent rollback action and verification in the section", (t) => {
+  const { run, main } = fixture(t);
+  for (const body of [
+    null,
+    "## Rollback\nAction: <!-- revert -->\nVerify: check",
+    "## Rollback\nAction: TBD\nVerify: check",
+    "## Rollback\nAction: Revert the commit\n## Other\nVerify: check",
+  ]) {
+    const result = run("--pr", "", {
+      base: { sha: main, ref: "main" },
+      head: { sha: main },
+      body,
+    });
+    assert.match(result.stderr, /Fill in ## Rollback/u);
+  }
 });
