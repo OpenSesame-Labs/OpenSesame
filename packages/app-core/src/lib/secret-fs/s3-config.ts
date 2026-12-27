@@ -10,7 +10,7 @@ import { Redacted } from "effect";
 import type { S3FilesConfig } from "./s3.js";
 
 /** Field names as the catalog declares them. */
-export const S3_PROVIDER_ID = "s3";
+export { S3_PROVIDER_ID } from "./s3-provider.js";
 
 export type S3Saved = Readonly<{
   fields: Readonly<Record<string, string>>;
