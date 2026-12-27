@@ -1,5 +1,4 @@
 import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
-import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import {
   acceptsDraftUsername,
   nameForPickedFile,
@@ -69,7 +68,7 @@ export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
   const round = readKeptDraftId(useSearchParams()[0]) ?? batch;
   const [sealed, renew] = useReducer((count: number) => count + 1, 0);
   if (mode === "new" && kind !== undefined && !itemTypeRegistry().has(kind)) {
-    return <UnknownItemType />;
+    return <UnknownItemType kind={kind} />;
   }
   return (
     <EditorForm
@@ -281,7 +280,6 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       formRef.current?.dispatchEvent(
         new Event("os-edit-committed", { bubbles: true }),
       );
-      signalRecommendation("item.saved");
       land(draftTypeId, result, then, `/vault/${result.id}${fromList}`);
     } finally {
       setSaving(false);

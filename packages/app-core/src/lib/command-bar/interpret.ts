@@ -61,7 +61,7 @@ export async function interpretCommand(
     return {
       source: "none",
       reason:
-        "No match. Try “copy password for …” or “go to vault”. Freer phrasing uses this device's own model — pick it under Settings › AI models.",
+        "No match. Try “go to vault”. For commands in your own words, choose the browser model in Settings › Features › On-device model.",
     };
   }
 

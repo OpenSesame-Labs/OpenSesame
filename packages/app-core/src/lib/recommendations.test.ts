@@ -43,6 +43,7 @@ describe("the recommendation registry", () => {
     const anchors = new Set([
       // Settings › Security's own panel (`VaultKeyProtectionPanel`).
       "/settings/security#vault-key-protection",
+      ...FEATURES.map((feature) => `/settings/features/${feature.id}`),
       ...FEATURES.map((feature) => `/settings/features#feature-${feature.id}`),
       ...INTEGRATIONS.map(
         (entry) => `/settings/integrations#integration-${entry.id}`,

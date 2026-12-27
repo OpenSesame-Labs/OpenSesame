@@ -22,7 +22,7 @@ import { readCommand } from "@opensesame/app-core/lib/command-bar/parse.js";
 import type { InterpretResult } from "@opensesame/app-core/lib/command-bar/types.js";
 import { capabilityPorts } from "@opensesame/app-core/lib/configuration/capabilities-ports.js";
 import { kvSeams } from "@opensesame/app-core/lib/kv.js";
-import { createItem } from "@opensesame/vault-core";
+import { createItem, manualPassword } from "@opensesame/vault-core";
 import {
   act,
   cleanup,
@@ -32,7 +32,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import { Link, MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import { CommandBar } from "./CommandBar.js";
@@ -119,6 +119,7 @@ function renderBar() {
   const item = createItem("account", "Mailbox");
   if (item.kind !== "account") throw new Error("expected an account fixture");
   item.username = "alice@example.test";
+  item.methods = [manualPassword("password", "demo", item.createdAt)];
   Object.assign(vaultHooksSeams, {
     useVault: () => ({ items: [item], status: "unlocked" }),
     useCopySecret: () => copy,
@@ -127,6 +128,7 @@ function renderBar() {
     <MemoryRouter initialEntries={["/vault"]}>
       <CommandBar />
       <Location />
+      <Link to="/settings">Settings</Link>
     </MemoryRouter>,
   );
   return screen.getByRole<HTMLInputElement>("combobox", { name: "Command" });
@@ -191,6 +193,24 @@ describe("CommandBar activation ownership", () => {
     );
     expect(interpret).toHaveBeenCalledOnce();
     expect(screen.getByRole("status").textContent).toBe("Opened /connections");
+  });
+
+  it("drops a password copy suggestion if the clipboard finishes on another screen", async () => {
+    await activateFixture(async (text) => readCommand(text));
+    const pending = gate();
+    copy.mockImplementation(async () => {
+      await pending.wait;
+      return "copied";
+    });
+    const field = renderBar();
+    const user = userEvent.setup();
+    await user.type(field, "copy password for Mailbox{Enter}");
+    await waitFor(() => expect(copy).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("link", { name: "Settings" }));
+    await act(async () => pending.open());
+    await waitFor(() => expect(field.disabled).toBe(false));
+    expect(screen.getByTestId("where").textContent).toBe("/settings");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it.each([

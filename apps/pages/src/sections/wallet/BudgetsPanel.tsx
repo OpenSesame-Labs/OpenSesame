@@ -29,6 +29,7 @@ import {
 } from "../../components/Icons.js";
 import { RecordWorkspace } from "../../components/RecordWorkspace.js";
 import { StatusNote } from "../../components/StatusNote.js";
+import "./budgets.css";
 import { useVault } from "../../lib/vault/hooks.js";
 import {
   useWalletRecords,
@@ -54,7 +55,10 @@ function failText(caught: BoundaryValue): string {
 function BudgetEditor({
   initial,
   onSave,
-}: { initial: Draft; onSave: (draft: Draft) => void }) {
+}: {
+  initial: Draft;
+  onSave: (draft: Draft) => void;
+}) {
   const { items } = useVault();
   const instruments = listPaymentInstruments(items);
   const [draft, setDraft] = useState(initial);
@@ -91,10 +95,12 @@ function BudgetEditor({
       <section className="detail__group">
         <h2 className="detail__grouphead">Budget</h2>
         <div className="field">
-          <label htmlFor="budget-ceiling">Ceiling (subunits)</label>
+          <label htmlFor="budget-ceiling">
+            Spending limit in the smallest currency unit
+          </label>
           <input
             id="budget-ceiling"
-            aria-label="Ceiling (subunits)"
+            placeholder="For example, 2500 cents for $25.00"
             inputMode="numeric"
             required
             pattern="[0-9]+"
@@ -111,11 +117,10 @@ function BudgetEditor({
           {instruments.map((item) => {
             const checked = draft.itemIds.includes(item.id);
             return (
-              <FieldRow key={item.id} label={item.name}>
-                <label className="check">
+              <div className="field" key={item.id}>
+                <label className="check budget-method">
                   <input
                     type="checkbox"
-                    aria-label={item.name}
                     checked={checked}
                     onChange={() =>
                       setDraft({
@@ -126,8 +131,9 @@ function BudgetEditor({
                       })
                     }
                   />
+                  <span>{item.name}</span>
                 </label>
-              </FieldRow>
+              </div>
             );
           })}
         </section>
@@ -205,7 +211,7 @@ function BudgetDetail({
       </div>
       <section className="detail__group">
         <h2 className="detail__grouphead">Budget</h2>
-        <FieldRow label="Ceiling">
+        <FieldRow label="Spending limit">
           <span className="frow__value">{formatUnits(selected.ceiling)}</span>
         </FieldRow>
         <FieldRow label="Available">
@@ -270,7 +276,7 @@ export function BudgetsPanel() {
   const selected = rows.find((row) => row.nodeId === selectedId);
   const query = new URLSearchParams(location.search);
   const draft = query.has("new")
-    ? { nodeId: null, name: "", ceiling: "0", itemIds: [] }
+    ? { nodeId: null, name: "", ceiling: "", itemIds: [] }
     : query.has("edit") && selected
       ? {
           nodeId: selected.nodeId,

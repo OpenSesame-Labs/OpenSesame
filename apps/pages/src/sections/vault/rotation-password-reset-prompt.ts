@@ -1,40 +1,48 @@
-import { pushNotice } from "@opensesame/app-core/lib/notices.js";
+import { connectorPagesOpen } from "@opensesame/app-core/lib/connect-roads.js";
+import {
+  hideToast,
+  showToast,
+  toastOf,
+} from "@opensesame/app-core/lib/notice-toast.js";
+import {
+  type StatusNoticeInput,
+  dismissNotice,
+  setStatusNotice,
+} from "@opensesame/app-core/lib/notices.js";
 import type { PasswordResetReadinessSnapshot } from "@opensesame/app-core/lib/password-reset/vault-ui-seam.js";
+import type { EffectivePlan } from "@opensesame/capability-composition";
 import type { itemRotationMode } from "@opensesame/vault-core";
+import {
+  RESET_APPROVAL_NEEDED,
+  resetSetup,
+} from "../../lib/setup-suggestions.js";
 
+const ID = "vault:password-reset-setup";
+
+/** Feedback for an explicit reset request, even when optional tips are off.
+ * One tray entry, reachable directly from the page, never a desktop alert. */
 export function promptConfigurePasswordReset(
   readiness: PasswordResetReadinessSnapshot,
-  navigate: (path: string) => void,
+  plan: EffectivePlan | null,
 ): void {
-  const reason = readiness.ok === false ? readiness.reason : "feature-off";
-  const body =
-    reason === "feature-off"
-      ? "Turn on Password reset under Settings › Features, then connect a computer-use runtime under Integrations and choose a model under AI."
-      : reason === "runtime"
-        ? "Connect a computer-use runtime under Settings › Integrations › Password reset."
-        : "Choose a model for password reset under Settings › Features › AI.";
-  pushNotice({
-    kind: "status",
+  if (readiness.ok) {
+    dismissNotice(ID);
+    hideToast(ID);
+    return;
+  }
+  const { text, step } = rotationGap(
+    readiness.reason,
+    plan,
+    connectorPagesOpen(),
+  );
+  const input: StatusNoticeInput = {
+    id: ID,
     tone: "info",
     title: "Password reset",
-    body,
-    act: {
-      label: "Settings",
-      icon: "settings",
-      opens: true,
-      run: () => {
-        if (reason === "runtime") {
-          navigate("/settings/integrations#integration-password-reset");
-          return;
-        }
-        if (reason === "model") {
-          navigate("/settings/features#feature-ai");
-          return;
-        }
-        navigate("/settings/features#feature-password-reset");
-      },
-    },
-  });
+    body: step?.body ?? text,
+  };
+  if (step) input.open = { label: "Settings", to: step.to };
+  showToast(toastOf(setStatusNotice(input)));
 }
 
 type ItemRotationMode = ReturnType<typeof itemRotationMode>;
@@ -58,28 +66,38 @@ export function rotationSummary(mode: ItemRotationMode): string | null {
 export const ROTATION_READY =
   "When a rotation comes due, Password reset changes it on the website for you.";
 
-/**
- * What is still missing before Password reset can change the password, and
- * the Settings row that fixes it — the same rows the bell-tray prompt opens.
- * Default installs no password reset, so `feature-off` is what most see.
- */
-export const ROTATION_GAP = {
-  "feature-off": {
-    text: "Password reset is off, so nothing changes the password yet. A rotation that comes due waits here until you turn it on.",
-    action: "Turn on password reset",
-    to: "/settings/features#feature-password-reset",
-  },
-  runtime: {
-    text: "Password reset has no computer-use runtime to sign in with yet, so a rotation that comes due waits here.",
-    action: "Connect a runtime",
-    to: "/settings/integrations#integration-password-reset",
-  },
-  model: {
-    text: "Password reset has no model chosen yet, so a rotation that comes due waits here.",
-    action: "Choose a model",
-    to: "/settings/features#feature-ai",
-  },
-} satisfies Record<
-  PasswordResetGap,
-  { text: string; action: string; to: string }
->;
+/** The panel and its notice agree on the next usable step. */
+export function rotationGap(
+  reason: PasswordResetGap,
+  plan: EffectivePlan | null,
+  routed: boolean,
+) {
+  const step = plan && resetSetup(plan, reason, routed);
+  if (!step) {
+    const starting =
+      reason === "feature-off" &&
+      plan?.capabilities["ai.password-reset"]?.approved;
+    const text =
+      reason === "approval"
+        ? RESET_APPROVAL_NEEDED
+        : starting
+          ? "Password reset isn’t ready yet. Try again in a moment."
+          : "Automatic reset is unavailable here. Change the password on the website, then update the saved password.";
+    return { text, step: null };
+  }
+  const text =
+    reason === "feature-off"
+      ? "Password reset is off. Scheduled changes wait until you set it up."
+      : reason === "runtime"
+        ? "Password reset still needs a remote browser to visit the website."
+        : "Password reset still needs an AI model to guide the remote browser.";
+  // The panel's adjacent sentence explains the goal. Keep the link
+  // short enough for its single-line control on phones.
+  const label =
+    reason === "feature-off"
+      ? "Turn on password reset"
+      : reason === "runtime"
+        ? "Set up a remote browser"
+        : "Set up an AI model";
+  return { text, step: { ...step, label } };
+}

@@ -1,6 +1,7 @@
 import type { ToastMessage } from "@opensesame/app-core/lib/notice-toast.js";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -12,6 +13,7 @@ import { useModalFocus } from "../lib/modal-focus.js";
 import { IconKey } from "./IconKey.js";
 import { IconAlert, IconInfo, IconX } from "./Icons.js";
 import { dismissContext } from "./notice-dismiss-context.js";
+import { SetupSession } from "./SetupTipSession.js";
 import "./inline-recommendations.css";
 
 type Actions = {
@@ -83,6 +85,11 @@ export function InlineRecommendations({
   const closeKey = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
   const showing = active && items.length > 0;
+  const session = useContext(SetupSession);
+  useLayoutEffect(() => {
+    session?.setPreview(showing);
+    return () => session?.setPreview(false);
+  }, [session, showing]);
   const reviewing = showing && open;
   const ids = items.map((item) => item.id).join("\0");
 

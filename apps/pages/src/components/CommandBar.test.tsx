@@ -300,6 +300,8 @@ describe("CommandBar — command or ask", () => {
     const field = commandField();
     await user.click(screen.getByRole("button", { name: "Command guide" }));
     const close = screen.getByRole("button", { name: "Close command guide" });
+    expect(screen.getByText(/In-app voice input is unavailable/)).toBeTruthy();
+    expect(screen.queryByText("Open voice settings")).toBeNull();
     expect(document.activeElement).toBe(close);
     await user.keyboard("{Escape}");
     expect(document.activeElement).toBe(field);

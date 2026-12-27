@@ -35,5 +35,9 @@ export function itemHasGenerator(typeId: string): boolean {
  */
 export function itemRotationWarning(typeId: string): string | null {
   if (itemRotationMode(typeId) !== "manual") return null;
-  return "Automatic rotation is unavailable for this item type. Requesting rotation does not generate a new value.";
+  if (typeId === "card")
+    return "For a replacement card, contact your card issuer. Edit this item to save the new details.";
+  if (typeId === "bank-account")
+    return "Contact your bank to change your account details, then edit the saved copy here.";
+  return "Requesting rotation does not generate a new value. Change it with your provider, then update the saved copy here.";
 }

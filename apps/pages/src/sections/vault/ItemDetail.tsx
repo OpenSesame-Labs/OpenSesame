@@ -1,5 +1,5 @@
 import { itemTypeId, typeLabel } from "@opensesame/vault-core";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import {
   ConcealedValue,
@@ -11,15 +11,16 @@ import {
 import { IconChevronLeft } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import { UpLink } from "../../components/UpLink.js";
-import { useVaultList } from "../../lib/vault-list-path.js";
 import { useVault, useVaultStore } from "../../lib/vault/hooks.js";
+import { useVaultList } from "../../lib/vault-list-path.js";
 import { ItemFields } from "./ItemFields.js";
 import { ItemGone } from "./ItemGone.js";
 import { useItemShare } from "./ItemShare.js";
 import { ItemTools } from "./ItemTools.js";
-import { RotationPanel } from "./RotationPanel.js";
 import { updateItemSecret } from "./item-secret-update.js";
+import { RotationPanel } from "./RotationPanel.js";
 import { useSharedItems } from "./use-shared-items.js";
+import { VaultSetupTip, VaultTipContext } from "./VaultSetupTip.js";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -37,6 +38,7 @@ export function ItemDetail() {
   const tomb = store.activeTomb?.() ?? "";
   const sharedItems = useSharedItems(tomb, items);
   const { copied, failed, copy } = useCopyFeedback();
+  const { offer } = useContext(VaultTipContext);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [confirmPurge, setConfirmPurge] = useState(false);
 
@@ -110,8 +112,12 @@ export function ItemDetail() {
         copied={copied}
         failed={failed}
         copy={copy}
-        onUpdateSecret={(next) => updateItemSecret(item, next, store.saveItem)}
+        onUpdateSecret={async (next) => {
+          await updateItemSecret(item, next, store.saveItem);
+          offer("updated");
+        }}
       />
+      {share?.open ? null : <VaultSetupTip item={item} />}
       <RotationPanel item={item} scope={guest ? "" : tomb} />
       {ceremony}
 

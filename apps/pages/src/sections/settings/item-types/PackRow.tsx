@@ -108,6 +108,7 @@ export function PackRowView({
         type="button"
         role="switch"
         className="pack__hit"
+        data-pack-id={row.id}
         aria-checked={row.checked}
         aria-busy={row.busy}
         aria-label={row.title}

@@ -1,16 +1,19 @@
+/** @vitest-environment jsdom */
 import {
-  type RecommendationTrigger,
-  subscribeRecommendationSignals,
-} from "@opensesame/app-core/lib/recommendations.js";
-import type { AccountItem, LoginMethod } from "@opensesame/vault-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+  type AccountItem,
+  type LoginMethod,
+  createCredential,
+} from "@opensesame/vault-core";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { MemoryRouter, useNavigate } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeAccount } from "./account.test-support.js";
 import {
-  accountCopied,
   accountSecretToCopy,
   canCopySecret,
+  vaultCopyActions,
 } from "./account-copy.js";
-import { makeAccount as makeListed } from "./section-items.test-support.js";
+import { useVaultTip } from "./VaultSetupTip.js";
 
 function withMethods(methods: LoginMethod[]): AccountItem {
   return { ...makeAccount({ id: "itm_c" }), methods };
@@ -59,31 +62,120 @@ describe("copying an account from the list", () => {
     expect(canCopySecret(empty)).toBe(false);
     expect(canCopySecret(withMethods([]))).toBe(false);
   });
+
+  it("offers autofill only after copying a whole password successfully", async () => {
+    const password = makeAccount({ id: "itm_c", password: "pw-1" }).methods[0];
+    if (!password) throw new Error("Missing password");
+    const account = withMethods([password, apiKey, token]);
+    const offer = vi.fn();
+    const copy = vi.fn(async () => "copied" as const);
+    const actions = vaultCopyActions(copy, offer);
+    const id = `${password.id}:password`;
+    await vaultCopyActions(async () => "unavailable", offer).copyCredential(
+      account,
+      id,
+    );
+    await actions.copyCredential(account, "k:key");
+    await actions.copyCredential(account, "unknown");
+    expect(offer).not.toHaveBeenCalled();
+    await actions.copyCredential(account, id);
+    expect(copy).toHaveBeenLastCalledWith("pw-1");
+    expect(offer).toHaveBeenCalledTimes(1);
+  });
 });
 
-describe("what an account's copy says to the recommender (ADR 0221)", () => {
-  let heard: RecommendationTrigger[] = [];
-  let stop = () => {};
-
-  beforeEach(() => {
-    heard = [];
-    stop = subscribeRecommendationSignals((trigger) => heard.push(trigger));
-  });
-  afterEach(() => stop());
-
-  it("says a password was copied when the account has one", () => {
-    accountCopied(makeListed({ id: "a", name: "GitHub" }))("copied");
-    expect(heard).toEqual(["password.copied"]);
+describe("autofill after a password copy from the list", () => {
+  it("offers it once for a successful whole password copy", async () => {
+    const offer = vi.fn();
+    const actions = vaultCopyActions(async () => "copied", offer);
+    await actions.copySecret(makeAccount({ password: "saved" }));
+    expect(offer).toHaveBeenCalledTimes(1);
   });
 
-  it("says nothing when the copy failed", () => {
-    accountCopied(makeListed({ id: "a", name: "GitHub" }))("failed");
-    expect(heard).toEqual([]);
+  it("handles the keyboard shortcut for a separate password credential", async () => {
+    const method = makeAccount({ password: "saved" }).methods[0];
+    if (method?.type !== "password") throw new Error("Missing password");
+    const offer = vi.fn();
+    const actions = vaultCopyActions(async () => "copied", offer);
+    await actions.copySecret(
+      createCredential({ ...method, pepper: true }, "Partial"),
+    );
+    expect(offer).not.toHaveBeenCalled();
+    await actions.copySecret(createCredential(method, "Whole"));
+    expect(offer).toHaveBeenCalledTimes(1);
   });
 
-  it("says nothing for an account with no password: autofill fills none", () => {
-    // Its copy falls back to an API key or token line.
-    accountCopied(makeListed({ id: "a", name: "API", methods: [] }))("copied");
-    expect(heard).toEqual([]);
+  it("skips unavailable clipboards, partial passwords, user names and tokens", async () => {
+    const offer = vi.fn();
+    const actions = vaultCopyActions(async () => "copied", offer);
+    const account = makeAccount({ password: "saved" });
+    await vaultCopyActions(async () => "unavailable", offer).copySecret(
+      account,
+    );
+    actions.copyUsername(account);
+    await actions.copySecret(withMethods([token]));
+    const method = account.methods[0];
+    if (method?.type !== "password") throw new Error("Missing password");
+    const partial = withMethods([{ ...method, pepper: true }]);
+    await actions.copySecret(partial);
+    await actions.copyCredential(partial, `${method.id}:password`);
+    expect(offer).not.toHaveBeenCalled();
+  });
+});
+
+function mount() {
+  return renderHook(() => ({ ...useVaultTip(), navigate: useNavigate() }), {
+    wrapper: MemoryRouter,
+  }).result;
+}
+
+afterEach(cleanup);
+
+describe("suggestions after a vault action", () => {
+  it("keeps the current action when an earlier copy finishes late", async () => {
+    const result = mount();
+    const { offer } = result.current;
+    const actions = vaultCopyActions(
+      async () => "copied",
+      () => offer("copied"),
+    );
+    const pending = actions.copySecret(makeAccount());
+    act(() => {
+      void result.current.navigate("/vault/next");
+    });
+    act(() => result.current.offer("updated"));
+    await act(async () => {
+      await pending;
+    });
+    expect(result.current.action).toBe("updated");
+  });
+
+  it("does not replay a successful copy on Back or offer after a failed copy", async () => {
+    const result = mount();
+    const { offer } = result.current;
+    const actions = vaultCopyActions(
+      async () => "copied",
+      () => offer("copied"),
+    );
+    await act(async () => {
+      await actions.copySecret(makeAccount());
+    });
+    expect(result.current.action).toBe("copied");
+    act(() => {
+      void result.current.navigate("/vault/next");
+    });
+    expect(result.current.action).toBeUndefined();
+    act(() => {
+      void result.current.navigate(-1);
+    });
+    expect(result.current.action).toBeUndefined();
+    const unavailable = vaultCopyActions(
+      async () => "unavailable",
+      () => result.current.offer("copied"),
+    );
+    await act(async () => {
+      await unavailable.copySecret(makeAccount());
+    });
+    expect(result.current.action).toBeUndefined();
   });
 });

@@ -4,17 +4,21 @@ import type {
   rotationScheduleFor,
 } from "@opensesame/app-core/lib/vault/rotation-queue.js";
 import type { VaultItem } from "@opensesame/vault-core";
-import { Link } from "react-router";
+import { useContext } from "react";
+import { Link, useLocation } from "react-router";
+import { useComposition } from "../../bindings/capabilities.js";
+import { useConnectorRoads } from "../../bindings/connector-roads.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconRefresh } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 import {
-  ROTATION_GAP,
   ROTATION_READY,
+  rotationGap,
   rotationSummary,
 } from "./rotation-password-reset-prompt.js";
 import { useRotationPanel } from "./use-rotation-panel.js";
+import { VaultTipContext } from "./VaultSetupTip.js";
 
 function date(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -73,23 +77,31 @@ function Explainer({
   /** `null` while Password reset's readiness is still being read. */
   readiness: PasswordResetReadinessSnapshot | null;
 }) {
+  const { plan } = useComposition();
+  const { action } = useContext(VaultTipContext);
+  const { state } = useLocation();
+  const roads = useConnectorRoads();
   const gap =
     mode === "automatic" && readiness?.ok === false
-      ? ROTATION_GAP[readiness.reason]
+      ? rotationGap(readiness.reason, plan, roads.pages)
       : null;
+  // An edit already has one place for the optional setup link.
+  const updated = action === "updated" || state?.passwordUpdated === true;
+  const setup =
+    updated && readiness?.ok === false && readiness.reason === "feature-off"
+      ? null
+      : gap?.step;
   return (
     <>
       <p className="hint">{rotationSummary(mode)}</p>
       {mode === "automatic" && readiness?.ok ? (
         <p className="hint">{ROTATION_READY}</p>
       ) : null}
-      {gap ? (
-        <>
-          <p className="hint">{gap.text}</p>
-          <Link className="btn btn--sm" to={gap.to}>
-            {gap.action}
-          </Link>
-        </>
+      {gap ? <p className="hint">{gap.text}</p> : null}
+      {setup ? (
+        <Link className="btn btn--sm" to={setup.to} state={{ fromSetup: true }}>
+          {setup.label}
+        </Link>
       ) : null}
     </>
   );
@@ -137,6 +149,7 @@ export function RotationPanel({
     mode,
     eligible,
     readiness,
+    payment,
     warning,
     schedule,
     event,
@@ -148,6 +161,14 @@ export function RotationPanel({
   } = useRotationPanel(item, scope);
 
   if (mode === "none" || item.deletedAt !== null) return null;
+  if (payment) {
+    return (
+      <section className="detail__group" aria-label="Updating payment details">
+        <h2 className="detail__grouphead">Updating payment details</h2>
+        <p className="hint">{warning}</p>
+      </section>
+    );
+  }
   if (!scope) {
     const heading =
       item.kind === "account" ? "Password generator" : "Generator";

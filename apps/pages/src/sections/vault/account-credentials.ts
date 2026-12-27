@@ -24,6 +24,7 @@ export type CredentialChoice = {
   type: LoginMethod["type"];
   /** The one the `y` key copies for an account. */
   primary?: boolean;
+  wholePassword?: boolean;
 };
 
 const hasText = (value: string) => value.trim() !== "";
@@ -37,7 +38,8 @@ function bareChoices(
   const title = methodTitle(methods, method);
   switch (method.type) {
     case "password": {
-      const out = handoff(producePassword(method));
+      const produced = producePassword(method);
+      const out = handoff(produced);
       if (out === null || out.now === "") return [];
       const choices: Bare[] = [
         {
@@ -45,6 +47,7 @@ function bareChoices(
           label: title,
           read: () => out.now,
           primary: true,
+          wholePassword: produced.status === "ok",
         },
       ];
       // A pepper in the middle leaves a rest to copy after the person's own.

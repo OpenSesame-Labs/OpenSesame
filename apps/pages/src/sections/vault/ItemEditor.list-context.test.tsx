@@ -24,6 +24,7 @@ import {
   vaultListPath,
   withoutListContext,
 } from "../../lib/vault-list-path.js";
+import { makeAccount } from "./account.test-support.js";
 import {
   batchNextPath,
   continueBatch,
@@ -31,6 +32,7 @@ import {
   recentBatchIds,
 } from "./EditorActions.js";
 import { ItemEditor } from "./ItemEditor.js";
+import { persistEditorDraft } from "./item-editor-persist.js";
 
 const original = { ...vaultHooksSeams };
 const saveItem = vi.fn<(item: VaultItem, folder?: Folder) => Promise<void>>();
@@ -345,4 +347,43 @@ describe("batch run state", () => {
     expect(batchNextPath("note", null)).toBe("/vault/new/note");
     expect(batchNextPath("note", "work")).toBe("/vault/new/note?folder=work");
   });
+});
+
+describe("password change suggestions from the full editor", () => {
+  it.each([
+    { change: true, succeeds: true },
+    { change: false, succeeds: true },
+    { change: true, succeeds: false },
+  ])(
+    "reports only a saved password change for %o",
+    async ({ change, succeeds }) => {
+      const originalAccount = makeAccount({ password: "original" });
+      const draft = makeAccount({ password: change ? "updated" : "original" });
+      const write = vi.fn(async () => {
+        if (!succeeds) throw new Error("save failed");
+      });
+      const result = await persistEditorDraft({
+        draft,
+        existing: originalAccount,
+        items: [originalAccount],
+        writer: { saveItem: write, saveItems: vi.fn() },
+        locate: () => ({ name: "Renamed", folderId: null }),
+        pendingDeliveryId: undefined,
+        issuanceKey: "",
+        rememberIssued: vi.fn(),
+        clearDelivery: vi.fn(),
+      });
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(result).toEqual(
+        succeeds
+          ? {
+              ok: true,
+              id: originalAccount.id,
+              folderId: null,
+              ...(change && { passwordUpdated: true }),
+            }
+          : { ok: false, message: "save failed" },
+      );
+    },
+  );
 });

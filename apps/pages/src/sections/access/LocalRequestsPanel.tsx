@@ -3,6 +3,7 @@ import "./local-authority.css";
 import "./access-record-choices.css";
 import type { InboxStatusFilter } from "@opensesame/app-core/lib/configuration/inbox-triage.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
+import { SetupTip } from "../../components/SetupTip.js";
 import { AccessRecords } from "./AccessRecords.js";
 import { LocalRequestsCommands } from "./local-requests-commands.js";
 import { LocalRequestsPanelBody } from "./local-requests-panel-body.js";
@@ -66,6 +67,9 @@ export function LocalRequestsPanel({ tomb }: { tomb: string }) {
             message={model.error}
           />
           <output>{model.message}</output>
+          {model.message && !disabled && !selectionState.creating ? (
+            <SetupTip topic="alerts" />
+          ) : null}
         </>
       }
     >

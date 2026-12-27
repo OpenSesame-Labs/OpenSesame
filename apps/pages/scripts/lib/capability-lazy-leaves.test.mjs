@@ -190,8 +190,14 @@ test("keeps password-reset mailbox leaves within their matching optional capabil
     );
   }
 });
-test("keeps backup SDKs and authority UI in separate lazy capability chunks", () => {
+
+test("keeps connector leaves and authority UI in separate lazy capability chunks", () => {
   const paths = [
+    [
+      "/packages/app-core/src/lib/ai-connections/types.ts",
+      "connectors.external",
+      "ai-connection-types",
+    ],
     [
       "/packages/app-core/src/lib/secret-backends/bitwarden.worker.ts",
       "connectors.external",
@@ -218,20 +224,12 @@ test("keeps backup SDKs and authority UI in separate lazy capability chunks", ()
       lazyLeafChunk(path, { classification: "optional", capability }),
       chunk,
     );
-    assert.equal(
-      lazyLeafChunk(path, {
-        classification: "core",
-        capability: "shell.navigation",
-      }),
-      undefined,
-    );
-    assert.equal(
-      lazyLeafChunk(path, {
-        classification: "optional",
-        capability: "sharing.live",
-      }),
-      undefined,
-    );
+    for (const other of [
+      { classification: "core", capability: "shell.navigation" },
+      { classification: "optional", capability: "sharing.live" },
+    ]) {
+      assert.equal(lazyLeafChunk(path, other), undefined);
+    }
   }
 });
 const nativeOwner = {

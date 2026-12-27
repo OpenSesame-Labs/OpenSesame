@@ -333,7 +333,7 @@ describe("the recommender", () => {
     await settle();
     const [notice] = listNotices();
     expect(notice?.id).toBe("recommend.password-reset-model");
-    expect(notice?.open?.to).toBe("/settings/features#feature-ai");
+    expect(notice?.open?.to).toBe("/settings/features/password-reset");
   });
 
   it("stays silent when guidance is switched off during the readiness check", async () => {

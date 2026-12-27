@@ -8,11 +8,10 @@
  *
  * Path 2 (configured): following the notice's Settings action and turning
  * Password reset on routes the same key through the installed readiness
- * seam; the tray asks for whichever prerequisite is missing. A deployment
- * may already provide an anonymous computer-use runtime, in which case it
- * asks for a model instead. The queued/in-progress state with readiness ok
- * needs the seam double and is covered by RotationPanel.test.tsx; no
- * in-page stub can install a module seam without a test-only hook.
+ * seam. A locally sealed vault has no browser approval to dispatch changes.
+ * Confirm the same fallback in Settings and the tray without asking anyone
+ * to download a model or connect a provider. Approved browser setup and
+ * queueing are covered by ResetSetupCheck and RotationPanel tests.
  *
  * No loopback API is called: the static origin harness serves dist/ and
  * every assertion is on DOM the person would see.
@@ -22,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   accountTypeOn,
-  addCapabilities,
+  activateCapabilitySwitch,
   sealWithPin,
 } from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
@@ -90,31 +89,70 @@ try {
   await page.getByRole("button", { name: "Save item" }).first().click();
   await page.waitForURL((url) => /\/vault\/[^/]+$/.test(url.pathname));
   const itemUrl = page.url();
+  assert.equal(
+    await page
+      .locator(".setup-tip a")
+      .filter({ hasText: /remote browser/ })
+      .count(),
+    0,
+    "saving a new login is distinct from changing an existing password",
+  );
 
-  // Path 1a: the rotation panel prompts to configure.
+  // The rotation panel prompts for setup.
   const rotation = page.getByRole("region", { name: "Rotation" });
   await rotation.waitFor({ timeout: 15000 });
   await rotation
     .getByRole("button", { name: /Request password rotation/ })
     .click();
-  let tray = await openTray(page);
-  await tray.getByText("Password reset", { exact: true }).first().waitFor();
-  await tray.getByText(/Turn on Password reset/).waitFor();
+  const tray = await openTray(page);
+  const prompt = tray.getByRole("article").filter({
+    has: page.getByText("Password reset", { exact: true }),
+  });
+  await prompt.getByText(/Turn on Password reset/).waitFor();
   assert.equal(
-    await tray.getByRole("button", { name: "Settings" }).count(),
+    await prompt.getByRole("button", { name: "Settings", exact: true }).count(),
     1,
     "the not-configured notice carries a Settings action",
   );
+  await prompt.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.waitForURL((url) =>
+    url.pathname.endsWith("/settings/features/password-reset"),
+  );
+  await tray.waitFor({ state: "detached" });
+  const toggle = page.getByRole("switch", {
+    name: "Password reset",
+    exact: true,
+  });
+  await toggle.waitFor();
+
+  // Turn on Password reset directly from the page the notice opened.
+  await activateCapabilitySwitch(page, toggle);
+  const setup = page.locator(".reset-setup");
+  await setup.getByText("Remote browser and AI setup").click();
+  const blocked = /permission to start automatic password changes/;
+  await setup.getByText(blocked).waitFor();
+  assert.equal(await setup.getByRole("link").count(), 0);
+  const item = new URL(itemUrl);
+  await page.evaluate((route) => {
+    history.pushState(null, "", route);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, `${item.pathname}${item.search}${item.hash}`);
+  await rotation.getByText(blocked).waitFor({ timeout: 15000 });
+  await rotation
+    .getByRole("button", { name: /Request password rotation/ })
+    .click();
+  await openTray(page);
+  await prompt.getByText(blocked).waitFor();
+  assert.equal(await prompt.count(), 1, "one notice, updated in place");
+  assert.equal(
+    await prompt.getByRole("button", { name: "Settings", exact: true }).count(),
+    0,
+    "an unapproved browser is never sent back through setup",
+  );
   await closeTray(page);
 
-  // Path 1b: the editor generates locally without starting a provider reset.
-  await page.evaluate(
-    (route) => {
-      history.pushState(null, "", route);
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    },
-    `${new URL(itemUrl).pathname}/edit`,
-  );
+  // A local password remains available without permission to change the website.
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
   const password = page.getByLabel("Password", { exact: true });
   await password.waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: "Show password" }).click();
@@ -126,58 +164,10 @@ try {
     "the editor generates a new local password",
   );
 
-  // Path 2: turn the feature on the way a person does, then the same key
-  // reaches readiness and names the missing prerequisite. The switch is on when
-  // the plan commits; the readiness seam is installed when the module leaves
-  // "starting". A document load would lock this vault, so the item is
-  // opened in place, the way the other walks move.
-  await addCapabilities(page, ["Password reset"]);
-  await page.waitForFunction(() => {
-    const found = document.querySelector(
-      '[role="switch"][data-capability-title="Password reset"]',
-    );
-    return (
-      found?.getAttribute("aria-checked") === "true" &&
-      found?.getAttribute("aria-busy") !== "true"
-    );
-  });
-  const starting = page
-    .locator("#feature-password-reset")
-    .getByRole("img", { name: "starting", exact: true });
-  if ((await starting.count()) === 0) {
-    await starting.waitFor({ state: "visible", timeout: 1000 }).catch(() => {});
-  }
-  await starting.waitFor({ state: "hidden", timeout: 15000 });
-  const item = new URL(itemUrl);
-  await page.evaluate((route) => {
-    history.pushState(null, "", route);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }, `${item.pathname}${item.search}${item.hash}`);
-  const rotationAgain = page.getByRole("region", { name: "Rotation" });
-  await rotationAgain.waitFor({ timeout: 15000 });
-  await rotationAgain
-    .getByRole("button", { name: /Request password rotation/ })
-    .click();
-  tray = await openTray(page);
-  const needsRuntime = tray.getByText(
-    /^Connect a computer-use runtime under Settings/,
-  );
-  const needsModel = tray.getByText(
-    /^Choose a model for password reset under Settings/,
-  );
-  await needsRuntime.or(needsModel).first().waitFor();
-  const expectedDestination = (await needsRuntime.isVisible())
-    ? "/settings/integrations#integration-password-reset"
-    : "/settings/features#feature-ai";
-  await tray.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.waitForURL((url) =>
-    `${url.pathname}${url.hash}`.endsWith(expectedDestination),
-  );
-
   assert.deepEqual(harness.failures, []);
   await context.close();
   console.log(
-    "Vault password-reset setup, local generation, and runtime readiness prompts passed.",
+    "Vault password-reset setup, browser approval fallback, and local generation passed.",
   );
 } finally {
   await browser.close();

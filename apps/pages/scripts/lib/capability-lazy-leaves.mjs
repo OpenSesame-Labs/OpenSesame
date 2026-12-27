@@ -249,6 +249,14 @@ const LAZY_LEAVES = [
     "enterprise.directory-provisioning",
     "directory-signin-model",
   ],
+  // Model family predicates belong to Connections. Rollup's size floor can
+  // merge this small shared file with the on-device AI code as shell links
+  // change. It has no runtime imports and needs neither implementation.
+  [
+    "/packages/app-core/src/lib/ai-connections/types.ts",
+    "connectors.external",
+    "ai-connection-types",
+  ],
   // Keep the shared broker binding separate from both its panels and runtime.
   // Folding it into main makes the optional capability statically reachable;
   // folding it into the runtime makes session-connections import that runtime

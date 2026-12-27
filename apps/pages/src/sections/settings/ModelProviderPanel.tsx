@@ -2,6 +2,10 @@ import {
   type BrowserInferenceVerdict,
   browserInference,
 } from "@opensesame/app-core/lib/browser-inference.js";
+import {
+  type LocalModelAvailabilityState,
+  commandModelState,
+} from "@opensesame/app-core/lib/command-bar/model-availability.js";
 import { detectSpeechRecognition } from "@opensesame/app-core/lib/command-bar/speech.js";
 import {
   MODEL_PROVIDER_PRESETS,
@@ -10,11 +14,13 @@ import {
 import { subscribeModelKeys } from "@opensesame/app-core/lib/model-keys/active.js";
 import {
   type ModelProviderRecord,
-  NO_MODEL_PROVIDER,
+  NO_INFERENCE_CHOICE,
   type ResolvedModelPlane,
+  browserInferenceForCommands,
   loadModelProvider,
   resolveModelPlane,
   saveModelProvider,
+  withInference,
 } from "@opensesame/app-core/lib/model-provider.js";
 import {
   type ModelSlugOption,
@@ -23,10 +29,16 @@ import {
   voiceSlugOptions,
 } from "@opensesame/app-core/lib/model-slugs.js";
 import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { FailureNotice } from "../../components/FailureNotice.js";
+import { FormCommit } from "../../components/FormCommit.js";
+import { IconArrowRight, IconDownload } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { landFocus } from "../../lib/focus.js";
 import { GuideTarget } from "../../tutorial/registry/react.jsx";
+import { useSupportIfMounted } from "../../tutorial/support-access.js";
 import { ModelRoleSelects } from "./AiModelRoles.js";
+import { featureConfigPath } from "./feature-config-path.js";
 
 export type { ModelProviderPreset };
 export { MODEL_PROVIDER_PRESETS };
@@ -69,6 +81,107 @@ function SaveFlash({ flash }: { flash: Flash | null }) {
   );
 }
 
+function useModelChoice() {
+  const [record, setRecord] = useState<ModelProviderRecord>(loadModelProvider);
+  const [busy, setBusy] = useState(false);
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const commit = useCallback(async (next: ModelProviderRecord) => {
+    setBusy(true);
+    setFlash(null);
+    try {
+      await saveModelProvider(next);
+      setRecord(next);
+      setFlash({ tone: "ok", text: "Saved." });
+    } catch {
+      setFlash({
+        tone: "err",
+        text: "Could not save this choice on this device.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  return { record, busy, flash, commit };
+}
+
+/** Use the same text-only probe as the command bar. The Support panel
+ * owns the download and its explicit confirmation. Never replay a command. */
+function CommandModelSetup({
+  busy,
+  switchModel,
+}: {
+  busy: boolean;
+  switchModel: (() => void) | null;
+}) {
+  const support = useSupportIfMounted();
+  const [state, setState] = useState<LocalModelAvailabilityState>();
+  const open = support?.view.open;
+  useEffect(() => {
+    if (open) return;
+    let current = true;
+    void commandModelState().then((result) => {
+      if (current) setState(result);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open]);
+  if (!state) return null;
+  if (
+    switchModel &&
+    (state === "available" || (support && state !== "unavailable"))
+  )
+    return (
+      <FormCommit
+        label="Switch commands, Support and password changes to this browser’s AI"
+        busy={busy}
+        onClick={switchModel}
+      />
+    );
+  if (state === "available")
+    return (
+      <FormCommit
+        label="Try a command in your own words"
+        icon={<IconArrowRight size={18} />}
+        onClick={() => landFocus(document.getElementById("command-bar-input"))}
+      />
+    );
+  if (support && (state === "downloadable" || state === "downloading"))
+    return (
+      <FormCommit
+        label="Open Support for the on-device model download"
+        icon={<IconDownload size={18} />}
+        onClick={() => support.support.open()}
+      />
+    );
+  return (
+    <StatusMark
+      tone="warn"
+      label="The on-device model is unavailable in this browser."
+    />
+  );
+}
+
+/** A text command needs neither speech nor a model that can read a page.
+ * Keep any existing provider until the person chooses to replace it. */
+function CommandSetupPanel() {
+  const { record, busy, flash, commit } = useModelChoice();
+  return (
+    <>
+      <CommandModelSetup
+        busy={busy}
+        switchModel={
+          browserInferenceForCommands(record)
+            ? null
+            : () => void commit(withInference(record, NO_INFERENCE_CHOICE))
+        }
+      />
+      <SaveFlash flash={flash} />
+    </>
+  );
+}
+
 /**
  * Voice + inference role picks. Agent Harnesses configures hosted providers;
  * this panel only chooses which slug each role uses.
@@ -79,11 +192,13 @@ function SaveFlash({ flash }: { flash: Flash | null }) {
  */
 export function ModelProviderPanel({
   embedded = false,
-}: { embedded?: boolean } = {}) {
-  const [record, setRecord] = useState<ModelProviderRecord>(NO_MODEL_PROVIDER);
+  forReset = false,
+}: {
+  embedded?: boolean;
+  forReset?: boolean;
+} = {}) {
+  const { record, busy, flash, commit } = useModelChoice();
   const [verdict, setVerdict] = useState<BrowserInferenceVerdict | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [voiceOptions, setVoiceOptions] = useState<ModelSlugOption[]>(() =>
     voiceSlugOptions(detectSpeechRecognition() !== null),
   );
@@ -96,8 +211,6 @@ export function ModelProviderPanel({
   );
 
   useEffect(() => {
-    const stored = loadModelProvider();
-    setRecord(stored);
     const speechReady = detectSpeechRecognition() !== null;
     setVoiceOptions(voiceSlugOptions(speechReady));
     let live = true;
@@ -122,23 +235,6 @@ export function ModelProviderPanel({
 
   useSavedModelChoiceRefresh(verdict, setInferenceOptions);
 
-  const commit = useCallback(async (next: ModelProviderRecord) => {
-    setBusy(true);
-    setFlash(null);
-    try {
-      await saveModelProvider(next);
-      setRecord(next);
-      setFlash({ tone: "ok", text: "Saved." });
-    } catch {
-      setFlash({
-        tone: "err",
-        text: "Could not save this choice on this device.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }, []);
-
   const plane = verdict ? resolveModelPlane(record, verdict) : null;
   // No model is a choice the Inference select already shows, not an error:
   // a red × by the heading read as a key that closed it.
@@ -151,6 +247,7 @@ export function ModelProviderPanel({
     <div className="conn-tile" id={embedded ? "model-provider" : undefined}>
       <div className="conn-tile__body">
         <ModelRoleSelects
+          forReset={forReset}
           record={record}
           busy={busy}
           voiceOptions={voiceOptions}
@@ -159,6 +256,16 @@ export function ModelProviderPanel({
         />
         {embedded ? planeMark : null}
         <SaveFlash flash={flash} />
+        {forReset && !busy ? (
+          <p className="setup-tip">
+            <Link
+              to={featureConfigPath("password-reset")}
+              state={{ fromSetup: true }}
+            >
+              Check password reset setup
+            </Link>
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -176,9 +283,18 @@ export function ModelProviderPanel({
 
 /** The picker contributed to the AI section of Settings › Features. */
 export function EmbeddedModelProviderPanel() {
+  const { state } = useLocation();
+  const [params] = useSearchParams();
   return (
     <GuideTarget id="settings.model-provider">
-      <ModelProviderPanel embedded />
+      {state?.forCommands === true ? (
+        <CommandSetupPanel />
+      ) : (
+        <ModelProviderPanel
+          embedded
+          forReset={params.get("setup") === "password-reset"}
+        />
+      )}
     </GuideTarget>
   );
 }

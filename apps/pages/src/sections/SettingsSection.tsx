@@ -6,7 +6,12 @@ import {
   settingsTabsForGroup,
 } from "@opensesame/app-core/sections/settings-section-nav-model.js";
 import { type ComponentType, Suspense, useEffect } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import {
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useParams,
+} from "react-router";
 import { PageIndex } from "../components/PageIndex.js";
 import { MissingPart } from "../components/VaultShellSkeleton.js";
 import { useHashTarget } from "../lib/hash-target.js";
@@ -133,7 +138,8 @@ export function SettingsSection({
   panels?: Partial<SettingsPanels>;
 } = {}) {
   const resolvedPanels = { ...defaultPanels, ...panels };
-  const { hash, pathname, search } = useLocation();
+  const { hash, pathname, search, state } = useLocation();
+  const fromSetup = useNavigationType() === "PUSH" && state?.fromSetup === true;
   const { featureId, capabilityId } = useParams<{
     featureId?: string;
     capabilityId?: string;
@@ -180,7 +186,7 @@ export function SettingsSection({
             onSelect={setOpenPath}
           />
         )}
-        {form ? <SettingsPageIndex category={category} /> : null}
+        {form && !featureId ? <SettingsPageIndex category={category} /> : null}
         {form && ContributedPanel ? <ContributedPanel /> : null}
         {form && category === "general" ? (
           <>
@@ -204,7 +210,9 @@ export function SettingsSection({
         ) : null}
 
         {form && category === "vaults" ? <resolvedPanels.VaultsPanel /> : null}
-        {form && category === "item-types" ? <ItemTypesPanel /> : null}
+        {form && category === "item-types" ? (
+          <ItemTypesPanel setup={fromSetup ? state : undefined} />
+        ) : null}
         {form && category !== "security"
           ? contributedPanels.map(({ id, Panel }) => <Panel key={id} />)
           : null}

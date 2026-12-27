@@ -1,6 +1,6 @@
 import type { VaultItem } from "@opensesame/vault-core";
 import { describe, expect, it, vi } from "vitest";
-import { plainAccount } from "../account.test-support.js";
+import { pepperedAccount, plainAccount } from "../account.test-support.js";
 import { type CommandPorts, executeCommand } from "./execute.js";
 
 const portsFor = (
@@ -16,6 +16,29 @@ const portsFor = (
   vaultLocked: () => false,
 });
 
+it("reports only a successful whole password copy with no clipboard or item data", async () => {
+  const item = plainAccount("Mail", "demo", { username: "user" });
+  const onPasswordCopied = vi.fn();
+  const ports = { ...portsFor([item], []), onPasswordCopied };
+  const command = {
+    action: "copy_field",
+    query: "Mail",
+    field: "password",
+  } as const;
+  await executeCommand(command, { ...ports, copy: async () => "unavailable" });
+  await executeCommand({ ...command, field: "username" }, ports);
+  await executeCommand(command, { ...ports, vaultLocked: () => true });
+  const split = {
+    ...ports,
+    items: () => [pepperedAccount("Mail", "abcdef", "-2")],
+  };
+  await executeCommand(command, split);
+  await executeCommand({ ...command, field: "rest" }, split);
+  expect(onPasswordCopied).not.toHaveBeenCalled();
+  await executeCommand(command, ports);
+  expect(onPasswordCopied.mock.calls).toEqual([[]]);
+});
+
 describe("executeCommand copy_field for an account with no password", () => {
   it("copies an API key's header line when the account has no password, and says nothing is there for an empty one", async () => {
     const base = plainAccount("Billing", "unused");
@@ -24,10 +47,12 @@ describe("executeCommand copy_field for an account with no password", () => {
       methods: [{ id: "k", type: "api-key", key, header: "X-Api-Key" }],
     });
     const copied: string[] = [];
+    const onPasswordCopied = vi.fn();
     const done = await executeCommand(
       { action: "copy_field", field: "password", query: "bill" },
-      portsFor([keyed("ak_9")], copied),
+      { ...portsFor([keyed("ak_9")], copied), onPasswordCopied },
     );
+    expect(onPasswordCopied).not.toHaveBeenCalled();
     expect(done).toEqual({ ok: true, message: "Copied password for Billing" });
     expect(copied).toEqual(["X-Api-Key: ak_9"]);
 

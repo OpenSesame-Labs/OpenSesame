@@ -1,17 +1,27 @@
 import type { CommandVoiceProps } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import type { SlashSuggestion } from "@opensesame/app-core/lib/command-bar/slash.js";
+import { isFunction, isString } from "@opensesame/os-domain";
 import type { ComponentType, FormEvent, RefObject } from "react";
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { Link } from "react-router";
-import { useCapability } from "../bindings/capabilities.js";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Link, useLocation } from "react-router";
+import { useComposition } from "../bindings/capabilities.js";
 import { toggleCommandBarMic } from "../lib/command-bar/focus.js";
 import type { useFieldSearch } from "../lib/command-bar/use-field-search.js";
+import { landFocus } from "../lib/focus.js";
+import { featureSetup } from "../lib/setup-suggestions.js";
 import {
   COMMAND_LIST_ID,
   commandOptionId,
   type useCommandSuggestions,
 } from "./CommandSuggestions.js";
 import { IconArrowRight, IconTerminal, IconX } from "./Icons.js";
+import { SetupTip } from "./SetupTip.js";
 
 function RunKey({ off }: { off: boolean }) {
   return (
@@ -49,18 +59,14 @@ type FormProps = {
 };
 function fieldKey(
   event: React.KeyboardEvent<HTMLInputElement>,
-  { listening, notice, setNotice, search, suggestions, choose }: FormProps,
+  { listening, search, suggestions, choose }: FormProps,
 ) {
+  if (event.nativeEvent.isComposing) return;
   if (listening) {
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter") {
       event.preventDefault();
       toggleCommandBarMic();
     }
-    return;
-  }
-  if (event.key === "Escape" && notice !== null) {
-    event.preventDefault();
-    setNotice(null);
     return;
   }
   if (
@@ -172,7 +178,7 @@ export function CommandBarForm(props: FormProps) {
 export const guideId = "command-guide";
 
 function VoiceHint({ ready, close }: { ready: boolean; close: () => void }) {
-  const feature = useCapability("support.local-ai");
+  const { plan } = useComposition();
   if (ready)
     return (
       <p>
@@ -181,7 +187,13 @@ function VoiceHint({ ready, close }: { ready: boolean; close: () => void }) {
         secrets.
       </p>
     );
-  if (!feature?.distributed || !feature.permitted || feature.approved) {
+  const speech =
+    ("SpeechRecognition" in globalThis &&
+      isFunction(globalThis.SpeechRecognition)) ||
+    ("webkitSpeechRecognition" in globalThis &&
+      isFunction(globalThis.webkitSpeechRecognition));
+  const setup = speech && plan && featureSetup(plan, "assist");
+  if (!setup) {
     return (
       <p>
         In-app voice input is unavailable here. Use your device’s voice controls
@@ -195,11 +207,7 @@ function VoiceHint({ ready, close }: { ready: boolean; close: () => void }) {
         Turn on <strong>On-device model</strong> to show the mic in supported
         browsers. Your browser may process audio online. Never dictate secrets.
       </p>
-      <Link
-        to="/settings/features#feature-ai"
-        state={{ focusCapability: "support.local-ai" }}
-        onClick={close}
-      >
+      <Link to={setup.to} state={{ fromSetup: true }} onClick={close}>
         Open voice settings
       </Link>
     </>
@@ -273,6 +281,36 @@ export function commandPlaceholder(asks: boolean, touch: boolean): string {
     : "Type a command or /help for keyboard and voice";
 }
 
+type Topic = "assist" | "autofill";
+
+/** The command bar survives navigation. Keep a suggestion and its result
+ * together, even when the clipboard write finishes after the user leaves. */
+export function useCommandNotice() {
+  const { key } = useLocation();
+  // Voice recording owns a recognizer for the life of setNotice. Only
+  // reporting a command result should depend on the current location.
+  const [result, setNotice] = useState<
+    string | { message: string; topic: Topic; key: string } | null
+  >(null);
+  const report = useCallback(
+    (message: string, topic?: Topic) => {
+      setNotice(topic ? { message, topic, key } : message);
+    },
+    [key],
+  );
+  const offer = isString(result) ? null : result;
+  const stale = offer !== null && offer.key !== key;
+  useEffect(() => {
+    if (stale) setNotice(null);
+  }, [stale]);
+  return {
+    notice: isString(result) ? result : stale ? null : (offer?.message ?? null),
+    tip: stale ? null : (offer?.topic ?? null),
+    setNotice,
+    report,
+  };
+}
+
 /** Success and failure notices clear on their own so the strip cannot cover the shell. */
 const COMMAND_NOTICE_DISMISS_MS = 4000;
 
@@ -280,44 +318,66 @@ export function CommandBarNotice({
   notice,
   setNotice,
   open,
+  tip,
 }: {
   notice: string | null;
   setNotice: (next: string | null) => void;
   open: boolean;
+  tip: Topic | null;
 }) {
+  const status = useRef<HTMLOutputElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   useEffect(() => {
-    if (notice === null) return;
-    const timer = setTimeout(() => {
-      setNotice(null);
+    if (notice === null || open) {
+      setHovered(false);
+      setFocused(false);
+      return;
+    }
+    if (hovered || focused) return;
+    // A suggestion can mount after the status. Give it more reading time
+    // only when it actually appeared.
+    let timer = setTimeout(() => {
+      if (status.current?.querySelector(".setup-tip")) {
+        timer = setTimeout(() => setNotice(null), 8000);
+      } else setNotice(null);
     }, COMMAND_NOTICE_DISMISS_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [notice, setNotice]);
-
-  useEffect(() => {
-    if (notice === null) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setNotice(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [notice, setNotice]);
+  }, [notice, setNotice, hovered, focused, open]);
 
   if (notice === null || open) return null;
 
   return (
-    <output className="command-bar__status" aria-live="polite">
-      <span className="command-bar__status-text">{notice}</span>
+    <output
+      className="command-bar__status"
+      aria-live="polite"
+      ref={status}
+      onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      <span className="command-bar__status-text">
+        {notice}
+        {tip ? (
+          <SetupTip
+            topic={tip}
+            onOpen={() => setNotice(null)}
+            onDismiss={() => setNotice(null)}
+          />
+        ) : null}
+      </span>
       <button
         type="button"
         className="icon-btn command-bar__status-dismiss"
         aria-label="Dismiss command status"
         title="Dismiss"
-        onClick={() => {
+        onClick={(event) => {
           setNotice(null);
+          if (event.detail === 0)
+            landFocus(document.getElementById("command-bar-input"));
         }}
       >
         <IconX size={14} />

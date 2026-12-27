@@ -37,8 +37,8 @@ import {
   CommandBarForm,
   CommandBarNotice,
   CommandGuide,
+  useCommandNotice,
 } from "./command-bar-form.js";
-
 import { useCoarsePointer } from "./use-coarse-pointer.js";
 
 import "./command-bar.css";
@@ -62,7 +62,7 @@ function useCommandRunner() {
   const { items, status: vaultStatus } = useVault();
   const [value, setValue] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { notice, setNotice, tip, report } = useCommandNotice();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { canAsk, support } = useSupportRoad(assist != null);
@@ -114,10 +114,20 @@ function useCommandRunner() {
             setValue("");
             return;
           }
-          setNotice(interpreted.reason);
+          report(
+            interpreted.reason,
+            !assist && !text.startsWith("/") ? "assist" : undefined,
+          );
           return;
         }
+        let topic: "assist" | "autofill" | undefined =
+          !assist && interpreted.command.action === "help"
+            ? "assist"
+            : undefined;
         const outcome = await executeCommand(interpreted.command, {
+          onPasswordCopied: () => {
+            topic = "autofill";
+          },
           navigate: (path) => {
             if (current()) ports.navigate(path);
           },
@@ -127,14 +137,26 @@ function useCommandRunner() {
           vaultLocked: () => !current() || ports.vaultLocked(),
         });
         if (!current()) return;
-        setNotice(outcome.message);
+        report(outcome.message, topic);
         if (outcome.ok) setValue("");
       } finally {
         if (!current()) setNotice(null);
         setBusy(false);
       }
     },
-    [activation, assist, base, busy, canAsk, names, navigate, ports, support],
+    [
+      activation,
+      assist,
+      base,
+      busy,
+      canAsk,
+      names,
+      navigate,
+      ports,
+      report,
+      setNotice,
+      support,
+    ],
   );
 
   return {
@@ -150,15 +172,13 @@ function useCommandRunner() {
     setGuideOpen,
     Voice: assist?.Voice,
     asks: assist != null,
+    tip,
   };
 }
 
 export { commandPlaceholder } from "./command-bar-form.js";
 
-/**
- * Shell omnibox. With no model it runs parsed commands: navigate, search,
- * copy. A model adds interpretation, the mic, and the ask road.
- */
+/** An optional model adds interpretation and speech to local commands. */
 function useCommandBar() {
   const runner = useCommandRunner();
   const { value, setValue, setNotice, busy, run, names } = runner;
@@ -252,6 +272,7 @@ export function CommandBar() {
   return (
     <search
       className="command-bar"
+      data-owns-escape={notice !== null ? "" : undefined}
       ref={barRef}
       onFocus={(event) => {
         if (event.target === runner.input.current) setGuideOpen(false);
@@ -262,14 +283,17 @@ export function CommandBar() {
       }}
       onKeyDownCapture={(event) => {
         if (
-          !guideOpen ||
+          (!guideOpen && (notice === null || listening)) ||
           event.key !== "Escape" ||
-          event.nativeEvent.isComposing
+          event.nativeEvent.isComposing ||
+          event.defaultPrevented
         )
           return;
         event.preventDefault();
         event.stopPropagation();
-        closeGuide();
+        if (guideOpen) return closeGuide();
+        setNotice(null);
+        runner.input.current?.focus();
       }}
     >
       <CommandBarForm
@@ -317,6 +341,7 @@ export function CommandBar() {
         </output>
       ) : (
         <CommandBarNotice
+          tip={runner.tip}
           notice={notice}
           setNotice={setNotice}
           open={suggestions.open}
@@ -326,13 +351,8 @@ export function CommandBar() {
   );
 }
 
-/**
- * A model capability registers command-assist. Without one, the bar parses
- * commands only: navigate, search, copy. With one, a sentence no verb claims
- * is a question. Support learns whether that model can answer only once it is
- * opened, so an unknown availability is still a road in; a known absence keeps
- * the honest no-match.
- */
+/** Support discovers the model when it first opens. An unknown state
+ * allows asking, but a known absence should keep the no-match result. */
 function useSupportRoad(hasAssist: boolean) {
   const supportAccess = useSupportIfMounted();
   const availability = supportAccess?.view.availability ?? null;
@@ -345,7 +365,6 @@ function useSupportRoad(hasAssist: boolean) {
 }
 
 /** A command belongs to the completed activation pass in which it began. */
-
 function useCommandActivation() {
   const snapshot = useComposition();
   const activated = useSyncExternalStore(

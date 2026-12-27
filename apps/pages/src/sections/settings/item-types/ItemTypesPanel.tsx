@@ -9,18 +9,22 @@
  * in the head and a sentence for assistive technology.
  */
 
+import { isCreatableItemKind } from "@opensesame/app-core/lib/item-kinds.js";
 import {
   packGroups,
   packTally,
 } from "@opensesame/app-core/sections/settings/item-type-packs-model.js";
 import { itemTypeRegistry } from "@opensesame/vault-core";
-import { useState } from "react";
+import { packEntry } from "@opensesame/vault-item-types";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { useContributions } from "../../../bindings/contributions.js";
 import { usePackSnapshot } from "../../../bindings/type-packs.js";
 import { FailureNotice } from "../../../components/FailureNotice.js";
 import { IconKey } from "../../../components/IconKey.js";
 import { IconChevronLeft, IconGitBranch } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
+import { landFocus } from "../../../lib/focus.js";
 import { useGuideTarget } from "../../../tutorial/registry/react.jsx";
 import { useItemTypeFiles } from "../files/providers.js";
 import { InstalledTypes } from "./InstalledTypes.js";
@@ -34,13 +38,28 @@ import "./item-types.css";
 
 type View = "types" | "marketplace";
 
-export function ItemTypesPanel() {
+export function ItemTypesPanel({
+  setup,
+}: {
+  setup?: { setupType?: string; creating?: boolean };
+}) {
   const files = useItemTypeFiles();
   // The head, not the panel: the lit control has to be small enough for the
   // tutorial card to sit beside it (ADR 0163), and the list below is long.
   const guide = useGuideTarget<HTMLDivElement>("settings.item-types");
   const [view, setView] = useState<View>("types");
-  const [query, setQuery] = useState("");
+  const pack = setup?.setupType ? packEntry(setup.setupType) : undefined;
+  const [search, setQuery] = useState<string>();
+  const query = search ?? pack?.title ?? "";
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!setup) return;
+    const root = panel.current;
+    landFocus(
+      (pack && root?.querySelector(`[data-pack-id="${pack.id}"]`)) ??
+        root?.querySelector("#item-type-search"),
+    );
+  }, [pack, setup]);
   const snapshot = usePackSnapshot();
   const packs = usePackActions(snapshot);
   const market = useMarketplaces(view === "marketplace", files);
@@ -50,14 +69,26 @@ export function ItemTypesPanel() {
   const managed = new Set(
     useContributions("item-kind").map((entry) => entry.kind),
   );
-  const groups = packGroups(snapshot, { query, managed });
+  const matches = packGroups(snapshot, { query, managed });
+  // An initial setup link names one type. A word like "Account" would
+  // also match descriptions of many other types and bury the create link.
+  // As soon as the user edits the search, use the full catalog again.
+  const groups =
+    pack && search === undefined
+      ? matches
+          .map((group) => ({
+            ...group,
+            rows: group.rows.filter((row) => row.id === pack.id),
+          }))
+          .filter((group) => group.rows.length > 0)
+      : matches;
   // Types a person wrote or took from a marketplace, beside the built-ins.
   const community = itemTypeRegistry()
     .list()
     .filter(({ source }) => source !== "builtin").length;
 
   return (
-    <section className="panel itype-panel" id="item-types">
+    <section ref={panel} className="panel itype-panel" id="item-types">
       <div ref={guide} className="panel__head">
         <h2>Item types</h2>
         <span className="itype-head__end">
@@ -109,6 +140,17 @@ export function ItemTypesPanel() {
               onQuery={setQuery}
               onToggle={packs.toggle}
             />
+            {setup?.creating &&
+            pack &&
+            query === pack.title &&
+            itemTypeRegistry().has(pack.id) &&
+            isCreatableItemKind(pack.id) ? (
+              <p className="setup-tip">
+                <Link to={`/vault/new/${pack.id}`}>
+                  Create a new item · {pack.title}
+                </Link>
+              </p>
+            ) : null}
             {community > 0 || query === "" ? (
               <InstalledTypes files={files} busy={busy} onRemove={remove} />
             ) : null}

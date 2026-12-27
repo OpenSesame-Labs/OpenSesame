@@ -109,6 +109,7 @@ describe("HealthPanel", () => {
     renderPanel();
     expect(screen.getByText(/1 reviewed · 1 clean/)).toBeTruthy();
     expect(screen.getByText(/· 1 unchecked/)).toBeTruthy();
+    expect(screen.getByText(/Every reviewed password is strong/u)).toBeTruthy();
   });
 
   it("never calls a vault empty when its passwords are only unchecked", () => {
@@ -119,7 +120,7 @@ describe("HealthPanel", () => {
       items: [{ ...peppered, methods: [{ ...method, pepper: true }] }],
     };
     renderPanel();
-    expect(screen.queryByText(/No passwords/)).toBeNull();
+    expect(screen.queryByText(/No passwords|appeared in a breach/)).toBeNull();
     expect(screen.getByText("1 unchecked")).toBeTruthy();
     expect(screen.getByText(/room for a pepper only you know/)).toBeTruthy();
   });

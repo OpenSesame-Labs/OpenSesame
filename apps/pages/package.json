@@ -70,6 +70,7 @@
     "verify:password-agent": "node scripts/verify-password-agent.mjs",
     "verify:vault-password-reset": "node scripts/verify-vault-password-reset.mjs",
     "verify:encrypted-search": "node scripts/verify-encrypted-search.mjs",
+    "verify:setup-suggestions": "node scripts/verify-setup-suggestions.mjs",
     "verify:portable-drop": "node scripts/verify-portable-drop.mjs",
     "verify:native-connectors": "node scripts/verify-native-connectors-journey.mjs",
     "verify:native-public-protocol": "node scripts/verify-native-public-protocol.mjs",

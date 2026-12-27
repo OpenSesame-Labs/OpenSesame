@@ -3,12 +3,14 @@ import type {
   LocalIdentityKind,
 } from "@opensesame/app-core/lib/local-directory.js";
 import { useEffect, useRef } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { IconKey, ReloadKey } from "../../components/IconKey.js";
 import { IconPlus } from "../../components/Icons.js";
 import { RecordWorkspace } from "../../components/RecordWorkspace.js";
 import { useVault } from "../../lib/vault/hooks.js";
+import { featureConfigPath } from "../settings/feature-config-path.js";
 import { IdentityFact } from "./IdentityRecordFields.js";
+import { identityRecordId } from "./identity-record-selection.js";
 import { useDirectory } from "./LocalDirectoryPanel.js";
 import {
   DirectoryAuthority,
@@ -19,7 +21,6 @@ import {
   newEntryKeyId,
 } from "./LocalDirectoryViews.js";
 import { LocalIdentityNotices } from "./LocalIdentityNotices.js";
-import { identityRecordId } from "./identity-record-selection.js";
 
 const KIND_VIEW = {
   person: "people",
@@ -36,9 +37,13 @@ export function LocalDirectoryWorkspace({ kind }: { kind: LocalIdentityKind }) {
 function DirectoryWorkspace({
   tomb,
   kind,
-}: { tomb: string; kind: LocalIdentityKind }) {
+}: {
+  tomb: string;
+  kind: LocalIdentityKind;
+}) {
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
+  const forContacts = kind === "person" && state?.forContacts === true;
   const [params] = useSearchParams();
   const selectedId = identityRecordId(hash);
   const action = params.get("action");
@@ -59,6 +64,7 @@ function DirectoryWorkspace({
             : command.id;
     navigate(id ? `${listPath}#${encodeURIComponent(id)}` : listPath, {
       replace: true,
+      state: forContacts ? { forContacts: true } : null,
     });
   });
   const { directory, draft, setDraft, busy, seeding, error, load } = model;
@@ -114,7 +120,11 @@ function DirectoryWorkspace({
             label={`New ${label.singular}`}
             small
             disabled={busy || seeding || !directory || draft !== null}
-            onClick={() => navigate(`${listPath}&action=new`)}
+            onClick={() =>
+              navigate(`${listPath}&action=new`, {
+                state: forContacts ? { forContacts: true } : null,
+              })
+            }
           >
             <IconPlus size={15} />
           </IconKey>
@@ -122,6 +132,16 @@ function DirectoryWorkspace({
         </fieldset>
       }
     >
+      {forContacts && selected && !draft ? (
+        <p className="setup-tip">
+          <Link
+            to={featureConfigPath("sharing", "sharing.trusted-contacts")}
+            state={{ fromSetup: true }}
+          >
+            Choose people and enroll passkeys in Trusted contacts
+          </Link>
+        </p>
+      ) : null}
       <DirectoryBuffer
         model={editorModel}
         kind={kind}

@@ -17,13 +17,25 @@ import {
   writeTrustedUnlock,
 } from "@opensesame/app-core/lib/trusted-unlock.js";
 import { useEffect, useState } from "react";
+import { Link, useInRouterContext } from "react-router";
+import { useComposition } from "../../bindings/capabilities.js";
 import { CeremonySheet } from "../../components/CeremonySheet.js";
+import { FormCommit } from "../../components/FormCommit.js";
 import { IconKey } from "../../components/IconKey.js";
-import { IconLayers, IconPlus, IconTrash } from "../../components/Icons.js";
+import {
+  IconEdit,
+  IconLayers,
+  IconPlus,
+  IconTrash,
+} from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { canSetUpDirectory } from "../../lib/setup-suggestions.js";
+import { useIdentityConfigured } from "../../lib/use-configured.js";
+import { useEnabledIdentityViews } from "../../sections/identity/identity-views.js";
+import { featureConfigPath } from "../../sections/settings/feature-config-path.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
-import { type Person, UnlockCircleFields } from "./UnlockCircleFields.js";
 import { PanelFrame, useSaid } from "./panel-frame.js";
+import { type Person, UnlockCircleFields } from "./UnlockCircleFields.js";
 import { useDesk } from "./use-desk.js";
 
 /** Replaceable in tests: the vault files behind a circle. */
@@ -41,6 +53,7 @@ function useUnlockCircle(tomb: string) {
   const [policy, setPolicy] = useState<TrustedUnlockPolicy | null>(null);
   const [view, setView] = useState<TrustedUnlockView | null>(null);
   const [people, setPeople] = useState<readonly Person[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
 
@@ -56,6 +69,10 @@ function useUnlockCircle(tomb: string) {
           unlockCircleSeams.passkeys(tomb),
         ]);
         if (!live) return;
+        const nextView = nextPolicy
+          ? await unlockCircleSeams.view(tomb, nextPolicy, [])
+          : null;
+        if (!live) return;
         setPolicy(nextPolicy);
         setPeople(
           directory.entries
@@ -66,11 +83,8 @@ function useUnlockCircle(tomb: string) {
               hasPasskey: passkeys.some((key) => key.principalId === entry.id),
             })),
         );
-        setView(
-          nextPolicy
-            ? await unlockCircleSeams.view(tomb, nextPolicy, [])
-            : null,
-        );
+        setView(nextView);
+        setLoaded(true);
         setError("");
       } catch (caught) {
         if (live) {
@@ -88,6 +102,7 @@ function useUnlockCircle(tomb: string) {
   }, [tomb, reload]);
 
   return {
+    loaded,
     policy,
     view,
     people,
@@ -207,13 +222,11 @@ function EditSheet(props: EditSheetProps) {
       >
         <UnlockCircleFields {...draft.fields} />
         {draft.error ? <StatusMark tone="err" label={draft.error} /> : null}
-        <div className="actions">
-          <button type="submit" className="go-row" disabled={draft.disabled}>
-            <span className="go-verb">
-              {draft.busy ? "Saving…" : "Save the circle"}
-            </span>
-          </button>
-        </div>
+        <FormCommit
+          label="Save the circle"
+          busy={draft.busy}
+          disabled={draft.disabled}
+        />
       </form>
     </CeremonySheet>
   );
@@ -250,15 +263,17 @@ function UnlockCircle({ tomb }: { tomb: string }) {
       target="settings.trusted-contacts-circles"
       said={said}
       keys={
-        <IconKey
-          id="circle-new"
-          keyRef={newKey}
-          small
-          label="Start a circle"
-          onClick={() => setEditing(true)}
-        >
-          <IconPlus size={15} />
-        </IconKey>
+        state.loaded && !state.error ? (
+          <IconKey
+            id="circle-new"
+            keyRef={newKey}
+            small
+            label={state.policy ? "Edit circle" : "Start a circle"}
+            onClick={() => setEditing(true)}
+          >
+            {state.policy ? <IconEdit size={15} /> : <IconPlus size={15} />}
+          </IconKey>
+        ) : null
       }
       overlay={
         editing ? (
@@ -274,6 +289,8 @@ function UnlockCircle({ tomb }: { tomb: string }) {
     >
       {state.error ? (
         <StatusMark tone="err" label={state.error} />
+      ) : !state.loaded ? (
+        <output>Loading trusted contacts…</output>
       ) : state.view ? (
         <div className="tc-row">
           <h3>{state.view.name}</h3>
@@ -293,13 +310,40 @@ function UnlockCircle({ tomb }: { tomb: string }) {
           </IconKey>
         </div>
       ) : (
-        <StatusMark tone="idle" label="No circles yet." />
+        <CircleStart />
       )}
     </PanelFrame>
   );
 }
 
+function CircleStart() {
+  const connected = useInRouterContext();
+  const hosted = useIdentityConfigured();
+  const people = useEnabledIdentityViews().includes("people");
+  const { plan } = useComposition();
+  if (!connected || hosted || !plan || (!people && !canSetUpDirectory(plan)))
+    return <StatusMark tone="idle" label="No circles yet." />;
+  return (
+    <p className="setup-tip">
+      <Link
+        to={
+          people
+            ? "/identity?view=people&action=new"
+            : featureConfigPath("directory")
+        }
+        state={{ fromSetup: true, forContacts: true }}
+      >
+        {people
+          ? "Add a person for your circle"
+          : "Turn on Directory to add people to your circle"}
+      </Link>
+    </p>
+  );
+}
+
 export function UnlockCirclePanel() {
   const desk = useDesk();
-  return desk ? <UnlockCircle tomb={desk.ports.tomb} /> : null;
+  return desk ? (
+    <UnlockCircle key={desk.ports.tomb} tomb={desk.ports.tomb} />
+  ) : null;
 }

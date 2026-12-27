@@ -1,4 +1,3 @@
-import { signalRecommendation } from "@opensesame/app-core/lib/recommendations.js";
 import { comparePrivatePassword } from "@opensesame/app-core/lib/vault/password-workflows.js";
 import {
   type AccountItem,
@@ -8,7 +7,7 @@ import {
   isAlgorithmic,
   producePassword,
 } from "@opensesame/vault-core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   ConcealedValue,
   CopyButton,
@@ -19,6 +18,7 @@ import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { LegacyConvert } from "./LegacyConvert.js";
 import { UpdateSecretPanel } from "./SecretUpdate.js";
 import { StrengthBar } from "./StrengthBar.js";
+import { VaultTipContext } from "./VaultSetupTip.js";
 
 type Copying = {
   copied: string | null;
@@ -41,6 +41,7 @@ type PasswordActionsProps = {
   guide: boolean;
   revealed: boolean;
   onToggle: () => void;
+  onCopied: (() => void) | undefined;
 };
 
 function usePasswordCopy({
@@ -117,7 +118,12 @@ function PasswordActions(props: PasswordActionsProps) {
                 : ["item.copy-password", "item.copy-generated"]
               : undefined
           }
-          onCopy={guide && split ? copyFirst : copying.copy}
+          onCopy={
+            guide && split
+              ? copyFirst
+              : (key, value, activation) =>
+                  copying.copy(key, value, activation, props.onCopied)
+          }
         />
       ) : null}
       {out && out.later !== "" ? (
@@ -140,16 +146,6 @@ function PasswordActions(props: PasswordActionsProps) {
       ) : null}
     </>
   );
-}
-
-/**
- * A password reached the clipboard from this row: the moment autofill
- * would have saved the trip (ADR 0221). A failed copy never sets `copied`.
- */
-function usePasswordCopiedSignal(copiedHere: boolean): void {
-  useEffect(() => {
-    if (copiedHere) signalRecommendation("password.copied");
-  }, [copiedHere]);
 }
 
 /**
@@ -185,7 +181,7 @@ export function AccountPasswordRow({
   const [revealed, setRevealed] = useState(false);
   const produced = producePassword(method);
   const key = `password:${item.id}:${method.id}`;
-  usePasswordCopiedSignal(copying.copied === key);
+  const { offer } = useContext(VaultTipContext);
 
   // A computed password is rotated in the editor, never typed over here.
   const update = isAlgorithmic(method) ? null : (
@@ -197,13 +193,14 @@ export function AccountPasswordRow({
         (await comparePrivatePassword(item.id, candidate, false, method.id))
           .matches
       }
-      onUpdate={(next) =>
-        onSave({
+      onUpdate={async (next) => {
+        await onSave({
           ...method,
           secret: next,
           changedAt: new Date().toISOString(),
-        })
-      }
+        });
+        offer("updated");
+      }}
     />
   );
 
@@ -222,11 +219,12 @@ export function AccountPasswordRow({
   const empty = produced.status === "slotted" && shown === "";
   return (
     <FieldRow
-      label={title}
+      label={whole === null ? `${title} · saved part only` : title}
       actions={
         !empty ? (
           <PasswordActions
             out={out}
+            onCopied={whole !== null ? () => offer("copied") : undefined}
             copyRef={copyRef}
             completeRef={completeRef}
             copying={copying}

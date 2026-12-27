@@ -21,9 +21,8 @@ describe("item rotation capabilities", () => {
   });
 
   it("warns on generator-backed types with no provider path", () => {
-    expect(itemRotationWarning("card")).toMatch(
-      /does not generate a new value/u,
-    );
+    expect(itemRotationWarning("card")).toMatch(/contact your card issuer/u);
+    expect(itemRotationWarning("bank-account")).toMatch(/Contact your bank/u);
     expect(itemRotationWarning("password")).toMatch(
       /does not generate a new value/u,
     );

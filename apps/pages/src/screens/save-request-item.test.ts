@@ -34,6 +34,8 @@ describe("save request items", () => {
     const password = result.item.methods.find((m) => m.type === "password");
     expect(password?.type).toBe("password");
     if (password?.type !== "password") throw new Error("no password");
+    expect(password.generator.id).toBe("manual");
+    expect(password.pepper).toBe(false);
     expect(password.secret).toBe("correct horse");
     // The vault produces the password the site sent, whole: a derived
     // method would read it as a derivation root and throw on save, and a
@@ -42,6 +44,45 @@ describe("save request items", () => {
       status: "ok",
       password: "correct horse",
     });
+  });
+
+  it.each(["password", "new-password"])(
+    "keeps a supplied %s as a typed password",
+    async (autocomplete) => {
+      const result = await buildSaveItem(
+        request([{ autocomplete, value: "site value" }]),
+        "login",
+        "https://example.test",
+        host,
+      );
+      if (!("item" in result) || result.item.kind !== "account")
+        throw new Error("no account");
+      expect(result.item.methods).toEqual([
+        expect.objectContaining({
+          type: "password",
+          generator: { id: "manual" },
+          pepper: false,
+          secret: "site value",
+        }),
+      ]);
+    },
+  );
+
+  it("keeps only the replacement when a site sends both passwords", async () => {
+    const result = await buildSaveItem(
+      request([
+        { autocomplete: "current-password", value: "previous" },
+        { autocomplete: "new-password", value: "replacement" },
+      ]),
+      "login",
+      "https://example.test",
+      host,
+    );
+    if (!("item" in result) || result.item.kind !== "account")
+      throw new Error("no account");
+    expect(result.item.methods).toEqual([
+      expect.objectContaining({ type: "password", secret: "replacement" }),
+    ]);
   });
 
   it("builds a card with brand, expiry and address notes", async () => {
@@ -89,6 +130,9 @@ describe("save request items", () => {
     if (!("item" in result)) throw new Error(result.error);
     expect(result.item.kind).toBe("account");
     if (result.item.kind !== "account") throw new Error("not an account");
+    expect(
+      result.item.methods.some((method) => method.type === "password"),
+    ).toBe(false);
     expect(
       result.item.methods.some((method) => method.type === "authenticator"),
     ).toBe(false);

@@ -20,10 +20,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
-import { ItemTypesPanel } from "./ItemTypesPanel.js";
 import { SettingsFileContext } from "./files/context.js";
+import { ItemTypesPanel } from "./ItemTypesPanel.js";
 
 // The switches: one per built-in type beyond the core, each a download.
 const originalHooks = { ...vaultHooksSeams };
@@ -67,6 +68,30 @@ afterEach(() => {
 });
 
 describe("ItemTypesPanel switches", () => {
+  it("keeps the suggested type and its first action together until the person searches", async () => {
+    render(
+      <MemoryRouter>
+        <SettingsFileContext.Provider value={{ openFile: vi.fn() }}>
+          <ItemTypesPanel setup={{ setupType: "account", creating: true }} />
+        </SettingsFileContext.Provider>
+      </MemoryRouter>,
+    );
+    const key = screen.getByRole("switch", { name: "Account" });
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(document.activeElement).toBe(key);
+    expect(
+      screen.queryByRole("link", { name: /Create a new item/ }),
+    ).toBeNull();
+    fireEvent.click(key);
+    const create = await screen.findByRole("link", {
+      name: /Create a new item/,
+    });
+    expect(create.getAttribute("href")).toBe("/vault/new/account");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getAllByRole("switch").length).toBeGreaterThan(1);
+    expect(create.isConnected).toBe(false);
+  });
+
   it("draws one switch per built-in type beyond the core, all off, and no tabs", () => {
     renderPanel();
     expect(screen.queryAllByRole("tab")).toEqual([]);

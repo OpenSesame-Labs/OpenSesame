@@ -17,11 +17,16 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 
-export type LocalModelAvailabilityState =
-  | "unavailable"
-  | "downloadable"
-  | "downloading"
-  | "available";
+import {
+  type LocalModelAvailabilityState,
+  normalizeAvailability,
+  textExpectation,
+} from "../../../lib/command-bar/model-availability.js";
+
+export {
+  LOCAL_MODEL_LANGUAGES,
+  type LocalModelAvailabilityState,
+} from "../../../lib/command-bar/model-availability.js";
 
 export type LocalModelPromptRole = "system" | "user" | "assistant";
 
@@ -75,13 +80,6 @@ type PlatformCreateOptions = {
   signal?: AbortSignal;
 };
 
-/**
- * The language a session is created for. Chrome warns on every request that
- * omits it ("No output language was specified") and says quality suffers;
- * the support surface is authored in English, so that is what is declared.
- */
-export const LOCAL_MODEL_LANGUAGES: readonly string[] = ["en"];
-
 type PlatformAvailability = (
   options?: PlatformCreateOptions,
 ) => Promise<BoundaryValue>;
@@ -98,26 +96,6 @@ const unusableSessionMessage =
   "The built-in language model returned a session without a usable prompt().";
 const nonTextAnswerMessage =
   "The built-in language model answered with something that is not text.";
-
-function normalizeAvailability(
-  value: BoundaryValue,
-): LocalModelAvailabilityState {
-  if (!isString(value)) return "unavailable";
-  switch (value) {
-    // Chrome shipped `readily`/`after-download` before the spec renamed the
-    // states; a browser mid-rename must not read as an absent model.
-    case "available":
-    case "readily":
-      return "available";
-    case "downloading":
-      return "downloading";
-    case "downloadable":
-    case "after-download":
-      return "downloadable";
-    default:
-      return "unavailable";
-  }
-}
 
 /** `downloadprogress` reports a fraction; a browser that reports otherwise reports nothing. */
 function progressFraction(value: BoundaryValue): number {
@@ -182,10 +160,6 @@ export function detectLocalLanguageModel(): LocalLanguageModelApi | null {
   // are the Prompt API contract, and every returned value is re-validated.
   const availability: PlatformAvailability = overlapCast(availabilityValue);
   const create: PlatformCreate = overlapCast(createValue);
-  const textExpectation = {
-    expectedInputs: [{ type: "text", languages: LOCAL_MODEL_LANGUAGES }],
-    expectedOutputs: [{ type: "text", languages: LOCAL_MODEL_LANGUAGES }],
-  } as const;
   return {
     // Probe with the same modality the session will be created for. Asking
     // bare and creating with languages is how Chrome reports unavailable for a

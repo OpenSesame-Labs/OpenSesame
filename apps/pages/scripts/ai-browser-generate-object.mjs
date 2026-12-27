@@ -23,7 +23,7 @@ const implementation = fileURLToPath(
 const virtual = "\0opensesame-browser-generate-object";
 const hashes = Object.freeze({
   [facade]: "de06516dad69aea60d261d3a763bd9b231b52cdb3e9c9afd8eb56da2c418f3f4",
-  [caller]: "09ab63db71f532639a1990d9829ffee47339e055d2c61da4db224002114b9194",
+  [caller]: "55c50bc6c6148283191f3a02cd655ddeddec9dafcd455ca548e0480ff00a1f03",
 });
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");

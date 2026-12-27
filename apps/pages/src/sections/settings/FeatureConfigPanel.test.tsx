@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Link, MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+import { FeatureConfigPanel } from "./FeatureConfigPanel.js";
 import { sectionCategory } from "./FeatureSections.js";
 import {
   installPanelFixture,
@@ -22,6 +24,30 @@ afterEach(() => {
 });
 
 describe("a feature's own page", () => {
+  it("carries the reason for setup to the switch without turning it on", () => {
+    render(
+      <MemoryRouter>
+        <Link
+          to="/settings/features/connections?setup=backups"
+          state={{ fromSetup: true }}
+        >
+          Set up backups
+        </Link>
+        <FeatureConfigPanel featureId="connections" capabilityId={undefined} />
+      </MemoryRouter>,
+    );
+    const control = screen.getByRole("switch", { name: "Connections" });
+    expect(document.activeElement).not.toBe(control);
+    fireEvent.click(screen.getByText("Set up backups"));
+    expect(
+      screen.getByRole("heading", {
+        name: "Connections for encrypted backups",
+      }),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(control);
+    expect(control.getAttribute("aria-checked")).toBe("false");
+  });
+
   it("keeps the relay panel off the list and opens it for Vault relay", () => {
     revoke = registerContributionForTest("settings-panel", {
       id: "org-vault-directory",

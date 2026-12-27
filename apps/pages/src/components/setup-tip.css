@@ -1,0 +1,33 @@
+.setup-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-block: 0.25rem;
+  font: 0.8125rem / 1.5 var(--mono);
+  color: var(--ink-2);
+}
+
+.setup-tip a {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2rem;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.setup-tip svg,
+.setup-tip .icon-btn {
+  flex: none;
+}
+
+@media (pointer: coarse) {
+  .setup-tip a,
+  .setup-tip .icon-btn {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}

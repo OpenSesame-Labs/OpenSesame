@@ -87,7 +87,7 @@ async function allowSystemNotifications(t) {
     .getByTestId("features-panel")
     .getByRole("link", { name: "Local notifications", exact: true })
     .click();
-  const allow = main.getByRole("button", {
+  const allow = main.getByRole("switch", {
     name: "Allow system notifications",
   });
   await expect(allow).toBeVisible({ timeout: PATIENCE });
@@ -95,7 +95,7 @@ async function allowSystemNotifications(t) {
   await context.grantPermissions(["notifications"], { origin: ORIGIN });
   await press(main, allow);
   await expect(
-    main.getByRole("button", { name: "Turn off system notifications" }),
+    main.getByRole("switch", { name: "Turn off system notifications" }),
   ).toBeVisible({ timeout: PATIENCE });
   expect(await asked(main), "the key asked, once").toHaveLength(1);
   await main.goto(`${BASE}/access?view=requests`);

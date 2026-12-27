@@ -6,6 +6,7 @@ import {
   runSecurityChecks,
 } from "@opensesame/app-core/lib/vault/security-checks.js";
 import type { VaultState } from "@opensesame/app-core/lib/vault/store.js";
+import { Link, useInRouterContext } from "react-router";
 import { IconKey } from "../../components/IconKey.js";
 import { IconRefresh, IconShield } from "../../components/Icons.js";
 import { StatusMark, type StatusTone } from "../../components/StatusMark.js";
@@ -101,9 +102,10 @@ export function SecurityChecksPanelBody({
               <div className="vault-row" key={line.id}>
                 <div className="vault-row__body">
                   <span className="vault-row__text">
-                    <span className="vault-row__name">
-                      {line.name || line.site || "Untitled"}
-                    </span>
+                    <FindingName
+                      id={line.id}
+                      name={line.name || line.site || "Untitled"}
+                    />
                     {line.site ? (
                       <span className="vault-row__meta">{line.site}</span>
                     ) : null}
@@ -128,5 +130,15 @@ export function SecurityChecksPanelBody({
           : null}
       </div>
     </section>
+  );
+}
+
+function FindingName({ id, name }: { id: string; name: string }) {
+  return useInRouterContext() ? (
+    <Link className="vault-row__name" to={`/vault/${encodeURIComponent(id)}`}>
+      {name}
+    </Link>
+  ) : (
+    <span className="vault-row__name">{name}</span>
   );
 }

@@ -23,6 +23,7 @@ import {
   accountUsernameLine,
   shareText,
 } from "@opensesame/app-core/sections/vault-share-text.js";
+import { asBufferSource } from "@opensesame/os-domain";
 import {
   type DropItem,
   type VaultItem,
@@ -40,10 +41,10 @@ import {
 } from "../../components/FieldRow.js";
 import { IconKey } from "../../components/IconKey.js";
 import { IconDownload } from "../../components/Icons.js";
+import { SetupTip } from "../../components/SetupTip.js";
 import { saveBlob } from "../../lib/file-system.js";
 import { useVaultStore } from "../../lib/vault/hooks.js";
 import { DROP_TTL_OPTIONS, dropTtlLabel } from "./DropTtl.js";
-import { ShareForm } from "./ShareForm.js";
 import {
   DropCardLinkRow,
   DropCardMetaRows,
@@ -53,7 +54,7 @@ import {
   DropCardUsername,
 } from "./drop-card-fields.js";
 import { formatExpiry } from "./expiry.js";
-import { asBufferSource } from "@opensesame/os-domain";
+import { ShareForm } from "./ShareForm.js";
 
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -93,6 +94,15 @@ export function DropCard({
   passwordInCopy?: boolean;
 }) {
   const copyFeedback = useCopyFeedback();
+  // This screen is the only copy of the link and code. Don't offer
+  // navigation away while the sender still needs either of them.
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const copy = (key: string, value: string) =>
+    copyFeedback.copy(key, value, undefined, () => {
+      if (key === "drop-link") setLinkCopied(true);
+      if (key === "drop-code") setCodeCopied(true);
+    });
   const user = username?.trim() ?? "";
   const clipboard = shareClipboard?.trim() ?? "";
   const expiresLabel = clockExpiry(drop.expiresAt, now);
@@ -100,8 +110,11 @@ export function DropCard({
     <section className="detail__group" aria-label="Drop ready">
       <h2 className="detail__grouphead">Drop ready</h2>
       <DropCardUsername username={user} />
-      <DropCardLinkRow link={drop.link} copy={copyFeedback} />
-      <DropCardUserCodeRow userCode={drop.userCode} copy={copyFeedback} />
+      <DropCardLinkRow link={drop.link} copy={{ ...copyFeedback, copy }} />
+      <DropCardUserCodeRow
+        userCode={drop.userCode}
+        copy={{ ...copyFeedback, copy }}
+      />
       <DropCardMetaRows
         opensFor={opensFor}
         expiresLabel={expiresLabel}
@@ -113,6 +126,9 @@ export function DropCard({
         copy={copyFeedback}
       />
       <DropCardQr link={drop.link} />
+      {linkCopied && codeCopied && isPortableDropToken(drop.bearerToken) ? (
+        <SetupTip topic="live" />
+      ) : null}
     </section>
   );
 }

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadModelProvider } from "../model-provider.js";
 import { interpretCommand, interpretSeams } from "./interpret.js";
+import { commandModelAvailable } from "./model-availability.js";
 
 describe("interpretCommand", () => {
   afterEach(() => {
@@ -56,8 +57,45 @@ describe("interpretCommand", () => {
     const result = await interpretCommand("please open my vault please");
     expect(result.source).toBe("none");
     if (result.source === "none") {
-      expect(result.reason).toMatch(/Settings › AI models/);
+      expect(result.reason).toMatch(/Settings › Features › On-device model/);
     }
     expect(called).toBe(false);
+  });
+});
+
+describe("passive command assistance detection", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([
+    ["available", true],
+    ["readily", true],
+    ["downloadable", true],
+    ["after-download", true],
+    ["downloading", false],
+    ["unavailable", false],
+    ["unknown", false],
+  ] as const)(
+    "checks %s without starting a session",
+    async (state, expected) => {
+      const availability = vi.fn().mockResolvedValue(state);
+      const create = vi.fn();
+      vi.stubGlobal("LanguageModel", { availability, create });
+      expect(await commandModelAvailable()).toBe(expected);
+      const text = [{ type: "text", languages: ["en"] }];
+      expect(availability.mock.calls).toEqual([
+        [{ expectedInputs: text, expectedOutputs: text }],
+      ]);
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("stays quiet when the API is absent, partial or denied", async () => {
+    vi.stubGlobal("LanguageModel", undefined);
+    expect(await commandModelAvailable()).toBe(false);
+    const availability = vi.fn().mockRejectedValue(new Error("denied"));
+    vi.stubGlobal("LanguageModel", { availability });
+    expect(await commandModelAvailable()).toBe(false);
+    expect(availability).not.toHaveBeenCalled();
+    vi.stubGlobal("LanguageModel", { availability, create: vi.fn() });
+    expect(await commandModelAvailable()).toBe(false);
   });
 });

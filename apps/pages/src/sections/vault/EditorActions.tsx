@@ -250,7 +250,7 @@ export function recentBatchIds(run: BatchRun): readonly string[] {
  */
 type LandSave = (
   typeId: string,
-  saved: { id: string; folderId: string | null },
+  saved: { id: string; folderId: string | null; passwordUpdated?: true },
   then: string | null,
   itemPath: string,
 ) => void;
@@ -301,7 +301,11 @@ export function useBatchAdd(
             navigate(batchNextPath(typeId, saved.folderId), {
               state: { batch: continueBatch(run, saved.id) },
             });
-          } else navigate(then ?? itemPath);
+          } else if (then !== null) navigate(then);
+          else
+            navigate(itemPath, {
+              state: { saved: true, passwordUpdated: saved.passwordUpdated },
+            });
         });
     },
   };

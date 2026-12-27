@@ -45,7 +45,9 @@ export function UnlockCircleFields({
         />
       </div>
       <fieldset className="f">
-        <legend className="f__label">People</legend>
+        <legend className="f__label">
+          People who approve unlocks on this device
+        </legend>
         {people.length === 0 ? (
           <StatusMark
             tone="idle"
@@ -75,7 +77,7 @@ export function UnlockCircleFields({
                 </label>
                 {person.hasPasskey ? null : (
                   <span className="unlock-circle-person__missing">
-                    No passkey
+                    {enrolling === person.id ? "Enrolling…" : "Enroll passkey"}
                     <IconKey
                       small
                       label={`Enroll a passkey for ${person.name}`}
