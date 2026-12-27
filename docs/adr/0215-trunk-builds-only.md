@@ -14,6 +14,10 @@ continues integrating buildable changes.
 
 ## Decision
 
+PR admission also checks the scope of each review layer and its GitHub
+metadata before build selection. These checks run only on pull requests.
+A merge group or push can contain multiple independently reviewed changes.
+
 PR, merge-group and main CI only compile changed TypeScript packages and Rust
 crates, their transitive consumers and necessary build prerequisites. Shared
 inputs or unreadable diffs select a full build; docs and lint-only changes do
