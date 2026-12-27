@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { evidenceManifest, verifyInstall } from "./cd-pwa-evidence-install.mjs";
+import {
+  evidenceLock,
+  evidenceManifest,
+  verifyInstall,
+} from "./cd-pwa-evidence-install.mjs";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(`../../${name}`, import.meta.url), "utf8"));
@@ -58,4 +62,29 @@ test("rejects missing, extra, or mismatched installed packages", () => {
         ),
       /differs/,
     );
+});
+
+test("prunes unrelated packages and preserves nested and native pins", () => {
+  const select = (mode) =>
+    evidenceLock(evidenceManifest(mode, root, lock), lock).packages;
+  assert.deepEqual(Object.keys(select("smoke")), [
+    "",
+    "node_modules/playwright-core",
+  ]);
+  const proof = select("proof");
+  for (const path of [
+    "node_modules/sharp/node_modules/detect-libc",
+    "node_modules/@img/sharp-linux-x64",
+    "node_modules/@img/sharp-libvips-linux-x64",
+    "node_modules/playwright",
+  ]) {
+    assert.ok(proof[path]);
+    assert.deepEqual(proof[path], lock.packages[path]);
+  }
+  assert.ok(!proof["node_modules/detect-libc"]);
+  assert.ok(!proof["node_modules/vite"]);
+  assert.throws(
+    () => evidenceLock({ dependencies: { absent: "1" } }, lock),
+    /Missing locked/,
+  );
 });

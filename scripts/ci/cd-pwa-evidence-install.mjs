@@ -1,4 +1,4 @@
-// The proof jobs consume an already built dist. Let npm select their transitive
+// The proof jobs consume an already built dist. Select their transitive
 // dependencies (including platform-specific sharp bindings) from the root lock.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -25,6 +25,35 @@ export function evidenceManifest(mode, manifest, lock) {
   return { private: true, dependencies };
 }
 
+// npm 10 reifies unrelated lock entries even when the root no longer lists
+// them. Keep the exact locked paths, including nested and optional packages.
+export function evidenceLock(manifest, lock) {
+  const packages = { "": manifest };
+  function visit(parent, name) {
+    let base = parent;
+    let path;
+    for (;;) {
+      path = base ? `${base}/node_modules/${name}` : `node_modules/${name}`;
+      if (Object.hasOwn(lock.packages, path)) break;
+      if (!base) throw new Error(`Missing locked dependency: ${name}`);
+      base = base.slice(0, Math.max(0, base.lastIndexOf("/node_modules/")));
+    }
+    if (Object.hasOwn(packages, path)) return;
+    const entry = lock.packages[path];
+    if (!entry.integrity || !entry.resolved?.startsWith("https://"))
+      throw new Error(`Expected a locked registry package: ${path}`);
+    packages[path] = entry;
+    for (const child of Object.keys({
+      ...entry.dependencies,
+      ...entry.optionalDependencies,
+      ...entry.peerDependencies,
+    }))
+      visit(path, child);
+  }
+  for (const name of Object.keys(manifest.dependencies)) visit("", name);
+  return { lockfileVersion: lock.lockfileVersion, requires: true, packages };
+}
+
 export function verifyInstall(installed, lock, manifest) {
   for (const name of Object.keys(manifest.dependencies)) {
     if (!installed.packages[`node_modules/${name}`])
@@ -47,16 +76,16 @@ function install(mode) {
   const lock = read("package-lock.json");
   const manifest = evidenceManifest(mode, read("package.json"), lock);
   const prefix = mkdtempSync(join(tmpdir(), "pwa-evidence-"));
-  lock.packages[""] = manifest;
+  const subset = evidenceLock(manifest, lock);
   writeFileSync(join(prefix, "package.json"), JSON.stringify(manifest));
-  writeFileSync(join(prefix, "package-lock.json"), JSON.stringify(lock));
+  writeFileSync(join(prefix, "package-lock.json"), JSON.stringify(subset));
   execFileSync(
     "npm",
     ["ci", "--ignore-scripts", "--include=optional", "--no-fund"],
     { cwd: prefix, stdio: "inherit" },
   );
   const modules = join(prefix, "node_modules");
-  verifyInstall(read(join(modules, ".package-lock.json")), lock, manifest);
+  verifyInstall(read(join(modules, ".package-lock.json")), subset, manifest);
   symlinkSync(modules, "node_modules", "dir");
 }
 
