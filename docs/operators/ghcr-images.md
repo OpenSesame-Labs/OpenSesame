@@ -226,13 +226,14 @@ docker build -f ops/compose/Dockerfile --target runtime -t opensesame:local .
 docker build -f ops/containers/cli/Dockerfile -t cli:local .
 docker build -f ops/containers/web-pwa/Dockerfile -t web-pwa:local .
 docker build -f ops/containers/control-plane/Dockerfile -t control-plane:local .
-node scripts/ci/oci-image-smoke.mjs opensesame:local cli:local web-pwa:local
+node scripts/ci/oci-image-smoke.mjs opensesame:local cli:local web-pwa:local control-plane:local
 ```
 
-`oci-image-smoke.mjs` exits 0 with a skip line when `docker` is not on
-`PATH` (cloud agents). With Docker, it runs `--version` for the host and
-CLI images and expects HTTP 200 from the PWA. The Identity API curl runs
-only when the container stays up; without the operator env it skips.
+`oci-image-smoke.mjs` requires Docker for named images. It runs `--version`
+for the host and CLI and requires HTTP 200 from the PWA and Identity API.
+The Identity API probe runs inside the container on loopback with
+`--network=none` and local development defaults. It exposes no host port.
+The deployed image still requires the operator settings above.
 
 ## Restoring qualified publication
 
