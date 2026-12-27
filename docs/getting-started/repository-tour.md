@@ -1,6 +1,6 @@
 # Repository tour
 
-OpenSesame is one repository holding two build systems: a **npm** workspace
+OpenSesame is one repository holding two build systems: an **npm** workspace
 for TypeScript and a **Cargo** workspace for Rust. Both are rooted at the top
 level, and the directory a project lives in says what kind of thing it is.
 
@@ -15,7 +15,7 @@ marketplace/   vault item-type definitions (built-in + installable)
 spec/          language-neutral contracts both planes compile against
 tests/         cross-cutting test suites and shared fixtures
 tools/         development tooling: lint plugins, quality baselines, dev servers
-scripts/       the scripts behind `npm <task>`: quality/, audit/, fuzz/, test/, mtls/, security/, wallet/, release/, dev/, shared logic in lib/
+scripts/       the scripts behind `npm run <task>`: quality/, audit/, fuzz/, test/, mtls/, security/, wallet/, release/, dev/, shared logic in lib/
 ops/           deployment references, repo governance, scheduled routines
 skills/        first-party agent skills
 patches/       patches to third-party dependencies, installed as tarballs
@@ -58,7 +58,7 @@ worlds, the Host OpenAPI, the OpenFGA model) and in `packages/os-domain` /
 | Authorization policy | `crates/authz`, `packages/policy`, model in `spec/openfga/model.fga` |
 | A capability (optional feature) | `packages/app-core/src/lib/capabilities/`, module in `apps/pages/src/modules/<id>/` |
 | MCP / WebMCP tools | `packages/mcp-host`, `packages/mcp-client`, `packages/webmcp`; parity in `packages/capability-registry` |
-| A `npm` command's implementation | `package.json` → `scripts/<purpose>/` ([index](../../scripts/README.md)) |
+| An `npm` command's implementation | `package.json` → `scripts/<purpose>/` ([index](../../scripts/README.md)) |
 | A CI job | `.github/workflows/ci.yml` |
 
 ## Rules that follow from the layout
@@ -89,9 +89,9 @@ Most of these are enforced by gates, not by convention; the full list is in
 |---|---|
 | A TypeScript library | `packages/<name>/` with `package.json` named `@opensesame/<name>`, `tsconfig.json` extending `../../tsconfig.base.json`, and `typecheck` + `test` scripts. |
 | A Rust library | `crates/<name>/` with package name `opensesame-<name>`, `version.workspace = true`, and an entry in the root `Cargo.toml` `members`. |
-| A deployable app | `apps/<name>/`. TypeScript apps are picked up by `apps/*` in `pnpm-workspace.yaml`; Rust apps need a `Cargo.toml` `members` entry. |
+| A deployable app | `apps/<name>/`. TypeScript apps are picked up by `apps/*` in the root `package.json` workspaces; Rust apps need a `Cargo.toml` `members` entry. |
 | An example | `examples/<name>/` with a `README.md` and a package named `@opensesame/example-<name>`. It uses the public SDKs and shared contract packages, never an app's source. |
-| A test suite spanning packages | `tests/<name>/`, plus a line in `pnpm-workspace.yaml` if it is a TypeScript package. |
+| A test suite spanning packages | `tests/<name>/`, plus matching entries in the root `package.json` workspaces and `pnpm-workspace.yaml` for a TypeScript package. |
 | A vault item type | A JSON file in `marketplace/item-types/` — see [the marketplace guide](../../marketplace/README.md). |
 | A user-facing capability | A `packages/capability-registry` entry mapping it onto every agent surface ([ADR 0065](../adr/0065-agent-surface-parity.md)), and for optional features the five pieces in [ADR 0130](../adr/0130-operator-controlled-capability-composition.md). |
 | A decision | An ADR in `docs/adr/`, then `npm run docs:index`. |

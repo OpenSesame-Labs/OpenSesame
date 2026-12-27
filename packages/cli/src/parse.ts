@@ -1,7 +1,12 @@
 import { endpointAddress } from "@opensesame/os-domain";
 import { z } from "zod";
-import { type ParityCommand, parseParity } from "./parity-parse.js";
-import { leftover, takeOption } from "./parse-options.js";
+import { type HelpRequest, helpRequest } from "./cli-help.js";
+import {
+  type ParityCommand,
+  parseParity,
+  toggle as takeFlag,
+} from "./parity-parse.js";
+import { leftover, positional, takeOption } from "./parse-options.js";
 import {
   type CanaryCliCommand,
   parseVaultCanary,
@@ -32,7 +37,7 @@ export type ParsedCommand =
   | ParityCommand
   | PasswordResetCommand
   | SessionCommand
-  | { name: "help" }
+  | HelpRequest
   | { name: "version"; flags: GlobalFlags }
   | {
       name: "canary-serve";
@@ -98,38 +103,43 @@ export type ParsedCommand =
   | { name: "vault-share"; query: string; flags: GlobalFlags }
   | { name: "vault-sync"; code?: string; flags: GlobalFlags };
 
-function takeFlag(args: string[], name: string): boolean {
-  const idx = args.indexOf(name);
-  if (idx === -1) return false;
-  args.splice(idx, 1);
-  return true;
-}
-
-export function parseArgs(argv: string[]): ParsedCommand {
-  const args = [...argv];
-  const separator = args.indexOf("--");
-  const trailing = separator < 0 ? [] : args.splice(separator);
+function parseGlobalFlags(args: string[]): GlobalFlags {
   const json = takeFlag(args, "--json");
   const issuer = takeOption(args, "--issuer");
   const api = takeOption(args, "--api");
   const clientId = takeOption(args, "--client-id");
-  const flags = GlobalFlagsSchema.parse({
+  const parsed = GlobalFlagsSchema.safeParse({
     json,
     ...(issuer !== undefined ? { issuer } : undefined),
     ...(api !== undefined ? { api } : undefined),
     ...(clientId !== undefined ? { clientId } : undefined),
   });
 
+  if (!parsed.success) {
+    const option = parsed.error.issues[0]?.path[0];
+    throw new Error(
+      `--${option === "api" ? "api" : "issuer"} requires a valid URL.`,
+    );
+  }
+  return parsed.data;
+}
+
+export function parseArgs(argv: string[]): ParsedCommand {
+  const help = helpRequest(argv);
+  if (help) return help;
+  const args = [...argv];
+  const separator = args.indexOf("--");
+  const trailing = separator < 0 ? [] : args.splice(separator);
+  const flags = parseGlobalFlags(args);
   args.push(...trailing);
   const cmd = args.shift() ?? "help";
   const parity = parseParity(cmd, args, flags);
   if (parity) return parity;
 
-  if (cmd === "help" || cmd === "--help" || cmd === "-h") {
-    return { name: "help" };
-  }
+  if (cmd === "help") return { name: "help" };
 
   if (cmd === "version" || cmd === "--version" || cmd === "-v") {
+    leftover(args, "version");
     return { name: "version", flags };
   }
 
@@ -137,16 +147,21 @@ export function parseArgs(argv: string[]): ParsedCommand {
 
   if (cmd === "auth" && args[0] === "status") {
     args.shift();
+    leftover(args, "auth status");
     return { name: "auth-status", flags };
   }
 
-  if (cmd === "logout") return { name: "logout", flags };
-  if (cmd === "whoami") return { name: "whoami", flags };
+  if (cmd === "logout" || cmd === "whoami") {
+    leftover(args, cmd);
+    return { name: cmd, flags };
+  }
 
   if (cmd === "project" && args[0] === "create") {
     args.shift();
     const temporary = takeFlag(args, "--temporary");
-    const nameOpt = takeOption(args, "--name") ?? args.shift() ?? "tmp-project";
+    const nameOpt =
+      takeOption(args, "--name") ?? positional(args) ?? "tmp-project";
+    leftover(args, "project create");
     return {
       name: "project-create",
       temporary,
@@ -157,18 +172,18 @@ export function parseArgs(argv: string[]): ParsedCommand {
 
   if (cmd === "claim" && args[0] === "poll") {
     args.shift();
-    const claimId = takeOption(args, "--id") ?? args.shift();
+    const token = takeOption(args, "--token");
+    const claimId = takeOption(args, "--id") ?? positional(args);
     if (!claimId) throw new Error("claim poll requires claim id");
     // Claim state is only readable with the claim bearer (osc_clm_…).
     const claimToken =
-      takeOption(args, "--token") ??
-      process.env.OPENSESAME_CLAIM_TOKEN ??
-      args.shift();
+      token ?? process.env.OPENSESAME_CLAIM_TOKEN ?? positional(args);
     if (!claimToken) {
       throw new Error(
         "claim poll requires the claim token (--token osc_clm_… or OPENSESAME_CLAIM_TOKEN)",
       );
     }
+    leftover(args, "claim poll");
     return { name: "claim-poll", claimId, claimToken, flags };
   }
 
@@ -176,22 +191,18 @@ export function parseArgs(argv: string[]): ParsedCommand {
     args.shift();
     const anonymous = takeFlag(args, "--anonymous");
     const displayName =
-      takeOption(args, "--name") ?? args.shift() ?? "anonymous-agent";
+      takeOption(args, "--name") ?? positional(args) ?? "anonymous-agent";
+    leftover(args, "agent init");
     return { name: "agent-init", anonymous, displayName, flags };
   }
 
-  if (cmd === "host" && args[0] === "health") {
-    args.shift();
+  if (cmd === "host" && (args[0] === "health" || args[0] === "discover")) {
+    const verb = args.shift();
     const hostUrl =
       takeOption(args, "--host") ?? endpointAddress("host", process.env);
-    return { name: "host-health", hostUrl, flags };
-  }
-
-  if (cmd === "host" && args[0] === "discover") {
-    args.shift();
-    const hostUrl =
-      takeOption(args, "--host") ?? endpointAddress("host", process.env);
-    return { name: "host-discover", hostUrl, flags };
+    leftover(args, `host ${verb}`);
+    const name = verb === "health" ? "host-health" : "host-discover";
+    return { name, hostUrl, flags };
   }
 
   if (cmd === "security") return parseSecurity(args, flags);
@@ -200,7 +211,7 @@ export function parseArgs(argv: string[]): ParsedCommand {
   // session [<link>] list | invoke <connection> <operation>  (ADR 0196)
   if (cmd === "session") return parseSession(args, flags);
 
-  throw new Error(`Unknown command: ${cmd}`);
+  throw new Error(`Unknown command: ${cmd}. Run opensesame-id --help.`);
 }
 
 /** `login` is the pre-ADR 0172 name of `account`; it is still accepted as input. */
@@ -211,36 +222,36 @@ function parseVaultFile(
   args: string[],
   flags: GlobalFlags,
 ): ParsedCommand {
-  const file = args.shift();
+  const file = positional(args);
   if (!file) throw new Error(`vault ${verb} requires a vault file`);
-  leftover(args, verb);
+  leftover(args, `vault ${verb}`);
   const name = verb === "verify" ? "vault-verify" : "vault-ls";
   return { name, file, flags };
 }
 
 function parseVaultImport(args: string[], flags: GlobalFlags): ParsedCommand {
-  const file = args.shift();
+  const file = positional(args);
   if (!file) throw new Error("vault import requires a file");
-  leftover(args, "import");
+  leftover(args, "vault import");
   return { name: "vault-import", file, flags };
 }
 
 function parseVaultExport(args: string[], flags: GlobalFlags): ParsedCommand {
   const out = takeOption(args, "--out");
-  leftover(args, "export");
+  leftover(args, "vault export");
   if (out === undefined) return { name: "vault-export", flags };
   return { name: "vault-export", out, flags };
 }
 
 function parseVaultShare(args: string[], flags: GlobalFlags): ParsedCommand {
-  const query = args.shift();
+  const query = positional(args);
   if (!query) throw new Error("vault share requires an item name or id");
-  leftover(args, "share");
+  leftover(args, "vault share");
   return { name: "vault-share", query, flags };
 }
 
 function parseVaultList(args: string[], flags: GlobalFlags): ParsedCommand {
-  leftover(args, "list");
+  leftover(args, "vault list");
   return { name: "vault-list", flags };
 }
 
@@ -289,7 +300,7 @@ function parseVaultNew(args: string[], flags: GlobalFlags): ParsedCommand {
     throw new Error("vault new kind must be account, secret, note, or card");
   }
   const kind = word === "login" ? "account" : word;
-  leftover(args, "new");
+  leftover(args, "vault new");
   if (username === undefined) {
     return { name: "vault-new", kind, itemName, flags };
   }
@@ -301,7 +312,7 @@ function parseVaultSet(
   args: string[],
   flags: GlobalFlags,
 ): ParsedCommand {
-  const query = args.shift();
+  const query = positional(args);
   const itemName = takeOption(args, "--name");
   const username = takeOption(args, "--username");
   const secret = takeFlag(args, "--secret");
@@ -309,7 +320,7 @@ function parseVaultSet(
   if (itemName === undefined && username === undefined && !secret) {
     throw new Error(`vault ${verb} needs --name, --username, or --secret`);
   }
-  leftover(args, verb);
+  leftover(args, `vault ${verb}`);
   if (itemName !== undefined && username !== undefined) {
     return { name: "vault-set", query, itemName, username, secret, flags };
   }
@@ -323,7 +334,7 @@ function parseVaultSet(
 }
 
 function parseVaultCopy(args: string[], flags: GlobalFlags): ParsedCommand {
-  const query = args.shift();
+  const query = positional(args);
   const fieldWord = takeOption(args, "--field") ?? "secret";
   if (!query) throw new Error("vault copy requires an item name or id");
   if (
@@ -333,7 +344,7 @@ function parseVaultCopy(args: string[], flags: GlobalFlags): ParsedCommand {
   ) {
     throw new Error("vault copy --field must be secret, rest or username");
   }
-  leftover(args, "copy");
+  leftover(args, "vault copy");
   return { name: "vault-copy", query, field: fieldWord, flags };
 }
 
@@ -359,6 +370,7 @@ function parseLogin(args: string[], flags: GlobalFlags): ParsedCommand {
   const anonymous = takeFlag(args, "--anonymous") || takeFlag(args, "--guest");
   const qr = takeFlag(args, "--qr");
   const noQr = takeFlag(args, "--no-qr");
+  leftover(args, "login");
   let mode: "device" | "loopback" | "anonymous" | "auto" = "auto";
   if (anonymous) mode = "anonymous";
   else if (device || noBrowser) mode = "device";

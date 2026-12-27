@@ -20,6 +20,66 @@ describe("parseArgs — help and unknown commands", () => {
     expect(parseArgs(["help"])).toEqual({ name: "help" });
   });
 
+  it.each([
+    ["login", "--device", "--help"],
+    ["host", "discover", "-h"],
+    ["session", "invoke", "--help"],
+    ["vault", "new", "--help"],
+    ["password-reset", "--help"],
+    ["run", "--help", "--", "child"],
+    ["lease", "approve", "--help"],
+  ])("resolves help before dispatching %s", (...argv) => {
+    expect(parseArgs(argv)).toEqual({ name: "help", topic: argv[0] });
+    expect(parseArgs(["help", ...argv])).toEqual({
+      name: "help",
+      topic: argv[0],
+    });
+  });
+
+  it("ignores a global option value that looks like a command", () => {
+    expect(parseArgs(["--client-id", "login", "logout", "--help"])).toEqual({
+      name: "help",
+      topic: "logout",
+    });
+  });
+
+  it("leaves child options after the separator intact", () => {
+    const args = ["--", "child", "--help", "-h", "--api", "--json"];
+    expect(parseArgs(["run", ...args])).toMatchObject({
+      name: "parity",
+      verb: "run",
+      args,
+      flags: { json: false },
+    });
+  });
+
+  it.each([
+    ["login", "--deivce"],
+    ["logout", "--dry-run"],
+    ["agent", "init", "--anonymous", "--nmae"],
+    ["project", "create", "--temporary", "--nmae"],
+    ["host", "health", "--hots"],
+    ["auth", "status", "extra"],
+    ["whoami", "--token=private"],
+  ])("rejects stray arguments to %s without echoing values", (...argv) => {
+    expect(() => parseArgs(argv)).toThrow(
+      /does not take .*opensesame-id .* --help/,
+    );
+    expect(() => parseArgs(argv)).not.toThrow(/private/);
+  });
+
+  it.each([
+    ["vault", "export", "--out"],
+    ["vault", "sync", "--pair"],
+    ["host", "health", "--host"],
+    ["login", "--issuer"],
+    ["project", "create", "--name"],
+    ["claim", "poll", "--token"],
+  ])("rejects missing option values for %s", (...argv) => {
+    expect(() => parseArgs(argv)).toThrow("requires a value");
+    expect(() => parseArgs([...argv, "--other"])).toThrow("requires a value");
+  });
+
   it("rejects an unknown command with its name in the message", () => {
     expect(() => parseArgs(["frobnicate"])).toThrow(
       /Unknown command: frobnicate/,

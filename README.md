@@ -50,7 +50,7 @@ so there is nothing for a prompt injection to exfiltrate
 |-----|---------------------|
 | **Agents** | ConnectionRef + intent → authorize → invoke → receipt. Task-scoped grants that can only narrow, JIT access with approval, MCP servers and WebMCP tools, CLI credential helpers for git, Docker, AWS and kubectl. |
 | **Operators** | An authority console: connectors, grants, approvals, device login, certificates (private CA, ACME), rotation, security alerting, audit receipts. |
-| **People** | An end-to-end-encrypted vault that lives on the device (passkey or PIN unlock; a password wrap from an older vault still opens), a git-native sealed store with `pass` parity, and bridges to KeePass, Bitwarden, `pass`/gopass and browserpass so existing tools keep working. |
+| **People** | An end-to-end-encrypted vault that lives on the device (password, passkey or PIN unlock), a git-native sealed store with `pass` parity, and bridges to KeePass, Bitwarden, `pass`/gopass and browserpass so existing tools keep working. |
 | **Websites** | OIDC sign-in for static sites with no backend: an origin-derived public client, PKCE, pairwise subjects. |
 
 ## How it fits together
@@ -99,35 +99,32 @@ The full picture is in [docs/architecture](docs/architecture/README.md).
 
 ## Quick start
 
-Prerequisites: Node 24+, npm run 9 (via npm), and the Rust toolchain pinned in `rust-toolchain.toml` for the Host
-plane. Details and troubleshooting: [getting started](docs/getting-started/README.md).
+For a first look, open the [live app](https://opensesame-labs.github.io/OpenSesame/)
+and choose **Try it without saving**. To run it locally, use the Node.js range
+in `engines` and the npm version in `packageManager` in [package.json](package.json).
+From the repository root, run
 
 ```bash
+npm run deps:install
+npm run dev:pwa:core
+```
 
-npm install
-npm run setup:hooks                             # lint + secret-scan hooks
+Open <http://localhost:5180/OpenSesame/>. The app runs without Rust, a database
+or an account. This quick start includes the core vault. For optional modules,
+use `npm run dev:pwa` (see [first build requirements](docs/getting-started/README.md#the-app-with-no-backend)).
+Press Ctrl+C to stop it before starting another server on that port.
 
-# The app, no backend needed — open http://localhost:5180
-npm run dev:web -w @opensesame/pages
+For the full local stack, install the [native prerequisites](docs/getting-started/README.md#1-prerequisites)
+and run
 
-# The app with a local Host, Identity API and mock IdP behind it
-# (runs the Host with `cargo run --offline`: run `cargo fetch` once first)
+```bash
+cargo fetch
 npm run dev -w @opensesame/pages
 ```
 
-Or start the backends one at a time:
-
-```bash
-# Identity plane (Identity API on :8788, mock upstream IdP on :9090)
-npm run dev -w @opensesame/mock-upstream-idp &
-OPENSESAME_ALLOW_DEV_DEFAULTS=1 npm run start -w @opensesame/control-plane
-
-# Host plane (Host API on :8787, daemon on :18790), one terminal each. The
-# scripts generate the development secrets the binaries refuse to start without.
-npm run dev:host
-npm run dev:daemon
-npm run dev:cli -- login --flow device --no-browser
-```
+The same app now connects to a local Host, Identity API and mock sign-in
+providers. See [Getting started](docs/getting-started/README.md) to run
+individual services, try an SDK example or troubleshoot startup.
 
 ## Repository layout
 

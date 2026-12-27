@@ -12,6 +12,7 @@ npm run bootstrap           # install if needed + db:migrate + setup:hooks
 npm run dev                 # turbo dev (control-plane, identity-worker,
                           #   mock-upstream-idp, example-rp-alpha/beta/static-rp)
 npm run dev:pwa             # Pages vite on :5180, no backend
+npm run dev:pwa:core        # same server, core only, skips native networking build
 npm run dev:cli             # native opensesame CLI; verb after --
 npm run dev:host            # host on 127.0.0.1:8787
 npm run dev:daemon          # daemon on 127.0.0.1:18790

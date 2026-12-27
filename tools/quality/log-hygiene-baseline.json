@@ -22,7 +22,7 @@
       "stdio": 2
     },
     "packages/cli/src/run.ts": {
-      "stdio": 8
+      "stdio": 7
     },
     "packages/cli/src/vault-commands.ts": {
       "stdio": 1

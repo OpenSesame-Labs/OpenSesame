@@ -9,6 +9,27 @@ and the workload connector host, and the credential-helper and bridge names
 are links to it (`helpers`). Agent-facing verbs never reveal a value; reading a
 secret is an explicit, human-only verb.
 
+## First run
+
+Run `opensesame --help` to explore commands without starting setup. Run
+`opensesame` by itself to start an interactive session. At the first prompt,
+type one of the choices and press Enter.
+
+| Choice | What the CLI records |
+|---|---|
+| `Minimal` | A plan with no optional capabilities |
+| `Default` | The default set of optional capabilities |
+| `Custom` | Type `customize`, enter one listed capability ID per line, then type `finish` |
+| `Skip` | A record that you skipped setup, so it will not ask on the next run |
+
+At `opensesame>`, type `--help` or a command such as `vault --help`. Omit the
+program name. Type `exit` or `quit` to leave. The prompt splits input at
+whitespace. Use your normal shell for quoted paths and arguments with spaces.
+For scripts, supply a command directly, such as `opensesame config-files`,
+to bypass the prompt.
+
+For Identity API sign-in, use [the separate client CLI](../../packages/cli/README.md).
+
 ## Where it fits
 
 - **Used by:** people and scripts on the host. No workspace crate depends on it.

@@ -23,7 +23,7 @@ import {
   saveSession,
   sessionFor,
 } from "./identity-session.js";
-import { emit, errorLine } from "./output.js";
+import { emit, emitHelp, errorLine } from "./output.js";
 import { type ParityDependencies, runParity } from "./parity.js";
 import {
   type ParsedCommand,
@@ -146,7 +146,7 @@ export async function runCli(
   }
 
   if (command.name === "help") {
-    process.stdout.write(helpText());
+    emitHelp(command.topic);
     return 0;
   }
 
@@ -381,12 +381,12 @@ async function dispatch(
     case "project-create": {
       const session = await sessionFor(await loadSession(), issuer, fetchImpl);
       if (!session) {
-        process.stderr.write("Login required.\n");
+        process.stderr.write("Login required. Run opensesame-id login.\n");
         return 1;
       }
       if (!command.temporary) {
         process.stderr.write(
-          "Only --temporary projects are supported in this slice.\n",
+          "Only --temporary projects are supported. Run opensesame-id project create --temporary.\n",
         );
         return 1;
       }

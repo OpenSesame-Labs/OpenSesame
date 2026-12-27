@@ -4,6 +4,19 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
 
+# Build before the readiness deadline. A clean Rust build can take several
+# minutes, and a missing crate should fail before any services start.
+for tool in cargo curl openssl npm; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "Pages with backends requires $tool. See docs/getting-started/README.md or run npm run dev:pwa for just the app." >&2
+    exit 1
+  fi
+done
+if ! cargo build --offline -p opensesame-cli --bin opensesame; then
+  echo "Host build failed. If offline crates are missing, run cargo fetch and retry." >&2
+  exit 1
+fi
+
 export OPENSESAME_ENV="${OPENSESAME_ENV:-development}"
 export OPENSESAME_ALLOW_DEV_DEFAULTS="${OPENSESAME_ALLOW_DEV_DEFAULTS:-1}"
 # Prefer :18787/:18788 so a foreign process on the classic :8787/:8788 ports
@@ -12,7 +25,9 @@ export OPENSESAME_LISTEN="${OPENSESAME_LISTEN:-127.0.0.1:18787}"
 export OPENSESAME_PUBLIC_URL="${OPENSESAME_PUBLIC_URL:-http://127.0.0.1:18787}"
 export VITE_HOST_API="${VITE_HOST_API:-$OPENSESAME_PUBLIC_URL}"
 export OPENSESAME_RESOURCE="${OPENSESAME_RESOURCE:-$OPENSESAME_PUBLIC_URL}"
-export OPENSESAME_ISSUER="${OPENSESAME_ISSUER:-http://127.0.0.1:18788}"
+export OPENSESAME_CONTROL_PLANE_PORT="${OPENSESAME_CONTROL_PLANE_PORT:-18788}"
+IDENTITY_URL="${OPENSESAME_IDENTITY_API:-http://127.0.0.1:${OPENSESAME_CONTROL_PLANE_PORT}}"
+export OPENSESAME_ISSUER="${OPENSESAME_ISSUER:-$IDENTITY_URL}"
 export OPENSESAME_CORS_ORIGINS="${OPENSESAME_CORS_ORIGINS:-http://127.0.0.1:5180,http://localhost:5180}"
 # Every ceremony link the Identity API prints opens on this Vite server
 # (ADR 0140 §4): the /i/<ref> launcher and a claim's verificationUri.
@@ -49,7 +64,17 @@ export OPENSESAME_DB="${OPENSESAME_DB:-sqlite://$REPO_ROOT/.tools/run/opensesame
 # credentials instead, e.g.
 #   export OPENSESAME_PROVIDERS=google,github
 #   export OPENSESAME_PROVIDER_GOOGLE_CLIENT_ID=…  (+ _CLIENT_SECRET)
-export OPENSESAME_TRUSTED_UPSTREAMS="${OPENSESAME_TRUSTED_UPSTREAMS:-http://127.0.0.1:9090,http://localhost:9090}"
+export OPENSESAME_MOCK_IDP_PORT="${OPENSESAME_MOCK_IDP_PORT:-9090}"
+MOCK_IDP_URL="http://127.0.0.1:${OPENSESAME_MOCK_IDP_PORT}"
+if [[ ! "$OPENSESAME_MOCK_IDP_PORT" =~ ^[1-9][0-9]{0,4}$ ]] || (( OPENSESAME_MOCK_IDP_PORT > 65535 )); then
+  echo "Set OPENSESAME_MOCK_IDP_PORT to a port from 1 to 65535." >&2
+  exit 1
+fi
+if (( OPENSESAME_MOCK_IDP_PORT >= 9091 && OPENSESAME_MOCK_IDP_PORT <= 9094 )); then
+  echo "Ports 9091 to 9094 run the social providers. Choose another OPENSESAME_MOCK_IDP_PORT." >&2
+  exit 1
+fi
+export OPENSESAME_TRUSTED_UPSTREAMS="${OPENSESAME_TRUSTED_UPSTREAMS:-$MOCK_IDP_URL,http://localhost:${OPENSESAME_MOCK_IDP_PORT}}"
 export OPENSESAME_PROVIDERS="${OPENSESAME_PROVIDERS:-google,github,apple,microsoft}"
 export OPENSESAME_PROVIDER_GOOGLE_ISSUER="${OPENSESAME_PROVIDER_GOOGLE_ISSUER:-http://127.0.0.1:9091}"
 export OPENSESAME_PROVIDER_GITHUB_ISSUER="${OPENSESAME_PROVIDER_GITHUB_ISSUER:-http://127.0.0.1:9092}"
@@ -61,11 +86,9 @@ export OPENSESAME_PROVIDER_GITHUB_CLIENT_ID="${OPENSESAME_PROVIDER_GITHUB_CLIENT
 export OPENSESAME_PROVIDER_GITHUB_CLIENT_SECRET="${OPENSESAME_PROVIDER_GITHUB_CLIENT_SECRET:-mock-oauth2-dev-secret}"
 export OPENSESAME_PROVIDER_APPLE_ISSUER="${OPENSESAME_PROVIDER_APPLE_ISSUER:-http://127.0.0.1:9093}"
 export OPENSESAME_PROVIDER_MICROSOFT_ISSUER="${OPENSESAME_PROVIDER_MICROSOFT_ISSUER:-http://127.0.0.1:9094}"
-export OPENSESAME_CONTROL_PLANE_PORT="${OPENSESAME_CONTROL_PLANE_PORT:-18788}"
 # Brokered sign-in runs as origin-profile public clients (ADR 0050) — without
 # this the hosted page refuses every social button with invalid_client.
 export OPENSESAME_ORIGIN_CLIENTS_ENABLED="${OPENSESAME_ORIGIN_CLIENTS_ENABLED:-true}"
-IDENTITY_URL="${OPENSESAME_IDENTITY_API:-http://127.0.0.1:${OPENSESAME_CONTROL_PLANE_PORT}}"
 export VITE_IDENTITY_API="${VITE_IDENTITY_API:-$IDENTITY_URL}"
 
 cargo run --offline -p opensesame-cli -- host run --listen "$OPENSESAME_LISTEN" &
@@ -78,8 +101,6 @@ OPENSESAME_CORS_ORIGINS="$OPENSESAME_CORS_ORIGINS" \
 OPENSESAME_CLIENT_APP_URL="$OPENSESAME_CLIENT_APP_URL" \
 npm run start -w @opensesame/control-plane &
 IDENTITY_PID=$!
-export OPENSESAME_MOCK_IDP_PORT="${OPENSESAME_MOCK_IDP_PORT:-9090}"
-MOCK_IDP_URL="http://127.0.0.1:${OPENSESAME_MOCK_IDP_PORT}"
 npm run dev -w @opensesame/mock-upstream-idp &
 MOCK_IDP_PID=$!
 # One mock instance per demo social provider (issuers above). The GitHub leg is
@@ -97,44 +118,42 @@ OPENSESAME_MOCK_IDP_PORT=9093 npm run dev -w @opensesame/mock-upstream-idp &
 SOCIAL_IDP_PIDS+=($!)
 OPENSESAME_MOCK_IDP_PORT=9094 npm run dev -w @opensesame/mock-upstream-idp &
 SOCIAL_IDP_PIDS+=($!)
-trap 'kill "$HOST_PID" "$IDENTITY_PID" "$MOCK_IDP_PID" "${SOCIAL_IDP_PIDS[@]}" 2>/dev/null || true' EXIT INT TERM
+trap 'kill "$HOST_PID" "$IDENTITY_PID" "$MOCK_IDP_PID" "${SOCIAL_IDP_PIDS[@]}" 2>/dev/null || true' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 wait_for() {
-  local url="$1"
-  for _ in {1..600}; do
-    curl --fail --silent "$url" >/dev/null && return
-    sleep 0.1
-  done
-  curl --fail --silent --show-error "$url" >/dev/null
-}
-
-# Identity health must be OpenSesame `{ "status": "ok" }`. A foreign listener on
-# the same port often answers 401 with an unrelated JSON error and looks "up".
-wait_for_identity() {
-  local url="$1"
-  local body=""
-  for _ in {1..600}; do
-    body="$(curl --silent --show-error "$url" || true)"
-    if [[ "$body" == *'"status":"ok"'* ]] || [[ "$body" == *'"status": "ok"'* ]]; then
-      return
+  local service="$1" pid="$2" url="$3" body=""
+  local deadline=$((SECONDS + 60))
+  while (( SECONDS < deadline )); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "$service exited during startup. Check its output above and make sure its port is free." >&2
+      return 1
+    fi
+    # The Identity endpoint must answer with OpenSesame's status, even if
+    # another service on the same port happens to return HTTP 200.
+    if body="$(curl --fail --silent --max-time 2 "$url")"; then
+      if [[ "$service" != Identity || "$body" == *'"status":"ok"'* || "$body" == *'"status": "ok"'* ]]; then
+        return 0
+      fi
     fi
     sleep 0.1
   done
-  echo "Identity at $url is not OpenSesame control-plane (got: ${body:-empty})." >&2
-  echo "Free that port or set OPENSESAME_IDENTITY_API / OPENSESAME_CONTROL_PLANE_PORT." >&2
-  exit 1
+  echo "$service did not become ready within 60 seconds. Check its log and port in docs/getting-started/README.md." >&2
+  return 1
 }
 
-wait_for "$VITE_HOST_API/health/live"
-wait_for_identity "$IDENTITY_URL/v1/health/live"
-wait_for "$MOCK_IDP_URL/.well-known/openid-configuration"
-for port in 9091 9092 9093 9094; do
-  wait_for "http://127.0.0.1:${port}/health"
+wait_for Host "$HOST_PID" "$VITE_HOST_API/health/live"
+wait_for Identity "$IDENTITY_PID" "$IDENTITY_URL/v1/health/live"
+wait_for "Mock IdP" "$MOCK_IDP_PID" "$MOCK_IDP_URL/.well-known/openid-configuration"
+for index in "${!SOCIAL_IDP_PIDS[@]}"; do
+  port=$((9091 + index))
+  wait_for "Mock IdP on $port" "${SOCIAL_IDP_PIDS[index]}" "http://127.0.0.1:${port}/health"
 done
 
 # WebAuthn rejects IP origins (`127.0.0.1`) with "This is an invalid domain."
 # Prefer http://localhost:5180 for passkey enroll/unlock (CORS allows both).
-echo "Pages UI: http://localhost:5180  (use localhost, not 127.0.0.1, for passkeys)" >&2
+echo "Pages UI: http://localhost:5180${VITE_BASE:-/OpenSesame/}  (use localhost, not 127.0.0.1, for passkeys)" >&2
 echo "Mock IdP (guest claim): $MOCK_IDP_URL" >&2
 
 npm run dev:web -w @opensesame/pages "$@"

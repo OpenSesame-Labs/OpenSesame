@@ -2,6 +2,7 @@ import { scrubText } from "@opensesame/log-scrub";
 import type { BoundaryValue, JsonValue } from "@opensesame/os-domain";
 import { redactSecrets } from "@opensesame/sdk-cli";
 import { z } from "zod";
+import { helpText } from "./cli-help.js";
 
 interface OutputFlags {
   json: boolean;
@@ -25,6 +26,11 @@ export function emit(
 
 function writeStdout(text: string): void {
   process.stdout.write(text);
+}
+
+/** Only static command usage is emitted. Never interpolate argv. */
+export function emitHelp(topic?: string): void {
+  writeStdout(helpText(topic));
 }
 
 function writeStderr(text: string): void {
