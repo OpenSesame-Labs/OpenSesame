@@ -243,8 +243,7 @@ describe("account editor: methods and generators", () => {
     // What is stored is the root, not the password the person saw.
     expect(method.secret).toHaveLength(44);
     expect(method.secret).not.toBe(rotated);
-    // The pepper is on by default and goes at the end: no position is kept.
-    expect(method.pepper).toBe(true);
+    expect(method.pepper).toBe(false);
     expect(method.pepperAt).toBeUndefined();
     expect(method.sealed).toBeUndefined();
   });
@@ -260,6 +259,7 @@ describe("account editor: methods and generators", () => {
     await userEvent.click(
       password.getByRole("button", { name: "Show password" }),
     );
+    await userEvent.click(password.getByLabelText("Include pepper"));
     const before = input("Password").value;
     await userEvent.click(password.getByLabelText("Include pepper"));
     expect(input("Password").value).toBe(before);

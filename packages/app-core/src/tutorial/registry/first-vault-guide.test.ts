@@ -49,7 +49,7 @@ it("walks the create page and nothing else before the vault opens", () => {
     "unlock.create",
   ]);
   expect(guide).toContain('wait state "vault.unlocked" is=true');
-  expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "editor.generate-password"');
+  expect(FIRST_VAULT_SHELL_GUIDE).not.toContain("editor.generate-password");
   expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "item.copy-generated"');
 });
 
@@ -94,12 +94,13 @@ it("keeps password options and pepper out of the first-password walk", () => {
     );
     expect(focused).not.toContain("editor.password-options");
     expect(focused).not.toContain("editor.pepper-options");
-    expect(guide).not.toContain("editor.password-options-open");
+    expect(guide).not.toMatch(
+      /pepper|editor.generate-password|editor.password-options-open/i,
+    );
     expect(focused).toEqual(
       expect.arrayContaining([
         "item.editor.name",
         "item.editor.username",
-        "editor.generate-password",
         "item.editor.save",
         "item.copy-generated",
       ]),

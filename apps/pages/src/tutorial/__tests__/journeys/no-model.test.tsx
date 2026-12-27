@@ -134,9 +134,7 @@ describe("support on a browser that has no model to run", {
     ).toBeTruthy();
 
     // And a named goal runs a real walkthrough, over the real registry.
-    await user.click(
-      await showMe(panel, "How do I tell whether OpenSesame is healthy?"),
-    );
+    await user.click(await showMe(panel, "How do I check my passwords?"));
     // It opens on a sentence and goes nowhere until the person says so.
     await tutorialCard();
     expect(journey.navigations()).toEqual([]);

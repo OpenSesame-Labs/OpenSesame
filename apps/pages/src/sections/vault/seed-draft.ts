@@ -47,8 +47,8 @@ import { withoutListContext } from "../../lib/vault-list-path.js";
 
 const MADE_UP_USERNAME = /^user_[0-9a-f]{16}$/;
 
-/** The same draft, without the labels nobody typed. */
-function withoutMadeUpLabels(draft: VaultItem): VaultItem {
+/** Only fresh forms get these defaults. Edits and resumed drafts keep their choices. */
+function newFormDraft(draft: VaultItem): VaultItem {
   // A share is made in one press, under the name it is given here.
   if (draft.kind === "drop") return draft;
   const typeId = itemTypeId(draft);
@@ -57,6 +57,12 @@ function withoutMadeUpLabels(draft: VaultItem): VaultItem {
     const username = MADE_UP_USERNAME.test(draft.username)
       ? ""
       : draft.username;
+    if (draft.kind === "account") {
+      const methods = draft.methods.map((method) =>
+        method.type === "password" ? { ...method, pepper: false } : method,
+      );
+      return { ...draft, name, username, methods };
+    }
     return { ...draft, name, username };
   }
   if (draft.kind === "typed" && acceptsDraftUsername(typeId)) {
@@ -71,7 +77,7 @@ function withoutMadeUpLabels(draft: VaultItem): VaultItem {
 
 /** An empty form of one type, under a name the person already typed, if any. */
 export const blankDraft = (typeId: string, name?: string): VaultItem =>
-  withoutMadeUpLabels(newItemDraft(typeId, name));
+  newFormDraft(newItemDraft(typeId, name));
 
 /**
  * The name to carry to another type: what the person typed. A name the
@@ -132,7 +138,7 @@ export function seedDraft(
   try {
     // The list the link was pressed on travels with it; it fills in nothing.
     const prefill = withoutListContext(search);
-    const item = withoutMadeUpLabels(prefillNewDraft(kind, prefill));
+    const item = newFormDraft(prefillNewDraft(kind, prefill));
     return { item, error: null };
   } catch {
     return {

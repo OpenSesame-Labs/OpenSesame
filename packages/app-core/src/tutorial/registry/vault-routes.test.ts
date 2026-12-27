@@ -36,6 +36,7 @@ describe("where a tour's navigate goes", () => {
   it.each([
     "gate.front-door",
     "vault.item.first",
+    "vault.item.create",
     "vault.item.password-options",
   ])("opens an account-producing list for the %s walkthrough", (goal) => {
     expect(

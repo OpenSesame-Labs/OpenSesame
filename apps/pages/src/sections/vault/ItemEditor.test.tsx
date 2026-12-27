@@ -120,7 +120,7 @@ describe("ItemEditor", () => {
     expect(passwordOf(saved)).toMatchObject({
       secret: "s3cret-s3cret",
       generator: { id: "manual" },
-      pepper: true,
+      pepper: false,
     });
     expect(await screen.findByText("navigated away")).toBeTruthy();
   });

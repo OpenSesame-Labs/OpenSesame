@@ -6,8 +6,8 @@
  * itself says what makes a good password.
  */
 const CREATE_STEPS = [
-  'focus "unlock.create-password" "Type a password you will remember." side=bottom',
-  'focus "unlock.create-confirm" "Type it once more." side=bottom',
+  'focus "unlock.create-password" "Choose a vault password. Use at least 12 characters." side=bottom',
+  'focus "unlock.create-confirm" "Repeat your vault password." side=bottom',
   'focus "unlock.create" "Select Create my vault." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
@@ -29,7 +29,7 @@ export function firstVaultGateGuide(): string {
 export const FIRST_VAULT_PIN_STEPS = [
   'focus "unlock.seal-pin-entry" "Enter a PIN of 8 or more characters." side=top',
   'focus "unlock.seal-pin-confirm" "Enter the same PIN again." side=top',
-  'focus "unlock.seal" "Select Create vault with PIN to create the vault." side=top',
+  'focus "unlock.seal" "Select Create vault with PIN." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 
@@ -55,30 +55,28 @@ const PASSWORD_STEPS = [
   'wait route "/vault/list" timeout=15000',
   'focus "vault.create" "Select New item (+) to add an account." side=bottom',
   'wait target "vault.create" event=activate timeout=60000',
-  'focus "item.editor.name" "Name the account. Select Next." side=bottom',
-  'focus "item.editor.username" "Type your username or email. Select Next." side=bottom',
-  'focus "editor.generate-password" "Select Generate another password." side=top',
-  'wait target "editor.generate-password" event=activate timeout=60000',
-  'focus "item.editor.save" "Select Save item to save this account and password." side=top',
+  'focus "item.editor.name" "Enter the website name. Select Next." side=bottom',
+  'focus "item.editor.username" "Enter your email or username for that site. Select Next." side=bottom',
+  'focus "item.editor.save" "A strong password is ready. Select Save item." side=top',
   'wait state "vault.has-items" is=true timeout=60000',
   'wait target "item.copy-generated" event=appear timeout=60000',
-  'focus "item.copy-generated" "Copy the password. If pepper is on, add your secret at its position. Paste each part before copying the next." side=bottom',
+  'focus "item.copy-generated" "Select Copy password." side=bottom',
   'wait target "item.copy-generated" event=activate timeout=60000',
-  'success "Copied. Add your secret if pepper is on."',
+  'success "Paste the password on the website and finish signing up."',
   "end",
 ] as const;
 
 export const FIRST_VAULT_SHELL_GUIDE = [
   "guide/1",
   'goal "gate.front-door"',
-  'say "Your vault is ready. Next, create an account and copy its password."',
+  'say "Your vault is ready. Make a password for a website where you are signing up."',
   ...PASSWORD_STEPS,
 ].join("\n");
 
 export const FIRST_ITEM_GUIDE = [
   "guide/1",
   'goal "vault.item.first"',
-  'say "Create your first account, generate a password, and copy it."',
+  'say "Make a new password for a website. You will need to set it on the website too."',
   ...PASSWORD_STEPS,
 ].join("\n");
 
@@ -87,7 +85,7 @@ export const FIRST_VAULT_PACK_GUIDE = [
   'goal "gate.front-door"',
   'navigate "/settings/item-types"',
   'wait route "/settings/item-types" timeout=15000',
-  'focus "settings.account-pack" "Turn on Account to add password accounts to this vault." side=bottom',
+  'focus "settings.account-pack" "Turn on Account to save website passwords." side=bottom',
   'wait target "settings.account-ready" event=appear timeout=60000',
   ...PASSWORD_STEPS,
 ].join("\n");

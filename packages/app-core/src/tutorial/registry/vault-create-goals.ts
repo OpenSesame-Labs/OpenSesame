@@ -1,11 +1,10 @@
 import { FIRST_ITEM_GUIDE } from "./first-vault-guide.js";
 import type { GuideGoalDescriptor } from "./goal-types.js";
-import { isTouchGuide } from "./state.js";
 
 /** An empty vault offers the same password journey as first-time setup. */
 export const FIRST_ITEM_GOAL: GuideGoalDescriptor = {
   id: "vault.item.first",
-  title: "New password",
+  title: "Make a new website password",
   routes: [],
   requires: ["vault.empty"],
   capabilities: ["vault.derived-records"],
@@ -14,7 +13,7 @@ export const FIRST_ITEM_GOAL: GuideGoalDescriptor = {
 
 /**
  * Password options and pepper, kept out of the first-password walk so a new
- * person learns only name, username, generate, save and copy. A link away.
+ * person learns only name, username, save and copy. A link away.
  */
 export const PASSWORD_OPTIONS_GOAL: GuideGoalDescriptor = {
   id: "vault.item.password-options",
@@ -24,35 +23,35 @@ export const PASSWORD_OPTIONS_GOAL: GuideGoalDescriptor = {
   guide: [
     "guide/1",
     'goal "vault.item.password-options"',
-    'say "Password options choose how a generated password is made. Pepper is a secret of your own that OpenSesame never stores."',
+    'say "You can change how passwords are made or add a secret part called a pepper."',
     'navigate "/vault/list"',
     'wait route "/vault/list" timeout=15000',
     'focus "vault.create" "Select New item (+) to open the editor." side=bottom',
     'wait target "vault.create" event=activate timeout=60000',
+    'focus "editor.generate-password" "Generate another password replaces the suggestion." side=top',
     'focus "editor.password-options" "Open Password options." side=top',
     'wait target "editor.password-options-open" event=appear timeout=60000',
-    'focus "editor.pepper-options" "Pepper is added at its position each time you use the password. Turn it on or off here." side=top',
-    'success "Save the account to keep these choices."',
+    'focus "editor.pepper-options" "Include pepper means you type an extra secret each time you paste. OpenSesame never stores it. Leave this off to copy the whole password." side=top',
+    'success "If you use a pepper, add it at the same spot on the website every time. Use Copy rest for any remaining characters."',
     "end",
   ].join("\n"),
 };
 
 export const CREATE_ITEM_GOAL: GuideGoalDescriptor = {
   id: "vault.item.create",
-  title: "Add an item",
+  title: "Save an existing password",
+  capabilities: ["vault.derived-records"],
   routes: [],
   get guide() {
     return [
       "guide/1",
       'goal "vault.item.create"',
-      'say "Items are encrypted on this device before they are saved."',
+      'say "Have a login already? Save the password you use on that website."',
       'navigate "/vault/list"',
       'wait route "/vault/list" timeout=15000',
-      isTouchGuide()
-        ? 'focus "vault.create" "Select New item to open the editor. The current filter chooses the item type. Nothing is stored until you save." side=bottom'
-        : 'focus "vault.create" "Select New item to open the editor. The current filter chooses the item type. Nothing is stored until you save. Press n in the list to open New item." side=bottom',
+      'focus "vault.create" "Select New item (+) to add an account." side=bottom',
       'wait target "vault.create" event=activate timeout=60000',
-      'success "Name the item, enter its details and select Save."',
+      'success "Enter the website and username. Replace the suggested password with your current one and select Save item."',
       "end",
     ].join("\n");
   },

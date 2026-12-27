@@ -52,15 +52,15 @@ export const KEYMAP_TUTORIALS = {
   "help.explain": bar("Press K on any row or control to explain"),
   "voice.toggle": bar("Press m to start voice input"),
   "item.copy-secret": item(
-    "vault.item.copy",
+    "vault.keys.move",
     "press y on a row to copy its password or secret",
   ),
   "item.copy-username": item(
-    "vault.item.copy",
+    "vault.keys.move",
     "press u on a row to copy the username",
   ),
-  "item.edit": item("vault.item.edit", "press e on a row to open its editor"),
-  "item.new": item("vault.item.create", "Press n in the list to open New item"),
+  "item.edit": item("vault.keys.move", "press e on a row to open its editor"),
+  "item.new": item("vault.keys.move", "Press n in the list to open New item"),
   "item.favorite": item("vault.item.favorite", "Press . with a row selected"),
   "item.trash": item(
     "vault.item.trash",

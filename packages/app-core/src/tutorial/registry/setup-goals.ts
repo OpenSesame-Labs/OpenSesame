@@ -28,17 +28,17 @@ export const SETUP_GOALS: readonly GuideGoalDescriptor[] = [
   },
   {
     id: "identity.sign-in",
-    title: "Sign in with an identity provider",
+    title: "Sign in to OpenSesame",
     routes: ["/identity"],
     get guide() {
       return sessionGuide([
         "guide/1",
         'goal "identity.sign-in"',
-        'say "Sign in with a provider configured for this installation. Your account sign-in does not create or unlock your vault key."',
+        'say "Signing in is optional for saving passwords. You still unlock your vault separately."',
         'wait state "vault.unlocked" is=true timeout=60000',
-        'focus "shell.account" "Open the account menu. Sign in, or Add an account when one is already signed in, leads to the sign-in screen." side=bottom',
+        'focus "shell.account" "Open the account menu. Select Sign in or, if already signed in, Add an account." side=bottom',
         'wait target "shell.account" event=activate timeout=30000',
-        'success "Choose a provider on the Sign in tab. Use your device key separately to unlock the vault."',
+        'success "Choose how to sign in and follow the prompts."',
         "end",
       ]);
     },
@@ -87,11 +87,11 @@ export const SETUP_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "vault.second-step.code"',
-      'say "Email and text codes require a sign-in service. Keep an authenticator app or passkey enrolled as well."',
+      'say "Email and text codes require a sign-in service. Keep an authenticator app or passkey as a backup."',
       'wait state "vault.unlocked" is=true timeout=60000',
       'navigate "/settings/security"',
       'wait route "/settings/security" timeout=15000',
-      'focus "settings.second-step.email" "Manage the code rows here — this one is email, the row below it text. When you add one, verify the code sent to you." side=bottom',
+      'focus "settings.second-step.email" "Choose email or text. Enter the code you receive to confirm your choice." side=bottom',
       "end",
     ].join("\n"),
   },

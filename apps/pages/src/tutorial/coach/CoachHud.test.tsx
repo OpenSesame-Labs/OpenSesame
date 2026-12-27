@@ -115,18 +115,18 @@ describe("the tutorial card", () => {
   it("counts the create page and the shell as one walk", () => {
     expect(firstVaultTourProgress("unlock.create")).toEqual({
       offset: 0,
-      count: 10,
+      count: 9,
     });
     expect(firstVaultTourProgress("vault.create")).toEqual({
       offset: 3,
-      count: 10,
+      count: 9,
     });
-    expect(firstVaultTourProgress(null)).toEqual({ offset: 3, count: 10 });
+    expect(firstVaultTourProgress(null)).toEqual({ offset: 3, count: 9 });
   });
 
   it("pins the meter's gate and shell lengths to the authored walks", () => {
     expect(plannedSteps(firstVaultGateGuide())).toBe(3);
-    expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(7);
+    expect(plannedSteps(FIRST_VAULT_SHELL_GUIDE)).toBe(6);
   });
 
   it("has Next on every step and Done on the closing card", async () => {
@@ -211,7 +211,7 @@ describe("the tutorial card", () => {
     // The authored sentence remains text, separate from the counter and status.
     const text = card.querySelector(".coach__message");
     expect(text?.querySelectorAll("*").length).toBe(0);
-    expect(text?.textContent).toContain("Lock the vault to remove its keys");
+    expect(text?.textContent).toContain("Lock your vault when you step away");
   });
 
   it("marks its root with the step's target and whether it degraded", async () => {

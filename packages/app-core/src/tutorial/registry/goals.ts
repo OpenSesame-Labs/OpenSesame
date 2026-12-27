@@ -51,10 +51,10 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "vault.lock"',
-      'say "Lock the vault to remove its keys from memory. Use your unlock method to open it again."',
+      'say "Lock your vault when you step away so nobody else can see your passwords."',
       'focus "shell.lock" "Select Lock before leaving your device." side=top',
       'wait target "shell.lock" event=activate timeout=30000',
-      'success "Locked. The vault is sealed until you unlock it again."',
+      'success "Locked. Unlock your vault to see your passwords again."',
       "end",
     ].join("\n"),
   },
@@ -69,14 +69,14 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
         'say "This device can hold personal, project and guest vaults. Switching locks the current vault unless the other vault shares its key."',
         'focus "prompt.tomb" "Select the vault name to see the vaults on this device." side=bottom',
         'wait target "prompt.tomb" event=activate timeout=30000',
-        'say "Each row shows when the vault was sealed and whether it opens without a prompt. Manage vault keys or delete a vault in Settings → Vaults."',
+        'say "Choose the vault you want. Unlock it if asked."',
         "end",
       ]);
     },
   },
   {
     id: "host.health.check",
-    title: "Check whether OpenSesame is healthy",
+    title: "Check for weak or reused passwords",
     routes: [],
     guide: [
       "guide/1",
@@ -85,7 +85,7 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/vault/health"',
       'wait route "/vault/health" timeout=15000',
       'focus "vault.health.summary" "See how many passwords were reviewed and how many are weak, reused or aging." side=bottom',
-      'success "Open an item to update its password."',
+      'success "Change a weak or reused password on the website first. Then update the saved password in your vault."',
       "end",
     ].join("\n"),
   },
@@ -101,12 +101,12 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "settings.security.review"',
-      'say "Use Security to manage the keys that open this vault and any required second steps."',
+      'say "You can add another way to open your vault here."',
       'navigate "/settings/security"',
       'wait route "/settings/security" timeout=15000',
-      'focus "settings.vault-key-protection" "Select Add to enroll a recovery key, passkey, age recipient or cloud key. You can test enrolled keys here." side=top',
+      'focus "settings.vault-key-protection" "Select Add to choose a backup way to unlock your vault, such as a recovery key." side=top',
       'focus "settings.second-step" "Manage your authenticator app here. Verify a code when you add it." side=top',
-      'success "Select Add to choose a key type."',
+      'success "Keep any recovery key somewhere safe outside this vault."',
       "end",
     ].join("\n"),
   },
@@ -142,21 +142,21 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
       'wait state "vault.unlocked" is=true timeout=60000',
       'navigate "/settings"',
       'wait route "/settings" timeout=15000',
-      'focus "nav.settings.item-types" "Item types opens the page for installing and configuring the types this vault can hold." side=right',
+      'focus "nav.settings.item-types" "Open Item types to choose what you can save." side=right',
       'navigate "/settings/item-types"',
       'wait route "/settings/item-types" timeout=15000',
-      'focus "settings.item-types" "Turn on a built-in type to install it. To add another type, review its manifest from a configured Git repository." side=top',
+      'focus "settings.item-types" "For website passwords, turn on Account if you see it. You can leave the other types alone." side=top',
       "end",
     ].join("\n"),
   },
   {
     id: "vault.export",
-    title: "Export the vault",
+    title: "Save a vault backup",
     routes: [],
     guide: [
       "guide/1",
       'goal "vault.export"',
-      'say "Export an encrypted backup to move your vault to another device. Open it using your existing vault unlock method."',
+      'say "A backup is a protected copy of your vault. Keep it somewhere you can reach if you lose this device."',
       'navigate "/vault/list"',
       'wait route "/vault/list" timeout=15000',
       'focus "vault.export" "Select Export vault, beside the vault name. Choose where to save the file." side=bottom',
@@ -203,7 +203,7 @@ export const CORE_HELP_TOPICS: readonly HelpTopic[] = [
     id: "help.lock",
     title: "Where do I lock the vault?",
     answer:
-      "The lock sits beside your profile and vault switcher, in the sidebar or the phone header. Locking drops the vault keys held in memory; your enrolled unlock method opens it again. Settings → Security can also lock automatically after a period of inactivity.",
+      "Select Lock beside your profile. On a phone, look at the top of the screen. To lock automatically, open Settings → General.",
     routes: [],
     goal: "vault.lock",
     keywords: [
@@ -220,7 +220,7 @@ export const CORE_HELP_TOPICS: readonly HelpTopic[] = [
   },
   {
     id: "help.health",
-    title: "How do I tell whether OpenSesame is healthy?",
+    title: "How do I check my passwords?",
     answer:
       "Open Password health in Vault to review weak, reused and aging passwords.",
     routes: [],
@@ -242,7 +242,7 @@ export const CORE_HELP_TOPICS: readonly HelpTopic[] = [
     id: "help.vault.item.create",
     title: "How do I add an account or a secret?",
     answer:
-      "Vault → New item. The kind follows whichever filter is active, so narrowing to Accounts first gives you an account. Everything you enter — the name and the folder as much as the secret — is encrypted into the vault body on this device.",
+      "Open Vault and select New item (+). For an account, enter the website name and username. To save an existing password, replace the suggested one with your current password. Select Save item.",
     routes: [],
     goal: "vault.item.create",
     keywords: [

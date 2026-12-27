@@ -49,7 +49,7 @@ function openFilters(target: string): readonly string[] {
 export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
   {
     id: "vault.item.find",
-    title: "Find an item",
+    title: "Find a saved password or item",
     routes: [],
     libraryOnly: true,
     requires: NEEDS_ITEM,
@@ -59,31 +59,22 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
       return [
         "guide/1",
         'goal "vault.item.find"',
-        'say "Use a filter or search to find an item. Neither changes the items in your vault."',
+        'say "Search by website or item name. Never type your password here."',
         narrow ? 'navigate "/vault/list"' : 'navigate "/vault"',
         narrow
           ? 'wait route "/vault/list" timeout=15000'
           : 'wait route "/vault" timeout=15000',
-        ...(narrow ? openFilters("vault.filter.favorites") : []),
-        narrow
-          ? 'focus "vault.filter.favorites" "Select Favorites. If the menu closes, open the filter again." side=right'
-          : 'focus "vault.filter.favorites" "Choose a filter, such as Favorites, to narrow the item list." side=right',
-        ...(narrow
-          ? [
-              'wait target "vault.filter.favorites" event=activate timeout=30000',
-            ]
-          : []),
         phone
-          ? 'focus "shell.command-bar" "Tap the command bar and type /? followed by a space and your search terms. The list narrows as you type." side=bottom'
-          : 'focus "shell.command-bar" "Press / to start a search. Type your search terms after /?; the list narrows as you type. Enter moves focus to the list, and Esc clears the search." side=bottom',
-        'success "Search narrows whichever list is on screen, so pick a filter first to search inside it."',
+          ? 'focus "shell.command-bar" "Tap the bar. Type /? followed by a space and the website name." side=bottom'
+          : 'focus "shell.command-bar" "Press / to start a search. Type the website name." side=bottom',
+        'success "Open the matching item. If it is missing, choose All items and try again."',
         "end",
       ].join("\n");
     },
   },
   {
     id: "vault.item.accounts",
-    title: "Narrow the list to accounts",
+    title: "Show only accounts",
     routes: [],
     libraryOnly: true,
     requires: NEEDS_ACCOUNT,
@@ -92,7 +83,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
       return [
         "guide/1",
         'goal "vault.item.accounts"',
-        'say "A filter appears when your vault contains that item type. Select Accounts to show only accounts."',
+        'say "Use Accounts to find your saved logins."',
         narrow ? 'navigate "/vault/list"' : 'navigate "/vault"',
         narrow
           ? 'wait route "/vault/list" timeout=15000'
@@ -116,6 +107,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
     libraryOnly: true,
     requires: NEEDS_ITEM,
     get guide() {
+      const narrow = narrowFilters();
       return [
         "guide/1",
         'goal "vault.item.favorite"',
@@ -125,14 +117,22 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         isTouchGuide()
           ? 'focus "item.favorite" "Select the star to add or remove this item from Favorites." side=bottom'
           : 'focus "item.favorite" "Select the star to add or remove this item from Favorites. Press . with a row selected to do the same." side=bottom',
-        'success "Favorites is one of the filters beside All items."',
+        'navigate "/vault/list"',
+        'wait route "/vault/list" timeout=15000',
+        ...(narrow ? openFilters("vault.filter.favorites") : []),
+        'focus "vault.filter.favorites" "Select Favorites to see your starred items." side=right',
+        ...(narrow
+          ? [
+              'wait target "vault.filter.favorites" event=activate timeout=30000',
+            ]
+          : []),
         "end",
       ].join("\n");
     },
   },
   {
     id: "vault.item.edit",
-    title: "Edit an item",
+    title: "Update a saved password or item",
     routes: [],
     libraryOnly: true,
     requires: ["vault.has-editable-item"],
@@ -140,37 +140,31 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
       return [
         "guide/1",
         'goal "vault.item.edit"',
-        'say "Open an item in the editor to change its fields. Changes are saved only when you select Save."',
+        'say "Changing a password here only updates your saved copy. Change it on the website first."',
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
-        isTouchGuide()
-          ? 'focus "item.edit" "Select Edit to change this item." side=bottom'
-          : 'focus "item.edit" "Select Edit, or press e on a row to open its editor." side=bottom',
-        'success "Save keeps your changes. Cancel leaves the item as it was."',
+        'focus "item.edit" "Select Edit to change this item." side=bottom',
+        'success "Update the details and select Save item. Cancel keeps the original."',
         "end",
       ].join("\n");
     },
   },
   {
     id: "vault.item.copy",
-    title: "Copy credentials",
+    title: "Sign in with a saved password",
     routes: [],
     libraryOnly: true,
     requires: ["vault.has-copyable-account"],
     get guide() {
-      const phone = isTouchGuide();
       return [
         "guide/1",
         'goal "vault.item.copy"',
-        'say "Copy a username or password without revealing it. The app tries to clear copied values when you lock or after the timeout in Settings. Your browser may block clearing or retain clipboard history."',
+        'say "Check that the website matches the saved account. Your device may keep a history of what you copy."',
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
-        phone
-          ? 'focus "item.copy-username" "Select this copy button to copy the username." side=bottom'
-          : 'focus "item.copy-username" "Select this copy button, or press u on a row to copy the username." side=bottom',
-        phone
-          ? 'focus "item.copy-password" "Select this button to copy the generated password. If pepper is on, add your secret at its position and use Copy rest when shown." side=bottom'
-          : 'focus "item.copy-password" "Select this button, or press y on a row to copy its password or secret. If pepper is on, add your secret at its position and use Copy rest when shown." side=bottom',
+        'focus "item.copy-username" "Copy the username. Paste it into the username field on the website." side=bottom',
+        'focus "item.copy-password" "Copy the password and paste it into the password field on the website." side=bottom',
+        'success "If you see “saved part only”, add your secret where it belongs. Use Copy rest if shown, paste that part, then sign in."',
         "end",
       ].join("\n");
     },
@@ -186,7 +180,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
       return [
         "guide/1",
         'goal "vault.item.trash"',
-        'say "Move an item to Trash to set it aside. You can restore it later or delete it permanently."',
+        'say "Moving a login to Trash only removes the saved copy from your list. You can restore the login later."',
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
         touch
@@ -199,7 +193,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
   },
   {
     id: "vault.item.restore",
-    title: "Manage Trash",
+    title: "Restore or permanently delete an item",
     routes: [],
     libraryOnly: true,
     requires: ["vault.has-trash"],
@@ -217,7 +211,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         touch
           ? 'focus "trash.purge" "Select Delete permanently twice to erase the selected item for good." side=bottom'
           : 'focus "trash.purge" "Delete permanently erases the selected item for good. Select it twice to confirm, or press X twice on a selected row." side=bottom',
-        'success "Items in Trash stay sealed until you delete them."',
+        'success "You can still restore anything left in Trash."',
         "end",
       ].join("\n");
     },

@@ -19,7 +19,7 @@ import { readStep, startTutorial } from "./tutorial-walk.mjs";
 
 /** The create page's steps, then the shell's: a password made and copied. */
 const CREATE_STEPS = 3;
-const TOTAL_STEPS = 10;
+const TOTAL_STEPS = 9;
 const PASSWORD = "copper lantern meadow";
 
 export async function runFirstVaultPass({ newPage, width, ...options }) {
@@ -182,10 +182,22 @@ async function fillUsername(page, step, first) {
 }
 
 async function generatePassword(page, step, check, first, label) {
-  await step("editor.generate-password", first + 3);
+  await step("item.editor.save", first + 3);
   const generate = page
     .getByRole("button", { name: "Generate another password" })
     .first();
+  const password = page.getByLabel("Password", { exact: true }).first();
+  const before = await password.inputValue();
+  check(
+    before.length > 0,
+    label + ": a password is ready without regeneration",
+  );
+  if (
+    !process.env.TUTORIALS_PEPPER_POSITION &&
+    process.env.TUTORIALS_PEPPER_AFTER_GENERATE !== "1" &&
+    process.env.TUTORIALS_GENERATION_FAILURE !== "1"
+  )
+    return before;
   await preparePepperPosition(page);
   if (process.env.TUTORIALS_GENERATION_FAILURE === "1") {
     await page.getByLabel("Password generator").selectOption("rules");
@@ -195,7 +207,7 @@ async function generatePassword(page, step, check, first, label) {
       await option.uncheck();
     }
     await generate.click();
-    await step("editor.generate-password", first + 3);
+    await step("item.editor.save", first + 3);
     const [errorBox, buttonBox] = await Promise.all([
       page
         .getByRole("img", { name: /Could not generate a password/ })
@@ -211,10 +223,8 @@ async function generatePassword(page, step, check, first, label) {
     await page.getByLabel("Capital letters", { exact: true }).check();
   }
   await recoverEmptyGeneration(page, step, check, first, label, generate);
-  const password = page.getByLabel("Password", { exact: true }).first();
-  const before = await password.inputValue();
   await generate.click();
-  await step("item.editor.save", first + 4);
+  await step("item.editor.save", first + 3);
   const generated = await password.inputValue();
   check(
     generated.length > 0 && generated !== before,
@@ -252,7 +262,7 @@ export async function firstItemPass({
     page,
     check,
     phone,
-    7,
+    6,
     "first item",
     readStep,
     { out, width, keepShots },

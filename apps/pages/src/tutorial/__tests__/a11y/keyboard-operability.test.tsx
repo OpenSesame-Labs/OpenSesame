@@ -124,7 +124,7 @@ describe("keyboard operability", () => {
     await user.keyboard("{Enter}");
 
     expect(
-      await screen.findByText(/Locking drops the vault keys held in memory/),
+      await screen.findByText(/Select Lock beside your profile/),
     ).toBeTruthy();
   });
 
@@ -146,11 +146,11 @@ describe("keyboard operability", () => {
     await user.keyboard("healthy");
     expect(
       await within(sheet).findByRole("button", {
-        name: "How do I tell whether OpenSesame is healthy?",
+        name: "How do I check my passwords?",
       }),
     ).toBeTruthy();
 
-    const start = walkthrough("How do I tell whether OpenSesame is healthy?");
+    const start = walkthrough("How do I check my passwords?");
     await tabTo(user, start);
     await user.keyboard("{Enter}");
 
@@ -188,7 +188,9 @@ describe("keyboard operability", () => {
     await waitFor(() => expect(document.activeElement).toBe(second));
     await user.keyboard("{Enter}");
     expect(
-      await screen.findByText("Open an item to update its password."),
+      await screen.findByText(
+        "Change a weak or reused password on the website first. Then update the saved password in your vault.",
+      ),
     ).toBeTruthy();
     const done = await screen.findByRole("button", { name: /^Done/ });
     await waitFor(() => expect(document.activeElement).toBe(done));
