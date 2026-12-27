@@ -295,7 +295,18 @@ mod characterization {
             ".derived_token" => "[derived]",
             ".expires_at" => "[expiry]",
             ".issued_at" => "[issued]",
-        });
+        }, @r#"
+        {
+          "actor": "operator",
+          "connection_id": "conn_stub",
+          "derived_token": "[derived]",
+          "expires_at": "[expiry]",
+          "issued_at": "[issued]",
+          "kind": "github_app_installation",
+          "provider_id": "github",
+          "subject": "user:alice"
+        }
+        "#);
     }
 
     #[tokio::test]
@@ -308,7 +319,12 @@ mod characterization {
         assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
         let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
-        insta::assert_json_snapshot!(body);
+        insta::assert_json_snapshot!(body, @r#"
+        {
+          "error": "host_api_unreachable",
+          "hint": "is Host API up on OPENSESAME_HOST_API?"
+        }
+        "#);
     }
 
     /// The gateway's `materialization_denied` answer (403 from
@@ -332,6 +348,11 @@ mod characterization {
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
         let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
-        insta::assert_json_snapshot!(body);
+        insta::assert_json_snapshot!(body, @r#"
+        {
+          "error": "materialization_denied",
+          "hint": "connection policy denies materialization"
+        }
+        "#);
     }
 }

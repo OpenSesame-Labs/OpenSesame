@@ -242,7 +242,8 @@ fn execute_error(error: &InvokeError) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{router, tests::test_state};
+    use crate::router;
+    use crate::tests::{body_json, test_state};
     use axum::body::{to_bytes, Body};
     use axum::http::Request;
     use opensesame_invoke_through::{AuthStyle, EgressRule, Invoker, TokenSource};
@@ -753,9 +754,9 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::BAD_REQUEST);
-            let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
-            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            insta::assert_json_snapshot!(body);
+            let body = body_json(res).await;
+            let hint = "invoke-through exercises a local credential; pass confirmed: true (v1 requires per-invoke confirmation)";
+            assert_eq!(body, json!({"error":"invoke_not_confirmed","hint":hint}));
         }
 
         #[tokio::test]
@@ -770,10 +771,9 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
-            let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
-            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            let body = body_json(res).await;
             // The failure surface is a class, never tool output or a token.
-            insta::assert_json_snapshot!(body);
+            assert_eq!(body, json!({"error":"token_source_failed"}));
         }
 
         #[tokio::test]
@@ -793,9 +793,9 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::GATEWAY_TIMEOUT);
-            let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
-            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            insta::assert_json_snapshot!(body);
+            let body = body_json(res).await;
+            let hint = "upstream call timed out";
+            assert_eq!(body, json!({"error":"upstream_timeout","hint":hint}));
         }
     }
 }

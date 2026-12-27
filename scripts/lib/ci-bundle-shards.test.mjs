@@ -147,17 +147,22 @@ describe("the bundle job's shards", () => {
     expect(check).toContain("bundle tests result");
   });
 
-  it("gives the public protocol walks 30 minutes and keeps every other shard at 15", () => {
+  it("gives the public protocol walks and the shard that compiles the CLI 30 minutes, and every other shard 15", () => {
     const deadline =
-      /timeout-minutes: \$\{\{ matrix\.shard == '([^']+)' && (\d+) \|\| (\d+) \}\}/.exec(
+      /timeout-minutes: \$\{\{ contains\(fromJSON\('([^']+)'\), matrix\.shard\) && (\d+) \|\| (\d+) \}\}/.exec(
         bundle,
       );
     expect(deadline).not.toBeNull();
-    const [, extendedShard, extendedMinutes, defaultMinutes] = deadline;
-    expect(extendedShard).toBe("native-public-protocol");
-    expect(Number(extendedMinutes)).toBe(30);
-    expect(Number(defaultMinutes)).toBe(15);
-    expect(legs().some((leg) => leg.shard === extendedShard)).toBe(true);
+    const extended = JSON.parse(deadline[1]);
+    expect(extended).toEqual(["journeys-1", "native-public-protocol"]);
+    expect(deadline.slice(2).map(Number)).toEqual([30, 15]);
+    for (const shard of extended) expect(shards).toContain(shard);
+    const compiling = steps().filter((step) =>
+      step.text.includes("cargo build -p opensesame-cli"),
+    );
+    expect(compiling.map((step) => step.when)).toEqual([
+      "matrix.shard == 'journeys-1'",
+    ]);
   });
 
   it("runs every gate in exactly one shard (verify:mobile in its viewport shards), and gives every shard something to run", () => {

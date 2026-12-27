@@ -625,7 +625,7 @@ fn gateway_failure(stage: &'static str, status: Option<u16>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::test_state;
+    use crate::tests::{body_json, test_state};
     use axum::{routing::get, routing::patch, routing::post, Router};
     use opensesame_connection_detect::{
         CapabilityClass, Confidence, KeychainStore, MockCommandRunner, MockKeychain,
@@ -796,13 +796,6 @@ mod tests {
             confirm: true,
             wipe_after_import: false,
         }
-    }
-
-    async fn body_json(res: Response) -> Value {
-        let bytes = axum::body::to_bytes(res.into_body(), 64 * 1024)
-            .await
-            .unwrap();
-        serde_json::from_slice(&bytes).unwrap()
     }
 
     #[tokio::test]
@@ -1294,7 +1287,11 @@ mod tests {
             );
             let res = promote_with(&st, &ctx, &[], promotion_request).await;
             assert_eq!(res.status(), StatusCode::NOT_FOUND);
-            insta::assert_json_snapshot!(body_json(res).await);
+            let hint = "this provider+source pair is not currently offered; re-run /v1/discover";
+            assert_eq!(
+                body_json(res).await,
+                json!({"error":"offer_not_found","hint":hint})
+            );
         }
 
         #[tokio::test]
