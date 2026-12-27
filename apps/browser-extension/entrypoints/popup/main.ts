@@ -35,40 +35,46 @@ async function loadHostInput() {
     input.value = value?.trim() ? value : DEFAULT_HOST;
   } catch {
     input.value = DEFAULT_HOST;
+  } finally {
+    input.disabled = false;
+    const save = document.querySelector<HTMLButtonElement>("#save");
+    if (save) save.disabled = false;
   }
 }
 
 async function saveHost() {
-  const input: HTMLInputElement | null = overlapCast(
-    document.getElementById("host"),
-  );
-  const hint = document.getElementById("hint");
-  if (!input) return;
+  const input = document.querySelector<HTMLInputElement>("#host");
+  const save = document.querySelector<HTMLButtonElement>("#save");
+  const hint = document.getElementById("save-hint");
+  if (!input || !save || !hint || save.disabled) return;
   const raw = input.value.trim() || DEFAULT_HOST;
   const value = normalizeLoopbackBaseUrl(raw);
   if (!value) {
-    if (hint) {
-      hint.hidden = false;
-      hint.textContent = `Host API must be a loopback URL (${DEFAULT_HOST}).`;
-    }
+    input.setAttribute("aria-invalid", "true");
+    hint.textContent = `Enter a loopback URL such as ${DEFAULT_HOST}.`;
+    input.focus();
     return;
   }
-  input.value = value;
-  const sealed = await sealForRest(STORE, "hostApiBase", value);
-  if (sealed === null) {
-    // Nothing is stored in the clear: with no key to seal under, not at all.
-    if (hint) {
-      hint.hidden = false;
+  input.removeAttribute("aria-invalid");
+  input.readOnly = true;
+  save.disabled = true;
+  hint.textContent = "Saving…";
+  try {
+    const sealed = await sealForRest(STORE, "hostApiBase", value);
+    if (sealed === null) {
       hint.textContent = "This browser cannot keep the Host API setting.";
+      return;
     }
-    return;
-  }
-  await browser.storage.local.set({ hostApiBase: sealed });
-  if (hint) {
-    hint.hidden = false;
+    await browser.storage.local.set({ hostApiBase: sealed });
+    input.value = value;
     hint.textContent = "Host API saved.";
+    void loadStatus();
+  } catch {
+    hint.textContent = "Could not save the Host API. Try saving again.";
+  } finally {
+    input.readOnly = false;
+    save.disabled = false;
   }
-  await loadStatus();
 }
 
 function setStatusItems(list: HTMLElement, items: string[]) {
@@ -81,7 +87,9 @@ function setStatusItems(list: HTMLElement, items: string[]) {
   );
 }
 
+let latestCheck = 0;
 async function loadStatus() {
+  const check = ++latestCheck;
   const list = document.getElementById("status");
   const hint = document.getElementById("hint");
   if (!list) return;
@@ -96,6 +104,7 @@ async function loadStatus() {
         type: "opensesame.health",
       }),
     );
+    if (check !== latestCheck) return;
     if (res?.error) {
       throw new Error(res.error);
     }
@@ -116,12 +125,12 @@ async function loadStatus() {
       hint.hidden = false;
       hint.textContent = `Start the Host API on ${base}, then retry.`;
     }
-  } catch (e) {
+  } catch {
+    if (check !== latestCheck) return;
     setStatusItems(list, ["Could not load status"]);
     if (hint) {
       hint.hidden = false;
-      hint.textContent =
-        e instanceof Error ? e.message : "Background worker unavailable.";
+      hint.textContent = "Background worker unavailable. Retry to check again.";
     }
   }
 }
@@ -129,7 +138,14 @@ async function loadStatus() {
 document.getElementById("retry")?.addEventListener("click", () => {
   void loadStatus();
 });
-document.getElementById("save")?.addEventListener("click", () => {
+document.getElementById("host")?.addEventListener("input", (event) => {
+  if (event.target instanceof HTMLInputElement)
+    event.target.removeAttribute("aria-invalid");
+  const hint = document.getElementById("save-hint");
+  if (hint) hint.textContent = "";
+});
+document.getElementById("host-form")?.addEventListener("submit", (event) => {
+  event.preventDefault();
   void saveHost();
 });
 

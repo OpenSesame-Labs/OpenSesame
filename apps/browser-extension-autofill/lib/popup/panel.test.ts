@@ -139,6 +139,36 @@ describe("the companion popup", () => {
     );
   });
 
+  it("recovers after a rejected browser prompt", async () => {
+    const els = elements();
+    const p = fake({ status: OFF });
+    p.request = async () => {
+      throw new Error("prompt closed");
+    };
+    await mountPanel(els, p);
+    els.site.click();
+    await settle();
+    expect(p.calls).toEqual(["status"]);
+    expect(els.mark.dataset.tone).toBe("warn");
+    p.request = async () => true;
+    els.site.click();
+    await settle();
+    expect(els.site.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("ignores a repeated fill while waiting for the first result", async () => {
+    const els = elements();
+    const p = fake({ status: ON });
+    await mountPanel(els, p);
+    els.go.click();
+    els.go.click();
+    await settle();
+    expect(p.calls).toEqual(["status", "trigger Web/example.com"]);
+    els.go.click();
+    await settle();
+    expect(p.calls).toHaveLength(3);
+  });
+
   it("switching off tells the background and asks the browser for nothing", async () => {
     const els = elements();
     const p = fake({ status: ON });
@@ -162,6 +192,10 @@ describe("the companion popup", () => {
     await settle();
     expect(p.asked).toEqual([[DAEMON_PATTERN]]);
     expect(els.code.value).toBe("ABCD-EFGH");
+    els.site.click();
+    await settle();
+    expect(els.code.value).toBe("");
+    expect(els.pair.hidden).toBe(true);
   });
 
   it("says the plugin is off, and offers no fill", async () => {

@@ -19,15 +19,18 @@
       <ul id="status" class="status" aria-live="polite">
         <li>Checking…</li>
       </ul>
-      <label class="field">
-        Host API base
-        <input id="host" type="url" placeholder="http://127.0.0.1:8787" />
-      </label>
-      <div class="actions">
-        <button id="save" type="button">Save host</button>
-        <button id="retry" type="button" class="secondary">Retry</button>
-      </div>
-      <p id="hint" class="hint" hidden></p>
+      <p id="hint" class="hint" role="status" hidden></p>
+      <form id="host-form" novalidate>
+        <label class="field">
+          Host API base
+          <input id="host" type="url" aria-describedby="save-hint" disabled placeholder="http://127.0.0.1:8787" />
+        </label>
+        <div class="actions">
+          <button id="save" type="submit" disabled>Save host</button>
+          <button id="retry" type="button" class="secondary">Retry</button>
+        </div>
+        <p id="save-hint" class="hint" role="status"></p>
+      </form>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

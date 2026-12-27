@@ -101,7 +101,7 @@ async function disarm(origin: string) {
 }
 
 async function render() {
-  const now = await status();
+  const now = await status().catch(() => null);
   if (!now) {
     say("The background worker did not answer.");
     return;
@@ -136,9 +136,16 @@ async function render() {
     })),
   );
   const choice = el<HTMLSelectElement>("drive-origin");
+  const selected = choice.value;
+  const empty = now.credentials.length === 0;
   choice.replaceChildren(
-    ...now.credentials.map((origin) => new Option(origin, origin)),
+    ...(empty
+      ? [new Option("Save a credential first", "")]
+      : now.credentials.map((origin) => new Option(origin, origin))),
   );
+  if (now.credentials.includes(selected)) choice.value = selected;
+  choice.disabled = empty;
+  el<HTMLButtonElement>("drive-arm").disabled = empty;
   rows(
     el("armed"),
     now.armed.map((row) => ({
@@ -191,7 +198,7 @@ async function recover(handle: string) {
 function describe(error: FormError): string {
   switch (error) {
     case "origin":
-      return "The origin must be https, or http on this machine.";
+      return "Enter an HTTPS origin without a path, such as https://example.com. HTTP works on localhost.";
     case "password":
       return "A password is required.";
     case "login_url":
@@ -199,7 +206,7 @@ function describe(error: FormError): string {
     case "login_selector":
       return "A selector does not parse.";
     case "login_incomplete":
-      return "A login check needs its URL and three selectors.";
+      return "Enter the login URL and the password, submit and signed-in selectors.";
   }
 }
 
@@ -233,6 +240,8 @@ el("credential").addEventListener("submit", (event) => {
   const form: HTMLFormElement = overlapCast(event.currentTarget);
   const result = entryFromForm(readForm(form), parses);
   if (!result.ok) {
+    const invalid = form.elements.namedItem(result.field);
+    if (invalid instanceof HTMLInputElement) invalid.focus();
     say(describe(result.error));
     return;
   }
@@ -248,7 +257,11 @@ el("credential").addEventListener("submit", (event) => {
 
 el("token-save").addEventListener("click", () => {
   const input = el<HTMLInputElement>("token");
-  if (input.value.trim() === "") return;
+  if (input.value.trim() === "") {
+    say("Enter a Host access token.");
+    input.focus();
+    return;
+  }
   void settings
     .setToken(input.value)
     .then(() => {
@@ -259,7 +272,14 @@ el("token-save").addEventListener("click", () => {
     .catch(() => say("This browser cannot keep the session."));
 });
 el("token-clear").addEventListener("click", () => {
-  void settings.clearToken().then(render);
+  void settings
+    .clearToken()
+    .then(() => {
+      el<HTMLInputElement>("token").value = "";
+      say("Session forgotten.");
+      return render();
+    })
+    .catch(() => say("Could not forget the session. Try again."));
 });
 
 el("recovery-pin").addEventListener("click", () => {
@@ -302,7 +322,8 @@ el("drive-arm").addEventListener("click", () => {
     .request({ permissions: ["scripting"], origins: [matchPattern(origin)] })
     .then((granted) =>
       granted ? arm(origin) : say("The browser did not grant that site."),
-    );
+    )
+    .catch(() => say("Could not confirm site access. Reload to check."));
 });
 
 bindVaultAppNavigation(kv, say);

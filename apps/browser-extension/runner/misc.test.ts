@@ -123,10 +123,11 @@ describe("the credential form", () => {
   it("refuses a bad origin and an empty password", () => {
     expect(
       entryFromForm({ ...base, origin: "http://rp.example" }, parses),
-    ).toEqual({ ok: false, error: "origin" });
+    ).toEqual({ ok: false, error: "origin", field: "origin" });
     expect(entryFromForm({ ...base, password: "" }, parses)).toEqual({
       ok: false,
       error: "password",
+      field: "password",
     });
   });
 
@@ -157,20 +158,23 @@ describe("the credential form", () => {
     expect(entryFromForm({ ...login, signedInSelector: "" }, parses)).toEqual({
       ok: false,
       error: "login_incomplete",
+      field: "signedInSelector",
     });
     expect(entryFromForm({ ...login, loginUrl: "" }, parses)).toEqual({
       ok: false,
       error: "login_incomplete",
+      field: "loginUrl",
     });
     expect(
       entryFromForm(
         { ...login, loginUrl: "https://evil.example/login" },
         parses,
       ),
-    ).toEqual({ ok: false, error: "login_url" });
+    ).toEqual({ ok: false, error: "login_url", field: "loginUrl" });
     expect(entryFromForm({ ...login, submitSelector: "###" }, parses)).toEqual({
       ok: false,
       error: "login_selector",
+      field: "submitSelector",
     });
   });
 });
