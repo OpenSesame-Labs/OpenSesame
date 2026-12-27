@@ -383,3 +383,8 @@ export async function readBackupFixture(page) {
     }
   }, BACKUP_FIXTURE);
 }
+
+// Reconnecting changes exportedAt even before an edit changes the sealed body.
+export function changedBody(a, b) {
+  return JSON.parse(a).vault.body.ctB64 !== JSON.parse(b).vault.body.ctB64;
+}

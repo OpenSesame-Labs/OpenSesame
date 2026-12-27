@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   BACKUP_FIXTURE as FILE,
+  changedBody,
   checkBackupStorage,
   checkNothingInTheClear,
   hasBackupDatabase,
@@ -281,6 +282,7 @@ async function connect(page) {
   await expect(sheet).toBeVisible();
   await expect(sync).toBeFocused();
   await sync.click();
+  await expect(sheet).toBeHidden();
 }
 
 async function save(page, name, secret) {
@@ -325,14 +327,18 @@ async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
     await nativeVisit(page, BASE, "vault/new/secret");
     await save(page, OLD, FIRST);
     const itemPath = new URL(page.url()).pathname.slice(BASE.length);
-    await expect.poll(async () => (await read(page)) !== initial).toBe(true);
+    await expect
+      .poll(async () => changedBody(await read(page), initial))
+      .toBe(true);
     const created = await read(page);
     const durable = await checkBackupStorage(page, h.check, [FIRST, OLD]);
     await reopenFileSync(page, ORIGIN, BASE, durable);
     await nativeVisit(page, BASE, itemPath);
     await page.getByRole("link", { name: "Edit", exact: true }).click();
     await save(page, canary.name, canary.secret);
-    await expect.poll(async () => (await read(page)) !== created).toBe(true);
+    await expect
+      .poll(async () => changedBody(await read(page), created))
+      .toBe(true);
     const edited = await read(page);
     await expect(page.getByLabel("Vault backup")).toHaveCount(0);
     await expect(page.locator('[data-setup-topic="backup"]')).toHaveCount(0);
@@ -356,7 +362,7 @@ async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
     await reconnectFromReminder(page);
     const latest = await read(page);
     h.check(
-      latest !== edited,
+      changedBody(latest, edited),
       "reconnecting captures the change made while disconnected",
     );
     await resetKeepingFile(page, h, latest);
