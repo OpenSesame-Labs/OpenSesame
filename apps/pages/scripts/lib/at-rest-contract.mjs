@@ -340,3 +340,29 @@ export async function checkNothingInTheClear(
     "the at-rest key is kept and cannot be exported",
   );
 }
+
+/** Only dedicated deployments may retain access to a user-chosen file. */
+export async function hasBackupDatabase(page) {
+  return page.evaluate(async () =>
+    (await indexedDB.databases()).some(
+      (db) => db.name === "opensesame.backup-files",
+    ),
+  );
+}
+
+export async function checkBackupStorage(page, check, forbidden) {
+  const durable =
+    process.env.PAGES_DEPLOYMENT_PROFILE === "dedicated_origin" &&
+    new URL(page.url()).origin === process.env.PAGES_CANONICAL_ORIGIN;
+  check(
+    (await hasBackupDatabase(page)) === durable,
+    "file access follows the deployment profile",
+  );
+  await checkNothingInTheClear(
+    page,
+    check,
+    forbidden,
+    durable ? ["idb:opensesame.backup-files/bindings/binding"] : [],
+  );
+  return durable;
+}

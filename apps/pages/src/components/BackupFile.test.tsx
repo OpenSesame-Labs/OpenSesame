@@ -365,3 +365,21 @@ it.each(["/vault/new/account", "/vault/example/edit"])(
     expect(reminder()).toBeTruthy();
   },
 );
+
+it("forgets session-only access when reset starts on a shared origin", async () => {
+  const binding: Binding = {
+    // SAFETY: this fixture checks reference identity only and never calls handle methods.
+    handle: { kind: "file" } as FileSystemFileHandle,
+    revision: 1,
+    mark: "fixture",
+    digest: "fixture",
+  };
+  await fileBindings.save("shared", binding);
+  expect(await fileBindings.read("shared")).toBe(binding);
+  try {
+    beginBrowserReset();
+    expect(await fileBindings.read("shared")).toBeUndefined();
+  } finally {
+    resumeStorageWritesForTest();
+  }
+});

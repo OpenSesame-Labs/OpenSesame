@@ -5,8 +5,13 @@ import {
 } from "@opensesame/app-core/lib/at-rest/cipher.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
 import {
+  compiledSecurityProfile,
+  resolveDeploymentProfile,
+} from "@opensesame/app-core/lib/deployment-profile.js";
+import {
   browserResetting,
   haltedWriteError,
+  onBrowserResetting,
 } from "@opensesame/app-core/lib/storage-halt.js";
 import { BACKUP_FILE_DATABASE } from "@opensesame/app-core/lib/storage-ownership.js";
 import {
@@ -90,8 +95,22 @@ function rowBinding(key: string) {
   return atRestBinding(`idb.${BACKUP_FILE_DATABASE}.bindings`, key);
 }
 
+// IndexedDB is shared by every project on an origin. Only remember a
+// writable capability when the stamped profile matches the running origin.
+export function rememberFile() {
+  const profile = resolveDeploymentProfile(
+    globalThis.location.origin,
+    compiledSecurityProfile(),
+  );
+  return profile === "dedicated_origin" || profile === "isolated_web_app";
+}
+
+const session = new Map<string, Binding>();
+onBrowserResetting(() => session.clear());
+
 export const fileBindings = {
   async read(key: string): Promise<Binding | undefined> {
+    if (!rememberFile()) return session.get(key);
     const device = await atRestReady();
     if (!device.durable) return undefined;
     const row = await transact<StoredBinding | undefined>("readonly", (store) =>
@@ -103,7 +122,12 @@ export const fileBindings = {
       throw new Error("Reconnect the backup file.");
     return { handle: row.handle, ...metadata.parse(JSON.parse(text)) };
   },
-  async save(key: string, { handle, ...data }: Binding) {
+  async save(key: string, binding: Binding) {
+    if (!rememberFile()) {
+      session.set(key, binding);
+      return key;
+    }
+    const { handle, ...data } = binding;
     const device = await atRestReady();
     if (!device.durable) throw new Error("File access cannot be remembered.");
     const sealed = sealAtRest(
@@ -113,7 +137,13 @@ export const fileBindings = {
     );
     return transact("readwrite", (store) => store.put({ handle, sealed }, key));
   },
-  remove: (key: string) => transact("readwrite", (store) => store.delete(key)),
+  async remove(key: string) {
+    if (!rememberFile()) {
+      session.delete(key);
+      return;
+    }
+    await transact("readwrite", (store) => store.delete(key));
+  },
 };
 
 export function canSyncFile() {
@@ -180,6 +210,7 @@ async function update(
   const digest = await fingerprint(text);
   current(scope);
   await write(handle, text);
+  current(scope);
   await fileBindings.save(key, { handle, mark, revision, digest });
   return "synced";
 }

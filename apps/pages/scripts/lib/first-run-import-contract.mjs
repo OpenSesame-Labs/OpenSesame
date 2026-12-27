@@ -1,13 +1,13 @@
-// A vault that begins from a file (ADR 0188), on the production origin: the
-// front door's third road holds a backup or a `.env` file while the vault is
-// sealed, and the Import sheet opens on it by itself once the vault is open.
-// Real file chooser, real seal, real WebCrypto — and the proof that matters:
-// a PIN-sealed backup written by one vault is opened by its own PIN in
-// another, sealed under a different PIN, and the wrong PIN opens nothing.
+// Restore a file in a vault with a different PIN and reject a wrong PIN.
+// The .env and encrypted backup journeys both start before vault creation.
 
 import fs from "node:fs";
 import path from "node:path";
-import { checkNothingInTheClear } from "./at-rest-contract.mjs";
+import {
+  checkBackupStorage,
+  checkNothingInTheClear,
+  hasBackupDatabase,
+} from "./at-rest-contract.mjs";
 import { createPage, openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
 import {
@@ -297,6 +297,20 @@ async function save(page, name, secret) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
+async function reopenFileSync(page, origin, base, durable) {
+  await lockVault(page);
+  await page.goto(origin + base, { waitUntil: "networkidle" });
+  await unlockWithPin(page);
+  await nativeVisit(page, base, BACKUPS);
+  if (!durable)
+    await page
+      .getByRole("button", { name: "Sync to file", exact: true })
+      .click();
+  await expect(
+    page.getByText("File sync is on", { exact: true }),
+  ).toBeVisible();
+}
+
 async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
   const { page, context } = await h.newPage(browser);
   try {
@@ -320,14 +334,8 @@ async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
     const itemPath = new URL(page.url()).pathname.slice(BASE.length);
     await expect.poll(async () => (await read(page)) !== initial).toBe(true);
     const created = await read(page);
-    await lockVault(page);
-    // Reopen at the published entry point. GitHub Pages serves deep links as 404s.
-    await page.goto(ORIGIN + BASE, { waitUntil: "networkidle" });
-    await unlockWithPin(page);
-    await nativeVisit(page, BASE, BACKUPS);
-    await expect(
-      page.getByText("File sync is on", { exact: true }),
-    ).toBeVisible();
+    const durable = await checkBackupStorage(page, h.check, [FIRST, OLD]);
+    await reopenFileSync(page, ORIGIN, BASE, durable);
     await nativeVisit(page, BASE, itemPath);
     await page.getByRole("link", { name: "Edit", exact: true }).click();
     await save(page, canary.name, canary.secret);
@@ -342,9 +350,7 @@ async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
       ),
       "file sync keeps names and values encrypted",
     );
-    await checkNothingInTheClear(page, h.check, forbidden, [
-      "idb:opensesame.backup-files/bindings/binding",
-    ]);
+    await checkBackupStorage(page, h.check, forbidden);
     await nativeVisit(page, BASE, BACKUPS);
     await page.getByRole("button", { name: "Stop sync", exact: true }).click();
     await expect(
@@ -372,12 +378,7 @@ async function resetKeepingFile(page, h, latest) {
   await page.getByRole("button", { name: "Reset this browser?" }).click();
   await page.getByRole("button", { name: "Erase this browser" }).click();
   await createPage(page).waitFor({ timeout: 30000 });
-  const forgotten = await page.evaluate(
-    async () =>
-      !(await indexedDB.databases()).some(
-        (db) => db.name === "opensesame.backup-files",
-      ),
-  );
+  const forgotten = !(await hasBackupDatabase(page));
   h.check(forgotten, "reset forgets the file binding");
   h.check((await read(page)) === latest, "reset leaves the chosen file intact");
 }

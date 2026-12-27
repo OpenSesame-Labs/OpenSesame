@@ -206,7 +206,10 @@ the choice in **Settings › Integrations › Backups** or from the reminder aft
 saving an item without a backup.
 
 OpenSesame writes an encrypted snapshot now and updates it when the vault
-changes. **Stop sync** leaves the last copy on disk.
+changes. **Stop sync** leaves the last copy on disk. Dedicated HTTPS deployments
+with verified security headers and isolated web apps can remember file access.
+On shared sites, including the GitHub Pages demo, reconnect the file after
+reloading or closing the tab. The encrypted copy stays on disk.
 
 If access expires or another app changes the file, sync pauses. Choose a new
 file to preserve the old copy. Clearing site data removes the browser’s link
