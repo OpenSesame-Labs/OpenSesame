@@ -11,10 +11,15 @@ import { DEFAULT_EXTENSIONS } from "./default-extensions.js";
 const SECTIONS = new Set(["identity", "access", "connections", "item-types"]);
 
 describe("default extensions", () => {
-  it("is Identity, Connections, Access and item types, without SIOP or ambient sign-in", () => {
+  it("is Identity, Connections, Access and everyday item types", () => {
     const fromSections = FEATURES.filter((feature) => SECTIONS.has(feature.id))
       .flatMap((feature) => [...feature.capabilities])
-      .filter((id) => id !== "identity.ambient-sso" && id !== "identity.siop")
+      .filter(
+        (id) =>
+          id !== "identity.ambient-sso" &&
+          id !== "identity.siop" &&
+          id !== "vault.certificate-records",
+      )
       .sort();
     expect([...DEFAULT_EXTENSIONS].sort()).toEqual(fromSections);
     for (const id of DEFAULT_EXTENSIONS) {
@@ -30,6 +35,7 @@ describe("default extensions", () => {
       "support.remote-ai",
       "agents.webmcp",
       "vault.browser-autofill",
+      "vault.certificate-records",
     ]) {
       expect(DEFAULT_EXTENSIONS).not.toContain(id);
     }
@@ -52,5 +58,14 @@ describe("default extensions", () => {
     expect(plan.capabilities["support.local-ai"]?.approved).toBe(false);
     expect(plan.approvedItemKinds).toContain("account");
     expect(plan.approvedItemKinds).toContain("secret");
+    for (const type of [
+      "ssh-key",
+      "api-key",
+      "token",
+      "oauth-client",
+      "certificate",
+    ]) {
+      expect(plan.approvedItemKinds).not.toContain(type);
+    }
   });
 });

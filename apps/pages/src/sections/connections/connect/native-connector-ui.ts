@@ -15,6 +15,8 @@ export type NativeField = {
   label: string;
   kind: "text" | "url" | "choice" | "textarea";
   secret: boolean;
+  /** Optional standalone item type offered while this field is visible. */
+  vaultType?: "api-key" | "token" | "oauth-client";
   required: boolean;
   placeholder?: string;
   maxLength?: number;

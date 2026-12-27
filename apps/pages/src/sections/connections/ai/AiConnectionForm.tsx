@@ -15,19 +15,19 @@ import { FormCommit } from "../../../components/FormCommit.js";
 import { IconKey } from "../../../components/IconKey.js";
 import { IconPlay, IconX } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
+import { VaultTypeOffer } from "../VaultTypeOffer.js";
 
 import { type AudioFieldProps, AudioSampleField } from "./AudioFields.js";
 import { BedrockConnectionFields } from "./BedrockConnectionFields.js";
-import {
-  VertexConnectionFields,
-  VertexEndpointChoice,
-} from "./VertexConnectionFields.js";
-
 import {
   AiConnectionSetup,
   PredictionInput,
   predictionInputReady,
 } from "./PredictionFields.js";
+import {
+  VertexConnectionFields,
+  VertexEndpointChoice,
+} from "./VertexConnectionFields.js";
 
 export type AiConnectionFormProps = AudioFieldProps & {
   draft: AiConnectionDraft;
@@ -251,17 +251,22 @@ function SecretField({
       : "Entra access token"
     : "API key";
   return (
-    <FieldShell
-      label={label}
-      value={draft.apiKey}
-      type="password"
-      autoComplete="new-password"
-      placeholder={
-        saved ? "Saved in the owning vault; enter a replacement" : undefined
-      }
-      disabled={busy}
-      onValueChange={(value) => onChange("apiKey", value)}
-    />
+    <>
+      <FieldShell
+        label={label}
+        value={draft.apiKey}
+        type="password"
+        autoComplete="new-password"
+        placeholder={
+          saved ? "Saved in the owning vault; enter a replacement" : undefined
+        }
+        disabled={busy}
+        onValueChange={(value) => onChange("apiKey", value)}
+      />
+      <VaultTypeOffer
+        id={draft.azure?.credential === "entra-token" ? "token" : "api-key"}
+      />
+    </>
   );
 }
 function CredentialFields(

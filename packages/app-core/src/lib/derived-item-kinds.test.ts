@@ -2,7 +2,19 @@ import { builtinDefinitions } from "@opensesame/vault-item-types";
 import { describe, expect, it } from "vitest";
 import { DERIVED_ITEM_KINDS } from "./derived-item-kinds.js";
 
-const ELSEWHERE = new Set(["passkey", "certificate", "drop"]);
+const ELSEWHERE = new Set([
+  "passkey",
+  "certificate",
+  "drop",
+  "environment",
+  "api-credential",
+  "api-key",
+  "database",
+  "oauth-client",
+  "server",
+  "ssh-key",
+  "token",
+]);
 
 describe("derived item kinds", () => {
   it("treats every built-in type other than the base secret and file as a projection", () => {
@@ -17,7 +29,7 @@ describe("derived item kinds", () => {
         expect(derived.has(id), id).toBe(false);
         continue;
       }
-      expect(derived.has(id) || ELSEWHERE.has(id), id).toBe(true);
+      expect(derived.has(id), id).toBe(!ELSEWHERE.has(id));
     }
   });
 });

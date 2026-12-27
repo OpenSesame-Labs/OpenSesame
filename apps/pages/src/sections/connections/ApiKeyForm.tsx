@@ -2,6 +2,7 @@ import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import { type FormEvent, useId } from "react";
 import { FormCommit } from "../../components/FormCommit.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { VaultTypeOffer } from "./VaultTypeOffer.js";
 
 /** An `api_key` connector: the key, pasted once, and an optional name. */
 export function ApiKeyForm({
@@ -48,6 +49,7 @@ export function ApiKeyForm({
           onChange={(event) => onApiKey(event.target.value)}
         />
       </div>
+      <VaultTypeOffer id="api-key" />
       {(provider.configurationFields ?? [])
         .filter((field) => field.name !== "api_key")
         .map((field) => (
