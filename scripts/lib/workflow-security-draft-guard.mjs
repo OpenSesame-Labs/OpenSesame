@@ -242,17 +242,15 @@ function triggerMap(doc) {
   return on ?? {};
 }
 
-/** Only the PR admission job needs to recheck the description after edits. */
-function expectedTypes(doc, event) {
-  const checksBody =
-    event === "pull_request" &&
+// Only the PR admission job needs to recheck the description after edits.
+function checksPullRequestBody(doc, name) {
+  return (
+    name === "pull_request" &&
     doc.name === "CI" &&
     doc.jobs?.changes?.steps?.some(
       (step) => step.run === "node scripts/quality/pr-scope-gate.mjs --pr",
-    );
-  return checksBody
-    ? [...PULL_REQUEST_CI_TYPES, "edited"]
-    : PULL_REQUEST_CI_TYPES;
+    )
+  );
 }
 
 /**
@@ -269,7 +267,10 @@ export function pullRequestDraftGuardFindings(doc) {
   for (const name of events) {
     const config = triggers[name];
     const types = isJsonObject(config) ? config.types : undefined;
-    const expected = expectedTypes(doc, name);
+    const checksBody = checksPullRequestBody(doc, name);
+    const expected = checksBody
+      ? [...PULL_REQUEST_CI_TYPES, "edited"]
+      : PULL_REQUEST_CI_TYPES;
     if (!exactPullRequestTypes(types, expected))
       findings.push(`${name} types must be exactly [${expected.join(", ")}]`);
   }
