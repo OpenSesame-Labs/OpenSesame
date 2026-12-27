@@ -3,13 +3,13 @@
 export const tutorialPins = Object.freeze({
   "access-goals":
     "a2b8695984d89f5cff21e4a0120cbd2158aa16a9da7baae900345327996d1543",
-  areas: "aeedaf07ef3d49f53192b9c384a093faffba4f7007d68780ed60a49495e4e6aa",
+  areas: "86a801ffed4b9803667a2e4759a4f09b23bb2b50b6ae1c4da9e3cc68a46efa0c",
   "authority-help":
     "4f167e9ac40a96addd300ddc723117777e40d05d64d1a9f24d5d683ddcbd072c",
   "capability-tutorials":
     "714555a12f22bfeeb12e59ef27d0356a6a336e157fdb85cf1c957d24d9a290c3",
   "connections-goals":
-    "984b51901359238d6e6da6359052669f81c96739ba026a759602717c21a23638",
+    "ef8d7d52815816b750900ed4c9229ba49f0da760dc743fe2976e504a35136ebd",
   "duress-goals":
     "18a04785c8dde1c3cfac5f8f668f669a45b7ae91cbdcec7f8147994d0ad33ab9",
   "environments-goal":

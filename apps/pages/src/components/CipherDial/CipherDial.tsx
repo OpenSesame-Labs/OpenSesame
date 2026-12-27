@@ -1,14 +1,11 @@
-import { type RefObject, useRef } from "react";
-import type { CipherDialPhase } from "./cipher-dial-phase.js";
-import { RING_KEYS } from "./constants.js";
+import { type RefObject, useEffect, useRef } from "react";
+import { RING_KEYS, T_CLICK_MS } from "./constants.js";
 import type { DialLayout } from "./layout-types.js";
-import { useDialAlign } from "./use-dial-align.js";
+import { alignRings } from "./ring-motion.js";
 import { useDialAnimation } from "./use-dial-animation.js";
 import { useDialRelayout } from "./use-dial-relayout.js";
 import { useDialResize } from "./use-dial-resize.js";
 import "./cipher-dial.css";
-
-export type { CipherDialPhase } from "./cipher-dial-phase.js";
 
 export type CipherDialProps = {
   paneRef: RefObject<HTMLElement | null>;
@@ -82,4 +79,18 @@ export function CipherDial({
       <canvas ref={overlayRef} className="cipher-dial__overlay" />
     </div>
   );
+}
+
+export type CipherDialPhase = "idle" | "align" | "open";
+
+export function useDialAlign(
+  layoutRef: RefObject<DialLayout | null>,
+  phase: CipherDialPhase,
+  alignStartMs: number | null,
+): void {
+  useEffect(() => {
+    const layout = layoutRef.current;
+    if (!layout || phase !== "align" || alignStartMs === null) return;
+    alignRings(layout.rings, alignStartMs, T_CLICK_MS);
+  }, [alignStartMs, layoutRef, phase]);
 }
