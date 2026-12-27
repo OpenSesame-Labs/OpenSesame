@@ -4,9 +4,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  BACKUP_FIXTURE as FILE,
   checkBackupStorage,
   checkNothingInTheClear,
   hasBackupDatabase,
+  readBackupFixture as read,
 } from "./at-rest-contract.mjs";
 import { createPage, openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
@@ -264,7 +266,6 @@ export async function walkFirstRunImport(ctx) {
 }
 
 const BACKUPS = "settings/integrations#integration-backups";
-const FILE = "fixture-vault.backup.json";
 const OLD = "Before rotation";
 const FIRST = "fixture-before-rotation";
 
@@ -280,14 +281,6 @@ async function connect(page) {
   await expect(sheet).toBeVisible();
   await expect(sync).toBeFocused();
   await sync.click();
-}
-
-async function read(page) {
-  return page.evaluate(async (name) => {
-    const root = await navigator.storage.getDirectory();
-    const handle = await root.getFileHandle(name);
-    return (await handle.getFile()).text();
-  }, FILE);
 }
 
 async function save(page, name, secret) {

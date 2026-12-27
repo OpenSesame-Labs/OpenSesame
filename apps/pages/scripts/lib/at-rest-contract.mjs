@@ -366,3 +366,20 @@ export async function checkBackupStorage(page, check, forbidden) {
   );
   return durable;
 }
+
+export const BACKUP_FIXTURE = "fixture-vault.backup.json";
+
+export async function readBackupFixture(page) {
+  return page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle(name);
+    try {
+      return await (await handle.getFile()).text();
+    } catch (error) {
+      // Chromium invalidates the old File if close commits while text reads.
+      // Take one fresh snapshot. A persistent read failure still fails the test.
+      if (error.name !== "NotReadableError") throw error;
+      return (await handle.getFile()).text();
+    }
+  }, BACKUP_FIXTURE);
+}
