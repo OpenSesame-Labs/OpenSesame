@@ -50,10 +50,10 @@ fn multi_device_cursor_monotonic() {
     let key = DeviceKey::generate();
     let mut a = SyncStore::new("dev-a");
     let mut b = SyncStore::new("dev-b");
-    let b1 = a.put_local(&key, "n1", b"one").unwrap();
+    let b1 = a.put_local(&key, "n1", b"note one").unwrap();
     b.apply_remote(&key, &[b1]).unwrap();
     let e1 = b.cursor.epoch;
-    let b2 = a.put_local(&key, "n2", b"two").unwrap();
+    let b2 = a.put_local(&key, "n2", b"note two").unwrap();
     b.apply_remote(&key, &[b2]).unwrap();
     assert!(b.cursor.epoch >= e1);
     let since = SyncCursor {
@@ -64,8 +64,8 @@ fn multi_device_cursor_monotonic() {
     assert_eq!(out.len(), 2);
     for blob in &out {
         let json = serde_json::to_string(blob).unwrap();
-        assert!(!json.contains("one"));
-        assert!(!json.contains("two"));
+        assert!(!json.contains("note one"));
+        assert!(!json.contains("note two"));
     }
 }
 
