@@ -18,13 +18,14 @@ import {
 
 /**
  * The shell document `pages.hurl` proves:
- * `{{pages_base}}index.html?release={{github_sha}}`.
+ * `{{pages_base}}index.html?release={{github_sha}}&digest={{sha256_index}}`.
  * The directory URL stays cacheable on its own; this request carries the same
  * release query so the CDN cannot answer with a stale shell.
  */
-export function smokeBrowserEntryUrl(pagesBase, sha) {
+export function smokeBrowserEntryUrl(pagesBase, sha, digest) {
   const url = new URL("index.html", normalizePagesBase(pagesBase));
   url.searchParams.set("release", sha);
+  if (digest) url.searchParams.set("digest", digest);
   return url.href;
 }
 
@@ -310,7 +311,7 @@ export async function captureLiveSmokeEvidence(env, deps = {}) {
     page = await context.newPage();
     phase = "capture";
     recordPageDiagnostics(page, consoleEntries, networkEntries);
-    const entryUrl = smokeBrowserEntryUrl(pagesBase, sha);
+    const entryUrl = smokeBrowserEntryUrl(pagesBase, sha, deps.indexDigest);
     await page.goto(entryUrl, {
       waitUntil: "load",
       timeout: 45_000,

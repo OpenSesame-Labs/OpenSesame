@@ -305,6 +305,14 @@ test("pages.hurl runs with properties variables against loopback dist", async ()
   const server = createServer((req, res) => {
     const base = "/OpenSesame/";
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    // Simulate a stale CDN entry for an earlier deployment of the same SHA.
+    if (
+      url.pathname === `${base}index.html` &&
+      url.searchParams.get("digest") !== digestFile(join(dist, "index.html"))
+    ) {
+      res.end("previous build");
+      return;
+    }
     let rel = decodeURIComponent(url.pathname);
     if (rel.startsWith(base)) rel = rel.slice(base.length);
     if (rel === "" || rel.endsWith("/")) {
