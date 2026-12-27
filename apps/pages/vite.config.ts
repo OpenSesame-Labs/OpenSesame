@@ -15,7 +15,7 @@ import { generatedDataAssets } from "./scripts/generated-data-assets.mjs";
 import { githubAppRelayPlugin } from "./scripts/github-app-relay-plugin.mjs";
 import { impeccableDevHtml } from "./scripts/impeccable-dev.mjs";
 import { kdbxNativeDOM } from "./scripts/kdbx-native-dom-plugin.mjs";
-import { chunkFileName } from "./scripts/lib/code-splitting.mjs";
+import { chunkFileName, lazyRetry } from "./scripts/lib/code-splitting.mjs";
 import { dependencyRoot } from "./scripts/lib/dependency-root.mjs";
 import { writePrivateSnapshot } from "./scripts/lib/private-files.mjs";
 import { mcpBrowserValidator } from "./scripts/mcp-browser-validator.mjs";
@@ -280,6 +280,7 @@ export default defineConfig({
     terserCache(process.env.OPENSESAME_LOCAL_TERSER_CACHE),
     mqttPacketDebugGuard(fileURLToPath(new URL("../..", import.meta.url))),
     preactCompat(),
+    lazyRetry(),
     agUiBrowserEntry(),
     generatedDataAssets(),
     webAuthnBrowserEntry(),

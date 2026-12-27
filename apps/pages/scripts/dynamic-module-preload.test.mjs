@@ -7,6 +7,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { build } from "vite";
 import { test } from "vitest";
+import { lazyRetry } from "./lib/code-splitting.mjs";
 
 function find(root, predicate) {
   if (predicate(root)) return root;
@@ -97,6 +98,7 @@ function actualPreload(output) {
   const moduleUrl = "https://example.test/OpenSesame/assets/entry.js";
   const context = {
     Promise,
+    setTimeout: (run) => queueMicrotask(run),
     Event,
     URL,
     importMeta: {
@@ -171,6 +173,28 @@ async function cssReadiness(output) {
   assert.equal(await retried, 10);
   assert.equal(imported, 2);
 }
+/** A dropped request is asked for again; only a missing file is reported. */
+async function lazyRetries(output) {
+  const { invoke, events } = actualPreload(output);
+  const failing = (times) => {
+    const seen = { asked: 0 };
+    seen.load = invoke(async () => {
+      seen.asked++;
+      if (seen.asked <= times) throw new TypeError("Failed to fetch");
+      return "module";
+    }, []);
+    return seen;
+  };
+  const dropped = failing(2);
+  assert.equal(await dropped.load, "module");
+  assert.equal(dropped.asked, 3);
+  assert.equal(events.length, 0, "a file that arrived late is not reported");
+  const missing = failing(Number.POSITIVE_INFINITY);
+  await assert.rejects(missing.load, /Failed to fetch/);
+  assert.equal(missing.asked, 3);
+  assert.equal(events.length, 1, "a missing file is reported once");
+  assert.equal(events[0].type, "vite:preloadError");
+}
 test("dynamic JS hints preserve the real Vite ESM graph, entry preloads, assets and awaited CSS", async () => {
   const fixture = mkdtempSync(join(tmpdir(), "opensesame-preload-"));
   try {
@@ -213,6 +237,7 @@ test("dynamic JS hints preserve the real Vite ESM graph, entry preloads, assets 
     const after = (
       await build({
         ...options,
+        plugins: [lazyRetry()],
         build: { ...options.build, modulePreload: policy() },
       })
     ).output;
@@ -238,6 +263,7 @@ test("dynamic JS hints preserve the real Vite ESM graph, entry preloads, assets 
       JSON.parse(`[${oldTable[1]}]`).some((name) => name.endsWith(".js")),
     );
     await cssReadiness(after);
+    await lazyRetries(after);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
