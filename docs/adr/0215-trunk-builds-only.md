@@ -24,6 +24,11 @@ push verification runs no tests. Build scripts do not add separate no-emit
 TypeScript checks; compiler work that emits library build artifacts remains.
 GitHub's signature ruleset remains in force.
 
+PR admission checks changed JavaScript and TypeScript imports against
+workspace exports. A script-only PR can select the TypeScript job for
+that check with an empty build plan. Push and merge-group builds retain
+their existing selection rules.
+
 Development delivery retains the full TypeScript/Postgres suite and immutable
 artifact smoke. Prerelease retains browser/native/profile coverage, budgets,
 sync authorization and autofill. Release qualification retains mutation and
