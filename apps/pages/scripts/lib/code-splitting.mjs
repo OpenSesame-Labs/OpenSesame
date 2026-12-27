@@ -141,3 +141,40 @@ export function mergeable(id) {
     )
   );
 }
+
+/** How long a lazy file that did not arrive is left before it is asked for again. */
+const LAZY_RETRY_MS = [250, 1000];
+const LAZY_IMPORT = "return baseModule().catch(handlePreloadError)";
+
+/**
+ * Ask again for a lazy file before calling the page out of date.
+ *
+ * Vite reports the first failed `import()` as `vite:preloadError`, and the app
+ * answers that by reloading once (`lib/stale-asset.ts`), which locks an open
+ * vault. A browser drops requests for reasons that pass: a worker it stopped, a
+ * network that changed. Only a file that is still missing after the retries is
+ * reported. The browser forgets a failed module, so asking again fetches it.
+ */
+export function lazyRetry() {
+  return {
+    name: "opensesame-retry-lazy-files",
+    apply: "build",
+    enforce: "post",
+    transform(code, id) {
+      if (!id.endsWith("vite/preload-helper.js")) return null;
+      if (code.split(LAZY_IMPORT).length !== 2)
+        throw new Error("Vite's lazy import helper changed; review the retry");
+      const retries = LAZY_RETRY_MS.map(
+        (ms) =>
+          `.catch(() => new Promise((done) => setTimeout(done, ${ms})).then(baseModule))`,
+      ).join("");
+      return {
+        code: code.replace(
+          LAZY_IMPORT,
+          () => `return baseModule()${retries}.catch(handlePreloadError)`,
+        ),
+        map: null,
+      };
+    },
+  };
+}
