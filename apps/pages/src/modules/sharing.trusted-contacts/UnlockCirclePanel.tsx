@@ -321,8 +321,9 @@ function CircleStart() {
   const hosted = useIdentityConfigured();
   const people = useEnabledIdentityViews().includes("people");
   const { plan } = useComposition();
+  const empty = <StatusMark tone="idle" label="No circles yet." />;
   if (!connected || hosted || !plan || (!people && !canSetUpDirectory(plan)))
-    return <StatusMark tone="idle" label="No circles yet." />;
+    return empty;
   return (
     <p className="setup-tip">
       <Link
@@ -337,6 +338,7 @@ function CircleStart() {
           ? "Add a person for your circle"
           : "Turn on Directory to add people to your circle"}
       </Link>
+      {empty}
     </p>
   );
 }

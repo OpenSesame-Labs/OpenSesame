@@ -192,6 +192,14 @@ export async function trustedContactsKeyboardContract({
       .locator("#circles")
       .getByRole("heading", { name: "Family", exact: true }),
   ).toHaveCount(0);
+  // Escape restored the start key. The next stop lets someone who has
+  // nobody to select add a person without opening the empty sheet again.
+  await page.keyboard.press("Tab");
+  await expect(
+    page.locator("#circles").getByRole("link", {
+      name: /Add a person for your circle|Turn on Directory to add people/,
+    }),
+  ).toBeFocused();
   await context.close();
   if (harness.failures.length === before)
     console.log(
