@@ -62,13 +62,11 @@ export async function recoverEmptyGeneration(
 /** A changed slice must not make the tutorial claim an empty copy. */
 export async function recoverEmptyPepper(page, step, check, first, label) {
   if (process.env.TUTORIALS_PEPPER_AFTER_GENERATE !== "1") return;
+  await page.getByRole("button", { name: "Password options" }).first().click();
   await page
     .getByRole("textbox", { name: "Pepper goes", exact: true })
     .fill("0:");
   await page.getByRole("button", { name: "Save item" }).click();
-  await page
-    .locator('.coach[data-coach-step="6"][data-coach-target="item.edit"]')
-    .waitFor({ timeout: 30000 });
   const detail = await step("item.edit", first + 4);
   check(
     detail.text.includes("Select Edit") &&

@@ -207,7 +207,6 @@ async function generatePassword(page, step, check, first, label) {
       await option.uncheck();
     }
     await generate.click();
-    await step("item.editor.save", first + 3);
     const [errorBox, buttonBox] = await Promise.all([
       page
         .getByRole("img", { name: /Could not generate a password/ })
@@ -224,6 +223,8 @@ async function generatePassword(page, step, check, first, label) {
   }
   await recoverEmptyGeneration(page, step, check, first, label, generate);
   await generate.click();
+  // Finish the optional detour before checking the Save step again.
+  await page.getByRole("button", { name: "Password options" }).first().click();
   await step("item.editor.save", first + 3);
   const generated = await password.inputValue();
   check(
