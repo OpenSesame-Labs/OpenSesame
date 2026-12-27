@@ -132,6 +132,27 @@ it("takes the old route's offer away when the person leaves it", () => {
   expect(seat.children).toHaveLength(0);
 });
 
+it("waits while a step that holds the screen is drawn, in either mode", () => {
+  firstVisitSeams.modalOpen = originalSeams.modalOpen;
+  for (const mode of ["offer", "auto"] as const) {
+    setGuidanceMode(mode);
+    forgetSessionAnswers();
+    const seat = host("shell");
+    const step = document.createElement("div");
+    step.dataset.holdsTour = "";
+    document.body.append(step);
+    const { started, view } = mount("/settings/danger");
+    act(() => vi.advanceTimersByTime(firstVisitSeams.retryMs * 5));
+    expect(seat.children, mode).toHaveLength(0);
+    expect(started, mode).toHaveLength(0);
+    step.remove();
+    act(() => vi.advanceTimersByTime(firstVisitSeams.retryMs + 5));
+    expect(seat.children.length + started.length, mode).toBe(1);
+    view.unmount();
+    seat.remove();
+  }
+});
+
 it("waits for a late seat rather than putting a toast over the page", () => {
   const toasts = vi.fn();
   const stop = subscribeToasts(toasts);
