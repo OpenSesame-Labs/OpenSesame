@@ -20,9 +20,13 @@ import { kvDelete, kvGet, kvSet, kvSetDurable } from "./kv.js";
 import { hideToast } from "./notice-toast.js";
 import { dismissNotice } from "./notices.js";
 
-export const TUTORIAL_QUEUE_KEY = "tutorial-queue.v1";
+import {
+  TUTORIAL_HANDOFF_KEY,
+  TUTORIAL_PAUSE_NOTICE,
+  TUTORIAL_QUEUE_KEY,
+} from "./tutorial-queue-keys.js";
 
-export const TUTORIAL_PAUSE_NOTICE = "tutorial.pause.session";
+export { TUTORIAL_HANDOFF_KEY, TUTORIAL_PAUSE_NOTICE, TUTORIAL_QUEUE_KEY };
 
 const ID = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 export const TUTORIAL_QUEUE_LIMIT = 80;
@@ -298,7 +302,7 @@ export function completeQueuedTutorial(goalId: string): void {
  * here, sealed like the queue. Only that page's return picks the walk back
  * up; a stale note resumes nothing.
  */
-export const TUTORIAL_HANDOFF_KEY = "tutorial-handoff.v1";
+
 export const TUTORIAL_HANDOFF_TTL_MS = 30 * 60_000;
 const ROUTE = /^\/[A-Za-z0-9._~/-]{0,199}$/;
 

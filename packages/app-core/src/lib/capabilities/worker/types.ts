@@ -15,11 +15,7 @@ import type {
 } from "@opensesame/capability-composition";
 
 export type OfflineStatus =
-  | "online-only"
-  | "saving"
-  | "saved"
-  | "partial"
-  | "storage-unavailable";
+  "online-only" | "saving" | "saved" | "partial" | "storage-unavailable";
 
 export type WorkerTransition = Readonly<{
   from: string | null;
@@ -79,6 +75,8 @@ export type CompositionStoreForWorker = Readonly<{
 }>;
 
 export type RegisterWorkerOptions = Readonly<{
+  /** Hold PLAN_ASSETS only. Worker identity and updates stay live. */
+  offlineReady?: Promise<void>;
   /** `virtual:opensesame-distribution`'s `DISTRIBUTION` (S07). */
   distribution: DistributionContract;
   /** Browser-owned nonce/port proof of the executing entry in the first worker manifest. */
