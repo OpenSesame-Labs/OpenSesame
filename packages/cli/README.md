@@ -9,6 +9,17 @@ opens a sealed vault export or offline backup to verify it or list its items
 `opensesame-id mcp host|client`. It is the Client-plane counterpart of the Host
 CLI, `opensesame` in [`apps/cli`](../../apps/cli).
 
+## Find a command
+
+The examples use the workspace binary `opensesame-id`. The published npm package
+`@opensesame-labs/cli` calls the same client `opensesame`. If the native Host
+CLI is also installed, run `npm exec --package=@opensesame-labs/cli -- opensesame --help`
+to select the npm client explicitly.
+
+Run `opensesame-id --help` for all commands. Use `opensesame-id vault --help`
+or `opensesame-id help vault` for one group. Help does not require sign-in or
+a running service. After `--`, the child process handles its own options.
+
 ## Where it fits
 
 - **Used by:** people and scripts; nothing in the workspace imports it.
@@ -61,7 +72,7 @@ and `GlobalFlagsSchema`.
 ## 1Password workflows
 
 The top-level `find`, `inventory`, `audit`, `create api-credential`, `password`,
-`read`, `run`, `env` and `service-account` commands use the shared
+`reveal`, `run`, `env` and `service-account` commands use the shared
 `app-core/lib/password-agent` workflow engine and the installed `op` CLI.
 
 ```bash
@@ -151,7 +162,8 @@ opensesame-id session invoke c-github provider.repositories.read --json
 ## Develop
 
 ```bash
-npm run start -w @opensesame/cli help            # prints the command list
+npm run dev -w @opensesame/cli -- --help       # run directly from source
+npm run dev -w @opensesame/cli -- vault --help
 npm run test -w @opensesame/cli
 npm run typecheck -w @opensesame/cli
 ```
@@ -196,12 +208,12 @@ child runs in the caller's working directory after the provider token is removed
 
 ## Installed delivery and local security
 
-`npm run build` -w @opensesame/cli emits a bundled Node22 ESM CLI and
+`npm run build -w @opensesame/cli` emits a bundled Node ESM CLI and
 its declaration files; it does not require `tsx` at runtime. Source development
 uses `npm run dev -w @opensesame/cli -- <command>`.
 
 Build the native `opensesame` release binary with the pinned Rust toolchain and
-`CARGO_TARGET_DIR`, then run `npm run pack:release`. -w @opensesame/cli
+`CARGO_TARGET_DIR`, then run `npm run pack:release -w @opensesame/cli`.
 The release build requires and copies that platform's native companion into
 `dist/native/<platform>-<architecture>/`. The generated installable tarball
 contains the bundled CLI and companion, and no unresolved workspace dependencies.
@@ -209,7 +221,7 @@ Create separate release artifacts for each supported platform. A missing native
 companion fails release packaging. Public declarations inline the workspace
 and Zod type closure; the archive declares the pinned Node type dependency.
 After prefetching its declared dependencies into the npm cache, validate the
-actual archive with `npm run test:archive -w @opensesame/cli <archive.tgz>`.
+actual archive with `npm run test:archive -w @opensesame/cli -- <archive.tgz>`.
 This installs offline outside the workspace, checks normal JavaScript and strict
 TypeScript imports, and exercises the packaged companion through public commands.
 

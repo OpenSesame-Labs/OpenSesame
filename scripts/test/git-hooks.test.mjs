@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   rmSync,
   statSync,
@@ -69,10 +71,17 @@ esac`,
       const inherited = { ...process.env };
       inherited.OPENSESAME_PREPUSH = undefined;
       inherited.LINT_SINCE = undefined;
+      // Some runtimes leave spawnSync's stdin pipe open, blocking the
+      // pre-push hook when it reads Git's updates through EOF.
+      const refs = join(dir, "refs");
+      writeFileSync(refs, input);
+      const stdin = openSync(refs, "r");
+      t.after(() => closeSync(stdin));
       const result = spawnSync("sh", [join(dir, ".githooks", hook)], {
         cwd: dir,
         encoding: "utf8",
-        input,
+        stdio: [stdin, "pipe", "pipe"],
+        timeout: 10000,
         env: {
           ...inherited,
           PATH: `${bin}:${process.env.PATH}`,

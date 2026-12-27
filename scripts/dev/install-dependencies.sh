@@ -71,6 +71,12 @@ if [[ ! -f "$installed_lock" ]]; then
 fi
 if ! lock_matches; then
   echo "dependencies: installed module lockfile does not match package-lock.json" >&2
+  # Older npm releases can drop platform fields such as libc on install.
+  # Preserve the strict comparison and direct contributors to the repo pin.
+  manager="$(node -p 'require("./package.json").packageManager ?? ""')"
+  if [[ "$manager" == npm@* ]]; then
+    echo "Check npm --version against $manager in package.json, then retry npm run deps:install." >&2
+  fi
   exit 1
 fi
 mkdir -p "$(dirname "$marker")"

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { leftover, takeOption } from "./parse-options.js";
 import type { GlobalFlags } from "./parse.js";
+import { leftover, takeOption } from "./parse-options.js";
+
 const actionSchema = z.enum([
   "inspect",
   "enroll",
@@ -51,7 +52,7 @@ export function parseVaultRetired(
   const factor = factorSchema.optional().parse(takeOption(args, "--factor"));
   const options = action === "enroll" ? enrollment(args) : {};
   const target = action === "remove" ? removal(args) : {};
-  leftover(args, "retired");
+  leftover(args, "vault retired");
   const command: RetiredCliCommand = {
     name: "vault-retired",
     action,

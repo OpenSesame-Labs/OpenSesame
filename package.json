@@ -22,6 +22,7 @@
     "dev:cli": "bash scripts/dev/dev-cli.sh",
     "dev:host": "bash scripts/dev/dev-host.sh",
     "dev:pwa": "npm run dev:web -w @opensesame/pages",
+    "dev:pwa:core": "OPENSESAME_CAPABILITY_PROFILE=capability-profiles/minimal-local.json OPENSESAME_BUILD_MODE=hardened npm run dev:pwa",
     "dev:daemon": "bash scripts/dev/dev-daemon.sh",
     "dev:live-nats": "npm exec -w @opensesame/cli -- tsx ../../scripts/dev/live-nats-operator.ts",
     "build": "turbo run build",

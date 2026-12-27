@@ -1,7 +1,7 @@
 import type { LocalCanaryCommand } from "@opensesame/vault-core/local-vault-security.js";
 import { z } from "zod";
-import { leftover, takeOption } from "./parse-options.js";
 import type { GlobalFlags } from "./parse.js";
+import { leftover, takeOption } from "./parse-options.js";
 export type CanaryCliCommand = {
   name: "vault-canary";
   command: LocalCanaryCommand;
@@ -73,7 +73,7 @@ export function parseVaultCanary(
     .parse(takeOption(args, "--factor"));
   const out = takeOption(args, "--out");
   const command = { receiver: receiver(args), action: action(kind, args) };
-  leftover(args, "canary");
+  leftover(args, "vault canary");
   const parsed: CanaryCliCommand = {
     name: "vault-canary",
     command,
