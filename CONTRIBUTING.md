@@ -63,6 +63,20 @@ locally: `npm run verify:<keyboard|mobile|static|auth|local-iam>`. -w @opensesam
 
 ## Your pull request
 
+**One purpose, at most one package.** Each PR must build and merge on its own
+without coordinating another package release. Keep its tests and necessary
+lockfile or documentation edits together. Split unrelated cleanup, other
+apps, crates, consumers and registry entries into their own PRs. Repository
+maintenance can touch zero packages. Before v1, make breaking changes
+directly. Do not add compatibility shims, legacy aliases or dual behavior.
+
+Use a [native GitHub PR stack](docs/contributing/shipping.md#incremental-commits-and-stacked-pull-requests)
+for dependent slices. Submit with `gh stack submit` and check the stack in
+GitHub. Only the bottom PR is ready for review. The commit hook checks staged
+paths, the push hook checks each branch even in `off` mode, and CI checks the
+PR against its actual base. Reviewers also check that shared files do not
+hide a second release and that every change serves the stated purpose.
+
 - **Commits carry a GitHub-verified signature** (`git commit -S` with a signing
   key registered on your GitHub account, or commits GitHub itself creates). The
   default-branch ruleset enforces this independently of build CI.

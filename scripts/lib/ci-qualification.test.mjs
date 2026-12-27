@@ -67,6 +67,12 @@ describe("integration compiles only the impacted graph", () => {
   });
 
   it("never turns tests, static analysis or browser qualification into a trunk gate", () => {
+    const scope = "node scripts/quality/pr-scope-gate.mjs --pr";
+    const admission = source
+      .split(/\n {6}- /)
+      .filter((step) => step.includes(scope));
+    expect(admission).toHaveLength(1);
+    expect(admission[0]).toContain("if: github.event_name == 'pull_request'\n");
     const commands = source
       .split(/\n {6}- /)
       .map((step) => {
@@ -79,7 +85,8 @@ describe("integration compiles only the impacted graph", () => {
       .filter((step) => /\n {8}run:/.test(step))
       .map((step) => step.split(/\n {8}run:/)[1])
       .join("\n")
-      .replaceAll(trunkInventoryCommand, "");
+      .replaceAll(trunkInventoryCommand, "")
+      .replace(scope, "");
     expect(source).toContain(trunkInventoryCommand);
     expect(commands).not.toMatch(
       /ci-affected-tests|\b(?:test|typecheck|lint|quality|verify|audit)(?::|\b)|vitest|playwright|clippy|rustfmt|bundle-budget|evidence-gate|repository-size-gate|sync-agent-skills|check-(?:pr|merge-group)-signature/,
