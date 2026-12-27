@@ -85,12 +85,12 @@ be composed.
 ## Building and re-seeding
 
 The artboards are **generated**. `_style.css` holds the shared design system
-and `parts/<Name>.html` holds only what differs; `build.mjs` stamps the two
+and `parts/<Name>.html` holds only what differs; `../auth-flow/build.mjs` stamps the two
 together into each ignored `<Name>.dc.html` build output.
 
 ```bash
 cd docs/design/canvases/setup-next-steps
-node build.mjs
+node ../auth-flow/build.mjs
 ```
 
 ## What is implemented
@@ -108,7 +108,7 @@ are not implemented.
 ## Source-only storage
 
 Commit `parts/*.html`, the shared CSS, build script and canvas metadata. The
-`.dc.html` files in this directory are ignored build outputs; run `node build.mjs`
+`.dc.html` files in this directory are ignored build outputs; run `node ../auth-flow/build.mjs`
 before every seed or publish. Do not force-add generated artboards or seeded
 editor payloads. Keep alternate renders and review captures under ignored
 `work/` or temporary storage.

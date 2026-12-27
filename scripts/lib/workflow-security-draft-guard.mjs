@@ -242,6 +242,19 @@ function triggerMap(doc) {
   return on ?? {};
 }
 
+/** Only the PR admission job needs to recheck the description after edits. */
+function expectedTypes(doc, event) {
+  const checksBody =
+    event === "pull_request" &&
+    doc.name === "CI" &&
+    doc.jobs?.changes?.steps?.some(
+      (step) => step.run === "node scripts/quality/pr-scope-gate.mjs --pr",
+    );
+  return checksBody
+    ? [...PULL_REQUEST_CI_TYPES, "edited"]
+    : PULL_REQUEST_CI_TYPES;
+}
+
 /**
  * Draft pull requests must not run CI suites. Workflows list the enforced pull
  * request activity types. Jobs either skip on drafts or are reporters that fail.
@@ -256,16 +269,7 @@ export function pullRequestDraftGuardFindings(doc) {
   for (const name of events) {
     const config = triggers[name];
     const types = isJsonObject(config) ? config.types : undefined;
-    // Only the PR admission job needs to recheck the description after edits.
-    const checksBody =
-      name === "pull_request" &&
-      doc.name === "CI" &&
-      doc.jobs?.changes?.steps?.some(
-        (step) => step.run === "node scripts/quality/pr-scope-gate.mjs --pr",
-      );
-    const expected = checksBody
-      ? [...PULL_REQUEST_CI_TYPES, "edited"]
-      : PULL_REQUEST_CI_TYPES;
+    const expected = expectedTypes(doc, name);
     if (!exactPullRequestTypes(types, expected))
       findings.push(`${name} types must be exactly [${expected.join(", ")}]`);
   }
