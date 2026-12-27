@@ -17,29 +17,6 @@ export function invalidInput(message: string): FieldValidation {
   return { ok: false, message };
 }
 
-export type MaskStatus = "empty" | "partial" | "valid" | "invalid";
-
-export function maskStatus(options: {
-  readonly value: string;
-  readonly max: number;
-  readonly full: (value: string) => boolean;
-  readonly partial: (value: string) => boolean;
-}): MaskStatus {
-  const { value, max, full, partial } = options;
-  if (value.length === 0) return "empty";
-  if (value.length > max) return "invalid";
-  if (full(value)) return "valid";
-  if (value.length < max && partial(value)) return "partial";
-  return "invalid";
-}
-
-export function statusValidation(
-  status: MaskStatus,
-  message: string,
-): FieldValidation {
-  return status === "invalid" ? invalidInput(message) : validInput;
-}
-
 /** Digits, letters, `+`, and `*`. Spaces, hyphens, and punctuation are not. */
 export function isSlotChar(char: string): boolean {
   return (
@@ -168,10 +145,20 @@ export function textAttributes(
   };
 }
 
+/** Capital letters and digits, the way most document codes are printed. */
+export function codeAttributes(autoComplete = "off"): FieldInputAttributes {
+  return textAttributes(autoComplete, { capitals: "characters" });
+}
+
 type MaskModel = {
   canonicalize(value: string, context?: FieldFormatterContext): string;
-  format(canonical: string, context?: FieldFormatterContext): string;
-  validate(canonical: string, context?: FieldFormatterContext): FieldValidation;
+  /** Shows the canonical value as it is when the field has no grouping. */
+  format?(canonical: string, context?: FieldFormatterContext): string;
+  /** Absent when nothing the mask keeps can be wrong. */
+  validate?(
+    canonical: string,
+    context?: FieldFormatterContext,
+  ): FieldValidation;
   inputAttributes(context?: FieldFormatterContext): FieldInputAttributes;
   isSignificant?: (char: string) => boolean;
 };
@@ -184,18 +171,20 @@ function clampIndex(index: number, length: number): number {
 
 export function maskedFormatter(model: MaskModel): FieldFormatter {
   const isSignificant = model.isSignificant ?? isSlotChar;
+  const format = (canonical: string, context?: FieldFormatterContext) =>
+    model.format?.(canonical, context) ?? canonical;
   return {
     canonicalize(value, context) {
       return model.canonicalize(value, context);
     },
     formatDisplay(value, context) {
-      return model.format(model.canonicalize(value, context), context);
+      return format(model.canonicalize(value, context), context);
     },
     applyEdit(value, selectionStart, selectionEnd, context) {
       const start = clampIndex(selectionStart, value.length);
       const end = clampIndex(selectionEnd, value.length);
       const canonical = model.canonicalize(value, context);
-      const formatted = model.format(canonical, context);
+      const formatted = format(canonical, context);
       const startSlots = model.canonicalize(
         value.slice(0, start),
         context,
@@ -219,7 +208,10 @@ export function maskedFormatter(model: MaskModel): FieldFormatter {
       return edit;
     },
     validate(value, context) {
-      return model.validate(model.canonicalize(value, context), context);
+      return (
+        model.validate?.(model.canonicalize(value, context), context) ??
+        validInput
+      );
     },
     inputAttributes(context) {
       return model.inputAttributes(context);
@@ -325,15 +317,11 @@ export function applyFieldEdit(
  * Uppercase letters, digits, and single hyphens. Member ids and group numbers
  * have no universal checksum; the shape is the check.
  */
-export function referenceCodeFormatter(options: {
-  readonly min: number;
-  readonly max: number;
-  readonly autoComplete?: string;
-}): FieldFormatter {
+export function referenceCodeFormatter(max: number): FieldFormatter {
   const canonicalize = (value: string): string => {
     let out = "";
     for (const char of value.toUpperCase()) {
-      if (out.length >= options.max) break;
+      if (out.length >= max) break;
       const alnum =
         (char >= "A" && char <= "Z") || (char >= "0" && char <= "9");
       if (alnum) {
@@ -346,14 +334,9 @@ export function referenceCodeFormatter(options: {
   };
   return maskedFormatter({
     canonicalize,
-    format: (canonical) => canonical,
-    validate() {
-      // Letters, digits, and hyphens are the whole format. A short code is
-      // still being typed; nothing here has a checksum to fail.
-      return validInput;
-    },
-    inputAttributes: () =>
-      textAttributes(options.autoComplete ?? "off", { capitals: "characters" }),
+    // Letters, digits, and hyphens are the whole format, so there is no
+    // check: a short code is still being typed.
+    inputAttributes: () => codeAttributes(),
     // Hyphens are stored, so the caret must count them. Treating them as
     // separators skips the slot and jumps past the hyphen.
     isSignificant: (char) => isSlotChar(char) || char === "-",

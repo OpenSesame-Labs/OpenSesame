@@ -9,13 +9,15 @@
  */
 import type { PageContextInput } from "@opensesame/app-core/tutorial/registry/context.js";
 import { guideGoalIds } from "@opensesame/app-core/tutorial/registry/goals.js";
+import type { GuideRouteId } from "@opensesame/app-core/tutorial/registry/routes.js";
+import * as routes from "@opensesame/app-core/tutorial/registry/routes.js";
+import * as predicateState from "@opensesame/app-core/tutorial/registry/state.js";
+import * as targets from "@opensesame/app-core/tutorial/registry/targets.js";
 import {
-  GUIDE_ROUTES,
-  type GuideRouteId,
-} from "@opensesame/app-core/tutorial/registry/routes.js";
-import { guidePredicateIds } from "@opensesame/app-core/tutorial/registry/state.js";
-import { guideTargetIds } from "@opensesame/app-core/tutorial/registry/targets.js";
-import type { GuideProgram } from "@opensesame/guide-lang";
+  AUTHORED_GUIDE_LIMITS,
+  type GuideProgram,
+  compileGuide,
+} from "@opensesame/guide-lang";
 import type {
   GuideCancelReason,
   GuideOutcome,
@@ -108,12 +110,8 @@ export type EngineOptions = { readonly offline?: boolean };
 async function loadModules() {
   const [
     { SupportError, createSupportSession, redactionWarning },
-    { compileGuide, AUTHORED_GUIDE_LIMITS },
     { createGuideRuntime, systemGuideClock },
     context,
-    targets,
-    routes,
-    predicateState,
     rendering,
     predicates,
     connectivity,
@@ -125,12 +123,6 @@ async function loadModules() {
         redactionWarning,
       }),
     ),
-    import("@opensesame/guide-lang").then(
-      ({ compileGuide, AUTHORED_GUIDE_LIMITS }) => ({
-        compileGuide,
-        AUTHORED_GUIDE_LIMITS,
-      }),
-    ),
     import("@opensesame/guide-runtime").then(
       ({ createGuideRuntime, systemGuideClock }) => ({
         createGuideRuntime,
@@ -138,9 +130,6 @@ async function loadModules() {
       }),
     ),
     import("@opensesame/app-core/tutorial/registry/context.js"),
-    import("@opensesame/app-core/tutorial/registry/targets.js"),
-    import("@opensesame/app-core/tutorial/registry/routes.js"),
-    import("@opensesame/app-core/tutorial/registry/state.js"),
     import("./coach/scroll-renderer.js"),
     import("@opensesame/app-core/tutorial/registry/predicates.js"),
     import("@opensesame/app-core/lib/connectivity-monitor.js"),
@@ -149,14 +138,9 @@ async function loadModules() {
     SupportError,
     createSupportSession,
     redactionWarning,
-    compileGuide,
-    AUTHORED_GUIDE_LIMITS,
     createGuideRuntime,
     systemGuideClock,
     context,
-    targets,
-    routes,
-    predicateState,
     rendering,
     predicates,
     connectivity,
@@ -167,7 +151,6 @@ type Modules = Awaited<ReturnType<typeof loadModules>>;
 
 /** The deterministic runtime, over the registries this build declares. */
 function buildRuntime(mods: Modules, host: SupportHost) {
-  const { targets, routes, predicateState } = mods;
   // No `reducedMotion` hand-off: the scroll renderer only ever scrolls with
   // `behavior: "auto"` (instant), so there is no smooth scroll for a
   // `prefers-reduced-motion` preference to suppress. Reduced-motion is
@@ -205,7 +188,7 @@ export async function loadBrowserEngine(
 ): Promise<SupportEngine> {
   const offline = options.offline === true;
   const mods = await loadModules();
-  const { SupportError, compileGuide, AUTHORED_GUIDE_LIMITS, context } = mods;
+  const { SupportError, context } = mods;
   mods.predicates.registerGuidePredicates();
   const agent = lazyEngineAgent(offline);
   const { port } = agent;
@@ -225,9 +208,9 @@ export async function loadBrowserEngine(
   // Authored walkthroughs can name controls on their next destination.
   const authoredVocabulary = {
     goals: guideGoalIds(),
-    targets: guideTargetIds(),
-    routes: GUIDE_ROUTES.map((route) => route.id),
-    predicates: guidePredicateIds(),
+    targets: targets.guideTargetIds(),
+    routes: routes.GUIDE_ROUTES.map((route) => route.id),
+    predicates: predicateState.guidePredicateIds(),
   };
 
   // Model vocabulary follows the current page on every compile, not a snapshot.

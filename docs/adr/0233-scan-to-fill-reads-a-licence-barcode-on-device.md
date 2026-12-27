@@ -1,7 +1,11 @@
 # ADR 0233 — Scan to fill reads a licence barcode on the device
 
-- **Status:** Accepted
-- **Date:** 2026-12-26
+- **Status:** Withdrawn
+- **Date:** 2026-12-26, withdrawn 2026-12-27
+- **Why withdrawn:** The readers put the app over its size limits. The owner kept
+  the limits, so scan to fill was removed the day after it landed: the capability,
+  the barcode reader, and the packages. The rest of this record describes what was
+  built, for whoever proposes it again.
 - **Deciders:** OpenSesame maintainers
 - **Relates to:** [ADR 0130](0130-operator-controlled-capability-composition.md)
   (an optional, consented capability), [ADR 0165](0165-item-type-packs-on-demand.md)

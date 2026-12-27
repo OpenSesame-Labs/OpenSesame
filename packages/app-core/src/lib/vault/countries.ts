@@ -1,7 +1,8 @@
 /**
- * ISO 3166-1 alpha-2 codes and their English short names.
+ * ISO 3166-1 countries: the assigned codes, and the names people read.
  *
- * A country field stores the uppercase code. The select shows the name.
+ * A country field stores the uppercase alpha-2 code. The select shows the
+ * English name the browser holds for it, so no table of names ships.
  */
 
 export type CountryOption = {
@@ -9,352 +10,76 @@ export type CountryOption = {
   readonly name: string;
 };
 
-/**
- * Officially assigned codes: alpha-2, alpha-3, then the ISO 3166/MA
- * English short name, one country per row.
- */
-const COUNTRY_ROWS: readonly string[] = [
-  "AD AND Andorra",
-  "AE ARE United Arab Emirates",
-  "AF AFG Afghanistan",
-  "AG ATG Antigua and Barbuda",
-  "AI AIA Anguilla",
-  "AL ALB Albania",
-  "AM ARM Armenia",
-  "AO AGO Angola",
-  "AQ ATA Antarctica",
-  "AR ARG Argentina",
-  "AS ASM American Samoa",
-  "AT AUT Austria",
-  "AU AUS Australia",
-  "AW ABW Aruba",
-  "AX ALA Åland Islands",
-  "AZ AZE Azerbaijan",
-  "BA BIH Bosnia and Herzegovina",
-  "BB BRB Barbados",
-  "BD BGD Bangladesh",
-  "BE BEL Belgium",
-  "BF BFA Burkina Faso",
-  "BG BGR Bulgaria",
-  "BH BHR Bahrain",
-  "BI BDI Burundi",
-  "BJ BEN Benin",
-  "BL BLM Saint Barthélemy",
-  "BM BMU Bermuda",
-  "BN BRN Brunei Darussalam",
-  "BO BOL Bolivia, Plurinational State of",
-  "BQ BES Bonaire, Sint Eustatius and Saba",
-  "BR BRA Brazil",
-  "BS BHS Bahamas",
-  "BT BTN Bhutan",
-  "BV BVT Bouvet Island",
-  "BW BWA Botswana",
-  "BY BLR Belarus",
-  "BZ BLZ Belize",
-  "CA CAN Canada",
-  "CC CCK Cocos (Keeling) Islands",
-  "CD COD Congo, The Democratic Republic of the",
-  "CF CAF Central African Republic",
-  "CG COG Congo",
-  "CH CHE Switzerland",
-  "CI CIV Côte d'Ivoire",
-  "CK COK Cook Islands",
-  "CL CHL Chile",
-  "CM CMR Cameroon",
-  "CN CHN China",
-  "CO COL Colombia",
-  "CR CRI Costa Rica",
-  "CU CUB Cuba",
-  "CV CPV Cabo Verde",
-  "CW CUW Curaçao",
-  "CX CXR Christmas Island",
-  "CY CYP Cyprus",
-  "CZ CZE Czechia",
-  "DE DEU Germany",
-  "DJ DJI Djibouti",
-  "DK DNK Denmark",
-  "DM DMA Dominica",
-  "DO DOM Dominican Republic",
-  "DZ DZA Algeria",
-  "EC ECU Ecuador",
-  "EE EST Estonia",
-  "EG EGY Egypt",
-  "EH ESH Western Sahara",
-  "ER ERI Eritrea",
-  "ES ESP Spain",
-  "ET ETH Ethiopia",
-  "FI FIN Finland",
-  "FJ FJI Fiji",
-  "FK FLK Falkland Islands (Malvinas)",
-  "FM FSM Micronesia, Federated States of",
-  "FO FRO Faroe Islands",
-  "FR FRA France",
-  "GA GAB Gabon",
-  "GB GBR United Kingdom",
-  "GD GRD Grenada",
-  "GE GEO Georgia",
-  "GF GUF French Guiana",
-  "GG GGY Guernsey",
-  "GH GHA Ghana",
-  "GI GIB Gibraltar",
-  "GL GRL Greenland",
-  "GM GMB Gambia",
-  "GN GIN Guinea",
-  "GP GLP Guadeloupe",
-  "GQ GNQ Equatorial Guinea",
-  "GR GRC Greece",
-  "GS SGS South Georgia and the South Sandwich Islands",
-  "GT GTM Guatemala",
-  "GU GUM Guam",
-  "GW GNB Guinea-Bissau",
-  "GY GUY Guyana",
-  "HK HKG Hong Kong",
-  "HM HMD Heard Island and McDonald Islands",
-  "HN HND Honduras",
-  "HR HRV Croatia",
-  "HT HTI Haiti",
-  "HU HUN Hungary",
-  "ID IDN Indonesia",
-  "IE IRL Ireland",
-  "IL ISR Israel",
-  "IM IMN Isle of Man",
-  "IN IND India",
-  "IO IOT British Indian Ocean Territory",
-  "IQ IRQ Iraq",
-  "IR IRN Iran, Islamic Republic of",
-  "IS ISL Iceland",
-  "IT ITA Italy",
-  "JE JEY Jersey",
-  "JM JAM Jamaica",
-  "JO JOR Jordan",
-  "JP JPN Japan",
-  "KE KEN Kenya",
-  "KG KGZ Kyrgyzstan",
-  "KH KHM Cambodia",
-  "KI KIR Kiribati",
-  "KM COM Comoros",
-  "KN KNA Saint Kitts and Nevis",
-  "KP PRK Korea, Democratic People's Republic of",
-  "KR KOR Korea, Republic of",
-  "KW KWT Kuwait",
-  "KY CYM Cayman Islands",
-  "KZ KAZ Kazakhstan",
-  "LA LAO Lao People's Democratic Republic",
-  "LB LBN Lebanon",
-  "LC LCA Saint Lucia",
-  "LI LIE Liechtenstein",
-  "LK LKA Sri Lanka",
-  "LR LBR Liberia",
-  "LS LSO Lesotho",
-  "LT LTU Lithuania",
-  "LU LUX Luxembourg",
-  "LV LVA Latvia",
-  "LY LBY Libya",
-  "MA MAR Morocco",
-  "MC MCO Monaco",
-  "MD MDA Moldova, Republic of",
-  "ME MNE Montenegro",
-  "MF MAF Saint Martin (French part)",
-  "MG MDG Madagascar",
-  "MH MHL Marshall Islands",
-  "MK MKD North Macedonia",
-  "ML MLI Mali",
-  "MM MMR Myanmar",
-  "MN MNG Mongolia",
-  "MO MAC Macao",
-  "MP MNP Northern Mariana Islands",
-  "MQ MTQ Martinique",
-  "MR MRT Mauritania",
-  "MS MSR Montserrat",
-  "MT MLT Malta",
-  "MU MUS Mauritius",
-  "MV MDV Maldives",
-  "MW MWI Malawi",
-  "MX MEX Mexico",
-  "MY MYS Malaysia",
-  "MZ MOZ Mozambique",
-  "NA NAM Namibia",
-  "NC NCL New Caledonia",
-  "NE NER Niger",
-  "NF NFK Norfolk Island",
-  "NG NGA Nigeria",
-  "NI NIC Nicaragua",
-  "NL NLD Netherlands",
-  "NO NOR Norway",
-  "NP NPL Nepal",
-  "NR NRU Nauru",
-  "NU NIU Niue",
-  "NZ NZL New Zealand",
-  "OM OMN Oman",
-  "PA PAN Panama",
-  "PE PER Peru",
-  "PF PYF French Polynesia",
-  "PG PNG Papua New Guinea",
-  "PH PHL Philippines",
-  "PK PAK Pakistan",
-  "PL POL Poland",
-  "PM SPM Saint Pierre and Miquelon",
-  "PN PCN Pitcairn",
-  "PR PRI Puerto Rico",
-  "PS PSE Palestine, State of",
-  "PT PRT Portugal",
-  "PW PLW Palau",
-  "PY PRY Paraguay",
-  "QA QAT Qatar",
-  "RE REU Réunion",
-  "RO ROU Romania",
-  "RS SRB Serbia",
-  "RU RUS Russian Federation",
-  "RW RWA Rwanda",
-  "SA SAU Saudi Arabia",
-  "SB SLB Solomon Islands",
-  "SC SYC Seychelles",
-  "SD SDN Sudan",
-  "SE SWE Sweden",
-  "SG SGP Singapore",
-  "SH SHN Saint Helena, Ascension and Tristan da Cunha",
-  "SI SVN Slovenia",
-  "SJ SJM Svalbard and Jan Mayen",
-  "SK SVK Slovakia",
-  "SL SLE Sierra Leone",
-  "SM SMR San Marino",
-  "SN SEN Senegal",
-  "SO SOM Somalia",
-  "SR SUR Suriname",
-  "SS SSD South Sudan",
-  "ST STP Sao Tome and Principe",
-  "SV SLV El Salvador",
-  "SX SXM Sint Maarten (Dutch part)",
-  "SY SYR Syrian Arab Republic",
-  "SZ SWZ Eswatini",
-  "TC TCA Turks and Caicos Islands",
-  "TD TCD Chad",
-  "TF ATF French Southern Territories",
-  "TG TGO Togo",
-  "TH THA Thailand",
-  "TJ TJK Tajikistan",
-  "TK TKL Tokelau",
-  "TL TLS Timor-Leste",
-  "TM TKM Turkmenistan",
-  "TN TUN Tunisia",
-  "TO TON Tonga",
-  "TR TUR Türkiye",
-  "TT TTO Trinidad and Tobago",
-  "TV TUV Tuvalu",
-  "TW TWN Taiwan, Province of China",
-  "TZ TZA Tanzania, United Republic of",
-  "UA UKR Ukraine",
-  "UG UGA Uganda",
-  "UM UMI United States Minor Outlying Islands",
-  "US USA United States",
-  "UY URY Uruguay",
-  "UZ UZB Uzbekistan",
-  "VA VAT Holy See (Vatican City State)",
-  "VC VCT Saint Vincent and the Grenadines",
-  "VE VEN Venezuela, Bolivarian Republic of",
-  "VG VGB Virgin Islands, British",
-  "VI VIR Virgin Islands, U.S.",
-  "VN VNM Viet Nam",
-  "VU VUT Vanuatu",
-  "WF WLF Wallis and Futuna",
-  "WS WSM Samoa",
-  "YE YEM Yemen",
-  "YT MYT Mayotte",
-  "ZA ZAF South Africa",
-  "ZM ZMB Zambia",
-  "ZW ZWE Zimbabwe",
-];
+/** Every assigned code: its alpha-2, then its alpha-3. */
+const CODES = `
+ADAND AEARE AFAFG AGATG AIAIA ALALB AMARM AOAGO AQATA ARARG ASASM
+ATAUT AUAUS AWABW AXALA AZAZE BABIH BBBRB BDBGD BEBEL BFBFA BGBGR
+BHBHR BIBDI BJBEN BLBLM BMBMU BNBRN BOBOL BQBES BRBRA BSBHS BTBTN
+BVBVT BWBWA BYBLR BZBLZ CACAN CCCCK CDCOD CFCAF CGCOG CHCHE CICIV
+CKCOK CLCHL CMCMR CNCHN COCOL CRCRI CUCUB CVCPV CWCUW CXCXR CYCYP
+CZCZE DEDEU DJDJI DKDNK DMDMA DODOM DZDZA ECECU EEEST EGEGY EHESH
+ERERI ESESP ETETH FIFIN FJFJI FKFLK FMFSM FOFRO FRFRA GAGAB GBGBR
+GDGRD GEGEO GFGUF GGGGY GHGHA GIGIB GLGRL GMGMB GNGIN GPGLP GQGNQ
+GRGRC GSSGS GTGTM GUGUM GWGNB GYGUY HKHKG HMHMD HNHND HRHRV HTHTI
+HUHUN IDIDN IEIRL ILISR IMIMN ININD IOIOT IQIRQ IRIRN ISISL ITITA
+JEJEY JMJAM JOJOR JPJPN KEKEN KGKGZ KHKHM KIKIR KMCOM KNKNA KPPRK
+KRKOR KWKWT KYCYM KZKAZ LALAO LBLBN LCLCA LILIE LKLKA LRLBR LSLSO
+LTLTU LULUX LVLVA LYLBY MAMAR MCMCO MDMDA MEMNE MFMAF MGMDG MHMHL
+MKMKD MLMLI MMMMR MNMNG MOMAC MPMNP MQMTQ MRMRT MSMSR MTMLT MUMUS
+MVMDV MWMWI MXMEX MYMYS MZMOZ NANAM NCNCL NENER NFNFK NGNGA NINIC
+NLNLD NONOR NPNPL NRNRU NUNIU NZNZL OMOMN PAPAN PEPER PFPYF PGPNG
+PHPHL PKPAK PLPOL PMSPM PNPCN PRPRI PSPSE PTPRT PWPLW PYPRY QAQAT
+REREU ROROU RSSRB RURUS RWRWA SASAU SBSLB SCSYC SDSDN SESWE SGSGP
+SHSHN SISVN SJSJM SKSVK SLSLE SMSMR SNSEN SOSOM SRSUR SSSSD STSTP
+SVSLV SXSXM SYSYR SZSWZ TCTCA TDTCD TFATF TGTGO THTHA TJTJK TKTKL
+TLTLS TMTKM TNTUN TOTON TRTUR TTTTO TVTUV TWTWN TZTZA UAUKR UGUGA
+UMUMI USUSA UYURY UZUZB VAVAT VCVCT VEVEN VGVGB VIVIR VNVNM VUVUT
+WFWLF WSWSM YEYEM YTMYT ZAZAF ZMZMB ZWZWE
+`
+  .trim()
+  .split(/\s+/u);
 
-const NAMES: Readonly<Record<string, string>> = Object.fromEntries(
-  COUNTRY_ROWS.map((row) => [row.slice(0, 2), row.slice(7)]),
-);
+const NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 
-export const COUNTRIES: readonly CountryOption[] = Object.entries(NAMES)
-  .map(([code, name]) => ({ code, name }))
-  .sort((left, right) => left.name.localeCompare(right.name, "en"));
+export const COUNTRIES: readonly CountryOption[] = CODES.map((row) => {
+  const code = row.slice(0, 2);
+  return { code, name: NAMES.of(code) ?? code };
+}).sort((left, right) => left.name.localeCompare(right.name, "en"));
 
-const BY_CODE = new Map(
-  COUNTRIES.map((country) => [country.code, country.name]),
-);
+const ALPHA3 = new Map(CODES.map((row) => [row.slice(2), row.slice(0, 2)]));
 
-/** English name for an uppercase alpha-2 code, when the code is assigned. */
-export function countryName(code: string): string | undefined {
-  return BY_CODE.get(code);
-}
-
-/** ISO 3166-1 alpha-3 for every code in `COUNTRIES`. */
-const ALPHA2_TO_ALPHA3: Readonly<Record<string, string>> = Object.fromEntries(
-  COUNTRY_ROWS.map((row) => [row.slice(0, 2), row.slice(3, 6)]),
-);
-
-const ALPHA3_TO_ALPHA2 = new Map(
-  Object.entries(ALPHA2_TO_ALPHA3).map(([alpha2, alpha3]) => [alpha3, alpha2]),
-);
-
-const BY_NAME = new Map(
-  COUNTRIES.map((country) => [foldCountryKey(country.name), country.code]),
-);
-
-/** Names people type that are not the ISO English short name. */
-const COUNTRY_ALIASES: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    bolivia: "BO",
-    bosnia: "BA",
-    britain: "GB",
-    brunei: "BN",
-    "cape verde": "CV",
-    "british virgin islands": "VG",
-    "czech republic": "CZ",
-    "dr congo": "CD",
-    drc: "CD",
-    "falkland islands": "FK",
-    "great britain": "GB",
-    holland: "NL",
-    iran: "IR",
-    "holy see": "VA",
-    "ivory coast": "CI",
-    laos: "LA",
-    macedonia: "MK",
-    micronesia: "FM",
-    moldova: "MD",
-    "north korea": "KP",
-    palestine: "PS",
-    russia: "RU",
-    "south korea": "KR",
-    swaziland: "SZ",
-    syria: "SY",
-    taiwan: "TW",
-    tanzania: "TZ",
-    "the netherlands": "NL",
-    turkey: "TR",
-    uae: "AE",
-    uk: "GB",
-    usa: "US",
-    "united states of america": "US",
-    vatican: "VA",
-    venezuela: "VE",
-    vietnam: "VN",
-  }),
-);
-
+/** Lowercase words, without accents, marks, "and" or "the"; "St" is "Saint". */
 function foldCountryKey(value: string): string {
   return value
-    .trim()
     .toLowerCase()
     .normalize("NFD")
     .replaceAll(/\p{M}/gu, "")
-    .replaceAll(/[^a-z0-9]+/gu, " ")
-    .trim();
+    .replaceAll(/\band\b|\bthe\b|[^a-z0-9]+/gu, " ")
+    .replaceAll(/\bst\b/gu, "saint")
+    .trim()
+    .replaceAll(/ +/gu, " ");
 }
 
-for (const country of COUNTRIES) {
-  if (!ALPHA2_TO_ALPHA3[country.code]) {
-    throw new Error(`ISO alpha-3 missing for ${country.code}`);
-  }
-}
-if (new Set(Object.values(ALPHA2_TO_ALPHA3)).size !== COUNTRIES.length) {
-  throw new Error("duplicate ISO alpha-3 code");
-}
+/** Names people type, or ISO prints, that are not the one shown. */
+const ALIASES = `
+AE uae|BA bosnia|BQ bonaire|BN brunei darussalam
+CD congo democratic republic of|CD dr congo|CD drc|CG congo|CV cabo verde
+CI ivory coast|CZ czech republic|GB britain|GB great britain|GB uk
+HK hong kong|KP korea democratic people s republic of
+KR korea republic of|LA lao people s democratic republic
+HM heard island mcdonald islands|GS south georgia south sandwich islands
+MK macedonia|MM burma|MM myanmar|MO macao|MO macau|NL holland|PN pitcairn
+PS palestine|RU russian federation|SY syrian arab republic|SZ swaziland
+TR turkey|UM united states minor outlying islands|US united states of america
+US usa|VA holy see|VA vatican|VG virgin islands british|VI virgin islands u s
+VN viet nam`;
+
+const BY_NAME = new Map([
+  ...COUNTRIES.map(({ code, name }) => [foldCountryKey(name), code] as const),
+  ...ALIASES.trim()
+    .split(/[|\n]/u)
+    .map((row) => [row.slice(3), row.slice(0, 2)] as const),
+]);
 
 /**
  * Assigned alpha-2 for a code, an English country name, or an alpha-3 code.
@@ -362,18 +87,14 @@ if (new Set(Object.values(ALPHA2_TO_ALPHA3)).size !== COUNTRIES.length) {
  * the first two letters (`China` is CN, not CH).
  */
 export function countryCode(value: string): string | undefined {
-  const folded = foldCountryKey(value);
-  if (folded) {
-    const alias = COUNTRY_ALIASES.get(folded);
-    if (alias) return alias;
-    const named = BY_NAME.get(folded);
-    if (named) return named;
-  }
+  const named =
+    BY_NAME.get(foldCountryKey(value)) ??
+    // ISO's own order: `Bolivia, Plurinational State of`.
+    BY_NAME.get(foldCountryKey(value.split(/[,(]/u, 1).join("")));
+  if (named) return named;
   const letters = value.toUpperCase().replaceAll(/[^A-Z]/gu, "");
-  if (!letters) return undefined;
-  const compactAlias = COUNTRY_ALIASES.get(letters.toLowerCase());
-  if (compactAlias) return compactAlias;
-  if (letters.length === 2 && BY_CODE.has(letters)) return letters;
-  if (letters.length === 3) return ALPHA3_TO_ALPHA2.get(letters);
-  return undefined;
+  const compact = BY_NAME.get(letters.toLowerCase());
+  if (compact) return compact;
+  if (letters.length === 3) return ALPHA3.get(letters);
+  return [...ALPHA3.values()].find((code) => code === letters);
 }

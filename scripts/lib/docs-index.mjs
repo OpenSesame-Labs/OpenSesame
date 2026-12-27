@@ -24,7 +24,7 @@ export function status(text) {
   const inline = /^[-*\s]*\**Status:?\**:?\s*(.+)$/imu.exec(text)?.[1];
   const raw = (section ?? inline ?? "").replace(/\*/gu, "").trim();
   const word =
-    /^(accepted|proposed|superseded|deprecated|rejected|draft)/iu.exec(
+    /^(accepted|proposed|superseded|deprecated|rejected|withdrawn|draft)/iu.exec(
       raw,
     )?.[1];
   if (word === undefined) return raw === "" ? "—" : "See ADR";

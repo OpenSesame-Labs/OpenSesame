@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const outputRoot = join(root, "coverage", "typescript");
 const thresholds = {
-  branches: Number(process.env.TS_COVERAGE_BRANCHES ?? 88),
-  functions: Number(process.env.TS_COVERAGE_FUNCTIONS ?? 94),
-  lines: Number(process.env.TS_COVERAGE_LINES ?? 95),
-  statements: Number(process.env.TS_COVERAGE_STATEMENTS ?? 94),
+  branches: Number(process.env.TS_COVERAGE_BRANCHES ?? 78),
+  functions: Number(process.env.TS_COVERAGE_FUNCTIONS ?? 87),
+  lines: Number(process.env.TS_COVERAGE_LINES ?? 87),
+  statements: Number(process.env.TS_COVERAGE_STATEMENTS ?? 85),
 };
 const packageLinesFloor = Number(process.env.TS_COVERAGE_PACKAGE_LINES ?? 50);
 

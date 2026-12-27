@@ -10,16 +10,21 @@ import {
   STALE_BUILD,
   isChunkLoadFailure,
 } from "@opensesame/app-core/lib/chunk-load.js";
+import {
+  anyDirtyEdit,
+  hasDraftSaver,
+  saveDirtyDrafts,
+} from "@opensesame/app-core/lib/dirty-edit.js";
+import { setStatusNotice } from "@opensesame/app-core/lib/notices.js";
 import { staleAssetReload } from "@opensesame/app-core/lib/stale-asset-reload.js";
 
 let pending: Promise<boolean> | null = null;
 
 async function showStaleNotice(): Promise<void> {
   try {
-    const [{ setStatusNotice }, { workerControllerSeams }] = await Promise.all([
-      import("@opensesame/app-core/lib/notices.js"),
-      import("@opensesame/app-core/lib/capabilities/worker-controller.js"),
-    ]);
+    const { workerControllerSeams } = await import(
+      "@opensesame/app-core/lib/capabilities/worker-controller.js"
+    );
     setStatusNotice({
       id: "shell:stale-asset",
       tone: "err",
@@ -37,9 +42,6 @@ async function fallbackReload(): Promise<boolean> {
   if (staleAssetReload.already()) return false;
   if (!staleAssetReload.mark()) return false;
   try {
-    const { anyDirtyEdit, hasDraftSaver, saveDirtyDrafts } = await import(
-      "@opensesame/app-core/lib/dirty-edit.js"
-    );
     if (anyDirtyEdit() && hasDraftSaver()) await saveDirtyDrafts();
   } catch {
     // The edit could not be written. The chunk is still gone.

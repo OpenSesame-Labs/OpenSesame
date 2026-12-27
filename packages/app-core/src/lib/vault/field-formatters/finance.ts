@@ -10,114 +10,46 @@ import {
   validIban,
 } from "@opensesame/vault-core";
 import {
+  codeAttributes,
   contextValue,
   digitsOnly,
   groupEvery,
+  invalidInput,
   maskedFormatter,
   normalizeCountryCode,
   numericAttributes,
-  statusValidation,
   textAttributes,
   validInput,
 } from "./generic.js";
 import type { FieldFormatter, FieldValidation } from "./index.js";
 
-/** ISO 13616 lengths. Unknown countries fall back to the 15–34 range. */
-const IBAN_LENGTHS: ReadonlyMap<string, number> = new Map(
-  Object.entries({
-    AD: 24,
-    AE: 23,
-    AL: 28,
-    AT: 20,
-    AZ: 28,
-    BA: 20,
-    BE: 16,
-    BG: 22,
-    BH: 22,
-    BI: 27,
-    BR: 29,
-    BY: 28,
-    CH: 21,
-    CR: 22,
-    CY: 28,
-    CZ: 24,
-    DE: 22,
-    DJ: 27,
-    DK: 18,
-    DO: 28,
-    EE: 20,
-    EG: 29,
-    ES: 24,
-    FI: 18,
-    FK: 18,
-    FO: 18,
-    FR: 27,
-    GB: 22,
-    GE: 22,
-    GI: 23,
-    GL: 18,
-    GR: 27,
-    GT: 28,
-    HN: 28,
-    HR: 21,
-    HU: 28,
-    IE: 22,
-    IL: 23,
-    IQ: 23,
-    IS: 26,
-    IT: 27,
-    JO: 30,
-    KW: 30,
-    KZ: 20,
-    LB: 28,
-    LC: 32,
-    LI: 21,
-    LT: 20,
-    LU: 20,
-    LV: 21,
-    MA: 28,
-    LY: 25,
-    MC: 27,
-    MD: 24,
-    ME: 22,
-    MK: 19,
-    MN: 20,
-    MR: 27,
-    MT: 31,
-    MU: 30,
-    NI: 28,
-    NL: 18,
-    NO: 15,
-    PK: 24,
-    PL: 28,
-    PS: 29,
-    PT: 25,
-    QA: 29,
-    RO: 24,
-    RS: 22,
-    SA: 24,
-    SC: 31,
-    SD: 18,
-    SE: 24,
-    SI: 19,
-    SK: 24,
-    SM: 27,
-    ST: 25,
-    SV: 28,
-    TL: 23,
-    TN: 24,
-    TR: 26,
-    UA: 29,
-    VA: 22,
-    VG: 24,
-    XK: 20,
-  }),
+/** ISO 13616 lengths, and who uses each. Any other country may use 15–34. */
+const IBAN_LENGTHS = new Map(
+  `
+15 NO
+16 BE
+18 DK FI FK FO GL NL SD
+19 MK SI
+20 AT BA EE KZ LT LU MN XK
+21 CH HR LI LV
+22 BG BH CR DE GB GE IE ME RS VA
+23 AE GI IL IQ TL
+24 AD CZ ES MD PK RO SA SE SK TN VG
+25 LY PT ST
+26 IS TR
+27 BI DJ FR GR IT MC MR SM
+28 AL AZ BY CY DO GT HN HU LB MA NI PL SV
+29 BR EG PS QA UA
+30 JO KW MU
+31 MT SC
+32 LC`
+    .trim()
+    .split("\n")
+    .flatMap((row) => {
+      const [length, ...countries] = row.split(" ");
+      return countries.map((code) => [code, Number(length)] as const);
+    }),
 );
-
-/** The IBAN length a country issues, or undefined for one not listed. */
-export function ibanLength(country: string): number | undefined {
-  return IBAN_LENGTHS.get(country);
-}
 
 function ibanMax(soFar: string): number {
   if (soFar.length < 2) return 34;
@@ -128,16 +60,9 @@ function canonicalIban(value: string): string {
   let out = "";
   for (const char of value.toUpperCase()) {
     if (out.length >= ibanMax(out)) break;
-    if (out.length < 2) {
-      if (char >= "A" && char <= "Z") out += char;
-      continue;
-    }
-    if (out.length < 4) {
-      if (char >= "0" && char <= "9") out += char;
-      continue;
-    }
-    const alnum = (char >= "A" && char <= "Z") || (char >= "0" && char <= "9");
-    if (alnum) out += char;
+    const wanted =
+      out.length < 2 ? /[A-Z]/u : out.length < 4 ? /[0-9]/u : /[A-Z0-9]/u;
+    if (wanted.test(char)) out += char;
   }
   return out;
 }
@@ -151,9 +76,9 @@ export const ibanFormatter: FieldFormatter = maskedFormatter({
     const known = iban.length >= 2 && IBAN_LENGTHS.has(iban.slice(0, 2));
     if (iban.length < max && (known || iban.length < 15)) return validInput;
     if (validIban(iban)) return validInput;
-    return statusValidation("invalid", "The IBAN check digits don't match.");
+    return invalidInput("The IBAN check digits don't match.");
   },
-  inputAttributes: () => textAttributes("off", { capitals: "characters" }),
+  inputAttributes: () => codeAttributes(),
 });
 
 export const routingNumberFormatter: FieldFormatter = maskedFormatter({
@@ -168,10 +93,7 @@ export const routingNumberFormatter: FieldFormatter = maskedFormatter({
     if (abaValid(digits) || (country !== "" && country !== "US")) {
       return validInput;
     }
-    return statusValidation(
-      "invalid",
-      "The routing number check digit doesn't match.",
-    );
+    return invalidInput("The routing number check digit doesn't match.");
   },
   inputAttributes: () => numericAttributes("off"),
 });
@@ -189,65 +111,39 @@ export const accountNumberFormatter: FieldFormatter = maskedFormatter({
       .replaceAll(/[^0-9A-Z]/gu, "")
       .slice(0, ACCOUNT_MAX),
   format: (code) => groupEvery(code, 4, " ", ACCOUNT_MAX, code.length < 4),
-  validate: () => validInput,
-  inputAttributes: () => textAttributes("off", { capitals: "characters" }),
+  inputAttributes: () => codeAttributes(),
 });
 
-const PIN_MIN = 4;
-const PIN_MAX = 12;
-
 export const pinFormatter: FieldFormatter = maskedFormatter({
-  canonicalize: (value) => digitsOnly(value, PIN_MAX),
-  format: (digits) => digits,
-  validate(digits) {
-    if (digits.length === 0 || digits.length < PIN_MIN) return validInput;
-    return validInput;
-  },
+  canonicalize: (value) => digitsOnly(value, 12),
   inputAttributes: () => numericAttributes("off", "done"),
 });
 
-const GAPS = [4, 6, 8];
-
+/** Six letters, then letters or digits: 8 characters, or 11 with a branch. */
 function canonicalSwift(value: string): string {
   let out = "";
   for (const char of value.toUpperCase()) {
-    if (out.length >= 11) break;
-    const letter = char >= "A" && char <= "Z";
-    const digit = char >= "0" && char <= "9";
-    if (out.length < 6) {
-      if (letter) out += char;
-      continue;
-    }
-    if (letter || digit) out += char;
+    if ((out.length < 6 ? /[A-Z]/u : /[A-Z0-9]/u).test(char)) out += char;
   }
-  return out;
+  return out.slice(0, 11);
 }
 
 function formatSwift(value: string): string {
-  let out = "";
-  for (let index = 0; index < value.length; index += 1) {
-    if (GAPS.includes(index)) out += " ";
-    out += value.charAt(index);
-  }
-  const complete = value.length === 8 || value.length === 11;
-  if (!complete && value.length < 11 && GAPS.includes(value.length)) {
-    out += " ";
-  }
-  return out;
+  const shown = [
+    value.slice(0, 4),
+    value.slice(4, 6),
+    value.slice(6, 8),
+    value.slice(8),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return value.length === 4 || value.length === 6 ? `${shown} ` : shown;
 }
 
 export const swiftFormatter: FieldFormatter = maskedFormatter({
   canonicalize: canonicalSwift,
   format: formatSwift,
-  validate(value) {
-    if (value.length === 0) return validInput;
-    if (value.length < 8 || value.length === 9 || value.length === 10) {
-      return validInput;
-    }
-    if (value.length === 8 || value.length === 11) return validInput;
-    return statusValidation("invalid", "A SWIFT code is 8 or 11 characters.");
-  },
-  inputAttributes: () => textAttributes("off", { capitals: "characters" }),
+  inputAttributes: () => codeAttributes(),
 });
 
 function compact(value: string): string {
@@ -306,27 +202,23 @@ function validateAddress(value: string): FieldValidation {
   if (body.length === 0 || /^0x$/iu.test(body)) return validInput;
   const hex = prefixedHex(body);
   if (hex !== null && hex.length > 40) {
-    return statusValidation(
-      "invalid",
-      "That address isn't a recognised shape.",
-    );
+    return invalidInput("That address isn't a recognised shape.");
   }
   if (looksLikeEvm(body)) {
     const digits = evmBody(body);
     if (digits.length < 40) return validInput;
     // Hex case is the typed case, so a wrong EIP-55 mix still fails.
     if (validEvmAddress(`0x${digits}`)) return validInput;
-    return statusValidation("invalid", "The address checksum doesn't match.");
+    return invalidInput("The address checksum doesn't match.");
   }
   if (body.length < 26) return validInput;
   if (/^[A-Za-z0-9]{26,128}$/u.test(body)) return validInput;
-  return statusValidation("invalid", "That address isn't a recognised shape.");
+  return invalidInput("That address isn't a recognised shape.");
 }
 
 const evmMask = maskedFormatter({
   canonicalize: canonicalAddress,
   format: formatAddress,
-  validate: () => validInput,
   inputAttributes: () => textAttributes("off"),
 });
 

@@ -4,12 +4,12 @@
  * that is all digits is a Social Security number or an ITIN.
  */
 import {
+  codeAttributes,
   contextValue,
   digitsOnly,
+  invalidInput,
   maskedFormatter,
   normalizeCountryCode,
-  statusValidation,
-  textAttributes,
   validInput,
 } from "./generic.js";
 import type {
@@ -18,65 +18,37 @@ import type {
   FieldInputAttributes,
   FieldValidation,
 } from "./index.js";
+import { type NumberPattern, numberPattern } from "./number-pattern.js";
 
-type DocRule = {
-  readonly country: string;
-  readonly max: number;
-  readonly full: RegExp;
-  readonly partial: RegExp;
-};
-
-function doc(
-  country: string,
-  max: number,
-  full: string,
-  partial: string,
-): DocRule {
-  return {
-    country,
-    max,
-    full: new RegExp(`^(?:${full})$`, "u"),
-    partial: new RegExp(`^(?:${partial})$`, "u"),
-  };
-}
-
-const PASSPORT_RULES: readonly DocRule[] = [
-  doc("US", 9, "\\d{9}|[A-Z]\\d{8}", "\\d{1,8}|[A-Z]\\d{0,7}"),
-  doc("GB", 9, "\\d{9}", "\\d{1,8}"),
-  doc("CA", 8, "[A-Z]{2}\\d{6}", "[A-Z]{1,2}|[A-Z]{2}\\d{0,5}"),
-  doc("AU", 8, "[A-Z]\\d{7}", "[A-Z]\\d{0,6}"),
-  doc(
-    "FR",
-    9,
-    "\\d{2}[A-Z]{2}\\d{5}",
-    "\\d{0,2}|\\d{2}[A-Z]{0,2}|\\d{2}[A-Z]{2}\\d{0,4}",
-  ),
-  doc("DE", 9, "[A-Z0-9]{9}", "[A-Z0-9]{1,8}"),
-  doc("NL", 9, "[A-Z0-9]{9}", "[A-Z0-9]{1,8}"),
-  doc("JP", 9, "[A-Z]{2}\\d{7}", "[A-Z]{1,2}|[A-Z]{2}\\d{0,6}"),
-  doc("IE", 9, "[A-Z0-9]{7,9}", "[A-Z0-9]{1,6}"),
-];
-
-const PASSPORT_BY_COUNTRY = new Map(
-  PASSPORT_RULES.map((rule) => [rule.country, rule]),
+const PASSPORTS: ReadonlyMap<string, NumberPattern> = new Map(
+  Object.entries({
+    US: "D9|LD8",
+    GB: "D9",
+    CA: "L2D6",
+    AU: "LD7",
+    FR: "D2L2D5",
+    DE: "X9",
+    NL: "X9",
+    JP: "L2D7",
+    IE: "X7-9",
+  }).map(([country, source]) => [country, numberPattern(source)]),
 );
 
-const PASSPORT_FALLBACK_MAX = 9;
-const PASSPORT_FALLBACK_FULL = /^[A-Z0-9]{6,9}$/u;
-const PASSPORT_FALLBACK_PARTIAL = /^[A-Z0-9]{1,5}$/u;
+const OTHER_PASSPORT = numberPattern("X6-9");
 
-function passportRule(context?: FieldFormatterContext): DocRule | null {
-  const country = normalizeCountryCode(contextValue(context, "issuingCountry"));
-  if (!country) return null;
-  return PASSPORT_BY_COUNTRY.get(country) ?? null;
+function passportRule(
+  context?: FieldFormatterContext,
+): NumberPattern | undefined {
+  return PASSPORTS.get(
+    normalizeCountryCode(contextValue(context, "issuingCountry")),
+  );
 }
 
 function canonicalPassport(
   value: string,
   context?: FieldFormatterContext,
 ): string {
-  const rule = passportRule(context);
-  const max = rule?.max ?? PASSPORT_FALLBACK_MAX;
+  const { max } = passportRule(context) ?? OTHER_PASSPORT;
   return value
     .toUpperCase()
     .replaceAll(/[^A-Z0-9]/gu, "")
@@ -87,30 +59,19 @@ function validatePassport(
   value: string,
   context?: FieldFormatterContext,
 ): FieldValidation {
-  if (value.length === 0) return validInput;
   const rule = passportRule(context);
-  if (rule) {
-    if (rule.full.test(value)) return validInput;
-    if (value.length < rule.max && rule.partial.test(value)) return validInput;
-    return statusValidation(
-      "invalid",
-      "That passport number doesn't match the issuing country.",
-    );
-  }
-  if (
-    PASSPORT_FALLBACK_FULL.test(value) ||
-    PASSPORT_FALLBACK_PARTIAL.test(value)
-  ) {
-    return validInput;
-  }
-  return statusValidation("invalid", "Use letters and digits.");
+  if (value === "" || (rule ?? OTHER_PASSPORT).fits(value)) return validInput;
+  return invalidInput(
+    rule
+      ? "That passport number doesn't match the issuing country."
+      : "Use letters and digits.",
+  );
 }
 
 export const passportNumberFormatter: FieldFormatter = maskedFormatter({
   canonicalize: canonicalPassport,
-  format: (canonical) => canonical,
   validate: validatePassport,
-  inputAttributes: () => textAttributes("off", { capitals: "characters" }),
+  inputAttributes: () => codeAttributes(),
 });
 
 function documentKind(context?: FieldFormatterContext): string {
@@ -154,19 +115,16 @@ function validateSsn(digits: string, kind: string): FieldValidation {
   const group = Number(digits.slice(3, 5));
   const serial = Number(digits.slice(5));
   if (group === 0 || serial === 0) {
-    return statusValidation("invalid", "This number isn't valid.");
+    return invalidInput("This number isn't valid.");
   }
   const wantsItin = /itin|taxpayer/u.test(kind);
   const wantsSsn = /ssn|social/u.test(kind);
   if (wantsItin || (!wantsSsn && area >= 900)) {
     if (area >= 900 && itinGroup(group)) return validInput;
-    return statusValidation("invalid", "This ITIN isn't valid.");
+    return invalidInput("This ITIN isn't valid.");
   }
   if (area === 0 || area === 666 || area >= 900) {
-    return statusValidation(
-      "invalid",
-      "This Social Security number isn't valid.",
-    );
+    return invalidInput("This Social Security number isn't valid.");
   }
   return validInput;
 }
@@ -195,7 +153,7 @@ export const identityDocumentNumberFormatter: FieldFormatter = maskedFormatter({
     }
     return validInput;
   },
-  inputAttributes: () => textAttributes("off", { capitals: "characters" }),
+  inputAttributes: () => codeAttributes(),
 });
 
 function canonicalPhone(value: string): string {
@@ -265,7 +223,7 @@ function nanpValid(national: string): boolean {
 const PHONE_INVALID = "That telephone number isn't valid.";
 
 function rejectPhone(message = PHONE_INVALID): FieldValidation {
-  return statusValidation("invalid", message);
+  return invalidInput(message);
 }
 
 /** `+1` plus a national number. Shorter than 10 digits is still being typed. */

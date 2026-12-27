@@ -81,14 +81,6 @@ export const FEATURE_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: null,
   },
   {
-    id: "feature.scan-fill",
-    description:
-      "Turn on filling a new identity document, card or bank account from a photo of it.",
-    role: "surface",
-    routes: ["/settings/features"],
-    capabilityId: null,
-  },
-  {
     id: "feature.security-checks",
     description: "Enable breach and two-step checks for vault accounts.",
     role: "surface",

@@ -91,9 +91,10 @@ function installCodeSplitting(build, state) {
     installChunkName(output, (id, api) => {
       const runtime = commonJsRuntimeChunk(id);
       if (runtime) return runtime;
-      // A built-in item type is a pack, a download of its own (ADR 0165).
-      const pack = itemTypePackChunk(id);
-      if (pack) return pack;
+      // A built-in item type is a pack, a download of its own (ADR 0165). It
+      // already is one: only an `import()` reaches it. Naming it here would
+      // add a second file that does nothing but forward to it.
+      if (itemTypePackChunk(id)) return undefined;
       // A lazy leaf first: a carrier inside a module directory would
       // otherwise join the module's chunk and load with it.
       const source = natsCommonJsSource(id) ?? id;

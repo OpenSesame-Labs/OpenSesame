@@ -67,7 +67,6 @@ export const FIRST_VISIT_TOURS = {
     "vault.keys.macros",
     "host.health.check",
     "vault.environments",
-    "vault.scan-fill",
     "shell.sections.access",
     "shell.sections.connections",
     "shell.sections.identity",
