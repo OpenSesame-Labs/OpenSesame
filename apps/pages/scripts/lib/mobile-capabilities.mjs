@@ -41,12 +41,18 @@ export async function chooseCapabilitiesHere(
     const add = capabilityOffSwitch(page, title);
     if ((await add.count()) === 0) continue;
     await add.tap();
-    await page.waitForTimeout(600);
-    if ((await page.getByTestId("capability-review").count()) !== 0) {
+    const enabled = capabilityOnSwitch(page, title);
+    const review = page.getByTestId("capability-review");
+    // Applying a plan can outlast the switch animation on a busy device.
+    await enabled
+      .or(review)
+      .first()
+      .waitFor({ state: "attached", timeout: 15_000 });
+    if ((await review.count()) !== 0) {
       harness.check(false, `${title}: the switch opened a review`);
       return;
     }
-    if ((await capabilityOnSwitch(page, title).count()) !== 1) {
+    if ((await enabled.count()) !== 1) {
       harness.check(
         false,
         `${title}: the switch did not turn the capability on`,

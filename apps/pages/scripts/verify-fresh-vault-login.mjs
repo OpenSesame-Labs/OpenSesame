@@ -7,7 +7,7 @@
  *
  *   VITE_BASE=/OpenSesame/ VITE_PWA_OFFER_PASSWORDS_ONBOARDING=1 \
  *     npm run build -w @opensesame/pages
- *   VERIFY_SKIP_BUILD=1 npm run verify:fresh-vault-login -w @opensesame/pages
+ *   PAGES_VERIFY_DIST=/path/to/flag-build VERIFY_SKIP_BUILD=1 npm run verify:fresh-vault-login -w @opensesame/pages
  */
 
 import { spawnSync } from "node:child_process";
@@ -21,7 +21,11 @@ import { createHarness } from "./lib/static-origin-harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, "../../..");
-const DIST = path.resolve(here, "../dist");
+const reuseBuild = process.env.VERIFY_SKIP_BUILD === "1";
+const DIST =
+  reuseBuild && process.env.PAGES_VERIFY_DIST
+    ? path.resolve(process.env.PAGES_VERIFY_DIST)
+    : path.resolve(here, "../dist");
 const ORIGIN = "https://opensesame-labs.github.io";
 const BASE = process.env.VITE_BASE ?? "/OpenSesame/";
 const OUT = path.resolve(ROOT, "artifacts/fresh-vault-login");
@@ -29,7 +33,7 @@ const NAME = "Fresh vault login";
 const USERNAME = "fresh.person@example.com";
 const PASSWORD = "fresh-vault-password-2026";
 
-if (process.env.VERIFY_SKIP_BUILD !== "1") {
+if (!reuseBuild) {
   const built = spawnSync("node", ["scripts/lib/ci-pages-build.mjs"], {
     cwd: ROOT,
     stdio: "inherit",
@@ -78,7 +82,16 @@ try {
   const offer = page
     .getByRole("group", { name: "Vault commands" })
     .getByRole("button", { name: "Passwords", exact: true });
-  await offer.waitFor({ state: "visible", timeout: 20_000 });
+  try {
+    await offer.waitFor({ state: "visible", timeout: 20_000 });
+  } catch (error) {
+    if (reuseBuild) {
+      console.error(
+        "Check that the reused build set VITE_PWA_OFFER_PASSWORDS_ONBOARDING=1, or unset VERIFY_SKIP_BUILD to rebuild.",
+      );
+    }
+    throw error;
+  }
   check(true, "the fresh empty vault offers Passwords on the path strip");
   await snap(page, "passwords-offer");
   await offer.click();
@@ -107,7 +120,7 @@ try {
   await snap(page, "login-listed");
   await guest.context.close();
 } catch (error) {
-  failures.push(error instanceof Error ? error.message : String(error));
+  check(false, error instanceof Error ? error.message : String(error));
   for (const [index, context] of browser.contexts().entries()) {
     for (const [pageIndex, page] of context.pages().entries()) {
       await page

@@ -147,3 +147,20 @@ describe("whether a recovery key is saved", () => {
     spy.mockRestore();
   });
 });
+
+it("reserves backup advice for a vault the guest chooses to keep", async () => {
+  recommenderSeams.guest = () => true;
+  mount(fakeSupport().controller);
+  signalRecommendation("item.saved");
+  await settle();
+  expect(listNotices().map((notice) => notice.id)).not.toContain(
+    "recommend.backups",
+  );
+  clearNotices();
+  recommenderSeams.guest = () => false;
+  signalRecommendation("vault.opened");
+  await settle();
+  expect(listNotices().map((notice) => notice.id)).toEqual([
+    "recommend.backups",
+  ]);
+});

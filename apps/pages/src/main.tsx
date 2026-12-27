@@ -156,7 +156,9 @@ void (async () => {
   // here would reload on both.
   // An IWA is already a signed, locally bundled app. A service worker would
   // add a second, network-shaped update path and is not registered there.
-  if (location.protocol !== "isolated-app:") {
+  // Vite serves HTML at the release worker paths during HMR. Register only
+  // from a built app, where the selected worker and its release exist.
+  if (!import.meta.env.DEV && location.protocol !== "isolated-app:") {
     void registerWorker();
     installPwaRefresh(checkForAppUpdate);
   }

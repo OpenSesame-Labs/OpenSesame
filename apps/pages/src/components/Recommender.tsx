@@ -122,6 +122,7 @@ export const recommenderSeams = {
    * goes by — an enabled backup target, or a history remote that is bound.
    */
   backupSaved: persistenceProvided,
+  guest: () => vaultStore.getSnapshot().guest === true,
   /** A recovery key opens this vault, and somebody has said they hold it. */
   recoveryKeySaved: (): boolean => {
     const { header, prefs } = vaultStore.getSnapshot();
@@ -286,7 +287,11 @@ export function Recommender(): null {
       const facts: RecommendationFacts = {
         featureOn: now.device.featureOn,
         featureAvailable: now.device.featureAvailable,
-        integrationDrawn: now.device.integrationDrawn,
+        // A guest can save an item too. Reserve the once-per-device backup
+        // suggestion for a vault the person has chosen to keep.
+        integrationDrawn: (id) =>
+          (id !== "backups" || !recommenderSeams.guest()) &&
+          now.device.integrationDrawn(id),
         backupSaved: recommenderSeams.backupSaved(),
         recoveryKeySaved: recommenderSeams.recoveryKeySaved(),
         passwordResetBlocker,

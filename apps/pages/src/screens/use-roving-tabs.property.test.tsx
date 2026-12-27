@@ -167,3 +167,14 @@ it("keeps a single tab stop and follows generated keyboard and focus sequences",
   for (const [name, count] of Object.entries(coverage))
     expect(count, `generated cases must exercise ${name}`).toBeGreaterThan(0);
 });
+
+it("leaves browser history shortcuts and IME keys alone", () => {
+  render(<Tabs count={3} initial={1} />);
+  const tab = screen.getAllByRole("tab")[1];
+  tab.focus();
+  expect(fireEvent.keyDown(tab, { key: "ArrowLeft", altKey: true })).toBe(true);
+  expect(fireEvent.keyDown(tab, { key: "ArrowRight", isComposing: true })).toBe(
+    true,
+  );
+  expect(document.activeElement).toBe(tab);
+});

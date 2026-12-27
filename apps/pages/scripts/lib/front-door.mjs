@@ -2,7 +2,7 @@
 // 0232): one form that makes a vault from a password, and links under it for
 // every other start — guest, import, join, a passkey or PIN, choosing features.
 
-import { expect } from "@playwright/test";
+import { expect } from "./patient-expect.mjs";
 
 /** The link that leaves for the passkey-or-PIN form. */
 const DEVICE_KEY = "Use a passkey or PIN instead";

@@ -1,3 +1,4 @@
+import { ActionKey } from "../../components/ActionKey.js";
 /**
  * The addresses the owner's reply names (ADR 0150 §6, amended 2026-10-24),
  * shown before this browser checks any of them. The reply is sealed by the
@@ -30,19 +31,14 @@ export function ReplyAddresses({
         </FieldRow>
       ))}
       <div className="go-row">
-        <button
+        <ActionKey
           type="button"
-          className="go"
           id="live-addresses-allow"
           aria-label={ALLOW_ADDRESSES}
-          title={ALLOW_ADDRESSES}
           onClick={() => onAnswer(true)}
         >
           <IconCheck size={18} />
-        </button>
-        <span className="go-verb" aria-hidden="true">
-          {ALLOW_ADDRESSES}
-        </span>
+        </ActionKey>
         <button
           type="button"
           className="icon-btn"

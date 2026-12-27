@@ -2,9 +2,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { isString } from "../../../scripts/lib/json-boundary.mjs";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const commandSchema = resolve(
@@ -47,22 +46,21 @@ export function checkSamlWorkerContents(actual, expected) {
 
 export function assertSamlWorkerFresh() {
   checkSamlWorkerFresh(readFileSync(generated, "utf8"), samlWorkerInputs());
-  const tsxPackage = toolingRequire.resolve("tsx/package.json");
-  const tsxBin = JSON.parse(readFileSync(tsxPackage, "utf8")).bin;
-  if (!isString(tsxBin)) throw new Error("Unexpected tsx package bin");
+  // Load the workspace's TS support directly. The tsx CLI opens a local
+  // IPC socket, which restricted builders may prohibit even for a file check.
+  const loader = pathToFileURL(toolingRequire.resolve("tsx")).href;
   try {
-    execFileSync(
-      process.execPath,
-      [resolve(dirname(tsxPackage), tsxBin), writer, "--check"],
+    execFileSync(process.execPath, ["--import", loader, writer, "--check"], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30000,
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not verify the SAML worker parser.\n${error.stderr || error.message}`,
       {
-        cwd: root,
-        encoding: "utf8",
-        timeout: 30000,
+        cause: error,
       },
     );
-  } catch (error) {
-    throw new Error(`${staleMessage}\n${error.stderr || error.message}`, {
-      cause: error,
-    });
   }
 }

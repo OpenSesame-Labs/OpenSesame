@@ -15,6 +15,7 @@ import {
 import { rememberTrustedPeer } from "@opensesame/app-core/lib/peer-trust/peers.js";
 import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
+import { ActionKey } from "../../components/ActionKey.js";
 import { FormCommit } from "../../components/FormCommit.js";
 import { IconArrowRight, IconInfo } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
@@ -223,14 +224,21 @@ export function LiveJoinSession() {
   }, [guest, status]);
   const opened = openedSession(guest, status, mark);
   if (!opened) return null;
+  const connecting = opened.status.at === "connecting";
+  const detail = catalog ? formatRemaining(left) : opened.mark.tray;
   return (
     <div className="setup__stack" id="live-view">
-      <div className="live-status" id="live-status" tabIndex={-1}>
+      <div
+        className="live-status"
+        id="live-status"
+        tabIndex={-1}
+        aria-describedby={connecting ? "live-join-detail" : undefined}
+      >
         <StatusMark tone={opened.mark.tone} label={opened.mark.label} />
         <span className="live-status__label">{opened.mark.label}</span>
-        <span className="vault-row__meta">
-          {catalog ? formatRemaining(left) : opened.mark.tray}
-        </span>
+        {!connecting && detail !== opened.mark.label ? (
+          <span className="vault-row__meta">{detail}</span>
+        ) : null}
         {opened.status.at === "joined" && vault.status === "unlocked" ? (
           <Link className="btn btn--sm" to="/vault">
             Open my vault
@@ -247,15 +255,13 @@ export function LiveJoinSession() {
         />
       ) : null}
       {opened.status.at === "connecting" ? (
-        <ConnectingProgress guest={opened.guest} status={opened.status} />
+        <ConnectingProgress status={opened.status} />
       ) : null}
       {opened.status.at === "connect_timeout" ? (
         <div className="go-row">
-          <button
+          <ActionKey
             type="button"
-            className="go"
             aria-label={ASK_AGAIN}
-            title={ASK_AGAIN}
             onClick={() =>
               void opened.guest.askAgain().catch(() => {
                 if (currentGuest() !== opened.guest) return;
@@ -268,10 +274,7 @@ export function LiveJoinSession() {
             }
           >
             <IconArrowRight size={18} />
-          </button>
-          <span className="go-verb" aria-hidden="true">
-            {ASK_AGAIN}
-          </span>
+          </ActionKey>
         </div>
       ) : null}
       {catalog ? (

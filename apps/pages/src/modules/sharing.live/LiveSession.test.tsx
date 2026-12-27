@@ -37,6 +37,7 @@ import { LiveJoinRoute } from "./LiveJoinRoute.js";
 import { LiveSharePanel } from "./LiveSharePanel.js";
 import { clearJoinDraft, liveUiSeams } from "./live-hooks.js";
 import { liveItemPickerCheckboxName } from "./live-item-picker-test.js";
+import { ask, openJoin, paste } from "./live-join-test-support.js";
 import { transportSeams } from "./live-transport-hooks.js";
 
 const SECRET = "correct horse battery staple";
@@ -117,35 +118,19 @@ async function startHosting(
   return { owner, panel };
 }
 
-function openJoin(): HTMLElement {
-  const { container } = render(
-    <MemoryRouter>
-      <LiveJoinRoute />
-    </MemoryRouter>,
-  );
-  return container;
-}
-
-/** The joiner asks: the request code the page made for them to send. */
-async function ask(joiner: ReturnType<typeof within>, name: string) {
-  fireEvent.change(joiner.getByLabelText("Your name"), {
-    target: { value: name },
-  });
-  fireEvent.click(joiner.getByRole("button", { name: "Ask to join" }));
-  await joiner.findByRole("button", { name: "Copy your join request" });
-  const status = currentGuest()?.status;
-  return status?.at === "request" ? status.code : "";
-}
-
-/** A code, pasted into a labelled field and committed with its key. */
-function paste(
-  where: ReturnType<typeof within>,
-  label: string,
-  key: string,
-  text: string,
-) {
-  fireEvent.change(where.getByLabelText(label), { target: { value: text } });
-  fireEvent.click(where.getByRole("button", { name: key }));
+async function openSessionRequest() {
+  const { panel } = await startHosting("open");
+  await panel.findByRole("img", { name: "Live" });
+  const host = currentHost();
+  expect(host?.code).toBeNull();
+  holdLiveLink(host?.link ?? null);
+  const joiner = within(openJoin());
+  expect(joiner.queryByLabelText("Code")).toBeNull();
+  const request = await ask(joiner, "Grace");
+  paste(panel, "Paste a join request", "Read the request", request);
+  await panel.findByRole("button", { name: "Copy the reply code for Grace" });
+  expect(panel.queryByRole("button", { name: "Let Grace in" })).toBeNull();
+  return joiner;
 }
 
 describe("a live session, owner to joiner, paired by hand", () => {
@@ -286,17 +271,7 @@ describe("a live session, owner to joiner, paired by hand", () => {
   });
 
   it("asks for no code in an open session, and replies at once", async () => {
-    const { panel } = await startHosting("open");
-    await panel.findByRole("img", { name: "Live" });
-    const host = currentHost();
-    expect(host?.code).toBeNull();
-    holdLiveLink(host?.link ?? null);
-    const joiner = within(openJoin());
-    expect(joiner.queryByLabelText("Code")).toBeNull();
-    const request = await ask(joiner, "Grace");
-    paste(panel, "Paste a join request", "Read the request", request);
-    await panel.findByRole("button", { name: "Copy the reply code for Grace" });
-    expect(panel.queryByRole("button", { name: "Let Grace in" })).toBeNull();
+    const joiner = await openSessionRequest();
     paste(
       joiner,
       "The owner's reply code",
@@ -307,6 +282,29 @@ describe("a live session, owner to joiner, paired by hand", () => {
     expect(
       joiner.getByRole("button", { name: "Copy GitHub Password" }),
     ).toBeTruthy();
+  });
+
+  it("shows connection advice once and lets the joiner start over", async () => {
+    const joiner = await openSessionRequest();
+    // Accept the reply but leave the data channel pending, as happens when
+    // gathering finishes without a usable network path.
+    const peer = net.peers.find((candidate) => !candidate.answering);
+    if (!peer) throw new Error("Missing joiner");
+    peer.setRemoteDescription = async () => {};
+    paste(
+      joiner,
+      "The owner's reply code",
+      "Connect",
+      currentHost()?.state.guests[0]?.reply ?? "",
+    );
+    const progress = await joiner.findByTestId("live-join-ice");
+    await waitFor(() =>
+      expect(progress.textContent).toContain("No network path found"),
+    );
+    expect(joiner.getAllByText(/No network path found/)).toHaveLength(1);
+    fireEvent.click(joiner.getByRole("button", { name: "Start over" }));
+    expect(currentGuest()).toBeNull();
+    expect(joiner.queryByTestId("live-join-ice")).toBeNull();
   });
 
   it("keeps what the joiner typed when the screen mounts again", async () => {

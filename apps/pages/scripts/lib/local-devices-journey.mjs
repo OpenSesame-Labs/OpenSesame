@@ -1,7 +1,7 @@
-import { expect } from "@playwright/test";
 import { openLocalAccessPage } from "./local-access-journey.mjs";
 import { identityList } from "./local-directory-navigation.mjs";
 import { tabTo } from "./local-iam-rig.mjs";
+import { expect } from "./patient-expect.mjs";
 
 export async function localDevicesJourney({
   width,

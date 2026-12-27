@@ -83,16 +83,17 @@ describe("the open road", () => {
   });
 
   it("keeps the approval alive while the person chooses, and not after", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Only renewal uses an interval. Keep UI waits and polling on real time.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       await toSessions();
       fakes.keepJoinAuthority.mockClear();
-      await vi.advanceTimersByTimeAsync(15_000);
+      vi.advanceTimersByTime(15_000);
       expect(fakes.keepJoinAuthority).toHaveBeenCalledWith(ENDPOINT);
       fireEvent.click(screen.getByRole("button", { name: "Ask to join" }));
       await screen.findByRole("heading", { name: "Asked" });
       fakes.keepJoinAuthority.mockClear();
-      await vi.advanceTimersByTimeAsync(30_000);
+      vi.advanceTimersByTime(30_000);
       expect(fakes.keepJoinAuthority).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();

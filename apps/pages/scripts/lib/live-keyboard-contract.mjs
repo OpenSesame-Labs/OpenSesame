@@ -273,24 +273,26 @@ export async function liveKeyboardContract({
   width,
   tabTo,
 }) {
-  const browser = await chromium.launch({
-    executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
-    headless: true,
-    args: [
-      "--allow-loopback-in-peer-connection",
-      // Host candidates as plain addresses, not `<uuid>.local` names: two
-      // browsers on one runner would resolve those names over multicast DNS,
-      // which a hosted runner does not reliably carry. IPv6 host candidates
-      // on that runner often never leave "checking", so the joiner sits on
-      // "Connecting" until the wait expires. The keyboard contract is about
-      // where focus goes (verify:live-join walks the real network paths).
-      "--disable-ipv6",
-      "--disable-features=WebRtcHideLocalIpsWithMdns",
-    ],
-  });
+  const launch = () =>
+    chromium.launch({
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+      headless: true,
+      args: [
+        "--allow-loopback-in-peer-connection",
+        // Host candidates as plain addresses, not `<uuid>.local` names: two
+        // browsers on one runner would resolve those names over multicast DNS,
+        // which a hosted runner does not reliably carry. IPv6 host candidates
+        // on that runner often never leave "checking", so the joiner sits on
+        // "Connecting" until the wait expires. The keyboard contract is about
+        // where focus goes (verify:live-join walks the real network paths).
+        "--disable-ipv6",
+        "--disable-features=WebRtcHideLocalIpsWithMdns",
+      ],
+    });
+  const browser = await launch();
   try {
-    const device = async () => {
-      const made = await harness.newPage(browser);
+    const device = async (processBrowser) => {
+      const made = await harness.newPage(processBrowser);
       await made.page.addInitScript(WATCH_RTC);
       // A public origin pairing over loopback is a local-network access.
       // Headless has no prompt to allow it. Grant this device's real
@@ -306,14 +308,16 @@ export async function liveKeyboardContract({
       return made;
     };
     const walk = async () => {
-      const owner = await device();
+      const owner = await device(browser);
+      let peer = null;
       let joiner = null;
       try {
         await ownerEnters(owner.page, { origin, base, tabTo, width });
         await openLive(owner.page, tabTo);
         await nameKeyboardMachine(owner.page, tabTo);
         const { link, code } = await ownerStarts(owner.page, tabTo);
-        joiner = await device();
+        peer = await launch();
+        joiner = await device(peer);
         const request = await joinerAsks(joiner.page, {
           link,
           code,
@@ -330,6 +334,7 @@ export async function liveKeyboardContract({
       } finally {
         await owner.context.close().catch(() => undefined);
         await joiner?.context.close().catch(() => undefined);
+        await peer?.close();
       }
     };
     try {

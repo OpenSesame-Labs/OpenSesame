@@ -63,7 +63,12 @@ export function useCommandSuggestions(value: string, names: readonly string[]) {
       event: KeyboardEvent<HTMLInputElement>,
       choose: (row: SlashSuggestion) => void,
     ) {
-      if (event.nativeEvent.isComposing) return;
+      if (
+        event.nativeEvent.isComposing ||
+        (event.key.startsWith("Arrow") &&
+          (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey))
+      )
+        return;
       const action = suggestionKey(event.key, open, suggestions, active);
       if (action.type === "none") return;
       event.preventDefault();

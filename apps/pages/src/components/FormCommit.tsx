@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, useCallback } from "react";
 import { useGuideCommitRef } from "../tutorial/registry/react.jsx";
+import { ActionKey } from "./ActionKey.js";
 import { IconCheck } from "./Icons.js";
 
 /**
@@ -54,21 +55,17 @@ export function FormCommit({
     disabled && disabledReason ? `${label}. ${disabledReason}` : label;
   return (
     <div className="go-row">
-      <button
+      <ActionKey
+        verb={label}
         ref={ref}
         type={onClick ? "button" : "submit"}
-        className="go"
-        disabled={disabled}
+        disabled={disabled || busy}
         aria-busy={busy || undefined}
         aria-label={named}
-        title={named}
         onClick={onClick}
       >
         {icon ?? <IconCheck size={18} />}
-      </button>
-      <span className="go-verb" aria-hidden="true">
-        {label}
-      </span>
+      </ActionKey>
       {children}
     </div>
   );

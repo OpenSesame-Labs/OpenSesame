@@ -1,3 +1,4 @@
+import { ActionKey } from "../../components/ActionKey.js";
 /** The small standing parts of the unlock form: its notes, and a method’s glyph. */
 
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
@@ -195,24 +196,19 @@ export function SealActions({
       <LockoutNote lockedFor={lockedFor} failedAttempts={failedAttempts} />
       {showAction ? (
         <div className="go-row">
-          <button
+          <ActionKey
             ref={buttonRef}
             type="submit"
-            className="go"
             disabled={disabled}
             aria-busy={busy}
             aria-label={goVerb}
-            title={goVerb}
           >
             {ceremony ? (
               <IconPasskey size={18} />
             ) : (
               <IconArrowRight size={18} />
             )}
-          </button>
-          <span className="go-verb" aria-hidden="true">
-            {goVerb}
-          </span>
+          </ActionKey>
         </div>
       ) : null}
     </div>

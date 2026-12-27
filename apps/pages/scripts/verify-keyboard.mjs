@@ -1,12 +1,12 @@
 import { fileURLToPath } from "node:url";
-// Real keyboard input only: no click(), focus(), or synthetic keydown setup.
-import { expect } from "@playwright/test";
 import { approveByKeyboard } from "./lib/capability-keyboard-contract.mjs";
 import { contextMenuKeyboardContract } from "./lib/context-menu-keyboard-contract.mjs";
 import { sealByKeyboard } from "./lib/front-door.mjs";
 import { liveKeyboardContract } from "./lib/live-keyboard-contract.mjs";
 import { localDirectoryContract } from "./lib/local-directory-contract.mjs";
 import { navigationTreeContract } from "./lib/navigation-tree-contract.mjs";
+// Real keyboard input only: no click(), focus(), or synthetic keydown setup.
+import { expect } from "./lib/patient-expect.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { settingsFileKeyboardContract } from "./lib/settings-file-keyboard-contract.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -88,8 +88,9 @@ async function savedVaultUnlock(width) {
   );
 }
 
+const widths = [1280, 390];
 try {
-  for (const width of [1280, 390]) {
+  for (const width of widths) {
     await savedVaultUnlock(width);
     const { page, context } = await harness.newPage(browser);
     await page.setViewportSize({ width, height: 900 });
@@ -312,9 +313,6 @@ try {
     console.log(
       `PASS keyboard-only load, guest, New, Escape, Cancel, lock/reload (${width}px)`,
     );
-    // Live sessions (ADR 0150): every swap between the form, the request code,
-    // the joined view and the ended one leaves the keyboard on a control.
-    await liveKeyboardContract({ harness, origin, base, width, tabTo });
     // Settings' files: the stage draws the one focus cue a painted textarea has.
     await settingsFileKeyboardContract({
       harness,
@@ -332,6 +330,13 @@ try {
       width,
       tabTo,
     });
+  }
+  // Run peer sessions last so unavailable WebRTC does not hide unrelated
+  // keyboard failures on the second viewport.
+  for (const width of widths) {
+    // Live sessions (ADR 0150): every swap between the form, the request code,
+    // the joined view and the ended one leaves the keyboard on a control.
+    await liveKeyboardContract({ harness, origin, base, width, tabTo });
   }
 } finally {
   await browser.close();

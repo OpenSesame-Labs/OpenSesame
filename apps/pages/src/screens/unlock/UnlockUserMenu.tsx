@@ -18,7 +18,7 @@ import {
 } from "@opensesame/app-core/lib/session-exit.js";
 import type { DeviceVault } from "@opensesame/app-core/lib/vaults.js";
 import { GUEST_TOMB } from "@opensesame/app-core/lib/vfs.js";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAccount } from "../../bindings/account.js";
 import { useDeviceVaults } from "../../bindings/vaults.js";
 import {
@@ -69,7 +69,15 @@ export function UnlockUserMenu({
   const account = useAccount();
   const vaults = useDeviceVaults();
   const current = vaults.find((vault) => vault.id === currentVaultId);
-  const [open, setOpen] = useState(false);
+  const [edge, setEdge] = useState<"first" | "last" | null>(null);
+  const open = edge !== null;
+  const root = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!edge) return;
+    const items =
+      root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+    if (items) items[edge === "first" ? 0 : items.length - 1]?.focus();
+  }, [edge]);
   const ref = useGuideTarget<HTMLButtonElement>("unlock.account");
   const label = unlockAccountLabel(currentVaultId, account, current?.label);
   const showAccount =
@@ -78,11 +86,23 @@ export function UnlockUserMenu({
     showAccount && account.providerId ? brandFor(account.providerId) : null;
 
   function close(): void {
-    setOpen(false);
+    setEdge(null);
+    root.current?.querySelector("button")?.focus();
   }
 
   return (
-    <div className="unlock-user">
+    <section
+      className="unlock-user"
+      aria-label="Vault account"
+      ref={root}
+      onBlur={(event) => {
+        if (
+          event.relatedTarget instanceof Node &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          setEdge(null);
+      }}
+    >
       <button
         ref={ref}
         type="button"
@@ -91,9 +111,19 @@ export function UnlockUserMenu({
         aria-expanded={open}
         aria-label={`Signed in as ${label}`}
         disabled={disabled}
-        onClick={() => setOpen((next) => !next)}
+        onClick={() => setEdge(open ? null : "first")}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && open) {
+          if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.nativeEvent.isComposing
+          )
+            return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            setEdge(event.key === "ArrowUp" ? "last" : "first");
+          } else if (event.key === "Escape" && open) {
             event.preventDefault();
             close();
           }
@@ -121,7 +151,7 @@ export function UnlockUserMenu({
           onPickVault={onPickVault}
         />
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -167,7 +197,39 @@ function Menu({
         role="menu"
         aria-label="Users on this device"
         onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
+          if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.nativeEvent.isComposing
+          )
+            return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+            return;
+          }
+          const items = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              '[role="menuitem"]',
+            ),
+          );
+          const at = items.findIndex((item) => item === document.activeElement);
+          const next =
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? items.length - 1
+                : event.key === "ArrowDown"
+                  ? (at + 1) % items.length
+                  : event.key === "ArrowUp"
+                    ? (at + items.length - 1) % items.length
+                    : null;
+          if (next === null) return;
+          event.preventDefault();
+          event.stopPropagation();
+          items[next]?.focus();
         }}
       >
         {showWho && account ? (

@@ -292,7 +292,21 @@ try {
   if (SCENARIOS.has("direct"))
     for (const joiner of JOINERS) {
       pair = `${OWNER}>${joiner}`;
-      await direct(browsers.get(joiner), owner);
+      // A direct link must work between independent browser processes. Keep
+      // same-browser contexts for the BroadcastChannel scenarios below.
+      if (joiner !== OWNER) {
+        await direct(browsers.get(joiner), owner);
+        continue;
+      }
+      const peer = await launchEngine(joiner);
+      try {
+        await direct(peer, owner);
+      } catch (error) {
+        await wreckage(peer, `direct-joiner-${joiner}`);
+        throw error;
+      } finally {
+        await peer.close();
+      }
     }
   pair = "";
   // This owner is finished; release its browser resources before the local walks.
