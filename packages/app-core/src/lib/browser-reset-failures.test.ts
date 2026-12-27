@@ -105,6 +105,7 @@ describe("clearDatabases", () => {
       "opensesame-at-rest",
       "opensesame-password-history",
       "opensesame-peer-trust",
+      "opensesame.backup-files",
     ]);
     expect([...databases.live]).toEqual(["x"]);
   });
