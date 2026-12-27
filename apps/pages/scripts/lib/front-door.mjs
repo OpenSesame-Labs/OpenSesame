@@ -48,11 +48,15 @@ export async function openDeviceKeyForm(page) {
 }
 
 /** A new vault asks about its recovery key first; put that off. */
-export async function remindMeLater(page) {
+export async function remindMeLater(
+  page,
+  chooseBackup = continueWithoutBackup,
+) {
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.waitFor({ timeout: 20000 });
   await sheet.getByRole("button", { name: "Remind me later" }).click();
   await sheet.waitFor({ state: "detached", timeout: 10000 });
+  await chooseBackup(page);
 }
 
 /**
@@ -103,6 +107,7 @@ export async function sealByKeyboard(page, tabTo, pin = "48291037") {
   await tabTo(page, sheet.getByRole("button", { name: "Remind me later" }));
   await page.keyboard.press("Enter");
   await expect(sheet).toHaveCount(0);
+  await continueWithoutBackup(page, tabTo);
 }
 
 /** Turn the sign-in features on, then add Google on setup's Identity tab. */
@@ -116,4 +121,19 @@ export async function addGoogleInSetup(page) {
   await page.getByRole("button", { name: /through Shoo/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();
   await createPage(page).waitFor({ timeout: 20000 });
+}
+
+/** Complete first-run setup without granting a test browser an external file. */
+export async function continueWithoutBackup(page, tabTo) {
+  const decline = page.getByRole("button", {
+    name: "Continue without a backup",
+    exact: true,
+  });
+  await decline.waitFor({ timeout: 20000 });
+  if (tabTo) {
+    await tabTo(page, decline);
+    await page.keyboard.press("Enter");
+  } else {
+    await decline.click();
+  }
 }

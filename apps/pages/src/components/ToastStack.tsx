@@ -46,10 +46,12 @@ export const TOAST_MS = 6000;
 export { TOAST_LIMIT, withinLimit } from "./use-toast-queue.js";
 
 export function ToastStack({
+  children,
   inlineSeat,
   active = true,
   inFlowGateNotices = false,
 }: {
+  children?: React.ReactNode;
   inlineSeat?: HTMLElement | null;
   active?: boolean;
   inFlowGateNotices?: boolean;
@@ -115,7 +117,9 @@ export function ToastStack({
       dismiss={dismiss}
       onOpen={navigate}
       onReading={markReading}
-    />
+    >
+      {children}
+    </ToastSurfaces>
   );
 }
 
@@ -165,6 +169,7 @@ function useToastSubscriptions(
 }
 
 function ToastSurfaces({
+  children,
   shown,
   inlineSeat,
   active,
@@ -177,6 +182,7 @@ function ToastSurfaces({
   onOpen,
   onReading,
 }: {
+  children?: React.ReactNode;
   shown: readonly ToastMessage[];
   inlineSeat: HTMLElement | null | undefined;
   active: boolean;
@@ -216,6 +222,7 @@ function ToastSurfaces({
                 />
               ))
           : null}
+        {children}
       </output>
       {inlineSeat
         ? createPortal(

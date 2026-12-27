@@ -17,6 +17,7 @@ import {
   IconShield,
   IconX,
 } from "../../components/Icons.js";
+import { backupFile, fileScope } from "../../lib/backup-file-sync.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { useIntegrationsDrawn } from "../settings/use-integrations-drawn.js";
@@ -132,13 +133,18 @@ function readConfigured(): boolean {
  * is never warned about, the same rule the tray notice keeps.
  */
 export function NoBackupNote({ busy = false }: { busy?: boolean }) {
-  const { guest } = useVault();
+  const vault = useVault();
+  const scope = fileScope(vault);
+  const synced = useSyncExternalStore(
+    backupFile.subscribe,
+    () => scope !== null && backupFile.state(scope) === "synced",
+  );
   const configured = useSyncExternalStore(
     noBackupNoteSeams.subscribe,
     readConfigured,
   );
   const drawn = noBackupNoteSeams.useBackupsDrawn();
-  if (guest || configured) return null;
+  if (vault.guest || configured || synced) return null;
   return (
     <output className="note note--warn" data-testid="no-backup-note">
       <span>

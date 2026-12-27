@@ -42,6 +42,9 @@ export const PASSWORD_HISTORY_DATABASE = "opensesame-password-history";
 /** PWA peer-trust ARK and signed enrollment record (`peer-trust/`). */
 export const PEER_TRUST_DATABASE = "opensesame-peer-trust";
 
+/** Reset forgets this browser's sync bindings and leaves user files intact. */
+export const BACKUP_FILE_DATABASE = "opensesame.backup-files";
+
 /** Directory of encrypted file parts in origin private storage. */
 export const FILE_PARTS_DIRECTORY = "opensesame-pages-file-parts";
 
@@ -59,6 +62,7 @@ export const APP_DATABASES: readonly string[] = [
   AT_REST_DATABASE,
   PASSWORD_HISTORY_DATABASE,
   PEER_TRUST_DATABASE,
+  BACKUP_FILE_DATABASE,
 ];
 
 export type WebStorageArea = "local" | "session";

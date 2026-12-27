@@ -27,6 +27,7 @@ import {
   subscribeGatePresence,
 } from "../tutorial/gate-presence.js";
 import { AppHeader } from "./AppHeader.js";
+import { BackupReminder } from "./BackupFile.js";
 import { Crumbs } from "./Crumbs.js";
 import { DuressPresentationOverlay } from "./duress/DuressPresentationOverlay.js";
 import { KeymapSheet } from "./KeymapSheet.js";
@@ -157,7 +158,9 @@ function Shell({ children }: { children?: ReactNode }) {
 
       {/* Transient echoes float over the frame; recommendations use the row
           above so an unanswered offer cannot cover the current task. */}
-      <ToastStack inlineSeat={recommendationSeat} active={!gatePresent} />
+      <ToastStack inlineSeat={recommendationSeat} active={!gatePresent}>
+        <BackupReminder />
+      </ToastStack>
       {/* What the person just did may be worth one recommendation (ADR 0221). */}
       <Recommender />
       {/* After the recommender, so it is listening when the vault opens. */}

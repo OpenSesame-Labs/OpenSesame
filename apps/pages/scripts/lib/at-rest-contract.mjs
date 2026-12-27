@@ -258,7 +258,11 @@ function indexedDbValues(page) {
     const values = [];
     let keyExtractable = null;
     for (const { name } of await indexedDB.databases()) {
-      if (!name?.startsWith("opensesame-")) continue;
+      if (
+        !name?.startsWith("opensesame-") &&
+        name !== "opensesame.backup-files"
+      )
+        continue;
       const db = await settle(indexedDB.open(name));
       for (const store of db.objectStoreNames) {
         const rows = await settle(
@@ -269,8 +273,16 @@ function indexedDbValues(page) {
             keyExtractable = row.wrappingKey?.extractable ?? null;
             continue;
           }
+          if (
+            name === "opensesame.backup-files" &&
+            Object.keys(row).sort().join() !== "handle,sealed"
+          )
+            throw new Error("Unexpected backup file metadata");
           const text = String(row.sealed ?? JSON.stringify(row));
-          values.push({ where: `idb:${name}/${store}/${row.id}`, text });
+          values.push({
+            where: `idb:${name}/${store}/${row.id ?? "binding"}`,
+            text,
+          });
         }
       }
       db.close();

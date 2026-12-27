@@ -196,6 +196,26 @@ Detection is structural, by header set or JSON shape, and can be overridden by h
 anything is written the preview states what was found, what the format cannot carry, which
 items the vault already has, and where each item will land.
 
+## Backing up to a local file
+
+After sealing a new vault, choose how to back it up. In supported browsers,
+**Sync to file** is the default. Pick a dedicated file and grant write access.
+If you cancel, deny access, or cannot use file sync, you can download a snapshot,
+open provider settings, or explicitly continue without a backup. You can revisit
+the choice in **Settings › Integrations › Backups** or from the reminder after
+saving an item without a backup.
+
+OpenSesame writes an encrypted snapshot now and updates it when the vault
+changes. **Stop sync** leaves the last copy on disk.
+
+If access expires or another app changes the file, sync pauses. Choose a new
+file to preserve the old copy. Clearing site data removes the browser’s link
+to the file. Use **Import** with the original unlock to restore the vault,
+then set up sync again. Keep that unlock available separately.
+
+**Download encrypted copy** saves a single snapshot, including in browsers
+without file sync. Make a new copy after changes you want to keep.
+
 ## Exporting
 
 The **Export** key beside Import opens the encrypted-backup sheet: one

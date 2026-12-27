@@ -9,7 +9,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkNothingInTheClear } from "./at-rest-contract.mjs";
 import { createPage, openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { PIN, openNewSecret, sealWithPin, waitOpen } from "./pages-journey.mjs";
+import { nativeVisit } from "./native-browser-catalog-journey.mjs";
+import {
+  PIN,
+  lockVault,
+  openNewSecret,
+  sealWithPin,
+  unlockWithPin,
+  waitOpen,
+} from "./pages-journey.mjs";
+import { expect } from "./patient-expect.mjs";
+import { toTheList } from "./phone-vault.mjs";
 
 /** A second PIN, so a restore that "worked" could not be the same key twice. */
 const TARGET_PIN = "13579246";
@@ -19,13 +29,7 @@ const WRONG_PIN_MESSAGE = "That credential did not unlock the vault.";
 
 async function addSecret(page, { name, secret }) {
   await openNewSecret(page);
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Secret value", { exact: true }).fill(secret);
-  await page
-    .getByRole("button", { name: "Save item", exact: true })
-    .first()
-    .click();
-  await page.waitForTimeout(900);
+  await save(page, name, secret);
 }
 
 /** A backup the Export key writes, from a vault sealed with `PIN`. */
@@ -115,11 +119,11 @@ async function openDoor(ctx) {
 }
 
 /** The backup's own PIN opens it; a well-formed PIN that is not its own opens nothing. */
-async function restoreWithPins(page, check, snap) {
+async function restoreWithPins(page, check, snap, step) {
   const sheet = importSheet(page);
   await sheet.getByText("the PIN", { exact: true }).waitFor();
   check(true, "backup: the sheet says the backup opens with its PIN");
-  await snap(page, "F1-restore-card");
+  await snap(page, `${step}-restore-card`);
 
   await sheet.getByLabel("PIN", { exact: true }).fill(TARGET_PIN);
   await sheet.getByRole("button", { name: "Restore items" }).click();
@@ -137,31 +141,59 @@ async function restoreWithPins(page, check, snap) {
   await sheet
     .getByText("Restored", { exact: true })
     .waitFor({ timeout: 20000 });
-  await snap(page, "F1-restored");
+  await snap(page, `${step}-restored`);
   return closeAndRead(page, sheet);
 }
 
 /** F1: an OpenSesame backup, opened by its own PIN in a new vault. */
 async function walkBackup(ctx) {
   const { h, browser, ORIGIN, BASE, OUT } = ctx;
-  const { check, setStep, snap } = h;
-  setStep("F1-backup");
+  h.setStep("F1-backup");
   const backup = await exportBackup(h, browser, ORIGIN, BASE, OUT);
+  await restoreBackup(ctx, backup, "F1");
+}
+
+export async function walkSyncedBackup(ctx) {
+  ctx.h.setStep("F4-file-sync");
+  const backup = await syncBackup(ctx, CANARY);
+  await restoreBackup(ctx, backup, "F4");
+}
+
+async function restoreBackup(ctx, backup, step) {
+  const { check, setStep, snap } = ctx.h;
   check(
     !backup.text.includes(CANARY.secret) && !backup.text.includes(CANARY.name),
     "the backup holds ciphertext only",
   );
   const { page, context } = await openDoor(ctx);
   await chooseFile(page, check, backup, "backup");
-  await snap(page, "F1-seal-holding-backup");
+  await snap(page, `${step}-seal-holding-backup`);
   await sealAt(page, TARGET_PIN);
   await sheetOpensByItself(page, check, "backup");
-  const vault = await restoreWithPins(page, check, snap);
+  const vault = await restoreWithPins(page, check, snap, step);
   check(
     vault.includes(`${CANARY.name}.secret`),
     "backup: the item sealed in the other vault is here, opened by its own PIN",
   );
-  setStep("F1-at-rest");
+  if (step === "F4") {
+    check(
+      vault.includes("After disconnect.secret"),
+      "the reconnected snapshot restored the last saved item",
+    );
+    await page
+      .getByText(`${CANARY.name}.secret`, { exact: true })
+      .first()
+      .click();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    const restored = await page
+      .getByLabel("Secret value", { exact: true })
+      .inputValue();
+    check(
+      restored === CANARY.secret,
+      "the edited secret value survived reset and import",
+    );
+  }
+  setStep(`${step}-at-rest`);
   await checkNothingInTheClear(page, check, [CANARY.secret, CANARY.name]);
   await context.close();
 }
@@ -228,4 +260,139 @@ export async function walkFirstRunImport(ctx) {
   await walkBackup(ctx);
   await walkEnv(ctx);
   await walkRemove(ctx);
+  await walkSyncedBackup(ctx);
+}
+
+const BACKUPS = "settings/integrations#integration-backups";
+const FILE = "fixture-vault.backup.json";
+const OLD = "Before rotation";
+const FIRST = "fixture-before-rotation";
+
+async function connect(page) {
+  const sheet = page.getByRole("dialog", { name: "Back up your vault" });
+  const sync = sheet.getByRole("button", { name: "Sync to file", exact: true });
+  await expect(sync).toBeFocused();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: /wasn’t granted/ }),
+  ).toBeVisible();
+  await expect(sheet).toBeVisible();
+  await expect(sync).toBeFocused();
+  await sync.click();
+}
+
+async function read(page) {
+  return page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle(name);
+    return (await handle.getFile()).text();
+  }, FILE);
+}
+
+async function save(page, name, secret) {
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Secret value", { exact: true }).fill(secret);
+  await page.getByRole("button", { name: "Save item", exact: true }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+}
+
+async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
+  const { page, context } = await h.newPage(browser);
+  try {
+    await page.addInitScript((name) => {
+      let first = !sessionStorage.getItem("fixture-denied");
+      window.showSaveFilePicker = async () => {
+        if (first) {
+          first = false;
+          sessionStorage.setItem("fixture-denied", "1");
+          throw new DOMException("Permission denied", "NotAllowedError");
+        }
+        const root = await navigator.storage.getDirectory();
+        return root.getFileHandle(name, { create: true });
+      };
+    }, FILE);
+    await page.goto(ORIGIN + BASE, { waitUntil: "networkidle" });
+    await sealWithPin(page, connect);
+    const initial = await read(page);
+    await nativeVisit(page, BASE, "vault/new/secret");
+    await save(page, OLD, FIRST);
+    const itemPath = new URL(page.url()).pathname.slice(BASE.length);
+    await expect.poll(async () => (await read(page)) !== initial).toBe(true);
+    const created = await read(page);
+    await lockVault(page);
+    // Reopen at the published entry point. GitHub Pages serves deep links as 404s.
+    await page.goto(ORIGIN + BASE, { waitUntil: "networkidle" });
+    await unlockWithPin(page);
+    await nativeVisit(page, BASE, BACKUPS);
+    await expect(
+      page.getByText("File sync is on", { exact: true }),
+    ).toBeVisible();
+    await nativeVisit(page, BASE, itemPath);
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await save(page, canary.name, canary.secret);
+    await expect.poll(async () => (await read(page)) !== created).toBe(true);
+    const edited = await read(page);
+    await expect(page.getByLabel("Vault backup")).toHaveCount(0);
+    const forbidden = [FIRST, OLD, canary.name, canary.secret];
+    h.check(
+      !forbidden.some(
+        (value) => created.includes(value) || edited.includes(value),
+      ),
+      "file sync keeps names and values encrypted",
+    );
+    await checkNothingInTheClear(page, h.check, forbidden, [
+      "idb:opensesame.backup-files/bindings/binding",
+    ]);
+    await nativeVisit(page, BASE, BACKUPS);
+    await page.getByRole("button", { name: "Stop sync", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Sync to file", exact: true }),
+    ).toBeEnabled();
+    await nativeVisit(page, BASE, "vault/new/secret");
+    await save(page, "After disconnect", "fixture-new-secret");
+    await expect(page.getByLabel("Vault backup")).toBeVisible();
+    h.check((await read(page)) === edited, "Stop sync preserves the last file");
+    await reconnectFromReminder(page);
+    const latest = await read(page);
+    h.check(
+      latest !== edited,
+      "reconnecting captures the change made while disconnected",
+    );
+    await resetKeepingFile(page, h, latest);
+    return { name: FILE, text: Buffer.from(latest) };
+  } finally {
+    await context.close();
+  }
+}
+
+async function resetKeepingFile(page, h, latest) {
+  await lockVault(page);
+  await page.getByRole("button", { name: "Reset this browser?" }).click();
+  await page.getByRole("button", { name: "Erase this browser" }).click();
+  await createPage(page).waitFor({ timeout: 30000 });
+  const forgotten = await page.evaluate(
+    async () =>
+      !(await indexedDB.databases()).some(
+        (db) => db.name === "opensesame.backup-files",
+      ),
+  );
+  h.check(forgotten, "reset forgets the file binding");
+  h.check((await read(page)) === latest, "reset leaves the chosen file intact");
+}
+
+async function reconnectFromReminder(page) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await toTheList(page);
+  await expect(page.getByLabel("Vault backup")).toBeVisible();
+  await page
+    .getByRole("link", { name: "New item", exact: true })
+    .click({ trial: true });
+  if (viewport) await page.setViewportSize(viewport);
+  await page
+    .getByLabel("Vault backup")
+    .getByRole("button", { name: "Sync to file" })
+    .click();
+  await expect(page.getByLabel("Vault backup")).toHaveCount(0);
 }
