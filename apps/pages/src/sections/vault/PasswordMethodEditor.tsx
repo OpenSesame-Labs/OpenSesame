@@ -31,7 +31,7 @@ function generatorId(value: string): OfferedGeneratorId | undefined {
  * One password method, drawn on one line like a website: the password (typed,
  * generated or computed) with its reveal, regenerate and options keys inside its
  * rule, and the remove × at the end. The generator, its options and *Include
- * pepper* open from the options key and are out of
+ * pepper* (on by default, at the end) open from the options key and are out of
  * the way until wanted (ADR 0172 §6, ADR 0174). A password an older version made from a typed
  * pepper has none of that: it is converted once, then it is an ordinary one.
  */

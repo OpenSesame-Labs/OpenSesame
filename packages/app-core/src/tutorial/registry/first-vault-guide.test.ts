@@ -97,6 +97,8 @@ it("keeps password options and pepper out of the first-password walk", () => {
     expect(guide).not.toMatch(
       /pepper|editor.generate-password|editor.password-options-open/i,
     );
+    expect(guide).toContain("secret ending");
+    expect(guide).toContain("every time you sign in");
     expect(focused).toEqual(
       expect.arrayContaining([
         "item.editor.name",

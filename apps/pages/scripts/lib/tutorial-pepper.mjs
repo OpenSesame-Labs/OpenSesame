@@ -3,7 +3,7 @@ import { tutorialStepChecker } from "./tutorial-measure.mjs";
 import { readStep, startTutorial } from "./tutorial-walk.mjs";
 
 const COPIED_MESSAGE =
-  "Paste the password on the website and finish signing up.";
+  "Paste on the website. For “saved part only”, add your secret ending before signing up and every time you sign in.";
 
 /**
  * The first-password walk leaves Password options closed and pepper at its
@@ -233,7 +233,7 @@ async function passwordOptionsPass({
     .click();
   await step("editor.pepper-options", 5);
   check(
-    !(await page.getByLabel("Include pepper").isChecked()),
+    await page.getByLabel("Include pepper").isChecked(),
     `${label}: pepper stays at its default`,
   );
   await page.locator(".coach__btn--go").click();

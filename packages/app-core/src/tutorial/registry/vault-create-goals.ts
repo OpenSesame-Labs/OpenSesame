@@ -31,7 +31,7 @@ export const PASSWORD_OPTIONS_GOAL: GuideGoalDescriptor = {
     'focus "editor.generate-password" "Generate another password replaces the suggestion." side=top',
     'focus "editor.password-options" "Open Password options." side=top',
     'wait target "editor.password-options-open" event=appear timeout=60000',
-    'focus "editor.pepper-options" "Include pepper means you type an extra secret each time you paste. OpenSesame never stores it. Leave this off to copy the whole password." side=top',
+    'focus "editor.pepper-options" "Include pepper means you type an extra secret each time you paste. OpenSesame never stores it. Turn this off to copy the whole password." side=top',
     'success "If you use a pepper, add it at the same spot on the website every time. Use Copy rest for any remaining characters."',
     "end",
   ].join("\n"),
@@ -50,7 +50,7 @@ export const EXISTING_PASSWORD_GOAL: GuideGoalDescriptor = {
     'wait route "/vault/list" timeout=15000',
     'focus "vault.create" "Select New item (+) to add an account." side=bottom',
     'wait target "vault.create" event=activate timeout=60000',
-    'success "Enter the website name and username. Replace the suggested password with your current one and select Save item."',
+    'success "Enter the website and username. Replace the suggestion with your password except for a secret ending. Select Save item. Type that ending after you paste."',
     "end",
   ].join("\n"),
 };

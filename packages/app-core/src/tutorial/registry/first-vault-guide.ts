@@ -57,12 +57,12 @@ const PASSWORD_STEPS = [
   'wait target "vault.create" event=activate timeout=60000',
   'focus "item.editor.name" "Enter the website name. Select Next." side=bottom',
   'focus "item.editor.username" "Enter your email or username for that site. Select Next." side=bottom',
-  'focus "item.editor.save" "A strong password is ready. Select Save item." side=top',
+  'focus "item.editor.save" "Select Save item. By default, you add a secret ending on the website. Pick one you can remember." side=top',
   'wait state "vault.has-items" is=true timeout=60000',
   'wait target "item.copy-generated" event=appear timeout=60000',
-  'focus "item.copy-generated" "Select Copy password." side=bottom',
+  'focus "item.copy-generated" "Select Copy password. Your secret ending stays with you." side=bottom',
   'wait target "item.copy-generated" event=activate timeout=60000',
-  'success "Paste the password on the website and finish signing up."',
+  'success "Paste on the website. For “saved part only”, add your secret ending before signing up and every time you sign in."',
   "end",
 ] as const;
 

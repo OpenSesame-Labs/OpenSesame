@@ -298,4 +298,3 @@ looks arbitrary, the ADR it cites explains it.
 | [0232](0232-a-new-vault-is-one-page-and-a-password.md) | A new vault is one page and a password | Accepted |
 | [0233](0233-scan-to-fill-reads-a-licence-barcode-on-device.md) | Scan to fill reads a licence barcode on the device | Withdrawn |
 | [0234](0234-scan-to-fill-reads-a-travel-document-zone-on-device.md) | Scan to fill reads a passport or ID card zone on the device | Withdrawn |
-| [0235](0235-password-options-in-the-web-editor.md) | A new website login works with one copy | Accepted |
