@@ -381,10 +381,10 @@ jobs:
           HEAD_SHA: ${{ needs.changes.outputs.head_sha }}
           VITE_BASE: /OpenSesame/
         run: node scripts/lib/ci-affected-builds.mjs run-ts
-      - name: Record built Turbo archives
+      - name: Retain recent Turbo builds before saving the cache
         id: turbo_after
         if: env.TRUSTED_CACHE_SAVE == 'true' && steps.turbo_restore.outputs.cache-hit != 'true'
-        run: node scripts/lib/ci-turbo-local-cache.mjs snapshot
+        run: node scripts/lib/ci-turbo-local-cache.mjs compact
       - name: Save changed Turbo task cache
         if: >-
           env.TRUSTED_CACHE_SAVE == 'true' &&

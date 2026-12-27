@@ -1,8 +1,16 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  compactBuildArchives,
   taskArchiveFingerprint,
   turboLocalCacheKey,
 } from "./ci-turbo-local-cache.mjs";
@@ -13,6 +21,34 @@ const env = {
   GITHUB_SHA: "a".repeat(40),
 };
 const lock = { lockDigest: "abc123" };
+
+it("keeps two revisions per build and preserves unknown or tied archives", () => {
+  const dir = mkdtempSync(join(tmpdir(), "turbo-compact-"));
+  try {
+    const entries = ["pages", "cli", "pages", "pages", "cli", "cli", "unknown"];
+    for (const [i, task] of entries.entries()) {
+      const base = join(dir, String(i).repeat(16));
+      writeFileSync(base + ".tar.zst", "archive");
+      utimesSync(base + ".tar.zst", 1, i === 4 ? 1 : i);
+      writeFileSync(base + "-meta.json", "{}");
+      writeFileSync(
+        base + "-manifest.json",
+        task === "unknown"
+          ? "invalid"
+          : JSON.stringify({
+              version: 1,
+              files: { [task + "/.turbo/turbo-build.log"]: {} },
+            }),
+      );
+    }
+    compactBuildArchives(dir);
+    const files = readdirSync(dir);
+    expect(files).toHaveLength(18);
+    expect(files.some((name) => name.startsWith("0"))).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe("turboLocalCacheKey", () => {
   it("isolates immutable revisions and restores only same-platform, same-lock seeds", () => {
@@ -75,6 +111,9 @@ describe("turboLocalCacheKey", () => {
     expect(restore).toContain("uses: actions/cache/restore@");
     expect(restore).toContain(
       "restore-keys: ${{ steps.turbo_local_meta.outputs.turbo_local_restore_prefix }}",
+    );
+    expect(job.split("id: turbo_after")[1]).toContain(
+      "ci-turbo-local-cache.mjs compact",
     );
     expect(save).toContain("uses: actions/cache/save@");
     expect(save).toContain("steps.turbo_restore.outputs.cache-hit != 'true'");
