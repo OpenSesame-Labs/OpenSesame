@@ -3,6 +3,11 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+// A push hook in a linked worktree inherits GIT_DIR. Fixtures would then write
+// their commits and identity into the real repository.
+for (const name of Object.keys(process.env))
+  if (name.startsWith("GIT_")) delete process.env[name];
+
 const paths = [
   "packages/app-core/src/lib/identity.ts",
   "packages/app-core/src/lib/identity-probe.ts",

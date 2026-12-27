@@ -124,9 +124,10 @@ MUTATIONS = (
      '    } catch {\n      incomplete = true;\n    }', '    } finally {\n      incomplete = true;\n    }'),
     ("signout-end-session", "signout", EXIT, '  step(() => endSession({ signOut: true }));\n', ''),
     ("signout-unwrapped", "signout", EXIT, '  step(clearFederationSession);', '  clearFederationSession();'),
+    ("signout-second-step", "signout", EXIT,
+     '    vaultStore.getSnapshot().awaitingSecondStep ||\n', ''),
     ("signout-lock-guard", "signout", EXIT,
-     'if (vaultStore.isUnlocked() || vaultStore.getSnapshot().awaitingSecondStep) {',
-     'if (vaultStore.isUnlocked()) {'),
+     ' ||\n    vaultStore.getSnapshot().trustedUnlock\n', '\n'),
 )
 
 
