@@ -39,6 +39,7 @@ const SAY = new Map<string, string>(
     legacy_password:
       "This password was made with an earlier pepper. Open it in the vault to convert it",
     store_locked: "The store on this computer is locked",
+    background_unavailable: "Reopen the popup to reconnect to the extension",
     daemon_unreachable: "Nothing answers on this computer",
     rate_limited: "Too many fills. Wait a moment",
     guard_unavailable: "This page cannot be filled",

@@ -100,10 +100,14 @@ export async function mountPanel(
   ports: PanelPorts,
 ): Promise<void> {
   let current: FillStatus | null = null;
+  const request = (origins: readonly string[]) =>
+    ports.request(origins).catch(() => false);
   const show = (answer: StatusAnswer) => {
+    els.code.value = "";
     if ("error" in answer && !("references" in answer)) {
       // No status to act on: offer no fill until one arrives.
       els.go.hidden = true;
+      els.refs.hidden = true;
       mark(els, answer.error);
       return;
     }
@@ -111,7 +115,22 @@ export async function mountPanel(
     render(els, answer);
   };
 
-  els.site.addEventListener("click", async () => {
+  // Keep a second click from racing a permission prompt or repeating a fill.
+  function onClick(button: HTMLButtonElement, run: () => Promise<void>) {
+    button.addEventListener("click", async () => {
+      if (els.mark.getAttribute("aria-busy") === "true") return;
+      els.mark.setAttribute("aria-busy", "true");
+      try {
+        await run();
+      } catch {
+        mark(els, "background_unavailable");
+      } finally {
+        els.mark.removeAttribute("aria-busy");
+      }
+    });
+  }
+
+  onClick(els.site, async () => {
     const origin = current?.origin;
     if (!origin) return;
     if (current?.enabled) {
@@ -119,9 +138,7 @@ export async function mountPanel(
       return;
     }
     const pattern = hostPattern(origin);
-    const granted = pattern
-      ? await ports.request([pattern, DAEMON_PATTERN])
-      : false;
+    const granted = pattern ? await request([pattern, DAEMON_PATTERN]) : false;
     if (!granted) {
       mark(els, "permission_not_granted");
       return;
@@ -129,8 +146,9 @@ export async function mountPanel(
     show(await ports.enable(origin));
   });
 
-  els.pair.addEventListener("click", async () => {
-    if (!(await ports.request([DAEMON_PATTERN]))) {
+  onClick(els.pair, async () => {
+    els.code.value = "";
+    if (!(await request([DAEMON_PATTERN]))) {
       mark(els, "permission_not_granted");
       return;
     }
@@ -145,7 +163,7 @@ export async function mountPanel(
     }
   });
 
-  els.go.addEventListener("click", async () => {
+  onClick(els.go, async () => {
     const reply = await ports.trigger(chosen(els.refs));
     mark(els, "error" in reply ? reply.error : reply.outcome);
   });

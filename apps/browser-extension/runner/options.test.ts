@@ -117,6 +117,12 @@ describe("the options page", () => {
       text: li.textContent,
       ok: li.getAttribute("data-ok"),
     }));
+    expect(
+      document.querySelector<HTMLButtonElement>("#drive-arm")?.disabled,
+    ).toBe(true);
+    expect(document.querySelector("#drive-origin")?.textContent).toContain(
+      "Save a credential first",
+    );
     expect(ready).toEqual([
       { text: "Host session", ok: "false" },
       { text: "Private window allowed (to prove a login)", ok: "true" },
@@ -158,6 +164,7 @@ describe("the options page", () => {
       ?.dispatchEvent(new Event("submit", { cancelable: true }));
     await settle();
     expect(document.querySelector("#hint")?.textContent).toContain("origin");
+    expect(document.activeElement).toBe(input);
     expect(wired.store.rows.size).toBe(0);
   });
 
@@ -191,7 +198,9 @@ describe("the options page", () => {
       .querySelector("#credential")
       ?.dispatchEvent(new Event("submit", { cancelable: true }));
     await eventually(() => {
-      expect(document.querySelector("#drive-origin option")).not.toBeNull();
+      expect(
+        document.querySelector<HTMLSelectElement>("#drive-origin")?.value,
+      ).toBe(RP);
     });
     document.querySelector<HTMLButtonElement>("#drive-arm")?.click();
     await eventually(() => {

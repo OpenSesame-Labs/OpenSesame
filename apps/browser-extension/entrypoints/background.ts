@@ -116,10 +116,18 @@ export default defineBackground(() => {
       void (async () => {
         try {
           const hostBase = await resolveHostBase();
-          const client = createApiClient({ baseUrl: hostBase });
-          const health = await client.health();
-          const daemon = await client.probeDaemon();
-          const discovery = await client.discover();
+          // A stalled Host must not hide the independent daemon and cursor.
+          const deadline = AbortSignal.timeout(3000);
+          const client = createApiClient({
+            baseUrl: hostBase,
+            fetchImpl: (url, init) =>
+              fetch(url, { ...init, signal: init?.signal ?? deadline }),
+          });
+          const [health, daemon, discovery] = await Promise.all([
+            client.health().catch(() => ({ ok: false })),
+            client.probeDaemon(),
+            client.discover(),
+          ]);
           sendResponse({ health, daemon, discovery, cursor, hostBase });
         } catch (e) {
           sendResponse({

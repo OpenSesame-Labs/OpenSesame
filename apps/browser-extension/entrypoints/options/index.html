@@ -66,11 +66,11 @@
           <fieldset>
             <legend>Login check (optional, proves a new password works)</legend>
             <label class="field">Login URL<input name="loginUrl" type="url" /></label>
-            <label class="field">Username selector<input name="usernameSelector" type="text" /></label>
+            <label class="field">Username selector (optional)<input name="usernameSelector" type="text" /></label>
             <label class="field">Password selector<input name="passwordSelector" type="text" /></label>
             <label class="field">Submit selector<input name="submitSelector" type="text" /></label>
             <label class="field">Signed-in selector<input name="signedInSelector" type="text" /></label>
-            <label class="field">Rejected selector<input name="rejectedSelector" type="text" /></label>
+            <label class="field">Rejected selector (optional)<input name="rejectedSelector" type="text" /></label>
           </fieldset>
           <div class="actions"><button type="submit">Save credential</button></div>
         </form>
@@ -81,10 +81,10 @@
         <h2 id="drive-h">Drive a site</h2>
         <label class="field">
           Origin
-          <select id="drive-origin"></select>
+          <select id="drive-origin" disabled></select>
         </label>
         <div class="actions">
-          <button id="drive-arm" type="button">Allow this site</button>
+          <button id="drive-arm" type="button" disabled>Allow this site</button>
         </div>
         <ul id="armed" class="status"></ul>
       </section>

@@ -58,8 +58,10 @@ sha256sum apps/browser-extension-autofill/.output/browser-autofill-0.1.0-chrome.
    Capabilities) turns it on. `OPENSESAME_PLUGIN_BROWSER_AUTOFILL=off` on the
    daemon forces it off whatever the file says; nothing in the environment
    turns it on.
-3. Pair for this browser session: open the popup on any page, press the pairing key, and approve
-   the code it shows from a terminal on the same computer:
+3. Open the popup on the login page, turn on the site switch, and accept
+   the browser's permission prompt. Pairing is offered only on enabled
+   sites. Press the pairing key and approve the displayed code from a
+   terminal on the same computer:
 
    ```bash
    OPENSESAME_OPERATOR_TOKEN=… opensesame daemon fill approve ABCD-EFGH
@@ -73,11 +75,10 @@ sha256sum apps/browser-extension-autofill/.output/browser-autofill-0.1.0-chrome.
    pairing. Upgrading removes the old plaintext bearer from local storage and
    the daemon rejects all legacy version-1 pairings, so approve a fresh code.
 
-4. On a login page, press the site switch in the popup and accept the
-   browser's prompt for that one site. Focus the username or password field
-   and press the fill key or `Alt+Shift+O`.
+4. Reopen the popup after pairing. Once the entry list is approved, focus
+   the username or password field and press the fill key or `Alt+Shift+O`.
 
-   Pairing alone grants no site access. When approval is requested, run
+   Pairing alone authorizes no fills. When approval is requested, run
    `opensesame daemon fill requests` on this computer, review the extension,
    site, entry and field, then run `opensesame daemon fill authorize <request-id>`
    and confirm only the operation you intended. Reopen the popup and retry.

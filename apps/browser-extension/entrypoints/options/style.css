@@ -21,8 +21,9 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue",
-    Arial, "Noto Sans", sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial,
+    "Noto Sans", sans-serif;
   color: var(--ink);
   background: var(--canvas);
 }
@@ -150,7 +151,9 @@ button {
   min-height: 2.1rem;
   padding: 0 0.75rem;
   cursor: pointer;
-  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+  transition:
+    background 140ms var(--ease),
+    border-color 140ms var(--ease);
 }
 
 button:hover {
@@ -246,4 +249,30 @@ textarea:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+#hint {
+  position: sticky;
+  bottom: 0;
+  padding: 0.6rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  flex-wrap: wrap;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.field > :is(input, select, textarea),
+fieldset {
+  min-width: 0;
+  max-width: 100%;
+  scroll-margin-bottom: 6rem;
 }

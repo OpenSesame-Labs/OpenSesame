@@ -23,15 +23,11 @@ export interface CredentialForm {
 }
 
 export type FormError =
-  | "origin"
-  | "password"
-  | "login_url"
-  | "login_selector"
-  | "login_incomplete";
+  "origin" | "password" | "login_url" | "login_selector" | "login_incomplete";
 
 export type FormResult =
   | { ok: true; entry: Omit<VaultEntry, "updatedAt"> }
-  | { ok: false; error: FormError };
+  | { ok: false; error: FormError; field: keyof CredentialForm };
 
 export const EMPTY_FORM: CredentialForm = {
   origin: "",
@@ -50,36 +46,45 @@ export function entryFromForm(
   parses: (selector: string) => boolean,
 ): FormResult {
   const origin = form.origin.trim();
-  if (!drivable(origin)) return { ok: false, error: "origin" };
-  if (form.password.length === 0) return { ok: false, error: "password" };
+  if (!drivable(origin)) return { ok: false, error: "origin", field: "origin" };
+  if (form.password.length === 0)
+    return { ok: false, error: "password", field: "password" };
   const selectors = [
-    form.usernameSelector,
-    form.passwordSelector,
-    form.submitSelector,
-    form.signedInSelector,
-    form.rejectedSelector,
-  ].map((value) => value.trim());
-  const profileGiven = [form.loginUrl.trim(), ...selectors].some(
-    (value) => value.length > 0,
-  );
+    "usernameSelector",
+    "passwordSelector",
+    "submitSelector",
+    "signedInSelector",
+    "rejectedSelector",
+  ] as const;
   const base = { origin, username: form.username, password: form.password };
-  if (!profileGiven) return { ok: true, entry: base };
-  const [username, password, submit, signedIn, rejected] = selectors;
-  if (!password || !submit || !signedIn || !form.loginUrl.trim()) {
-    return { ok: false, error: "login_incomplete" };
+  if (!form.loginUrl.trim() && !selectors.some((field) => form[field].trim())) {
+    return { ok: true, entry: base };
+  }
+  for (const field of [
+    "loginUrl",
+    "passwordSelector",
+    "submitSelector",
+    "signedInSelector",
+  ] as const) {
+    if (!form[field].trim())
+      return { ok: false, error: "login_incomplete", field };
   }
   if (!withinOrigin(form.loginUrl.trim(), origin)) {
-    return { ok: false, error: "login_url" };
+    return { ok: false, error: "login_url", field: "loginUrl" };
   }
-  if (selectors.some((selector) => selector.length > 0 && !parses(selector))) {
-    return { ok: false, error: "login_selector" };
+  for (const field of selectors) {
+    const selector = form[field].trim();
+    if (selector && !parses(selector))
+      return { ok: false, error: "login_selector", field };
   }
   const login: LoginProfile = {
     url: form.loginUrl.trim(),
-    passwordSelector: password,
-    submitSelector: submit,
-    signedInSelector: signedIn,
+    passwordSelector: form.passwordSelector.trim(),
+    submitSelector: form.submitSelector.trim(),
+    signedInSelector: form.signedInSelector.trim(),
   };
+  const username = form.usernameSelector.trim();
+  const rejected = form.rejectedSelector.trim();
   if (username) login.usernameSelector = username;
   if (rejected) login.rejectedSelector = rejected;
   return { ok: true, entry: { ...base, login } };
