@@ -34,6 +34,8 @@ describe("the keyboard after the joiner's swaps", () => {
       name: "Copy your join request",
     });
     await landsOn(copy);
+    // No walkthrough offer may push these controls down while they are used.
+    expect(copy.closest("[data-holds-tour]")).not.toBeNull();
   });
 
   it("does not move a mouse user's focus when asking", async () => {

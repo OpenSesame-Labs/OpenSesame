@@ -227,7 +227,7 @@ export function LiveJoinSession() {
   const connecting = opened.status.at === "connecting";
   const detail = catalog ? formatRemaining(left) : opened.mark.tray;
   return (
-    <div className="setup__stack" id="live-view">
+    <div className="setup__stack" id="live-view" data-holds-tour>
       <div
         className="live-status"
         id="live-status"
