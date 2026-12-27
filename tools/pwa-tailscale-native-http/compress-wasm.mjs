@@ -167,7 +167,7 @@ export async function compressNativeWasm({
       [...compressorPin.arguments, "--", input],
       work,
       env,
-      120_000,
+      6 * 60_000,
       67_108_864,
     ),
     raw,

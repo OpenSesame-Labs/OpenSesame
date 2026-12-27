@@ -28,6 +28,14 @@ import { assertNativeTaskResources } from "./task-resources.mjs";
 
 const digestPattern = /^[a-f0-9]{64}$/;
 const inFlight = new Map();
+
+// Cold builds run host tests and compile both WASM variants twice. Allow
+// a waiter to cover both archive downloads as well as the full build.
+export const NATIVE_BUILD_TIMEOUT_MS = 30 * 60_000;
+const ARCHIVE_TIMEOUT_MS = 125_000;
+const LOCK_TIMEOUT_MS =
+  NATIVE_BUILD_TIMEOUT_MS + 2 * ARCHIVE_TIMEOUT_MS + 60_000;
+
 /** The pinned executable compiler is Linux AMD64; cached static assets are host-independent. */
 export function assertNativeColdBuildHost(
   platform = process.platform,
@@ -164,7 +172,7 @@ async function archive(pin, cache, work, label) {
     ],
     join(work, `${label}-download.log`),
     work,
-    125_000,
+    ARCHIVE_TIMEOUT_MS,
   );
   await publishArchive(partial, path, pin.archiveSha256);
   await rm(partial);
@@ -220,7 +228,7 @@ async function prepare(repositoryRoot, sourceSha256, distributionSha256) {
   assertNativeColdBuildHost();
   await mkdir(dirname(directory), { recursive: true });
   const lock = `${directory}.lock`;
-  const waiting = performance.now() + 600_000;
+  const waiting = performance.now() + LOCK_TIMEOUT_MS;
   while (true) {
     try {
       await mkdir(lock);
@@ -254,7 +262,7 @@ async function prepare(repositoryRoot, sourceSha256, distributionSha256) {
       [join(here, "build.mjs"), source, compiler, output],
       join(work, "build.log"),
       work,
-      600_000,
+      NATIVE_BUILD_TIMEOUT_MS,
     );
     await assertNativeSourceInputs(here, sourceSha256);
     const built = join(output, "artifacts");

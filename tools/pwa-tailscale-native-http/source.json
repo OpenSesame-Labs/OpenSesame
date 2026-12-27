@@ -553,7 +553,7 @@
       },
       {
         "path": "compress-wasm.mjs",
-        "sha256": "b7fc1b685202f2de16c8e60d8c2f075c5a3cf4954e6d2f0268916f7c293fa925"
+        "sha256": "3b79a621c4de78935baf1fe50e65e3e500e65968b4e4d27601212219cc3e84ac"
       },
       {
         "path": "compress-wasm.test.mjs",
@@ -637,7 +637,7 @@
       },
       {
         "path": "prepare-distribution.mjs",
-        "sha256": "e260e1a709a9a46cb607e013816856b9765cf9952a4fb5539eec74e0e29c319f"
+        "sha256": "a5dd08fe509f2e86d99c6b59c497f976534926e768a3fc655a70a84be7a55e2d"
       },
       {
         "path": "native-command-io.mjs",
