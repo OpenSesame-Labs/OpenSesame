@@ -5,7 +5,7 @@ name: CI
 on:
   pull_request:
     # ready_for_review starts the full CI gate set when a draft becomes ready.
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
   merge_group:
   push:
     branches: [main]
@@ -181,7 +181,7 @@ jobs:
             /tsconfig.base.json
             /.env.schema
             /.dockerignore
-      - name: Enforce PR package scope and native stack membership
+      - name: Enforce PR scope, native stacks and rollback plans
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}

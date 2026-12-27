@@ -330,3 +330,17 @@ describe("negative controls: both pull request triggers", () => {
     );
   });
 });
+
+it("requires edited only where CI checks the PR body and preserves draft guards", () => {
+  const doc = parse(conforming);
+  doc.on.pull_request.types.push("edited");
+  expect(pullRequestDraftGuardFindings(doc)).toEqual([typesFinding]);
+  doc.name = "CI";
+  doc.jobs.changes = doc.jobs.build;
+  doc.jobs.changes.steps = [
+    { run: "node scripts/quality/pr-scope-gate.mjs --pr" },
+  ];
+  expect(pullRequestDraftGuardFindings(doc)).toEqual([]);
+  doc.on.pull_request.types.pop();
+  expect(pullRequestDraftGuardFindings(doc)).toHaveLength(1);
+});
