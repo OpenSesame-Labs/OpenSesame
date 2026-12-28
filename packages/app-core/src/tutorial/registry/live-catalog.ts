@@ -34,6 +34,7 @@ export const LIVE_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/vault"',
       'wait route "/vault" timeout=15000',
       'focus "shell.share" "Select Share beside the vault name, then select Start sharing. Advanced contains optional relay and network settings." side=right',
+      'wait target "shell.share" event=activate timeout=60000',
       'success "Send the link and code to the person joining, then approve their request and return the reply code."',
       "end",
     ].join("\n"),
