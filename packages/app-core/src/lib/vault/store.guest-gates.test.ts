@@ -19,6 +19,14 @@ describe("isolated and protected guest vaults", () => {
   beforeEach(() => {
     installTestPasskeys();
   });
+  it("refuses to make a guest durable with a PIN", async () => {
+    const store = new VaultStore();
+    await store.createGuest();
+    await expect(store.enrollPin("48291037")).rejects.toThrow(/passkey/);
+    expect(store.getSnapshot().guest).toBe(true);
+    expect(kvGet(tombFileKey(store.activeTomb(), HEADER_PATH))).toBeNull();
+    store.lock();
+  });
   it("refuses to create a protected vault directly in an empty guest scope", async () => {
     const store = new VaultStore();
     store.prepareGuestUnlock();
