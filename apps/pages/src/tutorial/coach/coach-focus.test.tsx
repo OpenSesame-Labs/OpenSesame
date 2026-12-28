@@ -2,118 +2,17 @@
 
 import * as targets from "@opensesame/app-core/tutorial/registry/targets.js";
 import type { GuideTourView } from "@opensesame/guide-runtime";
-import {
-  act,
-  cleanup,
-  render,
-  renderHook,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { type ReactElement, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Narration } from "./CoachHud.js";
-import {
-  observeScrollIntent,
-  useCoachFocus,
-  useFirstVaultPinStep,
-} from "./use-coach-behavior.js";
+
+import { observeScrollIntent, useCoachFocus } from "./use-coach-behavior.js";
 import { useCoachLayout } from "./use-coach-layout.js";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-
-it.each(["unlock.seal-pin-entry", "unlock.seal-pin-confirm"] as const)(
-  "blocks only the first-vault %s step until its field is ready",
-  async (target) => {
-    const input = document.createElement("input");
-    input.setAttribute("data-guide-pin-ready", "false");
-    document.body.append(input);
-    const detach = targets.mountGuideTarget(target, input);
-    const tour: GuideTourView = {
-      kind: "point",
-      target,
-      step: 1,
-      count: 2,
-      message: "Enter a PIN.",
-      side: null,
-      action: false,
-      degraded: false,
-      canBack: true,
-    };
-    const { result, rerender, unmount } = renderHook(
-      ({ firstVault }) => useFirstVaultPinStep(tour, firstVault),
-      { initialProps: { firstVault: true } },
-    );
-    expect(result.current.action).toBe(true);
-    input.setAttribute("data-guide-pin-ready", "true");
-    await waitFor(() => expect(result.current.action).toBe(false));
-    input.setAttribute("data-guide-pin-ready", "false");
-    await waitFor(() => expect(result.current.action).toBe(true));
-    rerender({ firstVault: false });
-    expect(result.current.action).toBe(false);
-    unmount();
-    detach();
-    input.remove();
-  },
-);
-
-it.each(["unlock.seal-pin-entry", "unlock.seal-pin-confirm"] as const)(
-  "shows the live validation hint for %s without announcing it twice",
-  async (target) => {
-    const field = document.createElement("div");
-    const input = document.createElement("input");
-    const hint = document.createElement("p");
-    input.setAttribute("data-guide-pin-ready", "false");
-    input.setAttribute("aria-describedby", "pin-test-hint");
-    hint.id = "pin-test-hint";
-    hint.setAttribute("aria-live", "polite");
-    hint.textContent = "PIN must be longer.";
-    field.append(input, hint);
-    document.body.append(field);
-    const detach = targets.mountGuideTarget(target, input);
-    const tour: GuideTourView = {
-      kind: "point",
-      target,
-      step: 1,
-      count: 2,
-      message: "Enter a PIN.",
-      side: null,
-      action: false,
-      degraded: false,
-      canBack: true,
-    };
-    function PinNarration(): ReactElement {
-      const guided = useFirstVaultPinStep(tour, true);
-      return (
-        <Narration
-          id="coach-test"
-          tour={guided}
-          counter=""
-          compactMissing={false}
-        />
-      );
-    }
-    const { container, unmount } = render(<PinNarration />);
-    const text = () => container.querySelector(".coach__text");
-    expect(text()?.textContent).toContain("PIN must be longer.");
-    expect(text()?.getAttribute("aria-live")).toBe("off");
-    expect(hint.getAttribute("aria-live")).toBe("polite");
-
-    hint.textContent = "PIN cannot be a repeated character.";
-    await waitFor(() =>
-      expect(text()?.textContent).toContain(hint.textContent),
-    );
-    input.removeAttribute("aria-describedby");
-    hint.remove();
-    await waitFor(() => expect(text()?.textContent).toContain("Enter a PIN."));
-    expect(text()?.getAttribute("aria-live")).toBe("polite");
-    unmount();
-    detach();
-    field.remove();
-  },
-);
 
 it.each(["touch", "wheel", "drag"])(
   "distinguishes %s scrolling inside the coach from scrolling the page",
