@@ -19,6 +19,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
+import { ciCloudContracts } from "./native-api-ci-cloud.test-support.js";
+import { dataWorkspaceContracts } from "./native-api-data-workspace.test-support.js";
 import {
   catalogResources,
   messagingInventories,
@@ -27,6 +29,7 @@ import {
 } from "./native-api-inventory-cases.test-support.js";
 import {
   type PrimaryContract,
+  primaryContracts,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
@@ -35,6 +38,9 @@ const inventories = [...messagingInventories, ...serviceInventories];
 const catalogContracts = catalogResources.concat(
   remountedResources,
   inventories,
+  primaryContracts,
+  ciCloudContracts,
+  dataWorkspaceContracts,
 );
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
@@ -50,8 +56,30 @@ async function oracle(contract: PrimaryContract) {
 async function fill(contract: PrimaryContract) {
   const method = screen.queryByRole("radio", { name: "API Key" });
   if (method) await userEvent.click(method);
+  const company = screen.queryByLabelText("Company subdomain");
+  if (company)
+    await userEvent.type(company, contract.parameters.company_domain);
   await userEvent.type(screen.getByLabelText(/API key$/), primaryKey);
   const connect = screen.getByRole("button", { name: /^Verify and connect / });
+  if (ciCloudContracts.includes(contract))
+    expect(connect).toHaveProperty("disabled", false);
+  const labels = new Map([
+    ["organization_slug", "Buildkite organization slug"],
+    ["project_slug", "CircleCI project slug"],
+    ["org_id", "Neon organization ID"],
+    ["instance", "Instance"],
+    ["api_host", "Mailgun region"],
+  ]);
+  for (const [key, value] of Object.entries(contract.parameters)) {
+    if (key === "company_domain") continue;
+    const field = screen.getByLabelText(labels.get(key) ?? key);
+    if (field.tagName === "SELECT") await userEvent.selectOptions(field, value);
+    else await userEvent.type(field, value);
+  }
+  if (contract.id === "digitalocean")
+    expect(document.body.textContent).toMatch(
+      /account:read[\s\S]*droplet:read/,
+    );
   expect(connect).toHaveProperty("disabled", false);
   await userEvent.click(connect);
   return screen.findByRole("button", { name: contract.action });
@@ -120,6 +148,14 @@ it.each(catalogContracts)(
       "private-street",
       "private-balance",
       "professional_llc",
+      "private-error",
+      "private-key",
+      "10.0.0.1",
+      "private-smtp",
+      "private-pinned",
+      "private-connection",
+      "private-alias",
+      "private-org",
     ])
       expect(region.textContent).not.toContain(hidden);
     expect([...o.storage.files.values()].join()).not.toContain(primaryKey);
