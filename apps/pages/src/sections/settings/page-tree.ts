@@ -265,14 +265,14 @@ const SETTINGS_EXPLAIN = new Map<string, string>(
     keybindings:
       "Every key, gesture and macro, including the ones you changed.",
     security:
-      "How this vault is sealed and unlocked: passkeys, a second step, recovery, and protections for when you are forced to open it.",
-    vaults: "The vaults on this device. Each one is sealed on its own.",
+      "Manage how you unlock and recover your vault, including what happens if someone forces you to open it.",
+    vaults: "Each vault on this device is protected separately.",
     "item-types":
-      "The kinds of items a vault can hold, such as logins, keys and cards. Add a pack to hold a new kind.",
+      "Choose what you can save in your vault, such as logins, keys and cards.",
     features:
       "Optional parts of the app. Nothing here runs until you turn it on.",
     integrations:
-      "Outside services a feature can use, such as a sign-in provider or a backup target. Each one is off until you connect it.",
+      "Connect services for sign-in, backups and more. Each stays off until you connect it.",
     danger: "Actions that cannot be undone, such as deleting this vault.",
     // Panels
     "settings-install":
@@ -287,7 +287,7 @@ const SETTINGS_EXPLAIN = new Map<string, string>(
     "vault-key-protection":
       "The keys kept for this vault, and what to do if someone else has one.",
     "unlock-methods":
-      "The password, passkey or PIN you open this vault with. Add a second one so losing a device does not lock you out.",
+      "Add another way to unlock your vault in case you lose a device.",
     "second-step": "An extra code after unlocking, from an authenticator app.",
     recovery: "Codes that each stand in for your second step once.",
     "account-factors": "The sign-in methods on your account.",
@@ -308,7 +308,7 @@ const SETTINGS_EXPLAIN = new Map<string, string>(
 
 /** The settings `config.yaml` file row. */
 export const SETTINGS_CONFIG_EXPLAIN =
-  "This tab as a file. Every switch on the page is a line here, and editing the file changes the page.";
+  "Editing this file changes the settings on this tab.";
 
 export function settingsExplain(id: string): string | undefined {
   return SETTINGS_EXPLAIN.get(id);
