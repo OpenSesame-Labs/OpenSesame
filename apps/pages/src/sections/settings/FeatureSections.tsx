@@ -274,9 +274,9 @@ function CapabilitySection({
       </SectionHead>
       {feature.id === "telemetry" && telemetryRelay() ? (
         <p>
-          Share a replayable timeline of screen categories, clicks, load time
-          and errors with {telemetryRelay()}. Page contents and input values
-          stay private.
+          {telemetryRelay()} can replay screen types, clicks, load times and
+          errors. It sees your IP address. Page contents and what you type stay
+          private.
         </p>
       ) : null}
       {several ? (
