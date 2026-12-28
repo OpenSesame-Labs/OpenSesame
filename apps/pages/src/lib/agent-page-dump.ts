@@ -67,6 +67,9 @@ if (import.meta.env.DEV) {
       /* ignore */
     }
   };
-  post();
-  window.setInterval(post, 2000);
+  // Explicit dev probe. Idle tabs should never transmit snapshots.
+  window.addEventListener("opensesame:agent-page", post);
+  import.meta.hot?.dispose(() =>
+    window.removeEventListener("opensesame:agent-page", post),
+  );
 }

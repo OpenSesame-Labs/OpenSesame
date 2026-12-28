@@ -22,13 +22,14 @@ import { type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 import { FailureNotice } from "../../../components/FailureNotice.js";
 import { IconPause, IconPlay, IconX } from "../../../components/Icons.js";
 import { StatusMark } from "../../../components/StatusMark.js";
+import { useVisibleRefresh } from "../../../lib/use-visible-refresh.js";
 import { useVault } from "../../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../../tutorial/registry/react.jsx";
 import { HoneyTokensPanel } from "./HoneyTokensPanel.js";
 import { InstallCommand } from "./InstallCommand.js";
+import { markOf } from "./marks.js";
 import { PairForm } from "./PairForm.js";
 import { TripwireList } from "./TripwireList.js";
-import { markOf } from "./marks.js";
 import { useFocusHandoff } from "./useFocusHandoff.js";
 import "./plugins.css";
 
@@ -148,11 +149,11 @@ export function PluginPanel({
   }, [session]);
   // Honey-token use can happen while Settings is open. Read the bounded
   // notice list again so a trigger appears without a manual reload.
-  useEffect(() => {
-    if (session.plugin.id !== "surrogate-proxy") return;
-    const timer = setInterval(() => session.refresh(), 15_000);
-    return () => clearInterval(timer);
-  }, [session]);
+  useVisibleRefresh(session.refresh, {
+    initial: false,
+    enabled: session.plugin.id === "surrogate-proxy" && view.daemon !== null,
+    fallbackMs: view.state?.installed ? 15_000 : undefined,
+  });
   // No daemon paired and no way to pair one here (no open vault to keep the
   // key in, or an origin that may not hold local authority): the tile would be
   // a name and a mark nobody can act on, so it is not drawn (ADR 0158).

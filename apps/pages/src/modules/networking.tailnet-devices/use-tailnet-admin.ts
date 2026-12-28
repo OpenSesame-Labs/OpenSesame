@@ -24,8 +24,7 @@ import {
 } from "react";
 import { type FocusTarget, useFocusAfter } from "../../lib/use-focus-after.js";
 
-/** How often the list is read again while the page is visible. */
-export const REFRESH_MS = 60_000;
+import { useVisibleRefresh } from "../../lib/use-visible-refresh.js";
 
 export type Loaded = Readonly<{
   status: TailnetStatus;
@@ -75,25 +74,16 @@ async function readAll(admin: TailnetAdmin): Promise<Loaded> {
   };
 }
 
-/** Read again every `REFRESH_MS` while the page is visible; stop on unmount. */
-function useRefresh(
-  load: () => Promise<void>,
-  generation: { current: number },
-) {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, REFRESH_MS);
-    return () => {
-      clearInterval(timer);
-      generation.current += 1;
-    };
-  }, [load, generation]);
+function usePairingRevision(admin: TailnetAdmin) {
+  // Re-render when the pairing moves; the target itself is read fresh.
+  return useSyncExternalStore(
+    admin.subscribe,
+    () => admin.target()?.revision ?? -1,
+  );
 }
 
 export function useTailnetAdmin(admin: TailnetAdmin) {
-  // Re-render when the pairing moves; the target itself is read fresh.
-  useSyncExternalStore(admin.subscribe, () => admin.target()?.revision ?? -1);
+  const revision = usePairingRevision(admin);
   const target = admin.target();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
@@ -104,10 +94,7 @@ export function useTailnetAdmin(admin: TailnetAdmin) {
 
   const load = useCallback(async () => {
     const current = ++generation.current;
-    if (!admin.target()) {
-      setLoaded(null);
-      return;
-    }
+    if (revision === -1 || !admin.target()) return;
     try {
       const read = await readAll(admin);
       if (current !== generation.current) return;
@@ -127,19 +114,21 @@ export function useTailnetAdmin(admin: TailnetAdmin) {
         ),
       );
     }
-  }, [admin]);
+  }, [admin, revision]);
 
-  // Read now, and again whenever a pairing is made, forgotten or swapped for
-  // another vault's.
+  // Discard results for the previous vault when the pairing changes.
   useEffect(() => {
-    void load();
-    return admin.subscribe(() => {
-      setError("");
-      void load();
-    });
-  }, [admin, load]);
+    setError("");
+    setLoaded(null);
+    if (revision === -1) setArmed(null);
+    return () => {
+      generation.current += 1;
+    };
+  }, [revision]);
 
-  useRefresh(load, generation);
+  // Pairing revisions wake the view immediately. The daemon has no push
+  // channel for remote device, key and audit changes.
+  useVisibleRefresh(load, { enabled: !!target, fallbackMs: 60_000 });
 
   /** Run one change; read everything again; land focus where asked. */
   async function run<T>(
