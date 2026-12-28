@@ -19,6 +19,7 @@ export const DRIVER_GATES = {
   "verify-auth-flow.mjs": ["auth"],
   "verify-trusted-unlock.mjs": ["auth"],
   "verify-experience-journeys.mjs": ["journeys"],
+  "verify-network.mjs": ["budgets"],
   "verify-webmcp.mjs": ["budgets"],
   "verify-push-worker.mjs": ["budgets"],
   "verify-saml-worker.mjs": ["budgets"],
