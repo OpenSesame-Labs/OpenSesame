@@ -1,45 +1,13 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { renderPlanJson } from "../../scripts/emit-connect-presets.mjs";
 import { connectPlan } from "./connect-plan.js";
 import { projectNativeAgentcardOrganization } from "./native-api-agentcard.js";
 import { nativeApiVerificationRequest } from "./native-api-auth.js";
 import { nativeApiResourceActions } from "./native-api-resources.js";
 import { nativeApiTarget } from "./native-api-target.js";
-const presets = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../../../spec/connectors/connect-presets.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-const preset = presets.api_key.find(
-  (row: { service: string }) => row.service === "agentcard",
-);
-const service = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../../../spec/connectors/connect-services.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
-function plan(row: typeof preset) {
-  return renderPlanJson(
-    {
-      services: service.services.filter(
-        (s: { service: string }) => s.service === "agentcard",
-      ),
-    },
-    { oauth: [], api_key: row ? [row] : [] },
-    { providers: [] },
-  )
-    .map((text) => JSON.parse(text))
-    .find((p) => p.id === "agentcard");
-}
+import { paymentFixture } from "./native-payment.test-support.js";
+
+const { preset, plan } = paymentFixture("agentcard");
+
 const organization = {
   object: "api_v2",
   organization_id: "owned-organization",
