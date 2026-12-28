@@ -34,8 +34,9 @@ import {
 import {
   addCapabilities,
   openSettingsCategory,
-  sealWithPin,
-  unlockWithPin,
+  prepareTwoTabs,
+  unlockSecondTab,
+  unlockWithPasskey,
 } from "./lib/pages-journey.mjs";
 import {
   notificationsOf as notificationsFrom,
@@ -173,9 +174,9 @@ try {
     (s) => same(s.active, core) && same(s.controller, core),
     "the core worker should be active and controlling after first load",
   );
-  // A PIN vault, not a guest: the named Identity API never answers, and a
+  // A passkey vault: the named Identity API never answers, and a
   // guest is refused until Identity confirms nobody is signed in (AUTH-C1).
-  await sealWithPin(page);
+  await prepareTwoTabs(page);
   // The first install reloads the page once, by design; count from here.
   await page.waitForTimeout(500);
   const documentBefore = await documentOrigin();
@@ -196,7 +197,7 @@ try {
     (s) => same(s.controller, core),
     "the second tab should be controlled by the core worker",
   );
-  await unlockWithPin(other);
+  await unlockSecondTab(other);
   await other.waitForTimeout(500);
   const otherBefore = await other.evaluate(() => performance.timeOrigin);
   const otherStillOpen = async () =>
@@ -313,7 +314,7 @@ try {
 
   // Taking the capability away reverts to the core worker. A load locks the
   // vault, so unlock it again.
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await openSettingsCategory(page, "Features");
   await capabilityOnSwitch(page, TITLE).waitFor({ timeout: 15_000 });
   // The browser holds a push subscription made under the push worker.
