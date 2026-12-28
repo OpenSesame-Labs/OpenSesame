@@ -7,8 +7,9 @@ import { genuineRecord } from "../__tests__/device-identity-records.js";
 import * as deviceIdentity from "../device-identity-key.js";
 import * as trust from "../device-identity-trust.js";
 import { tombFileKey, vfsSeams } from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { bodyPortOf } from "./store-device-key.js";
-import { PASSWORD, newStore } from "./store-ops.fixture.js";
+import { newStore } from "./store-ops.fixture.js";
 import {
   deferred,
   installUnlockRacesFixture,
@@ -23,7 +24,7 @@ it("a retired device-key reconciliation cannot copy its private key into a newer
   const record = await genuineRecord(Date.now() - 1_000);
   await deviceIdentity.writeStoredDeviceIdentityKey("personal", record);
   store.lock();
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   const started = deferred();
   const gate = deferred();
   const read = deviceIdentity.readStoredDeviceIdentityKey;
@@ -57,7 +58,7 @@ it("a retired device-key reconciliation cannot copy its private key into a newer
 
 it("a retired validated identity cannot be installed into a destroyed and recreated tomb", async () => {
   const store = newStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const carried = await genuineRecord(Date.now() - 2_000);
   await bodyPortOf(store).mutate((body) => {
     body.deviceIdentityKey = deviceKeyField(carried);
@@ -79,13 +80,13 @@ it("a retired validated identity cannot be installed into a destroyed and recrea
     }
     return result;
   });
-  const refused = expect(store.unlock(PASSWORD)).rejects.toThrow(
+  const refused = expect(store.unlockWithPasskey()).rejects.toThrow(
     /no longer pending/,
   );
   await started.promise;
   try {
     await store.destroy();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     gate.release();
     await refused;
     expect(store.isUnlocked()).toBe(true);
@@ -100,7 +101,7 @@ it("a retired validated identity cannot be installed into a destroyed and recrea
 
 it("cancellation reaches the identity-file commit after its seal and queue admission", async () => {
   const store = newStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const carried = await genuineRecord(Date.now() - 2_000);
   await bodyPortOf(store).mutate((body) => {
     body.deviceIdentityKey = deviceKeyField(carried);
@@ -118,7 +119,7 @@ it("cancellation reaches the identity-file commit after its seal and queue admis
     }
     return write(...args);
   });
-  const refused = expect(store.unlock(PASSWORD)).rejects.toThrow(
+  const refused = expect(store.unlockWithPasskey()).rejects.toThrow(
     /no longer pending/,
   );
   await started.promise;

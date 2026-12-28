@@ -1,8 +1,9 @@
 import { createItem } from "@opensesame/vault-core";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import * as guestVaultIds from "../guest-vault-id.js";
 import { kvGet } from "../kv.js";
 import { HEADER_PATH, tombFileKey, unregisterTomb, vfsFlush } from "../vfs.js";
+import { installTestPasskeys } from "./passkey.test-support.js";
 import * as guestMaterial from "./store-guest-material.js";
 import { newStore } from "./store-ops.fixture.js";
 import * as tombDestruction from "./store-tomb-destruction.js";
@@ -15,6 +16,9 @@ import * as sharedLocks from "./vault-shared-locks.js";
 
 installUnlockRacesFixture();
 
+beforeEach(() => {
+  installTestPasskeys();
+});
 it("does not open a guest vault after a lock while its lease is pending", async () => {
   const store = newStore();
   const held = holdGuestLease();
@@ -44,7 +48,7 @@ it("never deletes a protected vault if a temporary guest tomb name collides", as
   await protectedGuest.createGuest();
   const tomb = protectedGuest.activeTomb();
   await protectedGuest.saveItem(createItem("note", "Protected content"));
-  await protectedGuest.enrollPin("48291037");
+  await protectedGuest.enrollPasskey();
   protectedGuest.lock();
   await vfsFlush();
 
@@ -57,7 +61,7 @@ it("never deletes a protected vault if a temporary guest tomb name collides", as
   await temporaryGuest.destroy();
 
   protectedGuest.prepareGuestUnlock(tomb);
-  await protectedGuest.unlockWithPin("48291037");
+  await protectedGuest.unlockWithPasskey();
   expect(protectedGuest.getSnapshot().items.map((item) => item.name)).toContain(
     "Protected content",
   );
@@ -69,7 +73,7 @@ it("refuses promotion over a protected guest missing from the registry", async (
   await protectedGuest.createGuest();
   const tomb = protectedGuest.activeTomb();
   await protectedGuest.saveItem(createItem("note", "Protected content"));
-  await protectedGuest.enrollPin("48291037");
+  await protectedGuest.enrollPasskey();
   protectedGuest.lock();
   await vfsFlush();
   await unregisterTomb(tomb);
@@ -78,14 +82,14 @@ it("refuses promotion over a protected guest missing from the registry", async (
   vi.spyOn(guestVaultIds, "newGuestVaultId").mockReturnValueOnce(tomb);
   const temporaryGuest = newStore();
   await temporaryGuest.createGuest();
-  await expect(temporaryGuest.enrollPin("73512480")).rejects.toThrow(
+  await expect(temporaryGuest.enrollPasskey()).rejects.toThrow(
     /already exists/i,
   );
   expect(kvGet(tombFileKey(tomb, HEADER_PATH))).toBe(header);
   await temporaryGuest.destroy();
 
   protectedGuest.prepareGuestUnlock(tomb);
-  await protectedGuest.unlockWithPin("48291037");
+  await protectedGuest.unlockWithPasskey();
   expect(protectedGuest.getSnapshot().items.map((item) => item.name)).toContain(
     "Protected content",
   );
