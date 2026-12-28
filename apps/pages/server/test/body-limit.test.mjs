@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { Readable } from "node:stream";
+import { once } from "node:events";
+import { PassThrough, Readable } from "node:stream";
 import { describe, it } from "node:test";
 import { githubAppRelayPlugin } from "../../scripts/github-app-relay-plugin.mjs";
 import {
@@ -7,7 +8,13 @@ import {
   PayloadTooLargeError,
   readRawBody,
 } from "../read-body.mjs";
-import { handleRelayRequest } from "../server.mjs";
+import {
+  handleRelayRequest,
+  intake,
+  relayCommands,
+  replay,
+  timelines,
+} from "../server.mjs";
 
 function response() {
   let resolve = () => {};
@@ -184,4 +191,98 @@ describe("relay answers 413", () => {
     assert.equal(invalid.statusCode, 400);
     assert.equal(JSON.parse(invalid.body).error, "invalid_json");
   });
+});
+
+const first = {
+  session: crypto.randomUUID(),
+  sequence: 0,
+  action: "start",
+  elapsed: 0,
+  screen: "vault",
+  ready: 700,
+};
+const last = { ...first, sequence: 2, action: "error", elapsed: 4000 };
+delete last.ready;
+
+it("lists and quits while playback is waiting", { timeout: 1000 }, async () => {
+  const store = timelines();
+  store.record(last);
+  const lines = [];
+  const input = new PassThrough();
+  const commands = relayCommands(input, store, (line) => lines.push(line));
+  input.write(`replay ${first.session}\nlist\nquit\n`);
+  await commands;
+  assert.ok(input.isPaused());
+  const [{ started }] = store.list();
+  assert.deepEqual(lines, [
+    `${first.session}  ${started}  events 1  errors 1  slow 0`,
+  ]);
+});
+
+it("only accepts the closed event vocabulary and expires timelines", () => {
+  let clock = 0;
+  const store = timelines(() => clock);
+  for (const invalid of [
+    null,
+    { ...first, url: "private" },
+    { ...first, screen: "private" },
+    { ...first, session: "private" },
+    { ...last, action: "input" },
+    { ...last, elapsed: -1 },
+  ])
+    assert.equal(store.record(invalid), false);
+  assert.equal(store.record(first), true);
+  assert.equal(store.record(first), false);
+  clock = 1800000;
+  assert.deepEqual(store.list(), []);
+  assert.deepEqual(store.timeline(first.session), []);
+});
+
+it("HTTP ingestion is write-only and local playback orders out-of-order events", async (t) => {
+  const origin = "https://app.example";
+  const store = timelines();
+  const server = intake(origin, store);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/events`;
+  const headers = { origin, "Content-Type": "application/json" };
+  const post = async (event, from = origin) =>
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: { ...headers, origin: from },
+        body: JSON.stringify(event),
+      })
+    ).status;
+  assert.equal((await fetch(url, { headers })).status, 405);
+  assert.equal(
+    (await fetch(url, { headers, method: "OPTIONS" })).headers.get(
+      "access-control-allow-origin",
+    ),
+    origin,
+  );
+  assert.equal(await post(first, "https://other.example"), 403);
+  assert.equal(await post({ ...first, extra: "secret" }), 400);
+  assert.equal(await post("x".repeat(600)), 413);
+  assert.equal(await post(last), 204);
+  assert.equal(await post(first), 204);
+  assert.equal(
+    await post({ ...last, sequence: 1, elapsed: 300, action: "click" }),
+    204,
+  );
+  assert.equal(store.list()[0].errors, 1);
+  const lines = [],
+    delays = [];
+  await replay(
+    store.timeline(first.session),
+    (line) => lines.push(line),
+    (delay) => delays.push(delay),
+  );
+  assert.deepEqual(delays, [0, 300, 2000]);
+  assert.deepEqual(lines, [
+    "+0ms  vault  start  ready 700ms",
+    "+300ms  vault  click",
+    "+4000ms  vault  error",
+  ]);
 });

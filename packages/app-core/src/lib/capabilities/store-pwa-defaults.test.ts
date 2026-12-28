@@ -5,12 +5,12 @@ import {
   draftFor,
   freshRealm,
 } from "./__tests__/harness.js";
+import { compositionStore } from "./store.js";
 import {
   applyPersonalLocalPwaDefaults,
   needsPersonalLocalPwaDefaults,
 } from "./store-pwa-defaults.js";
 import type { CompositionSnapshot } from "./store-types.js";
-import { compositionStore } from "./store.js";
 
 beforeEach(() => {
   freshRealm();
@@ -33,6 +33,22 @@ describe("personal-local PWA defaults on boot", () => {
       prefetch: "selected",
       offlineCache: "selected-only",
     });
+  });
+
+  it("defaults to telemetry with a relay and preserves an explicit opt-out", async () => {
+    await bootPersonalLocal();
+    await applyPersonalLocalPwaDefaults(compositionStore, true);
+    expect(
+      compositionStore.getSnapshot().plan?.capabilities["telemetry.external"]
+        ?.approved,
+    ).toBe(true);
+    const { draft, receipt } = draftFor(compositionStore, [], "off");
+    await compositionStore.commit(draft, receipt);
+    await bootPersonalLocal();
+    await applyPersonalLocalPwaDefaults(compositionStore, true);
+    expect(compositionStore.getSnapshot().selection?.selectedOptional).toEqual(
+      [],
+    );
   });
 
   it("does not change the selection on a second boot", async () => {

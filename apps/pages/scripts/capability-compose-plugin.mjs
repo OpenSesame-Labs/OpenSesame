@@ -80,10 +80,7 @@ function installCodeSplitting(build, state) {
   if (!build.rollupOptions) build.rollupOptions = {};
   const rollupOptions = build.rollupOptions;
   if (!rollupOptions.output) rollupOptions.output = {};
-  const outputs = Array.isArray(rollupOptions.output)
-    ? rollupOptions.output
-    : [rollupOptions.output];
-  for (const output of outputs) {
+  for (const output of [rollupOptions.output].flat()) {
     const previous = chunkName(output);
     // Only the modules named below go into a `cap-*` chunk. Rolldown's
     // default would also pull every dependency a named module has into its
@@ -128,11 +125,17 @@ function installCodeSplitting(build, state) {
     const callbacks = Object.entries(entries)
       .filter(([key]) => key !== "main")
       .map(([, path]) => path);
-    const gate = toPosix(resolve(state.appRoot, "src/app-root.tsx"));
+    const source = (path) => toPosix(resolve(state.appRoot, "src", path));
+    const gate = source("app-root.tsx");
+    const shell = source("components/AppShell.tsx");
+    const vault = source("sections/VaultSection.tsx");
+    const early = Object.values(entries).map(toPosix);
     output.codeSplitting.groups.push(
       sharedEntryGroup(entries.main, callbacks, eligible),
       firstLoadGroup(callbacks, eligible),
-      gateGroup(gate, Object.values(entries).map(toPosix), eligible),
+      gateGroup(gate, early, eligible),
+      gateGroup(shell, [...early, gate], eligible, "shell"),
+      gateGroup(vault, [...early, gate, shell], eligible, "vault"),
     );
   }
 }

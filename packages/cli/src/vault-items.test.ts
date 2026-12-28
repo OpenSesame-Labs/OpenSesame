@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { VaultItem } from "@opensesame/vault-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseArgs } from "./parse.js";
+import { seedPasskeyVault } from "./passkey-vault.test-support.js";
 import { runCli } from "./run.js";
 import { releaseVaultKv } from "./vault-kv.js";
 import { readVaultTree } from "./vault-tree.test-support.js";
@@ -78,22 +79,36 @@ describe("opensesame-id vault item commands", () => {
     }
   });
 
+  it("never initializes an empty vault with a typed key", async () => {
+    stateDir = await mkdtemp(join(tmpdir(), "os-empty-vault-cli-"));
+    const readPassword = vi.fn(async () => PASSWORD);
+    const result = await run(
+      ["vault", "new", "note", "--name", "Test"],
+      stateDir,
+      { readPassword },
+    );
+    expect(result.code).not.toBe(0);
+    expect(result.err).toMatch(/passkey/);
+    expect(readPassword).not.toHaveBeenCalled();
+  });
+
   // Five KDFs; the 5s default loses on a loaded runner.
   it("logs a generated secret, an update, a copy, and a share without the value", {
     timeout: 60_000,
   }, async () => {
     stateDir = await mkdtemp(join(tmpdir(), "os-vault-cli-"));
+    await seedPasskeyVault(stateDir);
     const created = await run(
       ["vault", "new", "secret", "--name", "Deploy key"],
       stateDir,
-      { readPassword: prompts([PASSWORD, PASSWORD, CANARY]) },
+      { readPassword: prompts([CANARY]) },
     );
     expect(created.code).toBe(0);
     expect(created.out).toContain("Created secret Deploy key.");
     expect(created.out).not.toContain(CANARY);
 
     const listed = await run(["vault", "list"], stateDir, {
-      readPassword: prompts([PASSWORD]),
+      readPassword: prompts([]),
     });
     expect(listed.code).toBe(0);
     expect(listed.out).toContain("secret\tDeploy key");
@@ -101,7 +116,7 @@ describe("opensesame-id vault item commands", () => {
 
     let copied = "";
     const copy = await run(["vault", "copy", "Deploy key"], stateDir, {
-      readPassword: prompts([PASSWORD]),
+      readPassword: prompts([]),
       writeClipboard: async (text) => {
         copied = text;
       },
@@ -114,14 +129,14 @@ describe("opensesame-id vault item commands", () => {
     const updated = await run(
       ["vault", "edit", "Deploy key", "--name", "Deployed", "--secret"],
       stateDir,
-      { readPassword: prompts([PASSWORD, ROTATED]) },
+      { readPassword: prompts([ROTATED]) },
     );
     expect(updated.code).toBe(0);
     expect(updated.out).toContain("Updated Deployed.");
     expect(updated.out).not.toContain(ROTATED);
 
     const shared = await run(["vault", "share", "Deployed"], stateDir, {
-      readPassword: prompts([PASSWORD]),
+      readPassword: prompts([]),
       createShare: async (input) => {
         expect(input.payload.text).toBe(ROTATED);
         const { createItem } = await import("@opensesame/vault-core");
@@ -146,22 +161,23 @@ describe("opensesame-id vault item commands", () => {
     timeout: 60_000,
   }, async () => {
     stateDir = await mkdtemp(join(tmpdir(), "os-vault-cli-"));
+    await seedPasskeyVault(stateDir);
     const created = await run(
       ["vault", "new", "login", "--name", "Mail", "--username", "alice"],
       stateDir,
-      { readPassword: prompts([PASSWORD, PASSWORD, CANARY]) },
+      { readPassword: prompts([CANARY]) },
     );
     expect(created.code).toBe(0);
     expect(created.out).toContain("Created account Mail.");
     expect(created.out).not.toContain(CANARY);
     const listed = await run(["vault", "list"], stateDir, {
-      readPassword: prompts([PASSWORD]),
+      readPassword: prompts([]),
     });
     expect(listed.out).toContain("account\tMail");
     expect(listed.out).not.toContain(CANARY);
     let copied = "";
     const copy = await run(["vault", "copy", "Mail"], stateDir, {
-      readPassword: prompts([PASSWORD]),
+      readPassword: prompts([]),
       writeClipboard: async (text) => {
         copied = text;
       },
@@ -174,16 +190,17 @@ describe("opensesame-id vault item commands", () => {
     timeout: 60_000,
   }, async () => {
     stateDir = await mkdtemp(join(tmpdir(), "os-vault-cli-"));
+    await seedPasskeyVault(stateDir);
     const name = "GitHub token: work";
     expect(
       (
         await run(["vault", "new", "secret", "--name", name], stateDir, {
-          readPassword: prompts([PASSWORD, PASSWORD, CANARY]),
+          readPassword: prompts([CANARY]),
         })
       ).code,
     ).toBe(0);
     const listed = await run(["vault", "list", "--json"], stateDir, {
-      readPassword: prompts([PASSWORD]),
+      readPassword: prompts([]),
     });
     expect(listed.code).toBe(0);
     expect(JSON.parse(listed.out).items[0].name).toBe(name);
@@ -195,20 +212,22 @@ describe("opensesame-id vault item commands", () => {
     timeout: 60_000,
   }, async () => {
     stateDir = await mkdtemp(join(tmpdir(), "os-vault-cli-"));
+    await seedPasskeyVault(stateDir);
     const other = await mkdtemp(join(tmpdir(), "os-vault-cli-"));
+    await seedPasskeyVault(other);
     try {
       expect(
         (
           await run(
             ["vault", "new", "secret", "--name", "Deploy key"],
             stateDir,
-            { readPassword: prompts([PASSWORD, PASSWORD, CANARY]) },
+            { readPassword: prompts([CANARY]) },
           )
         ).code,
       ).toBe(0);
       await releaseVaultKv();
       const reopened = await run(["vault", "list"], stateDir, {
-        readPassword: prompts([PASSWORD]),
+        readPassword: prompts([]),
       });
       expect({ code: reopened.code, err: reopened.err }).toEqual({
         code: 0,
@@ -225,7 +244,7 @@ describe("opensesame-id vault item commands", () => {
 
       const out = join(stateDir, "export.json");
       const exported = await run(["vault", "export", "--out", out], stateDir, {
-        readPassword: prompts([PASSWORD]),
+        readPassword: prompts([]),
       });
       expect(exported.code).toBe(0);
       const sealed = await readFile(out, "utf8");
@@ -234,17 +253,17 @@ describe("opensesame-id vault item commands", () => {
       expect(
         (
           await run(["vault", "new", "note", "--name", "Scratch"], other, {
-            readPassword: prompts([PASSWORD, PASSWORD, "note body"]),
+            readPassword: prompts(["note body"]),
           })
         ).code,
       ).toBe(0);
       const imported = await run(["vault", "import", out], other, {
-        readPassword: prompts([PASSWORD, PASSWORD]),
+        readPassword: prompts([]),
       });
       expect(imported.code).toBe(0);
       expect(imported.out).toContain("Imported 1 item.");
       const listed = await run(["vault", "list"], other, {
-        readPassword: prompts([PASSWORD]),
+        readPassword: prompts([]),
       });
       expect(listed.out).toContain("Deploy key");
       expect(listed.out).not.toContain(CANARY);

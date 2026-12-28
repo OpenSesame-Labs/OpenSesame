@@ -21,6 +21,7 @@ import {
   primaryUnlockCount,
   sealText,
 } from "./unlock-methods.js";
+
 type CodeAddress = { channel: CodeChannel; to: string };
 type SecondStepHost = Readonly<{
   requireUnlocked: () => { vaultKey: CryptoKey; header: VaultHeader };
@@ -92,7 +93,7 @@ function codeEnrollment(host: SecondStepHost) {
       const { header } = host.requireUnlocked();
       if (host.ephemeral() || primaryUnlockCount(header) === 0) {
         throw new Error(
-          "Seal this vault with a passkey, PIN or password before adding a code by email or text — a code can only guard a key.",
+          "Seal this vault with a passkey before adding a code by email or text — a code can only guard a key.",
         );
       }
       const sent = await sendCode(channel, to.trim());
@@ -112,7 +113,7 @@ function codeEnrollment(host: SecondStepHost) {
       if (host.ephemeral() || primaryUnlockCount(header) === 0) {
         host.cancelCodeEnrollment();
         throw new Error(
-          "Seal this vault with a passkey, PIN or password before adding a code by email or text — a code can only guard a key.",
+          "Seal this vault with a passkey before adding a code by email or text — a code can only guard a key.",
         );
       }
       await verifyCode(sent.challengeId, code);

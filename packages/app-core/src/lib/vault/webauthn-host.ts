@@ -140,7 +140,7 @@ function describeWebauthnErrorDefault<Thrown>(error: Thrown): string {
     return "A passkey for this site may already exist on this authenticator. Remove it from the OS password manager, or enroll on another device.";
   }
   if (name === "NotSupportedError") {
-    return "This browser or authenticator does not support the passkey features OpenSesame needs (WebAuthn PRF). Use Chrome/Edge on a supported OS, or enroll a PIN / password instead.";
+    return "This browser or authenticator does not support the passkey features OpenSesame needs (WebAuthn PRF). Try another browser or a security key that supports PRF.";
   }
   if (/receiving end does not exist/i.test(message)) {
     return "Your browser's passkey extension disconnected. Reload this page after reconnecting or unlocking it, then try again.";
