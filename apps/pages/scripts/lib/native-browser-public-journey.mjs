@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { expect } from "@playwright/test";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
 import { NATIVE_BROWSER_MCP_INPUT_SCHEMA } from "./native-browser-mcp-rpc.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 import { expectInTray } from "./tray-contract.mjs";
 
 export async function approveNativePublicConsent(
@@ -224,9 +224,9 @@ async function authorizeAndReloadMcp(
   await noNativeSecrets(page, authority.secrets, harness.check);
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await mark.waitFor({ timeout: 30_000 });
-  harness.check(true, "verified MCP proof survives PIN-sealed cold reload");
+  harness.check(true, "verified MCP proof survives passkey-sealed cold reload");
   return mark;
 }
 

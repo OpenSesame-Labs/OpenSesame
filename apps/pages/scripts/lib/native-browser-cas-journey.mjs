@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 /** Concurrent human edits must preserve the public configuration/private credential pair. */
 import { fillNativeApiFixture } from "./native-browser-api-journey.mjs";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockSecondTab, unlockWithPasskey } from "./pages-journey.mjs";
 
 async function nativeRevisionRefusal(page, secondary, check) {
   const refusal = /Connector changed; reload|connection changed; reload/;
@@ -39,7 +39,7 @@ function recordCasPage(harness, providerId, phase, page) {
 async function verifyColdCasWinner(page, harness, authority, fixture) {
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   recordCasPage(harness, fixture.providerId, "cold-appearance", page);
   const name = await appearanceName(page);
   harness.check(
@@ -88,7 +88,7 @@ export async function nativeCasJourney(
   observe(secondary);
   authority.state.expectedDocuments.add(page.url());
   await secondary.goto(page.url());
-  await unlockWithPin(secondary);
+  await unlockSecondTab(secondary);
   const first = authority.alternate(fixture, "tab-a");
   const second = authority.alternate(fixture, "tab-b");
   recordCasPage(harness, fixture.providerId, "tab-a-appearance", page);

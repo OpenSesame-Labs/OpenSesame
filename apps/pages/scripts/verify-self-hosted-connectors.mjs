@@ -9,7 +9,7 @@ import { linearFallbacks } from "./lib/linear-fallback-contract.mjs";
 import { routeLinearProvider } from "./lib/linear-provider-contract.mjs";
 import { recoveryFlow } from "./lib/linear-recovery-browser-flows.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -213,7 +213,7 @@ try {
       );
     });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await enableConnections(page);
     await visit(page, "settings/general");
     await page.getByRole("button", { name: "Night", exact: true }).click();

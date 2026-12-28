@@ -11,7 +11,7 @@ import {
   nativeEnableConnections,
   nativeVisit,
 } from "./lib/native-browser-catalog-journey.mjs";
-import { sealWithPin, unlockWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly, unlockWithPasskey } from "./lib/pages-journey.mjs";
 import { startProviderAuthOrigin } from "./provider-auth-origin.mjs";
 import "./lib/expect-timeout.mjs";
 
@@ -108,7 +108,7 @@ async function fillBucket(page) {
 
 async function reloadUnlocked(page) {
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
 }
 
 async function refuseIncorrectSecret(page) {
@@ -195,7 +195,7 @@ async function journey(browser, device, label) {
   });
   try {
     await page.goto(`${site.origin}${base}`);
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await nativeEnableConnections(page, base);
     await nativeVisit(page, base, "connections/s3");
     await fillBucket(page);
