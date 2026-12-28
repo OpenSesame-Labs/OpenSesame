@@ -43,3 +43,7 @@ export function connectorMount(providerId: string) {
     };
   };
 }
+
+export function mountContract(provider: { id: string }, connectionId?: string) {
+  return connectorMount(provider.id)(connectionId);
+}

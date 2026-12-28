@@ -3,8 +3,6 @@ import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
 } from "@opensesame/app-core/lib/device-connector-records.js";
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
-import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
 import {
   kvFlush,
   kvForgetAll,
@@ -14,29 +12,17 @@ import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  hasConnectRoute,
-  mergeVercelCatalog,
-} from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
+import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { mountContract as mount } from "./connector-mount.test-support.js";
+import { dataWorkspaceContracts as catalogContracts } from "./native-api-data-workspace.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
-
-import { dataWorkspaceContracts as catalogContracts } from "./native-api-data-workspace.test-support.js";
 
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
@@ -48,36 +34,6 @@ async function oracle(contract: PrimaryContract) {
   const result = await primaryOracle(contract);
   fixtures.push(result);
   return result;
-}
-function mount(contract: PrimaryContract, id?: string) {
-  const provider = mergeVercelCatalog(getBundledProviders()).find(
-    (row) => row.id === contract.id,
-  );
-  if (!provider) throw new Error("Missing actual catalog provider");
-  expect(hasConnectRoute(provider.id)).toBe(true);
-  const onFlash = vi.fn();
-  return {
-    ...render(
-      <MemoryRouter initialEntries={[`/settings/connections/${contract.id}`]}>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId={provider.id}
-          connection={id ? deviceConnection(id) : null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={() => {}}
-        />
-      </MemoryRouter>,
-    ),
-    onFlash,
-  };
 }
 async function fill(contract: PrimaryContract) {
   const method = screen.queryByRole("radio", { name: "API Key" });
