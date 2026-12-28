@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+
+const intake = process.argv[2] === "events";
+if (!intake && process.argv[2] !== "replays")
+  throw Error("Select events or replays");
+const files = [];
+function add(file, data) {
+  files.push({ file, data, encoding: "utf-8" });
+}
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+add(
+  "package.json",
+  JSON.stringify({ private: true, type: "module", engines: { node: "24.x" } }),
+);
+add("lib/storage.mjs", read("storage.mjs"));
+const boundary = "../../../apps/pages/server/json-boundary.mjs";
+add("lib/json-boundary.mjs", read(boundary));
+const route = intake ? "events" : "replays";
+add(`api/${route}.js`, `export {default} from "../lib/${route}.mjs";`);
+add(
+  `lib/${route}.mjs`,
+  read(`${route}.mjs`).replace(boundary, "./json-boundary.mjs"),
+);
+if (intake) {
+  add("public/robots.txt", "User-agent: *\nDisallow: /\n");
+} else {
+  add("public/index.html", read("index.html"));
+  add("public/viewer.js", read("viewer.js"));
+}
+add(
+  "vercel.json",
+  JSON.stringify({
+    regions: ["iad1"],
+    rewrites: intake ? [{ source: "/events", destination: "/api/events" }] : [],
+    headers: [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "X-Robots-Tag", value: "noindex" },
+          {
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          },
+        ],
+      },
+    ],
+  }),
+);
+process.stdout.write(JSON.stringify(files));
