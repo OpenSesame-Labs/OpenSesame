@@ -2,18 +2,19 @@ import type { CredentialItem } from "@opensesame/vault-core";
 import { afterEach, expect, it } from "vitest";
 import { readDeviceRows } from "../device-connector-records.js";
 import { kvForgetAll } from "../kv.js";
-import { vaultCredentialField } from "../vault-credential-custody.js";
+import { backupKey } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import { vaultCredentialField } from "../vault-credential-custody.js";
 import { readSecretBackendCredentialItems } from "./credential-custody.js";
-import { readEncryptedRemoteContinuity } from "./encrypted-remote-codec.js";
-import { createEncryptedRemoteContinuity } from "./encrypted-remote-continuity.js";
 import { createEncryptedRemoteBackend } from "./encrypted-remote.js";
 import {
   encryptedRemoteFixture,
   freshLocalVault,
 } from "./encrypted-remote.test-support.js";
+import { readEncryptedRemoteContinuity } from "./encrypted-remote-codec.js";
+import { createEncryptedRemoteContinuity } from "./encrypted-remote-continuity.js";
 import { saveSecretBackendConnection } from "./runtime.js";
-import { remoteDraft, runtimePassword } from "./runtime.test-support.js";
+import { remoteDraft } from "./runtime.test-support.js";
 import {
   hydrateSecretBackendConnections,
   readSecretBackendConnection,
@@ -86,7 +87,7 @@ it("preserves the authenticated floor on rename, fences the previous key referen
   expect(f.requests.filter((row) => row.method === "PUT")).toHaveLength(puts);
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await hydrateSecretBackendConnections();
   const cold = f.backend();
   const current = await cold.authenticate(f.config);
@@ -143,7 +144,7 @@ it("recovers a restored portable key floor before publishing a new device connec
   const backup = vaultStore.exportSealed();
   const pin = "51793624";
   await freshLocalVault(f.files, pin);
-  await vaultStore.importSealed(backup, runtimePassword, {
+  await vaultStore.importSealed(backup, await backupKey(backup), {
     adoptIdentity: false,
   });
   vaultStore.lock();

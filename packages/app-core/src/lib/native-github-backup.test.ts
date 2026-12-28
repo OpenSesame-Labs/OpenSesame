@@ -22,7 +22,7 @@ import {
   backUpVaultToSecretBackend,
   restoreVaultFromSecretBackend,
 } from "./secret-backends/backup-transfer.js";
-import { unwrapExportedVaultKey } from "./vault/offline-backup-file.js";
+import { sealTestVault, testVaultKey } from "./vault/passkey.test-support.js";
 import { VaultStore, vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
 
@@ -72,16 +72,16 @@ async function destination() {
   const project = await createProject(`Restore ${crypto.randomUUID()}`);
   await setActiveProject(project.id);
   const vault = new VaultStore();
-  await vault.createWithPin("68391527");
+  await sealTestVault(vault);
+  await vault.enrollPin("68391527");
   const kept = createItem("note", "Existing destination note");
   await vault.saveItem(kept);
   const identity = await ensureDeviceIdentityKey(vault.getSnapshot().tomb);
   return { vault, kept, identity };
 }
 
-it("uses actual Contents/ref TLS requests and independently decrypts ciphertext, then restores into a separate PIN vault", async () => {
+it("uses actual Contents/ref TLS requests and independently decrypts ciphertext, then restores into a separate passkey vault", async () => {
   await vaultStore.enrollPin("83619472");
-  await vaultStore.removePassword();
   const { entry, handle, backup, stored } = await prepared();
   const blob = fixture.state.files.get(backup.id);
   expect(blob).toBeDefined();
@@ -94,7 +94,7 @@ it("uses actual Contents/ref TLS requests and independently decrypts ciphertext,
     githubBackupToken,
   );
   const file = readVaultFile(stored.notes);
-  const raw = await unwrapExportedVaultKey(file.header, "83619472");
+  const raw = await testVaultKey(file.header);
   try {
     const encrypted = Buffer.from(file.body.ctB64, "base64");
     const decipher = createDecipheriv(

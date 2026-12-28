@@ -20,12 +20,12 @@ import {
   probeSecretBackend,
   saveSecretBackendConnection,
 } from "./runtime.js";
-import { runtimePassword } from "./runtime.test-support.js";
 import {
   hydrateSecretBackendConnections,
   readSecretBackendConnection,
 } from "./store.js";
 import { bindSecretBackendTransport } from "./transport.js";
+
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
@@ -60,7 +60,7 @@ it("saves and cold-reloads the encrypted native mode through the actual common f
   );
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await hydrateSecretBackendConnections();
   f.bind();
   const handle = await connectSecretBackend(saved.connectionId);
@@ -139,7 +139,7 @@ it("rejects genuine rollback through a newly activated saved runtime after cold 
   );
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await hydrateSecretBackendConnections();
   f.bind();
   f.state.bytes = old;
@@ -147,7 +147,7 @@ it("rejects genuine rollback through a newly activated saved runtime after cold 
     code: "stale",
   });
 });
-it("uses the mounted common runtime for sealed backup and restore into a different PIN vault", async () => {
+it("uses the mounted common runtime for sealed backup and restore into a different passkey vault", async () => {
   const f = await setup();
   const sourcePin = "73918426";
   await vaultStore.enrollPin(sourcePin);
@@ -179,7 +179,7 @@ it("uses the mounted common runtime for sealed backup and restore into a differe
     restoreVaultFromSecretBackend(cold, backup.id, pin),
   ).rejects.toThrow();
   expect(
-    await restoreVaultFromSecretBackend(cold, backup.id, sourcePin),
+    await restoreVaultFromSecretBackend(cold, backup.id, null),
   ).toBeGreaterThan(0);
   vaultStore.lock();
   kvForgetAll();
