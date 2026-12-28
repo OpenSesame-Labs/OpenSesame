@@ -75,6 +75,20 @@ test("CD-only paths do not select trunk TypeScript builds", () => {
   assert.deepEqual(plan.packages, []);
 });
 
+test("network harness, budgets and core transport changes select the Pages gate", () => {
+  const nodes = loadPackageNodes(repoRootFromHere());
+  for (const path of [
+    "apps/pages/scripts/lib/static-origin-harness.mjs",
+    "apps/pages/scripts/lib/network-budgets.mjs",
+    "packages/app-core/src/lib/network-transport.ts",
+  ]) {
+    assert.ok(
+      planBuildPackages([path], nodes).packages.includes("@opensesame/pages"),
+      path,
+    );
+  }
+});
+
 test("the real package and Cargo graphs include downstream deployables", () => {
   const root = repoRootFromHere();
   const packages = planBuildPackages(
