@@ -12,7 +12,7 @@ import { routeNativeGitlabAuthority } from "./lib/native-browser-gitlab-authorit
 import { nativeGitlabJourney } from "./lib/native-browser-gitlab-journey.mjs";
 import { routeNativeMcpAuthority } from "./lib/native-browser-mcp-authority.mjs";
 import { nativeMcpJourney } from "./lib/native-browser-public-journey.mjs";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 import { walk } from "./lib/verify-dist-checks.mjs";
 import { verifyDist } from "./verify-capability-graph.mjs";
@@ -81,7 +81,7 @@ try {
     );
     expectedFailures.push(nativeExpectedFailures(harness, page, authority));
     await page.goto(`${origin}${base}`);
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await nativeEnableConnections(page, base);
     results.push(
       await nativeMcpJourney(page, harness, authority, {
