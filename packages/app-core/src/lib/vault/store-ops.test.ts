@@ -8,11 +8,11 @@ import {
 import { describe, expect, it } from "vitest";
 import { kvDelete, kvGet, kvSet } from "../kv.js";
 import { PERSONAL_TOMB, readFile } from "../vfs.js";
+import { backupKey, sealTestVault } from "./passkey.test-support.js";
 import {
   ATTEMPTS_KEY,
   PREFS_CONFIG_PATH,
   VaultCorruptError,
-  WrongPasswordError,
   assertMasterPasswordPolicy,
   normalizeVaultPrefs,
 } from "./store.js";
@@ -23,12 +23,11 @@ import {
   clearVault,
   installStoreOperationsFixture,
   newStore,
-  unlockedStore,
+  passkeyStore,
 } from "./store-ops.fixture.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
 
 installStoreOperationsFixture();
-
 describe("assertMasterPasswordPolicy", () => {
   it("rejects short passwords and easy guesses", () => {
     expect(() => assertMasterPasswordPolicy("short")).toThrow(
@@ -40,13 +39,11 @@ describe("assertMasterPasswordPolicy", () => {
     expect(() => assertMasterPasswordPolicy(PASSWORD)).not.toThrow();
   });
 });
-
 describe("normalizeVaultPrefs edge cases", () => {
   it("tolerates null and partial input", () => {
     expect(normalizeVaultPrefs(null).theme).toBe("system");
     expect(normalizeVaultPrefs(undefined).clipboardClearSeconds).toBe(30);
   });
-
   it("clamps a nonsense auto-lock to Never", () => {
     expect(normalizeVaultPrefs({ autoLockMinutes: -5 }).autoLockMinutes).toBe(
       0,
@@ -60,7 +57,6 @@ describe("normalizeVaultPrefs edge cases", () => {
       }).autoLockMinutes,
     ).toBe(0);
   });
-
   it("forces a non-boolean signOutOnLock back off", () => {
     expect(
       normalizeVaultPrefs({
@@ -72,7 +68,7 @@ describe("normalizeVaultPrefs edge cases", () => {
 
 describe("VaultStore item mutations", () => {
   it("adds, updates, trashes, restores, and purges items", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const item = createItem("account", "Mail");
     await store.saveItem(item);
     expect(outsideAccounts(store.getSnapshot().items)).toHaveLength(1);
@@ -92,7 +88,7 @@ describe("VaultStore item mutations", () => {
   });
 
   it("empties the trash but keeps live items", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const keep = createItem("note", "Keep");
     const drop = createItem("note", "Drop");
     await store.addItems([keep, drop]);
@@ -104,7 +100,7 @@ describe("VaultStore item mutations", () => {
   });
 
   it("toggles favorites", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const item = createItem("note", "Fav");
     await store.saveItem(item);
     await store.toggleFavorite(item.id);
@@ -114,7 +110,7 @@ describe("VaultStore item mutations", () => {
   });
 
   it("replaces the whole collection", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     await store.saveItem(createItem("note", "Old"));
     const folder = await store.addFolder("Fresh");
     await store.replaceAll([createItem("note", "New")], [folder]);
@@ -123,7 +119,7 @@ describe("VaultStore item mutations", () => {
   });
 
   it("stamps updatedAt when an existing item is saved", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const item = createItem("note", "Stamp");
     item.updatedAt = "2000-01-01T00:00:00.000Z";
     await store.saveItem(item);
@@ -134,7 +130,7 @@ describe("VaultStore item mutations", () => {
 
 describe("VaultStore folders", () => {
   it("trims folder names and renames them", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const folder = await store.addFolder("  Personal  ");
     expect(folder.name).toBe("Personal");
 
@@ -143,7 +139,7 @@ describe("VaultStore folders", () => {
   });
 
   it("orphans items when their folder is deleted", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const folder = await store.addFolder("Soon gone");
     const item = createItem("note", "Orphan");
     item.folderId = folder.id;
@@ -157,7 +153,7 @@ describe("VaultStore folders", () => {
 
 describe("VaultStore import plans", () => {
   it("applies an import plan atomically and reports the count", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const folder = {
       id: crypto.randomUUID(),
       name: "Imported",
@@ -177,7 +173,7 @@ describe("VaultStore import plans", () => {
   });
 
   it("applies a manifest merge with adds, updates, and new folders", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const existing = createItem("account", "Existing");
     await store.saveItem(existing);
 
@@ -205,7 +201,7 @@ describe("VaultStore import plans", () => {
   });
 
   it("ignores an empty manifest merge plan", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const before = store.getSnapshot();
     await store.applyManifestMerge({ adds: [], updates: [], newFolders: [] });
     expect(store.getSnapshot()).toBe(before);
@@ -219,25 +215,29 @@ describe("VaultStore sealed export and import", () => {
   });
 
   it("round-trips items through an encrypted export", async () => {
-    const source = await unlockedStore();
+    const source = await passkeyStore();
     const item = createItem("account", "Portable");
     await source.saveItem(item);
     const exported = source.exportSealed();
 
-    // A second device: same password, empty vault.
+    // A second device: its own passkey, empty vault.
     clearVault();
-    const target = await unlockedStore();
-    await expect(target.importSealed(exported, PASSWORD)).resolves.toBe(1);
+    const target = await passkeyStore();
+    await expect(
+      target.importSealed(exported, await backupKey(exported)),
+    ).resolves.toBe(1);
     expect(
       outsideAccounts(target.getSnapshot().items).map((i) => i.name),
     ).toEqual(["Portable"]);
 
     // Importing the same file again merges nothing.
-    await expect(target.importSealed(exported, PASSWORD)).resolves.toBe(0);
+    await expect(
+      target.importSealed(exported, await backupKey(exported)),
+    ).resolves.toBe(0);
   });
 
   it("seals chosen items alone, which a vault merges and never restores in its place", async () => {
-    const source = await unlockedStore();
+    const source = await passkeyStore();
     const note = createItem("note", "Only this");
     await source.saveItem(note);
     await source.saveItem(createItem("account", "Stays home"));
@@ -246,15 +246,17 @@ describe("VaultStore sealed export and import", () => {
     expect(exported).not.toContain("Only this");
     // Into the vault it came from, even as a fresh-vault restore: nothing goes.
     const take = { adoptIdentity: true };
-    await expect(source.importSealed(exported, PASSWORD, take)).resolves.toBe(
-      0,
-    );
+    await expect(
+      source.importSealed(exported, await backupKey(exported), take),
+    ).resolves.toBe(0);
     const names = (s: typeof source) =>
       outsideAccounts(s.getSnapshot().items).map((i) => i.name);
     expect(names(source).sort()).toEqual(["Only this", "Stays home"]);
     clearVault();
-    const target = await unlockedStore();
-    await expect(target.importSealed(exported, PASSWORD)).resolves.toBe(1);
+    const target = await passkeyStore();
+    await expect(
+      target.importSealed(exported, await backupKey(exported)),
+    ).resolves.toBe(1);
     expect(names(target)).toEqual(["Only this"]);
     await expect(target.exportSealedItems(new Set(["gone"]))).rejects.toThrow(
       /nothing to export/,
@@ -264,7 +266,7 @@ describe("VaultStore sealed export and import", () => {
   });
 
   it("rejects files that are not vault exports", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     await expect(store.importSealed("not json {{{", PASSWORD)).rejects.toThrow(
       /not valid JSON/,
     );
@@ -276,13 +278,13 @@ describe("VaultStore sealed export and import", () => {
     ).rejects.toThrow(/not an OpenSesame vault export/);
   });
 
-  it("rejects the wrong password for the export", async () => {
-    const source = await unlockedStore();
+  it("rejects any password for the passkey export", async () => {
+    const source = await passkeyStore();
     await source.saveItem(createItem("note", "Secret"));
     const exported = source.exportSealed();
     await expect(
       source.importSealed(exported, "definitely wrong password"),
-    ).rejects.toBeInstanceOf(WrongPasswordError);
+    ).rejects.toThrow(/passkey/);
   });
 });
 
@@ -293,7 +295,7 @@ describe("VaultStore session lifecycle", () => {
     const unsubscribe = store.subscribe(() => {
       calls += 1;
     });
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const afterCreate = calls;
     expect(afterCreate).toBeGreaterThan(0);
 
@@ -303,7 +305,7 @@ describe("VaultStore session lifecycle", () => {
   });
 
   it("runs lock handlers and supports removing them", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     let locks = 0;
     const off = store.onLock(() => {
       locks += 1;
@@ -323,7 +325,7 @@ describe("VaultStore session lifecycle", () => {
   });
 
   it("fails PIN unlock like a wrong secret when no PIN is enrolled", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     store.lock();
     await expect(store.unlockWithPin("48291037")).rejects.toThrow(
       /did not unlock/,
@@ -339,7 +341,9 @@ describe("VaultStore session lifecycle", () => {
     );
     const store = newStore();
     expect(store.getSnapshot().lockedOutUntil).not.toBeNull();
-    await expect(store.unlock(PASSWORD)).rejects.toThrow(/Too many attempts/);
+    await expect(store.unlockWithPasskey()).rejects.toThrow(
+      /Too many attempts/,
+    );
     await expect(store.unlockWithPin("48291037")).rejects.toThrow(
       /Too many attempts/,
     );
@@ -349,13 +353,13 @@ describe("VaultStore session lifecycle", () => {
   });
 
   it("calls a tampered body corrupt, not the password wrong", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     await store.saveItem(createItem("note", "Kept"));
     store.lock();
     // Not something this vault key can open.
     kvSet(BODY_KEY, JSON.stringify({ ivB64: "AAAA", ctB64: "AAAA" }));
     const reopened = newStore();
-    await expect(reopened.unlock(PASSWORD)).rejects.toBeInstanceOf(
+    await expect(reopened.unlockWithPasskey()).rejects.toBeInstanceOf(
       VaultCorruptError,
     );
   });
@@ -370,7 +374,7 @@ describe("VaultStore session lifecycle", () => {
   });
 
   it("does not rehydrate over an unlocked session", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     kvDelete(HEADER_KEY);
     store.rehydrate();
     expect(store.getSnapshot().status).toBe("unlocked");
@@ -383,7 +387,7 @@ describe("VaultStore session lifecycle", () => {
       JSON.stringify({ autoLockMinutes: 15, theme: "dark" }),
     );
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     expect(store.getSnapshot().prefs.autoLockMinutes).toBe(0);
     expect(store.getSnapshot().prefs.theme).toBe("dark");
     expect(kvGet(LEGACY_PREFS_KEY)).toBeNull();

@@ -3,9 +3,10 @@ import * as kv from "../kv.js";
 import * as orgs from "../orgs.js";
 import * as projects from "../projects.js";
 import * as vfs from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import * as preferences from "./prefs-io.js";
 import * as selfAuth from "./self-authenticator.js";
-import { PASSWORD, newStore } from "./store-ops.fixture.js";
+import { newStore } from "./store-ops.fixture.js";
 import {
   MARKER_PATH,
   deferred,
@@ -19,7 +20,7 @@ installUnlockRacesFixture();
 
 it("a retired projects hydration never republishes decrypted project names", async () => {
   const source = newStore();
-  await source.create(PASSWORD);
+  await sealTestVault(source);
   const sibling = `prj_${crypto.randomUUID()}`;
   await vfs.registerTomb(sibling);
   await vfs.writeFile(
@@ -59,7 +60,7 @@ it("a retired projects hydration never republishes decrypted project names", asy
     }
     return result;
   });
-  const refused = expect(store.unlock(PASSWORD)).rejects.toThrow(
+  const refused = expect(store.unlockWithPasskey()).rejects.toThrow(
     /no longer pending/,
   );
   await started.promise;
@@ -79,7 +80,7 @@ it("a retired projects hydration never republishes decrypted project names", asy
 
 it("a queued lock before org hydration resumes never restores the sealed selection", async () => {
   const source = newStore();
-  await source.create(PASSWORD);
+  await sealTestVault(source);
   await vfs.writeFile(
     "personal",
     orgs.ORG_PROFILE_CONFIG_PATH,
@@ -94,7 +95,7 @@ it("a queued lock before org hydration resumes never restores the sealed selecti
       queueMicrotask(() => store.lock());
     return bytes;
   });
-  await expect(store.unlock(PASSWORD)).rejects.toThrow(/no longer pending/);
+  await expect(store.unlockWithPasskey()).rejects.toThrow(/no longer pending/);
   expect(store.isUnlocked()).toBe(false);
   expect(orgs.activeOrgProfileId()).toBe(orgs.GUEST_PROFILE_ID);
 });
@@ -124,7 +125,7 @@ it("transport refusal clears the original key even when the transport identity c
 
 it("a delayed failed preference write cannot disable a subsequently enabled idle lock", async () => {
   const store = newStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.commitPrefs({ autoLockMinutes: 0, theme: "system" });
   await store.flushPendingWrites();
   const started = deferred();

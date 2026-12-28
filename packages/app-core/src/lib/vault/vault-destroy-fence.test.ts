@@ -10,9 +10,8 @@ import {
   announceVaultDestroyed,
   resetVaultDestroyChannelForTest,
 } from "./lock-events.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { VaultStore } from "./store.js";
-
-const PASSWORD = "correct horse battery staple";
 
 beforeEach(() => {
   kvForgetAll();
@@ -31,9 +30,9 @@ beforeEach(() => {
 describe("vault destruction fencing", () => {
   it("keeps the header when another open session fences destruction", async () => {
     const open = new VaultStore();
-    await open.create(PASSWORD);
+    await sealTestVault(open);
     const destroyer = new VaultStore();
-    await destroyer.unlock(PASSWORD);
+    await destroyer.unlockWithPasskey();
     const tomb = open.getSnapshot().tomb;
     expect(kvGet(tombFileKey(tomb, HEADER_PATH))).not.toBeNull();
 
@@ -54,7 +53,7 @@ describe("vault destruction fencing", () => {
 
   it("locks an open session when another tab announces the destruction", async () => {
     const open = new VaultStore();
-    await open.create(PASSWORD);
+    await sealTestVault(open);
     const tomb = open.getSnapshot().tomb;
     expect(open.isUnlocked()).toBe(true);
     announceVaultDestroyed(tomb);
