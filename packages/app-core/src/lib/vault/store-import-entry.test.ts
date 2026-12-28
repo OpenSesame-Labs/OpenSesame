@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 /** Held code loading over genuine store ownership and real sealed-export crypto. */
+
 import {
   createItem,
   createVault,
@@ -18,12 +19,12 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { storeImportEntrySeams } from "./store-import-entry.js";
-import type { ImportOptions } from "./store-import.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import type { ImportOptions } from "./store-import.js";
+import { storeImportEntrySeams } from "./store-import-entry.js";
 
 const PASSWORD = "genuine sealed import source password 49375";
-const TARGET_PASSWORD = "genuine sealed import destination password 68245";
 const originalLoad = storeImportEntrySeams.load;
 const stores: VaultStore[] = [];
 const keys: Uint8Array[] = [];
@@ -118,7 +119,7 @@ async function backup() {
 async function destination() {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(TARGET_PASSWORD);
+  await sealTestVault(store);
   await store.flushPendingWrites();
   return store;
 }
@@ -170,7 +171,7 @@ it("holds an immutable consuming raw-key request, then genuinely decrypts and pe
   const cold = new VaultStore();
   stores.push(cold);
   cold.rehydrate();
-  await cold.unlock(TARGET_PASSWORD);
+  await cold.unlockWithPasskey();
   expect(cold.getSnapshot().items.map((item) => item.name)).toEqual([
     "Held original backup",
   ]);
@@ -222,7 +223,7 @@ it("denies a held restore after the real destination locks and opens a new sessi
   const pending = track(target.importSealed(source.text, source.raw()));
   await held.seen.promise;
   target.lock();
-  await target.unlock(TARGET_PASSWORD);
+  await target.unlockWithPasskey();
   const before = sealedState();
   const refused = expect(pending).rejects.toThrow();
   held.gate.release();

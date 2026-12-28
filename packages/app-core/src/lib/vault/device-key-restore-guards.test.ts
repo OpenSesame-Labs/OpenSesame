@@ -5,7 +5,6 @@
  * device's own key record is the one that cannot be read.
  */
 
-/** @vitest-environment jsdom */
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
@@ -28,11 +27,11 @@ import {
   writeFile,
 } from "../vfs.js";
 import { offlineBackupFile, sealedVaultText } from "./offline-backup-file.js";
-import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
+/** @vitest-environment jsdom */
+import { backupKey, sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 
-const PASSWORD = "correct horse battery staple";
-const OTHER_PASSWORD = "fourteen ungulate carriage nail";
 const KEY_FILE = "config/device-identity-key";
 const TAKE = { adoptIdentity: true } as const;
 const carrier = { ...deviceKeyCarrier };
@@ -51,9 +50,9 @@ function wipeDevice(): void {
   forgetDeviceIdentityKeyInFlightForTests();
 }
 
-async function newVault(password: string): Promise<VaultStore> {
+async function newVault(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(password);
+  await sealTestVault(store);
   installDeviceKeyCarrier(() => bodyPortOf(store));
   return store;
 }
@@ -70,7 +69,7 @@ type KeyedBackup = { text: string; id: string };
 
 /** A backup of a vault that has its own identity key. */
 async function backupWithKey(): Promise<KeyedBackup> {
-  const source = await newVault(PASSWORD);
+  const source = await newVault();
   const id = await principal();
   await settle(source);
   const { header, tomb } = source.getSnapshot();
@@ -102,14 +101,14 @@ afterEach(async () => {
 describe("a vault another tab gave something to after the choice was made", () => {
   it("refuses, puts the tomb's key back, and leaves the other tab's edit alone", async () => {
     const backup = await backupWithKey();
-    const tabA = await newVault(OTHER_PASSWORD);
+    const tabA = await newVault();
     const own = await principal();
     await settle(tabA);
 
     // Tab B opens the same vault and writes: tab A still holds an empty body.
     const tabB = new VaultStore();
     tabB.rehydrate();
-    await tabB.unlock(OTHER_PASSWORD);
+    await tabB.unlockWithPasskey();
     await tabB.saveItem(createItem("note", "Written in tab B"));
     await settle(tabB);
     expect(tabA.getSnapshot().items).toHaveLength(0);
@@ -117,7 +116,7 @@ describe("a vault another tab gave something to after the choice was made", () =
     // The coherent authenticated header remains stable, while the peer BODY
     // refresh reveals another tab's edit before identity adoption can commit.
     await expect(
-      tabA.importSealed(backup.text, PASSWORD, TAKE),
+      tabA.importSealed(backup.text, await backupKey(backup.text), TAKE),
     ).rejects.toThrow(
       "This vault changed in another tab. Restore the backup again.",
     );
@@ -129,7 +128,7 @@ describe("a vault another tab gave something to after the choice was made", () =
     await settle(tabA);
     const next = new VaultStore();
     next.rehydrate();
-    await next.unlock(OTHER_PASSWORD);
+    await next.unlockWithPasskey();
     expect(next.getSnapshot().items.map((item) => item.name)).toEqual([
       "Written in tab B",
     ]);
@@ -140,9 +139,9 @@ describe("a browser with no Web Locks", () => {
   it("ignores the choice: the backup's key is not taken and the vault's tomb is left without one", async () => {
     const backup = await backupWithKey();
     vi.stubGlobal("navigator", {});
-    const target = await newVault(OTHER_PASSWORD);
+    const target = await newVault();
 
-    await target.importSealed(backup.text, PASSWORD, TAKE);
+    await target.importSealed(backup.text, await backupKey(backup.text), TAKE);
 
     await expect(readFile(PERSONAL_TOMB, KEY_FILE)).rejects.toMatchObject({
       code: "not-found",
@@ -155,11 +154,15 @@ describe("a browser with no Web Locks", () => {
 describe("a device whose own key record cannot be read", () => {
   it("takes nothing, leaves the record as it is, and does not call the backup's key unusable", async () => {
     const backup = await backupWithKey();
-    const target = await newVault(OTHER_PASSWORD);
+    const target = await newVault();
     const garbage = new TextEncoder().encode("{ not a key record");
     await writeFile(PERSONAL_TOMB, KEY_FILE, garbage);
 
-    const added = await target.importSealed(backup.text, PASSWORD, TAKE);
+    const added = await target.importSealed(
+      backup.text,
+      await backupKey(backup.text),
+      TAKE,
+    );
 
     expect(added).toBe(0);
     expect(
