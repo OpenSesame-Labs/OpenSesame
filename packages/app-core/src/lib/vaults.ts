@@ -321,10 +321,19 @@ export async function switchToGuest(): Promise<void> {
   await enqueueVaultMutation(async () => switchToGuestNow());
 }
 
+/** Never copy a legacy typed wrap into a new vault. */
+export function canShareVaultKey(
+  header: ReturnType<typeof vaultStore.getSnapshot>["header"],
+): boolean {
+  return Boolean(
+    header?.unlocks?.passkey && !header.unlocks.pin && !header.wrap,
+  );
+}
+
 /**
  * Seal a new vault. `shareKey` forks this session's key into it so it opens
  * without a prompt from then on; otherwise it is created empty and its own
- * seal ceremony (passkey, PIN or password) is what comes next.
+ * passkey ceremony is what comes next.
  */
 async function sealNewVaultDefault(
   name: string,
@@ -333,6 +342,12 @@ async function sealNewVaultDefault(
   return enqueueVaultMutation(async () => {
     if (options.shareKey && isGuestVaultId(vaultStore.getSnapshot().tomb))
       throw new Error("A guest vault cannot share its key with another vault.");
+    if (
+      options.shareKey &&
+      !canShareVaultKey(vaultStore.getSnapshot().header)
+    ) {
+      throw new Error("Only a passkey-protected vault can share its key.");
+    }
     const project = await createProject(name);
     await setActiveProject(project.id);
     await enterActiveProjectScope(options.shareKey);
