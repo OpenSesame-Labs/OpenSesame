@@ -76,6 +76,7 @@ export const TRUSTED_CONTACTS_GOALS: readonly GuideGoalDescriptor[] = [
       'wait route "/settings/security" timeout=15000',
       'focus "settings.trusted-contacts-circles" "Add anyone missing from People in your local directory. Return here to choose them for your circle." side=top',
       'focus "circle.new" "Start or edit your circle here. Ask each person to enroll a passkey if needed, then select the people you trust." side=bottom',
+      'wait target "circle.new" event=activate timeout=60000',
       'success "Before saving, check Required approvals. You will need that many people present to unlock your vault."',
       "end",
     ].join("\n"),
