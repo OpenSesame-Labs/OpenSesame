@@ -36,6 +36,7 @@ import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { CeremonyRow } from "../../sections/settings/CeremonyRow.js";
 
 const NOTICE_ID = "push-on-this-device";
+
 export { PUSH_SUBSCRIPTION_KEY };
 
 type Credentials = { baseUrl: string; accessToken: string } | null;
@@ -67,7 +68,7 @@ async function turnPush(
         id: NOTICE_ID,
         tone: "warn",
         title: "Push on this device",
-        body: "Push is off on this device. The sign-in service was not told, so it may still list it.",
+        body: "Notifications are off here. Your sign-in service wasn’t notified and may still list this device.",
       });
     }
     return false;
