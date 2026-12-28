@@ -78,10 +78,6 @@ it("mounts shared controls on the saved native bucket and really encrypts, uploa
     target: { value: id },
   });
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   await waitFor(() =>
     expect(vaultStore.getSnapshot().items).toEqual(
       expect.arrayContaining([

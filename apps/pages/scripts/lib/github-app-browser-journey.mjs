@@ -21,6 +21,7 @@ import {
 } from "./github-app-browser-setup.mjs";
 import { lockVault } from "./pages-journey.mjs";
 import { openBrowserBackup } from "./secret-backend-backup-oracle.mjs";
+import { dismissNextPasskey } from "./synced-passkey.mjs";
 
 const fingerprint = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -72,18 +73,13 @@ async function openRestore(page) {
   ).toHaveCount(0);
   return form;
 }
-async function restoreAt(page, pin, { failure = false } = {}) {
+async function restoreAt(page, { dismissed = false } = {}) {
   const form = await openRestore(page);
-  const credential = form.getByLabel("Backup password or PIN", { exact: true });
-  await credential.fill(pin);
+  if (dismissed) await dismissNextPasskey(page);
   await form
-    .getByRole("button", {
-      name: "Restore encrypted vault backup",
-      exact: true,
-    })
+    .getByRole("button", { name: "Restore with passkey", exact: true })
     .click();
-  await expect(credential).toHaveValue("");
-  if (failure) {
+  if (dismissed) {
     await form.locator(".status-mark--err").waitFor();
     await expect(form.locator(".status-mark--ok")).toHaveCount(0);
   } else
@@ -336,8 +332,8 @@ export async function destinationJourney(owner, source, options) {
     source.remote,
     "binding existing recovery repository",
   );
-  await restoreAt(page, "82946731", { failure: true });
-  unchangedRemote(fixture, repo, source.remote, "wrong backup PIN");
+  await restoreAt(page, { dismissed: true });
+  unchangedRemote(fixture, repo, source.remote, "dismissed passkey");
   const failed = await exportedBody(
     page,
     `${width}-destination-after-refusal`,
@@ -345,15 +341,15 @@ export async function destinationJourney(owner, source, options) {
   );
   assert.ok(
     fingerprint(failed.items) === fingerprint(original.items),
-    "Wrong PIN changes no destination items",
+    "A dismissed passkey changes no destination items",
   );
   assert.ok(
     fingerprint(failed.deviceIdentityKey) ===
       fingerprint(original.deviceIdentityKey),
-    "Wrong PIN changes no destination identity",
+    "A dismissed passkey changes no destination identity",
   );
   await githubPage(page, base);
-  await restoreAt(page, "");
+  await restoreAt(page);
   unchangedRemote(
     fixture,
     repo,
@@ -382,12 +378,12 @@ export async function destinationJourney(owner, source, options) {
   await withdrawApp(page, options);
   record(
     "recovery",
-    "Different PIN/identity, wrong-PIN refusal, read-only merge, explicit write and genuine autosync verified",
+    "Different PIN/identity, dismissed-passkey refusal, read-only merge, explicit write and genuine autosync verified",
   );
   return {
     independentDestination: true,
     sourcePreservedUntilExplicitWrite: true,
-    wrongPinRefused: true,
+    dismissedPasskeyRefused: true,
     mergedOwnIdentity: true,
     coldRevalidated: true,
     appWithdrawal: true,

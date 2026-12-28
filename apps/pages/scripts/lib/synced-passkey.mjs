@@ -80,3 +80,14 @@ export function syncedPasskey() {
       { prefix, material, origin },
     );
 }
+
+/** The person dismisses the browser's next passkey sheet. */
+export async function dismissNextPasskey(page) {
+  await page.evaluate(() => {
+    const { get } = navigator.credentials;
+    navigator.credentials.get = async () => {
+      navigator.credentials.get = get;
+      throw new DOMException("Dismissed", "NotAllowedError");
+    };
+  });
+}

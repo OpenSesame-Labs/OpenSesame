@@ -23,10 +23,7 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
-import {
-  runtimePassword,
-  sealRuntimeVault,
-} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
@@ -203,12 +200,7 @@ it("configures, cold reloads, backs up and restores through shared forms into a 
   fireEvent.change(screen.getByLabelText("Backup name or ID"), {
     target: { value: id },
   });
-
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   await screen.findByRole("img", {
     name: "1 items restored from encrypted backup",
   });
@@ -275,9 +267,6 @@ async function heldWithdrawal(method: "POST" | "GET", withdrawal: Withdrawal) {
     });
     fireEvent.change(screen.getByLabelText("Backup name or ID"), {
       target: { value: saved.getAttribute("value") ?? "" },
-    });
-    fireEvent.change(screen.getByLabelText("Backup password or PIN"), {
-      target: { value: runtimePassword },
     });
   }
   mounted.onFlash.mockClear();

@@ -18,6 +18,7 @@ import {
 } from "@opensesame/app-core/lib/projects.js";
 import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import * as github from "@opensesame/app-core/lib/vault-backup-github.js";
 import { stopVaultBackupObserver } from "@opensesame/app-core/lib/vault-backup-observer.js";
 import { syncVaultBackup } from "@opensesame/app-core/lib/vault-backup-sync.js";
@@ -88,10 +89,7 @@ async function readThroughMountedControls() {
     ).toBeTruthy(),
   );
 }
-async function submitRestore(pin: string) {
-  fireEvent.change(screen.getByLabelText("Backup password or PIN"), {
-    target: { value: pin },
-  });
+function submitRestore() {
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
 }
 async function explicitlyBackUpMergedVault() {
@@ -140,13 +138,16 @@ it("restores actual provider ciphertext through mounted shared controls into a d
   expect(
     screen.queryByRole("button", { name: "Back up encrypted vault" }),
   ).toBeNull();
-  await submitRestore("94720361");
+  vi.mocked(
+    unlockMethodsSeams.getPasskeyUnlockCeremonyFor,
+  ).mockRejectedValueOnce(new DOMException("Cancelled", "NotAllowedError"));
+  submitRestore();
   await waitFor(() => {
     const form = screen.getByRole("form", { name: "Restore vault backup" });
     expect(form.querySelector(".status-mark--err")).toBeTruthy();
     expect(
       screen
-        .getByRole("button", { name: "Restore encrypted vault backup" })
+        .getByRole("button", { name: "Restore with passkey" })
         .getAttribute("aria-busy"),
     ).toBeNull();
   });
@@ -155,16 +156,12 @@ it("restores actual provider ciphertext through mounted shared controls into a d
       .getSnapshot()
       .items.some((item) => item.id === fixture.source.id),
   ).toBe(false);
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   expect(fixture.contents?.toString()).toBe(ciphertext);
   expect(fixture.head).toBe(sourceCommit);
   expect(fixture.requests.filter((row) => row.method === "PUT")).toHaveLength(
     1,
   );
-  await submitRestore("");
+  submitRestore();
   await waitFor(() =>
     expect(
       screen.getByRole("img", { name: /items restored from encrypted backup/ }),

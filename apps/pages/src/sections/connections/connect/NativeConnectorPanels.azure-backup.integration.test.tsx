@@ -160,10 +160,6 @@ it("saves one native credential, cold reloads and uses unchanged shared backup/r
     target: { value: id },
   });
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   await screen.findByRole("img", {
     name: "1 items restored from encrypted backup",
   });

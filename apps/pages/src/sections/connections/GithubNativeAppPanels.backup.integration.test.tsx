@@ -224,10 +224,6 @@ it("the full native parent composes the installed App summary once, selects a re
   await screen.findByRole("img", {
     name: /items restored from encrypted backup/u,
   });
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   expect(vaultStore.getSnapshot().items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: kept.id }),
