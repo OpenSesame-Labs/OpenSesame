@@ -26,6 +26,7 @@ const CORE_INFRA = [
   "gesture-help",
   "pane-trail",
   "use-narrow",
+  "use-artwork-ready",
   "vault-list-path",
   // `?f=login` is the retired name of `?f=account` (ADR 0172): the vault list and rail read it.
   "vault-filter-slug",

@@ -1,6 +1,6 @@
-import { readCanvas2d } from "./canvas-context.js";
-import { nowMs } from "./cipher-timings.js";
 import { type DecryptRun, cursorSlot, isSettled, pruneRuns } from "./cipher.js";
+import { readCanvas2d } from "./cipher-resize.js";
+import { nowMs } from "./cipher-timings.js";
 import {
   DRAW_CALIBRATION,
   type Layout,
