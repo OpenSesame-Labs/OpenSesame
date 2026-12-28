@@ -90,7 +90,7 @@ function NativeRevocationConfirmation({
       <div>
         <StatusMark
           tone="warn"
-          label="Provider revocation guide is unavailable. Try again after the authorization operation finishes."
+          label="Wait for sign-in to finish, then reopen the guide."
         />
         <IconKey
           small
@@ -139,7 +139,7 @@ function NativeRevocationConfirmation({
       {!instructions.canConfirm ? (
         <StatusMark
           tone="warn"
-          label="This provider authorization requires recovery before confirmation. Review the guide and retry cleanup."
+          label="Follow the guide and retry cleanup before confirming."
         />
       ) : null}
     </fieldset>
