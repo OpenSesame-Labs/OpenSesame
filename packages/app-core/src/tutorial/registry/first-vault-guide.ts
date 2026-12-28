@@ -1,14 +1,7 @@
 /** The parts of the first-vault walkthrough share one title and goal. */
 
-/**
- * The create page, walked: a password, the same again, one button. Two short
- * lines each, all a 320px phone has room for above its keyboard; the page
- * itself says what makes a good password.
- */
 const CREATE_STEPS = [
-  'focus "unlock.create-password" "Choose a vault password. Use at least 12 characters." side=bottom',
-  'focus "unlock.create-confirm" "Repeat your vault password." side=bottom',
-  'focus "unlock.create" "Select Create my vault." side=top',
+  'focus "unlock.create" "Select Create my vault and approve the passkey prompt." side=top',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 
@@ -16,7 +9,7 @@ const CREATE_STEPS = [
  * Counted steps of the walk above (every presenting beat but the closing one,
  * per `planGuideSteps`). The shell's continuation resumes after them.
  */
-export const FIRST_VAULT_GATE_WALK_STEPS = 3;
+export const FIRST_VAULT_GATE_WALK_STEPS = 1;
 
 /** The create page's walk; the shell continues it once the vault is open. */
 export function firstVaultGateGuide(): string {
@@ -25,17 +18,9 @@ export function firstVaultGateGuide(): string {
   );
 }
 
-/** Seal with a PIN instead: the device-key form's own fields. */
-export const FIRST_VAULT_PIN_STEPS = [
-  'focus "unlock.seal-pin-entry" "Enter a PIN of 8 or more characters." side=top',
-  'focus "unlock.seal-pin-confirm" "Enter the same PIN again." side=top',
-  'focus "unlock.seal" "Select Create vault with PIN." side=top',
-  'wait state "vault.unlocked" is=true timeout=60000',
-] as const;
-
 /** Seal with a passkey: one ceremony, so its step holds until it is done. */
 export const FIRST_VAULT_PASSKEY_STEPS = [
-  'focus "unlock.seal-actions" "Select Create vault with passkey, then approve the prompt. If it does not work, select PIN, or Use a password instead." side=right',
+  'focus "unlock.seal-actions" "Select Create vault with passkey, then approve the prompt. Use a device or security key that supports PRF." side=right',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 

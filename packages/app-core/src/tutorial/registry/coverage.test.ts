@@ -32,9 +32,6 @@ function collectTargets(guide: string, pointed: Set<string>): void {
   for (const match of guide.matchAll(/(?:focus|wait target) "([^"]+)"/g)) {
     if (match[1]) pointed.add(match[1]);
   }
-  if (guide.includes('focus "unlock.methods" "Select PIN, then select Next.')) {
-    pointed.add("unlock.seal-pin");
-  }
 }
 
 function pointedAt(): ReadonlySet<string> {

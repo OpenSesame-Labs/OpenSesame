@@ -3,7 +3,7 @@
 export const tutorialPins = Object.freeze({
   "access-goals":
     "a2b8695984d89f5cff21e4a0120cbd2158aa16a9da7baae900345327996d1543",
-  areas: "86a801ffed4b9803667a2e4759a4f09b23bb2b50b6ae1c4da9e3cc68a46efa0c",
+  areas: "60e47fb63cc5fdeab9f43d27bb2f2eaf4d0a1f6f0d98de319f8fea03e3c34f78",
   "authority-help":
     "4f167e9ac40a96addd300ddc723117777e40d05d64d1a9f24d5d683ddcbd072c",
   "capability-tutorials":
@@ -33,7 +33,7 @@ export const tutorialPins = Object.freeze({
   "section-nav-goals":
     "73e84986d1f05a616c29f979ea741d2876b73caf39abaa64f847faccd6414b9b",
   "settings-goals":
-    "450e38269ec67fe6bf1af1ab9bbcfa5fad17c116d66c32c6f8f0e7220d6a6a10",
+    "ab7f9d92185e72ea42cc9b2d90b93d2046ae247db6023b89990f48694f1fa172",
   "shell-catalog":
     "5cd00570720724e4150977a2ae437fe1da40bf665d68c8df52276b42bdb543b7",
   "vault-catalog":
