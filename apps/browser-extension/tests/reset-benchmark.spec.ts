@@ -193,17 +193,20 @@ for (let idCase = first; idCase < last; idCase++)
           const settings = await context.newPage();
           settings.setDefaultTimeout(7000);
           await settings.goto(`chrome://extensions/?id=${id}`);
-          await settings
-            .getByRole("button", { name: "Developer mode", exact: true })
-            .click();
+          // Chromium exposes these controls as switches in newer builds.
+          const toggle = (name: string) => {
+            const options = { name, exact: true };
+            return settings
+              .getByRole("button", options)
+              .or(settings.getByRole("switch", options));
+          };
+          await toggle("Developer mode").click();
           await settings.locator("#allow-incognito").click();
           await expect(settings.locator("#allow-incognito")).toHaveJSProperty(
             "checked",
             true,
           );
-          await expect(
-            settings.getByRole("button", { name: "On, extension enabled" }),
-          ).toBeVisible();
+          await expect(toggle("On, extension enabled")).toBeVisible();
           const page = await context.newPage();
           page.setDefaultTimeout(7000);
           await expect(async () => {
@@ -211,7 +214,11 @@ for (let idCase = first; idCase < last; idCase++)
           }).toPass({ timeout: 5000 });
           await page.locator("#host").fill(fixture.base);
           await page.locator("#save").click();
-          await expect(page.locator("#status")).toContainText(fixture.base);
+          await expect(page.locator("#save-hint")).toHaveText("Address saved.");
+          await expect(page.locator("#host")).toHaveValue(fixture.base);
+          await expect(page.locator("#status")).toContainText(
+            "Local server: connected",
+          );
           await page.goto(`chrome-extension://${id}/options.html`);
           await page.locator("#token").fill("loopback-fixture");
           await page.locator("#token-save").click();
