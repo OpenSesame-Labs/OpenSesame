@@ -1,3 +1,27 @@
+/* Reserve space so the reminder never covers the saved item's controls. */
+.backup-reminder {
+  flex: none;
+  max-block-size: 45dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.backup-reminder summary {
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.backup-reminder .backup-reminder__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.backup-reminder__options p {
+  flex: 1 1 14rem;
+}
+
 .recommendation-seat {
   flex: none;
 }
@@ -32,28 +56,4 @@
     + .recommendation-seat:not(:focus-within, :has([data-reviewing])) {
     display: none;
   }
-}
-
-/* Reserve space so the reminder never covers the saved item's controls. */
-.backup-reminder {
-  flex: none;
-  max-block-size: 45dvh;
-  overflow-y: auto;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-}
-.backup-reminder summary {
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.backup-reminder .backup-reminder__options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-.backup-reminder__options p {
-  flex: 1 1 14rem;
 }
