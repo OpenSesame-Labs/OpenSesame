@@ -386,3 +386,5 @@ fn origins_canonicalize_the_way_a_rotation_target_does() {
         assert_eq!(canonical_origin(bad), None, "{bad}");
     }
 }
+
+mod native_form;
