@@ -22,9 +22,9 @@ import { deliveryGate } from "./browser-operation-loading.fixture.js";
 type Realm = typeof import("./browser-operation-loading.realm.js");
 const originalCallable = z.function();
 const originalInstanceOperations = z.object({
-  create: z.custom<Realm["VaultStore"]["prototype"]["create"]>(
-    (value) => originalCallable.safeParse(value).success,
-  ),
+  createWithPasskey: z.custom<
+    Realm["VaultStore"]["prototype"]["createWithPasskey"]
+  >((value) => originalCallable.safeParse(value).success),
   saveItem: z.custom<Realm["VaultStore"]["prototype"]["saveItem"]>(
     (value) => originalCallable.safeParse(value).success,
   ),
@@ -104,8 +104,6 @@ function trackHeld<T extends HeldOperation>(operation: T, gate: Delivery): T {
   return operation;
 }
 
-const PASSWORD = "correct horse battery staple";
-
 beforeAll(async () => {
   priorHost = host();
   cacheDir = await mkdtemp(join(tmpdir(), "opensesame-protector-loader-"));
@@ -169,19 +167,19 @@ afterAll(async () => {
 async function owner(): Promise<VaultStore> {
   const store = new realm.VaultStore();
   const originalOperations = originalInstanceOperations.parse(store);
-  expect(originalOperations.create).toBe(store.create);
+  expect(originalOperations.createWithPasskey).toBe(store.createWithPasskey);
   expect(originalOperations.saveItem).toBe(store.saveItem);
   stores.push(store);
-  await store.create(PASSWORD);
+  await store.createWithPasskey();
   await store.protection.ensureProtectionProjected();
   return store;
 }
 
-function passwordId(store: VaultStore): string {
+function passkeyId(store: VaultStore): string {
   const record = store.protection
     .listProtectors()
-    .find((entry) => entry.kind === "password");
-  if (!record) throw new Error("The genuine owner has no password protector.");
+    .find((entry) => entry.kind === "webauthn-prf");
+  if (!record) throw new Error("The genuine owner has no passkey protector.");
   return record.protectorId;
 }
 
@@ -223,7 +221,7 @@ describe("deferred protector management with real owner sessions", () => {
     });
     await delivery.enrollment.entered;
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     delivery.enrollment.release();
     await refused;
     expect(realm.header()).toBe(before);
@@ -246,7 +244,7 @@ describe("deferred protector management with real owner sessions", () => {
     const beforeHeader = realm.header();
     const beforeBody = realm.body();
     const pending = trackHeld(
-      store.protection.setPreferred(passwordId(store)),
+      store.protection.setPreferred(passkeyId(store)),
       delivery.lifecycle,
     );
     const refused = expect(pending).rejects.toMatchObject({
@@ -293,10 +291,10 @@ describe("deferred protector management with real owner sessions", () => {
     const epoch = store.getSnapshot().header?.protection?.rootEpoch;
     if (epoch === undefined)
       throw new Error("The owner has no authenticated root epoch.");
-    await store.protection.rotateCompromisedRoot({ password: PASSWORD });
+    await store.protection.rotateCompromisedRoot({ passkey: true });
     expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);
@@ -328,7 +326,7 @@ describe("deferred protector management with real owner sessions", () => {
         delivery.lifecycle,
       ),
       trackHeld(
-        store.protection.rotateCompromisedRoot({ password: PASSWORD }),
+        store.protection.rotateCompromisedRoot({ passkey: true }),
         delivery.lifecycle,
       ),
       trackHeld(
@@ -340,13 +338,13 @@ describe("deferred protector management with real owner sessions", () => {
       expect(operation).rejects.toMatchObject({ code: "stale_operation" }),
     );
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     await Promise.all(refusals);
     expect(realm.header()).toBe(before);
     expect(realm.body()).toBe(beforeBody);
-    await store.protection.setPreferred(passwordId(store));
+    await store.protection.setPreferred(passkeyId(store));
     expect(store.getSnapshot().header?.protection?.preferredProtectorId).toBe(
-      passwordId(store),
+      passkeyId(store),
     );
   });
 });
