@@ -24,6 +24,7 @@ import type { RunnerStatus } from "../../runner/service";
 import { RunnerSettings } from "../../runner/settings";
 import { SealedKv, browserStore } from "../../runner/store";
 import { RunnerVault } from "../../runner/vault";
+import { bindProvider } from "./provider";
 import { bindVaultAppNavigation } from "./vault-app";
 
 const kv = new SealedKv(browserStore());
@@ -358,6 +359,7 @@ el("drive-arm").addEventListener("click", () => {
     .catch(() => say("Could not confirm site access. Reload to check."));
 });
 
+bindProvider();
 bindVaultAppNavigation(kv, say);
 
 void render();
