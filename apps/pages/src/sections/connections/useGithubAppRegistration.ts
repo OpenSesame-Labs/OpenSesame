@@ -64,7 +64,7 @@ export function useGithubAppRegistration(
         setBusy(null);
         onFlash({
           tone: "err",
-          text: "GitHub did not open. Hard-refresh so CSP allows form posts to github.com, then try again.",
+          text: "GitHub did not open. Try again.",
         });
       }, 2500);
     } catch (error) {
