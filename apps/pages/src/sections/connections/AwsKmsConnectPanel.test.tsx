@@ -1,8 +1,6 @@
-import type { Provider } from "@opensesame/app-core/lib/connections.js";
-import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
-import { defaultPrefs } from "@opensesame/app-core/lib/vault/prefs.js";
-import type { VaultState } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
+import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   act,
   cleanup,
@@ -12,256 +10,190 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import {
   awsKmsOn,
   headerWithRecords,
 } from "../settings/vault-protection-fixtures.test-support.js";
+import { emptyAwsKmsForm } from "./AwsKmsConnectFields.js";
 import {
   AwsKmsConnectPanel,
-  awsKmsConnectDependencies,
+  awsKmsConnectDependencies as aws,
 } from "./AwsKmsConnectPanel.js";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
+import { mountConnectorSettings } from "./connect/connector-mount.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 import { useAwsKmsConnect } from "./useAwsKmsConnect.js";
 
+declareConnectionsTutorial();
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
-// The connector settings page mounts guide targets `connectors.external`
-// contributes; these cases describe a deployment that approved it.
-declareConnectionsTutorial();
-
-const originalVault = vaultHooksSeams.useVault;
-const originalDeps = { ...awsKmsConnectDependencies };
-
-const KEY_ARN =
+const field = screen.getByLabelText;
+const ok = expect.objectContaining({ tone: "ok" });
+const keyArn =
   "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012";
+const awsConfig = {
+  keyArn,
+  region: "us-east-1",
+  accessKeyId: "AKIATESTACCESSKEY1",
+  secretAccessKey: "sealed-secret",
+  sessionToken: null,
+  label: null,
+  configVersion: "1",
+};
+type User = ReturnType<typeof userEvent.setup>;
 
-function vaultState(
-  partial: Pick<VaultState, "status" | "guest" | "tomb">,
-): VaultState {
-  return {
-    status: partial.status,
-    tomb: partial.tomb,
-    guest: partial.guest,
-    header: null,
-    items: [],
-    folders: [],
-    prefs: defaultPrefs,
-    lockedOutUntil: null,
-    failedAttempts: 0,
-    awaitingSecondStep: false,
-    durable: true,
-  };
-}
-
-function awsKmsProvider(): Provider {
-  const bundled = getBundledProviders().find((row) => row.id === "aws-kms");
-  if (!bundled) throw new Error("aws-kms missing from catalog");
-  return bundled;
-}
+const amazon = {
+  id: "aws-kms",
+  title: "AWS KMS",
+  short: "AWS KMS",
+  fields: [
+    "key_arn",
+    "region",
+    "access_key_id",
+    "secret_access_key",
+    "session_token",
+  ],
+  Panel: AwsKmsConnectPanel,
+  keyLabel: /Key ARN/,
+  scopeLabel: /^Region/,
+  protector: () => awsKmsOn(keyArn),
+  setup(saved: boolean) {
+    vi.spyOn(aws, "readAwsKmsConfig").mockResolvedValue(
+      saved
+        ? awsConfig
+        : {
+            ...emptyAwsKmsForm(),
+            label: null,
+            sessionToken: null,
+            configVersion: "0",
+          },
+    );
+    vi.spyOn(aws, "clearAwsKmsConfig").mockResolvedValue(undefined);
+    return vi.spyOn(aws, "writeAwsKmsConfig").mockResolvedValue(awsConfig);
+  },
+  async fill(user: User) {
+    await user.type(field(this.keyLabel), keyArn);
+    await user.type(field(this.scopeLabel), awsConfig.region);
+    await user.type(field(/Access key ID/), awsConfig.accessKeyId);
+    await user.type(field(/Secret access key/), "super-secret-value");
+  },
+  useModel(onFlash: Parameters<typeof useAwsKmsConnect>[0]) {
+    const model = useAwsKmsConnect(onFlash);
+    const other = keyArn.replace("12345678-", "aaaaaaaa-");
+    return { ...model, replace: () => model.setField("keyArn", other) };
+  },
+  rotation: "credentials",
+  rotate: (user: User) =>
+    user.type(field(/^Secret access key \(/), "rotated-secret"),
+  rotated: { keyArn, secretAccessKey: "rotated-secret" },
+};
 
 describe("AWS KMS connector", () => {
-  beforeEach(() => {
-    Object.assign(awsKmsConnectDependencies, originalDeps);
-    vaultHooksSeams.useVault = () =>
-      vaultState({ status: "unlocked", guest: false, tomb: "personal" });
-    awsKmsConnectDependencies.readAwsKmsConfig = async () => ({
-      keyArn: "",
-      region: "",
-      accessKeyId: "",
-      secretAccessKey: "",
-      sessionToken: null,
-      label: null,
-      configVersion: "0",
+  const provider = amazon;
+  const { Panel, title, short, keyLabel, scopeLabel } = provider;
+  const save = { name: `Save ${title}` };
+  const remove = { name: `Remove ${title} configuration` };
+  const protection = "Protects this vault's key";
+
+  function setup(state: "new" | "saved" | "enrolled") {
+    vi.spyOn(vaultHooksSeams, "useVault").mockReturnValue({
+      ...vaultStore.getSnapshot(),
+      status: "unlocked",
+      tomb: "personal",
+      guest: false,
+      header:
+        state === "enrolled" ? headerWithRecords([provider.protector()]) : null,
     });
-    awsKmsConnectDependencies.writeAwsKmsConfig = async (_tomb, input) => ({
-      keyArn: input.keyArn.trim(),
-      region: input.region?.trim() || "us-east-1",
-      accessKeyId: input.accessKeyId.trim(),
-      secretAccessKey: input.secretAccessKey || "kept-secret",
-      sessionToken: input.sessionToken?.trim() || null,
-      label: input.label?.trim() || null,
-      configVersion: "1",
-    });
-    awsKmsConnectDependencies.clearAwsKmsConfig = async () => undefined;
-  });
-
-  afterEach(() => {
-    vaultHooksSeams.useVault = originalVault;
-    Object.assign(awsKmsConnectDependencies, originalDeps);
-  });
-
-  it("ships configuration fields on the bundled AWS KMS provider", () => {
-    const provider = awsKmsProvider();
-    expect(provider.displayName).toBe("AWS KMS");
-    expect(provider.configured).toBe(true);
-    expect(provider.configurationFields?.map((field) => field.name)).toEqual([
-      "key_arn",
-      "region",
-      "access_key_id",
-      "secret_access_key",
-      "session_token",
-    ]);
-  });
-
-  it("renders the AWS KMS panel on the connector settings page", () => {
-    render(
-      <MemoryRouter initialEntries={["/settings/connections/aws-kms"]}>
-        <ConnectorSettingsPage
-          provider={awsKmsProvider()}
-          providerId="aws-kms"
-          connection={null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={vi.fn()}
-          onRememberOffer={vi.fn()}
-          onChanged={vi.fn()}
-        />
-      </MemoryRouter>,
+    const write = provider.setup(state !== "new");
+    return { write, onFlash: vi.fn() };
+  }
+  function mount(state: Parameters<typeof setup>[0]) {
+    const spies = setup(state);
+    render(<Panel onFlash={spies.onFlash} />);
+    return spies;
+  }
+  function bundledProvider() {
+    const bundled = getBundledProviders().find((row) => row.id === provider.id);
+    if (!bundled) throw new Error(`Missing provider ${provider.id}`);
+    return bundled;
+  }
+  it(`ships configuration fields on the bundled ${short} provider`, () => {
+    const bundled = bundledProvider();
+    expect(bundled.displayName).toBe(title);
+    expect(bundled.configured).toBe(true);
+    expect(bundled.configurationFields?.map((field) => field.name)).toEqual(
+      provider.fields,
     );
+  });
+  it(`renders the ${short} panel on the connector settings page`, () => {
+    setup("new");
+    mountConnectorSettings(bundledProvider());
     expect(screen.getByRole("heading", { name: "Connect" })).toBeTruthy();
-    expect(screen.getByLabelText(/Key ARN/)).toBeTruthy();
+    expect(field(keyLabel)).toBeTruthy();
     expect(screen.queryByText(/connects over OAuth/i)).toBeNull();
   });
-
   it("seals credentials from the panel", async () => {
     const user = userEvent.setup();
-    const onFlash = vi.fn();
-    const write = vi.fn(awsKmsConnectDependencies.writeAwsKmsConfig);
-    awsKmsConnectDependencies.writeAwsKmsConfig = write;
-    render(<AwsKmsConnectPanel onFlash={onFlash} />);
-    await user.type(screen.getByLabelText(/Key ARN/), KEY_ARN);
-    await user.type(screen.getByLabelText(/^Region/), "us-east-1");
-    await user.type(
-      screen.getByLabelText(/Access key ID/),
-      "AKIATESTACCESSKEY1",
-    );
-    await user.type(
-      screen.getByLabelText(/Secret access key/),
-      "super-secret-value",
-    );
-    await user.click(screen.getByRole("button", { name: "Save AWS KMS" }));
+    const { write, onFlash } = mount("new");
+    await provider.fill(user);
+    await user.click(screen.getByRole("button", save));
     expect(write).toHaveBeenCalled();
-    expect(onFlash).toHaveBeenCalledWith(
-      expect.objectContaining({ tone: "ok" }),
-    );
+    expect(onFlash).toHaveBeenCalledWith(ok);
   });
-
   describe("with a saved configuration", () => {
-    const OTHER_ARN =
-      "arn:aws:kms:us-east-1:123456789012:key/aaaaaaaa-1234-1234-1234-123456789012";
-    const REMOVE = "Remove AWS KMS configuration";
-    const saved = {
-      keyArn: KEY_ARN,
-      region: "us-east-1",
-      accessKeyId: "AKIATESTACCESSKEY1",
-      secretAccessKey: "sealed-secret",
-      sessionToken: null,
-      label: null,
-      configVersion: "1",
-    };
-
-    function useSaved(enrolled: boolean) {
-      awsKmsConnectDependencies.readAwsKmsConfig = async () => saved;
-      const header = enrolled ? headerWithRecords([awsKmsOn(KEY_ARN)]) : null;
-      vaultHooksSeams.useVault = () => ({
-        ...vaultState({ status: "unlocked", guest: false, tomb: "personal" }),
-        header,
-      });
-    }
-
     it("draws no Remove key before anything is configured", async () => {
-      render(<AwsKmsConnectPanel onFlash={vi.fn()} />);
-      await screen.findByRole("button", { name: "Save AWS KMS" });
-      expect(screen.queryByRole("button", { name: REMOVE })).toBeNull();
+      mount("new");
+      await screen.findByRole("button", save);
+      expect(screen.queryByRole("button", remove)).toBeNull();
     });
-
     it("draws an enabled Remove key once configured and unenrolled", async () => {
-      useSaved(false);
-      render(<AwsKmsConnectPanel onFlash={vi.fn()} />);
-      const remove = await screen.findByRole("button", { name: REMOVE });
-      expect(remove.hasAttribute("disabled")).toBe(false);
+      mount("saved");
+      const button = await screen.findByRole("button", remove);
+      expect(button.hasAttribute("disabled")).toBe(false);
     });
-
     it("draws no Remove key while a protector on the key is enrolled", async () => {
-      useSaved(true);
-      render(<AwsKmsConnectPanel onFlash={vi.fn()} />);
-      await screen.findByLabelText("Protects this vault's key");
-      expect(screen.queryByRole("button", { name: REMOVE })).toBeNull();
+      mount("enrolled");
+      await screen.findByLabelText(protection);
+      expect(screen.queryByRole("button", remove)).toBeNull();
     });
-
     it("draws the key identity read-only while a protector is enrolled", async () => {
-      useSaved(true);
-      render(<AwsKmsConnectPanel onFlash={vi.fn()} />);
-      await screen.findByLabelText("Protects this vault's key");
-      expect(screen.getByLabelText(/Key ARN/).hasAttribute("readonly")).toBe(
-        true,
-      );
-      expect(screen.getByLabelText(/^Region/).hasAttribute("readonly")).toBe(
-        true,
-      );
+      mount("enrolled");
+      await screen.findByLabelText(protection);
+      for (const label of [keyLabel, scopeLabel])
+        expect(field(label).hasAttribute("readonly")).toBe(true);
     });
-
     it("leaves the key editable when no protector depends on it", async () => {
-      useSaved(false);
-      render(<AwsKmsConnectPanel onFlash={vi.fn()} />);
-      await screen.findByRole("button", { name: REMOVE });
-      expect(screen.getByLabelText(/Key ARN/).hasAttribute("readonly")).toBe(
-        false,
-      );
+      mount("saved");
+      await screen.findByRole("button", remove);
+      expect(field(keyLabel).hasAttribute("readonly")).toBe(false);
     });
-
     it("refuses a save that would replace an enrolled key", async () => {
-      useSaved(true);
-      const onFlash = vi.fn();
-      const write = vi.fn(awsKmsConnectDependencies.writeAwsKmsConfig);
-      awsKmsConnectDependencies.writeAwsKmsConfig = write;
-      const { result } = renderHook(() => useAwsKmsConnect(onFlash));
+      const { write, onFlash } = setup("enrolled");
+      const { result } = renderHook(() => provider.useModel(onFlash));
       await waitFor(() => expect(result.current.configured).toBe(true));
       expect(result.current.enrolled).toBe(true);
-      act(() => result.current.setField("keyArn", OTHER_ARN));
-      await act(async () => {
-        await result.current.save({ preventDefault: vi.fn() });
-      });
+      act(() => result.current.replace());
+      await act(() => result.current.save({ preventDefault: vi.fn() }));
       expect(write).not.toHaveBeenCalled();
       expect(onFlash).toHaveBeenCalledWith(
         expect.objectContaining({ tone: "err" }),
       );
     });
-
-    it("still rotates credentials for the same enrolled key", async () => {
-      useSaved(true);
+    it(`still rotates ${provider.rotation} for the same enrolled key`, async () => {
       const user = userEvent.setup();
-      const onFlash = vi.fn();
-      const write = vi.fn(awsKmsConnectDependencies.writeAwsKmsConfig);
-      awsKmsConnectDependencies.writeAwsKmsConfig = write;
-      render(<AwsKmsConnectPanel onFlash={onFlash} />);
-      await screen.findByLabelText("Protects this vault's key");
-      await user.type(
-        screen.getByLabelText(/^Secret access key \(/),
-        "rotated-secret",
-      );
-      await user.click(screen.getByRole("button", { name: "Save AWS KMS" }));
+      const { write, onFlash } = mount("enrolled");
+      await screen.findByLabelText(protection);
+      await provider.rotate(user);
+      await user.click(screen.getByRole("button", save));
       expect(write).toHaveBeenCalledWith(
         "personal",
-        expect.objectContaining({
-          keyArn: KEY_ARN,
-          secretAccessKey: "rotated-secret",
-        }),
+        expect.objectContaining(provider.rotated),
       );
-      expect(onFlash).toHaveBeenCalledWith(
-        expect.objectContaining({ tone: "ok" }),
-      );
+      expect(onFlash).toHaveBeenCalledWith(ok);
     });
   });
 });
