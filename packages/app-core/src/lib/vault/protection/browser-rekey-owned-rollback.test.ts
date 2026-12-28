@@ -1,4 +1,5 @@
 /** Actual AES/storage/owner controls; only physical IO completion and failure are held. */
+
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -16,11 +17,11 @@ import {
   vfsSeams,
   writeFile,
 } from "../../vfs.js";
+import { backupKey, sealTestVault } from "../passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import { verifyManifestAuth } from "./manifest-auth.js";
 
-const PASSWORD = "correct horse battery staple";
 const FILE_PATH = "settings/owned-rollback";
 const FILE_KEY = tombFileKey(PERSONAL_TOMB, FILE_PATH);
 const INDEX_KEY = tombFileKey(PERSONAL_TOMB, INDEX_PATH);
@@ -52,7 +53,7 @@ function gate() {
 async function owner() {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const item = vaultCore.createItem("note", "rekey ownership control");
   item.notes = "the original owner BODY survives failed file publication";
   await store.saveItem(item);
@@ -62,7 +63,7 @@ async function owner() {
   const header = store.getSnapshot().header;
   if (!header?.protection)
     throw new Error("The genuine owner has no protection manifest.");
-  const root = await vaultCore.unwrapRawVaultKeyFromPassword(header, PASSWORD);
+  const root = await backupKey(store.exportSealed());
   roots.push(root);
   await verifyManifestAuth(root, header.protection);
   const key = await vaultCore.importVaultKey(root);
@@ -75,7 +76,7 @@ async function reopen(
 ): Promise<VaultStore> {
   const fresh = new VaultStore();
   stores.push(fresh);
-  await fresh.unlock(PASSWORD);
+  await fresh.unlockWithPasskey();
   expect(fresh.getSnapshot().status).toBe("unlocked");
   expect(
     fresh.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
@@ -150,7 +151,7 @@ it("preserves a genuine physical peer's newer file when a later rotation write f
   if (obsolete === null) throw new Error("The original file is missing.");
   const observed = observePublication(store, true);
   const rotating = track(
-    store.protection.rotateCompromisedRoot({ password: PASSWORD }),
+    store.protection.rotateCompromisedRoot({ passkey: true }),
   );
   const refusal = expect(rotating).rejects.toBeInstanceOf(Error);
   try {
@@ -168,7 +169,7 @@ it("preserves a genuine physical peer's newer file when a later rotation write f
     await refusal;
     expect(observed.indexFailures()).toBeGreaterThan(0);
     expect(observed.fileWrites).not.toContain(obsolete);
-    vi.restoreAllMocks();
+    vi.mocked(vfsSeams.writeRaw).mockRestore();
     store.lock();
     await reopen(item, PEER_BYTES);
   } finally {
@@ -181,7 +182,7 @@ it("restores the original genuine file and owner BODY on an ordinary later index
   const { store, item } = await owner();
   const observed = observePublication(store, true);
   const rotating = track(
-    store.protection.rotateCompromisedRoot({ password: PASSWORD }),
+    store.protection.rotateCompromisedRoot({ passkey: true }),
   );
   const refusal = expect(rotating).rejects.toBeInstanceOf(Error);
   try {
@@ -189,7 +190,7 @@ it("restores the original genuine file and owner BODY on an ordinary later index
     observed.delivery.release();
     await refusal;
     expect(observed.indexFailures()).toBeGreaterThan(0);
-    vi.restoreAllMocks();
+    vi.mocked(vfsSeams.writeRaw).mockRestore();
     store.lock();
     await reopen(item, ORIGINAL_BYTES);
   } finally {
@@ -202,7 +203,7 @@ it("publishes a queued ordinary file write only after the complete genuine rotat
   const { store, item, epoch } = await owner();
   const observed = observePublication(store, false);
   const rotating = track(
-    store.protection.rotateCompromisedRoot({ password: PASSWORD }),
+    store.protection.rotateCompromisedRoot({ passkey: true }),
   );
   let writing: Promise<void> | null = null;
   try {
@@ -213,7 +214,7 @@ it("publishes a queued ordinary file write only after the complete genuine rotat
     await writing;
     expect(observed.epochs).toEqual([epoch, epoch + 1]);
     expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
-    vi.restoreAllMocks();
+    vi.mocked(vfsSeams.writeRaw).mockRestore();
     store.lock();
     const fresh = await reopen(item, PEER_BYTES);
     expect(fresh.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
@@ -250,25 +251,22 @@ it("closes only the failed original rotation session when the new genuine HEADER
     }
   });
   await expect(
-    track(store.protection.rotateCompromisedRoot({ password: PASSWORD })),
+    track(store.protection.rotateCompromisedRoot({ passkey: true })),
   ).rejects.toBeInstanceOf(Error);
   expect(accepted).toBe(true);
   expect(store.getSnapshot().status).toBe("locked");
-  vi.restoreAllMocks();
+  vi.mocked(vfsSeams.writeRaw).mockRestore();
   const fresh = await reopen(item, ORIGINAL_BYTES);
   expect(fresh.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
 });
 
-it("keeps the genuine rotated password wrap authoritative after accepted HEADER failure and a real sealed snapshot merge", async () => {
+it("keeps the genuine rotated passkey wrap authoritative after accepted HEADER failure and a real sealed snapshot merge", async () => {
   const { store, item, epoch } = await owner();
-  await store.changeMasterPassword(PASSWORD, PASSWORD);
+  await store.enrollPasskey();
   await store.protection.ensureProtectionProjected();
   await vfsFlush();
   const seeded = await store.sealedSnapshot();
-  const seedRoot = await vaultCore.unwrapRawVaultKeyFromPassword(
-    seeded.header,
-    PASSWORD,
-  );
+  const seedRoot = await backupKey(store.exportSealed());
   roots.push(seedRoot);
   const seedKey = await vaultCore.importVaultKey(seedRoot);
   const seedBody = await vaultCore.openJson<vaultCore.VaultBody>(
@@ -276,8 +274,8 @@ it("keeps the genuine rotated password wrap authoritative after accepted HEADER 
     seeded.body,
     vaultCore.vaultSealBinding(seeded.tomb, BODY_PATH),
   );
-  expect(seedBody.masterWrap?.wrap).toEqual(seeded.header.wrap);
-  expect(seedBody.masterWrap?.kdf).toEqual(seeded.header.kdf);
+  expect(seedBody.masterWrap).toBeUndefined();
+  expect(seeded.header.unlocks?.passkey).toBeDefined();
   const { isJsonObject } = await import("@opensesame/os-domain");
   const actualWrite = vfsSeams.writeRaw;
   const headerKey = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
@@ -303,11 +301,11 @@ it("keeps the genuine rotated password wrap authoritative after accepted HEADER 
     }
   });
   await expect(
-    track(store.protection.rotateCompromisedRoot({ password: PASSWORD })),
+    track(store.protection.rotateCompromisedRoot({ passkey: true })),
   ).rejects.toBeInstanceOf(Error);
   expect(accepted).toBe(true);
   expect(store.getSnapshot().status).toBe("locked");
-  vi.restoreAllMocks();
+  vi.mocked(vfsSeams.writeRaw).mockRestore();
   const fresh = await reopen(item, ORIGINAL_BYTES);
   const snapshot = await fresh.sealedSnapshot();
   await fresh.mergeSnapshot({
@@ -316,8 +314,12 @@ it("keeps the genuine rotated password wrap authoritative after accepted HEADER 
     body: snapshot.body,
     rev: snapshot.rev,
   });
-  expect(fresh.getSnapshot().header?.wrap).toEqual(snapshot.header.wrap);
-  expect(fresh.getSnapshot().header?.kdf).toEqual(snapshot.header.kdf);
+  expect(fresh.getSnapshot().header?.unlocks?.passkey).toEqual(
+    snapshot.header.unlocks?.passkey,
+  );
+  expect(snapshot.header.unlocks?.passkey).not.toEqual(
+    seeded.header.unlocks?.passkey,
+  );
   fresh.lock();
   await reopen(item, ORIGINAL_BYTES);
 });
