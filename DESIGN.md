@@ -94,10 +94,7 @@ black-and-white foundation, greys for everything that is not ink, and nothing
 decorative but the brand's own plates.
 
 **Key characteristics:**
-- A new vault is one page: a password typed twice and one worded key
-  ([ADR 0232](docs/adr/0232-a-new-vault-is-one-page-and-a-password.md)). A
-  passkey or a PIN is a link away, and a recovery key is offered once the
-  vault is open
+- **Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and existing vault unlock. Offer a recovery key after the vault opens.
 - One paper surface: the whole workspace is a light, hairline-divided
   terminal — mono filesystem rail, content buffer, statusline. Dark mode
   inverts the same system onto near-black paper.
@@ -208,7 +205,7 @@ are derived in the page.
 
 **The No-Recovery Rule.** The absence of a recovery path is stated before the
 vault is created (the first-run seal form says "There is no recovery" for the
-passkey or the PIN it is sealing with), acknowledged with a checkbox, and
+passkey it is sealing with), acknowledged with a checkbox, and
 repeated where it matters. Never soften it.
 
 ## Typography
