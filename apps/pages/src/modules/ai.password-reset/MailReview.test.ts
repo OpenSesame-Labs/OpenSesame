@@ -43,3 +43,13 @@ it("never confuses origins or mailboxes and stops on ambiguous messages", () => 
   ])
     expect(uniqueDestination(mailbox, site, [mail(raw)])).toBeUndefined();
 });
+
+it("retains subject hints and strips enclosing punctuation", () => {
+  const link = `${site}/forgot-password?token=example`;
+  expect(uniqueDestination(mailbox, site, [mail("(" + link + ").")])).toBe(
+    link,
+  );
+  expect(
+    uniqueDestination(mailbox, site, [{ ...mail(link), subject: "" }]),
+  ).toBeUndefined();
+});

@@ -4,6 +4,10 @@ import {
 } from "@opensesame/app-core/lib/password-reset/jmap.js";
 import { connectionOf } from "@opensesame/app-core/lib/password-reset/mailbox-connection.js";
 import {
+  subscribeVaultResetRuns,
+  vaultResetRunFor,
+} from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
+import {
   type ResetMailMessage,
   type ResetMailbox,
   accountsBoundTo,
@@ -35,19 +39,30 @@ export function reviewRequest(fragment: string, now: number) {
   }
 }
 
-function bound(mailbox: ResetMailbox, site: string) {
+function originOf(uri: string) {
+  try {
+    const u = new URL(uri.includes("://") ? uri : "https://" + uri);
+    return u.protocol === "https:" && !u.username && !u.password
+      ? u.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function activeRun(mailbox: ResetMailbox, site: string) {
   const state = vaultStore.getSnapshot();
-  if (state.status !== "unlocked") return false;
-  const accounts = accountsBoundTo(state.items, mailbox.id).filter((account) =>
-    account.uris.some(({ uri }) => {
-      try {
-        return new URL(uri).origin === site;
-      } catch {
-        return false;
-      }
-    }),
+  if (state.status !== "unlocked") return null;
+  const accounts = accountsBoundTo(state.items, mailbox.id).filter((a) =>
+    a.uris.some((u) => originOf(u.uri) === site),
   );
-  return accounts.length === 1;
+  const account = accounts[0];
+  if (!account || accounts.length !== 1) return null;
+  const run = vaultResetRunFor(state.tomb, account.id);
+  return run?.runId &&
+    (run.phase === "in-progress" || run.phase === "needs-you")
+    ? run
+    : null;
 }
 
 export function uniqueDestination(
@@ -61,12 +76,18 @@ export function uniqueDestination(
     const candidates = message.text.match(/https:\/\/[^\s<>"']+/g) ?? [];
     for (const raw of candidates) {
       try {
-        const url = new URL(raw);
+        const url = new URL(raw.replace(/[),.;]+$/, ""));
         if (url.origin !== site || url.username || url.password) continue;
         const matches = matchResetMail(
           [mailbox],
           [{ id: "review", resetEmailId: mailbox.id, uris: [site] }],
-          [{ ...message, subject: "", text: raw }],
+          [
+            {
+              ...message,
+              subject: message.subject.replace(/https:\/\/[^\s<>"']+/g, ""),
+              text: url.href,
+            },
+          ],
         );
         if (matches.length) destinations.add(url.href);
       } catch {
@@ -92,52 +113,85 @@ export function MailReview({
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
+  const [, refresh] = useState(0);
+  useEffect(() => subscribeVaultResetRuns(() => refresh((v) => v + 1)), []);
   const request = reviewRequest(fragment, Date.now());
   const item = vaultStore.getSnapshot().items.find((i) => i.id === mailbox.id);
   if (!item || !mailbox.readable) return null;
-  const site = request && bound(mailbox, request.site) ? request.site : null;
-  async function read(open: boolean) {
-    if (!item || busy) return;
+  const sites = new Set(
+    accountsBoundTo(vaultStore.getSnapshot().items, mailbox.id)
+      .flatMap((a) => a.uris.map((u) => originOf(u.uri)))
+      .filter((site) => site && activeRun(mailbox, site)),
+  );
+  const run = request && activeRun(mailbox, request.site);
+  if (!request || !run)
+    return (
+      <>
+        {Array.from(
+          sites,
+          (site) =>
+            site && (
+              <button
+                type="button"
+                key={site}
+                onClick={() => {
+                  const active = activeRun(mailbox, site);
+                  if (active)
+                    location.hash = new URLSearchParams({
+                      site,
+                      since: String(
+                        Math.max(
+                          Date.now() - 119000,
+                          Date.parse(active.updatedAt),
+                        ),
+                      ),
+                    }).toString();
+                }}
+              >
+                Review reset for {site}
+              </button>
+            ),
+        )}
+      </>
+    );
+  const { site, since } = request;
+  const { runId, itemId, scope } = run;
+  const active = () => {
+    const r = activeRun(mailbox, site);
+    return (
+      r?.runId === runId &&
+      r?.itemId === itemId &&
+      r?.scope === scope &&
+      vaultStore.getSnapshot().items.includes(item) &&
+      fragment === location.hash &&
+      !!reviewRequest(fragment, Date.now())
+    );
+  };
+  async function read() {
+    if (!item || busy || !active()) return;
     const connection = connectionOf(item);
     if (!connection) return setStatus("Check the saved mail server and login.");
-    if (
-      open &&
-      (!site ||
-        !request ||
-        fragment !== location.hash ||
-        !bound(mailbox, site) ||
-        !reviewRequest(fragment, Date.now()))
-    )
-      return setStatus("Start a new request from the extension.");
     setBusy(true);
     setStatus("Checking mail…");
     try {
-      const messages = await readRecentMessages(connection, fetchMail, {
-        since: new Date(open && request ? request.since - 1000 : Date.now()),
-        limit: open ? 10 : 1,
-      });
-      const current = vaultStore.getSnapshot();
-      if (current.status !== "unlocked" || !current.items.includes(item))
-        return;
-      if (!open)
-        return setStatus("Connected. The server accepted the mail request.");
-      if (
-        !site ||
-        fragment !== location.hash ||
-        !reviewRequest(fragment, Date.now()) ||
-        !bound(mailbox, site)
-      )
-        return setStatus("Start a new request from the extension.");
+      const messages = await readRecentMessages(
+        connection,
+        (url, init) => {
+          if (!active()) throw Error("Reset ended");
+          return fetchMail(url, init);
+        },
+        { since: new Date(since - 1000), limit: 10 },
+      );
+      if (!active()) return;
       const url = uniqueDestination(mailbox, site, messages);
       if (!url)
         return setStatus(
           "No single matching reset link yet. Check the inbox or try again.",
         );
-      // Remain in the tab opened by the extension. No link in the relay or model.
       location.replace(url);
     } catch {
       setStatus(
-        "Could not read mail. Check the server, browser access and sign-in details.",
+        "Could not read mail. Check your active reset and server settings.",
       );
     } finally {
       setBusy(false);
@@ -145,14 +199,9 @@ export function MailReview({
   }
   return (
     <div className="field-inline">
-      <button type="button" disabled={busy} onClick={() => void read(false)}>
-        Test connection for {mailbox.address}
+      <button type="button" disabled={busy} onClick={() => void read()}>
+        Open the new reset link for {site} from {mailbox.address}
       </button>
-      {site ? (
-        <button type="button" disabled={busy} onClick={() => void read(true)}>
-          Open the new reset link for {site} from {mailbox.address}
-        </button>
-      ) : null}
       <span role="status">{status}</span>
     </div>
   );

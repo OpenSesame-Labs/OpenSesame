@@ -6,6 +6,7 @@ import { kvDelete } from "@opensesame/app-core/lib/kv.js";
  * server and login that let the app read its mail.
  */
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
+import { setVaultResetRunPhase } from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
 import {
   accountsBoundTo,
   isMailboxItem,
@@ -286,24 +287,24 @@ describe("PasswordResetMailPanel", () => {
   });
 });
 
-it("connects a Fastmail account through the capability only on explicit test", async () => {
+it("never reads Fastmail outside an active reset", async () => {
   await open();
   const calls: string[] = [];
+  const login = createItem("account", "Example");
   render(
     <PasswordResetMailPanel
-      fetchMail={async (url, init) => {
+      fetchMail={async (url) => {
         calls.push(url);
-        expect(new Headers(init.headers).get("authorization")).toBe(
-          "Bearer example-only",
+        setVaultResetRunPhase(
+          vaultStore.getSnapshot().tomb,
+          login.id,
+          "done",
+          null,
         );
-        return Response.json(
-          calls.length === 1
-            ? {
-                apiUrl: "https://api.fastmail.com/jmap/api/",
-                primaryAccounts: { "urn:ietf:params:jmap:mail": "demo" },
-              }
-            : { methodResponses: [["Email/get", { list: [] }, "g"]] },
-        );
+        return Response.json({
+          apiUrl: "https://api.fastmail.com/jmap/api/",
+          primaryAccounts: { "urn:ietf:params:jmap:mail": "example" },
+        });
       }}
     />,
   );
@@ -313,11 +314,32 @@ it("connects a Fastmail account through the capability only on explicit test", a
   type("Password", "example-only");
   await press("Add reset email");
   expect(calls).toEqual([]);
-  await press("Test connection for me@example.com");
-  await screen.findByText(/server accepted the mail request/);
-  expect(calls).toEqual([
-    "https://api.fastmail.com/jmap/session",
-    "https://api.fastmail.com/jmap/api/",
-  ]);
+  expect(screen.queryByText(/Open the new reset link/)).toBeNull();
   expect(document.body.textContent).not.toContain("example-only");
+  const mailbox = mailboxes()[0];
+  if (!mailbox) throw Error("no mailbox");
+  login.resetEmailId = mailbox.id;
+  login.uris = [{ id: "u", uri: "example.com/login", match: "domain" }];
+  await act(async () => {
+    await vaultStore.saveItem(login);
+  });
+  await act(async () => {
+    setVaultResetRunPhase(
+      vaultStore.getSnapshot().tomb,
+      login.id,
+      "needs-you",
+      null,
+      new Date(),
+      "job",
+    );
+  });
+  await press("Review reset for https://example.com");
+  const link = await screen.findByRole("button", {
+    name: /Open the new reset link/,
+  });
+  await act(async () => {
+    fireEvent.click(link);
+  });
+  expect(calls).toEqual(["https://api.fastmail.com/jmap/session"]);
+  history.replaceState(null, "", location.pathname);
 });
