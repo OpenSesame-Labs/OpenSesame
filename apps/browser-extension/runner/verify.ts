@@ -68,7 +68,13 @@ async function verifyStandard(
   const clean = await d.pages.fresh(standard.login);
   if (!clean) return verified("Indeterminate");
   try {
-    const ok = await standardLogin(clean, standard, username, sealed);
+    const ok = await standardLogin(
+      clean,
+      standard,
+      username,
+      sealed,
+      d.recheckAfterReview ?? (async () => false),
+    );
     return verified(
       ok && (await d.vault.confirmForm(ctx, reference))
         ? "Works"

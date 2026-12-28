@@ -89,20 +89,6 @@ export async function standardChange(
   return act({ ...choice, type: "fill", value: candidate });
 }
 
-async function signedIn(
-  pages: StepPages,
-  profile: StandardProfile,
-  username: string,
-) {
-  const until = Date.now() + 6000;
-  while (Date.now() < until) {
-    await pause();
-    if (await pages.account?.(profile.account, username).catch(() => false))
-      return true;
-  }
-  return false;
-}
-
 export async function standardLogin(
   pages: StepPages,
   profile: StandardProfile,
@@ -132,8 +118,9 @@ export async function standardLogin(
       return (
         move.action === "login" &&
         field.kind === "button" &&
+        (await active()) &&
         (await act({ ...choice, type: "click", candidate, username })) &&
-        signedIn(pages, profile, username)
+        awaitAccount(pages, profile.account, username, active)
       );
     const value = valueFor(move.action, field);
     if (!value || !(await act({ ...choice, type: "fill", value })))
