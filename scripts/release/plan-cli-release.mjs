@@ -14,9 +14,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CD_PREVIEW_DIST_TAG } from "./npm-prerelease-version.mjs";
 import { NPM_PUBLISH } from "./npm-publish-names.mjs";
-import { planNpmCdRelease } from "./plan-npm-cd-release.mjs";
+import { planCdPublication } from "./plan-npm-cd-release.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const manifestPath = resolve(root, "packages/cli/package.json");
@@ -150,15 +149,11 @@ function main() {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const plan =
     parsed.mode === "cd"
-      ? planNpmCdRelease({
-          npmPackageName: NPM_PUBLISH.cli.name,
-          sha,
-          tagPrefix: "cli-v",
+      ? planCdPublication({
+          name: NPM_PUBLISH.cli.name,
           releaseName: "cli",
-          preid: parsed.localProof
-            ? CD_PREVIEW_DIST_TAG
-            : (process.env.NPM_PRERELEASE_ID ?? CD_PREVIEW_DIST_TAG),
-          npmVersions: parsed.localProof ? [] : undefined,
+          sha,
+          localProof: parsed.localProof,
         })
       : planCliRelease({
           mode: parsed.mode,
