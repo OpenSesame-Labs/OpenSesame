@@ -34,6 +34,7 @@ export function mountConnectorSettings(
 ) {
   const connection = id ? deviceConnection(id) : null;
   const onFlash = vi.fn();
+  const onChanged = vi.fn();
   return {
     ...render(
       <MemoryRouter initialEntries={[path]}>
@@ -50,11 +51,12 @@ export function mountConnectorSettings(
           rememberOffer={null}
           onFlash={onFlash}
           onRememberOffer={() => {}}
-          onChanged={() => {}}
+          onChanged={onChanged}
         />
       </MemoryRouter>,
     ),
     onFlash,
+    onChanged,
   };
 }
 

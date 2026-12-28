@@ -1,14 +1,3 @@
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
-import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
-import {
-  hasConnectRoute,
-  mergeVercelCatalog,
-} from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { expect, vi } from "vitest";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
 import {
   type PrimaryContract,
   primaryKey,
@@ -51,49 +40,3 @@ export const plivoContracts: PrimaryContract[] = [
     resultLabel: "Showing 2 rented phone numbers from first page",
   },
 ];
-
-export function mount(contract: PrimaryContract, id?: string) {
-  const provider = mergeVercelCatalog(getBundledProviders()).find(
-    (row) => row.id === contract.id,
-  );
-  if (!provider) throw new Error("Missing actual catalog provider");
-  expect(hasConnectRoute(provider.id)).toBe(true);
-  const onFlash = vi.fn();
-  const onChanged = vi.fn();
-  return {
-    ...render(
-      <MemoryRouter initialEntries={[`/settings/connections/${contract.id}`]}>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId={provider.id}
-          connection={id ? deviceConnection(id) : null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={onChanged}
-        />
-      </MemoryRouter>,
-    ),
-    onFlash,
-    onChanged,
-  };
-}
-export async function fill(contract: PrimaryContract) {
-  const method = screen.queryByRole("radio", { name: "API Key" });
-  if (method) await userEvent.click(method);
-  await userEvent.type(
-    screen.getByLabelText(/Auth ID$/),
-    contract.parameters.auth_id,
-  );
-  await userEvent.type(screen.getByLabelText(/API key$/), primaryKey);
-  await userEvent.click(
-    screen.getByRole("button", { name: /^Verify and connect / }),
-  );
-  return screen.findByRole("button", { name: contract.action });
-}
