@@ -235,7 +235,7 @@ export const FEATURE_GOALS: readonly GuideGoalDescriptor[] = [
       'wait route "/settings/features" timeout=15000',
       'scroll "feature.password-reset"',
       'focus "feature.password-reset" "Use the switch to enable Password reset." side=bottom',
-      'success "Add your mailbox in Password reset. Edit the saved login and choose it under Reset email. While unlocked, OpenSesame checks connected mailboxes every minute."',
+      'success "Add your mailbox in Password reset. Edit the saved login and choose it under Reset email. During a reset, check your inbox when the site asks."',
       "end",
     ].join("\n"),
   },

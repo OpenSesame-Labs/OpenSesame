@@ -19,18 +19,18 @@
  *   scan that called it.
  */
 
-import { isJsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import type { JsonObject, JsonValue } from "@opensesame/os-domain";
+import { isJsonObject, isString, overlapCast } from "@opensesame/os-domain";
 import type { ResetMailMessage } from "../password-reset-mail.js";
 import type { MailConnection } from "./mailbox-connection.js";
+import { requestLimit } from "./request-limit.js";
+
+const limits = new Map<string, ReturnType<typeof requestLimit>>();
 
 export type MailFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export type JmapFailure =
-  | "unreachable"
-  | "unauthorized"
-  | "unsupported"
-  | "malformed";
+  "unreachable" | "unauthorized" | "unsupported" | "malformed";
 
 export class JmapError extends Error {
   readonly code: JmapFailure;
@@ -72,7 +72,10 @@ async function request(
   signal: AbortSignal,
 ): Promise<Response> {
   try {
-    return await fetcher(url, { ...init, signal });
+    const origin = new URL(url).origin;
+    const limited = limits.get(origin) ?? requestLimit();
+    limits.set(origin, limited);
+    return await limited(() => fetcher(url, { ...init, signal }));
   } catch {
     throw new JmapError("unreachable");
   }

@@ -17,6 +17,7 @@ import {
 import {
   listVaultResetRuns,
   setVaultResetRunPhase,
+  subscribeVaultResetRuns,
   vaultResetRunFor,
 } from "./vault-run-tracker.js";
 
@@ -53,11 +54,19 @@ export function takeoverRoute(agentRunId: string): string {
   return `/runs/${encodeURIComponent(agentRunId)}`;
 }
 
+function activeRuns() {
+  return listVaultResetRuns().filter(
+    (record) =>
+      record.runId &&
+      (record.phase === "in-progress" || record.phase === "needs-you"),
+  );
+}
+
 export async function syncResetRunNotices(
   deps: ResetRunNoticeDeps,
   signal?: AbortSignal,
 ): Promise<void> {
-  const tracked = listVaultResetRuns().filter((record) => record.runId);
+  const tracked = activeRuns();
   if (tracked.length === 0 || signal?.aborted) return;
   let runs: AgentRunView[];
   try {
@@ -154,28 +163,46 @@ async function settleFromJob(
   }
 }
 
-/** Poll the Host until stopped. Overlapping syncs are skipped. */
+/** Wake on local work. A quiet or unreachable Host gets progressively fewer reads. */
 export function startResetRunNoticeBridge(
   deps: ResetRunNoticeDeps,
-  intervalMs = 5_000,
+  intervalMs = 15_000,
 ): () => void {
-  let stopped = false;
-  let inFlight = false;
   const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+  let delay = intervalMs;
   const tick = async () => {
-    if (stopped || inFlight) return;
-    inFlight = true;
+    if (running || controller.signal.aborted) return;
+    const before = activeRuns();
+    if (!before.length) return;
+    running = true;
     try {
       await syncResetRunNotices(deps, controller.signal);
     } finally {
-      inFlight = false;
+      running = false;
+      const after = activeRuns();
+      if (!controller.signal.aborted && after.length) {
+        timer = setTimeout(() => void tick(), delay);
+        delay =
+          JSON.stringify(before) === JSON.stringify(after)
+            ? Math.min(delay * 2, 300_000)
+            : intervalMs;
+      }
     }
   };
+  const unsubscribe = subscribeVaultResetRuns(() => {
+    if (running) return;
+    if (!activeRuns().length) {
+      clearTimeout(timer);
+      timer = undefined;
+      delay = intervalMs;
+    } else if (!timer) void tick();
+  });
   void tick();
-  const timer = setInterval(() => void tick(), intervalMs);
   return () => {
-    stopped = true;
+    unsubscribe();
     controller.abort();
-    clearInterval(timer);
+    clearTimeout(timer);
   };
 }
