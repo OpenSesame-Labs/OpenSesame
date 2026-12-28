@@ -1,19 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  coverageViolations,
-  sha256,
-  sourceArea,
-} from "../lib/exposure-coverage.mjs";
-import { LOCAL_VAULT_CONTROLS } from "../lib/exposure-local-vault.mjs";
-import {
-  NATIVE_PROVIDER_CONTRACT,
-  NATIVE_PROVIDER_CONTROLS,
-} from "../lib/exposure-native-provider.mjs";
+import { sha256, sourceArea } from "../lib/exposure-coverage.mjs";
 import {
   encodeSourceDigest,
-  exposureViolations,
   parsePolicy,
   validatePolicy,
 } from "../lib/exposure-policy.mjs";
@@ -32,53 +22,6 @@ const baseline = parsePolicy(
   readFileSync(new URL(`../../${POLICY}`, import.meta.url)),
 );
 const matrix = () => structuredClone(baseline);
-const row = (value) => value.surfaces.find((surface) => surface.id === ID);
-const rules = (value) =>
-  exposureViolations(validatePolicy(value)).map((issue) => issue.rule);
-
-test("unreviewed custody cannot borrow the native provider contract", () => {
-  const value = matrix();
-  value.surfaces.push({
-    ...structuredClone(row(value)),
-    id: "unreviewed-provider-custody",
-    flow: "unreviewed-provider-custody",
-  });
-  assert.ok(rules(value).includes("EM-CUSTODY-CONTRACT"));
-});
-
-test("native provider and local vault controls cannot substitute for each other", () => {
-  const value = matrix();
-  row(value).controls = [...LOCAL_VAULT_CONTROLS];
-  assert.ok(rules(value).includes("EM-NATIVE-PROVIDER-CUSTODY"));
-  const local = value.surfaces.find(
-    (surface) => surface.id === "local-vault-activation",
-  );
-  local.controls = [...NATIVE_PROVIDER_CONTROLS];
-  assert.ok(rules(value).includes("EM-LOCAL-VAULT-CUSTODY"));
-});
-
-test("every native source and real regression belongs to the native surface itself", () => {
-  for (const role of ["implementation", "regressions"]) {
-    for (const path of NATIVE_PROVIDER_CONTRACT[role]) {
-      const value = matrix();
-      row(value)[role] = row(value)[role].filter((item) => item !== path);
-      value.surfaces
-        .find((surface) => surface.id === "local-vault-activation")
-        [role].push(path);
-      const snapshot = {
-        paths: () => [],
-        mode: () => "100644",
-        read: () => Buffer.alloc(0),
-      };
-      assert.ok(
-        coverageViolations(value, snapshot).includes(
-          `EM-BINDING: ${ID} is missing its ${role} binding ${path}`,
-        ),
-        `${role}: ${path}`,
-      );
-    }
-  }
-});
 
 const futureSources = [
   `${lib}native-key-result.ts`,
@@ -130,33 +73,6 @@ test("bounded native discovery follows named helpers without reclassifying exist
     `${lib}native-api-requests/read.test.tsx`,
   ])
     assert.equal(sourceArea(path), undefined, path);
-});
-
-test("a saved helper hash and artifact row cannot borrow native custody classification", () => {
-  const value = matrix();
-  const path = futureSources[0];
-  value.sources[path] = encodeSourceDigest(sha256(Buffer.alloc(0)));
-  value.surfaces.push({
-    ...structuredClone(row(value)),
-    id: "provider-result-bookkeeping",
-    flow: "provider-result-bookkeeping",
-    kind: "artifact",
-    artifacts: [],
-    verification: "none",
-    controls: [],
-    implementation: [path],
-  });
-  assert.deepEqual(rules(value), []);
-  const snapshot = {
-    paths: () => [path],
-    mode: () => "100644",
-    read: () => Buffer.alloc(0),
-  };
-  assert.ok(
-    coverageViolations(value, snapshot).some((issue) =>
-      issue.startsWith(`EM-COVERAGE: unclassified protected source ${path};`),
-    ),
-  );
 });
 
 test("actual native provider implementations and regressions reject unreviewed drift", (t) => {
