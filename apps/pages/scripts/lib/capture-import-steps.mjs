@@ -5,8 +5,7 @@
  * base build has no file input on the door to answer.
  */
 
-import { remindMeLater } from "./front-door.mjs";
-import { PIN, waitOpen } from "./pages-journey.mjs";
+import { sealLocalOnly } from "./pages-journey.mjs";
 
 export function importSteps() {
   return {
@@ -28,14 +27,8 @@ export function importSteps() {
       });
       await page.waitForTimeout(900);
     },
-    /** Seal the vault on the seal screen with the journey's PIN, and wait for it to open. */
     async sealHere(page) {
-      await page.getByRole("tab", { name: "PIN" }).click();
-      await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-      await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-      await page.getByRole("button", { name: "Create vault with PIN" }).click();
-      await waitOpen(page);
-      await remindMeLater(page);
+      await sealLocalOnly(page);
       await page.waitForTimeout(1600);
     },
   };
