@@ -1,26 +1,40 @@
 // A vault that begins from a file (ADR 0188), on the production origin: the
 // front door's third road holds a backup or a `.env` file while the vault is
 // sealed, and the Import sheet opens on it by itself once the vault is open.
-// Use the same virtual authenticator across two fresh vaults.
+// Real file chooser, real seal, real WebCrypto — and the proof that matters:
+// restoring a backup with its original passkey.
 
 import fs from "node:fs";
 import path from "node:path";
-import { checkNothingInTheClear } from "./at-rest-contract.mjs";
-import { createPage, equipPasskey } from "./front-door.mjs";
-import { openNewSecret, sealLocalOnly } from "./pages-journey.mjs";
+import {
+  BACKUP_FIXTURE as FILE,
+  changedBody,
+  checkBackupStorage,
+  checkNothingInTheClear,
+  hasBackupDatabase,
+  installBackupPicker,
+  readBackupFixture as read,
+} from "./at-rest-contract.mjs";
+import { createPage, equipPasskey, remindMeLater } from "./front-door.mjs";
+import { nativeVisit } from "./native-browser-catalog-journey.mjs";
+import {
+  lockVault,
+  openNewSecret,
+  sealLocalOnly,
+  unlockWithPasskey,
+  waitOpen,
+} from "./pages-journey.mjs";
+import { expect } from "./patient-expect.mjs";
+import { toTheList } from "./phone-vault.mjs";
 
 const CANARY = { name: "Backup canary", secret: "s3cr3t-canary-value" };
 const ENV = { API_KEY: "sk-first-run-123", OTHER_TOKEN: "abc-first-run-456" };
 
 async function addSecret(page, { name, secret }) {
-  await openNewSecret(page);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Secret value", { exact: true }).fill(secret);
-  await page
-    .getByRole("button", { name: "Save item", exact: true })
-    .first()
-    .click();
-  await page.waitForTimeout(900);
+  await page.getByRole("button", { name: "Save item", exact: true }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
 /** A backup the Export key writes, from a vault sealed with a passkey. */
@@ -28,6 +42,7 @@ async function exportBackup(h, browser, ORIGIN, BASE, out) {
   const { page, context } = await h.newPage(browser, "exportBackup");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await sealLocalOnly(page);
+  await openNewSecret(page);
   await addSecret(page, CANARY);
   await page.getByRole("button", { name: "Export" }).first().click();
   const sheet = page.getByRole("dialog", {
@@ -113,11 +128,11 @@ async function openDoor(ctx, name) {
   return { page, context };
 }
 
-async function restoreBackup(page, check, snap) {
+async function restoreBackup(page, check, snap, step = "F1") {
   const sheet = importSheet(page);
   await sheet.getByText("the passkey", { exact: true }).waitFor();
   check(true, "backup: the sheet names the original passkey");
-  await snap(page, "F1-restore-card");
+  await snap(page, `${step}-restore-card`);
   const restore = sheet.getByRole("button", { name: "Restore with passkey" });
   await page.evaluate(() => {
     const get = navigator.credentials.get.bind(navigator.credentials);
@@ -136,7 +151,7 @@ async function restoreBackup(page, check, snap) {
   await sheet
     .getByText("Restored", { exact: true })
     .waitFor({ timeout: 20000 });
-  await snap(page, "F1-restored");
+  await snap(page, `${step}-restored`);
   return closeAndRead(page, sheet);
 }
 
@@ -227,4 +242,147 @@ export async function walkFirstRunImport(ctx) {
   await walkBackup(ctx);
   await walkEnv(ctx);
   await walkRemove(ctx);
+  await walkSyncedBackup(ctx);
+}
+
+const BACKUPS = "settings/integrations#integration-backups";
+const OLD = "Before rotation";
+const FIRST = "fixture-before-rotation";
+
+async function connect(page) {
+  const sheet = page.getByRole("dialog", { name: "Back up your vault" });
+  const sync = sheet.getByRole("button", { name: "Sync to file", exact: true });
+  await expect(sync).toBeFocused();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: /wasn’t granted/ }),
+  ).toBeVisible();
+  await expect(sheet).toBeVisible();
+  await expect(sync).toBeFocused();
+  await sync.click();
+  await expect(sheet).toBeHidden();
+}
+
+async function reopenFileSync(page, origin, base) {
+  await lockVault(page);
+  await page.goto(origin + base, { waitUntil: "networkidle" });
+  await unlockWithPasskey(page);
+  await nativeVisit(page, base, BACKUPS);
+  await page.getByRole("button", { name: "Sync to file", exact: true }).click();
+  const stop = page.getByRole("button", { name: "Stop sync" });
+  await expect(stop).toBeFocused();
+}
+
+async function createSynced(page) {
+  await equipPasskey(page);
+  await page.getByRole("button", { name: "Create my vault" }).click();
+  await waitOpen(page);
+  await remindMeLater(page, connect);
+}
+
+export async function walkSyncedBackup(ctx) {
+  ctx.h.setStep("F4-file-sync");
+  const { h, browser, ORIGIN, BASE } = ctx;
+  const { page, context } = await h.newPage(browser, "syncedBackup");
+  try {
+    await installBackupPicker(page);
+    await page.goto(ORIGIN + BASE, { waitUntil: "networkidle" });
+    await createSynced(page);
+    const initial = await read(page);
+    await nativeVisit(page, BASE, "vault/new/secret");
+    await addSecret(page, { name: OLD, secret: FIRST });
+    const itemPath = new URL(page.url()).pathname.slice(BASE.length);
+    await expect
+      .poll(async () => changedBody(await read(page), initial))
+      .toBe(true);
+    const created = await read(page);
+    await checkBackupStorage(page, h.check, [FIRST, OLD]);
+    await reopenFileSync(page, ORIGIN, BASE);
+    await nativeVisit(page, BASE, itemPath);
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await addSecret(page, CANARY);
+    await expect
+      .poll(async () => changedBody(await read(page), created))
+      .toBe(true);
+    const edited = await read(page);
+    await expect(page.getByLabel("Vault backup")).toHaveCount(0);
+    await expect(page.locator('[data-setup-topic="backup"]')).toHaveCount(0);
+    const forbidden = [FIRST, OLD, CANARY.name, CANARY.secret];
+    await checkBackupStorage(page, h.check, forbidden, [created, edited]);
+    await nativeVisit(page, BASE, BACKUPS);
+    await page.getByRole("button", { name: "Stop sync", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Sync to file", exact: true }),
+    ).toBeFocused();
+    await nativeVisit(page, BASE, "vault/new/secret");
+    await addSecret(page, { name: "After disconnect", secret: "new-value" });
+    await expect(page.getByLabel("Vault backup")).toBeVisible();
+    h.check((await read(page)) === edited, "Stop sync preserves the last file");
+    await reconnectFromReminder(page);
+    const latest = await read(page);
+    h.check(
+      changedBody(latest, edited),
+      "reconnecting captures the change made while disconnected",
+    );
+    await resetKeepingFile(page, h, latest);
+    await importSyncedBackup(page, h, latest);
+  } finally {
+    await context.close();
+  }
+}
+
+async function resetKeepingFile(page, h, latest) {
+  await lockVault(page);
+  await page.getByRole("button", { name: "Reset this browser?" }).click();
+  await page.getByRole("button", { name: "Erase this browser" }).click();
+  await createPage(page).waitFor({ timeout: 30000 });
+  const forgotten = !(await hasBackupDatabase(page));
+  h.check(forgotten, "reset forgets the file binding");
+  h.check((await read(page)) === latest, "reset leaves the chosen file intact");
+}
+
+async function reconnectFromReminder(page) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await toTheList(page);
+  await expect(page.getByLabel("Vault backup")).toBeVisible();
+  await page
+    .getByRole("link", { name: "New item", exact: true })
+    .click({ trial: true });
+  if (viewport) await page.setViewportSize(viewport);
+  await page
+    .getByLabel("Vault backup")
+    .getByRole("button", { name: "Sync to file" })
+    .click();
+  await expect(page.getByLabel("Vault backup")).toHaveCount(0);
+}
+
+async function importSyncedBackup(page, h, latest) {
+  await chooseFile(
+    page,
+    h.check,
+    { name: FILE, text: Buffer.from(latest) },
+    "backup",
+  );
+  await sealLocalOnly(page);
+  await sheetOpensByItself(page, h.check, "backup");
+  const vault = await restoreBackup(page, h.check, h.snap, "F4");
+  h.check(
+    vault.includes("After disconnect.secret"),
+    "the reconnected snapshot restored the last saved item",
+  );
+  await page
+    .getByText(`${CANARY.name}.secret`, { exact: true })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  const restored = await page
+    .getByLabel("Secret value", { exact: true })
+    .inputValue();
+  h.check(
+    restored === CANARY.secret,
+    "the edited secret value survived reset and import",
+  );
+  await checkNothingInTheClear(page, h.check, [CANARY.secret, CANARY.name]);
 }

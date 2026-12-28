@@ -16,6 +16,7 @@ export interface EpochState {
 export interface DriverDeps {
   run: RunRef;
   pages: StepPages;
+  recheckAfterReview?: () => Promise<boolean>;
   vault: RunnerVault;
   /** The Host's ciphertext store, or null when there is no Host session. */
   backup: BackupStore | null;

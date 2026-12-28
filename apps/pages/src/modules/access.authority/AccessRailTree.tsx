@@ -9,11 +9,10 @@ import { accessViewFromLocation } from "@opensesame/app-core/lib/access-routes.j
 import type { TreeProps } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
 import { useLocation } from "react-router";
 import { PageTreeBranch } from "../../components/PageTreeBranch.js";
-
+import { accessRailHash } from "../../components/record-rail-path.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { accessPageTree } from "../../sections/access/page-tree.js";
-import { accessRailHash } from "../../sections/access/rail-route.js";
 import { useShareLeaves } from "../../sections/access/share-leaves.js";
 import { useHasPortableGrants } from "../../sections/access/use-access-book.js";
 import { useReceiptsSession } from "../../sections/access/use-receipts-session.js";

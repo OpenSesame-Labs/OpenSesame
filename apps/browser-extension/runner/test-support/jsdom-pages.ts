@@ -9,6 +9,8 @@ import type { BoundaryValue } from "@opensesame/os-domain";
 import { JSDOM } from "jsdom";
 import { originOf } from "../origin";
 import {
+  pfBoard,
+  pfControl,
   pfFill,
   pfLayout,
   pfMask,
@@ -104,17 +106,34 @@ export class JsdomPages implements StepPages {
       ? ("ok" as const)
       : ("navigation" as const);
   }
-  async waitFor(selector: string, timeoutMs = 50): Promise<Landed> {
-    return await this.run(pfWaitFor, selector, timeoutMs, this.origin);
+  async waitFor(
+    selector: string,
+    timeoutMs = 50,
+    enabled = false,
+  ): Promise<Landed> {
+    return await this.run(pfWaitFor, selector, timeoutMs, this.origin, enabled);
   }
-  fill(selector: string, value: string) {
+  fill(
+    selector: string,
+    value: string,
+    expected?: { kind: string; label: string; autocomplete?: string },
+  ) {
+    if (expected)
+      return this.run(pfFill, selector, value, this.origin, expected);
     return this.run(pfFill, selector, value, this.origin);
   }
   presence(selector: string, expected: string) {
     return this.run(pfPresence, selector, expected, this.origin);
   }
-  async submit(selector: string) {
-    const verdict = await this.run(pfSubmit, selector, this.origin);
+  board(selector: string) {
+    return this.run(pfBoard, selector, this.origin);
+  }
+  control(selector: string, login?: string[]) {
+    if (login) return this.run(pfControl, selector, this.origin, login);
+    return this.run(pfControl, selector, this.origin);
+  }
+  async submit(selector: string, expected?: string) {
+    const verdict = await this.run(pfSubmit, selector, this.origin, expected);
     if (verdict === "off_origin") throw new Error("off_origin");
     return verdict;
   }
@@ -134,10 +153,12 @@ export class JsdomPages implements StepPages {
     await this.run(pfUnmask, this.origin);
     return { image: new Uint8Array([1, 2, 3]), covered, before, after };
   }
-  async fresh() {
+  async fresh(url: string) {
     if (!this.browser.privateAllowed) return null;
     this.browser.privateWindows.opened += 1;
-    return new JsdomPages(this.browser, this.origin, false).asPrivate();
+    const clean = new JsdomPages(this.browser, this.origin, false).asPrivate();
+    await clean.navigate(url);
+    return clean;
   }
   private asPrivate(): JsdomPages {
     const original = this.close.bind(this);

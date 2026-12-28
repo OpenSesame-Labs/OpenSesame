@@ -8,7 +8,7 @@ import {
   renderHook,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../../lib/vault/hooks.js";
 import { clearJoinDraft, joinDraft } from "./live-hooks.js";
 import { useAsk } from "./live-join-ask-state.js";
@@ -33,6 +33,31 @@ afterEach(() => {
 });
 
 describe("the live join ask", () => {
+  it("aborts the pending passkey when the join draft closes", async () => {
+    const create = vi.spyOn(vaultStore, "createWithPasskey").mockImplementation(
+      (signal) =>
+        new Promise((_, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    try {
+      const { result } = renderHook(() => useAsk(link, "empty"));
+      await act(async () => {
+        const pending = result.current.ask();
+        const signal = create.mock.calls[0]?.[0];
+        expect(signal?.aborted).toBe(false);
+        clearJoinDraft();
+        expect(signal?.aborted).toBe(true);
+        await pending;
+      });
+      expect(joinDraft.failed).toBe("");
+    } finally {
+      create.mockRestore();
+    }
+  });
+
   it("needs a name on an unlocked device", () => {
     const { result } = renderHook(() => useAsk(link, "unlocked"));
     expect(result.current.ready).toBe(true);
@@ -43,35 +68,14 @@ describe("the live join ask", () => {
     expect(result.current.ready).toBe(true);
   });
 
-  it("creates a new sealed vault when the local vault is locked", () => {
-    const { result } = renderHook(() => useAsk(link, "locked"));
-    expect(result.current.ready).toBe(false);
-    expect(result.current.sealProblem).toBe(
-      "Choose a password for your own vault.",
-    );
-    act(() => {
-      result.current.set.setPassword("copper lantern meadow");
-      result.current.set.setConfirm("copper lantern meadow");
-    });
-    expect(result.current.ready).toBe(true);
-  });
-
-  it("creates the joiner's own vault with a password, as the front door does", () => {
-    const { result } = renderHook(() => useAsk(link, "empty"));
-    expect(result.current.ready).toBe(false);
-    expect(result.current.sealProblem).toBe(
-      "Choose a password for your own vault.",
-    );
-    act(() => result.current.set.setPassword("short"));
-    expect(result.current.sealProblem).toMatch(/12 characters/);
-    expect(result.current.ready).toBe(false);
-    act(() => {
-      result.current.set.setPassword("copper lantern meadow");
-      result.current.set.setConfirm("copper lantern meadow");
-    });
-    expect(result.current.sealProblem).toBeNull();
-    expect(result.current.ready).toBe(true);
-  });
+  it.each(["locked", "empty"] as const)(
+    "needs no typed secret for a %s vault",
+    (status) => {
+      const { result } = renderHook(() => useAsk(link, status));
+      expect(result.current.ready).toBe(true);
+      expect(result.current.fields).not.toHaveProperty("password");
+    },
+  );
 
   it("asks only for an invite code on an invite link", () => {
     const { result, rerender } = renderHook(
@@ -100,10 +104,7 @@ describe("the live join ask", () => {
       "live-name",
       "live-note",
     ]);
-    expect(form.getByLabelText("Your vault password")).toBeTruthy();
-    expect(form.getByLabelText("Type it again")).toBeTruthy();
-    expect(
-      form.getByText("Choose a password for your own vault."),
-    ).toBeTruthy();
+    expect(form.queryByLabelText("Your vault password")).toBeNull();
+    expect(form.getByText(/Create a passkey/)).toBeTruthy();
   });
 });
