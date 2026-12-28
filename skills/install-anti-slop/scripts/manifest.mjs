@@ -6,7 +6,9 @@
 //   node manifest.mjs                  rewrite the manifest
 //   node manifest.mjs --check          exit 1 when the committed manifest is stale
 //   node manifest.mjs --dir <path>     work on another copy of the asset
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -27,11 +29,22 @@ if (args.some((argument) => !known.has(argument)) || (dirIndex !== -1 && dirValu
   process.exit(2);
 }
 
-const dir =
-  dirValue === undefined
-    ? join(skillRoot, "assets/anti-slop")
-    : resolve(process.cwd(), dirValue);
-const manifest = join(dir, MANIFEST_NAME);
+// Without --dir, hash what a full install writes.
+function installed() {
+  const scratch = mkdtempSync(join(tmpdir(), "anti-slop-manifest-"));
+  process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
+  const target = join(scratch, "plugin");
+  const command = [join(skillRoot, "scripts/install.mjs"), target];
+  const { status, stderr } = spawnSync(process.execPath, command, { encoding: "utf8" });
+  if (status !== 0) {
+    console.error(stderr.trimEnd());
+    process.exit(1);
+  }
+  return target;
+}
+
+const dir = dirValue === undefined ? installed() : resolve(process.cwd(), dirValue);
+const manifest = join(dirValue === undefined ? join(skillRoot, "assets/anti-slop") : dir, MANIFEST_NAME);
 
 let rendered;
 try {
@@ -49,7 +62,7 @@ if (!check) {
   console.log(`${MANIFEST_NAME} is current (${lines} files).`);
 } else {
   console.error(
-    `${manifest} is stale: it differs from the files beside it. Run "npm run anti-slop:manifest" and commit the result.`,
+    `${manifest} is stale: it differs from the files the installer ships. Run "npm run anti-slop:manifest" and commit the result.`,
   );
   for (const problem of verifyTree(dir).problems.slice(0, 10))
     console.error(problem);
