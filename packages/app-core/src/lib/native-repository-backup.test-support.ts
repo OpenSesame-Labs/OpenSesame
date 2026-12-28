@@ -1,14 +1,21 @@
 import { createDecipheriv } from "node:crypto";
 import { createItem, readVaultFile } from "@opensesame/vault-core";
-import { expect } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ensureDeviceIdentityKey } from "./device-identity-key.js";
+import type { nativeBitbucketBackupFixture } from "./native-bitbucket-backup.test-support.js";
+import type { nativeCodebergBackupFixture } from "./native-codeberg-backup.test-support.js";
+import { readNativeConnector } from "./native-connector-store.js";
+import type { NativeProviderTransport } from "./native-connector-transport.js";
+import type { nativeGithubBackupFixture } from "./native-github-backup.test-support.js";
+import type { nativeGitlabBackupFixture } from "./native-gitlab-backup.test-support.js";
 import { createProject, setActiveProject } from "./projects.js";
 import {
   type SecretBackendBackupHandle,
+  backUpVaultToSecretBackend,
   restoreVaultFromSecretBackend,
 } from "./secret-backends/backup-transfer.js";
 import { sealTestVault, testVaultKey } from "./vault/passkey.test-support.js";
-import { VaultStore } from "./vault/store.js";
+import { VaultStore, vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
 
 async function destination() {
@@ -86,4 +93,204 @@ export async function verifyRestore(
   } finally {
     raw.fill(0);
   }
+}
+
+type Fixture = Awaited<
+  ReturnType<
+    | typeof nativeGithubBackupFixture
+    | typeof nativeCodebergBackupFixture
+    | typeof nativeGitlabBackupFixture
+    | typeof nativeBitbucketBackupFixture
+  >
+>;
+type Repository<F extends Fixture, T extends { branch: string }> = {
+  name: string;
+  fixture: () => Promise<F>;
+  connect: (
+    id: string,
+    target: T,
+    options: {
+      vault: VaultStore;
+      transport: NativeProviderTransport;
+      signal?: AbortSignal;
+    },
+  ) => Promise<SecretBackendBackupHandle>;
+  target: T;
+  token: string;
+  corruptions: string[];
+  statuses: number[];
+  edit: (fixture: F) => Promise<void>;
+};
+
+export function repositoryBackup<
+  F extends Fixture,
+  T extends { branch: string },
+>(spec: Repository<F, T>) {
+  let fixture: F;
+  const handles: SecretBackendBackupHandle[] = [];
+  const tasks: Promise<unknown>[] = [];
+  beforeEach(async () => {
+    fixture = await spec.fixture();
+  });
+  afterEach(async () => {
+    for (const open of handles.splice(0))
+      await open.backend.disconnect(open.session);
+    await Promise.allSettled(tasks.splice(0));
+    vi.restoreAllMocks();
+    await setActiveProject("personal");
+    await fixture.close();
+  });
+  async function open() {
+    const handle = await spec.connect(fixture.saved.connectionId, spec.target, {
+      vault: vaultStore,
+      transport: fixture.transport,
+      signal: fixture.action.signal,
+    });
+    handles.push(handle);
+    return handle;
+  }
+  async function prepared() {
+    const entry = createItem("secret", `${spec.name} source only`);
+    entry.value = `${spec.name.toLowerCase()}-native-encrypted-vault-canary`;
+    await vaultStore.saveItem(entry);
+    const handle = await open();
+    const backup = await backUpVaultToSecretBackend(
+      handle,
+      `Native ${spec.name} backup`,
+    );
+    const stored = await handle.backend.getItem(backup.id, handle.session);
+    return { entry, handle, backup, stored };
+  }
+
+  const current = () => fixture;
+  const invalidTarget = () =>
+    spec.connect(
+      fixture.saved.connectionId,
+      { ...spec.target, branch: "../main" },
+      { vault: vaultStore, transport: fixture.transport },
+    );
+  const runtime = {
+    current,
+    open,
+    prepared,
+    invalidTarget,
+    tasks,
+    edit: () => spec.edit(fixture),
+  };
+  testFailures(runtime, spec.corruptions, spec.statuses, spec.token);
+  testValidation(runtime);
+  return runtime;
+}
+type Runtime = {
+  current: () => Fixture;
+  open: () => Promise<SecretBackendBackupHandle>;
+  prepared: () => Promise<{
+    handle: SecretBackendBackupHandle;
+    backup: { id: string };
+  }>;
+  invalidTarget: () => Promise<SecretBackendBackupHandle>;
+  tasks: Promise<unknown>[];
+  edit: () => Promise<void>;
+};
+function testFailures(
+  { current, open, prepared, tasks, edit }: Runtime,
+  corruptions: string[],
+  statuses: number[],
+  token: string,
+) {
+  it.each(corruptions)(
+    "rejects actual malformed %s provider data",
+    async (corrupt) => {
+      const fixture = current();
+      const { handle, backup } = await prepared();
+      fixture.state.corrupt = corrupt;
+      await expect(
+        handle.backend.getItem(backup.id, handle.session),
+      ).rejects.toThrow();
+    },
+  );
+  it.each(statuses)(
+    "sanitizes actual HTTP %s and invalidates only refused credentials",
+    async (status) => {
+      const fixture = current();
+      const handle = await open();
+      fixture.state.deny = status;
+      let message = "";
+      try {
+        await handle.backend.getItem(
+          "opensesame-vault.backup.json",
+          handle.session,
+        );
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).not.toContain(token);
+      expect(message).not.toBe("");
+      expect(
+        readNativeConnector(fixture.saved.connectionId)?.status === "connected",
+      ).toBe(status !== 401);
+    },
+  );
+  it.each(["provider", "action", "vault", "edit", "disconnect"] as const)(
+    "drains actual held I/O when %s authority ends",
+    async (withdrawal) => {
+      const fixture = current();
+      const handle = await open();
+      fixture.state.hold = "GET";
+      const pending = handle.backend.getItem(
+        "opensesame-vault.backup.json",
+        handle.session,
+      );
+      tasks.push(pending);
+      const rejected = expect(pending).rejects.toThrow();
+      await expect.poll(() => fixture.state.held).toBeDefined();
+      if (withdrawal === "provider") fixture.provider.abort();
+      if (withdrawal === "action") fixture.action.abort();
+      if (withdrawal === "vault") vaultStore.lock();
+      if (withdrawal === "disconnect")
+        await handle.backend.disconnect(handle.session);
+      if (withdrawal === "edit") await edit();
+      await rejected;
+      await expect.poll(() => fixture.state.held?.premature).toBe(true);
+      const count = fixture.state.requests.length;
+      await expect(
+        handle.backend.getItem("opensesame-vault.backup.json", handle.session),
+      ).rejects.toThrow();
+      expect(fixture.state.requests).toHaveLength(count);
+    },
+  );
+}
+function createInput(notes: string) {
+  return { name: "Encrypted vault", kind: "note" as const, notes, secret: "" };
+}
+function testValidation({ current, open, invalidTarget }: Runtime) {
+  it("validates target, session, ciphertext, size and expected SHA before protected writes", async () => {
+    const fixture = current();
+    await expect(invalidTarget()).rejects.toMatchObject({
+      code: "configuration",
+    });
+    const handle = await open();
+    const count = fixture.state.requests.length;
+    await expect(
+      handle.backend.getItem("../foreign", handle.session),
+    ).rejects.toMatchObject({ code: "configuration" });
+    await expect(
+      handle.backend.getItem("opensesame-vault.backup.json", {
+        ...handle.session,
+      }),
+    ).rejects.toMatchObject({ code: "stale" });
+    const create = handle.backend.createItem;
+    const update = handle.backend.updateItem;
+    if (!create || !update) throw new Error("Missing native backup methods");
+    await expect(
+      create(createInput("plaintext"), handle.session),
+    ).rejects.toMatchObject({ code: "response" });
+    await expect(
+      create(createInput("é".repeat(262145)), handle.session),
+    ).rejects.toMatchObject({ code: "unsupported" });
+    await expect(
+      update("opensesame-vault.backup.json", createInput("{}"), handle.session),
+    ).rejects.toMatchObject({ code: "configuration" });
+    expect(fixture.state.requests).toHaveLength(count);
+  });
 }
