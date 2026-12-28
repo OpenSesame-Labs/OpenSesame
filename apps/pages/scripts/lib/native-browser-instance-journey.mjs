@@ -2,7 +2,7 @@
 import { expect } from "@playwright/test";
 import { nativeVerifiedCapture } from "./native-browser-api-lifecycle.mjs";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 export const NATIVE_INSTANCE_FIXTURES = [
   { id: "vault", name: "HashiCorp Vault", entity: "" },
@@ -178,7 +178,7 @@ export async function nativeInstanceJourney(
   );
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await status.waitFor();
   before = authority.state.calls.length;
   const verify = page.getByRole("button", {
