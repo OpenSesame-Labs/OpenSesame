@@ -69,9 +69,7 @@ const UNLOCK_VERB = {
 export function unlockGoVerb(input: GoVerbInput): string {
   if (input.busy) return busyVerb(input);
   if (input.firstRun) {
-    if (input.activeMethod === "passkey") return "Create vault with passkey";
-    if (input.activeMethod === "pin") return "Create vault with PIN";
-    return "Create my vault";
+    return "Create vault with passkey";
   }
   if (input.awaitingSecondStep) return "Confirm code";
   if (input.awaitingPasskeyDuressCode || input.guestUnlock) return "Unlock";
@@ -85,7 +83,7 @@ export function unlockTitle(input: {
   awaitingSecondStep: boolean;
 }): string {
   if (input.signIn) return "Sign in";
-  if (input.firstRun) return "Use a passkey or PIN";
+  if (input.firstRun) return "Use a passkey";
   if (input.awaitingSecondStep) return "Confirm it’s you";
   return "Unlock";
 }
