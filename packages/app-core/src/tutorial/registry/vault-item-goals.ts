@@ -163,8 +163,8 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
         'focus "item.copy-username" "Copy the username. Paste it into the username field on the website." side=bottom',
-        'focus "item.copy-password" "Copy the password and paste it into the password field on the website." side=bottom',
-        'success "If you see “saved part only”, add your secret after you paste. If Copy rest appears, paste that part too. Then sign in."',
+        'focus "item.copy-password" "Copy the password and paste it on the site. For “saved part only”, add your secret. If Copy rest appears, paste that part too." side=bottom',
+        'success "Sign in on the website. Complete any extra checks there yourself. Never share a verification code with an assistant."',
         "end",
       ].join("\n");
     },
