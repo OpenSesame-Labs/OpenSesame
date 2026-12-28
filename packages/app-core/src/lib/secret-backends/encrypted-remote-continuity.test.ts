@@ -1,14 +1,9 @@
 import { type CredentialItem, createCredential } from "@opensesame/vault-core";
 import { afterEach, expect, it, vi } from "vitest";
 import { kvForgetAll, kvSeams } from "../kv.js";
+import { backupKey } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { BODY_PATH, tombFileKey } from "../vfs.js";
-import {
-  ENCRYPTED_REMOTE_CONTINUITY_FIELD,
-  createEncryptedRemoteContinuity,
-  encryptedRemoteContinuitySeed,
-  readEncryptedRemoteContinuity,
-} from "./encrypted-remote-continuity.js";
 import { createEncryptedRemoteBackend } from "./encrypted-remote.js";
 import {
   encryptedRemoteFixture,
@@ -16,7 +11,12 @@ import {
   independentSeal,
   initialStore,
 } from "./encrypted-remote.test-support.js";
-import { runtimePassword } from "./runtime.test-support.js";
+import {
+  ENCRYPTED_REMOTE_CONTINUITY_FIELD,
+  createEncryptedRemoteContinuity,
+  encryptedRemoteContinuitySeed,
+  readEncryptedRemoteContinuity,
+} from "./encrypted-remote-continuity.js";
 import type { SecretBackendTransport } from "./transport.js";
 
 const closes: (() => Promise<void>)[] = [];
@@ -61,7 +61,7 @@ it("seals revision/digest into the actual key Token and rejects genuine old ciph
   await f.original.disconnect(session);
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   f.state.bytes = old;
   const cold = f.backend(f.capture().transport);
   await expect(cold.authenticate(f.config)).rejects.toMatchObject({
@@ -125,7 +125,7 @@ it("carries the authenticated point through a real sealed backup into a fresh PI
   const exported = vaultStore.exportSealed();
   const pin = "51938642";
   await freshLocalVault(f.files, pin);
-  await vaultStore.importSealed(exported, runtimePassword, {
+  await vaultStore.importSealed(exported, await backupKey(exported), {
     adoptIdentity: false,
   });
   vaultStore.lock();
@@ -148,7 +148,7 @@ it("withdrawal while a real read is held cannot advance the stored point or send
   vaultStore.lock();
   f.release.resolve();
   await rejected;
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   expect(readEncryptedRemoteContinuity(f.readKey(), f.config).revision).toBe(1);
   expect(f.requests.every((row) => row.method === "GET")).toBe(true);
 });
