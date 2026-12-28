@@ -265,14 +265,14 @@ describe("requests", () => {
 
 it("every refusal has words, Tailscale's added when it gave some", () => {
   expect(tailnetErrorText(new TailnetAdminError("role_forbidden"))).toMatch(
-    /read the tailnet but not change/,
+    /view this network but can’t change/,
   );
   expect(
     tailnetErrorText(
       new TailnetAdminError("tailscale_rejected", 422, "tag:x is invalid"),
     ),
   ).toMatch(/refused the change\. tag:x is invalid$/);
-  expect(tailnetErrorText(new TailnetAdminError("something_new"))).toMatch(
-    /something_new/,
-  );
+  expect(
+    tailnetErrorText(new TailnetAdminError("something_new", 500, "trace:123")),
+  ).toBe("The device manager couldn’t complete the request. Try again.");
 });
