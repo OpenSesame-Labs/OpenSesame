@@ -141,8 +141,10 @@ it.each(["vault", "openbao"])(
     ]);
     expect(method?.scopeGroups).toEqual([]);
     expect(method?.instructions).toContain("CORS");
-    expect(method?.instructions).toContain("lookup-self");
-    expect(method?.instructions).toContain("does not revoke");
+    expect(method?.instructions).toContain(
+      "Disconnect removes the token here only",
+    );
+    expect(method?.instructions).toContain("Revoke it with your provider");
     expect(method?.links?.[0]?.url).toMatch(/^https:\/\//);
   },
 );
