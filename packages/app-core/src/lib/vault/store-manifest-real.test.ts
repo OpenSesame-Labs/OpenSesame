@@ -3,52 +3,27 @@
  * the Import sheet makes, end to end.
  */
 import {
+  type VaultItem,
   createItem,
   outsideAccounts,
   passwordMethod,
 } from "@opensesame/vault-core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   planStoreManifest,
   readStoreManifest,
   storeManifestFile,
 } from "../../sections/vault/import/store-manifest.js";
 import { typePassword } from "../account.test-support.js";
-import { kvDelete } from "../kv.js";
+import { vfsFlush } from "../vfs.js";
 import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
-  PERSONAL_TOMB,
-  tombFileKey,
-  vfsFlush,
-} from "../vfs.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+  PASSWORD,
+  clearVault,
+  installStoreOperationsFixture,
+  unlockedStore,
+} from "./store-ops.fixture.js";
 
-const PASSWORD = "correct horse battery staple";
-
-/** Let a fire-and-forget sealed write land, then forget the vault's files. */
-async function clearVault(): Promise<void> {
-  await vfsFlush();
-  kvDelete(ATTEMPTS_KEY);
-  for (const path of [
-    HEADER_PATH,
-    BODY_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
-}
-
-beforeEach(clearVault);
-
-async function unlockedStore(): Promise<VaultStore> {
-  const store = new VaultStore();
-  await store.create(PASSWORD);
-  return store;
-}
+installStoreOperationsFixture();
 
 describe("the store path manifest in a real vault", () => {
   it("exports, and importing it twice into another vault never duplicates", async () => {
@@ -66,7 +41,8 @@ describe("the store path manifest in a real vault", () => {
     const file = storeManifestFile(snapshot.items, snapshot.folders);
     await source.flushPendingWrites();
     source.lock();
-    await clearVault();
+    await vfsFlush();
+    clearVault();
 
     const target = await unlockedStore();
     const entries = readStoreManifest(JSON.parse(file.text));
@@ -92,5 +68,35 @@ describe("the store path manifest in a real vault", () => {
     const github = after.items.find((item) => item.name === "GitHub");
     expect(github).toMatchObject({ kind: "account", username: "octo" });
     expect(github?.folderId).toBe(after.folders[0]?.id);
+  });
+});
+
+describe("a vault that loaded the retired sample data", () => {
+  it("drops the flagged items on the next unlock and keeps the rest", async () => {
+    const store = await unlockedStore();
+    const demoFolder = await store.addFolder("Sample data");
+    const real = createItem("account", "Payroll");
+    real.username = "ada";
+    await store.saveItem(real);
+    for (const name of ["GitHub", "Bank"]) {
+      // SAFETY: sample is the retired flag this fixture preserves on an otherwise checked login item.
+      const demo = {
+        ...createItem("account", name),
+        folderId: demoFolder.id,
+        sample: true,
+      } as VaultItem;
+      await store.saveItem(demo);
+    }
+    expect(outsideAccounts(store.getSnapshot().items)).toHaveLength(3);
+    await store.flushPendingWrites();
+    store.lock();
+
+    await store.unlock(PASSWORD);
+    const after = store.getSnapshot();
+    expect(outsideAccounts(after.items).map((item) => item.name)).toEqual([
+      "Payroll",
+    ]);
+    expect(after.folders).toEqual([]);
+    expect(storeManifestFile(after.items, after.folders).count).toBe(1);
   });
 });
