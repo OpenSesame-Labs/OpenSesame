@@ -100,7 +100,7 @@ describe("an ordinary unlock secret may not equal an armed duress code", () => {
     const epoch = member.getSnapshot().header?.protection?.rootEpoch;
     await expect(
       member.protection.rotateCompromisedRoot({ password: DURESS }),
-    ).rejects.toThrow(AMBIGUOUS);
+    ).rejects.toThrow(/passkey/);
     expect(member.getSnapshot().header?.protection?.rootEpoch).toBe(epoch);
     await member.destroy();
   });

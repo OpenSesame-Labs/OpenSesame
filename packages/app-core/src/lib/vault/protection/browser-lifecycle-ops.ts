@@ -7,8 +7,6 @@ import {
   type RootProtectionManifest,
   type VaultHeader,
   mintVaultKey,
-  unwrapRawVaultKeyFromPassword,
-  wrapVaultKeyWithPassword,
 } from "@opensesame/vault-core";
 import { wrapVaultKeyWithCeremony } from "../passkey-unlock-session.js";
 import { FileBackedRotationUnsupportedError } from "../seal-rebind.js";
@@ -17,13 +15,11 @@ import {
   type VaultUnlocks,
   createPasskeyUnlockCeremony,
   withPasskeyUnlock,
-  wrapVaultKeyWithPin,
 } from "../unlock-methods.js";
 import {
   protectorIsHeaderWrap,
   protectorUnlocksVault,
 } from "../unlock-preference.js";
-import { assertNewPassword, assertNewPin } from "../unlock-secret-guard.js";
 import { ProtectionError } from "./errors.js";
 import { newOpaqueId } from "./ids.js";
 import {
@@ -216,74 +212,35 @@ export async function testProtector(
   return updated;
 }
 
-/**
- * What a rotation re-wraps the new vault key under. A vault that holds a
- * master password proves it and keeps it; every other vault is re-keyed under
- * a fresh passkey (or a PIN where the browser cannot make one) and never gains
- * a password (ADR 0180).
- */
+/** ADR 0235. A rotation requires a fresh passkey. Reject typed callers before publication. */
 export type RotationKey =
-  | { password: string }
-  | { passkey: true }
-  | { pin: string };
+  { password: string } | { passkey: true } | { pin: string };
 
-type RotationWrap = {
-  kdf?: VaultHeader["kdf"];
-  wrap?: VaultHeader["wrap"];
-  unlocks?: VaultUnlocks;
-};
-
-/**
- * The wrap that opens `rawVaultKey` under `key`, made before any key changes:
- * a passkey ceremony can be refused, and a refusal must leave the vault as it
- * was. A password is proved against the current wrap first.
- */
 async function wrapRotatedKey(
   header: VaultHeader,
   rawVaultKey: Uint8Array,
   key: RotationKey,
-): Promise<RotationWrap> {
-  const holdsPassword = Boolean(header.wrap && header.kdf);
-  if ("password" in key) {
-    if (!holdsPassword) {
-      throw new ProtectionError(
-        "unavailable",
-        "This vault has no master password, and one is not added. Rotate with a passkey or a PIN.",
-      );
-    }
-    await assertNewPassword(key.password);
-    // Throws WrongPasswordError, before any key changes.
-    await unwrapRawVaultKeyFromPassword(header, key.password);
-    const wrapped = await wrapVaultKeyWithPassword(rawVaultKey, key.password);
-    return { kdf: wrapped.kdf, wrap: wrapped.wrap };
-  }
-  if (holdsPassword) {
+): Promise<VaultUnlocks> {
+  if (
+    !("passkey" in key) ||
+    key.passkey !== true ||
+    "password" in key ||
+    "pin" in key
+  )
     throw new ProtectionError(
       "unavailable",
-      "This vault holds a master password; rotate by proving it.",
+      "Vault sealing requires a passkey.",
     );
-  }
-  if ("passkey" in key) {
-    const ceremony = await createPasskeyUnlockCeremony();
-    const record = await wrapVaultKeyWithCeremony(rawVaultKey, ceremony);
-    return { unlocks: withPasskeyUnlock(undefined, record) };
-  }
-  await assertNewPin(key.pin);
-  return { unlocks: { pin: await wrapVaultKeyWithPin(rawVaultKey, key.pin) } };
+  if (header.wrap && header.kdf)
+    throw new ProtectionError(
+      "unavailable",
+      "Remove the password wrap before rotating with a passkey.",
+    );
+  const ceremony = await createPasskeyUnlockCeremony();
+  const record = await wrapVaultKeyWithCeremony(rawVaultKey, ceremony);
+  return withPasskeyUnlock(undefined, record);
 }
 
-/**
- * Mint a new vault root, re-seal the body, re-wrap it under one key, and reset
- * the protection manifest to what that key projects (root-rotate).
- *
- * A secret typed here meets the same floor as every other unlock secret
- * (policy, then the duress-code collision probe) before any key changes. When
- * the vault has a master password, the one typed must be that password: a
- * rotation re-wraps it under the new root, and changing it is
- * `changeMasterPassword`'s job. A vault with none is never given one: it is
- * re-keyed under a new passkey or PIN, and every other method it held is
- * dropped with the old key (the caller names which).
- */
 type RootRotationHost = LifecycleHost & {
   /** Publication ordering only; this method creates no owner authority. */
   withRootWriteTurn(work: () => Promise<void>): Promise<void>;
@@ -315,9 +272,9 @@ export async function rotateCompromisedRoot(
         const { protection: _old, ...kept } = header;
         const nextHeader: VaultHeader = {
           ...kept,
-          kdf: wrapped.kdf,
-          wrap: wrapped.wrap,
-          unlocks: wrapped.unlocks,
+          kdf: undefined,
+          wrap: undefined,
+          unlocks: wrapped,
         };
         const nextManifest: Omit<RootProtectionManifest, "authB64"> = {
           ...migrateLegacyHeaderToManifest({
