@@ -165,6 +165,17 @@ describe("Authorize CLI pending check", () => {
       await expectInTray(UNREADABLE);
     });
 
+    it("loads local approvals without an internet connection", async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      localNetworkFetchSeams.eligible = () => true;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => pendingResponse()),
+      );
+      showPaired();
+      expect(await screen.findByRole("button", { name: "Deny" })).toBeTruthy();
+    });
+
     it("names the passkey approval when a request is waiting", async () => {
       localNetworkFetchSeams.eligible = () => true;
       allowPasskeyApi();

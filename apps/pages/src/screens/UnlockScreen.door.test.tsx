@@ -76,7 +76,9 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
     expect(screen.queryByText("This device is empty")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Unlock" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Create my vault" }),
+    );
   });
 
   it("still opens on the create page once the ceremony has been answered", () => {
@@ -132,14 +134,14 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
-  it("walks to a passkey or PIN and to sign-in, and back to the password from each", () => {
+  it("walks to a passkey and to sign-in, and back to creation from each", () => {
     fresh();
     render(<UnlockScreen />);
     const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
     goLocalOnly();
-    expect(heading()).toBe("Use a passkey or PIN");
+    expect(heading()).toBe("Use a passkey");
     fireEvent.click(
-      screen.getByRole("button", { name: "Use a password instead" }),
+      screen.getByRole("button", { name: "Back to vault creation" }),
     );
     expect(heading()).toBe("Create your vault");
     goFirstRunSignIn();

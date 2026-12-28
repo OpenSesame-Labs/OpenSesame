@@ -246,6 +246,8 @@ test("a real pre-push hook checks actual other refs even when optional checks ar
     "--quiet",
     "origin",
     "HEAD:refs/heads/reviewed-baseline",
+    // The scope check compares each pushed branch with origin/main.
+    "HEAD:refs/heads/main",
   ]);
   f.git(["config", "core.hooksPath", ".githooks"]);
   const env = { OPENSESAME_PREPUSH: "off" };

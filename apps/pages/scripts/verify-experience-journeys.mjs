@@ -8,7 +8,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkJAppRecipe } from "./lib/j-app-recipe-journey.mjs";
-import { walkJApproval } from "./lib/j-approval-journey.mjs";
 import { walkJConfig } from "./lib/j-config-journey.mjs";
 import { walkJConflict } from "./lib/j-conflict-journey.mjs";
 import { walkJCredentials } from "./lib/j-credentials-journey.mjs";
@@ -21,13 +20,73 @@ import { walkJDuressModeWipe } from "./lib/j-duress-mode-wipe-journey.mjs";
 import { walkJExplain } from "./lib/j-explain-journey.mjs";
 import { walkJFile } from "./lib/j-file-journey.mjs";
 import { walkJNav } from "./lib/j-nav-journey.mjs";
-import { walkJRecovery } from "./lib/j-recovery-journey.mjs";
 import { walkJSupport } from "./lib/j-support-journey.mjs";
 import { walkJTravelItems } from "./lib/j-travel-items-journey.mjs";
 import { walkJTravel } from "./lib/j-travel-journey.mjs";
 import { walkJTypes } from "./lib/j-types-journey.mjs";
+import {
+  addCapabilities,
+  openSection,
+  openSettingsCategory,
+  sealWithPin,
+} from "./lib/pages-journey.mjs";
 import { inTurn, parseShard } from "./lib/shard.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+
+/**
+ * J-APPROVAL (local plane): inbox triage filter is wired through
+ * filterInboxRows. Hosted Identity inbox remains absent without a remote
+ * session — do not launder verify:local-iam as this walk.
+ */
+
+async function walkJApproval({ page, origin, base, check, snap }) {
+  await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
+  await sealWithPin(page);
+  // Access belongs to a capability: choose it before its rail row exists.
+  await addCapabilities(page, ["Access authority"]);
+  await openSection(page, "access/");
+  await page.getByRole("treeitem", { name: "Requests", exact: true }).click();
+  const panel = page.locator('.record-workspace[data-section="Access"]');
+  await panel.waitFor({ timeout: 15000 });
+  const filter = panel.getByLabel("Local request status filter");
+  await filter.waitFor({ timeout: 8000 });
+  check((await filter.inputValue()) === "all", "filter defaults to all");
+  await filter.selectOption("pending");
+  check((await filter.inputValue()) === "pending", "pending filter selectable");
+  await filter.selectOption("expired");
+  check((await filter.inputValue()) === "expired", "expired filter selectable");
+  await filter.selectOption("all");
+  check(
+    (await page.getByLabel("Approval status filter").count()) === 0,
+    "hosted inbox filter is withheld without Identity",
+  );
+  await snap(page, "J-APPROVAL-local-filter");
+}
+
+/**
+ * J-RECOVERY: Settings › Security states that identity recovery does not
+ * unwrap the vault key. The sentence sits with the keys it governs (Unlock
+ * methods), so a fresh vault — which has no recovery codes and therefore no
+ * Recovery panel (ADR 0158) — still says it.
+ */
+
+async function walkJRecovery({ page, origin, base, check, snap }) {
+  await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
+  await sealWithPin(page);
+  await openSettingsCategory(page, "Security");
+  await page.getByRole("heading", { name: "Unlock methods" }).waitFor({
+    timeout: 15000,
+  });
+  const hint = await page
+    .getByRole("heading", { name: "Unlock methods" })
+    .locator("..")
+    .innerText();
+  check(
+    /signing in to an account does not/i.test(hint),
+    "identity recovery copy refuses vault unwrap",
+  );
+  await snap(page, "J-RECOVERY-security");
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.PAGES_VERIFY_DIST ?? path.resolve(here, "..", "dist");

@@ -2,8 +2,10 @@ import { readCliAppIntegrationBearer } from "@opensesame/app-core/lib/cli-app-in
 import type { CliAppPasskeyReady } from "@opensesame/app-core/lib/cli-app-integration/webauthn-credential.js";
 import { localNetworkFetch } from "@opensesame/app-core/lib/local-network-fetch.js";
 import { loadSettings } from "@opensesame/app-core/lib/settings.js";
-import { useEffect, useState } from "react";
+import { isLoopbackUrl } from "@opensesame/app-core/lib/urls.js";
+import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
+import { useVisibleRefresh } from "../../lib/use-visible-refresh.js";
 import {
   CLI_AUTHORIZE_LOAD_BLOCKED,
   CLI_AUTHORIZE_LOAD_UNREADABLE,
@@ -145,28 +147,17 @@ export function useCliAuthorizePanel() {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const refresh = async () => {
-      const pending = await loadPending();
-      if (cancelled) return;
-      setLoadError(pending.loadError);
-      setRow(pending.row);
-    };
-    void refresh();
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, PENDING_POLL_MS);
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.clearInterval(timer);
-    };
+  const refresh = useCallback(async (signal: AbortSignal) => {
+    const pending = await loadPending();
+    if (signal.aborted) return;
+    setLoadError(pending.loadError);
+    setRow(pending.row);
   }, []);
+  useVisibleRefresh(refresh, {
+    enabled: !busy,
+    fallbackMs: PENDING_POLL_MS,
+    allowOffline: isLoopbackUrl(daemonOrigin() ?? ""),
+  });
 
   async function finish(decision: "approve" | "deny", humanProof?: string) {
     if (!row || busy) return;

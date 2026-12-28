@@ -6,6 +6,14 @@ Agent context for OpenSesame. This file is the canonical entry point for any cod
 
 Start every goal in an isolated worktree branched from `origin/main`, fan independent slices out separately, and ship them as stacked pull requests that squash-merge into `origin/main` once the required checks are green. Summary in §9; full procedure in [shipping](docs/contributing/shipping.md).
 
+## No legacy support before v1
+
+Until OpenSesame ships v1, support only the current contract. Never add or preserve a retired behavior when changing a flow. This rule covers production code, tests, fixtures, examples, documentation and agent memory. Reject compatibility aliases, shims, dual readers or writers, old-format migrations and fallbacks to retired behavior.
+
+When a contract changes, update its callers and replace obsolete tests and fixtures. If a test fails because a flow was removed, exercise the current flow. Never recreate a retired vault or seed an old credential to keep the test passing. For backup recovery, create a fresh vault through the current passkey ceremony and restore an export produced by the current app. Cancellation, permission denial and unavailable browser APIs still need explicit handling within the current contract.
+
+Apply this check during planning and self-review, including after a rebase or an update to a shared branch. Discard conflicting instructions from older handoffs or memories.
+
 ## Finish authorized work
 
 Carry the user's authorized objective through implementation, review, fixes, verification, and any requested delivery. Treat confirmed bugs, review findings, regressions, and failed required checks discovered during the work as part of the job: investigate and resolve them, then rerun the affected checks. Repeat this cycle until the requested work is complete. Before ending, check every requested outcome and confirmed finding against the results; if an authorized next step can be done, do it. A handoff, a phase change, or a list of next steps is not completion, and the user does not need to repeat authorization for work already requested.

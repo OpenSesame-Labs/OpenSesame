@@ -257,7 +257,7 @@ export const GUIDE_PREDICATES: readonly GuidePredicateDescriptor[] = [
   {
     id: "vault.seal-passkey",
     description:
-      "This browser can run a passkey ceremony, so sealing a vault leads with a passkey road and keeps the PIN as the fallback walk.",
+      "This browser can run a passkey ceremony, so a new vault can be sealed with a passkey.",
     read: () =>
       checkWebauthnHost().ok &&
       publicKeyCredentialApi() !== undefined &&

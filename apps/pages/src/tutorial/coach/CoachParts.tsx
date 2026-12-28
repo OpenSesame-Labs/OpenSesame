@@ -349,11 +349,7 @@ const NARROW_FILTER_TARGETS = new Set([
   "vault.filter.favorites",
   "vault.filter.logins",
 ]);
-const GATE_CREATE = new Set([
-  "unlock.create-password",
-  "unlock.create-confirm",
-  "unlock.create",
-]);
+const GATE_CREATE = new Set(["unlock.create"]);
 const GATE_EDITOR = new Set([
   "item.editor.username",
   "editor.generate-password",

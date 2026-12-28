@@ -1,18 +1,4 @@
-/**
- * The first screen of a device with no vault: create one, on this page
- * (ADR 0232, amending ADR 0115 and ADR 0150 §1).
- *
- * It used to be a choice of roads, and the vault was four screens behind the
- * first of them. A first-time tester never got there. So the page is the form
- * itself: a password, the same again, one button. Everything else a person
- * may have come for is a quiet link under it — the guest road (AGENTS.md §5,
- * governed only by the operator's "Allow guests" switch), a file to import, a
- * session to join, a passkey or PIN instead of a password, the setup choices,
- * and sign-in where a provider has been configured. Nothing is put in front
- * of the form (ADR 0090).
- *
- * The keyboard lands in the password field.
- */
+/** Passkey-only vault creation with guest, import, join and setup alongside. */
 
 import { clearAuthOutcome } from "@opensesame/app-core/lib/auth-outcome.js";
 import {
@@ -55,7 +41,7 @@ interface FrontDoorProps {
   onOpenSetup: (join?: boolean) => void;
   /** Join a session: a live one browser to browser (ADR 0150), or a Host's. */
   onOpenJoin: () => void;
-  /** Seal the vault with a passkey or a PIN instead of a password. */
+  /** Choose a passkey device. */
   onUseDeviceKey: () => void;
   /** Sign in first. Absent where no provider is configured. */
   onSignIn?: (() => void) | undefined;
@@ -107,7 +93,7 @@ export function FrontDoor({
   const { pending: guestBusy, failure: guestFailed } = useGuestStart();
   const [creating, setCreating] = useState(false);
 
-  // The screen owns its landing: the field the page is about.
+  // The screen owns its landing: the action the page is about.
   useEffect(() => {
     landFocus(buttonRef.current);
   }, []);
@@ -164,7 +150,7 @@ export function FrontDoor({
             className="unlock__switch"
             onClick={onUseDeviceKey}
           >
-            Use a passkey or PIN instead
+            Choose a passkey device
           </button>
           {onSignIn ? (
             <button type="button" className="unlock__switch" onClick={onSignIn}>

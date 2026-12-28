@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import {
   CI_RECIPE,
   POLICY,
@@ -130,14 +131,34 @@ export function policyEntriesForTree(tree) {
     .sort(([a], [b]) => a.localeCompare(b));
 }
 
+// GitHub builds a job list in about 10 seconds or answers 502. A weekly run
+// that was started again has 76 jobs, and 100 per page is always too slow.
+const JOBS_PER_PAGE = 30;
+const READ_TRIES = 3;
+
 export class GitHub {
-  constructor(ctx, fetcher = fetch) {
+  constructor(ctx, fetcher = fetch, retryDelayMs = 2000) {
     this.ctx = ctx;
     this.fetcher = fetcher;
+    this.retryDelayMs = retryDelayMs;
     this.cache = new Map();
   }
 
-  async get(path, { optional = false, binary = false } = {}) {
+  // Every request here is a read, so a gateway error or a dropped connection
+  // can be tried again. Any other refusal or a rejected body never is.
+  async get(path, options) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.read(path, options);
+      } catch (error) {
+        const passing = error.gateway || error instanceof TypeError;
+        if (!passing || attempt === READ_TRIES) throw error;
+        await setTimeout(this.retryDelayMs * attempt);
+      }
+    }
+  }
+
+  async read(path, { optional = false, binary = false } = {}) {
     demand(
       path.startsWith("/") &&
         !path.split("/").includes("..") &&
@@ -158,6 +179,13 @@ export class GitHub {
       },
     );
     if (optional && response.status === 404) return null;
+    if ([502, 503, 504].includes(response.status))
+      throw Object.assign(
+        new Error(
+          `GitHub request failed (${response.status}): ${path.split("?")[0]}`,
+        ),
+        { gateway: true },
+      );
     demand(
       response.ok,
       `GitHub request failed (${response.status}): ${path.split("?")[0]}`,
@@ -176,16 +204,16 @@ export class GitHub {
     return response.json();
   }
 
-  async pages(path, key) {
+  async pages(path, key, size = 100) {
     const all = [];
     for (let page = 1; page <= POLICY.page_limit; page++) {
       const data = await this.get(
-        `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`,
+        `${path}${path.includes("?") ? "&" : "?"}per_page=${size}&page=${page}`,
       );
       const items = key ? data[key] : data;
       demand(Array.isArray(items), "Invalid paginated API response");
       all.push(...items);
-      if (items.length < 100) return all;
+      if (items.length < size) return all;
     }
     throw new Error(
       "Selection is incomplete: API pagination safety limit reached",
@@ -202,6 +230,7 @@ export class GitHub {
     return this.pages(
       `/actions/runs/${identifier(id)}/attempts/${identifier(attempt)}/jobs`,
       "jobs",
+      JOBS_PER_PAGE,
     );
   }
 

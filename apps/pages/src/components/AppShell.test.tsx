@@ -5,7 +5,13 @@ import {
   setGuidanceMode,
 } from "@opensesame/app-core/lib/guidance.js";
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import {
@@ -16,6 +22,19 @@ import {
   vault,
 } from "./app-shell.test-harness.js";
 import { recommenderSeams } from "./Recommender.js";
+
+async function renderSettingsRail() {
+  const { container } = renderShell("/settings/security");
+  // A pending branch must leave the rest of the page interactive.
+  const content = screen.getByText("content");
+  const rail = container.querySelector(".railtree");
+  expect(rail).not.toBeNull();
+  await waitFor(() =>
+    expect(rail?.querySelector('a[href="/settings/security"]')).not.toBeNull(),
+  );
+  expect(screen.getByText("content")).toBe(content);
+  return rail;
+}
 
 /**
  * SURFACE-01/02/03. Every ordinary surface of the shell derives from
@@ -67,9 +86,8 @@ describe("AppShell on a core-only plan", () => {
     ).toBe("Settings");
   });
 
-  it("lists the core Settings categories and no contributed one", () => {
-    const { container } = renderShell("/settings/security");
-    const rail = container.querySelector(".railtree");
+  it("lists the core Settings categories and no contributed one", async () => {
+    const rail = await renderSettingsRail();
     const tabs = [
       ...(rail?.querySelectorAll<HTMLAnchorElement>(
         'a[href^="/settings"][aria-level="2"]',
@@ -173,9 +191,8 @@ describe("AppShell", () => {
     // directory.
     expect(jumps).toEqual(["gv", "gc", "ga", "gi", "gw"]);
   });
-  it("lists Vaults, Features and Integrations as sibling settings tabs, with no Connections or Capabilities tab", () => {
-    const { container } = renderShell("/settings/security");
-    const rail = container.querySelector(".railtree");
+  it("lists Vaults, Features and Integrations as sibling settings tabs, with no Connections or Capabilities tab", async () => {
+    const rail = await renderSettingsRail();
     for (const href of [
       "/settings/vaults",
       "/settings/item-types",

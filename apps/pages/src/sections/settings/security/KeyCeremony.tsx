@@ -157,9 +157,11 @@ export function KeyCard({
     );
   }
 
+  // A password is never enrolled or changed (ADR 0180): its only sheet is the
+  // removal above, so nothing but a PIN is drawn past here.
+  if (kind === "password" || enrolled.length === 0) return null;
   return (
     <SecretKeyCard
-      kind={kind}
       view={view}
       busy={busy}
       run={run}
@@ -202,8 +204,11 @@ export function KeyCeremony({
   onDone: () => void;
   reason?: "authenticator";
 }) {
-  const others = (["password", "passkey", "pin"] as const).filter(
-    (id) => id !== kind && !enrolled.includes(id),
+  const others = (["passkey", "pin"] as const).filter(
+    (id) =>
+      (id === "passkey" || enrolled.length > 0) &&
+      id !== kind &&
+      !enrolled.includes(id),
   );
   const alts: CeremonyAlt[] = [];
   if (view === "change") {

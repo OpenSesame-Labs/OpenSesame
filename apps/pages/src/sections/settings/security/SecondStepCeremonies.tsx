@@ -355,7 +355,7 @@ export function AuthenticatorCeremony({
       <>
         {rail}
         <KeyCeremony
-          kind={host.ok ? "passkey" : "pin"}
+          kind="passkey"
           view="add"
           enrolled={enrolled}
           host={host}

@@ -33,11 +33,7 @@ export const supportGateSeams = {
 
 /** The route a gate reports until its screen has said which one it is. */
 const GATE_ROUTE = "/unlock";
-const FIRST_VAULT_CREATE_TARGETS = new Set([
-  "unlock.create-password",
-  "unlock.create-confirm",
-  "unlock.create",
-]);
+const FIRST_VAULT_CREATE_TARGETS = new Set(["unlock.create"]);
 
 /** Keep the handoff armed only inside the live create-page walk. */
 export function firstVaultSealingState(

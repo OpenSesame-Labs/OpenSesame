@@ -47,6 +47,14 @@ export function installChunkName(output, name) {
   Reflect.deleteProperty(output, "experimentalMinChunkSize");
 }
 
+/** Fetch the gate’s static imports together once the plan has resolved.
+ * Leave other lazy routes out of the entry's preload table. */
+export function preloadGate(url, dependencies, { hostType }) {
+  return hostType === "html" || /(?:^|\/)app-root-[^/]+\.js$/.test(url)
+    ? dependencies
+    : [];
+}
+
 const FIRST_LOAD = "first-load";
 
 /** Every module a page runs before its first `import()`. */
@@ -90,9 +98,69 @@ export function firstLoadGroup(apart, eligible) {
   };
 }
 
+/** Combine only dependencies already used by the same entry documents.
+ * A callback must never inherit the rest of the main page. */
+export function sharedEntryGroup(main, callbacks, eligible) {
+  let entries;
+  return {
+    name: (id, api) => {
+      if (!main || !eligible(id)) return;
+      if (!entries) {
+        const initial = staticClosure([main], api);
+        // Worker entries and the SAML return are emitted separately from
+        // the HTML inputs. Never move a dependency shared with them.
+        const documents = new Set([main, ...callbacks]);
+        const ancestors = new Set(initial);
+        const separate = [];
+        for (const id of ancestors) {
+          const info = api.getModuleInfo(id);
+          if (info?.isEntry && !documents.has(id)) separate.push(id);
+          for (const parent of info?.importers ?? []) ancestors.add(parent);
+        }
+        for (const id of staticClosure(separate, api)) initial.delete(id);
+        entries = new Map();
+        callbacks.forEach((root, index) => {
+          for (const dep of staticClosure([root], api)) {
+            if (initial.has(dep))
+              entries.set(dep, `${entries.get(dep) ?? "entry"}-${index}`);
+          }
+        });
+      }
+      return entries.get(id);
+    },
+    tags: ["$initial"],
+    entriesAware: true,
+    entriesAwareMergeThreshold: 300_000,
+    minShareCount: 2,
+    priority: -3,
+  };
+}
+
+/** The gate arrives after boot. Merge only its shared static dependencies,
+ * leaving the entry documents and their dependencies in their own groups. */
+export function gateGroup(root, entries, eligible) {
+  let shared;
+  return {
+    name: (id, api) => {
+      if (!shared) {
+        shared = staticClosure([root], api);
+        shared.delete(root);
+        for (const early of staticClosure(entries, api)) shared.delete(early);
+      }
+      return shared.has(id) && eligible(id) ? "gate" : undefined;
+    },
+    entriesAware: true,
+    entriesAwareMergeThreshold: 300_000,
+    minShareCount: 2,
+    priority: -2,
+  };
+}
+
 /** Rolldown names each part of a merge group after every importer it has. */
 export function chunkFileName({ name }) {
-  const shown = name.startsWith(`${FIRST_LOAD}~`) ? FIRST_LOAD : "[name]";
+  const shown =
+    [FIRST_LOAD, "gate"].find((prefix) => name.startsWith(`${prefix}~`)) ??
+    (name.includes("~") ? "shared" : "[name]");
   return `assets/${shown}-[hash].js`;
 }
 
