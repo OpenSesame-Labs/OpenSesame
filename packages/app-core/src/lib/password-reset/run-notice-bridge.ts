@@ -174,6 +174,7 @@ export function startResetRunNoticeBridge(
   let delay = intervalMs;
   const tick = async () => {
     if (running || controller.signal.aborted) return;
+    timer = undefined;
     const before = activeRuns();
     if (!before.length) return;
     running = true;

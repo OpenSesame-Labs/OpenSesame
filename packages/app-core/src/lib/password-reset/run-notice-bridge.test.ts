@@ -227,9 +227,7 @@ describe("reset run notice bridge", () => {
   it("sleeps while idle, backs off unchanged jobs and stops on failure", async () => {
     clearVaultResetRunsForTest();
     vi.useFakeTimers();
-    const host = deps([
-      { id: "run-9", job_id: "job-1", control_state: "agent_driving" },
-    ]);
+    const host = deps([]);
     const stop = startResetRunNoticeBridge(host);
     try {
       await vi.advanceTimersByTimeAsync(600_000);
@@ -237,11 +235,13 @@ describe("reset run notice bridge", () => {
       trackedRun();
       await vi.advanceTimersByTimeAsync(44_999);
       expect(host.listAgentRuns).toHaveBeenCalledTimes(2);
+      host.getRotationJob.mockResolvedValue({ id: "job-1", status: "failed" });
       await vi.advanceTimersByTimeAsync(1);
       expect(host.listAgentRuns).toHaveBeenCalledTimes(3);
-      setVaultResetRunPhase("personal", "item-1", "failed", null);
       await vi.advanceTimersByTimeAsync(600_000);
       expect(host.listAgentRuns).toHaveBeenCalledTimes(3);
+      trackedRun();
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(4);
     } finally {
       stop();
       vi.useRealTimers();
