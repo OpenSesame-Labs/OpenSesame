@@ -52,6 +52,14 @@ export function planForm(fields: StandardField[], task: FormTask) {
   return decide(task, normalized);
 }
 
+function plannedChoice(fields: StandardField[], task: FormTask) {
+  const move = planForm(fields, task);
+  if (!move) return null;
+  const field = fields[move.index];
+  if (!field) return null;
+  return { move, field, choice: { index: move.index, expected: fields } };
+}
+
 export async function standardChange(
   pages: StepPages,
   url: string,
@@ -70,11 +78,9 @@ export async function standardChange(
         expected: fields,
       })) === "ok"
     );
-  const next = planForm(fields, "change");
-  if (!next) return false;
-  const field = fields[next.index];
-  if (!field) return false;
-  const choice = { index: next.index, expected: fields };
+  const plan = plannedChoice(fields, "change");
+  if (!plan) return false;
+  const { move: next, field, choice } = plan;
   if (action === "click") {
     if (
       next.action !== "save" ||
@@ -106,6 +112,19 @@ export async function standardChange(
   );
 }
 
+function loginValue(
+  action: string,
+  field: StandardField,
+  username: string,
+  candidate: string,
+) {
+  if (action === "identifier" && field.autocomplete === "username")
+    return username;
+  if (action === "password" && field.autocomplete === "current-password")
+    return candidate;
+  return null;
+}
+
 export async function standardLogin(
   pages: StepPages,
   profile: StandardProfile,
@@ -117,11 +136,9 @@ export async function standardLogin(
   for (let step = 0; step < 3; step++) {
     const fields = await observeForm(pages, profile.login, "login", step === 2);
     if (!fields) return false;
-    const move = planForm(fields, "login");
-    if (!move || used.has(move.action)) return false;
-    const field = fields[move.index];
-    if (!field || field.filled) return false;
-    const choice = { index: move.index, expected: fields };
+    const plan = plannedChoice(fields, "login");
+    if (!plan || used.has(plan.move.action) || plan.field.filled) return false;
+    const { move, field, choice } = plan;
     if (step === 2) {
       if (
         move.action !== "login" ||
@@ -140,13 +157,7 @@ export async function standardLogin(
         return false;
       return awaitAccount(pages, profile.account, username, active);
     }
-    const value =
-      move.action === "identifier" && field.autocomplete === "username"
-        ? username
-        : move.action === "password" &&
-            field.autocomplete === "current-password"
-          ? candidate
-          : null;
+    const value = loginValue(move.action, field, username, candidate);
     if (
       !value ||
       (await pages.standard?.(profile.login, "login", {
