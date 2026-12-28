@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../test-host.js";
 import { readAuthOutcome } from "../auth-outcome.js";
 import {
   type UpstreamIdentity,
@@ -16,28 +18,8 @@ import { providerConnectionKey } from "./provider.js";
 import { ambientReturnSeams, applyAmbientReturn } from "./return-path.js";
 
 function stubStorage(): void {
-  const memory = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      memory.set(key, value);
-    },
-    removeItem: (key: string) => {
-      memory.delete(key);
-    },
-    clear: () => memory.clear(),
-  });
-  const session = new Map<string, string>();
-  vi.stubGlobal("sessionStorage", {
-    getItem: (key: string) => session.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      session.set(key, value);
-    },
-    removeItem: (key: string) => {
-      session.delete(key);
-    },
-    clear: () => session.clear(),
-  });
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("sessionStorage", memoryStorage());
 }
 
 const originalVault = ambientReturnSeams.vault;

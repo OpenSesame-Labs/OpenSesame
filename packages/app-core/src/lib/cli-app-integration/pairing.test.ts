@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../test-host.js";
 import { takeStorageWrites } from "../../test-host-storage-writes.js";
 import { localNetworkFetchSeams } from "../local-network-fetch.js";
 import { ownsWebStorageKey } from "../storage-ownership.js";
@@ -19,30 +20,6 @@ const parsed: CliAppPairingCode = {
   url: "http://127.0.0.1:18790",
   label: "CLI",
 };
-
-function memoryStorage(): Storage {
-  const items = new Map<string, string>();
-  return {
-    get length() {
-      return items.size;
-    },
-    clear() {
-      items.clear();
-    },
-    getItem(key: string) {
-      return items.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...items.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      items.delete(key);
-    },
-    setItem(key: string, value: string) {
-      items.set(key, value);
-    },
-  };
-}
 
 const eligible = localNetworkFetchSeams.eligible;
 beforeEach(() => {
