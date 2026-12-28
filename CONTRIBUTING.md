@@ -88,7 +88,10 @@ without coordinating another package release. Keep its tests and necessary
 lockfile or documentation edits together. Split unrelated cleanup, other
 apps, crates, consumers and registry entries into their own PRs. Repository
 maintenance can touch zero packages. Before v1, make breaking changes
-directly. Do not add compatibility shims, legacy aliases or dual behavior.
+directly. [No legacy support before v1](AGENTS.md#no-legacy-support-before-v1)
+applies to code, tests, fixtures and documentation. Remove retired behavior
+from the flow you change. Replace stale tests with current journeys. Reject
+shims, legacy aliases, dual behavior and fixtures that revive old contracts.
 
 Use a [native GitHub PR stack](docs/contributing/shipping.md#incremental-commits-and-stacked-pull-requests)
 for dependent slices. Submit with `gh stack submit` and check the stack in
