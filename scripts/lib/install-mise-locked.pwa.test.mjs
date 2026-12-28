@@ -169,6 +169,68 @@ function assertJobBootstrapsLockedMise({ doc, name, id, job }) {
   assert.equal(steps[bootAt].if, undefined, label);
 }
 
+function needsNode(step) {
+  const uses = readString(step?.uses) ?? "";
+  if (uses.includes("publish-npm-package")) return true;
+  const run = runOf(step);
+  return /\b(?:node|npm)\s+\S/u.test(run);
+}
+
+describe("locked mise bootstrap: npm CLI CD", () => {
+  it("covers every cd-npm-cli job and does not save the cache", () => {
+    const text = read(".github/workflows/cd-npm-cli.yml");
+    const ci = read(".github/workflows/ci.yml");
+    assert.ok(ci.includes(`key: ${primaryKey}`));
+    assert.ok(ci.includes(seedKey));
+    assert.ok(ci.includes(legacyKey));
+    assert.doesNotMatch(text, /jdx\/mise-action/u);
+    assert.doesNotMatch(text, /actions\/cache\/save@/u);
+    assert.doesNotMatch(text, /uses:\s+actions\/cache@/u);
+    assert.doesNotMatch(text, /^[ \t]+cache:[ \t]+true[ \t]*$/mu);
+    const jobs = parse(text).jobs ?? {};
+    const ids = Object.keys(jobs);
+    assert.ok(ids.length > 0);
+    for (const id of ids) {
+      const job = jobs[id];
+      const steps = Array.isArray(job?.steps) ? job.steps : [];
+      if (id === "production") {
+        // This job is only a fixed notice: it does not install or run Node.
+        assert.deepEqual(job.permissions, {});
+        assert.equal(steps.length, 1);
+        assert.match(runOf(steps[0]), /npm publication is disabled/);
+        assert.doesNotMatch(runOf(steps[0]), /secrets\.|inputs\.|npm publish/);
+        continue;
+      }
+
+      const checkout = steps.findIndex((step) =>
+        step.uses?.startsWith("actions/checkout@"),
+      );
+      const restore = steps.findLastIndex((step) =>
+        step.uses?.startsWith("actions/cache/restore@"),
+      );
+      for (const step of steps)
+        if (step.uses?.startsWith("actions/cache/restore@"))
+          assertRestore(step, id);
+      const boot = steps.findLastIndex(
+        (step) => runOf(step).trim() === nodeBootstrap,
+      );
+      const first = steps.findIndex(
+        (step) => runOf(step).trim() !== nodeBootstrap && needsNode(step),
+      );
+      assert.ok(
+        checkout >= 0 && restore > checkout && boot > restore && first > boot,
+        id,
+      );
+      const patterns = sparsePatterns(job);
+      assert.equal(pathCoveredBySparseCheckout(scriptRel, patterns), true, id);
+      assert.equal(pathCoveredBySparseCheckout(pinsRel, patterns), true, id);
+    }
+    const failed = jobs.promotion_failed;
+    assert.equal(failed?.permissions?.actions, "read");
+    assert.equal(failed?.permissions?.contents, "write");
+  });
+});
+
 describe("locked mise bootstrap: PWA CD", () => {
   it("covers PWA CD jobs and does not save the cache", () => {
     const ci = read(".github/workflows/ci.yml");
