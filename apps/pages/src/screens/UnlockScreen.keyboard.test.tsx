@@ -64,13 +64,16 @@ describe("UnlockScreen — where the keyboard lands", () => {
     );
   });
 
-  it("lands on the PIN once a device key is chosen on a host with no passkey", () => {
+  it("offers no typed fallback on a host without passkeys", () => {
     v.state.status = "empty";
     setupHolder.current = ANSWERED;
     v.host = { ok: false, reason: "no passkeys here", fixUrl: null };
     render(<UnlockScreen />);
     goLocalOnly();
-    expect(document.activeElement).toBe(screen.getByLabelText("Device PIN"));
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Back to vault creation" }),
+    ).toBeTruthy();
   });
 
   it("lands on the seal button when the seal form opens on passkey", () => {
