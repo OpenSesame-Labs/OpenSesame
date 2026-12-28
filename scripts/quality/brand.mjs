@@ -75,30 +75,35 @@ export function brandIssues(file, source) {
 
 const lineOf = (code, offset) => code.slice(0, offset).split("\n").length;
 
+const descriptions = [
+  'meta[name="description"]',
+  'meta[property="og:description"]',
+];
+function checkIntroduction(doc, file, expected, issues) {
+  const intro =
+    file === startup
+      ? doc.querySelector("main.boot .boot__lede")
+      : expected && doc.querySelector("main > h1 + p");
+  if (file === startup) {
+    for (const selector of descriptions) {
+      if (doc.querySelector(selector)?.content !== slogan)
+        issues.push(`Restore the exact slogan in ${selector}.`);
+    }
+  }
+  if (
+    (expected || file === startup) &&
+    (intro?.textContent !== slogan ||
+      intro.closest("[hidden],[aria-hidden=true]"))
+  )
+    issues.push("Show the exact slogan in the introduction.");
+  return intro;
+}
+
 function checkHtml(file, source, expected, issues, report) {
   const dom = new JSDOM(source, { includeNodeLocations: true });
   try {
     const doc = dom.window.document;
-    const intro =
-      file === startup
-        ? doc.querySelector("main.boot .boot__lede")
-        : expected && doc.querySelector("main > h1 + p");
-    const descriptions = [
-      'meta[name="description"]',
-      'meta[property="og:description"]',
-    ];
-    if (file === startup) {
-      for (const selector of descriptions) {
-        if (doc.querySelector(selector)?.content !== slogan)
-          issues.push(`Restore the exact slogan in ${selector}.`);
-      }
-    }
-    if (
-      (expected || file === startup) &&
-      (intro?.textContent !== slogan ||
-        intro.closest("[hidden],[aria-hidden=true]"))
-    )
-      issues.push("Show the exact slogan in the introduction.");
+    const intro = checkIntroduction(doc, file, expected, issues);
     for (const node of doc.querySelectorAll(
       'p, title, label, button, h1, h2, meta[name="description"], meta[property="og:description"], [aria-label]',
     )) {
