@@ -1,0 +1,65 @@
+# Standard form recovery in Chrome
+
+Enable **Detect standard forms on this site** in extension options. Save the
+origin, account name, existing password and three distinct exact URLs for
+change, login and the authenticated account. All must share the granted
+origin and have no query or fragment. Existing explicit profiles still work.
+
+This mode requires a compatible Host. The loopback test Host uses
+`@standard-form` in the selector slot for the form operations. This token
+authorizes local discovery within an approved profile and is never evaluated
+as CSS. The production Host has not been updated or deployed as part of
+this test. The Host still specifies the operation order. The embedded
+`reset-cua/deepsets-int8-v1` policy makes control decisions locally from
+structured form observations. It does not interpret screenshots.
+
+The extension supports a single native password form that posts to the
+same URL with explicit autocomplete purposes, visible labels and one
+recognized submit action. It rechecks observations before writing or
+clicking. The private login must reach the approved account URL with the
+expected user and visible sign-out control before promotion. Sites with
+additional authentication, ambiguous actions or different form structures
+may require manual completion.
+
+## Frozen evaluation
+
+The built worker SHA-256 was
+`40d7362f5d8ef5d18b5ca56d13fc40c437e77967c49e3ba4e3f49836bf612708`.
+The 12 fictional site designs were authored after freezing the worker.
+Each has a static and delayed variant on a shared synthetic server.
+They vary label associations, helpers, unrelated forms, button placement,
+field ordering and validation delays. Routes, control IDs and field names
+are randomized. The extension receives approved URLs without site-specific
+target selectors. All designs share a recovery protocol and English labels.
+
+Each case loads the built MV3 extension in a fresh Chrome profile. The
+test copy pre-grants scripting for headless Chrome. Playwright operates
+extension options, requests a reset as the user, redeems the one-use link
+in a test inbox and arms the worker. Timing starts before the request,
+after setup. No external mail delivery or human delay is measured.
+The server requires a recovery cookie and nonce, checks both copies of
+the replacement password, rejects cookies on the private login and gates
+the account page on a new authenticated cookie. A pass requires one request,
+redemption, change, login attempt, successful login, account view and
+completed promotion. No repeated submissions or login attempts are allowed.
+
+22 of 24 passed. Successful runs took 2.134 s median and 3.704 s p95
+(nearest rank). Cases 126 and 127 stopped at the “Finish setup” action
+before any change. Both are retained as failures. Separately, saved-profile
+regressions 84, 85 and 87 passed after fixing the Continue guard. Each
+had previously changed the password without making a login attempt.
+
+## Reproduction
+
+Run in apps/browser-extension with dependencies and Playwright Chromium
+installed. Set PLAYWRIGHT_CHROMIUM to use Chrome for Testing. The first
+command after build reports a failing exit status for any incomplete case.
+Preserve its log. The optional report command needs the historical
+80–103 baseline log from the earlier build as its third argument.
+
+```sh
+npm run build
+RECOVERY_BENCH=standard npx playwright test reset-benchmark.spec.ts --workers=2 --reporter=line > standard.log 2>&1
+RECOVERY_BENCH=prospective npx playwright test reset-benchmark.spec.ts --grep 'case (84|85|87)$' --reporter=line > confirm.log 2>&1
+node tests/standard-report.mjs standard.log confirm.log semantic-prospective.log > results.json
+```
