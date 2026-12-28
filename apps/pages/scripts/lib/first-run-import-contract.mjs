@@ -12,12 +12,7 @@ import {
   installBackupPicker,
   readBackupFixture as read,
 } from "./at-rest-contract.mjs";
-import {
-  createPage,
-  equipPasskey,
-  openDeviceKeyForm,
-  remindMeLater,
-} from "./front-door.mjs";
+import { createPage, equipPasskey, remindMeLater } from "./front-door.mjs";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
 import {
   PIN,
@@ -88,7 +83,7 @@ async function chooseFile(page, check, file, what) {
 }
 
 async function sealAt(page, pin) {
-  await openDeviceKeyForm(page);
+  await page.getByRole("button", { name: "Choose a passkey device" }).click();
   await page.getByRole("tab", { name: "PIN" }).click();
   await page.getByLabel("Device PIN", { exact: true }).fill(pin);
   await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
