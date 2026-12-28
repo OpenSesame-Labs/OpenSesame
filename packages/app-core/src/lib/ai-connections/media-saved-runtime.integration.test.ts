@@ -1,19 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readDeviceRows } from "../device-connector-records.js";
+import { performHostedInference } from "../hosted-inference.js";
 import { bindHostedModelAuthority } from "../hosted-model-authority.js";
-import { readNativeConnector } from "../native-connector-store.js";
+import {
+  loadNativeConnectorRecord,
+  readNativeConnector,
+} from "../native-connector-store.js";
 import {
   runtimeFixture,
   sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import { aiDelegationAvailable } from "./delegation.js";
 import { aiConnectionDraft } from "./presets.js";
+import { aiConnectionProjection } from "./projection.js";
 import {
   REPLICATE_TOKEN,
   replicateTlsFixture,
 } from "./replicate-tls.test-support.js";
-import { saveAiConnection, testAiConnection } from "./runtime.js";
 import {
+  performSavedAiInference,
+  saveAiConnection,
+  testAiConnection,
+} from "./runtime.js";
+import { coldSavedImageVault as coldReload } from "./saved-image.test-support.js";
+import {
+  SCRIBE_TEXT,
   SCRIBE_TOKEN,
   ownedSpeechAudio,
   speechTlsFixture,
@@ -184,3 +196,88 @@ describe.each([speech, prediction])("$family", (spec) => {
     },
   );
 });
+
+function speechInput(media = ownedSpeechAudio()) {
+  return { model: speech.model, messages: [], media };
+}
+
+it.each(speech.providers)(
+  "cold-reloads sealed %s transcription through hosted inference",
+  async (providerId) => {
+    const { http, vault, test, save, options } = await setup(
+      speech,
+      providerId,
+    );
+    await expect(test()).resolves.toBe("Model inference verified");
+    expect(readDeviceRows()).toEqual([]);
+    const { connectionId: id } = await save();
+    const record = loadNativeConnectorRecord(id);
+    const credentials = record?.privateState.credentials;
+    expect(credentials?.ai_credential_reference).toBeTruthy();
+    expect(credentials).not.toHaveProperty("api_key");
+    expect(readAiConnection(id)).toMatchObject({
+      family: speech.family,
+      apiKey: "",
+    });
+    expect(aiDelegationAvailable(id)).toBe(false);
+    expect(aiConnectionProjection(id)).toBe("verified");
+    expect(JSON.stringify(readDeviceRows())).not.toContain(speech.token);
+    expect([...vault.files.values()].join(" ")).not.toContain(speech.token);
+    expect(JSON.stringify(record)).not.toContain("recording.audio");
+    expect(hasToken(speech.token)).toBe(true);
+    await coldReload();
+    const { signal, assertCurrent } = http.port;
+    if (!options || !("records" in http))
+      throw new Error("Missing speech fixture");
+    const result = await performHostedInference(
+      id,
+      speechInput(options.audio),
+      { fetch, signal, assertCurrent },
+    );
+    expect(result).toEqual({
+      providerId,
+      model: speech.model,
+      answer: SCRIBE_TEXT,
+    });
+    expect(http.records).toHaveLength(3);
+    for (const row of http.records) {
+      expect(row.authenticated).toBe(true);
+      expect(row.method).toBe("POST");
+      expect(row.key).toBe(SCRIBE_TOKEN);
+    }
+    expect(http.records.at(-1)?.audio).toEqual(
+      Buffer.from(options.audio.bytes),
+    );
+    expect(aiConnectionProjection(id)).toBe("verified");
+  },
+);
+
+it("does not borrow audio or transcription callbacks for a text family", async () => {
+  const { save, requests } = await setup(speech);
+  const { connectionId: id } = await save();
+  const text = vi.fn();
+  const count = requests.length;
+  await expect(
+    performSavedAiInference(id, speechInput(), undefined, text),
+  ).rejects.toThrow("finite transcript");
+  expect(text).not.toHaveBeenCalled();
+  expect(requests).toHaveLength(count);
+});
+it.each(["guest", "wrong vault", "second step"])(
+  "does not project a saved speech proof into %s ownership",
+  async (state) => {
+    const { save, requests } = await setup(speech);
+    const { connectionId: id } = await save();
+    const snapshot = vaultStore.getSnapshot();
+    vi.spyOn(vaultStore, "getSnapshot").mockReturnValue({
+      ...snapshot,
+      guest: state === "guest",
+      tomb: state === "wrong vault" ? "other-vault" : snapshot.tomb,
+      awaitingSecondStep: state === "second step",
+    });
+    expect(aiConnectionProjection(id)).toBe("pending");
+    const count = requests.length;
+    await expect(performSavedAiInference(id, speechInput())).rejects.toThrow();
+    expect(requests).toHaveLength(count);
+  },
+);
