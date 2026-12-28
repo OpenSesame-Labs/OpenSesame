@@ -1,4 +1,3 @@
-import { kvDelete } from "@opensesame/app-core/lib/kv.js";
 /** @vitest-environment jsdom */
 import {
   beginBrowserReset,
@@ -8,15 +7,8 @@ import { writeSavedItems } from "@opensesame/app-core/lib/vault/item-writes.js";
 import * as policy from "@opensesame/app-core/lib/vault/password-history.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { withBodyWriteLock } from "@opensesame/app-core/lib/vault/vault-shared-locks.js";
-import {
-  BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  PERSONAL_TOMB,
-  tombFileKey,
-  vfsFlush,
-} from "@opensesame/app-core/lib/vfs.js";
-import { createItem, openVaultFile } from "@opensesame/vault-core";
+import { PERSONAL_TOMB } from "@opensesame/app-core/lib/vfs.js";
+import { createItem } from "@opensesame/vault-core";
 import {
   act,
   cleanup,
@@ -33,6 +25,11 @@ import {
   fileBindings,
   fileScope,
 } from "../lib/backup-file-sync.js";
+import {
+  prepareVault,
+  readBackup,
+  supportFileSync,
+} from "../lib/backup-test.js";
 import * as files from "../lib/file-system.js";
 import {
   BackupFileSettings,
@@ -40,7 +37,6 @@ import {
   BackupSetup,
 } from "./BackupFile.js";
 
-const password = "correct horse battery staple";
 const secret = createItem("secret", "Deploy key");
 secret.value = "private-test-value";
 
@@ -54,12 +50,9 @@ function mount(settings = false) {
   );
 }
 
-beforeEach(async () => {
-  await vfsFlush();
-  for (const path of [BODY_PATH, HEADER_PATH, INDEX_PATH])
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  vaultStore.loadActiveProjectScope();
-});
+const downloadButton = () =>
+  screen.getByRole("button", { name: "Download encrypted copy" });
+beforeEach(prepareVault);
 
 afterEach(() => {
   cleanup();
@@ -69,7 +62,6 @@ afterEach(() => {
 });
 
 it("does not suggest a backup for a failed save", async () => {
-  await vaultStore.create(password);
   mount();
   const host = {
     tomb: PERSONAL_TOMB,
@@ -87,7 +79,6 @@ it("does not suggest a backup for a failed save", async () => {
 });
 
 it("offers a one-time copy after creation and edit, unless a backup is configured", async () => {
-  await vaultStore.create(password);
   const configured = vi
     .spyOn(policy, "persistenceProvided")
     .mockReturnValue(false);
@@ -107,7 +98,7 @@ it("offers a one-time copy after creation and edit, unless a backup is configure
   const download = vi
     .spyOn(files, "downloadBlob")
     .mockImplementation(() => undefined);
-  const copy = screen.getByRole("button", { name: "Download encrypted copy" });
+  const copy = downloadButton();
   copy.focus();
   await withBodyWriteLock(PERSONAL_TOMB, async () => {
     fireEvent.click(copy);
@@ -125,9 +116,7 @@ it("offers a one-time copy after creation and edit, unless a backup is configure
     reader.readAsText(blob);
   });
   expect(contents).not.toContain(secret.value);
-  expect((await openVaultFile(contents, password)).items[0]?.name).toBe(
-    "Edited",
-  );
+  expect((await readBackup(contents)).items[0]?.name).toBe("Edited");
   configured.mockReturnValue(true);
   await act(() => vaultStore.saveItem({ ...secret, name: "Protected" }));
   expect(screen.queryByText("Download encrypted copy")).toBeNull();
@@ -160,7 +149,6 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   vi.spyOn(fileBindings, "remove").mockImplementation(async () => {
     binding = undefined;
   });
-  await vaultStore.create(password);
   mount();
   await act(() => vaultStore.saveItem(secret));
   const sync = await screen.findByRole("button", { name: "Sync to file" });
@@ -172,16 +160,14 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   fireEvent.click(screen.getByRole("button", { name: "Sync to file" }));
   await waitFor(() => expect(binding).toBeDefined());
   expect(text).not.toContain(secret.value);
-  expect((await openVaultFile(text, password)).items[0]?.name).toBe(
-    secret.name,
-  );
+  expect((await readBackup(text)).items[0]?.name).toBe(secret.name);
   cleanup();
   mount(true);
   await screen.findByText("File sync is on");
   const initial = text;
   await act(() => vaultStore.saveItem({ ...secret, name: "Rotated" }));
   await waitFor(() => expect(text).not.toBe(initial));
-  expect((await openVaultFile(text, password)).items[0]?.name).toBe("Rotated");
+  expect((await readBackup(text)).items[0]?.name).toBe("Rotated");
   permission = "denied";
   const last = text;
   await act(() => vaultStore.saveItem({ ...secret, name: "Paused" }));
@@ -197,25 +183,6 @@ it("syncs an importable encrypted file across remounts and preserves external ed
   expect(text).toBe("external change");
 });
 
-function supportFileSync<T>(choose: () => Promise<T>) {
-  vi.stubGlobal("showSaveFilePicker", choose);
-  vi.stubGlobal("indexedDB", {});
-  vi.stubGlobal(
-    "navigator",
-    Object.create(navigator, {
-      locks: {
-        value: {
-          request: (
-            _: string,
-            options: LockOptions | (() => Promise<void>),
-            run?: (lock: Pick<Lock, "name">) => Promise<void>,
-          ) => (run ? run({ name: "test" }) : "apply" in options && options()),
-        },
-      },
-    }),
-  );
-}
-
 function setup() {
   const done = vi.fn();
   render(
@@ -227,18 +194,13 @@ function setup() {
 }
 
 it("offers a download and explicit opt-out when file access is unavailable", async () => {
-  await vaultStore.create(password);
   const done = setup();
   expect(screen.queryByRole("button", { name: "Sync to file" })).toBeNull();
-  expect(document.activeElement).toBe(
-    screen.getByRole("button", { name: "Download encrypted copy" }),
-  );
+  expect(document.activeElement).toBe(downloadButton());
   const download = vi.spyOn(files, "downloadBlob").mockImplementation(() => {
     throw new Error("unavailable");
   });
-  fireEvent.click(
-    screen.getByRole("button", { name: "Download encrypted copy" }),
-  );
+  fireEvent.click(downloadButton());
   await waitFor(() => expect(download).toHaveBeenCalledOnce());
   expect(done).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Continue without a backup"));
@@ -246,7 +208,6 @@ it("offers a download and explicit opt-out when file access is unavailable", asy
 });
 
 it("waits for a grant, the initial write and a saved binding before completing setup", async () => {
-  await vaultStore.create(password);
   const write = vi.fn();
   const requestPermission = vi
     .fn()
@@ -296,13 +257,10 @@ it("waits for a grant, the initial write and a saved binding before completing s
   fireEvent.click(sync);
   await waitFor(() => expect(done).toHaveBeenCalledOnce());
   expect(save).toHaveBeenCalledTimes(2);
-  expect(
-    (await openVaultFile(write.mock.calls[2][0], password)).items,
-  ).toHaveLength(0);
+  expect((await readBackup(write.mock.calls[2][0])).items).toHaveLength(0);
 });
 
 it("can finish with a one-time download after declining file access", async () => {
-  await vaultStore.create(password);
   supportFileSync(
     vi.fn().mockRejectedValue(new DOMException("Denied", "NotAllowedError")),
   );
@@ -314,9 +272,7 @@ it("can finish with a one-time download after declining file access", async () =
   fireEvent.click(screen.getByRole("button", { name: "Sync to file" }));
   await screen.findByText(/wasn’t granted/);
   expect(done).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Download encrypted copy" }),
-  );
+  fireEvent.click(downloadButton());
   await waitFor(() => expect(download).toHaveBeenCalledOnce());
   expect(save).not.toHaveBeenCalled();
   expect(done).toHaveBeenCalledOnce();
@@ -325,7 +281,6 @@ it("can finish with a one-time download after declining file access", async () =
 it.each(["lock", "reset"])(
   "discards file access granted after a vault %s",
   async (action) => {
-    await vaultStore.create(password);
     const scope = fileScope(vaultStore.getSnapshot());
     if (!scope) throw new Error("Missing vault");
     const createWritable = vi.fn();
@@ -347,7 +302,6 @@ it.each(["lock", "reset"])(
 it.each(["/vault/new/account", "/vault/example/edit"])(
   "leaves %s clear and shows the next reminder only after returning to the item",
   async (editor) => {
-    await vaultStore.create(password);
     vi.spyOn(policy, "persistenceProvided").mockReturnValue(false);
     render(
       <MemoryRouter initialEntries={["/vault/example"]}>
