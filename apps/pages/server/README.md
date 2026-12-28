@@ -191,7 +191,7 @@ after first receipt. Restarting the process discards all timelines.
 Build Pages with `VITE_OPENSESAME_TELEMETRY_RELAY=https://relay.example.org`.
 Use the canonical HTTPS origin allowed by policy and CSP. New personal-local
 installations offer a checked option after opening a vault. Applying the choice
-shares diagnostics unless unchecked. Escape declines. Existing choices stand. **Settings → Features → Telemetry**
+shares diagnostics unless unchecked. Escape declines. Existing choices stand. The usage report setting under **Settings → Features**
 stops collection or starts a new timeline. Offline and excess events are dropped.
 
 To verify first-run choices and playback locally, build with `https://relay.example`
