@@ -87,13 +87,11 @@ async function chooseFile(page, check, file, what) {
     mimeType: file.mimeType ?? "application/octet-stream",
     buffer: file.buffer ?? file.text,
   });
-  await page
-    .getByText(file.name, { exact: true })
-    .first()
-    .waitFor({ timeout: 15000 });
+  const held = page.getByText(file.name, { exact: true });
+  await held.first().waitFor({ timeout: 15000 });
   await createPage(page).waitFor({ timeout: 15000 });
   check(
-    (await page.getByText(file.name, { exact: true }).count()) === 1,
+    (await held.count()) === 1,
     `${what}: the create page names the file it is holding`,
   );
   check(
