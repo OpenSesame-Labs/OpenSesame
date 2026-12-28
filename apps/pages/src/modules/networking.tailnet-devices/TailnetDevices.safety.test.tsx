@@ -2,8 +2,13 @@
 // What the security review of ADR 0169 found, each pinned: a link names the
 // daemon it would re-point the page at, a narrow credential still lists the
 // devices, and a refused change never leaves a device admitted.
+
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
 import { tailnetAdminSeams } from "@opensesame/app-core/lib/tailnet-admin/client.js";
+import {
+  TailnetAdminError,
+  tailnetErrorText,
+} from "@opensesame/app-core/lib/tailnet-admin/errors.js";
 import { formatTailnetPairingCode } from "@opensesame/app-core/lib/tailnet-admin/pairing.js";
 import { TAILNET_DEVICES_TARGETS } from "@opensesame/app-core/tutorial/registry/tailnet-devices-catalog.js";
 import {
@@ -17,7 +22,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { captureLinkedPairing } from "../../lib/pairing-link.js";
-import { TailnetDevices } from "./TailnetDevices.js";
 import {
   fakeDaemon,
   originalSeams,
@@ -25,6 +29,7 @@ import {
   router,
   rowOf,
 } from "./fake-daemon.test-support.js";
+import { TailnetDevices } from "./TailnetDevices.js";
 
 // The panel and its add key are tutorial targets the module declares on activation.
 let undeclare: Array<() => void> = [];
@@ -48,11 +53,11 @@ describe("Tailnet devices, the review's regressions", () => {
     render(<TailnetDevices admin={admin} />);
     expect(
       screen.getByRole("img", {
-        name: "This shared-origin demo cannot manage tailnet devices. Use a dedicated or loopback deployment.",
+        name: tailnetErrorText(new TailnetAdminError("shared-origin")),
       }),
     ).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: "Pair with the tailnet daemon" }),
+      screen.queryByRole("button", { name: "Connect a device manager" }),
     ).toBeNull();
   });
 
@@ -69,7 +74,11 @@ describe("Tailnet devices, the review's regressions", () => {
       screen.getByRole("region", { name: "Tailnet auth keys" }),
     );
     expect(
-      keys.getByRole("img", { name: /refused the daemon's credential/ }),
+      keys.getByRole("img", {
+        name: tailnetErrorText(
+          new TailnetAdminError("tailscale_credential_refused"),
+        ),
+      }),
     ).toBeTruthy();
   });
 
@@ -128,7 +137,7 @@ describe("Tailnet devices, the review's regressions", () => {
     act(() => captureLinkedPairing());
     const sheet = within(
       await screen.findByRole("dialog", {
-        name: "Pair with the tailnet daemon",
+        name: "Connect a device manager",
       }),
     );
     for (const text of [
@@ -139,7 +148,7 @@ describe("Tailnet devices, the review's regressions", () => {
     ])
       expect(sheet.getByText(text)).toBeTruthy();
     expect(
-      sheet.getByRole("button", { name: "Replace the paired daemon" }),
+      sheet.getByRole("button", { name: "Replace the device manager" }),
     ).toBeTruthy();
   });
 });
