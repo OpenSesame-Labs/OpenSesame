@@ -13,6 +13,7 @@ import { onTestFinished } from "vitest";
 import { connectorIntegration } from "./native-connector-integration.test-support.js";
 
 export type Collection = {
+  provider: string;
   draft: {
     providerId: string;
     displayName: string;
@@ -27,7 +28,21 @@ export type Collection = {
   body: BoundaryValue;
   streamStart: string;
   streamField: string;
+  extraInput?: [string, string];
+  prepare?: () => Promise<void>;
+  preflight?: boolean;
+  action: string;
+  label: string;
+  rows: [string, string];
+  empty: { reply: BoundaryValue; label: string };
+  single?: {
+    reply: BoundaryValue;
+    label: string;
+    item: { id: string; label: string };
+  };
+  invalid: BoundaryValue[];
 };
+
 function certificate() {
   const directory = mkdtempSync(join(tmpdir(), "native-collection-"));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
