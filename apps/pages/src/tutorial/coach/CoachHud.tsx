@@ -4,7 +4,6 @@
  * arrow keys navigate while focus is in the card.
  */
 
-import { CONNECTOR_WALK_GOALS } from "@opensesame/app-core/tutorial/registry/connections-catalog.js";
 import { guideGoal } from "@opensesame/app-core/tutorial/registry/goals.js";
 import type {
   GuideRuntimeSnapshot,
@@ -67,7 +66,6 @@ function titleOf(guide: GuideRuntimeSnapshot): string {
 function displayedTour(
   tour: GuideTourView,
   firstVault: boolean,
-  requiredAction: boolean,
   ready: boolean,
   recovery: "edit" | "options" | "pepper" | "save" | "",
 ): GuideTourView {
@@ -76,7 +74,7 @@ function displayedTour(
     : { offset: 0, count: tour.count };
   return {
     ...tour,
-    message: coachMessage(tour, requiredAction, ready, recovery),
+    message: coachMessage(tour, ready, recovery),
     step: tour.step + progress.offset,
     count: progress.count,
   };
@@ -125,7 +123,6 @@ export function Narration({
 }
 type CardPresentation = {
   firstVault: boolean;
-  requiredAction: boolean;
   ready: boolean;
   canBack: boolean;
   displayTour: GuideTourView;
@@ -188,7 +185,6 @@ function CoachCard({
     shortScroll,
     ready,
     canBack,
-    requiredAction,
     firstVault,
   } = view;
   const { style, dock } = cardStyle(placement);
@@ -214,11 +210,7 @@ function CoachCard({
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       data-facing={facing}
-      onKeyDown={cardKeys(
-        support,
-        ready && canBack,
-        ready && (!requiredAction || !tour.action),
-      )}
+      onKeyDown={cardKeys(support, ready && canBack, ready && !tour.action)}
     >
       {facing !== undefined ? (
         <span
@@ -248,7 +240,6 @@ function CoachCard({
         primary={primaryRef}
         firstVault={firstVault}
         canBack={canBack}
-        requiredAction={requiredAction}
         ready={ready}
       />
     </section>
@@ -270,17 +261,9 @@ function compactRowFor(
   );
 }
 
-/** Tours whose steps wait for the action itself; Next cannot skip it. */
-const HELD_ACTION_GOALS: ReadonlySet<string> = new Set([
-  "vault.item.first",
-  "vault.item.password-options",
-  "vault.item.favorite",
-  "vault.item.accounts",
-]);
-
 function Coach({
   guide,
-  tour: rawTour,
+  tour,
   support,
 }: {
   guide: GuideRuntimeSnapshot;
@@ -288,25 +271,15 @@ function Coach({
   support: SupportController;
 }): ReactElement {
   const firstVault = guide.goal === "gate.front-door";
-  const sealingTour = ["gate.front-door", "gate.unlock.passkey"].some(
-    (goal) => goal === guide.goal,
-  );
-  const tour = rawTour;
   const cardRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const requiredAction =
-    sealingTour ||
-    HELD_ACTION_GOALS.has(guide.goal ?? "") ||
-    (CONNECTOR_WALK_GOALS.has(guide.goal ?? "") && !tour.degraded);
   const ready = guide.status === "waiting";
   const canBack = canReturn(guide, tour);
   const firstPassword = firstVault || guide.goal === "vault.item.first";
   const layout = useCoachLayout(guide.runId, tour, cardRef, firstPassword);
   const { stepKey, viewport, hole, placement, gliding, missing } = layout;
   const { narrow, short, constrained } = layout;
-  // PIN readiness adds an action guard without hiding its navigation controls.
-  const awaitingAction =
-    constrained && requiredAction && rawTour.action && !missing && !canBack;
+  const awaitingAction = constrained && tour.action && !missing && !canBack;
   const shortScroll =
     short &&
     (canBack ||
@@ -327,22 +300,15 @@ function Coach({
     cardRef,
     primaryRef,
     awaitingAction,
-    requiredAction && tour.action && !missing ? tour.target : null,
+    tour.action && !missing ? tour.target : null,
   );
   useEscapeToExit(support);
   useStepAside(support, guide.goal, tour, support.view().route);
   const view: CardPresentation = {
     firstVault,
-    requiredAction,
     ready,
     canBack,
-    displayTour: displayedTour(
-      tour,
-      firstVault,
-      requiredAction,
-      ready,
-      layout.recovery,
-    ),
+    displayTour: displayedTour(tour, firstVault, ready, layout.recovery),
     constrained,
     narrow,
     short,

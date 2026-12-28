@@ -42,10 +42,7 @@ export function assertOidcOrganization(value: OidcOrganization): void {
 
 export type OidcTransport = "auto" | "native" | "browser";
 export type OidcTokenAuthentication =
-  | "auto"
-  | "none"
-  | "client_secret_basic"
-  | "client_secret_post";
+  "auto" | "none" | "client_secret_basic" | "client_secret_post";
 export type OidcEndpointOverrides = Readonly<{
   authorizationEndpoint: string;
   tokenEndpoint: string;
@@ -168,4 +165,4 @@ export function nativeOidcCallbackUri(origin: string, base: string): string {
   return new URL("auth/native-connector.html", root).href;
 }
 export const NATIVE_OIDC_SETUP =
-  "Register this app's callback URI with your identity provider. Use authorization code with S256 PKCE; confidential clients need an advertised client_secret_basic or client_secret_post method. Public clients use browser HTTPS when the provider permits CORS. Choose the Tailscale browser node for a configured native/private-CA route. Default routing retains that route for confidential clients; browser HTTPS can be selected explicitly. The saved secret stays write-only on this device. An organization binding must match the provider's signed ID-token claim. Save configuration, then sign in to verify your account; your original vault still uses its normal unlock.";
+  "Register the callback address with your provider. Choose authorization code with S256 PKCE. Save and sign in to verify. Your secret stays on this device. Unlock your vault separately.";
