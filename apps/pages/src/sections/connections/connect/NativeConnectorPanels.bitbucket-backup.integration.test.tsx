@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import {
   DEVICE_CONNECTOR_KEYS,
@@ -22,7 +23,11 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
-import { runtimePassword } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import {
+  runtimePassword,
+  sealRuntimeVault,
+} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";
@@ -59,7 +64,7 @@ const parameters = {
 };
 beforeEach(async () => {
   connectionId = undefined;
-  fixture = await nativeBitbucketBackupFixture();
+  fixture = await nativeBitbucketBackupFixture(sealRuntimeVault);
   const test = createTestContext();
   const ctx = {
     ...test.ctx,
@@ -172,7 +177,8 @@ async function targetVault() {
   );
   await setActiveProject(project.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.createWithPin(destinationPin);
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin(destinationPin);
   const kept = createItem("note", "Keep destination note");
   await vaultStore.saveItem(kept);
   const identity = await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
@@ -180,9 +186,8 @@ async function targetVault() {
   await screen.findByRole("form", { name: "Restore vault backup" });
   return { kept, identity };
 }
-it("configures, cold reloads, backs up and restores through shared forms into a different PIN vault", async () => {
+it("configures, cold reloads, backs up and restores through shared forms into a different passkey vault", async () => {
   await vaultStore.enrollPin(sourcePin);
-  await vaultStore.removePassword();
   const source = createItem("secret", "Mounted Bitbucket source");
   source.value = "mounted-bitbucket-ciphertext-canary";
   await vaultStore.saveItem(source);
@@ -203,9 +208,7 @@ it("configures, cold reloads, backs up and restores through shared forms into a 
   fireEvent.change(screen.getByLabelText("Backup name or ID"), {
     target: { value: id },
   });
-  fireEvent.change(screen.getByLabelText("Backup password or PIN"), {
-    target: { value: sourcePin },
-  });
+
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
   expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
     "value",
