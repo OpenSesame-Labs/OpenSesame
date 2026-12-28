@@ -13,6 +13,7 @@
 // origin each sign in against this build, and every refusal the RP kit makes
 // (wrong nonce, audience, redirect_uri; replay; tampered signature; expired)
 // is provoked through the real ceremony (`lib/siop-rp-journey.mjs`, `lib/siop-spa-journey.mjs`).
+
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
@@ -41,6 +42,7 @@ import {
 } from "./lib/siop-spa-journey.mjs";
 import { printTimings, timed } from "./lib/siop-timing.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+import { syncedPasskey } from "./lib/synced-passkey.mjs";
 
 const origin = "https://opensesame-labs.github.io";
 const base = process.env.VITE_BASE ?? "/OpenSesame/";
@@ -49,7 +51,6 @@ const dist =
   fileURLToPath(new URL("../dist", import.meta.url));
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const out = process.env.PAGES_VERIFY_OUT ?? privateTempDir("opensesame-siop-");
-const VAULT_PASSWORD = "Cedar-lantern-47-river!";
 
 if (!fs.existsSync(`${dist}/index.html`)) {
   console.error(`no build at ${dist} — run the pages build first`);
@@ -85,6 +86,7 @@ async function bundleSpa(clientId, pagesBase) {
 }
 
 async function seedSiopFixture(context, fixtureScript, redirectUris) {
+  await syncedPasskey()(context, origin);
   await context.route(`${origin}/fixture`, (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -109,26 +111,31 @@ async function seedSiopFixture(context, fixtureScript, redirectUris) {
 }
 
 async function unlockVault(page) {
-  const password = page.getByLabel("Password", { exact: true });
-  await expect(password).toBeVisible();
-  await password.fill(VAULT_PASSWORD);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(password).not.toBeVisible();
+  const passkey = page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
+  await expect(passkey).toBeVisible();
+  await passkey.click();
+  await expect(passkey).not.toBeVisible();
 }
 
 async function gotoUnlocked(page, url) {
   await page.goto(url, { waitUntil: "networkidle" });
-  const password = page.getByLabel("Password", { exact: true });
+  const passkey = page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
   const unlocked = page.getByRole("heading", {
     name: /Self-issued sign-in to|Invalid Self-Issued|Vaults|Vault /,
   });
   // Full navigations drop in-memory vault keys; wait for unlock chrome or the
   // destination rather than racing isVisible() on a still-hydrating form.
   await Promise.race([
-    password.waitFor({ state: "visible", timeout: 30_000 }),
+    passkey.waitFor({ state: "visible", timeout: 30_000 }),
     unlocked.waitFor({ state: "visible", timeout: 30_000 }),
   ]);
-  if (await password.isVisible()) await unlockVault(page);
+  if (await passkey.isVisible()) await unlockVault(page);
 }
 
 async function installPasskeyCredentials(page, credentials) {
