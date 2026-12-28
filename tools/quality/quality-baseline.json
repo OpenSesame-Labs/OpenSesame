@@ -16,8 +16,8 @@
     "max-statements": 40
   },
   "totals": {
-    "files": 431,
-    "violations": 684,
+    "files": 430,
+    "violations": 683,
     "oversizedLines": 204496
   },
   "files": {
@@ -93,9 +93,6 @@
     },
     "apps/pages/src/lib/keymap.coverage.test.ts": {
       "max-lines": 623
-    },
-    "apps/pages/src/modules/ai.password-reset/scan.ts": {
-      "max-lines-per-function": 1
     },
     "apps/pages/src/modules/sharing.live/live-join-route-parts.tsx": {
       "complexity": 1
