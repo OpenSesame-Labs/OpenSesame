@@ -13,8 +13,8 @@ add(
   JSON.stringify({ private: true, type: "module", engines: { node: "24.x" } }),
 );
 add("lib/storage.mjs", read("storage.mjs"));
-const boundary = "../../../apps/pages/server/json-boundary.mjs";
-add("lib/json-boundary.mjs", read(boundary));
+const boundary = "@opensesame/pages/server/json-boundary.mjs";
+add("lib/json-boundary.mjs", read(import.meta.resolve(boundary)));
 const route = intake ? "events" : "replays";
 add(`api/${route}.js`, `export {default} from "../lib/${route}.mjs";`);
 add(

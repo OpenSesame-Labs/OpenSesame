@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { validTimelineEvent } from "../../../apps/pages/server/json-boundary.mjs";
+import { validTimelineEvent } from "@opensesame/pages/server/json-boundary.mjs";
 import { command, configured, seal } from "./storage.mjs";
 
 const site = "https://opensesame-labs.github.io";

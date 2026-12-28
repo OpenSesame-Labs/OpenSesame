@@ -1,7 +1,8 @@
 import {
+  isString,
   timelineLifetime,
   validTimelineEvent,
-} from "../../../apps/pages/server/json-boundary.mjs";
+} from "@opensesame/pages/server/json-boundary.mjs";
 import { command, configured, open } from "./storage.mjs";
 
 // Deploy only to the separate Vercel Authentication project (protection: all).
@@ -35,8 +36,7 @@ export default async function replays(req, res) {
     )
       return reply(405, []);
     const id = req.body?.id;
-    if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id))
-      return reply(400, []);
+    if (!isString(id) || !/^[a-f0-9-]{36}$/.test(id)) return reply(400, []);
     const values = await command("HVALS", id);
     const events = values
       .map((v) => open(id, v))
