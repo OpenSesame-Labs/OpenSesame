@@ -90,7 +90,7 @@ describe("KP-22 usable PRF output", () => {
       PrfCeremonyError,
     );
     expect(() => assertUsablePrfOutput(new ArrayBuffer(16))).toThrow(
-      /at least 32 bytes/,
+      /can’t protect the vault/,
     );
   });
 
