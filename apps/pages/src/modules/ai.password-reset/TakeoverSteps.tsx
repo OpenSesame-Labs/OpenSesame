@@ -102,11 +102,8 @@ export function HumanDriving(props: {
   const [step, setStep] = useState<ClaimedStep | null>(null);
   const { act, client, runId } = props;
   return (
-    <>
-      <p>
-        The agent is paused. Complete the challenge, then return control. Your
-        actions are recorded. Passwords are never shown or stored here.
-      </p>
+    <details>
+      <summary>Additional steps</summary>
       {step === null ? (
         <button
           type="button"
@@ -135,6 +132,6 @@ export function HumanDriving(props: {
           }
         />
       )}
-    </>
+    </details>
   );
 }
