@@ -20,7 +20,7 @@ export function offerTelemetry(enable: () => Promise<string | null>) {
           appendStatusNotice({
             id: "telemetry",
             tone: "warn",
-            title: "Telemetry stayed off",
+            title: "Usage reports stayed off",
             body: "Try again in Settings under Features.",
           });
       });

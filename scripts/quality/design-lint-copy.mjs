@@ -70,14 +70,20 @@ function checkStatusPills(file, source, report, lineOf) {
 
 // Parse only likely matches. Comments, imports and identifiers can legitimately
 // name protocols. Count inline emphasis as part of the surrounding paragraph.
-function checkPlainLanguage(file, source, report, lineOf) {
-  if (file.endsWith(".test-support.tsx")) return;
-  const jargon = /\b(?:PRF|WebAuthn|CTAP2?|FIDO2)\b/i;
+export function checkPlainLanguage(file, source, report, lineOf) {
+  if (file.endsWith(".test-support.tsx") || file.endsWith("-harness.tsx"))
+    return;
+  const jargon =
+    /\b(?:PRF|WebAuthn|CTAP2?|FIDO2|IndexedDB|auth broker|authorization fabric|agentic era|military.grade|unhackable|100% secure|invalid credentials|an unexpected error occurred)\b/i;
   if (!jargon.test(source) && !/<p\b/.test(source)) return;
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
 
   function visit(node) {
-    if (ts.isJsxText(node) || ts.isStringLiteralLike(node)) {
+    if (
+      ts.isJsxText(node) ||
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateLiteralToken(node)
+    ) {
       if (
         jargon.test(node.text) &&
         !/^[a-z]+(?:-[a-z]+)+$/.test(node.text) &&
@@ -87,7 +93,7 @@ function checkPlainLanguage(file, source, report, lineOf) {
           file,
           lineOf(source, node.getStart(tree)),
           "plain-language",
-          "Describe the action using familiar words such as passkey or security key.",
+          "Use familiar words and give the next action. Keep slogans, hype and implementation terms out of tasks. See DESIGN.md#brand-voice.",
         );
       }
     }
