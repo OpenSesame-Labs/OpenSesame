@@ -17,7 +17,7 @@ export function nativeBitwardenVaultUi(providerId: string): NativeKeyUi {
   return {
     name,
     methodLabel: "Personal API key and master password",
-    instructions: `In ${name} open Account settings → Security → Keys and view your API key. Paste its client ID and client secret, with your account email and master password. The master password never leaves this device: it derives the key that opens your vault here, with Web Crypto. ${hosted ? "A self-hosted server is reached directly, so it must answer this site." : "Bitwarden's servers answer no web page, so the calls are carried by the OpenSesame connector bridge."} Only personal items are read, and the vault's encrypted data must fit in 1 MiB. A password or note is shown once and never kept.`,
+    instructions: `Find your API key in ${name} → Account settings → Security → Keys. ${hosted ? "Connect directly." : "Requires the connector bridge."} Your master password stays here. Personal items only (1 MiB limit). Values appear once and aren’t saved.`,
     fields: [
       hosted
         ? {
