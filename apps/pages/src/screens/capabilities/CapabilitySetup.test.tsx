@@ -82,7 +82,7 @@ describe("CONSENT-01 — the cards import nothing and connect to nothing", () =>
     // The loader's only road to an optional module is the module table.
     const moduleTable = vi.spyOn(loaderSeams, "moduleTable");
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-custom"));
     for (const descriptor of FIXTURE_CATALOG.capabilities) {
       // Always-on capabilities are in every plan: no card to choose them.
@@ -96,7 +96,9 @@ describe("CONSENT-01 — the cards import nothing and connect to nothing", () =>
       fireEvent.click(
         screen.getByRole("button", { name: `Details of ${descriptor.title}` }),
       );
-      expect(card(descriptor.id).textContent).toContain("in this distribution");
+      expect(card(descriptor.id).textContent).toContain(
+        "included in this version",
+      );
       fireEvent.click(pick(descriptor.id));
     }
     expect(moduleTable).not.toHaveBeenCalled();
@@ -106,7 +108,7 @@ describe("CONSENT-01 — the cards import nothing and connect to nothing", () =>
 
   it("states every fact from the descriptor, including egress and permissions", () => {
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-custom"));
     fireEvent.click(
       screen.getByRole("button", { name: "Details of Push notifications" }),
@@ -122,7 +124,7 @@ describe("CONSENT-01 — the cards import nothing and connect to nothing", () =>
 describe("purpose cards are presets, previewed until Apply", () => {
   it("renders one card per preset and pre-ticks the preset's defaults as a draft", () => {
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     for (const id of [
       "personal",
       "family",
@@ -150,7 +152,7 @@ describe("purpose cards are presets, previewed until Apply", () => {
 describe("CONSENT-02 — cancel leaves the store untouched", () => {
   it("discards a reviewed draft with zero commits, disables or invalidations", () => {
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-homelab"));
     fireEvent.click(
       screen.getByRole("button", { name: "Save on this device" }),
@@ -168,7 +170,7 @@ describe("CONSENT-02 — cancel leaves the store untouched", () => {
 describe("CONSENT-03 — apply commits exactly the reviewed roots", () => {
   it("commits the draft's roots with a receipt bound to the reviewed plan, then reports the outcome", async () => {
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-homelab"));
     fireEvent.click(pick("agents.webmcp"));
     fireEvent.click(
@@ -199,7 +201,7 @@ describe("CONSENT-03 — apply commits exactly the reviewed roots", () => {
     expect(receipt.selectionRevision).toBe(draft.revision);
     expect(Object.keys(receipt.exposure)).toContain("backup.git-remote");
     expect(screen.getByTestId("capability-outcome").textContent).toContain(
-      "saved on this device",
+      "Saved on this device",
     );
     expect(double.getSnapshot().plan?.approvedCapabilities).toContain(
       "agents.webmcp",
@@ -209,7 +211,7 @@ describe("CONSENT-03 — apply commits exactly the reviewed roots", () => {
   it("reports session-only when the store cannot write durably", async () => {
     resetDouble({ durability: "session-only" });
     render(<CapabilitySetup />);
-    fireEvent.click(road("Use the minimal configuration"));
+    fireEvent.click(road("Use only the basics"));
     fireEvent.click(screen.getByTestId("capability-apply"));
     await waitFor(() =>
       expect(screen.getByTestId("capability-outcome").textContent).toContain(
@@ -227,13 +229,14 @@ describe("CONSENT-03 — apply commits exactly the reviewed roots", () => {
       { status: "refused", reason: "policy withdrew it" } as never,
     );
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-homelab"));
     fireEvent.click(
       screen.getByRole("button", { name: "Save on this device" }),
     );
     fireEvent.click(screen.getByTestId("capability-apply"));
-    const label = "refused · policy withdrew it";
+    const label =
+      "Couldn’t save these features. Review your choices and try again.";
     await screen.findByRole("img", { name: label });
     await expectInTray(label);
     expect(screen.getByTestId("capability-outcome").textContent).not.toContain(
@@ -247,13 +250,14 @@ describe("CONSENT-03 — apply commits exactly the reviewed roots", () => {
       { status: "refused", reason: "policy withdrew it" } as never,
     );
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-homelab"));
     fireEvent.click(
       screen.getByRole("button", { name: "Save on this device" }),
     );
     fireEvent.click(screen.getByTestId("capability-apply"));
-    const label = "refused · policy withdrew it";
+    const label =
+      "Couldn’t save these features. Review your choices and try again.";
     await expectInTray(label);
     // The outcome stage has no control that goes back; the hook's own
     // `cancel` (setOutcome(null)) is what going back calls.
@@ -282,10 +286,10 @@ describe("dependency conflicts explain before/after and offer the alternative", 
       },
     });
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     expect(screen.queryByTestId("purpose-card-custom")).toBeNull();
     expect(card("connectors.external").textContent).toContain(
-      "prohibited by operator",
+      "blocked by your administrator",
     );
     fireEvent.click(pick("backup.git-remote"));
     fireEvent.click(
@@ -320,7 +324,7 @@ describe("CONSENT-10 — export is a file, publish is absent without its capabil
       return "downloaded" as const;
     };
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-personal"));
     expect(
       screen.queryByRole("button", {
@@ -342,7 +346,7 @@ describe("CONSENT-10 — export is a file, publish is absent without its capabil
 
   it("offers publish only once a publication capability is approved", async () => {
     render(<CapabilitySetup />);
-    fireEvent.click(road("Customize this installation"));
+    fireEvent.click(road("Choose features"));
     fireEvent.click(screen.getByTestId("purpose-card-homelab"));
     fireEvent.click(
       screen.getByRole("button", { name: "Save on this device" }),

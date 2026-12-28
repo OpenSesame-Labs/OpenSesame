@@ -49,7 +49,7 @@ describe("two optional ceremonies, never a fork (ADR 0090)", () => {
     openSetup();
     expect(
       screen.getByRole("tab", { selected: true }).textContent?.trim(),
-    ).toBe("capabilities");
+    ).toBe("Features");
     expect(screen.getAllByRole("tab")).toHaveLength(4);
     expect(screen.getByTestId("capability-setup")).toBeTruthy();
     expect(screen.queryByText("This device is empty")).toBeNull();
@@ -73,7 +73,7 @@ describe("two optional ceremonies, never a fork (ADR 0090)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Custom$/ }));
     expect(
       screen.getByRole("tab", { selected: true }).textContent?.trim(),
-    ).toBe("capabilities");
+    ).toBe("Features");
   });
 
   it("commits one road when both minimal confirm choices run together", async () => {
@@ -103,7 +103,7 @@ describe("the setup ceremony", () => {
     openSetup();
     // Four concerns: connectors, ai, identity, mfa (ADR 0128 took the others).
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "capabilities",
+      "Features",
       "connectors",
       "identity",
       "mfa",
@@ -191,7 +191,7 @@ describe("building the list of ways in", () => {
     fireEvent.change(fieldNamed("Client ID"), { target: { value: "other" } });
     press("Add Google");
 
-    await expectInTray("already a way in");
+    await expectInTray("already set up");
     expect(discover).not.toHaveBeenCalled();
     expect(written.signIn.providers).toHaveLength(1);
   });
@@ -392,6 +392,6 @@ describe("where the keyboard lands", () => {
     });
     expect(
       screen.getByRole("tab", { selected: true }).textContent?.trim(),
-    ).toBe("capabilities");
+    ).toBe("Features");
   });
 });
