@@ -127,3 +127,59 @@ operator header.
 - [ADR 0017](../../docs/adr/0017-host-client-product-topology.md) — host/client topology
 - [ADR 0082](../../docs/adr/0082-agent-run-registration-ceremonies.md) — the extension as a second ceremony runner
 - [Audit: extension Host API loopback fence](../../docs/security/audits/2026-08-08-extension-host-fence.md)
+
+## Default reset model
+
+The MV3 worker imports the
+[policy](../../packages/cua-password-reset/src/control-decision.ts) and
+[quantized parameters](../../packages/cua-password-reset/src/reset-policy.json).
+It needs no inference server, model download or API key. The extension
+still needs a Host connection and site permission.
+
+`reset-cua/deepsets-int8-v1` is a task-specific neural policy with 2,400
+signed 8-bit weights. A shared encoder embeds each control's label tokens,
+kind, fill state and task. Each element sees the summed page embedding.
+The network scores all element and action pairs against a stop option.
+It runs again after each action. Labels are English. Password values,
+selectors and the intended next action are excluded from the model inputs.
+
+The [trainer](../../packages/cua-password-reset/training/train.py) generates
+23,000 synthetic training states and holds out 1,000 states from the same
+generator. Rebuild the weights with NumPy 2.3.5 from the repository root.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python packages/cua-password-reset/training/train.py
+sha256sum packages/cua-password-reset/src/reset-policy.json
+```
+
+The measured artifact has SHA-256
+`a6290089389c994a203ab89791f10f3f3c67c64c680937628c5beff25c8e8fad`.
+
+### Browser-local recovery checks
+
+See [standard form recovery](tests/standard-recovery.md) for the opt-in
+profile, Host requirements and frozen Chrome benchmark without site-specific
+form selectors.
+
+The [generalization benchmark](tests/semantic-benchmark.md) compares the
+previous build with deterministic interpretation of corroborated HTML form
+hints. The model still selects each action, and every action must match the
+approved operation and control. The extension checks the original label
+and password purpose at the time of the write.
+
+The [recovery benchmark](tests/recovery-benchmark.md) exercises the installed
+worker on synthetic one-use reset links, including a separate private login
+and candidate promotion. Its first-visit cohort is reported separately.
+The [observation layer](runner/observation.ts) compares control metadata,
+normalizes typography for local inference, and waits for missing or disabled
+fields without replaying credential actions.
+
+### Authority and limits
+
+The policy selects the control and action for each form interaction.
+The extension can execute only the current Host claim. A disagreement stops execution.
+Verification uses a separate login context and a bounded observation loop.
+The model has no authority to choose destinations, read mail, grant access,
+solve a challenge, decide verification succeeded or promote a password.
+Those operations remain under the existing workflow. Arbitrary site
+discovery and visual navigation are outside this model's capabilities.
