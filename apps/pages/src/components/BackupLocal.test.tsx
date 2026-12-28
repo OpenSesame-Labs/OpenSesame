@@ -92,3 +92,17 @@ it("warns when only session storage is available", async () => {
   expect(await screen.findAllByText(/only last until/)).toBeTruthy();
   expect(screen.queryByText(/Encrypted copy saved/)).toBeNull();
 });
+
+it("waits for Travel Mode before capturing the current body", async () => {
+  const root = makeOpfs();
+  installOpfs(root);
+  await prepareVault();
+  const item = createItem("secret", "Retained item");
+  await navigator.locks.request("opensesame.travel", async () => {
+    mount();
+    await act(() => vaultStore.saveItem(item));
+    expect(root.files.has(name)).toBe(false);
+  });
+  await screen.findAllByText(/Encrypted copy saved/);
+  expect((await readBackup(kvGet(key) ?? "")).items[0]?.name).toBe(item.name);
+});

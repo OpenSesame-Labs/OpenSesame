@@ -182,13 +182,6 @@ export function syncLabel(state: State) {
   if (state === "permission") return "Resume sync";
   return syncPaused(state) ? "Choose file again" : "Sync to file";
 }
-export function pauseReason(state: State) {
-  if (state === "permission")
-    return "Allow file access to resume updates to your saved backup.";
-  if (state === "changed")
-    return "The file changed outside this app. Choose a new file to keep both copies.";
-  return "Unable to sync. Check file access and choose a file again.";
-}
 type Operation = "refresh" | "resume" | "stop" | FileSystemFileHandle;
 
 function current(scope: string) {
@@ -209,16 +202,23 @@ async function write(handle: FileSystemFileHandle, text: string) {
   }
 }
 
+function storedVault(scope: string) {
+  const vault = current(scope);
+  const header = readTombHeader(vault.tomb);
+  if (!header || fileScope({ ...vault, header }) !== scope)
+    throw new Error("Vault changed");
+  return { ...vault, header };
+}
+
 // The store may be replacing both the wrapping header and the sealed body.
 // Capture one generation under its lock, then release before external I/O.
 function capture(scope: string) {
   return withBodyWriteLockOrBare(current(scope).tomb, async () => {
-    const vault = current(scope);
-    const header = readTombHeader(vault.tomb);
+    const vault = storedVault(scope);
+    const { header } = vault;
     const seal = sealMark(vault.tomb);
-    if (!header || !seal || fileScope({ ...vault, header }) !== scope)
-      throw new Error("Vault changed");
-    const file = offlineBackupFile({ ...vault, header });
+    if (!seal) throw new Error("Vault changed");
+    const file = offlineBackupFile(vault);
     const mark = await fingerprint(JSON.stringify([seal, header]));
     return { file, mark, revision: header.bodyRev ?? 0 };
   });
@@ -276,13 +276,13 @@ function refreshLocal(scope: string) {
   if (kvDurability() === "memory") return report("session");
   if (!navigator.locks) return report("unavailable");
   report("saving");
-  void withBodyWriteLockOrBare(current(scope).tomb, async () => {
-    const vault = current(scope);
-    const header = readTombHeader(vault.tomb);
-    if (!header || fileScope({ ...vault, header }) !== scope)
-      throw new Error("Vault changed");
-    return syncLocalCopy({ ...vault, header }, () => current(scope));
-  })
+  // Match Travel Mode’s lock order so a queued save reads the post-departure body.
+  const save = () =>
+    withBodyWriteLockOrBare(current(scope).tomb, async () => {
+      return syncLocalCopy(storedVault(scope), () => current(scope));
+    });
+  void navigator.locks
+    .request("opensesame.travel", save)
     .then((saved) => {
       report(saved ? "saved" : "session");
       if (saved) void protectVaultFiles();

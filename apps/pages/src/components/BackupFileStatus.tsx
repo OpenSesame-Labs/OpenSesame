@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import {
   backupFile,
   canSyncFile,
-  pauseReason,
   rememberFile,
   syncPaused,
 } from "../lib/backup-file-sync.js";
@@ -11,6 +10,14 @@ export const accessNotice = () =>
   rememberFile()
     ? "Sync resumes on unlock if your browser remembers file access."
     : "Reconnect the file after reloading or closing this tab.";
+
+function pauseReason(state: ReturnType<typeof backupFile.state>) {
+  if (state === "permission")
+    return "Allow file access to resume updates to your saved backup.";
+  if (state === "changed")
+    return "The file changed outside this app. Choose a new file to keep both copies.";
+  return "Unable to sync. Check file access and choose a file again.";
+}
 
 export function FileStatus({
   state,
