@@ -333,7 +333,7 @@ if (process.argv.includes("--browser")) {
           await page.locator(".vault").waitFor();
         }
         const share = page.getByRole("checkbox", {
-          name: "Share diagnostic timelines",
+          name: "Share how I use the app",
         });
         await expect(share).toBeChecked();
         await expect(page.getByRole("dialog")).toContainText(
