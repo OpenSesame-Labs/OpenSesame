@@ -1,4 +1,5 @@
 /** Static normal PWA -> independent provider sockets -> real RSA, vault backup and shared restore. */
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -13,6 +14,7 @@ import { routeGithubProvider } from "./lib/github-app-browser-routing.mjs";
 import { startIdentityAppServer } from "./lib/identity-browser-server.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+import { syncedPasskey } from "./lib/synced-passkey.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const phase = process.env.GITHUB_APP_VERIFY_PHASE ?? "after";
@@ -157,7 +159,7 @@ function monitor(context) {
   });
   return errors;
 }
-async function owner(width) {
+async function owner(width, install) {
   const device =
     width === 390
       ? phoneContext({ width, height: 844 })
@@ -166,6 +168,7 @@ async function owner(width) {
     ...device,
     serviceWorkers: "block",
   });
+  await install(context, origin);
   const errors = monitor(context);
   const traffic = await routeGithubProvider(context, provider, {
     origin,
@@ -203,7 +206,8 @@ try {
     };
     h.setStep(`${phase}-${width}-source`);
     record("stage", "source setup starting");
-    const sourceOwner = await owner(width);
+    const install = syncedPasskey();
+    const sourceOwner = await owner(width, install);
     const source = await sourceJourney(sourceOwner, options);
     await closeOwner(sourceOwner);
     const row = {
@@ -218,7 +222,7 @@ try {
     if (phase === "after") {
       h.setStep(`after-${width}-destination`);
       record("stage", "independent destination recovery starting");
-      const destination = await owner(width);
+      const destination = await owner(width, install);
       row.recovery = await destinationJourney(destination, source, options);
       await closeOwner(destination);
     }

@@ -39,7 +39,7 @@ export const secretBackendBackupDependencies = {
     return restoreVaultFromSecretBackend(
       handle,
       reference,
-      secret,
+      secret || null,
       undefined,
       assertCurrent,
     );
@@ -90,6 +90,10 @@ function RestoreForm({ handle, onFlash, fixedReference }: Props) {
         readOnly={fixedReference !== undefined}
         onValueChange={setReference}
       />
+      <p>
+        For a passkey backup, leave the next field empty and use the original
+        passkey.
+      </p>
       <FieldShell
         label="Backup password or PIN"
         value={secret}
@@ -101,7 +105,7 @@ function RestoreForm({ handle, onFlash, fixedReference }: Props) {
       <FormCommit
         label="Restore encrypted vault backup"
         connects={false}
-        disabled={status.busy || !reference || !secret}
+        disabled={status.busy || !reference}
         busy={status.busy}
         icon={<IconDownload size={18} />}
       >
