@@ -13,12 +13,12 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import { installTestPasskeys, testVaultKey } from "../passkey.test-support.js";
+import { sealNewVaultWithPasskey } from "../passkey-unlock-session.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import * as manifestAuth from "./manifest-auth.js";
 
-const PASSWORD = "correct horse battery staple";
-const NEXT_PASSWORD = "a different horse with a new battery";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
 const stores: VaultStore[] = [];
@@ -66,34 +66,36 @@ function physical() {
 }
 
 async function unprojectedOwner() {
-  const material = await vaultCore.createVault(PASSWORD);
+  installTestPasskeys();
   const item = vaultCore.createItem("note", "projection continuity payload");
   item.notes = "retained across a refused stale header projection";
-  try {
-    kvSet(HEADER_KEY, JSON.stringify(material.header));
-    kvSet(
-      BODY_KEY,
-      JSON.stringify(
-        await vaultCore.sealJson(
-          material.vaultKey,
-          { v: 1, rev: 0, items: [item], folders: [] },
-          vaultCore.vaultSealBinding(PERSONAL_TOMB, BODY_PATH),
+  await sealNewVaultWithPasskey(async (header, vaultKey, raw) => {
+    try {
+      kvSet(HEADER_KEY, JSON.stringify(header));
+      kvSet(
+        BODY_KEY,
+        JSON.stringify(
+          await vaultCore.sealJson(
+            vaultKey,
+            { v: 1, rev: 0, items: [item], folders: [] },
+            vaultCore.vaultSealBinding(PERSONAL_TOMB, BODY_PATH),
+          ),
         ),
-      ),
-    );
-  } finally {
-    material.rawVaultKey.fill(0);
-  }
+      );
+    } finally {
+      raw.fill(0);
+    }
+  });
   const store = new VaultStore();
   stores.push(store);
   expect(store.getSnapshot().header?.protection).toBeUndefined();
   return { store, item };
 }
 
-async function reopen(password: string, item: vaultCore.VaultItem) {
+async function reopen(item: vaultCore.VaultItem) {
   const fresh = new VaultStore();
   stores.push(fresh);
-  await fresh.unlock(password);
+  await fresh.unlockWithPasskey();
   expect(fresh.getSnapshot().status).toBe("unlocked");
   expect(
     fresh.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
@@ -125,17 +127,19 @@ afterEach(async () => {
   await vfsFlush();
 });
 
-it("refuses a delayed genuine projection after a same-Store password change, preserving the new password and stored BODY", async () => {
+it("refuses a delayed genuine projection after a same-Store passkey enrollment, preserving the new passkey and stored BODY", async () => {
   const { store, item } = await unprojectedOwner();
   const before = physical();
   const delivery = holdFirstSealCompletion();
-  const pending = track(store.unlock(PASSWORD));
+  const pending = track(store.unlockWithPasskey());
   const refusal = expect(pending).rejects.toMatchObject({
     code: "stale_operation",
   });
   try {
     await delivery.entered;
-    await store.changeMasterPassword(PASSWORD, NEXT_PASSWORD);
+    // Replace the authenticator so only the new credential can reopen the body.
+    installTestPasskeys();
+    await store.enrollPasskey();
     await vfsFlush();
     const changed = physical();
     expect(changed.header).not.toBe(before.header);
@@ -145,7 +149,8 @@ it("refuses a delayed genuine projection after a same-Store password change, pre
     expect(physical()).toEqual(changed);
     delivery.observe.mockRestore();
     store.lock();
-    await reopen(NEXT_PASSWORD, item);
+    await reopen(item);
+    expect(JSON.parse(changed.header).unlocks.passkey).toBeDefined();
   } finally {
     delivery.release();
     await refusal.catch(() => undefined);
@@ -155,7 +160,7 @@ it("refuses a delayed genuine projection after a same-Store password change, pre
 it("allows two queued genuine projections and preserves their authenticated idempotent header and real payload", async () => {
   const { store, item } = await unprojectedOwner();
   const delivery = holdFirstSealCompletion();
-  const first = track(store.unlock(PASSWORD));
+  const first = track(store.unlockWithPasskey());
   await delivery.entered;
   const second = track(store.protection.ensureProtectionProjected());
   try {
@@ -168,10 +173,7 @@ it("allows two queued genuine projections and preserves their authenticated idem
     const header = store.getSnapshot().header;
     if (!header?.protection)
       throw new Error("The genuine projected manifest is missing.");
-    const root = await vaultCore.unwrapRawVaultKeyFromPassword(
-      header,
-      PASSWORD,
-    );
+    const root = await testVaultKey(header);
     try {
       await expect(
         manifestAuth.verifyManifestAuth(root, header.protection),
@@ -181,7 +183,7 @@ it("allows two queued genuine projections and preserves their authenticated idem
     }
     delivery.observe.mockRestore();
     store.lock();
-    await reopen(PASSWORD, item);
+    await reopen(item);
   } finally {
     delivery.release();
     await Promise.allSettled([first, second]);

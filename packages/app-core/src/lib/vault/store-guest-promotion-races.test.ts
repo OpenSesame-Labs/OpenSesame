@@ -1,5 +1,5 @@
 import { createItem } from "@opensesame/vault-core";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import * as kv from "../kv.js";
 import { kvGet, kvSeams } from "../kv.js";
 import {
@@ -9,6 +9,7 @@ import {
   tombFileKey,
   vfsSeams,
 } from "../vfs.js";
+import { installTestPasskeys } from "./passkey.test-support.js";
 import { newStore } from "./store-ops.fixture.js";
 import {
   deferred,
@@ -17,6 +18,9 @@ import {
 
 installUnlockRacesFixture();
 
+beforeEach(() => {
+  installTestPasskeys();
+});
 it("does not publish or retain a half-protected guest after lock interrupts header publication", async () => {
   const store = newStore();
   await store.createGuest();
@@ -33,7 +37,7 @@ it("does not publish or retain a half-protected guest after lock interrupts head
       await actual(key, value, check);
     },
   );
-  const enrolling = store.enrollPin("48291037");
+  const enrolling = store.enrollPasskey();
   const refused = expect(enrolling).rejects.toThrow();
   await started.promise;
   try {
@@ -73,15 +77,15 @@ it("freezes edits after an uncertain header commit and safely retries protection
       }
     },
   );
-  await expect(store.enrollPin("48291037")).rejects.toThrow("ambiguous");
+  await expect(store.enrollPasskey()).rejects.toThrow("ambiguous");
   uncertain = false;
   await expect(
     store.saveItem(createItem("note", "Must not be lost")),
   ).rejects.toThrow(/protect/i);
-  await store.enrollPin("73920481");
+  await store.enrollPasskey();
   store.lock();
   store.prepareGuestUnlock(tomb);
-  await store.unlockWithPin("73920481");
+  await store.unlockWithPasskey();
   expect(store.getSnapshot().items.map((item) => item.name)).toContain(
     "Before protection",
   );
@@ -113,12 +117,13 @@ it("can reopen the original protected guest after locking during an uncertain co
       }
     },
   );
-  await expect(store.enrollPin("48291037")).rejects.toThrow("ambiguous");
+  await expect(store.enrollPasskey()).rejects.toThrow("ambiguous");
   store.lock();
   uncertain = false;
-  vi.restoreAllMocks();
+  vi.mocked(kv.kvRefresh).mockRestore();
+  vi.mocked(kvSeams.kvSetDurable).mockRestore();
   store.prepareGuestUnlock(tomb);
-  await store.unlockWithPin("48291037");
+  await store.unlockWithPasskey();
   expect(store.getSnapshot().items.map((item) => item.name)).toContain(
     "Recovered after lock",
   );
@@ -142,7 +147,7 @@ it("retains a protected guest if the header committed just before lock", async (
       }
     },
   );
-  const enrolling = store.enrollPin("48291037");
+  const enrolling = store.enrollPasskey();
   const refused = expect(enrolling).rejects.toThrow();
   await started.promise;
   try {
@@ -152,7 +157,7 @@ it("retains a protected guest if the header committed just before lock", async (
     expect(kvGet(tombFileKey(tomb, HEADER_PATH))).not.toBeNull();
     expect(listTombs()).toContain(tomb);
     store.prepareGuestUnlock(tomb);
-    await store.unlockWithPin("48291037");
+    await store.unlockWithPasskey();
     expect(store.isUnlocked()).toBe(true);
     store.lock();
   } finally {
@@ -177,7 +182,7 @@ it("keeps an edit made while guest protection is being committed", async () => {
       await actual(key, value, check);
     },
   );
-  const enrolling = store.enrollPin("48291037");
+  const enrolling = store.enrollPasskey();
   await started.promise;
   const saving = store.saveItem(createItem("note", "Edit during protection"));
   try {
@@ -186,7 +191,7 @@ it("keeps an edit made while guest protection is being committed", async () => {
     await saving;
     store.lock();
     store.prepareGuestUnlock(tomb);
-    await store.unlockWithPin("48291037");
+    await store.unlockWithPasskey();
     expect(store.getSnapshot().items.map((item) => item.name)).toContain(
       "Edit during protection",
     );
@@ -212,12 +217,12 @@ it("retries when the registry committed but reported an error", async () => {
       }
     },
   );
-  await expect(store.enrollPin("48291037")).rejects.toThrow("ambiguous");
+  await expect(store.enrollPasskey()).rejects.toThrow("ambiguous");
   expect(listTombs()).toContain(tomb);
-  await store.enrollPin("48291037");
+  await store.enrollPasskey();
   store.lock();
   store.prepareGuestUnlock(tomb);
-  await store.unlockWithPin("48291037");
+  await store.unlockWithPasskey();
   expect(store.getSnapshot().items.map((item) => item.name)).toContain(
     "Still in memory",
   );
