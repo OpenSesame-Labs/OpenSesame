@@ -6,7 +6,7 @@ import {
   nativeProtocolGeometry,
   noNativeSecrets,
 } from "./native-browser-public-journey.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 export async function nativeGitlabJourney(
   page,
@@ -46,7 +46,7 @@ export async function nativeGitlabJourney(
   await noNativeSecrets(page, authority.secrets, harness.check);
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await mark.waitFor();
   await page
     .locator("summary")
