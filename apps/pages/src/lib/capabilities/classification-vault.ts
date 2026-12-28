@@ -253,7 +253,6 @@ export const TUTORIAL_RULES = [
       "support-controller.test-support",
       "tutorial-route.property.test",
       "use-support-route",
-      "ask-guard",
       "choose-agent",
       "support-access",
       "support.css",
