@@ -53,8 +53,15 @@ const CASES = [
     entry.credential === "api-key" ? "Azure API key" : "Entra access token",
   answer: `Fixture Azure ${entry.model} answer`,
 }));
+function azureFields(page) {
+  return {
+    mode: page.getByLabel("Azure API mode", { exact: true }),
+    version: page.getByLabel("Azure API version", { exact: true }),
+    auth: page.getByLabel("Azure authentication", { exact: true }),
+  };
+}
 async function azureControls(page, entry) {
-  const mode = page.getByLabel("Azure API mode", { exact: true });
+  const { mode, version, auth } = azureFields(page);
   if (await mode.count()) await mode.selectOption("v1");
   await page
     .getByRole("region", { name: "AI configuration", exact: true })
@@ -64,25 +71,14 @@ async function azureControls(page, entry) {
     await page
       .getByLabel("Endpoint type", { exact: true })
       .selectOption("azure");
-  await page
-    .getByLabel("Azure API mode", { exact: true })
-    .selectOption(entry.dated ? "dated-chat" : "v1");
-  if (entry.dated)
-    await page
-      .getByLabel("Azure API version", { exact: true })
-      .fill("2024-06-01");
-  await page
-    .getByLabel("Azure authentication", { exact: true })
-    .selectOption(entry.credential);
+  await mode.selectOption(entry.dated ? "dated-chat" : "v1");
+  if (entry.dated) await version.fill("2024-06-01");
+  await auth.selectOption(entry.credential);
 }
 async function restoredMetadata(page, entry) {
-  await expect(page.getByLabel("Azure API mode", { exact: true })).toHaveValue(
-    entry.dated ? "dated-chat" : "v1",
-  );
-  await expect(
-    page.getByLabel("Azure authentication", { exact: true }),
-  ).toHaveValue(entry.credential);
-  const version = page.getByLabel("Azure API version", { exact: true });
+  const { mode, version, auth } = azureFields(page);
+  await expect(mode).toHaveValue(entry.dated ? "dated-chat" : "v1");
+  await expect(auth).toHaveValue(entry.credential);
   if (entry.dated) await expect(version).toHaveValue("2024-06-01");
   else await expect(version).toHaveCount(0);
 }
@@ -104,11 +100,13 @@ async function supportQuestion(context, marker) {
     .fill(
       `Where is lock ${marker}? Email person@example.com, token=private-token`,
     );
-  const beforeAnswers = await sheet
-    .getByRole("article", { name: "support answered", exact: true })
-    .count();
+  const answers = sheet.getByRole("article", {
+    name: "support answered",
+    exact: true,
+  });
+  const beforeAnswers = await answers.count();
   await sheet.getByRole("button", { name: "Ask", exact: true }).click();
-  return { sheet, beforeAnswers };
+  return { sheet, answers, beforeAnswers };
 }
 function supportPayload(fixture, row, marker) {
   const body = fixture.bodies.get(row.id);
@@ -148,12 +146,11 @@ async function askSelected(context) {
   const { fixture, entry, width, check } = context;
   const before = fixture.requests.length;
   const marker = `${entry.model.replaceAll("-", " ")} ${width}`;
-  const { sheet, beforeAnswers } = await supportQuestion(context, marker);
+  const { sheet, answers, beforeAnswers } = await supportQuestion(
+    context,
+    marker,
+  );
   await expect.poll(() => fixture.requests.length).toBe(before + 1);
-  const answers = sheet.getByRole("article", {
-    name: "support answered",
-    exact: true,
-  });
   await expect(answers).toHaveCount(beforeAnswers + 1);
   await expect(answers.last().locator(".support__text")).toHaveText(
     entry.answer,
@@ -177,19 +174,14 @@ async function cancelSupport(context) {
   const { fixture, entry, width, check } = context;
   const held = fixture.holdNext(entry.path, false);
   try {
-    const { sheet } = await supportQuestion(context, "cancelled");
+    const { sheet, answers } = await supportQuestion(context, "cancelled");
     await expect.poll(() => held.started).toBe(true);
-    const answers = sheet.getByRole("article", {
-      name: "support answered",
-      exact: true,
-    });
     const before = await answers.count();
     held.armCancellation("support-cancel");
-    await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+    const cancel = sheet.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.click();
     await expect.poll(() => held.closed).toBe(true);
-    await expect(
-      sheet.getByRole("button", { name: "Cancel", exact: true }),
-    ).toHaveCount(0);
+    await expect(cancel).toHaveCount(0);
     held.release();
     await expect(answers).toHaveCount(before);
     check(
