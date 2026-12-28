@@ -84,20 +84,21 @@ async function seeded() {
   return fixture;
 }
 
+const resourceId = "nango:github/octocat";
 const githubLabel = "GitHub · octo@example.com";
 const addLabel = "Add connector access";
-const empty = () =>
-  screen.findByRole("heading", { name: "No connector access" });
+const heading = (name: string) => screen.findByRole("heading", { name });
+const empty = () => heading("No connector access");
 const button = (
   name: string | RegExp,
   scope: Pick<typeof screen, "getByRole"> = screen,
 ) => scope.getByRole<HTMLButtonElement>("button", { name });
-const click = userEvent.click;
+const { click, keyboard, selectOptions, type } = userEvent;
 const group = (name: string | RegExp) =>
   within(screen.getByRole("group", { name }));
-const closed = () =>
+const expectPickerClosed = () =>
   expect(screen.queryByRole("group", { name: addLabel })).toBeNull();
-function focus(target: () => HTMLElement) {
+function expectFocus(target: () => HTMLElement) {
   return waitFor(() => expect(document.activeElement).toBe(target()));
 }
 
@@ -115,19 +116,18 @@ async function granted() {
   await createLocalShare(tomb, {
     principalId: personId,
     resourceKind: "connection",
-    resourceId: "nango:github/octocat",
+    resourceId,
     resourceLabel: githubLabel,
     policy: "use",
     durationSeconds: 3600,
   });
   mount(tomb);
-  await screen.findByRole("heading", { name: githubLabel });
+  await heading(githubLabel);
   return { row: accessRow(), tomb };
 }
 
 function mount(tomb: string) {
-  const route =
-    "/access?view=connectors#local-connectors/nango%3Agithub%2Foctocat";
+  const route = `/access?view=connectors#local-connectors/${encodeURIComponent(resourceId)}`;
   render(
     <MemoryRouter initialEntries={[route]}>
       <ConnectorsPanel tomb={tomb} />
@@ -170,16 +170,16 @@ it("Add offers the connectors this device knows; choosing one grants it and list
   expect(button(/Slack/, choices)).toBeTruthy();
   await click(button(/GitHub · octo@example\.com/, choices));
   expect(document.activeElement).toBe(screen.getByLabelText("Identity"));
-  await userEvent.selectOptions(screen.getByLabelText("Policy"), "Invoke");
-  await userEvent.selectOptions(screen.getByLabelText("Duration"), "1 day");
+  await selectOptions(screen.getByLabelText("Policy"), "Invoke");
+  await selectOptions(screen.getByLabelText("Duration"), "1 day");
   await click(button("Bind", group(/^Bind GitHub/)));
-  await waitFor(closed);
+  await waitFor(expectPickerClosed);
   const row = accessRow();
   expect(row.getByText("Invoke")).toBeTruthy();
   expect(await listLocalShares(tomb)).toMatchObject([
-    { resourceId: "nango:github/octocat", policy: "invoke" },
+    { resourceId, policy: "invoke" },
   ]);
-  await focus(() => button("Bind", row));
+  await expectFocus(() => button("Bind", row));
 });
 
 it.each([
@@ -189,22 +189,20 @@ it.each([
   ],
   ["asks for approval before an agent is bound to a connector", "Helper"],
 ])("%s", async (_, name) => {
-  const fixture = await seeded();
-  const { tomb, personId, applicationId } = fixture;
+  const { tomb, personId, applicationId, change } = await seeded();
   let principalId = applicationId;
   if (name === "Helper") {
-    const { change } = fixture;
     const { entries } = await change({ action: "create", kind: "agent", name });
     const agent = entries.find((entry) => entry.kind === "agent");
     if (!agent) throw new Error("Missing agent");
     principalId = agent.id;
     await signInLocalIdentity(tomb, personId);
   }
-  const { choices } = await add(fixture);
+  const { choices } = await add({ tomb });
   await click(button(/^Slack/, choices));
   const identity = await screen.findByLabelText("Identity");
   await within(identity).findByRole("option", { name });
-  await userEvent.selectOptions(identity, name);
+  await selectOptions(identity, name);
   await click(button("Request approval", group(/^Bind Slack/)));
   await waitFor(() => {
     expect(screen.getByText("Approval requested.")).toBeTruthy();
@@ -226,9 +224,7 @@ it.each([
 it("with nothing configured and Connections on, Add offers the way to configure a connector", async () => {
   connectRoadSeams.pagesOpen = () => true;
   const { choices } = await add(await localRequestFixture());
-  expect(
-    screen.getByRole("heading", { name: "No connectors configured" }),
-  ).toBeTruthy();
+  await heading("No connectors configured");
   expect(choices.queryAllByRole("button")).toHaveLength(0);
   const link = choices.getByRole("link", { name: "New connector" });
   expect(link.getAttribute("href")).toBe("/connections#catalog");
@@ -239,66 +235,93 @@ it("with Connections off, Add leads to no page that is not there", async () => {
   expect(choices.queryAllByRole("link")).toHaveLength(0);
 });
 
-it("Escape closes the choices and returns the keyboard to Add", async () => {
+async function chooseSlack() {
   await add(await seeded());
-  await click(button(/Slack/));
-  await userEvent.keyboard("{Escape}");
-  await waitFor(closed);
-  await focus(() => button(addLabel));
+  const choice = button(/Slack/);
+  await click(choice);
+  return choice;
+}
+
+it("Escape closes the choices and returns the keyboard to Add", async () => {
+  await chooseSlack();
+  await keyboard("{Escape}");
+  await waitFor(expectPickerClosed);
+  await expectFocus(() => button(addLabel));
 });
 
-it("revoking the last grant takes the connector off the access list", async () => {
-  const { row, tomb } = await granted();
-  await userEvent.click(row.getByRole("button", { name: "Revoke" }));
-  await userEvent.click(row.getByRole("button", { name: "Confirm revoke" }));
-  await screen.findByRole("heading", { name: "No connector access" });
-  expect(await listLocalShares(tomb)).toHaveLength(0);
+it("cancelling the chosen connector's form returns the keyboard to its choice", async () => {
+  const choice = await chooseSlack();
+  await click(button("Cancel"));
+  expect(screen.queryByLabelText("Identity")).toBeNull();
+  await expectFocus(() => choice);
+});
+
+it("one bind form at a time: a row's Bind closes the choices", async () => {
+  await granted();
+  await click(button(addLabel));
+  await click(button(/Slack/));
+  expect(screen.getAllByLabelText("Identity")).toHaveLength(1);
+  await click(screen.getByRole("treeitem", { name: /GitHub/ }));
+  await click(button("Bind", accessRow()));
+  expectPickerClosed();
+  expect(screen.getAllByLabelText("Identity")).toHaveLength(1);
 });
 
 it("grants one more from a listed row, and returns the keyboard to its Bind on cancel", async () => {
   const { row } = await granted();
-  await userEvent.click(row.getByRole("button", { name: "Bind" }));
+  await click(button("Bind", row));
   expect(document.activeElement).toBe(screen.getByLabelText("Identity"));
-  // The form carries the verb while it is open; the row's Bind steps aside.
   expect(row.getAllByRole("button", { name: "Bind" })).toHaveLength(1);
-  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      row.getByRole("button", { name: "Bind" }),
-    ),
-  );
+  await click(button("Cancel"));
+  await expectFocus(() => button("Bind", row));
+});
+
+async function toggleEnabled(
+  row: ReturnType<typeof accessRow>,
+  alias?: string,
+) {
+  await click(button("Configure", row));
+  const form = group(`Configure ${githubLabel}`);
+  if (alias) await type(form.getByLabelText("Display name"), alias);
+  await click(form.getByLabelText(/Enabled/));
+  if (alias) await selectOptions(form.getByLabelText("Bind policy"), "Invoke");
+  await click(button("Save", form));
+}
+async function revoke(row: ReturnType<typeof accessRow>) {
+  await click(button("Revoke", row));
+  await click(button("Confirm revoke", row));
+}
+
+it("revoking the last grant takes the connector off the access list", async () => {
+  const { row, tomb } = await granted();
+  await revoke(row);
+  await empty();
+  expect(await listLocalShares(tomb)).toHaveLength(0);
+});
+
+it("a disabled connector stays listed after its last grant, so it can be enabled again", async () => {
+  const { row, tomb } = await granted();
+  await toggleEnabled(row);
+  const disabled = await waitFor(() => accessRow());
+  await disabled.findByRole("img", { name: "Disabled" });
+  await revoke(disabled);
+  await waitFor(() => expect(listLocalShares(tomb)).resolves.toHaveLength(0));
+  // The row updates after the stored grant changes.
+  const still = accessRow();
+  await still.findByText("0 bound");
+  await toggleEnabled(still);
+  await empty();
 });
 
 it("configures a granted connector: alias, disable, and bind defaults", async () => {
   const { row } = await granted();
-  await userEvent.click(row.getByRole("button", { name: "Configure" }));
-  const form = screen.getByRole("group", {
-    name: "Configure GitHub · octo@example.com",
-  });
-  await userEvent.type(
-    within(form).getByLabelText("Display name"),
-    "CI mirror",
-  );
-  await userEvent.click(within(form).getByLabelText(/Enabled/));
-  await userEvent.selectOptions(
-    within(form).getByLabelText("Bind policy"),
-    "Invoke",
-  );
-  await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+  await toggleEnabled(row, "CI mirror");
   await waitFor(() =>
     expect(screen.queryByRole("group", { name: /^Configure/ })).toBeNull(),
   );
   const renamed = await waitFor(() => accessRow("CI mirror"));
-  expect(await renamed.findByRole("img", { name: "Disabled" })).toBeTruthy();
-  // A disabled connector refuses new grants, here and in the choices.
-  expect(
-    renamed.getByRole<HTMLButtonElement>("button", { name: "Bind" }).disabled,
-  ).toBe(true);
-  await userEvent.click(
-    screen.getByRole("button", { name: "Add connector access" }),
-  );
-  expect(
-    screen.getByRole<HTMLButtonElement>("button", { name: /CI mirror/ })
-      .disabled,
-  ).toBe(true);
+  await renamed.findByRole("img", { name: "Disabled" });
+  expect(button("Bind", renamed).disabled).toBe(true);
+  await click(button(addLabel));
+  expect(button(/CI mirror/).disabled).toBe(true);
 });
