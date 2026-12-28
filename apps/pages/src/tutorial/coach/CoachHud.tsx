@@ -38,10 +38,8 @@ import {
 import type { placeCoach } from "./placement.js";
 import {
   cardKeys,
-  firstVaultPinFeedback,
   useCoachFocus,
   useEscapeToExit,
-  useFirstVaultPinStep,
 } from "./use-coach-behavior.js";
 import { useCoachLayout } from "./use-coach-layout.js";
 import { observeResize } from "./use-geometry.js";
@@ -114,11 +112,7 @@ export function Narration({
       ref={prose}
       className={`coach__text${scrollable ? " is-scrollable" : ""}`}
       id={id}
-      aria-live={
-        message && firstVaultPinFeedback(tour.target) === message
-          ? "off"
-          : "polite"
-      }
+      aria-live="polite"
     >
       <span className="coach__scroll-cue" aria-hidden="true" />
       {counter && !closing ? (
@@ -294,14 +288,14 @@ function Coach({
   support: SupportController;
 }): ReactElement {
   const firstVault = guide.goal === "gate.front-door";
-  const pinTour = ["gate.front-door", "gate.unlock.passkey"].some(
+  const sealingTour = ["gate.front-door", "gate.unlock.passkey"].some(
     (goal) => goal === guide.goal,
   );
-  const tour = useFirstVaultPinStep(rawTour, pinTour);
+  const tour = rawTour;
   const cardRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const requiredAction =
-    pinTour ||
+    sealingTour ||
     HELD_ACTION_GOALS.has(guide.goal ?? "") ||
     (CONNECTOR_WALK_GOALS.has(guide.goal ?? "") && !tour.degraded);
   const ready = guide.status === "waiting";
