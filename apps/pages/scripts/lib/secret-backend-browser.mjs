@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { observeBitwardenSdkResources } from "./bitwarden-sdk-resource.mjs";
 import { observeHttpFailures } from "./http-failures.mjs";
 import { allowLoopbackDevelopment } from "./local-network-permission.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 import {
   FIXTURE_SCOPE,
   FIXTURE_TOKEN,
@@ -164,7 +164,7 @@ export async function savedBackendReload(
   { base, preset, fixture, width, check },
 ) {
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await openBackend(page, base, preset);
   await expect(page.getByLabel("Connection name", { exact: true })).toHaveValue(
     `${fixture.name} ${width}`,
