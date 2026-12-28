@@ -127,11 +127,9 @@ function writes(fetch: ReturnType<typeof fake>["fetch"]) {
 
 describe("notification routing — the honesty surface", () => {
   it("carries the standing note that a channel choice does not lower approval security", () => {
-    expect(ASSURANCE_NOTE).toMatch(
-      /^Choosing where you're notified doesn't change what it takes to approve/,
-    );
+    expect(ASSURANCE_NOTE).toMatch(/^Notifications can’t approve requests/);
     expect(ASSURANCE_NOTE).toContain(
-      "High-risk requests always come back here for a passkey",
+      "need a passkey here for high-risk actions",
     );
   });
 
