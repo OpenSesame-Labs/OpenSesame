@@ -6,7 +6,7 @@ import { expect } from "@playwright/test";
 import { requestJson } from "../../../../scripts/test/provider-auth-services.mjs";
 import { finishProvider, openProvider } from "../provider-auth-originators.mjs";
 import { nativeEnableConnections } from "./native-browser-catalog-journey.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 const policy = 'path "secret/data/browser-auth" { capabilities = ["read"] }';
 const deniedPolicy = `${policy}
@@ -136,7 +136,7 @@ export async function proveDeniedProviderCleanup(input) {
       page.getByRole("region", { name: "Provider recovery", exact: true });
     await expect(recovery()).toBeVisible();
     await page.reload();
-    await unlockWithPin(page);
+    await unlockWithPasskey(page);
     await nativeEnableConnections(page, base);
     await openProvider(page, base, provider);
     await expect(recovery()).toBeVisible();
