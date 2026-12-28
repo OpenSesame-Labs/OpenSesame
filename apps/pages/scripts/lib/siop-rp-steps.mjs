@@ -11,7 +11,6 @@
 import { expect } from "@playwright/test";
 import { isString } from "../../../../scripts/lib/json-boundary.mjs";
 
-const VAULT_PASSWORD = "Cedar-lantern-47-river!";
 const NAVIGATION_TIMEOUT = 15_000;
 
 /** What Pages was asked, and what it answered with, as a relying party sees it. */
@@ -34,18 +33,25 @@ export function watch(page, issuer, rpOrigin) {
 
 /** Every load locks the vault: unlock it if that is what arrived. */
 export async function unlockIfAsked(page) {
-  const password = page.getByLabel("Password", { exact: true });
+  const passkey = page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
   const reached = page.getByRole("heading", {
     name: /Self-issued sign-in to|Invalid Self-Issued/,
   });
   await Promise.race([
-    password.waitFor({ state: "visible", timeout: 30_000 }),
+    passkey.waitFor({ state: "visible", timeout: 30_000 }),
     reached.waitFor({ state: "visible", timeout: 30_000 }),
   ]);
-  if (await password.isVisible()) {
-    await password.fill(VAULT_PASSWORD);
-    await page.getByRole("button", { name: "Unlock", exact: true }).click();
-    await expect(password).not.toBeVisible();
+  if (await passkey.isVisible()) {
+    await passkey.click();
+    await expect(passkey).not.toBeVisible();
+    await expect(
+      reached
+        .or(page.getByRole("button", { name: "Lock vault", exact: true }))
+        .first(),
+    ).toBeVisible({ timeout: 30000 });
   }
 }
 
