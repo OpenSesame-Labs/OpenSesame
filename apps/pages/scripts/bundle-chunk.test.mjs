@@ -5,7 +5,9 @@ import {
   chunkFileName,
   chunkName,
   firstLoadGroup,
+  gateGroup,
   mergeable,
+  sharedEntryGroup,
 } from "./lib/code-splitting.mjs";
 
 test("schema initialization remains an evaluated dependency without workers", () => {
@@ -117,6 +119,61 @@ test("the first-load merge leaves a callback page's code where it is", () => {
   assert.equal(group.name("/x/src/links.ts", api), undefined);
   assert.equal(group.name("/x/src/optional.ts", api), undefined);
   assert.deepEqual(group.tags, ["$initial"]);
+});
+
+test("callback sharing never mixes dependencies from different pages", () => {
+  const imports = {
+    main: ["a", "b", "c", "both", "optional", "onlyMain", "bytes"],
+    one: ["a", "b", "both", "optional", "onlyCallback", "bytes"],
+    worker: ["bytes"],
+    two: ["c", "both"],
+  };
+  const modules = {
+    getModuleInfo: (id) => ({
+      importedIds: imports[id] ?? [],
+      isEntry: id === "worker",
+      importers: id === "bytes" ? ["worker"] : [],
+    }),
+  };
+  const group = sharedEntryGroup(
+    "main",
+    ["one", "two"],
+    (id) => id !== "optional",
+  );
+  const name = (id) => group.name(id, modules);
+  assert.equal(name("bytes"), undefined);
+  assert.ok(name("a"));
+  assert.equal(name("a"), name("b"));
+  assert.notEqual(name("a"), name("c"));
+  assert.notEqual(name("a"), name("both"));
+  for (const id of ["optional", "onlyMain", "onlyCallback", "lazy"])
+    assert.equal(name(id), undefined);
+});
+
+test("only shared gate imports outside the entry graph can merge", () => {
+  const group = gateGroup(
+    "gate.tsx",
+    ["index.html"],
+    (id) => id !== "optional",
+  );
+  const imports = {
+    "index.html": ["boot"],
+    boot: ["shared"],
+    "gate.tsx": ["shared", "controls", "optional"],
+    controls: ["labels"],
+  };
+  const modules = {
+    getModuleInfo: (id) => ({ importedIds: imports[id] ?? [] }),
+  };
+  for (const id of ["boot", "shared", "gate.tsx", "optional", "lazy"]) {
+    assert.equal(group.name(id, modules), undefined);
+  }
+  assert.equal(group.name("controls", modules), "gate");
+  assert.equal(group.name("labels", modules), "gate");
+  assert.equal(
+    chunkFileName({ name: "gate~controls~labels" }),
+    "assets/gate-[hash].js",
+  );
 });
 
 test("a merge group gives no name when chunk rules are read back", () => {
