@@ -17,6 +17,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
+import { ciCloudContracts } from "./native-api-ci-cloud.test-support.js";
 import {
   type PrimaryContract,
   primaryContracts,
@@ -25,6 +26,7 @@ import {
 } from "./native-api-primary.test-support.js";
 
 declareConnectionsTutorial();
+const contracts = [...primaryContracts, ...ciCloudContracts];
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
 afterEach(async () => {
   cleanup();
@@ -42,9 +44,21 @@ async function fill(contract: PrimaryContract) {
   if (company)
     await userEvent.type(company, contract.parameters.company_domain);
   await userEvent.type(screen.getByLabelText(/API key$/), primaryKey);
-  await userEvent.click(
-    screen.getByRole("button", { name: /^Verify and connect / }),
-  );
+  const connect = screen.getByRole("button", { name: /^Verify and connect / });
+  expect(connect).toHaveProperty("disabled", false);
+  const labels = new Map([
+    ["organization_slug", "Buildkite organization slug"],
+    ["project_slug", "CircleCI project slug"],
+  ]);
+  for (const [key, value] of Object.entries(contract.parameters)) {
+    if (key === "company_domain") continue;
+    await userEvent.type(screen.getByLabelText(labels.get(key) ?? key), value);
+  }
+  if (contract.id === "digitalocean")
+    expect(document.body.textContent).toMatch(
+      /account:read[\s\S]*droplet:read/,
+    );
+  await userEvent.click(connect);
   return screen.findByRole("button", { name: contract.action });
 }
 async function saved(contract: PrimaryContract) {
@@ -57,16 +71,22 @@ async function saved(contract: PrimaryContract) {
   const driver = nativeConnectorDriver("api-key", contract.id);
   return {
     view,
-    driver,
     read: (signal?: AbortSignal) =>
       driver.invoke(view.connectionId, contract.operation, {}, signal),
   };
 }
-it.each(primaryContracts)(
+async function closedWithin(pending: Promise<void>) {
+  let closed = false;
+  void pending.then(() => {
+    closed = true;
+  });
+  await waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
+}
+it.each(contracts)(
   "$id reaches real common configuration, native TLS resource action and sealed cold reload",
   async (contract) => {
     const o = await oracle(contract);
-    mount(contract);
+    const page = mount(contract);
     expect(screen.getAllByRole("heading", { name: "2 Connect" })).toHaveLength(
       1,
     );
@@ -76,6 +96,11 @@ it.each(primaryContracts)(
     ).toBeNull();
     expect(screen.getByLabelText(/API key$/)).toHaveProperty("value", "");
     await userEvent.click(action);
+    await waitFor(() => expect(action).toHaveProperty("disabled", false));
+    expect(
+      page.onFlash.mock.calls.filter(([flash]) => flash.tone === "err"),
+    ).toEqual([]);
+    expect(o.requests).toHaveLength(2);
     const region = await screen.findByRole("region", {
       name: contract.resultLabel,
     });
@@ -83,6 +108,12 @@ it.each(primaryContracts)(
     expect(region.querySelector("img, a")).toBeNull();
     for (const hidden of [
       primaryKey,
+      "private-env",
+      "private-description",
+      "private-webhook",
+      "private-error",
+      "private-key",
+      "10.0.0.1",
       "private-alias",
       "private-org",
       "private@example.test",
@@ -115,7 +146,7 @@ it.each(primaryContracts)(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
-it.each(primaryContracts)(
+it.each(contracts)(
   "$id displays real HTTP failures safely and invalidates only lost authorization",
   async (contract) => {
     const o = await oracle(contract);
@@ -155,7 +186,7 @@ it.each(primaryContracts)(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
-it.each(primaryContracts)(
+it.each(contracts)(
   "$id rejects malformed HTTP200 resource data without claiming read success",
   async (contract) => {
     const o = await oracle(contract);
@@ -175,7 +206,7 @@ it.each(primaryContracts)(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
-it.each(primaryContracts)(
+it.each(contracts)(
   "$id rejects wrong credentials at the independent TLS authentication oracle",
   async (contract) => {
     const o = await oracle(contract);
@@ -195,7 +226,7 @@ it.each(primaryContracts)(
     );
   },
 );
-const withdrawals = primaryContracts.flatMap((contract) =>
+const withdrawals = contracts.flatMap((contract) =>
   ["lease", "node", "vault", "caller"].map((kind) => ({ contract, kind })),
 );
 it.each(withdrawals)(
@@ -213,7 +244,7 @@ it.each(withdrawals)(
     if (kind === "vault") vaultStore.lock({ recordLastVault: false });
     if (kind === "caller") caller.abort();
     await rejected;
-    await held.closed;
+    await closedWithin(held.closed);
     if (kind !== "caller") {
       const count = o.requests.length;
       await expect(s.read()).rejects.toThrow();
@@ -223,7 +254,7 @@ it.each(withdrawals)(
     expect(o.browser).not.toHaveBeenCalled();
   },
 );
-it.each(primaryContracts)(
+it.each(contracts)(
   "$id common Settings action unmount cancels its original TLS stream",
   async (contract) => {
     const o = await oracle(contract);
@@ -235,7 +266,7 @@ it.each(primaryContracts)(
     );
     await held.arrived;
     page.unmount();
-    await held.closed;
+    await closedWithin(held.closed);
     expect(page.onFlash).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("region", { name: contract.resultLabel }),
