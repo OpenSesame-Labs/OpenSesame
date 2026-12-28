@@ -25,6 +25,13 @@ import { isPayloadTooLarge } from "./read-body.mjs";
 const port = Number(process.env.PORT ?? 8789);
 const host = process.env.HOST ?? "127.0.0.1";
 
+/**
+ * The one place this process prints. It says where it listens and answers
+ * its own terminal; text from a request never reaches it, only the ids,
+ * names and counts `validTimelineEvent` let through.
+ */
+const print = (line) => console.log(line);
+
 const MANAGE_PATHS = new Set([
   "/api/connect/connectors",
   "/api/connect/authorize",
@@ -34,9 +41,20 @@ const MANAGE_PATHS = new Set([
   "/api/connect/token-check",
 ]);
 
-function writeBodyTooLarge(res) {
-  res.writeHead(413, { "content-type": "text/plain; charset=utf-8" });
-  res.end("body_too_large");
+function writeText(res, status, text) {
+  res.writeHead(status, { "content-type": "text/plain; charset=utf-8" });
+  res.end(text);
+}
+
+const writeBodyTooLarge = (res) => writeText(res, 413, "body_too_large");
+
+function writeUnreadableBody(res, error, reason = "invalid_json") {
+  if (isPayloadTooLarge(error)) {
+    writeBodyTooLarge(res);
+    return;
+  }
+  res.writeHead(400, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: reason }));
 }
 
 /** Send what a handler decided, with the headers it chose. */
@@ -84,20 +102,14 @@ export function handleRelayRequest(req, res) {
         return;
       }
       if (req.method !== "POST") {
-        res.writeHead(405, { "content-type": "text/plain; charset=utf-8" });
-        res.end("POST only.");
+        writeText(res, 405, "POST only.");
         return;
       }
       let body = {};
       try {
         body = await readJsonBody(req);
       } catch (error) {
-        if (isPayloadTooLarge(error)) {
-          writeBodyTooLarge(res);
-          return;
-        }
-        res.writeHead(400, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "invalid_json" }));
+        writeUnreadableBody(res, error);
         return;
       }
       const outcome = await handleGithubAppConvert(body, origin);
@@ -106,8 +118,7 @@ export function handleRelayRequest(req, res) {
     }
     if (url.pathname === "/api/github-app/webhook") {
       if (req.method !== "POST") {
-        res.writeHead(405, { "content-type": "text/plain; charset=utf-8" });
-        res.end("POST only.");
+        writeText(res, 405, "POST only.");
         return;
       }
       let rawBody = "";
@@ -140,20 +151,14 @@ export function handleRelayRequest(req, res) {
         return;
       }
       if (req.method !== "POST") {
-        res.writeHead(405, { "content-type": "text/plain; charset=utf-8" });
-        res.end("POST only.");
+        writeText(res, 405, "POST only.");
         return;
       }
       let body = {};
       try {
         body = await readJsonBody(req);
       } catch (error) {
-        if (isPayloadTooLarge(error)) {
-          writeBodyTooLarge(res);
-          return;
-        }
-        res.writeHead(400, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "invalid_json" }));
+        writeUnreadableBody(res, error);
         return;
       }
       const { handleGithubAppCreateRepo, handleGithubAppInstallationRepos } =
@@ -181,20 +186,14 @@ export function handleRelayRequest(req, res) {
         return;
       }
       if (req.method !== "POST") {
-        res.writeHead(405, { "content-type": "text/plain; charset=utf-8" });
-        res.end("POST only.");
+        writeText(res, 405, "POST only.");
         return;
       }
       let body = {};
       try {
         body = await readJsonBody(req);
       } catch (error) {
-        if (isPayloadTooLarge(error)) {
-          writeBodyTooLarge(res);
-          return;
-        }
-        res.writeHead(400, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "invalid_json" }));
+        writeUnreadableBody(res, error);
         return;
       }
       const outcome = await handleGitBackupPut(body, origin);
@@ -207,16 +206,10 @@ export function handleRelayRequest(req, res) {
         try {
           body = await readJsonBody(req);
         } catch (error) {
-          if (isPayloadTooLarge(error)) {
-            writeBodyTooLarge(res);
-            return;
-          }
-          res.writeHead(400, { "content-type": "application/json" });
-          res.end(
-            JSON.stringify({
-              error: { code: "invalid_request", message: "Body must be JSON." },
-            }),
-          );
+          writeUnreadableBody(res, error, {
+            code: "invalid_request",
+            message: "Body must be JSON.",
+          });
           return;
         }
       }
@@ -231,15 +224,17 @@ export function handleRelayRequest(req, res) {
       writeOutcome(res, outcome);
       return;
     }
-    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-    res.end("Nothing here but the Connect relay.");
+    writeText(res, 404, "Nothing here but the Connect relay.");
   })().catch((error) => {
     if (isPayloadTooLarge(error)) {
       writeBodyTooLarge(res);
       return;
     }
-    res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-    res.end(error instanceof Error ? error.message : "Relay failed.");
+    writeText(
+      res,
+      500,
+      error instanceof Error ? error.message : "Relay failed.",
+    );
   });
 }
 
@@ -347,13 +342,13 @@ async function runTelemetryRelay(origin) {
   const store = timelines();
   const server = intake(origin, store);
   server.listen(8790, "127.0.0.1", () =>
-    console.log(
+    print(
       "Telemetry relay on 127.0.0.1:8790. Commands: list, replay <id>, quit",
     ),
   );
   const timer = setInterval(store.prune, 30000).unref();
   try {
-    await relayCommands(process.stdin, store, console);
+    await relayCommands(process.stdin, store, print);
   } finally {
     clearInterval(timer);
     server.close();
@@ -362,30 +357,36 @@ async function runTelemetryRelay(origin) {
   }
 }
 
-export async function relayCommands(stream, store, output) {
+export async function relayCommands(stream, store, write) {
   const input = createInterface({ input: stream });
   try {
-    await readCommands(input, store, output);
+    await readCommands(input, store, write);
   } finally {
     input.close();
     stream.pause();
   }
 }
 
-async function readCommands(input, store, output) {
+function summary({ id, started, events, errors, slow, readyMs }) {
+  const ready = readyMs === undefined ? "" : `  ready ${readyMs}ms`;
+  return `${id}  ${started}  events ${events}  errors ${errors}  slow ${slow}${ready}`;
+}
+
+async function readCommands(input, store, write) {
   let playback;
   for await (const line of input) {
     const [command, id] = line.trim().split(/\s+/);
     if (command === "quit") break;
-    if (command === "list") output.table(store.list());
+    if (command === "list")
+      write(store.list().map(summary).join("\n") || "No timelines");
     else if (command === "replay" && store.timeline(id).length) {
       playback?.abort();
       playback = new AbortController();
       const { signal } = playback;
-      void replay(store.timeline(id), output.log, pause, signal).catch(() => {
-        if (!signal.aborted) output.log("Playback interrupted");
+      void replay(store.timeline(id), write, pause, signal).catch(() => {
+        if (!signal.aborted) write("Playback interrupted");
       });
-    } else output.log("Use list, replay <id>, or quit");
+    } else write("Use list, replay <id>, or quit");
   }
   playback?.abort();
 }
@@ -394,6 +395,6 @@ if (import.meta.main) {
   if (process.argv[2] === "telemetry") await runTelemetryRelay(process.argv[3]);
   else
     createServer(handleRelayRequest).listen(port, host, () => {
-      console.log(`relay on http://${host}:${port}`);
+      print(`relay on http://${host}:${port}`);
     });
 }
