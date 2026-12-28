@@ -29,6 +29,7 @@ import {
 } from "./backup";
 import { sha256Hex } from "./bytes";
 import { generatePassword } from "./password";
+import { type StandardProfile, validStandard } from "./standard-profile";
 import type { SealedKv } from "./store";
 
 /** How the runner proves a credential works by using it (`verify_login`). */
@@ -50,12 +51,14 @@ export interface VaultEntry {
   /** The value before the last promotion: kept until the next one (ADR 0076 §3.5). */
   previous?: string;
   login?: LoginProfile;
+  standard?: StandardProfile;
   updatedAt: number;
 }
 
 export type CandidateState = "generated" | "sealed" | "promoted";
 
 interface CandidateRecord {
+  confirmed?: boolean;
   handle: string;
   origin: string;
   runId: string;
@@ -124,6 +127,21 @@ function decodeEntry(value: BoundaryValue): VaultEntry | null {
   if (hasText(previous)) entry.previous = previous;
   const profile = decodeProfile(login);
   if (profile) entry.login = profile;
+  const spec = value.standard;
+  if (
+    !profile &&
+    isJsonObject(spec) &&
+    hasText(spec.change) &&
+    hasText(spec.login) &&
+    hasText(spec.account)
+  ) {
+    const standard = {
+      change: spec.change,
+      login: spec.login,
+      account: spec.account,
+    };
+    if (validStandard(standard, origin)) entry.standard = standard;
+  }
   return entry;
 }
 
@@ -148,7 +166,15 @@ function decodeCandidate(value: BoundaryValue): CandidateRecord | null {
   ) {
     return null;
   }
-  return { handle, origin, runId, value: secret, state, createdAt };
+  return {
+    handle,
+    origin,
+    runId,
+    value: secret,
+    state,
+    createdAt,
+    confirmed: value.confirmed === true,
+  };
 }
 
 /** A public key as stored: only the members a recovery recipient has. */
@@ -330,11 +356,33 @@ export class RunnerVault {
     return true;
   }
 
+  async sealedForForm(ctx: RunContext, handle?: string) {
+    if (handle !== undefined) {
+      const candidate = await this.mine(handle, ctx);
+      return candidate?.state === "sealed" ? candidate.value : null;
+    }
+    const matches = [];
+    for (const item of await this.candidates()) {
+      if (item.origin !== ctx.origin || item.state !== "sealed") continue;
+      const match = await this.mine(item.handle, ctx);
+      if (match) matches.push(match);
+    }
+    return matches.length === 1 ? (matches[0]?.value ?? null) : null;
+  }
+
+  async confirmForm(ctx: RunContext, handle: string) {
+    const candidate = await this.mine(handle, ctx);
+    if (candidate?.state !== "sealed") return false;
+    await this.saveCandidate({ ...candidate, confirmed: true });
+    return true;
+  }
+
   /** Make a sealed candidate the live credential. Refused until its backup was proven. */
   async promote(ctx: RunContext, handle: string): Promise<boolean> {
     const record = await this.mine(handle, ctx);
     const entry = await this.getEntry(ctx.origin);
-    if (!record || !entry) return false;
+    if (!record || !entry || (entry.standard && !record.confirmed))
+      return false;
     if (record.state === "generated") return false;
     if (entry.password !== record.value) {
       const next: Omit<VaultEntry, "updatedAt"> = {
@@ -343,6 +391,7 @@ export class RunnerVault {
         password: record.value,
       };
       if (entry.login) next.login = entry.login;
+      if (entry.standard) next.standard = entry.standard;
       await this.putEntry(next);
     }
     if (record.state !== "promoted") {
