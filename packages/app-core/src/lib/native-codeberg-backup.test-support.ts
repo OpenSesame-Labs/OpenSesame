@@ -15,8 +15,8 @@ import {
   configureNativeBrowserOAuthConnector,
 } from "./native-browser-oauth-connectors.js";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
-import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import { oauthDraft } from "./native-oauth.test-support.js";
+import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import { tlsFetch } from "./native-s3-backup.test-support.js";
 import { runtimeFixture } from "./secret-backends/runtime.test-support.js";
 export const codebergBackupToken = "codeberg-owned-backup-issued-secret";
@@ -311,8 +311,9 @@ function backupDraft(options: CodebergFixtureOptions) {
 }
 export async function nativeCodebergBackupFixture(
   options: CodebergFixtureOptions = {},
+  seal?: () => Promise<void>,
 ) {
-  const local = await runtimeFixture();
+  const local = await runtimeFixture(seal);
   const { directory, cert, key } = certificate();
   const state = initialState(options);
   commit(state);
@@ -364,12 +365,9 @@ export async function nativeCodebergBackupFixture(
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Uncaptured browser Fetch forbidden"));
   const saved = await configureNativeBrowserOAuthConnector(draft, transport);
+  const id = saved.connectionId;
   if (options.authorize !== false)
-    await beginNativeBrowserAuthorization(
-      saved.connectionId,
-      "user",
-      transport,
-    );
+    await beginNativeBrowserAuthorization(id, "user", transport);
   return {
     local,
     state,
