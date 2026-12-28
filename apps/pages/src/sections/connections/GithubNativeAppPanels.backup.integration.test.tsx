@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import {
   clearLocalBackupTarget,
   readLocalBackupTarget,
@@ -109,7 +110,7 @@ async function waitForWrites(count: number) {
   );
 }
 
-it("the full native parent composes the installed App summary once, selects a real repository, syncs ciphertext, and restores it into an independent cold PIN vault", async () => {
+it("the full native parent composes the installed App summary once, selects a real repository, syncs ciphertext, and restores it into an independent cold passkey vault", async () => {
   await sealWithPasskey();
   clearLocalBackupTarget("github");
   stopVaultBackupObserver();

@@ -20,10 +20,10 @@ import {
 } from "@opensesame/app-core/lib/kv.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "@opensesame/app-core/lib/vault-credential-custody.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { initializeVaultCredentialCustody } from "@opensesame/app-core/lib/vault-credential-custody.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import {
   cleanup,
@@ -105,7 +105,7 @@ export async function setup(providerId = "elevenlabs") {
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("File", NodeFile);
   vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const http = await speechTlsFixture(
     providerId === "byo-ai"
       ? "https://operator.example/custom/runtime"
@@ -168,7 +168,7 @@ export async function cold() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 export async function heldClosed(f: Awaited<ReturnType<typeof setup>>) {
