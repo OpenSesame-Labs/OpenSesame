@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams } from "react-router";
 import {
   IconPause,
@@ -7,6 +7,7 @@ import {
   IconUser,
 } from "../../components/Icons.js";
 import { useFailureNotice } from "../../components/use-failure-notice.js";
+import { useVisibleRefresh } from "../../lib/use-visible-refresh.js";
 import { type Act, HumanDriving } from "./TakeoverSteps.js";
 import {
   type AgentRun,
@@ -19,25 +20,25 @@ import {
 function stateWords(state: string): string {
   switch (state) {
     case "awaiting_human":
-      return "Paused for your help";
+      return "Waiting for you";
     case "handoff_requested":
-      return "Waiting for the browser to pause";
+      return "Waiting for the agent to pause";
     case "suspended":
-      return "Paused — take over to continue";
+      return "Paused. Take over to continue.";
     case "human_driving":
       return "You have control";
     case "resume_requested":
-      return "Checking the page before continuing";
+      return "The agent is checking the page";
     case "agent_driving":
-      return "Reset in progress";
+      return "The agent has control";
     default:
-      return "Waiting for an update";
+      return state.replaceAll("_", " ");
   }
 }
 
 function useTakeoverRun(client: TakeoverClient, runId: string) {
   const [run, setRun] = useState<AgentRun | null>(null);
-  const [records, setRecords] = useState<HookRecord[] | null>(null);
+  const [records, setRecords] = useState<HookRecord[]>([]);
   const [pollError, setPollError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
@@ -47,49 +48,32 @@ function useTakeoverRun(client: TakeoverClient, runId: string) {
     "Browser takeover",
     actionError ?? pollError,
   );
-  const latest = useRef(0);
-  const refresh = useCallback(async () => {
-    const request = ++latest.current;
-    try {
-      const next = await client.getRun(runId);
-      if (request !== latest.current || next.id !== runId) return;
-      setRun(next);
-      setPollError(null);
-    } catch {
-      if (request !== latest.current) return;
-      setRun(null);
-      setAuthenticated(false);
-      setPollError("Could not check the reset. Verify to try again.");
-    }
-  }, [client, runId]);
-  useEffect(() => {
-    void refresh();
-    return () => {
-      latest.current++;
-    };
-  }, [refresh]);
-  useEffect(() => {
-    if (
-      !run ||
-      run.closed_at ||
-      run.control_state !== "human_driving" ||
-      !run.lease_expires_at
-    )
-      return;
-    const remaining = Date.parse(run.lease_expires_at) - Date.now();
-    if (!(remaining > 0) || remaining > 2_147_483_647) return;
-    const timer = setTimeout(() => setRun({ ...run }), remaining);
-    return () => clearTimeout(timer);
-  }, [run]);
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        const next = await client.getRun(runId);
+        if (signal.aborted || next.id !== runId) return;
+        const nextRecords = await client.listHookRecords(runId);
+        if (signal.aborted) return;
+        setRun(next);
+        setRecords(nextRecords);
+        setPollError(null);
+      } catch {
+        if (signal.aborted) return;
+        setPollError("Can’t open this session. Check your connection.");
+      }
+    },
+    [client, runId],
+  );
+  useVisibleRefresh(refresh, {
+    enabled: !busy && !run?.closed_at,
+    fallbackMs: 3_000,
+  });
   const act: Act = async (work) => {
     setBusy(true);
     setActionError(null);
     try {
-      const updated = await work();
-      if (updated && updated.id === runId) {
-        latest.current++;
-        setRun(updated);
-      }
+      await work();
     } catch (cause) {
       setActionError(
         cause instanceof Error ? cause.message : "That did not go through.",
@@ -102,33 +86,26 @@ function useTakeoverRun(client: TakeoverClient, runId: string) {
     act(async () => {
       await client.authenticate();
       setAuthenticated(true);
-      await refresh();
     });
-  const history = () =>
-    act(async () => setRecords(await client.listHookRecords(runId)));
-  return { run, records, history, refresh, busy, authenticated, act, verify };
+  return { run, records, busy, authenticated, act, verify };
 }
 
 function VerifyButton(props: { busy: boolean; verify: () => Promise<void> }) {
   return (
-    <>
-      <span>Verify to control</span>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Verify to control"
-        title="Verify to control"
-        disabled={props.busy}
-        onClick={() => void props.verify()}
-      >
-        <IconUser size={18} />
-      </button>
-    </>
+    <button
+      type="button"
+      className="icon-btn"
+      aria-label="Verify to control"
+      title="Verify to control"
+      disabled={props.busy}
+      onClick={() => void props.verify()}
+    >
+      <IconUser size={18} />
+    </button>
   );
 }
 
 function ControlButtons(props: {
-  refresh: () => Promise<void>;
   run: AgentRun;
   busy: boolean;
   authenticated: boolean;
@@ -145,9 +122,6 @@ function ControlButtons(props: {
         <VerifyButton busy={props.busy} verify={props.verify} />
       ) : null}
       {props.authenticated && actions.includes("handoff") ? (
-        <span>Request handoff</span>
-      ) : null}
-      {props.authenticated && actions.includes("handoff") ? (
         <button
           type="button"
           className="icon-btn"
@@ -157,15 +131,11 @@ function ControlButtons(props: {
           onClick={() =>
             void act(async () => {
               await client.requestHandoff(runId);
-              await props.refresh();
             })
           }
         >
           <IconPause size={18} />
         </button>
-      ) : null}
-      {props.authenticated && actions.includes("take") ? (
-        <span>Take over</span>
       ) : null}
       {props.authenticated && actions.includes("take") ? (
         <button
@@ -178,9 +148,6 @@ function ControlButtons(props: {
         >
           <IconUser size={18} />
         </button>
-      ) : null}
-      {props.authenticated && actions.includes("release") ? (
-        <span>Hand back &amp; resume</span>
       ) : null}
       {props.authenticated && actions.includes("release") ? (
         <button
@@ -251,8 +218,10 @@ function RunPanel({
   client: TakeoverClient;
   checkMail?: (job: string) => Promise<void>;
 }) {
-  const { run, records, history, refresh, busy, authenticated, act, verify } =
-    useTakeoverRun(client, runId);
+  const { run, records, busy, authenticated, act, verify } = useTakeoverRun(
+    client,
+    runId,
+  );
   if (!run) {
     // A newly paired browser cannot read the run until it completes
     // browser.authenticate (observe reads need phishing-resistant
@@ -261,51 +230,24 @@ function RunPanel({
     return (
       <section aria-label="Browser takeover">
         <h1>Browser takeover</h1>
-        <p>Verify to check this reset.</p>
+        <p>Loading the session…</p>
         {authenticated ? null : <VerifyButton busy={busy} verify={verify} />}
       </section>
     );
   }
-  const actions = takeoverActions(run);
-  const driving = actions.includes("claim");
-  const expired =
-    !run.closed_at && run.control_state === "human_driving" && !driving;
-  const status = run.closed_at
-    ? "Reset session ended"
-    : expired
-      ? "Control expired. Verify again to hand back and resume."
-      : stateWords(run.control_state);
   return (
     <section aria-label="Browser takeover">
       <h1>Browser takeover</h1>
-      <p role="status">
-        {run.origin ?? "Provider site"} · {status}
+      <p>
+        {run.origin ?? "Provider site"} ·{" "}
+        {run.closed_at ? "Session ended" : stateWords(run.control_state)}
+        {!run.closed_at && run.blocked_reason
+          ? run.blocked_reason === "captcha"
+            ? " · Complete the security check"
+            : ` · ${run.blocked_reason.replaceAll("_", " ")}`
+          : null}
       </p>
-      {actions.includes("take") ? (
-        <p>
-          Check the site address. If you started this reset, take over to finish
-          verification on the site.
-        </p>
-      ) : null}
-      {driving && authenticated ? (
-        <>
-          <p>
-            Open the website in the paused browser. Complete any human check,
-            passkey prompt or verification code there yourself. Only approve a
-            request you started.
-          </p>
-          <p>
-            Keep control until all checks finish. Then select Hand back &amp;
-            resume. If a check fails or expires, retry on the site first.
-          </p>
-          <p className="hint">
-            Your actions are recorded as yours. Never send a code or password to
-            the assistant.
-          </p>
-        </>
-      ) : null}
       <ControlButtons
-        refresh={refresh}
         run={run}
         busy={busy}
         authenticated={authenticated}
@@ -314,7 +256,7 @@ function RunPanel({
         client={client}
         runId={runId}
       />
-      {driving && authenticated ? (
+      {run.control_state === "human_driving" && authenticated ? (
         <HumanDriving
           key={runId}
           busy={busy}
@@ -323,12 +265,12 @@ function RunPanel({
           runId={runId}
         />
       ) : null}
-      {authenticated && checkMail && run.job_id && driving ? (
+      {authenticated &&
+      checkMail &&
+      run.job_id &&
+      takeoverActions(run).includes("claim") ? (
         <div className="keyed-row">
-          <span>
-            Check reset email. Look in Notifications for a match or open your
-            inbox.
-          </span>
+          <span>Check reset email</span>
           <button
             className="icon-btn"
             type="button"
@@ -343,7 +285,6 @@ function RunPanel({
                   takeoverActions(live).includes("claim")
                 )
                   await checkMail(live.job_id);
-                return live;
               })
             }
           >
@@ -351,29 +292,7 @@ function RunPanel({
           </button>
         </div>
       ) : null}
-      {!run.closed_at ? (
-        <div className="keyed-row">
-          <span>Refresh status</span>
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={busy}
-            aria-label="Refresh status"
-            onClick={() => void act(refresh)}
-          >
-            <IconRefresh size={18} />
-          </button>
-        </div>
-      ) : null}
-      <details
-        onToggle={(event) => {
-          if (event.currentTarget.open && !busy) void history();
-        }}
-      >
-        <summary>Reset history</summary>
-        <p>First 20 events only. Reopen to refresh this partial history.</p>
-        {records ? <RunRecords records={records} /> : null}
-      </details>
+      <RunRecords records={records} />
     </section>
   );
 }

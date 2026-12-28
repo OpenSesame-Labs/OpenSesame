@@ -50,7 +50,7 @@ function fakeClient(initialControl: string) {
       state.control = "human_driving";
       return run();
     }),
-    release: vi.fn(async (): Promise<AgentRun> => {
+    release: vi.fn(async () => {
       state.control = "resume_requested";
       return run();
     }),
@@ -66,17 +66,14 @@ function fakeClient(initialControl: string) {
   return client;
 }
 
-function renderPanel(
-  client: TakeoverClient,
-  checkMail = vi.fn(async (_job: string) => {}),
-) {
+function renderPanel(client: TakeoverClient) {
   return render(
     <MemoryRouter initialEntries={["/runs/run-9"]}>
       <NavLink to="/runs/run-10">Next run</NavLink>
       <Routes>
         <Route
           path="/runs/:runId"
-          element={<TakeoverPanel client={client} checkMail={checkMail} />}
+          element={<TakeoverPanel client={client} />}
         />
       </Routes>
     </MemoryRouter>,
@@ -87,7 +84,7 @@ describe("TakeoverPanel", () => {
   it("takes over a parked run, answers its step, and hands back", async () => {
     const client = fakeClient("awaiting_human");
     renderPanel(client);
-    await screen.findByText(/Paused for your help/u);
+    await screen.findByText(/Waiting for you/u);
     const verify = await screen.findByRole("button", {
       name: "Verify to control",
     });
@@ -98,12 +95,13 @@ describe("TakeoverPanel", () => {
     await waitFor(() =>
       expect(client.takeControl).toHaveBeenCalledWith("run-9"),
     );
-    fireEvent.click(await screen.findByText("Additional steps"));
     const check = await screen.findByRole("button", {
       name: "Check for a step",
     });
     fireEvent.click(check);
     const done = await screen.findByRole("button", { name: "I did this" });
+    expect(screen.getByText(/Submit the form/)).toBeTruthy();
+    expect(screen.getByText("#save").closest("details")?.open).toBe(false);
     fireEvent.click(done);
     await waitFor(() =>
       expect(client.settleStep).toHaveBeenCalledWith("run-9", 4, {
@@ -113,57 +111,8 @@ describe("TakeoverPanel", () => {
     const release = await screen.findByRole("button", {
       name: "Hand back & resume",
     });
-    client.release.mockRejectedValueOnce(new Error("Cancelled"));
     fireEvent.click(release);
     await waitFor(() => expect(client.release).toHaveBeenCalledWith("run-9"));
-    expect(screen.getByText(/You have control/)).toBeTruthy();
-    client.release.mockResolvedValueOnce({
-      id: "run-9",
-      control_state: "awaiting_human",
-    });
-    fireEvent.click(release);
-    await screen.findByRole("button", { name: "Take over" });
-    expect(client.takeControl).toHaveBeenCalledOnce();
-  });
-
-  it("checks mail only on a click and rechecks control before each read", async () => {
-    const client = fakeClient("human_driving");
-    const check = vi.fn(async (_job: string) => {});
-    renderPanel(client, check);
-    await screen.findByText(/You have control/u);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Verify to control" }),
-    );
-    const button = await screen.findByRole("button", {
-      name: "Check reset email",
-    });
-    expect(check).not.toHaveBeenCalled();
-    fireEvent.click(button);
-    await waitFor(() => expect(check).toHaveBeenCalledWith("job-1"));
-    client.getRun.mockResolvedValue({
-      id: "run-9",
-      job_id: "job-1",
-      control_state: "agent_driving",
-    });
-    fireEvent.click(button);
-    await screen.findByText(/Reset in progress/);
-    expect(check).toHaveBeenCalledOnce();
-  });
-
-  it("refreshes a pending handoff before verification", async () => {
-    const client = fakeClient("handoff_requested");
-    renderPanel(client);
-    const refresh = await screen.findByRole("button", {
-      name: "Refresh status",
-    });
-    client.getRun.mockResolvedValue({
-      id: "run-9",
-      control_state: "awaiting_human",
-    });
-    fireEvent.click(refresh);
-    await screen.findByRole("button", { name: "Verify to control" });
-    expect(client.getRun).toHaveBeenCalledTimes(2);
-    expect(client.listHookRecords).not.toHaveBeenCalled();
   });
 
   it("shows no controls for a closed run", async () => {
@@ -176,20 +125,20 @@ describe("TakeoverPanel", () => {
     });
     renderPanel(client);
     await act(async () => {});
-    expect(screen.getByText(/Reset session ended/u)).toBeTruthy();
+    expect(screen.getByText(/Session ended/u)).toBeTruthy();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(12_000);
     });
     expect(client.getRun).toHaveBeenCalledTimes(1);
-    expect(client.listHookRecords).not.toHaveBeenCalled();
+    expect(client.listHookRecords).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("keeps an action failure without polling status or history", async () => {
+  it("keeps an action failure through an unrelated successful poll", async () => {
     vi.useFakeTimers();
     const client = fakeClient("agent_driving");
     client.requestHandoff.mockRejectedValueOnce(
-      new Error("The Host refused handoff."),
+      new Error("Couldn’t request control. Try again."),
     );
     renderPanel(client);
     await act(async () => {});
@@ -199,15 +148,13 @@ describe("TakeoverPanel", () => {
     await act(async () => {});
     expect(
       listNotices().find((notice) => notice.id === "takeover-run-9")?.body,
-    ).toBe("The Host refused handoff.");
+    ).toBe("Couldn’t request control. Try again.");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_100);
     });
-    expect(client.getRun).toHaveBeenCalledTimes(2);
-    expect(client.listHookRecords).not.toHaveBeenCalled();
     expect(
       listNotices().find((notice) => notice.id === "takeover-run-9")?.body,
-    ).toBe("The Host refused handoff.");
+    ).toBe("Couldn’t request control. Try again.");
   });
 
   it("offers browser verification before the run has loaded", async () => {
@@ -258,12 +205,11 @@ describe("TakeoverPanel", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Verify to control" }),
     );
-    fireEvent.click(await screen.findByText("Additional steps"));
     fireEvent.click(
       await screen.findByRole("button", { name: "Check for a step" }),
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: "Reacquire step" }),
+      await screen.findByRole("button", { name: "Restart step" }),
     );
     await waitFor(() => expect(claimStep).toHaveBeenCalledTimes(2));
     fireEvent.click(await screen.findByRole("button", { name: "I did this" }));
