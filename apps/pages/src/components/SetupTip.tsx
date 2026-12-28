@@ -16,9 +16,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
 import { useConnectorRoads } from "../bindings/connector-roads.js";
+import { backupFile, fileScope } from "../lib/backup-file-sync.js";
 import { firstControl, keyboardIsIdle, landFocus } from "../lib/focus.js";
 import {
   type SetupTopic,
@@ -95,18 +96,34 @@ export function SetupTip(props: Props) {
 function useSetupLink(topic: SetupTopic) {
   const { status, plan } = useComposition();
   const roads = useConnectorRoads();
+  const vault = useVault();
+  const scope = topic === "backup" ? fileScope(vault) : null;
+  const { state } = useLocation();
+  const synced = useSyncExternalStore(
+    backupFile.subscribe,
+    () => scope !== null && backupFile.state(scope) === "synced",
+  );
   const backup = useSyncExternalStore(
     subscribeLocalBackupTarget,
     () => topic === "backup" && hasBackup(),
   );
-  return status === "ready" && plan
-    ? setupLink(topic, plan, {
-        hasLocalAI: "LanguageModel" in globalThis,
-        canPair: topic === "autofill" && canSetUpAutofill(),
-        backupConfigured: backup,
-        connectorsOpen: roads.pages,
-      })
-    : null;
+  const link =
+    status === "ready" && plan
+      ? setupLink(topic, plan, {
+          hasLocalAI: "LanguageModel" in globalThis,
+          canPair: topic === "autofill" && canSetUpAutofill(),
+          backupConfigured: backup || synced,
+          connectorsOpen: roads.pages,
+        })
+      : null;
+  // The save reminder already links here. Keep a distinct Connections setup step.
+  if (
+    scope &&
+    state?.saved &&
+    link?.to === "/settings/integrations#integration-backups"
+  )
+    return null;
+  return link;
 }
 
 function Candidate({
