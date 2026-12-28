@@ -42,11 +42,13 @@ import {
 
 beforeEach(resetUnlockHarness);
 
-/** First run, on the sign-in panel a configured provider adds. */
 function renderSignIn(): void {
   render(<UnlockScreen />);
   goFirstRunSignIn();
 }
+
+const federatedButton = () =>
+  screen.findByRole("button", { name: FEDERATED_BUTTON });
 
 describe("UnlockScreen — first run", () => {
   beforeEach(() => {
@@ -159,11 +161,9 @@ describe("UnlockScreen — first run", () => {
     expect(v.store.createWithPin).not.toHaveBeenCalled();
   });
 
-  it("offers one no-account road, the local seal, on first run", () => {
+  it("offers one no-account road, the local seal, on first run", async () => {
     renderSignIn();
-    expect(
-      screen.getByRole("button", { name: "Use without an account" }),
-    ).toBeTruthy();
+    await screen.findByRole("button", { name: "Use without an account" });
     noButton(/continue as guest/i);
     noButton("Skip to the guest vault");
   });
@@ -187,17 +187,17 @@ describe("UnlockScreen — first run", () => {
     ).toBeNull();
   });
 
-  it("offers federated sign-in before it asks for a password (ADR 0033 §4)", () => {
+  it("offers federated sign-in before it asks for a password (ADR 0033 §4)", async () => {
     renderSignIn();
     // Identity first: sign-in is the whole first screen — no master-password
     // field, no seal form, until "Use without an account" is chosen.
-    expect(screen.getByRole("button", { name: FEDERATED_BUTTON })).toBeTruthy();
+    expect(await federatedButton()).toBeTruthy();
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
   });
 
-  it("starts sign-in at the default upstream and returns to the app root", () => {
+  it("starts sign-in at the default upstream and returns to the app root", async () => {
     renderSignIn();
-    fireEvent.click(screen.getByRole("button", { name: FEDERATED_BUTTON }));
+    fireEvent.click(await federatedButton());
     expect(beginSignIn).toHaveBeenCalledWith(UPSTREAM, {});
     expect(continueAsGuest).not.toHaveBeenCalled();
     expect(v.store.create).not.toHaveBeenCalled();
@@ -206,7 +206,7 @@ describe("UnlockScreen — first run", () => {
   it("surfaces a failed sign-in and re-enables the card", async () => {
     beginSignIn.mockRejectedValue(new Error("broker unreachable"));
     renderSignIn();
-    const federated = screen.getByRole("button", { name: FEDERATED_BUTTON });
+    const federated = await federatedButton();
     fireEvent.click(federated);
     await expectInTray("broker unreachable");
     await waitFor(() => expect(federated.hasAttribute("disabled")).toBe(false));
@@ -216,7 +216,7 @@ describe("UnlockScreen — first run", () => {
     renderSignIn();
     await catalogSettled();
     expect(listFederatedProviders).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: FEDERATED_BUTTON })).toBeTruthy();
+    expect(await federatedButton()).toBeTruthy();
   });
 
   it("renders one button per published provider", async () => {

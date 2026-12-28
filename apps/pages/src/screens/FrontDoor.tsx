@@ -14,7 +14,7 @@ import { StatusMark } from "../components/StatusMark.js";
 import { Wordmark } from "../components/Wordmark.js";
 import { landFocus } from "../lib/focus.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
-import { useSupportRoute } from "../tutorial/session.js";
+import { useSupportRoute } from "../tutorial/support-context.js";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { CreateVaultForm } from "./door/CreateVaultForm.js";
 import { JoinRoadButton } from "./join/JoinRoad.js";
