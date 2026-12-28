@@ -181,12 +181,12 @@ export function assertBlocked(result, rule) {
   assert.doesNotMatch(result.stdout, /exposure matrix: CLEAN/);
 }
 
-export function assertSourceDrift(t, paths) {
+export function assertSourceDrift(t, paths, rule = /EM-DRIFT/u) {
   const f = gateFixture(t);
   assertClean(f.run());
   for (const path of paths) {
     f.write(path, `${f.read(path)}\n// deliberate unreviewed drift\n`);
-    assertBlocked(f.run(), /EM-DRIFT/u);
+    assertBlocked(f.run(), rule);
     f.restore(path);
   }
 }
