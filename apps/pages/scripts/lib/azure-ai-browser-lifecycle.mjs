@@ -5,14 +5,7 @@ import {
   AZURE_FIXTURE_KEY,
 } from "./ai-connection-http-fixture.mjs";
 import { ensureModelsOff } from "./enable-capabilities.mjs";
-import {
-  addCapabilities,
-  lockVault,
-  unlockWithPasskey,
-} from "./pages-journey.mjs";
-
-const modelInference = (page) =>
-  page.getByRole("region", { name: "Model inference", exact: true });
+import { addCapabilities, lockVault, unlockWithPin } from "./pages-journey.mjs";
 
 const CASES = [
   {
@@ -207,7 +200,10 @@ async function cancelSupport(context) {
 async function cancelStream(context, api, lock) {
   const { page, base, fixture, entry, width, check } = context;
   await api.open(page, base, entry.providerId);
-  const region = modelInference(page);
+  const region = page.getByRole("region", {
+    name: "Model inference",
+    exact: true,
+  });
   await region
     .getByLabel("Prompt", { exact: true })
     .fill("Held browser stream");
@@ -232,10 +228,12 @@ async function cancelStream(context, api, lock) {
         .click();
     await expect.poll(() => held.closed).toBe(true);
     held.release();
-    if (lock) await unlockWithPasskey(page);
+    if (lock) await unlockWithPin(page);
     await api.open(page, base, entry.providerId);
     await expect(
-      modelInference(page).getByLabel("Model answer", { exact: true }),
+      page
+        .getByRole("region", { name: "Model inference", exact: true })
+        .getByLabel("Model answer", { exact: true }),
     ).toHaveText("");
     expect(fixture.requests).toHaveLength(before + 1);
     check(
@@ -296,7 +294,9 @@ async function forget(context, api, selected) {
   await expect(
     page.getByRole("button", { name: "Forget AI connection", exact: true }),
   ).toHaveCount(0);
-  await expect(modelInference(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Model inference", exact: true }),
+  ).toHaveCount(0);
   await api.visit(page, base, "vault?f=all");
   await expect(
     page.getByRole("treeitem").filter({ hasText: `AI API key · ${name}` }),
@@ -316,7 +316,7 @@ async function forget(context, api, selected) {
   await expect(inference.locator(`option[value="${selected}"]`)).toHaveCount(0);
   await api.beforeReload();
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPasskey(page);
+  await unlockWithPin(page);
   await api.visit(page, base, "settings/features/ai/support.local-ai");
   await expect(inference).toBeVisible();
   await expect(inference.locator(`option[value="${selected}"]`)).toHaveCount(0);
@@ -327,7 +327,9 @@ async function forget(context, api, selected) {
       { exact: true },
     ),
   ).toHaveValue("");
-  await expect(modelInference(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Model inference", exact: true }),
+  ).toHaveCount(0);
   await remoteSupport(context, api);
   await page.getByRole("button", { name: /^Support/ }).click();
   const sheet = page.getByRole("dialog", { name: "Support", exact: true });
@@ -341,7 +343,7 @@ async function forget(context, api, selected) {
   expect(fixture.requests).toHaveLength(before);
   check(
     true,
-    `${width}: durable Forget removes only owning Token/Features option across cold reload with no inference`,
+    `${width}: durable Forget removes only owning Token/Features option across cold PIN reload with no inference`,
   );
 }
 function checkCors(context) {

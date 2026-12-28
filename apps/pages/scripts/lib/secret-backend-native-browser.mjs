@@ -1,5 +1,6 @@
 /** Common controls exercise direct browser HTTP and encrypted personal-account CRUD. */
 import { expect } from "@playwright/test";
+import { PIN } from "./pages-journey.mjs";
 import {
   openBrowserBackup,
   verifyVaultTokensInBackup,
@@ -23,7 +24,7 @@ async function unlock(page, fixture) {
   await expect(page.getByLabel(MASTER, { exact: true })).toHaveValue("");
   await page.getByLabel(MASTER, { exact: true }).fill(fixture.password);
 }
-async function nativeBackup(page, fixture, { width, check, passkey }) {
+async function nativeBackup(page, fixture, width, check) {
   await page
     .getByLabel("Backup name", { exact: true })
     .fill(`Native encrypted backup ${width}`);
@@ -40,7 +41,7 @@ async function nativeBackup(page, fixture, { width, check, passkey }) {
     .getByLabel("Saved backup ID", { exact: true })
     .inputValue();
   const ciphertext = fixture.decoded.get(id)?.get("notes");
-  const body = await openBrowserBackup(ciphertext, passkey);
+  const body = await openBrowserBackup(ciphertext, PIN);
   verifyVaultTokensInBackup(body, ciphertext, width, check);
   expect(ciphertext).not.toContain(fixture.password);
   expect(ciphertext).not.toContain(fixture.credentials.clientSecret);
@@ -61,7 +62,7 @@ async function nativeBackup(page, fixture, { width, check, passkey }) {
 }
 export async function nativeConnections(
   page,
-  { width, fixtures, presets, base, origin, h, snapshot, passkey },
+  { width, fixtures, presets, base, origin, h, snapshot },
 ) {
   for (const [index, providerId] of [
     "1password",
@@ -126,11 +127,7 @@ export async function nativeConnections(
       check: h.check,
     });
     if (fixture.nativePersonal)
-      await nativeBackup(page, fixture, {
-        width,
-        check: h.check,
-        passkey,
-      });
+      await nativeBackup(page, fixture, width, h.check);
     await snapshot(page, `${width}-${providerId}-crud`);
     await disconnectBackend(page);
     const live = [...fixture.items.values()].filter(

@@ -8,7 +8,6 @@ import {
 import { openSavedAzureKeyVaultBackend } from "@opensesame/app-core/lib/secret-backends/factory.js";
 import { azureCrudOracle } from "@opensesame/app-core/lib/test/native-azure-secrets-backup-fixture.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { createItem } from "@opensesame/vault-core";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -16,15 +15,11 @@ import {
   connectorIntegration,
   installConnectorIntegration,
 } from "../../src/sections/connections/connect/native-connector-integration.test-support.js";
-import { sealWithPasskey } from "../../src/sections/connections/passkey-backup.test-support.js";
 import { createAzureBackupAuthority } from "./native-browser-azure-backup-authority.mjs";
 import { AZURE_SECRETS_FIXTURE as f } from "./native-browser-azure-secrets.mjs";
 import { PIN } from "./pages-journey.mjs";
 import { openBrowserBackup } from "./secret-backend-backup-oracle.mjs";
 
-const passkey = {
-  prf: (record) => unlockMethodsSeams.getPasskeyUnlockCeremony(record),
-};
 installConnectorIntegration();
 const closes = [];
 let current;
@@ -45,7 +40,8 @@ async function prepared() {
   const saved = await azureSecretsKeyFlows.configure(o.draft, o.transport);
   closes.push(() => o.close());
   await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
-  const ceremony = await sealWithPasskey(PIN);
+  await vaultStore.enrollPin(PIN);
+  await vaultStore.removePassword();
   const item = createItem("secret", "Azure browser encrypted source");
   item.value = "controlled-private-backup-canary";
   await vaultStore.saveItem(item);
@@ -54,7 +50,7 @@ async function prepared() {
     vault: vaultStore,
   });
   closes.push(() => opened.backend.disconnect(opened.session));
-  return { ...o, item, opened, ceremony };
+  return { ...o, item, opened };
 }
 async function uploaded(o) {
   const reference = await backUpVaultToSecretBackend(
@@ -72,10 +68,10 @@ async function purge(o) {
     vaultStore.getSnapshot().items.some((item) => item.id === o.item.id),
   ).toBe(false);
 }
-it("independently opens actual sealed TLS PUT bytes and preserves them in documented browser authority", async () => {
+it("independently opens actual PIN-encrypted TLS PUT bytes and preserves them in documented browser authority", async () => {
   const o = current;
   const { stored } = await uploaded(o);
-  const source = await openBrowserBackup(stored.secret, passkey);
+  const source = await openBrowserBackup(stored.secret, PIN);
   expect(source.items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: o.item.id, value: o.item.value }),
@@ -108,7 +104,7 @@ it("independently opens actual sealed TLS PUT bytes and preserves them in docume
   expect(reply.status).toBe(200);
   expect(JSON.parse(reply.body).value).toBe(stored.secret);
 });
-it("refuses a typed PIN and a dismissed passkey, then imports the actually purged item with the passkey", async () => {
+it("refuses a wrong PIN without restoring and then imports the actually purged item with the enrolled PIN", async () => {
   const o = current;
   const { reference } = await uploaded(o);
   await purge(o);
@@ -116,14 +112,13 @@ it("refuses a typed PIN and a dismissed passkey, then imports the actually purge
     vaultStore.getSnapshot().items.some((item) => item.id === o.item.id),
   ).toBe(false);
   await expect(
-    restoreVaultFromSecretBackend(o.opened, reference.id, PIN, vaultStore),
-  ).rejects.toThrow(/passkey/);
-  o.ceremony.mockRejectedValueOnce(
-    new DOMException("Dismissed", "NotAllowedError"),
-  );
-  await expect(
-    restoreVaultFromSecretBackend(o.opened, reference.id, null, vaultStore),
-  ).rejects.toThrow("Dismissed");
+    restoreVaultFromSecretBackend(
+      o.opened,
+      reference.id,
+      "13579246",
+      vaultStore,
+    ),
+  ).rejects.toThrow();
   expect(
     vaultStore.getSnapshot().items.some((item) => item.id === o.item.id),
   ).toBe(false);
@@ -131,7 +126,7 @@ it("refuses a typed PIN and a dismissed passkey, then imports the actually purge
     await restoreVaultFromSecretBackend(
       o.opened,
       reference.id,
-      null,
+      PIN,
       vaultStore,
     ),
   ).toBe(1);
@@ -149,7 +144,7 @@ it("restores actual purged content and preserves it through cold enrolled PIN un
     await restoreVaultFromSecretBackend(
       o.opened,
       reference.id,
-      null,
+      PIN,
       vaultStore,
     ),
   ).toBe(1);

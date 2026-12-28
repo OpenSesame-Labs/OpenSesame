@@ -3,18 +3,33 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { expect } from "@playwright/test";
+
 import {
   nativeEnableConnections,
   nativeVisit,
 } from "./native-browser-catalog-journey.mjs";
-import { sealLocalOnly, unlockWithPasskey } from "./pages-journey.mjs";
+import {
+  PIN,
+  addBackupPin,
+  sealLocalOnly,
+  waitOpen,
+} from "./pages-journey.mjs";
 import { toTheList } from "./phone-vault.mjs";
 import { openBrowserBackup } from "./secret-backend-backup-oracle.mjs";
 
+export const SOURCE_PIN = PIN;
+export const TARGET_PIN = "13579246";
 export const FIRST_WRITE = "Back up this vault and enable automatic backups";
-export async function newVault(page, { origin, base, record }) {
+export async function unlockAt(page, pin) {
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
+  await page.getByLabel("PIN", { exact: true }).fill(pin);
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await waitOpen(page);
+}
+export async function newVault(page, { origin, base, pin, record }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await sealLocalOnly(page);
+  await addBackupPin(page, pin);
   await nativeEnableConnections(page, base);
   return await useDeviceIdentity(page, record);
 }
@@ -136,7 +151,10 @@ export async function captureGithub(page, name, { out, fixture, record }) {
   );
   record("capture", name);
 }
-export async function registerGithubApp(original, { base, fixture, record }) {
+export async function registerGithubApp(
+  original,
+  { base, pin, fixture, record },
+) {
   await githubPage(original, base);
   await original
     .getByRole("button", { name: "Create GitHub App", exact: true })
@@ -149,7 +167,7 @@ export async function registerGithubApp(original, { base, fixture, record }) {
       url.pathname ===
       new URL(`${base}connections/github`, url.origin).pathname,
   );
-  await unlockWithPasskey(original);
+  await unlockAt(original, pin);
   await original.getByTestId("github-app-name").waitFor();
   const install = original.getByRole("link", {
     name: "Install GitHub App",
@@ -164,7 +182,7 @@ export async function registerGithubApp(original, { base, fixture, record }) {
     .click();
   await page.waitForURL((url) => url.pathname.endsWith("/connections/github"));
   await original.close();
-  await unlockWithPasskey(page);
+  await unlockAt(page, pin);
   await page.getByTestId("github-app-install").waitFor();
   await expect(page.getByTestId("github-app-owner")).toContainText(
     "fixture-owner",
@@ -295,7 +313,7 @@ export async function editCanary(page, { base, route, name, value }) {
   await page.getByRole("button", { name: "Save item", exact: true }).click();
   await page.getByRole("heading", { name, exact: true }).waitFor();
 }
-export async function exportedBody(page, name, { base, passkey, out }) {
+export async function exportedBody(page, name, { base, pin, out }) {
   await nativeVisit(page, base, "vault");
   await toTheList(page);
   // The vault's Export key sits beside its name in the header at every width.
@@ -322,7 +340,7 @@ export async function exportedBody(page, name, { base, passkey, out }) {
   fs.chmodSync(file, 0o600);
   await sheet.getByRole("button", { name: "Close", exact: true }).click();
   await sheet.waitFor({ state: "detached" });
-  return openBrowserBackup(fs.readFileSync(file, "utf8"), passkey);
+  return openBrowserBackup(fs.readFileSync(file, "utf8"), pin);
 }
 
 /** Actual socket outcomes settle; keep the same normal locator deadline. */

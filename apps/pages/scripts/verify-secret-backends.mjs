@@ -1,9 +1,10 @@
 /** Settings → real backend sockets/native browser APIs → local encrypted vault. */
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
-import { sealLocalOnly } from "./lib/pages-journey.mjs";
+import { PIN, addBackupPin, sealLocalOnly } from "./lib/pages-journey.mjs";
 import { encryptedBackupRoundTrip } from "./lib/secret-backend-backup-browser.mjs";
 import { startBitwardenFixture } from "./lib/secret-backend-bitwarden-fixture.mjs";
 import {
@@ -142,17 +143,18 @@ try {
   bws = await startBrowserSecretsManager();
   app = await startSecretBackendAppServer(dist, origin, base);
   for (const width of [1280, 390]) {
-    const passkey = syncedPasskey();
     const { page, context } = await newBackendPage(browser, {
       width,
       origin,
       providers: [...fixtures.map((fixture) => fixture.origin), bws.url],
       record: h.record,
-      passkeys: [passkey],
     });
     setStep(`${width}-configuration-inventory`);
+    const install = syncedPasskey();
+    await install(context, origin);
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
     await sealLocalOnly(page);
+    await addBackupPin(page, PIN);
     await enableBackendConnections(page, base);
     await inventory(page, width);
     await nativeConnections(page, {
@@ -163,7 +165,6 @@ try {
       origin,
       h,
       snapshot,
-      passkey,
     });
     setStep(`${width}-official-bws-worker-wasm`);
     await secretsManagerBrowser(page, {
@@ -199,6 +200,7 @@ try {
     });
     setStep(`${width}-encrypted-backup-restore`);
     await encryptedBackupRoundTrip(page, {
+      install,
       browser,
       origin,
       base,
@@ -207,7 +209,6 @@ try {
       width,
       record: h.record,
       check: h.check,
-      passkey,
     });
     setStep(`${width}-official-onepassword-save`);
     await officialOnePasswordHandoff(page, {

@@ -18,7 +18,6 @@ export async function newBackendPage(
     providers,
     record,
     serviceWorkers = "block",
-    passkeys = [],
     requestFailures,
   },
 ) {
@@ -28,7 +27,6 @@ export async function newBackendPage(
     hasTouch: width === 390,
     serviceWorkers,
   });
-  for (const install of passkeys) await install(context, origin);
   observeBitwardenSdkResources(context, origin, record);
   const allowed = new Set([origin, ...providers]);
   context.on("request", (request) => {
