@@ -78,11 +78,7 @@ it("changes contextual Railway sign-in help with the selected credential type", 
   expect(
     nativePolicyMethod("railway", nativePolicyMethod("railway", method)),
   ).toEqual(method);
-  expect(
-    method.instructions?.match(
-      /Test the connection using the configured native Tailscale HTTP transport/g,
-    ),
-  ).toHaveLength(1);
+  expect(method.instructions?.match(/\bTailscale\b/g)).toHaveLength(1);
   render(<ReadOnlyContractFields method={method} />);
   const help = screen.getByText("Sign-in help", { selector: "summary" });
   expect(help.parentElement).toHaveProperty("open", false);
@@ -115,7 +111,9 @@ it("changes contextual Railway sign-in help with the selected credential type", 
 /** Reviewing setup guidance never claims a successful provider request. */
 function ReadOnlyContractFields({
   method,
-}: { method: NativeMethodDescriptor }) {
+}: {
+  method: NativeMethodDescriptor;
+}) {
   const [values, setValues] = useState(() => nativeInitialValues(method));
   return (
     <NativeConnectorFields

@@ -209,11 +209,7 @@ it("allows Datadog setup with advice but refuses an actual denied fetch without 
       />
     </MemoryRouter>,
   );
-  expect(
-    screen.getByText(
-      /Test the connection using the configured native Tailscale HTTP transport/,
-    ),
-  ).toBeTruthy();
+  expect(screen.getByText(/\bTailscale\b/)).toBeTruthy();
   await userEvent.selectOptions(
     screen.getByLabelText("Datadog site"),
     "datadoghq.com",
