@@ -203,7 +203,7 @@ type HeldBackup = {
     received: { path: string; status: number }[];
   };
   replace: () => Promise<NativeConnectorView> | Promise<void>;
-  filePath: string;
+  filePath?: string;
 };
 export async function heldWithdrawal(
   { mountHeld, provider, state, replace, filePath }: HeldBackup,
@@ -255,11 +255,18 @@ export async function heldWithdrawal(
   await waitFor(() =>
     expect(state.held).toMatchObject({ closed: true, premature: true }),
   );
-  expect(
-    state.requests
-      .slice(heldIndex + 1)
-      .filter((row) => row.url.includes(filePath)),
-  ).toEqual([]);
+  if (filePath)
+    expect(
+      state.requests
+        .slice(heldIndex + 1)
+        .filter((row) => row.url.includes(filePath)),
+    ).toEqual([]);
+  else
+    expect(
+      state.requests.some(
+        (row) => row.method === "GET" && row.url.includes("/contents/"),
+      ),
+    ).toBe(false);
   expect(screen.queryByLabelText("Saved backup ID")).toBeNull();
   expect(mounted.onFlash).not.toHaveBeenCalledWith(
     expect.objectContaining({ tone: "ok" }),
