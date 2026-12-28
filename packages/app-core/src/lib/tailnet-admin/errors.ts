@@ -30,40 +30,35 @@ export class TailnetAdminError extends Error {
 }
 
 const SAID = {
-  "not-a-code":
-    "That is not a tailnet pairing code. Run `opensesame daemon tailnet pair` and paste what it prints.",
+  "not-a-code": "Paste a valid pairing code from your device manager.",
   "other-origin":
-    "This code was printed for another web address. Pair again with --origin set to this page's address.",
-  locked: "Unlock a vault you own to pair; a guest cannot hold the key.",
+    "This code is for another site. Get a new code for this page.",
+  locked: "Unlock your own vault to connect the device manager.",
   "shared-origin":
-    "This shared-origin demo cannot manage tailnet devices. Use a dedicated or loopback deployment.",
+    "Device management is unavailable on this demo site. Use your own installation.",
   unreachable:
-    "The daemon did not answer. Check that it runs and that Tailscale Serve reaches it.",
+    "Check that the device manager is running and available through Tailscale Serve.",
   "pairing-refused":
-    "The daemon refused the code: it was used, expired after five minutes, or is unknown. Pair again.",
-  malformed: "The daemon answered with something this page cannot read.",
-  "target-changed": "The pairing changed while this was in flight. Try again.",
-  "no-daemon": "No daemon is paired for device management.",
-  tailnet_pairing_required:
-    "The daemon no longer knows this page's key. Pair again.",
-  role_forbidden: "This pairing may read the tailnet but not change it.",
-  tailnet_not_connected:
-    "The daemon has no tailnet connected. Run `opensesame daemon tailnet connect` on it.",
-  tailnet_admin_unavailable:
-    "The daemon has nowhere to keep its tailnet state.",
+    "Get a new pairing code. Each code works once and expires after five minutes.",
+  malformed: "Couldn’t read the device manager’s response. Try again.",
+  "target-changed": "The connection changed. Try again.",
+  "no-daemon": "Connect a device manager first.",
+  tailnet_pairing_required: "Pair this page with the device manager again.",
+  role_forbidden: "You can view this network but can’t change it.",
+  tailnet_not_connected: "Connect the device manager to Tailscale first.",
+  tailnet_admin_unavailable: "The device manager can’t save network settings.",
   tailscale_credential_refused:
-    "Tailscale refused the daemon's credential: it expired or lacks the scope this needs.",
+    "Tailscale denied access. Check whether the device manager’s key expired or needs more permissions.",
   tailscale_unavailable: "Tailscale did not answer. Try again shortly.",
   tailscale_rejected: "Tailscale refused the change.",
-  tags_required:
-    "A key minted through an OAuth client must carry at least one tag.",
+  tags_required: "Add at least one tag to this key.",
   not_found: "That device or key is no longer on the tailnet.",
   rate_limited: "Too many changes at once. Wait a moment and try again.",
   invalid_name: "A name is one label of lowercase letters, digits and hyphens.",
   invalid_tags:
     "Each tag is tag: and a lowercase name that starts with a letter.",
   invalid_routes:
-    "Each route is an address range such as 10.0.0.0/16, with no host bits set.",
+    "Enter a network range starting at its first address, like 10.0.0.0/16.",
   invalid_description:
     "A description is at most 50 letters, digits, spaces and hyphens.",
   invalid_expiry: "A key lasts between one hour and 90 days.",
@@ -76,7 +71,10 @@ function said(code: string): string | undefined {
 
 /** What a panel shows for an error: its words, and Tailscale's when it gave some. */
 export function tailnetErrorText(error: TailnetAdminError): string {
-  const text =
-    said(error.code) ?? `The daemon refused the request (${error.code}).`;
-  return error.detail ? `${text} ${error.detail}` : text;
+  const text = said(error.code);
+  if (!text)
+    return "The device manager couldn’t complete the request. Try again.";
+  return error.code === "tailscale_rejected" && error.detail
+    ? `${text} ${error.detail}`
+    : text;
 }

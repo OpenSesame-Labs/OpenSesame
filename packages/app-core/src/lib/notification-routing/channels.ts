@@ -114,7 +114,7 @@ const STATE_SENTENCES: Readonly<Record<string, string>> = {
 
 /** The standing sentence the notification screen exists to carry. */
 export const ASSURANCE_NOTE =
-  "Choosing where you're notified doesn't change what it takes to approve. High-risk requests always come back here for a passkey — a message can tell you something is waiting, but it can never be the thing that says yes.";
+  "Notifications can’t approve requests. You’ll still need a passkey here for high-risk actions.";
 
 export const CLASS_LABELS = {
   authorization_request: "Someone asks to use your authority",
