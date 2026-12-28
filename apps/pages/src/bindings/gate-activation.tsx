@@ -1,0 +1,83 @@
+import { activatePlan } from "@opensesame/app-core/lib/capabilities/change.js";
+import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
+import {
+  type ComponentProps,
+  Suspense,
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { MissingPart } from "../components/VaultShellSkeleton.js";
+import { allowOfflineDownloads } from "../lib/pwa-refresh.js";
+import { lazy } from "../lib/stale-asset.js";
+
+/** A plain lock screen needs the resolved plan, but no routes or jobs yet.
+ * Once started, keep the coordinator alive across locks so it can revoke
+ * every previous generation. Deep links can need contributions immediately. */
+export function useGateActivation(required: boolean, start = activatePlan) {
+  const [requested, request] = useState(false);
+  const [support, openSupport] = useState(false);
+  const active = required || requested || support;
+  useEffect(() => {
+    if (!active) return;
+    request(true);
+    allowOfflineDownloads();
+    return start(compositionStore);
+  }, [active, start]);
+  return { request, support, openSupport };
+}
+
+export const GateActivation = createContext<ReturnType<
+  typeof useGateActivation
+> | null>(null);
+
+/** Setup, provider sign-in and invitations can need approved modules before unlock. */
+export function useGateModules(needed = true): void {
+  const request = useContext(GateActivation)?.request;
+  useEffect(() => {
+    if (needed) request?.(true);
+  }, [request, needed]);
+}
+
+export type { SetupStep } from "../screens/SetupScreen.js";
+
+const Setup = lazy(() =>
+  import("../screens/SetupScreen.js").then((m) => ({ default: m.SetupScreen })),
+);
+
+export function SetupScreen(props: ComponentProps<typeof Setup>) {
+  useGateModules();
+  return (
+    <Suspense
+      fallback={
+        <MissingPart>
+          <output>Loading setup…</output>
+        </MissingPart>
+      }
+    >
+      <Setup {...props} />
+    </Suspense>
+  );
+}
+
+const Panel = lazy(() =>
+  import("../screens/unlock/SignInPanel.js").then((m) => ({
+    default: m.SignInPanel,
+  })),
+);
+
+export function SignInPanel(props: ComponentProps<typeof Panel>) {
+  useGateModules();
+  return (
+    <Suspense
+      fallback={
+        <MissingPart>
+          <output>Loading sign-in…</output>
+        </MissingPart>
+      }
+    >
+      <Panel {...props} />
+    </Suspense>
+  );
+}

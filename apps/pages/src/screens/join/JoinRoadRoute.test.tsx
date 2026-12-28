@@ -7,7 +7,7 @@ import { JoinRoadRoute } from "./JoinRoad.js";
 afterEach(cleanup);
 
 describe("JoinRoadRoute", () => {
-  it("opens the live join gate at /join", () => {
+  it("opens the live join gate at /join", async () => {
     render(
       <MemoryRouter initialEntries={["/join"]}>
         <Routes>
@@ -16,7 +16,7 @@ describe("JoinRoadRoute", () => {
       </MemoryRouter>,
     );
     expect(
-      screen.getByRole("heading", { level: 1, name: "Join a session" }),
+      await screen.findByRole("heading", { level: 1, name: "Join a session" }),
     ).toBeTruthy();
   });
 });

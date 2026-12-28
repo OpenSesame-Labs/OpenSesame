@@ -60,6 +60,14 @@ describe("runtime", () => {
       });
     });
 
+    it("reuses boot configuration when the endpoint job starts again", async () => {
+      const fetch = vi.spyOn(globalThis, "fetch");
+      const signal = new AbortController().signal;
+      await runtime.remoteSupportSeams.loadAgUiEndpoint(signal);
+      await runtime.remoteSupportSeams.loadAgUiEndpoint(signal);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
     it("reads no deploy config until the job is started", async () => {
       const load = vi.fn(async () => null);
       const original = runtime.remoteSupportSeams.loadAgUiEndpoint;

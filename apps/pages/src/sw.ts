@@ -15,6 +15,7 @@
  * its separately shipped handlers. Nothing in this core imports `lib/push.ts`.
  */
 
+import "@opensesame/app-core/lib/network-boot.js";
 import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
 import { installCoreWorker } from "./sw/core.js";
 import { manifestFromBoundary } from "./sw/release.js";

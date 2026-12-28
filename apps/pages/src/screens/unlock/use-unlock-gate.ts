@@ -19,7 +19,7 @@
 import type { GuideRouteId } from "@opensesame/app-core/tutorial/registry/routes.js";
 import { useEffect, useState } from "react";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
-import { useSupportRoute } from "../../tutorial/session.js";
+import { useSupportRoute } from "../../tutorial/support-context.js";
 
 const TYPED = new Set(["password", "pin", "recovery", "age"]);
 

@@ -4,6 +4,7 @@ import { tailnetAdminSeams } from "@opensesame/app-core/lib/tailnet-admin/client
 import { tailscaleKindPrefix } from "@opensesame/app-core/lib/tailscale-key-prefix.js";
 import { TAILNET_DEVICES_TARGETS } from "@opensesame/app-core/tutorial/registry/tailnet-devices-catalog.js";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -11,8 +12,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TailnetDevices } from "./TailnetDevices.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fakeDaemon,
   originalSeams,
@@ -22,6 +22,7 @@ import {
   rowOf,
   wireDevice,
 } from "./fake-daemon.test-support.js";
+import { TailnetDevices } from "./TailnetDevices.js";
 
 // The panel and its add key are tutorial targets the module declares on activation.
 let undeclare: Array<() => void> = [];
@@ -58,6 +59,41 @@ describe("Tailnet devices", () => {
       screen.getByRole("dialog", { name: "Pair with the tailnet daemon" }),
     ).toBeTruthy();
     expect(document.activeElement?.closest("[role=dialog]")).toBeTruthy();
+  });
+
+  it("refreshes external changes only while the paired view is visible", async () => {
+    const daemon = fakeDaemon([router()]);
+    render(<TailnetDevices admin={pairedClient(daemon)} />);
+    await screen.findByRole("heading", { name: "router" });
+    const calls = daemon.calls.length;
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    vi.useFakeTimers();
+    try {
+      const show = (state: DocumentVisibilityState) => {
+        visibility.mockReturnValue(state);
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      await act(async () => {
+        show("hidden");
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+      expect(daemon.calls).toHaveLength(calls);
+      await act(async () => show("visible"));
+      expect(daemon.calls).toHaveLength(calls * 2);
+      daemon.devices.push(pending());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(59_999);
+      });
+      expect(daemon.calls).toHaveLength(calls * 2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(daemon.calls).toHaveLength(calls * 3);
+      expect(screen.getByRole("heading", { name: "sams-phone" })).toBeTruthy();
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("lists the tailnet's real devices, waiting ones first, with what needs someone", async () => {
