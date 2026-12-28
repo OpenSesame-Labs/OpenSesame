@@ -18,7 +18,6 @@ import {
   resolveAccounts,
   sealJson,
   sealWithPepper,
-  unwrapRawVaultKeyFromPassword,
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
@@ -31,11 +30,11 @@ import {
   vfsFlush,
   writeSealedFile,
 } from "../vfs.js";
+import { testVaultKey } from "./passkey.test-support.js";
 import type { VaultStore } from "./store.js";
 import {
-  PASSWORD,
   installStoreOperationsFixture,
-  unlockedStore,
+  passkeyStore,
 } from "./store-ops.fixture.js";
 
 const T0 = "2026-01-01T00:00:00.000Z";
@@ -71,11 +70,11 @@ function legacyBody(
 }
 
 async function keyOf(header: VaultHeader): Promise<CryptoKey> {
-  return importVaultKey(await unwrapRawVaultKeyFromPassword(header, PASSWORD));
+  return importVaultKey(await testVaultKey(header));
 }
 
 async function unlockedWithLegacyBody(): Promise<VaultStore> {
-  const store = await unlockedStore();
+  const store = await passkeyStore();
   const header = store.getSnapshot().header;
   if (!header) throw new Error("expected a header");
   await store.flushPendingWrites();
@@ -94,7 +93,7 @@ async function unlockedWithLegacyBody(): Promise<VaultStore> {
   );
   await vfsFlush();
   lockTomb(PERSONAL_TOMB);
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   return store;
 }
 
@@ -141,7 +140,7 @@ describe("a vault body written before accounts", () => {
     const store = await unlockedWithLegacyBody();
     const first = accountIn(store, "login-1");
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(accountIn(store, "login-1")).toEqual(first);
     store.lock();
   });
@@ -193,7 +192,7 @@ describe("a vault body written before accounts", () => {
 
 describe("a pepper seal and a Sphinx key through the store", () => {
   it("survive the seal, a merge and the export untouched", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const header = store.getSnapshot().header;
     if (!header) throw new Error("expected a header");
     const account = createItem("account", "Peppered");
