@@ -338,7 +338,17 @@ export async function hasBackupDatabase(page) {
   );
 }
 
-export async function checkBackupStorage(page, check, forbidden) {
+export async function checkBackupStorage(
+  page,
+  check,
+  forbidden,
+  snapshots = [],
+) {
+  for (const snapshot of snapshots)
+    check(
+      !forbidden.some((value) => snapshot.includes(value)),
+      "file sync keeps names and values encrypted",
+    );
   check(
     !(await hasBackupDatabase(page)),
     "file access stays in the current tab",
@@ -366,4 +376,19 @@ export async function readBackupFixture(page) {
 // Reconnecting changes exportedAt even before an edit changes the sealed body.
 export function changedBody(a, b) {
   return JSON.parse(a).vault.body.ctB64 !== JSON.parse(b).vault.body.ctB64;
+}
+
+export async function installBackupPicker(page) {
+  await page.addInitScript((name) => {
+    let first = !sessionStorage.getItem("fixture-denied");
+    window.showSaveFilePicker = async () => {
+      if (first) {
+        first = false;
+        sessionStorage.setItem("fixture-denied", "1");
+        throw new DOMException("Permission denied", "NotAllowedError");
+      }
+      const root = await navigator.storage.getDirectory();
+      return root.getFileHandle(name, { create: true });
+    };
+  }, BACKUP_FIXTURE);
 }
