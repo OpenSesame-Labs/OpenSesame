@@ -13,7 +13,14 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { POLICY_PATH } from "../lib/exposure-policy.mjs";
+import { coverageViolations, sha256 } from "../lib/exposure-coverage.mjs";
+import {
+  POLICY_PATH,
+  encodeSourceDigest,
+  exposureViolations,
+  parsePolicy,
+  validatePolicy,
+} from "../lib/exposure-policy.mjs";
 import { CHECKER_SOURCES } from "./exposure-matrix-gate.mjs";
 
 const source = fileURLToPath(new URL("../../", import.meta.url));
@@ -172,4 +179,75 @@ export function assertBlocked(result, rule) {
   assert.notEqual(result.status, 0, result.stdout);
   assert.match(`${result.stdout}\n${result.stderr}`, rule);
   assert.doesNotMatch(result.stdout, /exposure matrix: CLEAN/);
+}
+
+export function assertSourceDrift(t, paths, rule = /EM-DRIFT/u) {
+  const f = gateFixture(t);
+  assertClean(f.run());
+  for (const path of paths) {
+    f.write(path, `${f.read(path)}\n// deliberate unreviewed drift\n`);
+    assertBlocked(f.run(), rule);
+    f.restore(path);
+  }
+}
+export function assertRefChecks(f, head, rule, branch = "main") {
+  assertBlocked(f.run(["--ref", head]), rule);
+  const ref = `refs/heads/${branch}`;
+  assertBlocked(
+    f.run(["--push-refs"], {
+      input: `${ref} ${head} ${ref} ${"0".repeat(40)}\n`,
+    }),
+    rule,
+  );
+}
+export function assertCheckerDrift(t, path) {
+  const f = gateFixture(t);
+  assert.ok(CHECKER_SOURCES.includes(path));
+  f.write(path, `${f.read(path)}\n// unstaged checker drift\n`);
+  const rule = /EM-CHECKER-SNAPSHOT/u;
+  assertBlocked(f.run(["--staged"]), rule);
+  assertRefChecks(f, f.head, rule);
+}
+
+const baseline = parsePolicy(
+  readFileSync(new URL(`../../${POLICY}`, import.meta.url)),
+);
+export const matrix = () => structuredClone(baseline);
+export const rules = (value) =>
+  exposureViolations(validatePolicy(value)).map((issue) => issue.rule);
+
+export const snapshot = (...paths) => ({
+  paths: () => paths,
+  mode: () => "100644",
+  read: () => Buffer.alloc(0),
+});
+export const surface = (value, id) =>
+  value.surfaces.find((item) => item.id === id);
+export function assertBindings(id, contract, other) {
+  for (const role of ["implementation", "regressions"]) {
+    for (const path of contract[role]) {
+      const value = matrix();
+      const row = surface(value, id);
+      row[role] = row[role].filter((item) => item !== path);
+      const target = surface(value, other)[role];
+      if (!target.includes(path)) target.push(path);
+      const expected = `EM-BINDING: ${id} is missing its ${role} binding ${path}`;
+      assert.ok(
+        coverageViolations(value, snapshot()).includes(expected),
+        expected,
+      );
+    }
+  }
+}
+export function assertUnclassifiedHelper(t, path, bytes) {
+  const f = gateFixture(t);
+  const rule = /EM-COVERAGE: unclassified protected source/u;
+  f.write(path, bytes);
+  assertBlocked(f.run(), rule);
+  f.git(["add", path]);
+  assertBlocked(f.run(["--staged"]), rule);
+  const value = matrix();
+  value.sources[path] = encodeSourceDigest(sha256(Buffer.from(f.read(path))));
+  assert.throws(() => validatePolicy(value), /unbound or invalid source/u);
+  return { f, value, rule };
 }
