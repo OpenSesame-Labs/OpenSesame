@@ -8,7 +8,7 @@
  */
 
 import type { RuntimeHandle } from "@opensesame/capability-composition";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bootPersonalLocal,
   draftFor,
@@ -19,6 +19,7 @@ import {
 import {
   activatePlan,
   activatedGeneration,
+  changeSeams,
   subscribeActivated,
 } from "./change.js";
 import { loaderSeams } from "./loader.js";
@@ -115,4 +116,33 @@ describe("activatedGeneration", () => {
     await until(() => activatedGeneration() === generation);
     stop();
   });
+});
+
+it("starts just one approved capability and resumes once on the same lease", async () => {
+  await bootWithPasskeys();
+  const resume = gate();
+  const activate = vi
+    .spyOn(changeSeams, "activateApprovedCapability")
+    .mockResolvedValue([]);
+  const stop = activatePlan(compositionStore, {
+    first: PASSKEYS,
+    resume: resume.wait,
+  });
+  try {
+    await settle();
+    expect(activate.mock.calls.map(([id]) => id)).toEqual([PASSKEYS]);
+    compositionStore.invalidate("vault");
+    await settle();
+    expect(activate.mock.calls.map(([id]) => id)).toEqual([PASSKEYS, PASSKEYS]);
+    const generation = compositionStore.getSnapshot().generation;
+    expect(activatedGeneration()).not.toBe(generation);
+    resume.open();
+    await until(() => activatedGeneration() === generation);
+    const ids = activate.mock.calls.map(([id]) => id);
+    expect(ids.length).toBeGreaterThan(2);
+    expect(ids.filter((id) => id === PASSKEYS)).toHaveLength(2);
+  } finally {
+    stop();
+    activate.mockRestore();
+  }
 });
