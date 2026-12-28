@@ -1,4 +1,8 @@
-import { createItem, readVaultFile } from "@opensesame/vault-core";
+import {
+  VAULT_EXPORT_FORMAT,
+  createItem,
+  readVaultFile,
+} from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { vaultStore } from "../vault/store.js";
 import {
@@ -56,11 +60,7 @@ it("transfers actual ciphertext over HTTP, verifies read-back, and restores thro
     vaultStore.getSnapshot().items.some((item) => item.id === source.id),
   ).toBe(false);
   expect(
-    await restoreVaultFromSecretBackend(
-      fixture.open,
-      backup.id,
-      runtimePassword,
-    ),
+    await restoreVaultFromSecretBackend(fixture.open, backup.id, null),
   ).toBe(1);
   expect(vaultStore.getSnapshot().items).toEqual(
     expect.arrayContaining([
@@ -69,31 +69,54 @@ it("transfers actual ciphertext over HTTP, verifies read-back, and restores thro
     ]),
   );
   expect(
-    await restoreVaultFromSecretBackend(
-      fixture.open,
-      backup.id,
-      runtimePassword,
-    ),
+    await restoreVaultFromSecretBackend(fixture.open, backup.id, null),
   ).toBe(0);
 });
-it("also restores a PIN-only ciphertext backup with a transient PIN", async () => {
-  const pin = "73918426";
-  await vaultStore.enrollPin(pin);
-  await vaultStore.removePassword();
+it("requires the source passkey for a passkey backup even with an enrolled PIN", async () => {
+  await vaultStore.enrollPin("73918426");
   const source = await sourceSecret();
   const backup = await backUpVaultToSecretBackend(
     fixture.open,
-    "PIN vault backup",
+    "Passkey backup",
   );
-  expect(
-    fixture.server.requests
-      .filter((request) => request.method === "POST")
-      .every((request) => !request.body.includes(pin)),
-  ).toBe(true);
   await purge(source.id);
+  await expect(
+    restoreVaultFromSecretBackend(fixture.open, backup.id, "73918426"),
+  ).rejects.toThrow(/passkey/);
+  const get = fixture.get.mockRejectedValueOnce(
+    new DOMException("Cancelled", "NotAllowedError"),
+  );
+  await expect(
+    restoreVaultFromSecretBackend(fixture.open, backup.id, null),
+  ).rejects.toThrow("Cancelled");
+  await expect(
+    restoreVaultFromSecretBackend(fixture.open, backup.id, null),
+  ).resolves.toBe(1);
+  expect(get).toHaveBeenCalledTimes(2);
   expect(
-    await restoreVaultFromSecretBackend(fixture.open, backup.id, pin),
-  ).toBe(1);
+    fixture.server.requests.every((req) => !req.body.includes("73918426")),
+  ).toBe(true);
+});
+it("offers all backup passkeys and opens with the credential that answered", async () => {
+  const source = await sourceSecret();
+  const backup = await backUpVaultToSecretBackend(
+    fixture.open,
+    "Synced backup",
+  );
+  const stored = fixture.records.get(backup.id);
+  const field = stored?.fields.find((row) => row.id === "notesPlain");
+  if (!field) throw new Error("Expected backup notes");
+  const file = readVaultFile(field.value);
+  const original = file.header.unlocks?.passkey;
+  if (!original) throw new Error("Expected passkey");
+  const missing = { ...original, credentialIdB64: "dW5hdmFpbGFibGU=" };
+  file.header.unlocks = { passkey: missing, passkeys: [missing, original] };
+  field.value = JSON.stringify({ ...file, format: VAULT_EXPORT_FORMAT });
+  await purge(source.id);
+  await expect(
+    restoreVaultFromSecretBackend(fixture.open, backup.id, null),
+  ).resolves.toBe(1);
+  expect(fixture.get.mock.calls[0]?.[0]).toEqual([missing, original]);
 });
 it("refuses truncated destination values and preflights declared size limits before a write", async () => {
   await sourceSecret();
@@ -151,21 +174,16 @@ it("a source lock during upload prevents a successful verification result", asyn
 it("a lock and different vault activation during restore key derivation cannot receive the old vault's decrypted items", async () => {
   await sourceSecret();
   const backup = await backUpVaultToSecretBackend(fixture.open, "Restore race");
-  const derive = crypto.subtle.deriveKey.bind(crypto.subtle);
   const entered = deferred<void>();
   const resume = deferred<void>();
-  vi.spyOn(crypto.subtle, "deriveKey").mockImplementationOnce(
-    async (algorithm, key, type, extractable, usages) => {
-      entered.resolve();
-      await resume.promise;
-      return derive(algorithm, key, type, extractable, usages);
-    },
-  );
-  const pending = restoreVaultFromSecretBackend(
-    fixture.open,
-    backup.id,
-    runtimePassword,
-  );
+  const get = fixture.get.getMockImplementation();
+  if (!get) throw new Error("Expected a test authenticator");
+  fixture.get.mockImplementationOnce(async (records) => {
+    entered.resolve();
+    await resume.promise;
+    return get(records);
+  });
+  const pending = restoreVaultFromSecretBackend(fixture.open, backup.id, null);
   const failure = expect(pending).rejects.toThrow();
   await entered.promise;
   vaultStore.lock();

@@ -1,10 +1,10 @@
-import { createItem, readVaultFile } from "@opensesame/vault-core";
+import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ensureDeviceIdentityKey } from "../device-identity-key.js";
 import { kvFlush } from "../kv.js";
-import { unwrapExportedVaultKey } from "../vault/offline-backup-file.js";
-import { bodyPortOf } from "../vault/store-device-key.js";
+import { backupKey } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import { bodyPortOf } from "../vault/store-device-key.js";
 import { vfsFlush } from "../vfs.js";
 import {
   backUpVaultToSecretBackend,
@@ -42,7 +42,7 @@ function actionOwner() {
     },
   };
 }
-async function preparedBackup(secret = runtimePassword) {
+async function preparedBackup() {
   const sourceKey = await ensureDeviceIdentityKey(
     vaultStore.getSnapshot().tomb,
   );
@@ -54,10 +54,7 @@ async function preparedBackup(secret = runtimePassword) {
     backup.id,
     fixture.open.session,
   );
-  const raw = await unwrapExportedVaultKey(
-    readVaultFile(stored.notes).header,
-    secret,
-  );
+  const raw = await backupKey(stored.notes);
   keys.push(raw);
   await vaultStore.trashItem(source.id);
   await vaultStore.purgeItem(source.id);
@@ -196,8 +193,7 @@ it("lets the current operation merge once while preserving later items and desti
 it("rejects a wrong PIN without changing destination items or identity", async () => {
   const pin = "73918426";
   await vaultStore.enrollPin(pin);
-  await vaultStore.removePassword();
-  const prepared = await preparedBackup(pin);
+  const prepared = await preparedBackup();
   await expect(
     restoreVaultFromSecretBackend(
       fixture.open,
