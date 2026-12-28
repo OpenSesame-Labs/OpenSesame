@@ -310,7 +310,7 @@ describe("UnlockMethodsPanel", () => {
       row("Email code").getByRole("button", { name: "Add" }),
     );
     const dialog = sheet();
-    expect(dialog.getByText(/fallback, not a first second step/)).toBeTruthy();
+    expect(dialog.getByText(/Use email only as a backup/)).toBeTruthy();
     expect(dialog.getByRole("button", { name: "Send a code" })).toHaveProperty(
       "disabled",
       true,
