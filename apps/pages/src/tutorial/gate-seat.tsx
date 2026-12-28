@@ -22,17 +22,55 @@ import {
   type ReactNode,
   createContext,
   useContext,
+  useId,
   useLayoutEffect,
   useMemo,
   useState,
 } from "react";
+import { useComposition } from "../bindings/capabilities.js";
+import { GateActivation } from "../bindings/gate-activation.js";
+import { IconHelp } from "../components/Icons.js";
 import { useTabSwipe } from "../lib/tab-swipe-hook.js";
 import { enterGate } from "./gate-presence.js";
-import { SupportRouteOverrideContext } from "./session.js";
+import { SupportRouteOverrideContext } from "./support-context.js";
 import "./first-visit/first-visit-seat.css";
 import "./gate-seat.css";
 
+// The approved wrapper takes over the seat once its controller is ready.
+// Keep the form mounted while the request is in flight.
+function RequestSupport() {
+  const activation = useContext(GateActivation);
+  const { plan } = useComposition();
+  const id = useId();
+  if (
+    !activation ||
+    !plan?.approvedCapabilities.includes("support.guided-help")
+  )
+    return null;
+  return (
+    <>
+      <button
+        id={id}
+        type="button"
+        className="support-launch support-launch--chrome icon-btn"
+        aria-label="Support"
+        title="Support"
+        aria-haspopup="dialog"
+        aria-expanded={false}
+        aria-busy={activation.support}
+        onClick={() => activation.openSupport(true)}
+      >
+        <IconHelp size={18} />
+      </button>
+      <label className="gate-support-label" htmlFor={id} aria-hidden="true">
+        {activation.support ? "Loading support…" : "Support"}
+      </label>
+    </>
+  );
+}
+
 type Seat = {
+  readonly pending?: boolean;
   readonly node: HTMLElement | null;
   readonly place: (node: HTMLElement | null) => void;
 };
@@ -42,8 +80,12 @@ const RouteContext = createContext<GuideRouteId | null>(null);
 
 /** An empty seat in a screen's chrome row. The help key is portalled into it. */
 export function GateHelpSeat(): ReactElement {
-  const { place } = useContext(SeatContext);
-  return <span ref={place} className="gate-seat" />;
+  const { place, pending } = useContext(SeatContext);
+  return (
+    <span ref={place} className="gate-seat">
+      {pending && <RequestSupport />}
+    </span>
+  );
 }
 
 /** The seat the screen on show has drawn, or null while it has drawn none. */
@@ -74,7 +116,10 @@ export function GateHost({
   useLayoutEffect(enterGate, []);
   const [node, place] = useState<HTMLElement | null>(null);
   const [route, setRoute] = useState<GuideRouteId | null>(null);
-  const seat = useMemo(() => ({ node, place }), [node]);
+  const pending = !wrappers.some(
+    (entry) => entry.id === "support" && entry.Gate,
+  );
+  const seat = useMemo(() => ({ node, place, pending }), [node, pending]);
   const gates = [...wrappers]
     .filter((entry) => entry.Gate !== undefined)
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
