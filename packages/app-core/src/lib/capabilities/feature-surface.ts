@@ -12,15 +12,13 @@ import type { Feature } from "./features.js";
 /**
  * Optional capabilities with no Pages code behind them. Each exists so an
  * operator can name it in a policy — prohibit it, or leave it out of a
- * distribution — and its module registers nothing: External telemetry has no
- * collector, Certificate authority no Host issuance surface, and Household
- * sharing no members or share action (`modules/<id>/runtime.ts` say so). A
+ * distribution. Certificate authority has no Host issuance surface and
+ * Household sharing has no members or share action. A
  * switch for one changes nothing a person can see, so Settings draws none
  * (ADR 0158). Trusted contacts left this set when its module registered the
  * Settings › Trusted contacts tab.
  */
 export const NO_SURFACE: ReadonlySet<CapabilityId> = new Set([
-  "telemetry.external",
   "enterprise.ca-administration",
   "sharing.household",
 ]);
@@ -43,9 +41,10 @@ export const NEEDS_IDENTITY_API: ReadonlySet<CapabilityId> = new Set([
 export type SurfaceContext = Readonly<{
   /** An Identity API is named in Settings. */
   identityApi: boolean;
+  telemetryRelay?: boolean;
 }>;
 
-/** Without being told otherwise, nothing is withheld for want of a service. */
+/** Assume an Identity API by default. Pages explicitly names relay availability. */
 const SERVICE_NAMED: SurfaceContext = { identityApi: true };
 
 /**
@@ -64,6 +63,7 @@ export function shown(
 ): Feature {
   const hidden = (id: CapabilityId) =>
     (NO_SURFACE.has(id) ||
+      (id === "telemetry.external" && !context.telemetryRelay) ||
       (!context.identityApi && NEEDS_IDENTITY_API.has(id))) &&
     plan?.capabilities[id]?.approved !== true;
   return feature.capabilities.some(hidden)
