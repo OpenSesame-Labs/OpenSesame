@@ -15,10 +15,10 @@ import { gcpKeyFile, installGcpKey } from "../native-gcp.test-support.js";
 import { nativeOAuthGuard } from "../native-oauth-session.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vaultStore } from "../vault/store.js";
+import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vfsFlush } from "../vfs.js";
 import { aiConnectionDraft } from "./presets.js";
 import {
@@ -30,6 +30,7 @@ import { AI_CONNECTION_CLASSIFICATION, readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
 import { TOKEN, vertexFixture } from "./vertex-http.test-support.js";
 import type { VertexAiDraft } from "./vertex-target.js";
+
 installGcpKey();
 const releases: (() => void)[] = [];
 afterEach(() => {
@@ -50,7 +51,7 @@ function selectedConnection(id: string) {
     : null;
 }
 async function prepare() {
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const http = await vertexFixture();
   releases.push(bindAiConnectionTransport(http.port));
   releases.push(
@@ -115,7 +116,7 @@ async function coldReload() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 it.each([
