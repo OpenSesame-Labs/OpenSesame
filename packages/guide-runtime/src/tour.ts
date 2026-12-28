@@ -304,6 +304,10 @@ function mustRecheck(
   );
 }
 
+function isAppearance(wait: WaitInstruction | null): boolean {
+  return wait?.subject === "target" && wait.event === "appear";
+}
+
 /** Holds a presented step until the person moves it, or does what it waits for. */
 async function holdBeat(
   ctx: TourContext,
@@ -315,12 +319,8 @@ async function holdBeat(
   const { ports } = host;
   const until = beat.until;
   const nextTarget = plan.beats[beat.ordinal + 1]?.target ?? null;
-  // Back revisits an action that may already have revealed a control. Keep
-  // this step open even when that control has scrolled out of view.
-  const mountedCounts =
-    arrived === "back" &&
-    until?.subject === "target" &&
-    until.event === "appear";
+  // Back can revisit a control that is mounted but now offscreen.
+  const mountedCounts = arrived === "back" && isAppearance(until);
   let missing = degraded;
   for (;;) {
     const holds = until !== null && alreadyHolds(ports, until, mountedCounts);
