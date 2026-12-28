@@ -14,13 +14,7 @@
  * origin, resolves to nothing, so a step cannot walk a credential to a site it
  * was not made for.
  */
-import {
-  type BoundaryValue,
-  isJsonObject,
-  isNumber,
-  isString,
-  ownBytes,
-} from "@opensesame/os-domain";
+import { isJsonObject, ownBytes } from "@opensesame/os-domain";
 import {
   type BackupStore,
   type RecoveryRecipient,
@@ -29,164 +23,31 @@ import {
 } from "./backup";
 import { sha256Hex } from "./bytes";
 import { generatePassword } from "./password";
-import { type StandardProfile, validStandard } from "./standard-profile";
+
 import type { SealedKv } from "./store";
 
-/** How the runner proves a credential works by using it (`verify_login`). */
-export interface LoginProfile {
-  url: string;
-  usernameSelector?: string;
-  passwordSelector: string;
-  submitSelector: string;
-  /** Present only once signed in. */
-  signedInSelector: string;
-  /** Present only when the site refuses the credential. */
-  rejectedSelector?: string;
-}
+import {
+  CURRENT_PASSWORD,
+  type CandidateRecord,
+  type CandidateSummary,
+  HANDLE,
+  KEEP_PROMOTED,
+  type RunContext,
+  type VaultEntry,
+  decodeCandidate,
+  decodeEntry,
+  decodeJwk,
+  hasText,
+} from "./vault-codec";
 
-export interface VaultEntry {
-  origin: string;
-  username: string;
-  password: string;
-  /** The value before the last promotion: kept until the next one (ADR 0076 §3.5). */
-  previous?: string;
-  login?: LoginProfile;
-  standard?: StandardProfile;
-  updatedAt: number;
-}
-
-export type CandidateState = "generated" | "sealed" | "promoted";
-
-interface CandidateRecord {
-  confirmed?: boolean;
-  handle: string;
-  origin: string;
-  runId: string;
-  value: string;
-  state: CandidateState;
-  createdAt: number;
-}
-
-/** What a held candidate is, without its value. */
-export interface CandidateSummary {
-  handle: string;
-  origin: string;
-  state: CandidateState;
-  createdAt: number;
-}
-
-export interface RunContext {
-  runId: string;
-  origin: string;
-}
-
-export const CURRENT_PASSWORD = "current_password";
-const HANDLE = /^candidate:[A-Za-z0-9-]{8,64}$/;
-/** Promoted candidates kept beyond this many are forgotten, oldest first. */
-const KEEP_PROMOTED = 8;
-
-function hasText(value: BoundaryValue): value is string {
-  return isString(value) && value.length > 0;
-}
-
-function decodeProfile(value: BoundaryValue): LoginProfile | undefined {
-  if (!isJsonObject(value)) return undefined;
-  const { url, usernameSelector, passwordSelector, submitSelector } = value;
-  const { signedInSelector, rejectedSelector } = value;
-  if (
-    !hasText(url) ||
-    !hasText(passwordSelector) ||
-    !hasText(submitSelector) ||
-    !hasText(signedInSelector)
-  ) {
-    return undefined;
-  }
-  const profile: LoginProfile = {
-    url,
-    passwordSelector,
-    submitSelector,
-    signedInSelector,
-  };
-  if (hasText(usernameSelector)) profile.usernameSelector = usernameSelector;
-  if (hasText(rejectedSelector)) profile.rejectedSelector = rejectedSelector;
-  return profile;
-}
-
-function decodeEntry(value: BoundaryValue): VaultEntry | null {
-  if (!isJsonObject(value)) return null;
-  const { origin, username, password, previous, login, updatedAt } = value;
-  if (!hasText(origin) || !isString(username) || !hasText(password)) {
-    return null;
-  }
-  const entry: VaultEntry = {
-    origin,
-    username,
-    password,
-    updatedAt: isNumber(updatedAt) ? updatedAt : 0,
-  };
-  if (hasText(previous)) entry.previous = previous;
-  const profile = decodeProfile(login);
-  if (profile) entry.login = profile;
-  const spec = value.standard;
-  if (
-    !profile &&
-    isJsonObject(spec) &&
-    hasText(spec.change) &&
-    hasText(spec.login) &&
-    hasText(spec.account)
-  ) {
-    const standard = {
-      change: spec.change,
-      login: spec.login,
-      account: spec.account,
-    };
-    if (validStandard(standard, origin)) entry.standard = standard;
-  }
-  return entry;
-}
-
-const STATES: readonly CandidateState[] = ["generated", "sealed", "promoted"];
-
-function candidateState(value: BoundaryValue): CandidateState | null {
-  return STATES.find((state) => state === value) ?? null;
-}
-
-function decodeCandidate(value: BoundaryValue): CandidateRecord | null {
-  if (!isJsonObject(value)) return null;
-  const { handle, origin, runId, value: secret, createdAt } = value;
-  const state = candidateState(value.state);
-  if (
-    !hasText(handle) ||
-    !HANDLE.test(handle) ||
-    !hasText(origin) ||
-    !hasText(runId) ||
-    !hasText(secret) ||
-    state === null ||
-    !isNumber(createdAt)
-  ) {
-    return null;
-  }
-  return {
-    handle,
-    origin,
-    runId,
-    value: secret,
-    state,
-    createdAt,
-    confirmed: value.confirmed === true,
-  };
-}
-
-/** A public key as stored: only the members a recovery recipient has. */
-function decodeJwk(value: BoundaryValue): JsonWebKey | null {
-  if (!isJsonObject(value)) return null;
-  const jwk: JsonWebKey = {};
-  for (const member of ["kty", "n", "e", "alg"] as const) {
-    const held = value[member];
-    if (isString(held)) jwk[member] = held;
-  }
-  return jwk;
-}
+export {
+  CURRENT_PASSWORD,
+  type CandidateState,
+  type CandidateSummary,
+  type LoginProfile,
+  type RunContext,
+  type VaultEntry,
+} from "./vault-codec";
 
 export interface VaultOptions {
   now?: () => number;
@@ -295,7 +156,13 @@ export class RunnerVault {
 
   /** Generate a candidate for this run. The value goes to the sealed store and nowhere else. */
   async generate(ctx: RunContext, handle: string): Promise<boolean> {
-    if (!this.candidateName(handle) || (await this.candidate(handle)))
+    if (
+      (await this.candidates()).some(
+        (c) => c.origin === ctx.origin && c.review,
+      ) ||
+      !this.candidateName(handle) ||
+      (await this.candidate(handle))
+    )
       return false;
     await this.saveCandidate({
       handle,
@@ -370,9 +237,44 @@ export class RunnerVault {
     return matches.length === 1 ? (matches[0]?.value ?? null) : null;
   }
 
+  // Persist before dispatch. A missing click response cannot prove the site
+  // kept the old password. Never clear this on tab, run or worker teardown.
+  async beginSubmission(ctx: RunContext) {
+    const entry = await this.getEntry(ctx.origin);
+    if (!entry) return false;
+    const records: CandidateRecord[] = [];
+    for (const item of await this.candidates()) {
+      if (item.origin !== ctx.origin) continue;
+      if (item.review) return false;
+      const record = await this.mine(item.handle, ctx);
+      if (record?.state === "sealed") records.push(record);
+    }
+    const record = records[0];
+    if (records.length !== 1 || !record || record.confirmed) return false;
+    await this.saveCandidate({ ...record, submittedFor: entry.username });
+    return (
+      (await this.mine(record.handle, ctx))?.submittedFor === entry.username
+    );
+  }
+
+  // A person can attest to a separate manual recovery after the run ends.
+  // Retain the sealed backup. Never turn a manual acknowledgement into proof.
+  async retireAfterRecovery(handle: string) {
+    const record = await this.candidate(handle);
+    if (record?.state !== "sealed" || record.submittedFor === undefined)
+      return false;
+    await this.saveCandidate({ ...record, state: "retired" });
+    return true;
+  }
+
   async confirmForm(ctx: RunContext, handle: string) {
     const candidate = await this.mine(handle, ctx);
-    if (candidate?.state !== "sealed") return false;
+    if (
+      candidate?.state !== "sealed" ||
+      candidate.submittedFor === undefined ||
+      candidate.submittedFor !== (await this.getEntry(ctx.origin))?.username
+    )
+      return false;
     await this.saveCandidate({ ...candidate, confirmed: true });
     return true;
   }
@@ -381,9 +283,15 @@ export class RunnerVault {
   async promote(ctx: RunContext, handle: string): Promise<boolean> {
     const record = await this.mine(handle, ctx);
     const entry = await this.getEntry(ctx.origin);
-    if (!record || !entry || (entry.standard && !record.confirmed))
+    if (
+      !record ||
+      !entry ||
+      !record.confirmed ||
+      record.submittedFor !== entry.username
+    )
       return false;
-    if (record.state === "generated") return false;
+    if (record.state === "promoted") return entry.password === record.value;
+    if (record.state !== "sealed") return false;
     if (entry.password !== record.value) {
       const next: Omit<VaultEntry, "updatedAt"> = {
         origin: entry.origin,
@@ -394,9 +302,7 @@ export class RunnerVault {
       if (entry.standard) next.standard = entry.standard;
       await this.putEntry(next);
     }
-    if (record.state !== "promoted") {
-      await this.saveCandidate({ ...record, state: "promoted" });
-    }
+    await this.saveCandidate({ ...record, state: "promoted" });
     return true;
   }
 
@@ -416,12 +322,16 @@ export class RunnerVault {
     for (const name of await this.kv.names("cand.")) {
       const record = decodeCandidate(await this.kv.getJson(name));
       if (record) {
-        rows.push({
+        const summary: CandidateSummary = {
           handle: record.handle,
           origin: record.origin,
           state: record.state,
           createdAt: record.createdAt,
-        });
+        };
+        if (record.state === "sealed" && record.submittedFor !== undefined) {
+          summary.review = record.confirmed ? "verified" : "uncertain";
+        }
+        rows.push(summary);
       }
     }
     return rows.sort((a, b) => a.createdAt - b.createdAt);
