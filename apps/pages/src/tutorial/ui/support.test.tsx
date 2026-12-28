@@ -1,6 +1,10 @@
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
 import { GUIDE_GOALS } from "@opensesame/app-core/tutorial/registry/goals.js";
 import {
+  IDENTITY_GOALS,
+  IDENTITY_HELP,
+} from "@opensesame/app-core/tutorial/registry/identity-goals.js";
+import {
   noteWebMcpAccepted,
   noteWebMcpRegistered,
   resetWebMcpRegistrationForTests,
@@ -178,6 +182,12 @@ describe("support panel", () => {
     await waitFor(() => expect(field.disabled).toBe(false));
   });
 
+  const topic = IDENTITY_HELP.find(
+    (item) => item.id === "help.identity.account.add",
+  );
+  const walkthrough = IDENTITY_GOALS.find((goal) => goal.id === topic?.goal);
+  if (!topic || !walkthrough) throw new Error("Missing account help");
+
   it("labels an answer with the written help it cited and offers its walkthrough", async () => {
     const user = userEvent.setup();
     mount(
@@ -194,13 +204,11 @@ describe("support panel", () => {
       ),
     ).toBeTruthy();
     expect(
-      screen.getByText(
-        "Drawn from the written help: “How do I let someone sign in?”.",
-      ),
+      screen.getByText(`Drawn from the written help: “${topic.title}”.`),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "Show me: Set up sign-in for others",
+        name: `Show me: ${walkthrough.title}`,
       }),
     ).toBeTruthy();
     expect(screen.queryByText(/sources:/)).toBeNull();
@@ -219,11 +227,11 @@ describe("support panel", () => {
     const note = await screen.findByText(
       /Check this reply against the written help/,
     );
-    expect(note.textContent).toContain("“How do I let someone sign in?”");
-    expect(note.textContent).toContain("Add a sign-in provider");
+    expect(note.textContent).toContain(`“${topic.title}”`);
+    expect(note.textContent).toContain(topic.answer);
     expect(
       screen.getByRole("button", {
-        name: "Show me: Set up sign-in for others",
+        name: `Show me: ${walkthrough.title}`,
       }),
     ).toBeTruthy();
   });
