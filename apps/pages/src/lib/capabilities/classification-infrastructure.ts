@@ -51,6 +51,7 @@ const CORE_INFRA = [
   "identifier",
   "probe-failure",
   "opener-policy",
+  "app-path",
   "bounded-response",
   // A lazy chunk a newer deploy replaced, told as a stale page (ADR 0188).
   "chunk-load",
