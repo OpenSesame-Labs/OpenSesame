@@ -26,9 +26,7 @@ export function deferred<T>() {
   return { promise, resolve };
 }
 export const sealRuntimeVault = () => sealTestVault(vaultStore);
-export async function runtimeFixture(
-  seal = () => vaultStore.create(runtimePassword),
-) {
+export async function runtimeFixture(seal = sealRuntimeVault) {
   await vaultStore.flushPendingWrites();
   await vfsFlush();
   await kvFlush();
