@@ -32,6 +32,30 @@ function range(mode: string | undefined) {
       return [-1, count] as const;
   }
 }
+type Fixture = Awaited<ReturnType<typeof resetFixture>>;
+function credentialFor(fixture: Fixture) {
+  const account = {
+    origin: fixture.origin,
+    username: "person@example.test",
+    password: fixture.initial,
+  };
+  if (fixture.standard)
+    return {
+      ...account,
+      loginUrl: fixture.standard.login,
+      changeUrl: fixture.standard.change,
+      accountUrl: fixture.standard.account,
+    };
+  return {
+    ...account,
+    loginUrl: `${fixture.origin}/login`,
+    usernameSelector: "[name=email]",
+    passwordSelector: "[name=password]",
+    submitSelector: "#save",
+    signedInSelector: "#welcome",
+    rejectedSelector: "#denied",
+  };
+}
 const [first, last] = range(process.env.RECOVERY_BENCH);
 const recovery = first >= 0;
 const build = process.env.RECOVERY_BUILD ?? ".output/chrome-mv3";
@@ -132,27 +156,7 @@ for (let idCase = first; idCase < last; idCase++)
           await expect(page.locator("#hint")).toContainText(
             "Recovery key pinned",
           );
-          const profile: Record<string, string> & { username: string } =
-            fixture.standard
-              ? {
-                  origin: fixture.origin,
-                  username: "person@example.test",
-                  password: fixture.initial,
-                  loginUrl: fixture.standard.login,
-                  changeUrl: fixture.standard.change,
-                  accountUrl: fixture.standard.account,
-                }
-              : {
-                  origin: fixture.origin,
-                  username: "person@example.test",
-                  password: fixture.initial,
-                  loginUrl: `${fixture.origin}/login`,
-                  usernameSelector: "[name=email]",
-                  passwordSelector: "[name=password]",
-                  submitSelector: "#save",
-                  signedInSelector: "#welcome",
-                  rejectedSelector: "#denied",
-                };
+          const profile = credentialFor(fixture);
           await page
             .getByText(
               fixture.standard
