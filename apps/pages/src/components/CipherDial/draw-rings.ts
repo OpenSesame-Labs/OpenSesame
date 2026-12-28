@@ -5,6 +5,12 @@ import { drawOverlay } from "./draw-overlay-index.js";
 import { drawTickRingGlyphs } from "./draw-tick-ring.js";
 import type { DialLayout, RingSpec } from "./layout-types.js";
 
+/** Limit the combined backing stores of the dial's overlapping phone layers. */
+export function dialPixelRatio(narrow: boolean): number {
+  const ratio = window.devicePixelRatio || 1;
+  return narrow ? Math.min(1.5, ratio) : ratio;
+}
+
 export function paintRingLayer(
   g: CanvasRenderingContext2D,
   layout: DialLayout,
@@ -44,7 +50,7 @@ export function paintDialStaticFrame(input: {
   overlay: HTMLCanvasElement | null;
 }): void {
   const { layout, rings, lit, ink, ringCanvasRefs, overlay } = input;
-  const d = window.devicePixelRatio || 1;
+  const d = dialPixelRatio(layout.narrow);
   for (const q of rings) {
     const cv = ringCanvasRefs.get(q.i);
     const g = cv?.getContext("2d");
