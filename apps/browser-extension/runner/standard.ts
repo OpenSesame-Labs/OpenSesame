@@ -1,4 +1,6 @@
 import { decide } from "@opensesame/cua-password-reset/control-decision";
+import { awaitAccount } from "./handoff";
+import { localLabel } from "./local-label";
 import { modelLabel, unchanged } from "./observation";
 import type { StepPages } from "./ports";
 import { semanticBoard } from "./semantic-board";
@@ -37,7 +39,7 @@ export async function observeForm(
 }
 
 export function planForm(fields: StandardField[], task: FormTask) {
-  const normalized = semanticBoard(fields);
+  const normalized = semanticBoard(fields.map(localLabel));
   if (!normalized) return null;
   // The isolated observer has already required a single POST form with
   // browser-standard field purposes, one submit, and no conflicting inputs.
@@ -87,25 +89,12 @@ export async function standardChange(
   return act({ ...choice, type: "fill", value: candidate });
 }
 
-async function signedIn(
-  pages: StepPages,
-  profile: StandardProfile,
-  username: string,
-) {
-  const until = Date.now() + 6000;
-  while (Date.now() < until) {
-    await pause();
-    if (await pages.account?.(profile.account, username).catch(() => false))
-      return true;
-  }
-  return false;
-}
-
 export async function standardLogin(
   pages: StepPages,
   profile: StandardProfile,
   username: string,
   candidate: string,
+  active: () => Promise<boolean>,
 ) {
   const act = async (step: FormAction) =>
     (await pages.standard?.(profile.login, "login", step)) === "ok";
@@ -129,8 +118,9 @@ export async function standardLogin(
       return (
         move.action === "login" &&
         field.kind === "button" &&
+        (await active()) &&
         (await act({ ...choice, type: "click", candidate, username })) &&
-        signedIn(pages, profile, username)
+        awaitAccount(pages, profile.account, username, active)
       );
     const value = valueFor(move.action, field);
     if (!value || !(await act({ ...choice, type: "fill", value })))

@@ -214,6 +214,8 @@ export class FakeBrowser {
 
   private windowsApi() {
     return {
+      getAll: async () =>
+        Array.from(this.tabs.values(), (t) => ({ incognito: t.incognito })),
       create: async (props: { incognito: boolean; url: string }) => {
         const windowId = 100 + this.nextId;
         const tab = this.open(props.url, props.incognito, windowId, true);

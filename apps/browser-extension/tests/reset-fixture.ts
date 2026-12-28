@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
+import type { RunnerStepOutcome } from "@opensesame/api-client";
 import { listen, resetSite } from "./reset-site";
+import { rotationHost } from "./rotation-host";
 
 interface StepOutcome {
   outcome: string;
@@ -15,6 +17,15 @@ function succeeded(o: StepOutcome) {
     (o.outcome === "presence" && o.presence !== "Present") ||
     (o.outcome === "verified" && o.verified !== "Works")
   );
+}
+/** The executor asks for another step until the last one, then reports the end. */
+async function advanced(
+  executor: Awaited<ReturnType<typeof rotationHost>>,
+  outcome: RunnerStepOutcome,
+  last: boolean,
+) {
+  const completed = await executor.answer(outcome).catch(() => false);
+  return completed === (last ? true : undefined);
 }
 export async function resetFixture(
   id = 0,
@@ -32,6 +43,10 @@ export async function resetFixture(
       ? (site.standard as { login: string; change: string; account: string })
       : undefined;
   const handle = `candidate:${crypto.randomUUID()}`;
+  const executor =
+    standard && process.env.ROTATION_HOST === "rust"
+      ? await rotationHost(standard.change, site.needConfirm, handle)
+      : null;
   const requests = [
     { step: "navigate", url: `${origin}/change` },
     { step: "wait_for", selector: "[name=new]" },
@@ -104,7 +119,7 @@ export async function resetFixture(
         return send({
           run_id: run.id,
           seq,
-          request: requests[seq],
+          request: executor?.request() ?? requests[seq],
           secrets_returned: false,
           claim_expires_at: run.expires_at,
         });
@@ -126,9 +141,12 @@ export async function resetFixture(
         });
       case `/api/v1/agent/runs/fixture/steps/${seq}/outcome`: {
         const { outcome: o } = JSON.parse(body);
-        mark(`${seq}-${requests[seq]?.step}`);
-        if (o.outcome !== expected[seq] || !succeeded(o))
-          failure = `failed ${requests[seq]?.step}`;
+        const step = executor?.request()?.step ?? requests[seq]?.step;
+        mark(`${seq}-${step}`);
+        const landed = executor
+          ? await advanced(executor, o, seq + 1 === requests.length)
+          : o.outcome === expected[seq] && succeeded(o);
+        if (!landed) failure = `failed ${step}`;
         else seq++;
         return send({ status: "settled" });
       }
@@ -146,10 +164,12 @@ export async function resetFixture(
     times,
     status: () => ({
       seq,
+      executor: executor ? "rotation-web" : undefined,
       failure,
       ...site.metrics(),
     }),
     close() {
+      executor?.close();
       site.close();
       host.close();
     },
