@@ -16,6 +16,7 @@ import {
   chooseCapabilities,
 } from "./local-access-journey.mjs";
 import { expect } from "./patient-expect.mjs";
+import { syncedPasskey } from "./synced-passkey.mjs";
 
 export const root = fileURLToPath(new URL("../../../..", import.meta.url));
 
@@ -146,12 +147,13 @@ function openConsentWith(harness) {
     );
     await popup.setViewportSize({ width, height: 900 });
     const device = await authenticator(popup, credentials);
-    const password = popup.getByLabel("Password", { exact: true });
-    await expect(password).toBeVisible();
-    await tabTo(popup, password);
-    await expect(password).toBeFocused();
-    await popup.keyboard.insertText("Cedar-lantern-47-river!");
-    await expect(password).toHaveValue("Cedar-lantern-47-river!");
+    const passkey = popup.getByRole("button", {
+      name: "Unlock with passkey",
+      exact: true,
+    });
+    await expect(passkey).toBeVisible();
+    await tabTo(popup, passkey);
+    await expect(passkey).toBeFocused();
     await popup.keyboard.press("Enter");
     if (watch.kind === "watch") await watch.run(popup);
     await expect(
@@ -218,6 +220,7 @@ async function seedVault({ harness, browser, origin, fixture }) {
   // still advance. assertClockRollbackRefusal moves wall time backwards
   // explicitly.
   await context.clock.setFixedTime(new Date("2026-09-10T00:00:00Z"));
+  await syncedPasskey()(context, origin);
   await context.route(`${origin}/fixture`, (route) =>
     route.fulfill({
       contentType: "text/html",
