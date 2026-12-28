@@ -28,7 +28,10 @@ import {
 import { ownedSpeechAudio } from "@opensesame/app-core/lib/ai-connections/speech-tls.test-support.js";
 import { bindAiConnectionTransport } from "@opensesame/app-core/lib/ai-connections/transport.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
-import { runtimeFixture } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import {
+  runtimeFixture,
+  sealRuntimeVault,
+} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -55,7 +58,7 @@ async function setup(
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("File", NodeFile);
   vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   closes.push(vault.close);
   const timer = globalThis.setTimeout;
   vi.spyOn(globalThis, "setTimeout").mockImplementation((fn, ms, ...args) =>
