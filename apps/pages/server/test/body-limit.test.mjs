@@ -209,14 +209,14 @@ it("lists and quits while playback is waiting", { timeout: 1000 }, async () => {
   store.record(last);
   const lines = [];
   const input = new PassThrough();
-  const commands = relayCommands(input, store, {
-    log: (line) => lines.push(line),
-    table: (rows) => lines.push(rows.length),
-  });
+  const commands = relayCommands(input, store, (line) => lines.push(line));
   input.write(`replay ${first.session}\nlist\nquit\n`);
   await commands;
   assert.ok(input.isPaused());
-  assert.deepEqual(lines, [1]);
+  const [{ started }] = store.list();
+  assert.deepEqual(lines, [
+    `${first.session}  ${started}  events 1  errors 1  slow 0`,
+  ]);
 });
 
 it("only accepts the closed event vocabulary and expires timelines", () => {
