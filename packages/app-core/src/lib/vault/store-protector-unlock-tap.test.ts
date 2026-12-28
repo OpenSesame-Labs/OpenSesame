@@ -4,6 +4,7 @@
  * The WebAuthn prompt needs a real authenticator, so it is a stand-in here;
  * the capsules, the wrap, the lockout and the header run for real.
  */
+
 import {
   type AgeWebauthnProtectorRecord,
   type ProtectionContext,
@@ -11,8 +12,9 @@ import {
   WrongPasswordError,
   randomBytes,
 } from "@opensesame/vault-core";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvGet, kvSet } from "../kv.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import {
   type AgeWebauthnCrypto,
   enrollAgeWebauthn,
@@ -22,7 +24,6 @@ import { ProtectionError } from "./protection/errors.js";
 import { sealAuthenticatedManifest } from "./protection/manifest-auth.js";
 import {
   HEADER_KEY,
-  PASSWORD,
   clearVaultSurface,
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
@@ -73,7 +74,7 @@ type Fixture = {
 /** A vault with a recovery key (to read the root back from) and its header. */
 async function fixture(): Promise<Fixture> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const candidate = await store.protection.enrollCandidate("recovery-key");
   await store.protection.commitEnrollment(candidate.operationId);
   const root = await store.protection.openRecoveryKey(
@@ -266,23 +267,28 @@ describe("unlock with a passkey capsule enrolled in the manifest", () => {
     return f;
   }
 
-  it("opens through the passkey road, though the header holds no passkey", async () => {
+  function answerCapsule(prfOutput: ArrayBuffer) {
+    vi.mocked(
+      unlockMethodsSeams.getPasskeyUnlockCeremonyFor,
+    ).mockImplementationOnce(async (records) => {
+      const record = records[1];
+      if (!record) throw new Error("Missing passkey capsule");
+      return { record, credentialIdB64: record.credentialIdB64, prfOutput };
+    });
+  }
+  it("opens through a manifest passkey distinct from the primary", async () => {
     const prf = randomBytes(32).slice().buffer;
     const f = await withCapsule(prf);
-    Object.assign(unlockMethodsSeams, {
-      getPasskeyUnlockCeremony: async () => prf,
-    });
+    answerCapsule(prf);
     const locked = f.locked();
-    expect(locked.getSnapshot().header?.unlocks?.passkey).toBeUndefined();
+
     await locked.unlockWithPasskey();
     expect(locked.getSnapshot().status).toBe("unlocked");
   });
 
   it("counts an authenticator whose output opens no capsule", async () => {
     const f = await withCapsule(randomBytes(32).slice().buffer);
-    Object.assign(unlockMethodsSeams, {
-      getPasskeyUnlockCeremony: async () => randomBytes(32).slice().buffer,
-    });
+    answerCapsule(randomBytes(32).slice().buffer);
     const locked = f.locked();
     await expect(locked.unlockWithPasskey()).rejects.toBeInstanceOf(
       WrongPasswordError,
