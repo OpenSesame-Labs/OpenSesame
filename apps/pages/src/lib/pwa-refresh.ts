@@ -22,3 +22,14 @@ export function installPwaRefresh(check: () => Promise<boolean>): () => void {
   void check();
   return () => document.removeEventListener("visibilitychange", onVisible);
 }
+
+// Registration and release checks run immediately. Download the selected
+// offline files only once this document needs the approved modules.
+let start: () => void;
+export const offlineReady = new Promise<void>((resolve) => {
+  start = resolve;
+});
+
+export function allowOfflineDownloads(): void {
+  start();
+}

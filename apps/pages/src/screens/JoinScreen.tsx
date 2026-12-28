@@ -32,7 +32,7 @@ import {
 } from "../components/Icons.js";
 import { StatusMark } from "../components/StatusMark.js";
 import { Wordmark } from "../components/Wordmark.js";
-import { useSupportRoute } from "../tutorial/session.js";
+import { useSupportRoute } from "../tutorial/support-context.js";
 import { JoinSaid, JoinStepBody } from "./join/JoinSteps.js";
 import { type JoinCeremony, useJoinCeremony } from "./join/useJoinCeremony.js";
 import { useJoinLanding } from "./join/useJoinLanding.js";
