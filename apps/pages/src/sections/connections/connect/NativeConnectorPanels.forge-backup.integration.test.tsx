@@ -2,6 +2,10 @@
 
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
+import {
+  bitbucketBackupToken,
+  nativeBitbucketBackupFixture,
+} from "@opensesame/app-core/lib/native-bitbucket-backup.test-support.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import {
   gitlabBackupToken,
@@ -10,7 +14,7 @@ import {
 import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 
@@ -23,7 +27,11 @@ import {
 
 declareConnectionsTutorial();
 
-type ApiFixture = Awaited<ReturnType<typeof nativeGitlabBackupFixture>>;
+type ApiFixture = Awaited<
+  ReturnType<
+    typeof nativeGitlabBackupFixture | typeof nativeBitbucketBackupFixture
+  >
+>;
 type ApiBackup = {
   id: string;
   name: string;
@@ -211,5 +219,37 @@ describe("GitLab", () => {
     expect(fixture.state.requests.at(-1)?.url).toBe(
       "/api/v4/projects?membership=true&simple=true&per_page=20&page=1",
     );
+  });
+});
+
+describe("Bitbucket", () => {
+  const accountOnly = apiBackup({
+    id: "bitbucket",
+    name: "Bitbucket",
+    token: bitbucketBackupToken,
+    start: () => nativeBitbucketBackupFixture(sealRuntimeVault),
+    parameters: {
+      backup_owner: "owned-workspace",
+      backup_repo: "sealed-vault",
+      backup_branch: branch,
+    },
+    fields: {
+      "Backup repository owner (optional)": "owned-workspace",
+      "Backup repository name (optional)": "sealed-vault",
+      [optionalBranch]: branch,
+    },
+    filePath: "/src/",
+    userUrl: "/2.0/user",
+    prefix: "/2.0/repositories/owned-workspace/sealed-vault",
+  });
+  it("preserves a fresh API-token account-only connection and optional blank repository fields", async () => {
+    const { fixture, start } = accountOnly();
+    await waitFor(() =>
+      expect(newRows("bitbucket", fixture.saved.connectionId)).toHaveLength(1),
+    );
+    expect(screen.queryByRole("form", { name: "Back up vault" })).toBeNull();
+    expect(fixture.state.requests.slice(start).map((row) => row.url)).toEqual([
+      "/2.0/user",
+    ]);
   });
 });
