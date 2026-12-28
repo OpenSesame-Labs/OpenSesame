@@ -1,8 +1,6 @@
-import { createDecipheriv } from "node:crypto";
-import { createItem, readVaultFile } from "@opensesame/vault-core";
+import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readDeviceRows } from "./device-connector-records.js";
-import { ensureDeviceIdentityKey } from "./device-identity-key.js";
 import { kvFlush } from "./kv.js";
 import { configureNativeBrowserOAuthConnector } from "./native-browser-oauth-connectors.js";
 import { openNativeCodebergBackup } from "./native-codeberg-backup.js";
@@ -13,15 +11,13 @@ import {
   nativeCodebergBackupFixture,
 } from "./native-codeberg-backup.test-support.js";
 import { readNativeConnector } from "./native-connector-store.js";
-import { createProject, setActiveProject } from "./projects.js";
+import { verifyRestore } from "./native-repository-backup.test-support.js";
+import { setActiveProject } from "./projects.js";
 import {
   type SecretBackendBackupHandle,
   backUpVaultToSecretBackend,
-  restoreVaultFromSecretBackend,
 } from "./secret-backends/backup-transfer.js";
-import { sealTestVault, testVaultKey } from "./vault/passkey.test-support.js";
-import { VaultStore, vaultStore } from "./vault/store.js";
-import { vfsFlush } from "./vfs.js";
+import { vaultStore } from "./vault/store.js";
 
 let fixture: Awaited<ReturnType<typeof nativeCodebergBackupFixture>>;
 const handles: SecretBackendBackupHandle[] = [];
@@ -65,18 +61,6 @@ async function prepared() {
 function createInput(notes: string) {
   return { name: "Encrypted vault", kind: "note" as const, notes, secret: "" };
 }
-async function destination() {
-  const project = await createProject(`Restore ${crypto.randomUUID()}`);
-  await setActiveProject(project.id);
-  const vault = new VaultStore();
-  await sealTestVault(vault);
-  await vault.enrollPin("68391527");
-  const kept = createItem("note", "Existing destination note");
-  await vault.saveItem(kept);
-  const identity = await ensureDeviceIdentityKey(vault.getSnapshot().tomb);
-  return { vault, kept, identity };
-}
-
 it("uses actual Contents/ref TLS requests and independently decrypts ciphertext, then restores into a separate passkey vault", async () => {
   await vaultStore.enrollPin("83619472");
   const { entry, handle, backup, stored } = await prepared();
@@ -90,63 +74,7 @@ it("uses actual Contents/ref TLS requests and independently decrypts ciphertext,
   expect([...fixture.local.files.values()].join()).not.toContain(
     codebergBackupToken,
   );
-  const file = readVaultFile(stored.notes);
-  const raw = await testVaultKey(file.header);
-  try {
-    const encrypted = Buffer.from(file.body.ctB64, "base64");
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      raw,
-      Buffer.from(file.body.ivB64, "base64"),
-      { authTagLength: 16 },
-    );
-    decipher.setAAD(Buffer.from(`vault-seal\0${file.tomb}\0body`));
-    decipher.setAuthTag(encrypted.subarray(-16));
-    const body = Buffer.concat([
-      decipher.update(encrypted.subarray(0, -16)),
-      decipher.final(),
-    ]).toString();
-    expect(body).toContain(entry.value);
-    const target = await destination();
-    try {
-      await expect(
-        restoreVaultFromSecretBackend(
-          handle,
-          backup.id,
-          "wrong source PIN",
-          target.vault,
-        ),
-      ).rejects.toThrow();
-      expect(target.vault.getSnapshot().items).toEqual([
-        expect.objectContaining({ id: target.kept.id }),
-      ]);
-      await expect(
-        restoreVaultFromSecretBackend(handle, backup.id, raw, target.vault),
-      ).resolves.toBe(1);
-      await expect(
-        restoreVaultFromSecretBackend(handle, backup.id, raw, target.vault),
-      ).resolves.toBe(0);
-      await target.vault.flushPendingWrites();
-      await vfsFlush();
-      target.vault.lock();
-      await expect(target.vault.unlockWithPin("83619472")).rejects.toThrow();
-      await target.vault.unlockWithPin("68391527");
-      expect(target.vault.getSnapshot().items).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id: target.kept.id }),
-          expect.objectContaining({ id: entry.id, value: entry.value }),
-        ]),
-      );
-      expect(
-        (await ensureDeviceIdentityKey(target.vault.getSnapshot().tomb)).keyId,
-      ).toBe(target.identity.keyId);
-    } finally {
-      target.vault.lock();
-      await setActiveProject("personal");
-    }
-  } finally {
-    raw.fill(0);
-  }
+  await verifyRestore(handle, backup.id, stored.notes, entry);
   const paths = fixture.state.requests.map((row) => row.url);
   expect(
     paths.some((path) => path.includes("/branches/backup%2Fencrypted")),
