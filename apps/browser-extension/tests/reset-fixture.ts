@@ -32,6 +32,10 @@ export async function resetFixture(
       ? (site.standard as { login: string; change: string; account: string })
       : undefined;
   const handle = `candidate:${crypto.randomUUID()}`;
+  const executor =
+    standard && process.env.ROTATION_HOST === "rust"
+      ? await rotationHost(standard.change, site.needConfirm, handle)
+      : null;
   const requests = [
     { step: "navigate", url: `${origin}/change` },
     { step: "wait_for", selector: "[name=new]" },
@@ -104,7 +108,7 @@ export async function resetFixture(
         return send({
           run_id: run.id,
           seq,
-          request: requests[seq],
+          request: executor?.request() ?? requests[seq],
           secrets_returned: false,
           claim_expires_at: run.expires_at,
         });
@@ -146,10 +150,12 @@ export async function resetFixture(
     times,
     status: () => ({
       seq,
+      executor: executor ? "rotation-web" : undefined,
       failure,
       ...site.metrics(),
     }),
     close() {
+      executor?.close();
       site.close();
       host.close();
     },
