@@ -22,10 +22,10 @@ import {
 } from "@opensesame/app-core/lib/kv.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "@opensesame/app-core/lib/vault-credential-custody.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { initializeVaultCredentialCustody } from "@opensesame/app-core/lib/vault-credential-custody.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import {
   act,
@@ -42,6 +42,7 @@ import { bindAiConnectionRuntime } from "../../../modules/connectors.external/ai
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../../modules/test-context.js";
 import { AiConnectionPanels } from "./AiConnectionPanels.js";
+
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   cleanup();
@@ -79,7 +80,7 @@ function writeOnlyEmpty() {
 }
 async function setup(providerId = "aws-bedrock", withSession = true) {
   vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const http = await bedrockFixture(withSession, true);
   closes.push(vault.close, http.close);
   const release = bindAiConnectionTransport(http.port);
@@ -109,7 +110,7 @@ async function cold() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 it.each([

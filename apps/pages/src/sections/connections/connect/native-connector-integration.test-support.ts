@@ -1,4 +1,5 @@
 /** Real connector protocols and encrypted KV, with typed provider HTTP fixtures. */
+
 import { configureHost } from "@opensesame/app-core/host.js";
 import { webLocksDouble } from "@opensesame/app-core/lib/__tests__/web-locks-double.js";
 import {
@@ -13,6 +14,7 @@ import { makeOpfs } from "@opensesame/app-core/lib/duress/wipe/fake-opfs.test-su
 import { kvForgetAll, kvHydrate } from "@opensesame/app-core/lib/kv.js";
 import { resetNativeConnectorDrivers } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { bindNativeOAuthBrowserPort } from "@opensesame/app-core/lib/native-oauth-browser-port.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vercelConnectCatalog } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
 import { createTestHost } from "@opensesame/app-core/test-host.js";
@@ -25,6 +27,7 @@ import { bindNativeApiRuntime } from "../../../modules/connectors.external/nativ
 import { bindNativeOAuthRuntime } from "../../../modules/connectors.external/native-oauth-runtime.js";
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../../modules/test-context.js";
+
 type ProviderRoute = { respond?: (request: Request) => Promise<Response> };
 const releases: (() => void)[] = [];
 export const connectorOwnerPassword =
@@ -39,7 +42,7 @@ export function installConnectorIntegration(): void {
     prepared = makeConnectorIntegration();
     await atRestReady();
     vaultStore.loadActiveProjectScope();
-    await vaultStore.create(connectorOwnerPassword);
+    await sealTestVault(vaultStore);
   });
   afterEach(async () => {
     cleanup();
