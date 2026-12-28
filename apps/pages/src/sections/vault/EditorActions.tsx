@@ -148,12 +148,9 @@ export function NoBackupNote({ busy = false }: { busy?: boolean }) {
   return (
     <output className="note note--warn" data-testid="no-backup-note">
       <span>
-        <strong>No backup is set up.</strong> This item will be kept only in
-        this browser. If this site's data is cleared or this device is lost, it
-        is gone forever, with no way to recover it.{" "}
-        {drawn
-          ? "Save it, then set up a backup to keep a copy."
-          : "Export an encrypted copy of the vault to keep it safe."}
+        <strong>No backup is set up.</strong> If you lose this device or clear
+        this site’s data, this item is gone forever.{" "}
+        {!drawn && "Export an encrypted copy of your vault."}
       </span>
       {drawn ? (
         // Not a link: leaving the editor would drop the unsaved draft it
