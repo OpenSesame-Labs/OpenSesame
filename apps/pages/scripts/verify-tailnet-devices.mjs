@@ -169,13 +169,11 @@ try {
   // TD-FORGET — the owner's pairing went with `--all`; forgetting it here
   // clears the sealed copy, and the panel offers pairing again.
   await page
-    .getByRole("button", { name: "Forget this daemon's pairing" })
+    .getByRole("button", { name: "Disconnect this device manager" })
     .click();
-  await page
-    .getByRole("button", { name: "Confirm forgetting this daemon's pairing" })
-    .click();
+  await page.getByRole("button", { name: "Confirm disconnection" }).click();
   await expect(
-    page.getByRole("button", { name: "Pair with the tailnet daemon" }),
+    page.getByRole("button", { name: "Connect a device manager" }),
   ).toBeVisible({ timeout: 20_000 });
   console.log("TD-FORGET ok");
 

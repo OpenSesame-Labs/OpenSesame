@@ -48,15 +48,15 @@ describe("Tailnet devices", () => {
     render(<TailnetDevices admin={admin} />);
     expect(
       screen.getByRole("img", {
-        name: "No daemon paired for device management.",
+        name: "Connect a device manager first.",
       }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add a device" })).toBeNull();
     await userEvent.click(
-      screen.getByRole("button", { name: "Pair with the tailnet daemon" }),
+      screen.getByRole("button", { name: "Connect a device manager" }),
     );
     expect(
-      screen.getByRole("dialog", { name: "Pair with the tailnet daemon" }),
+      screen.getByRole("dialog", { name: "Connect a device manager" }),
     ).toBeTruthy();
     expect(document.activeElement?.closest("[role=dialog]")).toBeTruthy();
   });
@@ -234,7 +234,7 @@ describe("Tailnet devices", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Add a device" }));
     expect(
       sheet.getByRole("img", {
-        name: "The daemon's OAuth client mints tagged keys only",
+        name: "This connection can only create keys with tags",
       }),
     ).toBeTruthy();
     expect(
@@ -297,7 +297,7 @@ describe("Tailnet devices", () => {
     };
     render(<TailnetDevices admin={pairedClient(daemon)} />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/refused the daemon's credential/);
+    expect(alert.textContent).toMatch(/Tailscale denied access/);
   });
 
   it("filters to what needs someone", async () => {

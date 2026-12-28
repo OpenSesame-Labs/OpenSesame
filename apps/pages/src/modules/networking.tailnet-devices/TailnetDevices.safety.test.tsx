@@ -48,11 +48,11 @@ describe("Tailnet devices, the review's regressions", () => {
     render(<TailnetDevices admin={admin} />);
     expect(
       screen.getByRole("img", {
-        name: "This shared-origin demo cannot manage tailnet devices. Use a dedicated or loopback deployment.",
+        name: "Device management is unavailable on this demo site. Use your own installation.",
       }),
     ).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: "Pair with the tailnet daemon" }),
+      screen.queryByRole("button", { name: "Connect a device manager" }),
     ).toBeNull();
   });
 
@@ -69,7 +69,7 @@ describe("Tailnet devices, the review's regressions", () => {
       screen.getByRole("region", { name: "Tailnet auth keys" }),
     );
     expect(
-      keys.getByRole("img", { name: /refused the daemon's credential/ }),
+      keys.getByRole("img", { name: /Tailscale denied access/ }),
     ).toBeTruthy();
   });
 
@@ -128,7 +128,7 @@ describe("Tailnet devices, the review's regressions", () => {
     act(() => captureLinkedPairing());
     const sheet = within(
       await screen.findByRole("dialog", {
-        name: "Pair with the tailnet daemon",
+        name: "Connect a device manager",
       }),
     );
     for (const text of [
@@ -139,7 +139,7 @@ describe("Tailnet devices, the review's regressions", () => {
     ])
       expect(sheet.getByText(text)).toBeTruthy();
     expect(
-      sheet.getByRole("button", { name: "Replace the paired daemon" }),
+      sheet.getByRole("button", { name: "Replace the device manager" }),
     ).toBeTruthy();
   });
 });
