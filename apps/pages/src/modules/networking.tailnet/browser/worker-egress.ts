@@ -27,9 +27,12 @@ async function completedWorkerFetch(
 export function installWorkerEgress(
   decide: WorkerDecision,
   assets: readonly string[],
+  transport: Pick<typeof globalThis, "fetch" | "WebSocket"> = globalThis,
 ): void {
-  const nativeFetch = globalThis.fetch.bind(globalThis);
-  const NativeSocket = globalThis.WebSocket;
+  // Capture the worker's own adapters before the SDK installs its globals.
+  // Every call still passes through the destination decision below.
+  const nativeFetch = transport.fetch.bind(transport);
+  const NativeSocket = transport.WebSocket;
   Object.defineProperty(globalThis, "fetch", {
     value: async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
