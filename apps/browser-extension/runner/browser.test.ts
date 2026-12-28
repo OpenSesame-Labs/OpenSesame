@@ -252,6 +252,7 @@ describe("the run's page", () => {
     const clean = await p.fresh(`${RP}/login`);
     expect(clean).not.toBeNull();
     expect([...fake.tabs.values()].filter((t) => t.incognito)).toHaveLength(1);
+    expect(await p.fresh(`${RP}/login`)).toBeNull();
     expect(await clean?.navigate(`${RP}/login`)).toBe("ok");
     expect(await clean?.waitFor("#pass")).toBe("ok");
     await clean?.close();
