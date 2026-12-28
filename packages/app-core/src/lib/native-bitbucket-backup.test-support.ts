@@ -249,8 +249,8 @@ function backupDraft() {
     credentials: { api_key: bitbucketBackupToken },
   };
 }
-export async function nativeBitbucketBackupFixture() {
-  const local = await runtimeFixture();
+export async function nativeBitbucketBackupFixture(seal?: () => Promise<void>) {
+  const local = await runtimeFixture(seal);
   const { directory, cert, key } = certificate();
   const state: State = {
     files: new Map(),
