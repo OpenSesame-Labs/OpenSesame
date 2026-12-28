@@ -5,6 +5,7 @@ import { configureHost, host } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
 import { kvGet } from "../kv.js";
 import { resetVaultDestroyChannelForTest } from "../vault/lock-events.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vfsSeams } from "../vfs.js";
 import { device, onDevice } from "./devices.fixture.js";
 
@@ -51,7 +52,7 @@ it("keeps concurrent devices active until test exit, then closes each in its own
     ] as const) {
       configureHost(context);
       await onDevice(on, async () => {
-        await on.store.create("correct horse battery staple");
+        await sealTestVault(on.store);
         await on.store.saveItem(createItem("note", on.name));
       });
       const flush = on.store.flushPendingWrites.bind(on.store);
