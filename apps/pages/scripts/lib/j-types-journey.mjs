@@ -9,7 +9,7 @@ import {
   chooseMinimal,
   openConfigForm,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
 } from "./pages-journey.mjs";
 
 const INSTALLED = "settings/item-types/installed";
@@ -57,7 +57,7 @@ const TICKET = JSON.stringify({
 export async function walkJTypes({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await chooseMinimal(page);
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openSettingsCategory(page, "Item types");
   await page.getByRole("heading", { name: "Item types" }).waitFor({
     timeout: 15000,
