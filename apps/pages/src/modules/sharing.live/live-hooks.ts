@@ -115,16 +115,17 @@ function watchDraft(watcher: () => void): () => void {
   };
 }
 
-let closes = 0;
+let draftLifetime = new AbortController();
 
 /** Tells an ask still in flight whether its draft was closed since. */
-export function draftStillOpen(): () => boolean {
-  const at = closes;
-  return () => at === closes;
+export function joinDraftSignal(): AbortSignal {
+  return draftLifetime.signal;
 }
 
 export function clearJoinDraft(): void {
-  closes += 1;
+  const closed = draftLifetime;
+  draftLifetime = new AbortController();
+  closed.abort();
   cancelVaultEntry();
   if (joinDraft.link) closeInvite({ kind: "live", link: joinDraft.link });
   Object.assign(joinDraft, {

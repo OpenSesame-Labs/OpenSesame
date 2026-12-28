@@ -53,7 +53,7 @@ async function copied(page) {
   return page.evaluate(() => navigator.clipboard.readText());
 }
 
-/** An owner vault sealed with a PIN, one item, and Live sessions chosen. */
+/** An owner vault sealed with a passkey, one item, and Live sessions chosen. */
 async function ownerEnters(page, { origin, base, tabTo, width }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await sealLiveKeyboardOwner(page, tabTo, width);

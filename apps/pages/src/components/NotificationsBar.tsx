@@ -23,7 +23,6 @@ import {
   ADD_PROVIDER_ROUTE,
   chosenUpstream,
 } from "@opensesame/app-core/lib/setup.js";
-import { dismissQueuedTutorials } from "@opensesame/app-core/lib/tutorial-queue.js";
 import { buildHealthReport } from "@opensesame/app-core/lib/vault/health.js";
 import {
   useCallback,
@@ -191,7 +190,9 @@ function NotificationsBarDefault({
                   label="Dismiss all tutorial reminders"
                   icon={<IconX size={18} />}
                   onClick={() => {
-                    dismissQueuedTutorials();
+                    void import(
+                      "@opensesame/app-core/lib/tutorial-queue.js"
+                    ).then((m) => m.dismissQueuedTutorials());
                     closeRef.current?.focus();
                   }}
                 />

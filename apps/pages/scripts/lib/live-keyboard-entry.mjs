@@ -1,12 +1,9 @@
 /** The current owner seal and joiner-local-vault ceremonies, using only keys. */
 
 import { expect } from "@playwright/test";
-import { sealByKeyboard } from "./front-door.mjs";
+import { equipPasskey, sealByKeyboard } from "./front-door.mjs";
 import { inLiveSession } from "./live-joined.mjs";
 import { peerStates } from "./live-rtc.mjs";
-import { OWN_PASSWORD } from "./pages-journey.mjs";
-
-const PIN = "48291037";
 
 /** Where the keyboard is, in words a failure can quote. */
 function whereFocus(selector) {
@@ -171,7 +168,7 @@ export async function showKeyboardPeers(owner, joiner) {
 }
 
 export async function sealLiveKeyboardOwner(page, tabTo, width) {
-  await sealByKeyboard(page, tabTo, PIN);
+  await sealByKeyboard(page, tabTo);
   await expect(page.locator(".vault")).toBeVisible({ timeout: 30_000 });
   if (width !== 1280) {
     await expect(page.locator(".railtree")).toBeFocused();
@@ -179,11 +176,8 @@ export async function sealLiveKeyboardOwner(page, tabTo, width) {
   }
 }
 
-export async function prepareLiveKeyboardJoiner(page, tabTo) {
-  await tabTo(page, page.getByLabel("Your vault password", { exact: true }));
-  await page.keyboard.insertText(OWN_PASSWORD);
-  await tabTo(page, page.getByLabel("Type it again", { exact: true }));
-  await page.keyboard.insertText(OWN_PASSWORD);
+export async function prepareLiveKeyboardJoiner(page) {
+  await equipPasskey(page);
 }
 
 /** The joiner opens the link, fills the form and asks; the request code. */
@@ -205,7 +199,7 @@ export async function joinerAsks(page, { link, code, tabTo }) {
   }
   await tabTo(page, page.getByLabel("Your name"));
   await page.keyboard.insertText("Ada Lovelace");
-  await prepareLiveKeyboardJoiner(page, tabTo);
+  await prepareLiveKeyboardJoiner(page);
   await tabTo(
     page,
     page.getByRole("button", { name: "Ask to join", exact: true }),

@@ -58,7 +58,7 @@ export function LiveJoinAskForm({ held }: { held: LiveLink | null }) {
     busy,
     failed,
     alarm,
-    sealProblem,
+
     ask,
   } = askState;
   const form = useRef<HTMLFormElement>(null);
@@ -71,7 +71,6 @@ export function LiveJoinAskForm({ held }: { held: LiveLink | null }) {
     needsCode: needsCode ?? false,
     code: fields.code,
     name: fields.name,
-    sealProblem: sealProblem ?? undefined,
   });
   useLandWhenSettled(busy, () => form.current?.querySelector(".go"));
 
@@ -113,18 +112,9 @@ function JoinAskFields({
   state: ReturnType<typeof useAsk>;
 }) {
   const { fields, set, link, routes, needsCode, busy } = state;
-  const { pasted, code, name, note, peerTrust, useRoutes, password, confirm } =
-    fields;
-  const {
-    setPasted,
-    setCode,
-    setName,
-    setNote,
-    setPeerTrust,
-    setUseRoutes,
-    setPassword,
-    setConfirm,
-  } = set;
+  const { pasted, code, name, note, peerTrust, useRoutes } = fields;
+  const { setPasted, setCode, setName, setNote, setPeerTrust, setUseRoutes } =
+    set;
   return (
     <>
       {held && link ? <StatusMark tone="ok" label="Link in hand" /> : null}
@@ -150,13 +140,7 @@ function JoinAskFields({
         setNote={setNote}
       />
       {vaultStatus === "empty" || vaultStatus === "locked" ? (
-        <JoinVaultSealFields
-          password={password}
-          confirm={confirm}
-          busy={busy}
-          setPassword={setPassword}
-          setConfirm={setConfirm}
-        />
+        <JoinVaultSealFields />
       ) : null}
       {vaultStatus === "locked" ? (
         <p className="live-help">

@@ -83,7 +83,7 @@ describe("bootTrayNotices", () => {
     });
   });
 
-  it("refreshes the queue gate and tray notices on unlocked vault snapshots", () => {
+  it("refreshes the queue gate and tray notices on unlocked vault snapshots", async () => {
     const listeners = new Set<() => void>();
     let status: VaultState["status"] = "locked";
     vi.spyOn(vaultStore, "getSnapshot").mockImplementation(
@@ -99,7 +99,9 @@ describe("bootTrayNotices", () => {
     });
     const refresh = vi.spyOn(present, "refreshQueuedTutorialTrayNotices");
     const gate = vi.spyOn(present, "installTutorialQueueLibraryOptions");
+    vi.spyOn(persist, "restoreTrayNoticeHistory").mockResolvedValue(undefined);
     bootTrayNotices();
+    await Promise.resolve();
     const emit = () => {
       for (const listener of listeners) listener();
     };
@@ -112,7 +114,9 @@ describe("bootTrayNotices", () => {
 
     status = "unlocked";
     emit();
-    expect(refresh.mock.calls.length).toBe(refreshAfterBoot + 1);
+    await vi.waitFor(() =>
+      expect(refresh.mock.calls.length).toBe(refreshAfterBoot + 1),
+    );
     expect(gate.mock.calls.length).toBe(gateAfterBoot + 1);
 
     emit();
@@ -182,7 +186,9 @@ describe("bootTrayNotices", () => {
 
     status = "unlocked";
     for (const listener of listeners) listener();
-    expect(refresh.mock.calls.length).toBe(refreshWhileLocked + 1);
+    await vi.waitFor(() =>
+      expect(refresh.mock.calls.length).toBe(refreshWhileLocked + 1),
+    );
     expect(rehydrate).not.toHaveBeenCalled();
   });
 
@@ -238,16 +244,18 @@ describe("bootTrayNotices", () => {
 
     fire(NARROW_QUERY);
     expect(refresh.mock.calls.length).toBe(refreshAfterBoot);
-    expect(gate.mock.calls.length).toBe(gateAfterBoot + 1);
+    expect(gate.mock.calls.length).toBe(gateAfterBoot);
 
     status = "unlocked";
     fire(NARROW_QUERY);
-    expect(refresh.mock.calls.length).toBe(refreshAfterBoot + 1);
-    expect(gate.mock.calls.length).toBe(gateAfterBoot + 2);
+    await vi.waitFor(() =>
+      expect(refresh.mock.calls.length).toBe(refreshAfterBoot + 1),
+    );
+    expect(gate.mock.calls.length).toBe(gateAfterBoot + 1);
 
     fire(FINE_POINTER_QUERY);
     expect(refresh.mock.calls.length).toBe(refreshAfterBoot + 2);
-    expect(gate.mock.calls.length).toBe(gateAfterBoot + 3);
+    expect(gate.mock.calls.length).toBe(gateAfterBoot + 2);
 
     status = "locked";
     fire(NARROW_QUERY);
@@ -287,7 +295,7 @@ describe("bootTrayNotices", () => {
 
     status = "locked";
     for (const listener of roadListeners) listener();
-    expect(gate.mock.calls.length).toBe(gateAfterBoot + 2);
+    expect(gate.mock.calls.length).toBe(gateAfterBoot + 1);
     expect(refresh.mock.calls.length).toBe(refreshAfterBoot + 1);
     expect(
       listNotices().some((notice) => notice.id.startsWith("tutorial.queue.")),
