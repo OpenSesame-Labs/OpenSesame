@@ -8,6 +8,7 @@ import {
   fileScope,
   observeBackupFile,
   pauseReason,
+  rememberFile,
   syncLabel,
   syncPaused,
 } from "../lib/backup-file-sync.js";
@@ -32,8 +33,10 @@ function useFileState(scope: string) {
   );
 }
 
-const accessNotice =
-  "If your browser remembers file access, sync resumes when you unlock this vault.";
+const accessNotice = () =>
+  rememberFile()
+    ? "If your browser remembers file access, sync resumes when you unlock this vault."
+    : "On this shared site, reconnect the file after reloading or closing this tab.";
 
 function FileStatus({
   state,
@@ -47,7 +50,7 @@ function FileStatus({
   const supported = canSyncFile();
   return (
     <>
-      {supported && <p>{accessNotice}</p>}
+      {supported && <p>{accessNotice()}</p>}
       {failed && <p>{pauseReason(state)}</p>}
       {!synced && !failed && reminder && (
         <p>Clearing browser data can erase this vault.</p>
@@ -343,7 +346,7 @@ export function BackupSetup({ done }: { done: () => void }) {
                     ? "This browser doesn’t support automatic file updates."
                     : "Choose a dedicated file and allow OpenSesame to update it after each change.")}
           </output>
-          {supported && <p>{accessNotice}</p>}
+          {supported && <p>{accessNotice()}</p>}
           <fieldset
             className="capset__roads"
             aria-label="Backup options"

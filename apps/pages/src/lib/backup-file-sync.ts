@@ -5,6 +5,10 @@ import {
 } from "@opensesame/app-core/lib/at-rest/cipher.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
 import {
+  compiledSecurityProfile,
+  resolveDeploymentProfile,
+} from "@opensesame/app-core/lib/deployment-profile.js";
+import {
   browserResetting,
   haltedWriteError,
   onBrowserResetting,
@@ -108,8 +112,18 @@ function rowBinding(key: string) {
 const session = new Map<string, Binding>();
 onBrowserResetting(() => session.clear());
 
+// A native writable handle is accessible to every project on its origin.
+export function rememberFile() {
+  return (
+    resolveDeploymentProfile(
+      globalThis.location.origin,
+      compiledSecurityProfile(),
+    ) !== "shared_origin_demo"
+  );
+}
+
 async function storageKey() {
-  if (!maybeIndexedDatabases()) return;
+  if (!rememberFile() || !maybeIndexedDatabases()) return;
   const device = await atRestReady();
   return device.durable ? device.key : undefined;
 }

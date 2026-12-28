@@ -270,10 +270,11 @@ the choice in **Settings › Integrations › Backups** or from the reminder aft
 saving an item without a backup.
 
 OpenSesame writes an encrypted snapshot now and updates it when the vault
-changes. The browser remembers the file handle in IndexedDB for this vault.
+changes. On dedicated, isolated and loopback deployments, the browser saves
+the file handle in IndexedDB for this vault.
 After a reload or restart, unlock the vault to resume sync automatically if
-the browser still grants write access. Without durable browser storage, the
-selection lasts for this tab only. **Stop sync** forgets the handle and leaves
+the browser still grants write access. On the shared GitHub Pages demo or
+without durable browser storage, the selection lasts for this tab only. **Stop sync** forgets the handle and leaves
 the last copy on disk.
 
 If the browser asks for permission again, select **Resume sync** to authorize

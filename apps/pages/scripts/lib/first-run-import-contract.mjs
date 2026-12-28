@@ -11,6 +11,7 @@ import {
   changedBody,
   checkBackupStorage,
   checkNothingInTheClear,
+  hasBackupDatabase,
   installBackupPicker,
   readBackupFixture as read,
 } from "./at-rest-contract.mjs";
@@ -268,10 +269,18 @@ async function reopenFileSync(page, origin, base) {
   await page.goto(origin + base, { waitUntil: "networkidle" });
   await unlockWithPasskey(page);
   await nativeVisit(page, base, BACKUPS);
+  const shared = origin === "https://opensesame-labs.github.io";
+  expect(await hasBackupDatabase(page)).toBe(!shared);
+  if (shared)
+    await page
+      .getByRole("button", { name: "Sync to file", exact: true })
+      .click();
   await expect(
     page.getByText("File sync is on", { exact: true }),
   ).toBeVisible();
-  expect(await page.evaluate(() => window.backupPickerCalls)).toBe(0);
+  expect(await page.evaluate(() => window.backupPickerCalls)).toBe(
+    shared ? 1 : 0,
+  );
 }
 
 async function createSynced(page) {
@@ -330,14 +339,6 @@ export async function walkSyncedBackup(ctx) {
   } finally {
     await context.close();
   }
-}
-
-async function hasBackupDatabase(page) {
-  return page.evaluate(async () =>
-    (await indexedDB.databases()).some(
-      (db) => db.name === "opensesame.backup-files",
-    ),
-  );
 }
 
 async function resetKeepingFile(page, h, latest) {

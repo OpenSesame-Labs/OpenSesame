@@ -258,11 +258,8 @@ function indexedDbValues(page) {
     const values = [];
     let keyExtractable = null;
     for (const { name } of await indexedDB.databases()) {
-      if (
-        !name?.startsWith("opensesame-") &&
-        name !== "opensesame.backup-files"
-      )
-        continue;
+      const backup = name === "opensesame.backup-files";
+      if (!backup && !name?.startsWith("opensesame-")) continue;
       const db = await settle(indexedDB.open(name));
       for (const store of db.objectStoreNames) {
         const rows = await settle(
@@ -274,7 +271,7 @@ function indexedDbValues(page) {
             continue;
           }
           if (
-            name === "opensesame.backup-files" &&
+            backup &&
             (!(row.handle instanceof FileSystemFileHandle) ||
               Object.keys(row).sort().join() !== "handle,sealed")
           )
@@ -340,6 +337,11 @@ export async function checkNothingInTheClear(
   );
 }
 
+export async function hasBackupDatabase(page) {
+  const dbs = await page.evaluate(() => indexedDB.databases());
+  return dbs.some((db) => db.name === "opensesame.backup-files");
+}
+
 export async function checkBackupStorage(
   page,
   check,
@@ -351,9 +353,9 @@ export async function checkBackupStorage(
       !forbidden.some((value) => snapshot.includes(value)),
       "file sync keeps names and values encrypted",
     );
-  await checkNothingInTheClear(page, check, forbidden, [
-    "idb:opensesame.backup-files/bindings/binding",
-  ]);
+  const stored = "idb:opensesame.backup-files/bindings/binding";
+  const rows = (await hasBackupDatabase(page)) ? [stored] : [];
+  await checkNothingInTheClear(page, check, forbidden, rows);
 }
 
 export const BACKUP_FIXTURE = "fixture-vault.backup.json";
