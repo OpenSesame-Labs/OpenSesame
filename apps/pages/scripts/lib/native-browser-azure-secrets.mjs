@@ -164,8 +164,23 @@ async function azureReadValue(page, harness, authority) {
     .getByRole("button", { name: "Hide api-key", exact: true })
     .click();
 }
+/** The screen re-reads names after a list. Let that finish before counting. */
+async function azureReadsSettled(authority) {
+  let seen = -1;
+  await expect
+    .poll(
+      () => {
+        const quiet = authority.state.calls.length === seen;
+        seen = authority.state.calls.length;
+        return quiet;
+      },
+      { intervals: [2000], timeout: 30000 },
+    )
+    .toBe(true);
+}
 async function azureRemoveAndReload(page, harness, authority) {
   const f = AZURE_SECRETS_FIXTURE;
+  await azureReadsSettled(authority);
   const before = authority.state.calls.length;
   await page
     .getByRole("button", { name: "Remove connector", exact: true })
