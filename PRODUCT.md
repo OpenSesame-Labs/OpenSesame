@@ -19,7 +19,7 @@ delegated: Vite + TypeScript SPA with vite-plugin-pwa, built to static assets fo
 
 ## Product Purpose
 
-An all-in-one authorization fabric for the agentic era.
+A secure vault for you and your agents
 
 Follow the [brand voice](DESIGN.md#brand-voice) for product descriptions and interface copy.
 
