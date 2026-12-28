@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { coverageViolations, sha256 } from "../lib/exposure-coverage.mjs";
 import {
   LOCAL_VAULT_CONTRACT,
   LOCAL_VAULT_CONTROLS,
@@ -10,6 +11,7 @@ import {
   NATIVE_PROVIDER_CONTROLS,
 } from "../lib/exposure-native-provider.mjs";
 import {
+  encodeSourceDigest,
   exposureViolations,
   parsePolicy,
   validatePolicy,
@@ -50,8 +52,14 @@ const invalidFields = {
   verification: ["none", "server", "signature", "code-aead"],
   enforcement: ["none", "authoritative"],
 };
+const lib = "packages/app-core/src/lib/";
+const snapshot = (...paths) => ({
+  paths: () => paths,
+  mode: () => "100644",
+  read: () => Buffer.alloc(0),
+});
 const surface = (value, id) => value.surfaces.find((item) => item.id === id);
-for (const { id, contract, controls, rule, otherRule } of contracts) {
+for (const { id, contract, controls, rule, otherRule, other } of contracts) {
   function fixture() {
     const value = matrix();
     return { value, row: surface(value, id) };
@@ -122,4 +130,73 @@ for (const { id, contract, controls, rule, otherRule } of contracts) {
       );
     }
   });
+
+  test(`${id} must own all implementation and regression bindings`, () => {
+    for (const role of ["implementation", "regressions"]) {
+      for (const path of contract[role]) {
+        const { value, row } = fixture();
+        row[role] = row[role].filter((item) => item !== path);
+        surface(value, other)[role].push(path);
+        const expected = `EM-BINDING: ${id} is missing its ${role} binding ${path}`;
+        assert.ok(
+          coverageViolations(value, snapshot()).includes(expected),
+          expected,
+        );
+      }
+    }
+  });
+  test(`${id} helpers cannot borrow an artifact classification`, () => {
+    const { value, row } = fixture();
+    const path =
+      id === local
+        ? `${lib}vault/store-unlock-contact.ts`
+        : `${lib}native-key-result.ts`;
+    const flow =
+      id === local ? "local-helper-bookkeeping" : "provider-result-bookkeeping";
+    value.sources[path] = encodeSourceDigest(sha256(Buffer.alloc(0)));
+    value.surfaces.push({
+      ...structuredClone(row),
+      id: flow,
+      flow,
+      kind: "artifact",
+      artifacts: [],
+      verification: "none",
+      controls: [],
+      implementation: [path],
+    });
+    assert.deepEqual(rules(value), []);
+    const prefix = `EM-COVERAGE: unclassified protected source ${path};`;
+    assert.ok(
+      coverageViolations(value, snapshot(path)).some((issue) =>
+        issue.startsWith(prefix),
+      ),
+    );
+  });
 }
+for (const template of [local, imported, native]) {
+  test(`a new custody boundary cannot borrow ${template}'s classification`, () => {
+    const value = matrix();
+    const id =
+      template === native
+        ? "unreviewed-provider-custody"
+        : "unreviewed-custody";
+    value.surfaces.push({
+      ...structuredClone(surface(value, template)),
+      id,
+      flow: id,
+    });
+    assert.ok(rules(value).includes("EM-CUSTODY-CONTRACT"));
+  });
+}
+test("native provider and local vault controls cannot substitute for each other", () => {
+  const value = matrix();
+  surface(value, native).controls = [...LOCAL_VAULT_CONTROLS];
+  assert.ok(rules(value).includes("EM-NATIVE-PROVIDER-CUSTODY"));
+  surface(value, local).controls = [...NATIVE_PROVIDER_CONTROLS];
+  assert.ok(rules(value).includes("EM-LOCAL-VAULT-CUSTODY"));
+});
+test("local controls cannot substitute for the existing import controls", () => {
+  const value = matrix();
+  surface(value, imported).controls = [...LOCAL_VAULT_CONTROLS];
+  assert.ok(rules(value).includes("EM-IMPORT-CUSTODY"));
+});

@@ -1,18 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  coverageViolations,
-  sha256,
-  sourceArea,
-} from "../lib/exposure-coverage.mjs";
-import {
-  LOCAL_VAULT_CONTRACT,
-  LOCAL_VAULT_CONTROLS,
-} from "../lib/exposure-local-vault.mjs";
+import { sha256, sourceArea } from "../lib/exposure-coverage.mjs";
 import {
   encodeSourceDigest,
-  exposureViolations,
   parsePolicy,
   validatePolicy,
 } from "../lib/exposure-policy.mjs";
@@ -31,55 +22,6 @@ const baseline = parsePolicy(
   readFileSync(new URL(`../../${POLICY}`, import.meta.url)),
 );
 const matrix = () => structuredClone(baseline);
-const row = (value) => value.surfaces.find((surface) => surface.id === ID);
-const rules = (value) =>
-  exposureViolations(validatePolicy(value)).map((issue) => issue.rule);
-
-for (const template of ["local-vault-activation", "bitwarden-import"]) {
-  test(`a new custody boundary cannot borrow ${template}'s classification`, () => {
-    const value = matrix();
-    value.surfaces.push({
-      ...structuredClone(
-        value.surfaces.find((surface) => surface.id === template),
-      ),
-      id: "unreviewed-custody",
-      flow: "unreviewed-custody",
-    });
-    assert.ok(rules(value).includes("EM-CUSTODY-CONTRACT"));
-  });
-}
-
-test("local controls cannot substitute for the existing import controls", () => {
-  const value = matrix();
-  value.surfaces.find((surface) => surface.id === "bitwarden-import").controls =
-    [...LOCAL_VAULT_CONTROLS];
-  assert.ok(rules(value).includes("EM-IMPORT-CUSTODY"));
-});
-
-test("every named local source and behavior regression is mandatory on its own surface", () => {
-  for (const role of ["implementation", "regressions"]) {
-    for (const path of LOCAL_VAULT_CONTRACT[role]) {
-      const value = matrix();
-      row(value)[role] = row(value)[role].filter((item) => item !== path);
-      value.surfaces
-        .find((surface) => surface.id === "bitwarden-import")
-        [role].push(path);
-      const snapshot = {
-        paths: () => [],
-        mode: () => "100644",
-        read: () => Buffer.alloc(0),
-      };
-      assert.ok(
-        coverageViolations(value, snapshot).some(
-          (issue) =>
-            issue ===
-            `EM-BINDING: ${ID} is missing its ${role} binding ${path}`,
-        ),
-        `${role}: ${path}`,
-      );
-    }
-  }
-});
 
 const futureSources = [
   `${vault}store-unlock-contact.ts`,
@@ -125,33 +67,6 @@ test("bounded discovery follows named local entry, verification and persistence 
     `${lib}secret-fs/files-owner.test.ts`,
   ])
     assert.equal(sourceArea(path), undefined, path);
-});
-
-test("local activation helpers cannot borrow a new artifact row in the same area", () => {
-  const value = matrix();
-  const path = futureSources[0];
-  value.sources[path] = encodeSourceDigest(sha256(Buffer.alloc(0)));
-  value.surfaces.push({
-    ...structuredClone(row(value)),
-    id: "local-helper-bookkeeping",
-    flow: "local-helper-bookkeeping",
-    kind: "artifact",
-    artifacts: [],
-    verification: "none",
-    controls: [],
-    implementation: [path],
-  });
-  assert.deepEqual(rules(value), []);
-  const snapshot = {
-    paths: () => [path],
-    mode: () => "100644",
-    read: () => Buffer.alloc(0),
-  };
-  assert.ok(
-    coverageViolations(value, snapshot).some((issue) =>
-      issue.startsWith(`EM-COVERAGE: unclassified protected source ${path};`),
-    ),
-  );
 });
 
 test("real local sources and regressions fail on source drift", (t) => {
