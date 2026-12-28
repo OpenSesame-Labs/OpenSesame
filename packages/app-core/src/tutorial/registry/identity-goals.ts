@@ -115,7 +115,7 @@ export const IDENTITY_GOALS: readonly GuideGoalDescriptor[] = [
   },
   {
     id: "identity.account.add",
-    title: "Add an account to this deployment",
+    title: "Set up sign-in for others",
     routes: [],
     guide: [
       "guide/1",
@@ -297,9 +297,9 @@ export const IDENTITY_GOALS: readonly GuideGoalDescriptor[] = [
 export const IDENTITY_HELP: readonly HelpTopic[] = [
   {
     id: "help.identity.account.add",
-    title: "How do I add someone to this deployment?",
+    title: "How do I let someone sign in?",
     answer:
-      "In Identity → Providers, select Register an IdP. Choose a preset or configure a custom OIDC issuer for people to sign in through.",
+      "Add a sign-in provider with the + button in Identity → Providers. Choose a service or enter your own provider’s details.",
     routes: [],
     goal: "identity.account.add",
     keywords: [
@@ -329,7 +329,7 @@ export const IDENTITY_HELP: readonly HelpTopic[] = [
     id: "help.account.register",
     title: "How do I register a new account?",
     answer:
-      "Register an identity provider under Identity → Providers → Register an IdP. People can then use that provider to sign in. You can also choose sign-in providers during first-run setup.",
+      "Add a sign-in provider with the + button in Identity → Providers. You can also choose a provider during setup.",
     routes: [],
     goal: "identity.account.add",
     keywords: [

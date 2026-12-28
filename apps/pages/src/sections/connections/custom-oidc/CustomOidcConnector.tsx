@@ -182,7 +182,7 @@ export function OidcApplicationStep({ editor }: { editor: CustomOidcEditor }) {
         label="Redirect URI"
         value={config.callbackUrl}
         placeholder="https://your-tunnel.example/oidc/callback"
-        title="Register this exact URI with the provider; it receives the sign-in result."
+        title="Register this exact sign-in address with your provider."
         onChange={(value) => set("callbackUrl", value)}
       />
       <div className="field">
@@ -359,8 +359,8 @@ function SavedFact({ signedIn }: { signedIn: boolean }) {
   const ref = useConnectedTarget<HTMLParagraphElement>(signedIn);
   return (
     <p className="hint oidc-step__fact" ref={ref}>
-      <StatusMark tone="ok" label="Sealed in the vault" />
-      {signedIn ? "Signed in, sealed" : "Sealed"}
+      <StatusMark tone="ok" label="Saved in vault" />
+      {signedIn ? "Signed in" : "Saved"}
     </p>
   );
 }

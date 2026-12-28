@@ -225,7 +225,8 @@ describe("VaultKeyProtectionPanel", () => {
     showRecords([recoveryKey, awsKms]);
     const row = (id: string) =>
       document.querySelector(`[data-protector-id="${id}"]`);
-    const note = "Its credential is sealed in this vault";
+    const note =
+      "This key is stored inside your vault. You can’t use it to unlock the vault.";
     expect(row("aws_1")?.querySelector(`[aria-label^="${note}"]`)).toBeTruthy();
     expect(row("aws_1")?.querySelector('[aria-label="Verified"]')).toBeTruthy();
     expect(

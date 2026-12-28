@@ -59,7 +59,7 @@ function mount(
   return { sent, session };
 }
 
-const SWITCH = { name: "Surrogate proxy on the paired daemon" };
+const SWITCH = { name: "Surrogate proxy on the paired app" };
 const toggle = () => screen.getByRole("button", SWITCH);
 const noSwitch = () => screen.queryByRole("button", SWITCH);
 
@@ -79,8 +79,8 @@ describe("PluginPanel", () => {
   it("asks nothing and draws nothing with no daemon paired and no way to pair one", async () => {
     const { sent } = mount(wireState(), [], false);
     expect(document.getElementById("plugin-surrogate-proxy")).toBeNull();
-    expect(screen.queryByLabelText("No daemon paired")).toBeNull();
-    expect(screen.queryByRole("button", { name: /paired daemon/ })).toBeNull();
+    expect(screen.queryByLabelText("No app paired")).toBeNull();
+    expect(screen.queryByRole("button", { name: /paired app/ })).toBeNull();
     expect(sent).toEqual([]);
   });
 
@@ -102,12 +102,10 @@ describe("PluginPanel", () => {
     const { sent } = mount(
       wireState({ enabled: true, forced_off: true, active: false }),
     );
-    expect(
-      await screen.findByLabelText("Forced off on the daemon"),
-    ).toBeTruthy();
+    expect(await screen.findByLabelText("Disabled in the app")).toBeTruthy();
     expect(noSwitch()).toBeNull();
     // The mark is the one thing left to say it, and it still says it.
-    expect(screen.getByLabelText("Forced off on the daemon")).toBeTruthy();
+    expect(screen.getByLabelText("Disabled in the app")).toBeTruthy();
     expect(sent.some((line) => line.startsWith("PUT"))).toBe(false);
   });
 
@@ -130,21 +128,19 @@ describe("PluginPanel", () => {
     toggle().focus();
     expect(document.activeElement).toBe(toggle());
     fireEvent.click(toggle());
-    expect(
-      await screen.findByLabelText("Forced off on the daemon"),
-    ).toBeTruthy();
+    expect(await screen.findByLabelText("Disabled in the app")).toBeTruthy();
     expect(noSwitch()).toBeNull();
     const tile = document.getElementById("plugin-surrogate-proxy");
     expect(document.activeElement).not.toBe(document.body);
     expect(tile?.contains(document.activeElement)).toBe(true);
   });
 
-  it("switches an installed plugin on the paired daemon with one icon key", async () => {
+  it("switches an installed plugin on the paired app with one icon key", async () => {
     const { sent } = mount(wireState());
     expect(await screen.findByLabelText("Installed, off")).toBeTruthy();
     expect(toggle().getAttribute("aria-pressed")).toBe("false");
     expect(toggle().getAttribute("title")).toBe(
-      "Surrogate proxy on the paired daemon",
+      "Surrogate proxy on the paired app",
     );
     fireEvent.click(toggle());
     await waitFor(() => expect(screen.getByLabelText("On")).toBeTruthy());
@@ -169,8 +165,9 @@ describe("PluginPanel", () => {
         subject_id: SURROGATE,
       },
     ]);
-    const list = await screen.findByRole("list", { name: "Recent tripwires" });
-    expect(list.textContent).toContain("surrogate.wrong_host");
+    const list = await screen.findByRole("list", { name: "Recent alerts" });
+    expect(list.textContent).toContain("Request sent to the wrong site");
+    expect(list.textContent).not.toContain("surrogate.");
     expect(list.textContent).toContain("run-4f2a");
     expect(list.querySelectorAll("time")).toHaveLength(2);
     expect(document.body.textContent).not.toContain("osr_");
@@ -190,9 +187,9 @@ describe("PluginPanel", () => {
       />,
     );
     expect(
-      await screen.findByLabelText("The daemon did not let this device in"),
+      await screen.findByLabelText("The app denied access to this device"),
     ).toBeTruthy();
     expect(document.querySelector(".note, .conn-flash")).toBeNull();
-    await expectInTray("The daemon did not let this device in");
+    await expectInTray("The app denied access to this device");
   });
 });

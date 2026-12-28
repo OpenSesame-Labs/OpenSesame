@@ -1,7 +1,13 @@
 // The proof jobs consume an already built dist. Select their transitive
 // dependencies (including platform-specific sharp bindings) from the root lock.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -71,6 +77,14 @@ export function verifyInstall(installed, lock, manifest) {
   }
 }
 
+// The reduced npm install has no workspaces. Restore just the local script
+// exports needed by the screenshot job after verifying registry packages.
+export function linkPagesProof(modules) {
+  const scope = join(modules, "@opensesame");
+  mkdirSync(scope, { recursive: true });
+  symlinkSync(resolve("apps/pages"), join(scope, "pages"), "dir");
+}
+
 function install(mode) {
   const read = (path) => JSON.parse(readFileSync(path, "utf8"));
   const lock = read("package-lock.json");
@@ -86,6 +100,7 @@ function install(mode) {
   );
   const modules = join(prefix, "node_modules");
   verifyInstall(read(join(modules, ".package-lock.json")), subset, manifest);
+  if (mode === "proof") linkPagesProof(modules);
   symlinkSync(modules, "node_modules", "dir");
 }
 

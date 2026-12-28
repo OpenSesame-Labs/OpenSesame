@@ -14,14 +14,26 @@ import {
   outsideAccounts,
   vaultSealBinding,
 } from "@opensesame/vault-core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushActivityLog, listActivityEvents } from "../activity-log.js";
 import { appendHistoryEntry } from "../history-backup-idb.js";
 import { DRIVE_CONFIG_PATH } from "../tailnet-sync/config.js";
+import {
+  LOCAL_COPY_PATH,
+  offlineBackupFile,
+} from "../vault/offline-backup-file.js";
 import { passwordPreviouslyUsed } from "../vault/password-history.js";
 import { vaultStore } from "../vault/store.js";
-import { BODY_PATH, deleteFile, readSealedFile, writeFile } from "../vfs.js";
 import {
+  BODY_PATH,
+  deleteFile,
+  readSealedFile,
+  tombFileKey,
+  vfsSeams,
+  writeFile,
+} from "../vfs.js";
+import {
+  hideItemsForTravel,
   openTravelItemsReturn,
   packTravelItemDeparture,
   returnItemsFromTravel,
@@ -47,6 +59,40 @@ beforeEach(async () => {
 });
 
 describe("hiding items leaves nothing of them behind", () => {
+  it("requires removal of the local file before withdrawing any items", async () => {
+    const s = await seedVault();
+    const vault = vaultStore.getSnapshot();
+    const key = tombFileKey(vault.tomb, LOCAL_COPY_PATH);
+    const { text } = offlineBackupFile(vault);
+    await vfsSeams.writeRaw(key, text);
+    const packed = await packTravelItemDeparture(s.hide);
+    if (!packed.ok) throw new Error(packed.code);
+    const ack = { bundleSaved: true, codeRecorded: true };
+    const remove = vfsSeams.deleteRawGuarded;
+    if (!remove) throw new Error("Guarded removal unavailable");
+    const denied = vi
+      .spyOn(vfsSeams, "deleteRawGuarded")
+      .mockImplementation(async (path, check) => {
+        if (path === key) throw new Error("Storage refused deletion");
+        return remove(path, check);
+      });
+    try {
+      expect(await hideItemsForTravel(packed.pkg, ack)).toMatchObject({
+        ok: false,
+        code: "purge_failed",
+      });
+      expect(vfsSeams.readRaw(key)).toBe(text);
+      expect(vaultStore.getSnapshot().items).toEqual(vault.items);
+    } finally {
+      denied.mockRestore();
+    }
+    expect(await hideItemsForTravel(packed.pkg, ack)).toMatchObject({
+      ok: true,
+      receipt: { completion: "applied_local" },
+    });
+    expect(vfsSeams.readRaw(key)).toBeNull();
+  });
+
   it("is findable before the hide: the seeded strings really are everywhere", async () => {
     const s = await seedVault();
     const tomb = vaultStore.getSnapshot().tomb;

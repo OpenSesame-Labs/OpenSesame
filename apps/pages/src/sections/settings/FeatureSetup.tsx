@@ -145,8 +145,8 @@ function AutofillSetup({ plan }: { plan: EffectivePlan }) {
         target="_blank"
         rel="noopener noreferrer"
       >
-        Set up the Chrome extension and the OpenSesame app on this computer.
-        Open the installation and pairing guide on GitHub.
+        Open the setup guide on GitHub to connect the Chrome extension and
+        desktop app.
       </a>
     </p>
   );

@@ -34,7 +34,7 @@ export function InstallationRequirements({
   onReview?: () => void;
 }) {
   if (required.length === 0) return null;
-  const verb = "Accept required capabilities";
+  const verb = "Accept required features";
   return (
     <section
       className="reqs"
@@ -63,8 +63,8 @@ export function InstallationRequirements({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Decline required capabilities"
-            title="Decline required capabilities"
+            aria-label="Decline required features"
+            title="Decline required features"
             onClick={onDecline}
           >
             <IconX size={18} />
@@ -73,8 +73,8 @@ export function InstallationRequirements({
             <button
               type="button"
               className="icon-btn"
-              aria-label="Review capabilities"
-              title="Review capabilities"
+              aria-label="Review features"
+              title="Review features"
               onClick={onReview}
             >
               <IconSettings size={18} />

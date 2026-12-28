@@ -238,7 +238,7 @@ function actions(
             available,
             reason: available
               ? undefined
-              : "This provider action is unavailable in this browser runtime.",
+              : "This action isn’t available in this browser.",
           }))
         : [],
   };

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { kvSet } from "../kv.js";
 import { toastOf } from "../notice-toast.js";
 import {
   clearNotices,
@@ -12,6 +13,7 @@ import {
   syncResetRunNotices,
 } from "./run-notice-bridge.js";
 import {
+  VAULT_RESET_RUNS_KEY,
   clearVaultResetRunsForTest,
   setVaultResetRunPhase,
   vaultResetRunFor,
@@ -302,3 +304,56 @@ describe("reset run notice bridge", () => {
     expect(vaultResetRunFor("personal", "item-1")?.phase).toBe("in-progress");
   });
 });
+
+it("keeps the reset start through handoff and parking but not a replacement job", () => {
+  clearVaultResetRunsForTest();
+  const start = new Date("2026-01-01T00:00:00Z");
+  const later = new Date(start.getTime() + 45000);
+  setVaultResetRunPhase("personal", "mail", "queued", null, start, null);
+  setVaultResetRunPhase(
+    "personal",
+    "mail",
+    "in-progress",
+    null,
+    later,
+    "job-1",
+  );
+  setVaultResetRunPhase("personal", "mail", "needs-you", null, later);
+  expect(vaultResetRunFor("personal", "mail")).toMatchObject({
+    startedAt: start.toISOString(),
+    updatedAt: later.toISOString(),
+  });
+  setVaultResetRunPhase(
+    "personal",
+    "mail",
+    "in-progress",
+    null,
+    later,
+    "job-2",
+  );
+  expect(vaultResetRunFor("personal", "mail")?.startedAt).toBe(
+    later.toISOString(),
+  );
+  clearVaultResetRunsForTest();
+});
+
+it.each([undefined, "invalid"])(
+  "rejects a persisted run without a valid start: %s",
+  (startedAt) => {
+    kvSet(
+      VAULT_RESET_RUNS_KEY,
+      JSON.stringify([
+        {
+          scope: "personal",
+          itemId: "missing-start",
+          phase: "needs-you",
+          updatedAt: new Date().toISOString(),
+          startedAt,
+          runId: "job",
+        },
+      ]),
+    );
+    expect(vaultResetRunFor("personal", "missing-start")).toBeNull();
+    clearVaultResetRunsForTest();
+  },
+);

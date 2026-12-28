@@ -86,7 +86,7 @@ it("keeps a changed key's mark and held Ask key on the form that mounts again", 
 
 it("lets a new signal clear the mark, and the next ask checks the key again", async () => {
   const form = await refusedAcrossRemount();
-  fireEvent.change(form.getByLabelText("Peer trust signal"), {
+  fireEvent.change(form.getByLabelText("Verification code from owner"), {
     target: { value: "another signal" },
   });
   expect(form.queryByRole("img", { name: CHANGED })).toBeNull();

@@ -162,14 +162,14 @@ export function WaysIn() {
     if (!idp) {
       setFlash({
         tone: "err",
-        text: "That needs both an issuer and a client id.",
+        text: "Enter the issuer and client ID.",
       });
       return;
     }
     if (methods.providers.some((entry) => entry.issuer === idp.issuer)) {
       setFlash({
         tone: "warn",
-        text: `${idp.label} is already a way in. Remove it first to change its client id.`,
+        text: `${idp.label} is already set up. Remove it to change the client ID.`,
       });
       return;
     }

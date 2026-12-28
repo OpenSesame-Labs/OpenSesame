@@ -16,6 +16,6 @@ export function announceMintedIdentity(): void {
     id: "federated.new-identity",
     tone: "info",
     title: "New OpenSesame identity",
-    body: "This sign-in created a new OpenSesame identity on this device, because no earlier session was found here to attach it to. If you already have an identity with a vault on this device, unlock that vault and attach this sign-in from there instead.",
+    body: "We created a new identity because you weren’t signed in here. Already have a vault on this device? Unlock it and link this sign-in there.",
   });
 }

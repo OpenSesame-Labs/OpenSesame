@@ -25,6 +25,10 @@ function assertMinimalProfileVault(markers, check) {
 function assertDefaultProfileVault(markers, check) {
   const {
     account,
+    card,
+    note,
+    derivedTypes,
+    identityFederation,
     passkey,
     certificate,
     onSwitchCount,
@@ -36,13 +40,15 @@ function assertDefaultProfileVault(markers, check) {
     liveSessions,
   } = markers;
   check(
-    account > 0 && passkey > 0 && certificate > 0,
-    `default vault: password + passkey + certificate filters (${JSON.stringify(markers)})`,
+    account > 0 && card > 0 && note > 0 && passkey > 0 && certificate === 0,
+    `default vault: password, card, note and passkey filters with certificates off (${JSON.stringify(markers)})`,
   );
   check(
     externalConnectors &&
       passkeyRecords &&
-      certificateRecords &&
+      !certificateRecords &&
+      derivedTypes &&
+      identityFederation &&
       accessAuthority &&
       browserLocalIam,
     `default vault: Default extensions on in Features (${JSON.stringify(markers)})`,

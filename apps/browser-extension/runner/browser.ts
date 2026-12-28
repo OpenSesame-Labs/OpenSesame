@@ -29,7 +29,12 @@ import {
 } from "./page-fns";
 import type { Grants, Landed, PagesFactory, StepPages } from "./ports";
 import type { RunnerSettings } from "./settings";
-import { pfAccount, pfChangeFinished, pfStandard } from "./standard-page";
+import {
+  pfAccount,
+  pfChangeFinished,
+  pfFormReader,
+  pfStandard,
+} from "./standard-page";
 import { type Tab, delay, injectorFor, loaded, press, stillOf } from "./tab";
 
 const LOAD_MS = 30_000;
@@ -63,6 +68,39 @@ export function browserGrants(): Grants {
   };
 }
 
+async function settled(tabId: number, origin: string) {
+  const until = Date.now() + LOAD_MS;
+  while (Date.now() < until) {
+    const tab = await browser.tabs.get(tabId);
+    if (tab.status === "complete" && tab.url && withinOrigin(tab.url, origin))
+      return true;
+    await delay(50);
+  }
+  return false;
+}
+
+// Start the login navigation with the private window. Updating an
+// unloaded about:blank tab can leave Chrome waiting indefinitely.
+async function privateWindow(url: string, origin: string): Promise<Tab | null> {
+  const window = await browser.windows.create({
+    incognito: true,
+    url,
+    focused: false,
+  });
+  if (window?.id === undefined) return null;
+  const windowId = window.id;
+  const tabId = window.tabs?.[0]?.id;
+  let ready = false;
+  try {
+    ready = tabId !== undefined && (await settled(tabId, origin));
+    return ready && tabId !== undefined
+      ? { tabId, dispose: () => browser.windows.remove(windowId) }
+      : null;
+  } finally {
+    if (!ready) await browser.windows.remove(windowId).catch(() => undefined);
+  }
+}
+
 function pagesForTab(tab: Tab, origin: string): StepPages {
   const { tabId } = tab;
   const injector = injectorFor(tabId, origin);
@@ -70,6 +108,7 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
   return {
     captureSupported: false,
     async standard(url, task, action) {
+      await inject(pfFormReader, [], 0);
       const result = action
         ? await inject(pfStandard, [url, task, action], 0)
         : await inject(pfStandard, [url, task], 0);
@@ -141,44 +180,8 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
       // Chromium shares the cookie jar across private windows.
       if ((await browser.windows.getAll()).some((w) => w.incognito))
         return null;
-      const window = await browser.windows.create({
-        incognito: true,
-        url,
-        focused: false,
-      });
-      if (window?.id === undefined) return null;
-      const windowId = window.id;
-      const privateTab = window.tabs?.[0]?.id;
-      // Start the login navigation with the private window. Updating an
-      // unloaded about:blank tab can leave Chrome waiting indefinitely.
-      let ready = false;
-      try {
-        if (privateTab === undefined) return null;
-        const until = Date.now() + LOAD_MS;
-        while (Date.now() < until) {
-          const tab = await browser.tabs.get(privateTab);
-          if (
-            tab.status === "complete" &&
-            tab.url &&
-            withinOrigin(tab.url, origin)
-          ) {
-            ready = true;
-            break;
-          }
-          await delay(50);
-        }
-        if (!ready) return null;
-      } finally {
-        if (!ready)
-          await browser.windows.remove(windowId).catch(() => undefined);
-      }
-      return pagesForTab(
-        {
-          tabId: privateTab,
-          dispose: () => browser.windows.remove(windowId),
-        },
-        origin,
-      );
+      const opened = await privateWindow(url, origin);
+      return opened && pagesForTab(opened, origin);
     },
     close: () => tab.dispose(),
   };

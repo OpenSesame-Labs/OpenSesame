@@ -3,12 +3,7 @@ import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { NAME_MAX, NOTE_MAX } from "@opensesame/app-core/lib/live/messages.js";
 
 import { FieldShell } from "../../components/FieldShell.js";
-import {
-  IconInfo,
-  IconSecret,
-  IconShare,
-  IconUser,
-} from "../../components/Icons.js";
+import { IconSecret, IconShare, IconUser } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
 
 type PersonFields = Readonly<{
@@ -92,15 +87,6 @@ export function JoinPersonFields(props: PersonFields) {
   );
 }
 
-export function JoinVaultSealFields() {
-  return (
-    <p className="live-help">
-      <IconInfo size={14} aria-hidden="true" /> Create a passkey for your own
-      vault when prompted. Your vault stays separate from the owner’s.
-    </p>
-  );
-}
-
 export function PeerTrustField({
   peerTrust,
   busy,
@@ -113,7 +99,7 @@ export function PeerTrustField({
   return (
     <FieldShell
       id="live-peer-trust"
-      label="Peer trust signal"
+      label="Verification code from owner"
       type="password"
       mono
       autoComplete="off"

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { connectPlan } from "@opensesame/app-core/lib/connect-plan.js";
+import { nativeBrowserApiPolicy } from "@opensesame/app-core/lib/native-browser-policy.js";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -13,8 +14,8 @@ import {
   nativeInitialValues,
   nativeMethodForEdit,
 } from "./native-connector-edit-values.js";
-import { nativeNextValues } from "./native-connector-ui-values.js";
 import type { NativeMethodDescriptor } from "./native-connector-ui.js";
+import { nativeNextValues } from "./native-connector-ui-values.js";
 import { nativeProviderDescriptor } from "./native-provider-descriptor.js";
 import { nativePolicyMethod } from "./native-provider-policy.js";
 
@@ -78,11 +79,9 @@ it("changes contextual Railway sign-in help with the selected credential type", 
   expect(
     nativePolicyMethod("railway", nativePolicyMethod("railway", method)),
   ).toEqual(method);
-  expect(
-    method.instructions?.match(
-      /Test the connection using the configured native Tailscale HTTP transport/g,
-    ),
-  ).toHaveLength(1);
+  const advice = nativeBrowserApiPolicy("railway").advice;
+  if (!advice) throw new Error("Missing railway browser advice");
+  expect(method.instructions?.split(advice)).toHaveLength(2);
   render(<ReadOnlyContractFields method={method} />);
   const help = screen.getByText("Sign-in help", { selector: "summary" });
   expect(help.parentElement).toHaveProperty("open", false);
@@ -115,7 +114,9 @@ it("changes contextual Railway sign-in help with the selected credential type", 
 /** Reviewing setup guidance never claims a successful provider request. */
 function ReadOnlyContractFields({
   method,
-}: { method: NativeMethodDescriptor }) {
+}: {
+  method: NativeMethodDescriptor;
+}) {
   const [values, setValues] = useState(() => nativeInitialValues(method));
   return (
     <NativeConnectorFields

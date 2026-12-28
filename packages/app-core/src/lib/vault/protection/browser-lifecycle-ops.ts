@@ -99,7 +99,7 @@ export async function setPreferredProtector(
   if (!protectorUnlocksVault(target)) {
     throw new ProtectionError(
       "unavailable",
-      "Only a protector that opens this vault at the unlock screen can be preferred: a password, PIN or passkey, or a verified recovery key, age key or age passkey. Test an untested one first; a cloud key cannot open a vault whose own tomb holds its credential.",
+      "Choose an unlock method that works on this device. Test new keys first. Cloud keys stored inside the vault can’t unlock it here.",
     );
   }
   const { authB64: _drop, ...rest } = base;
@@ -186,7 +186,7 @@ export async function testProtector(
       record.kind === "password" ||
         record.kind === "pin" ||
         record.kind === "webauthn-prf"
-        ? "Password, PIN, and passkey proofs require their unlock ceremony — open the vault with that method instead of Test."
+        ? "Unlock the vault with your password, PIN or passkey to test it."
         : `Protector kind ${record.kind} cannot be tested from a browser.`,
     );
   }

@@ -201,7 +201,7 @@ describe("PasswordResetMailPanel", () => {
     await press("Add reset email");
     expect(
       screen.getByRole("img", {
-        name: "Its mail is not read: it needs a JMAP server over TLS and a password",
+        name: "Can’t read mail. Check your secure JMAP address and password.",
       }),
     ).toBeTruthy();
     expect(

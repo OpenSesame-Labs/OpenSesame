@@ -11,7 +11,7 @@ import {
 describe("CLI authorize copy", () => {
   it("says pairing is optional, needs a passkey on your own deployment, and is blocked here", () => {
     expect(CLI_AUTHORIZE_LOAD_BLOCKED).toMatch(/optional/i);
-    expect(CLI_AUTHORIZE_LOAD_BLOCKED).toMatch(/own deployment/i);
+    expect(CLI_AUTHORIZE_LOAD_BLOCKED).toMatch(/own installation/i);
     expect(CLI_AUTHORIZE_LOAD_BLOCKED).toMatch(/passkey/i);
     expect(CLI_AUTHORIZE_LOAD_BLOCKED).toMatch(/blocked on this site/i);
     expect(CLI_AUTHORIZE_LOAD_BLOCKED).not.toMatch(

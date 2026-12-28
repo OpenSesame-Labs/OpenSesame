@@ -48,20 +48,20 @@ const ROADS: ReadonlyArray<{
 }> = [
   {
     id: "minimal",
-    name: "Use the minimal configuration",
-    kind: "core only, nothing optional",
+    name: "Use only the basics",
+    kind: "Skip optional features",
     Icon: IconCheck,
   },
   {
     id: "customize",
-    name: "Customize this installation",
-    kind: "choose a purpose, then each capability",
+    name: "Choose features",
+    kind: "Start with a suggested set or pick your own",
     Icon: IconSettings,
   },
   {
     id: "join",
-    name: "Join an existing instance",
-    kind: "accept what its operator requires",
+    name: "Join an organization",
+    kind: "Review the required features first",
     Icon: IconLogin,
   },
 ];
@@ -77,7 +77,7 @@ function Roads({
     (road) => road.id !== "join" || model.requiredNotAccepted.length > 0,
   );
   return (
-    <fieldset className="capset__roads" aria-label="Roads in">
+    <fieldset className="capset__roads" aria-label="Setup options">
       {offered.map((road, at) => (
         <RoadButton
           key={road.id}
@@ -165,7 +165,7 @@ function Cards({ model }: { model: CapabilitySetupModel }) {
     (entry) => entry.tier === "optional",
   );
   return (
-    <ul className="capcards" aria-label="Capabilities">
+    <ul className="capcards" aria-label="Features">
       {ordered.map((descriptor) => (
         <CapabilityCard
           key={descriptor.id}
@@ -197,10 +197,12 @@ function Outcome({ model }: { model: CapabilitySetupModel }) {
   const label = !outcome
     ? ""
     : outcome.status === "durable"
-      ? "applied · saved on this device"
+      ? "Saved on this device"
       : outcome.status === "session-only"
-        ? "applied · this session only"
-        : `${outcome.status}${outcome.message ? ` · ${outcome.message}` : ""}`;
+        ? "Saved for this session only"
+        : outcome.status === "conflict"
+          ? "These settings changed. Review your choices and try again."
+          : "Couldn’t save these features. Review your choices and try again.";
   const tone = failed ? "err" : outcome?.status === "durable" ? "ok" : "warn";
   return (
     <>
@@ -208,7 +210,7 @@ function Outcome({ model }: { model: CapabilitySetupModel }) {
           retrying takes a refused commit's notice out of the tray. */}
       <FailureNotice
         id="capability-setup:outcome"
-        title="Capability setup"
+        title="Feature setup"
         message={failed ? label : null}
       />
       {outcome ? (

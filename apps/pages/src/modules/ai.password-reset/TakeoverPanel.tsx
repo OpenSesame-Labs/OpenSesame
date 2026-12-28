@@ -20,19 +20,19 @@ import {
 function stateWords(state: string): string {
   switch (state) {
     case "awaiting_human":
-      return "Parked — waiting for you";
+      return "Waiting for you";
     case "handoff_requested":
-      return "Handoff requested — the agent is parking";
+      return "Waiting for the agent to pause";
     case "suspended":
-      return "Suspended — take over to re-attach";
+      return "Paused. Take over to continue.";
     case "human_driving":
-      return "You are driving";
+      return "You have control";
     case "resume_requested":
-      return "Handed back — the agent is re-checking the page";
+      return "The agent is checking the page";
     case "agent_driving":
-      return "The agent is driving";
+      return "The agent has control";
     default:
-      return state;
+      return state.replaceAll("_", " ");
   }
 }
 
@@ -60,7 +60,7 @@ function useTakeoverRun(client: TakeoverClient, runId: string) {
         setPollError(null);
       } catch {
         if (signal.aborted) return;
-        setPollError("The run could not be reached on the Host.");
+        setPollError("Can’t open this session. Check your connection.");
       }
     },
     [client, runId],
@@ -230,7 +230,7 @@ function RunPanel({
     return (
       <section aria-label="Browser takeover">
         <h1>Browser takeover</h1>
-        <p>Loading the run…</p>
+        <p>Loading the session…</p>
         {authenticated ? null : <VerifyButton busy={busy} verify={verify} />}
       </section>
     );
@@ -239,8 +239,13 @@ function RunPanel({
     <section aria-label="Browser takeover">
       <h1>Browser takeover</h1>
       <p>
-        {run.origin ?? "Provider site"} · {stateWords(run.control_state)}
-        {run.blocked_reason ? ` · ${run.blocked_reason}` : ""}
+        {run.origin ?? "Provider site"} ·{" "}
+        {run.closed_at ? "Session ended" : stateWords(run.control_state)}
+        {!run.closed_at && run.blocked_reason
+          ? run.blocked_reason === "captcha"
+            ? " · Complete the security check"
+            : ` · ${run.blocked_reason.replaceAll("_", " ")}`
+          : null}
       </p>
       <ControlButtons
         run={run}

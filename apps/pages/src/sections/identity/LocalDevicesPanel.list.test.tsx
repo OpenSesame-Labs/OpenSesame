@@ -21,7 +21,7 @@ import { LocalDevicesPanel } from "./LocalDevicesPanel.js";
 const { LOCAL_DEVICES_PATH, readLocalDevices, thisDeviceId, touchThisDevice } =
   localDevices;
 const originalVault = { ...vaultHooksSeams };
-const FULL = /this browser is not among them/;
+const FULL = /Your device list is full/;
 let fixture: Awaited<ReturnType<typeof localRequestFixture>>;
 beforeEach(async () => {
   vi.stubGlobal("Uint8Array", new TextEncoder().encode("").constructor);

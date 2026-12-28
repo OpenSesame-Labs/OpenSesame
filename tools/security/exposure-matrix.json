@@ -1354,7 +1354,7 @@
         "apps/pages/src/modules/connectors.external/native-oauth-resource-runtime.integration.test.tsx",
         "packages/sdk-browser/src/client.test.ts"
       ],
-      "review": "Local admitted provider-result custody. Reviewed original transport and captured revision through private record reads, authenticated decryption, final revision locks, generic API resources, configured OAuth publication and registered API dispatch with or without a caller signal. Actual held-WebCrypto/Web-Lock/physical-close/public-mapping regressions and live-value positives plus bound provider, PKCE, storage and bridge consumers. No copied-secret revocation or global lifecycle claim. 2026-11-21: classified dependency-only manifest changes for the Dependabot npm-minor-and-patch batch #2855: packages/app-core/package.json (@azure/msal-browser 5.28.0 to 5.29.1 with the batch set recorded under hosted-link-key) and packages/sdk-browser/package.json (jose 6.2.15 to 6.2.17, plus the Biome 2.6.7 formatting of its files array); no connector, key or transport code changed. Regressions executed at the bump head: packages/sdk-browser/src/client.test.ts within the full sdk-browser suite (118 tests in 13 files); app-core native-bitwarden-crypto.test.ts, native-azure-ac.test.ts and native-api-http.test.ts within a 12-file targeted run (161 tests); npm run audit:exposure CLEAN after the rotation. The manifest fingerprints are deterministic output of the reviewed byte changes, not a blind refresh. 2026-11-21: classified dependency-only manifest changes for the Dependabot npm-minor-and-patch batch #2886: packages/app-core/package.json (@vercel/connect 2.9.2 to 2.9.3 and ai 7.0.172 to 7.0.173 with the batch set recorded under hosted-link-key); no connector, key or transport code changed. Regressions executed at the bump head: app-core native-bitwarden-crypto.test.ts, native-azure-ac.test.ts and native-api-http.test.ts within a 12-file targeted run (161 tests), packages/sdk-browser/src/client.test.ts within the full sdk-browser suite (118 tests in 13 files); npm run audit:exposure CLEAN after the rotation. The manifest fingerprints are deterministic output of the reviewed byte changes, not a blind refresh. 2026-11-29: classified dependency-only manifest changes for Dependabot npm-minor-and-patch PR #2973: packages/app-core/package.json (the batch recorded under hosted-link-key) and packages/sdk-browser/package.json (jose 6.2.17 to 6.2.18). No connector, key, or transport code changed. Regressions executed at this head: native-bitwarden-crypto.test.ts, native-azure-ac.test.ts, native-api-http.test.ts, and entra.test.ts (60 tests in 4 files) and sdk-browser client.test.ts (13 tests). The manifest fingerprints are deterministic output of the reviewed byte changes, not a blind refresh. 2026-12-22: classified dependency-only manifest changes from Dependabot batch #3044: packages/app-core/package.json (as recorded under hosted-link-key) and packages/sdk-browser/package.json (jose 6.2.18 to 6.3.1, @types/node). No connector, key, or transport code changed. Executed on these versions: the whole app-core suite (14117 tests in 1380 files, 28 skipped), which contains every app-core regression bound to this surface, sdk-browser (118 tests), and the five Pages regressions bound to this surface (37 tests). npm audit reported 0 vulnerabilities. The manifest fingerprint was updated after that review and those runs. 2026-12-22: reviewed packages/app-core/src/lib/native-api-resources.ts for the Stripe Vault connector. One entry was added to the resource table: a fixed GET of api.stripe.com/v1/payment_methods with a compiled query and version header, run through the existing jsonResource path; imports were re-sorted. No transport, custody, lock, revision or publication code changed, callers can supply no field, and the projector keeps only card ID, brand, mode and whether a customer is set. Executed on this source: every regression bound to this surface (app-core 1016 tests in 48 files, Pages 52 in 6, sdk-browser 13 in 1). No authenticated Stripe account was exercised. 2026-12-23: classified dependency-only change to packages/app-core/package.json: three exact-pinned devDependencies, @distilled.cloud/stripe 1.0.0-rc.24, @emulators/core 0.15.0 and @emulators/stripe 0.15.0, imported only by the Stripe Vault emulator test. No runtime dependency and no code of this surface changed. Every regression bound to the surfaces that review this manifest passed on it (app-core 112 files, Pages 7, ceremony-kit 2, sdk-browser 2, auth-upstream 1). 2026-12-23: a compiled read may now state its own response limit. native-api-http.ts takes an optional maxBytes and keeps 256 KiB when it is absent; native-api-operations.ts passes it on from the compiled definition only; native-api-resources.ts sets 4 MiB for the Stripe Vault card list, because Stripe allows 27,000 characters of metadata on each of its 20 cards and one character can take 6 bytes on the wire. No other read sets it, no caller or saved field can reach it, and the body is still counted before it is parsed. Credential placement, egress, custody, locks, revisions and projection are unchanged. Executed on this source: every regression bound to this surface (app-core 48 files, Pages 6, sdk-browser 1), and removing, ignoring or raising the limit each fails a test. 2026-12-23: test only, no product source changed. The browser contract's observation of a connection form now reads the method picker by its radio role, which is what the shared control renders, and its test fixture has the same markup plus a count of the choices. It still reports labels, field kinds and select values, never a credential value, and the test still puts a value in the secret field that must not be collected. Executed on this source: the 16 native-browser contract files (162 tests), and the browser journey over 312 provider identities at both widths. 2026-12-23 (dependency update): dependency-only manifest changes: packages/app-core/package.json (as recorded under hosted-link-key) and packages/sdk-browser/package.json (Vitest). No connector, key or transport code changed. Executed: the whole app-core suite (14149 tests, 28 skipped), sdk-browser (118 tests), and the whole Pages suite. npm audit reported 0 vulnerabilities. The fingerprints were updated after that review and those runs. 2026-12-23 (merge with main): packages/app-core/package.json joins two dependency-only versions, each reviewed above. Executed: the whole app-core suite (14206 tests, 28 skipped). The fingerprint was updated after that review and that run. 2026-12-25: classified dependency-only change to packages/app-core/package.json (devDependency fast-check 4.11.0 to 5.0.1). No connector, key, or transport code changed. Regressions executed at this head: native-bitwarden-crypto.test.ts, native-azure-ac.test.ts, native-api-http.test.ts, native-api-operations.test.ts, native-api-admission.test.ts, native-provider-capture.test.ts, native-key-lifetime.test.ts and vault-credential-custody.test.ts (119 tests in 8 files); sdk-browser client.test.ts within the full sdk-browser suite (118 tests in 13 files); and native-api-stripe-vault.test.ts within the app-core files that import fast-check (83 tests in 14 files). The manifest fingerprint is deterministic output of the reviewed byte change, not a blind refresh. 2026-12-25: classified dependency-only manifest changes for Dependabot npm-minor-and-patch batch #3126. packages/app-core/package.json carries the bumps recorded under hosted-link-key, including @vercel/connect 3.0.1 to 3.0.4 and @vercel/oidc 6.0.1 to 6.0.4. packages/sdk-browser/package.json moves only typescript 7.0.2 to 7.1.2. No connector, key, or transport code changed. The connect and oidc changelogs were read: the browser export stays dist/index-browser.js, and the Pages browser-graph test still bundles the browser client without jose or @vercel/oidc-verify. Regressions executed before the fingerprint rotation: app-core native-bitwarden-crypto.test.ts, native-azure-ac.test.ts, native-api-http.test.ts and vercel-connect.test.ts within the 14-file run (172 tests); the full sdk-browser suite including client.test.ts (118 tests in 13 files); Pages vercel-connect-browser-graph.test.mjs (passed with saml-peer-ownership.test.mjs, 3 tests). The manifest fingerprints were updated after that review and those runs. 2026-12-26 (scan to fill, ADR 0233): packages/app-core/package.json gained one runtime dependency, zxing-wasm 3.1.9, imported only by lib/vault/scan-fill/barcode.ts inside the optional vault.scan-fill chunk. No export, script or existing dependency changed, and no code on this surface imports the new package. Regressions executed before the fingerprint rotation: every app-core, ceremony-kit, sdk-browser, auth-upstream and Pages regression bound to the four surfaces that name this file (1,773 tests in 123 files) and native-browser-auth-field-contract.test.mjs. The manifest fingerprints were updated after that review and those runs. 2026-12-26 (scan to fill, ADR 0234): packages/app-core/package.json gained three runtime dependencies, tesseract.js 7.0.0, tesseract.js-core 7.0.0 and @tesseract.js-data/eng 1.0.0, imported only by lib/vault/scan-fill/mrz.ts inside the optional vault.scan-fill OCR chunk (the core and the model as same-origin asset URLs). No export, script or existing dependency changed, and no code on this surface imports the new packages. Regressions executed before the fingerprint rotation: every app-core, ceremony-kit, sdk-browser, auth-upstream and Pages regression bound to the four surfaces that name this file (1,786 tests in 124 files). The manifest fingerprints were updated after that review and those runs. 2026-12-27 (scan to fill withdrawn, ADR 0233 and ADR 0234): packages/app-core/package.json loses the four runtime dependencies scan to fill added, zxing-wasm 3.1.9, tesseract.js 7.0.0, tesseract.js-core 7.0.0 and @tesseract.js-data/eng 1.0.0, together with every file that imported them. The manifest is byte for byte the one reviewed before ADR 0233 landed; no export, script or other dependency changed, and no code on this surface used the packages. Regressions executed before the fingerprint rotation: the whole app-core suite (14,298 passed, 28 skipped), the whole Pages suite, and the ceremony-kit, sdk-browser and auth-upstream regressions bound to the four surfaces that name this file (53 tests). The manifest fingerprint was updated after that review and those runs. 2026-12-28 (ADR 0235): The secret backend runtime fixture accepts a seal operation so the backup suite creates fresh passkey vaults. No provider, custody, or production host logic changed in this fixture. Ran all 55 bound suites (1081 tests passed) and the 13 backup transfer tests. 2026-12-28 (ADR 0235): Seal service and network test vaults explicitly with passkeys. Checked passkey reopening and saved credential custody. 2026-12-28 (ADR 0235): Restore passkey backups in mounted connector and provider tests. Checked passkey reopening and saved credential custody. 2026-12-28 (ADR 0235): Seal shared native backup and provider fixtures with a passkey by default. Checked passkey reopening and saved credential custody."
+      "review": "Local admitted provider-result custody. Reviewed original transport and captured revision through private record reads, authenticated decryption, final revision locks, generic API resources, configured OAuth publication and registered API dispatch with or without a caller signal. Actual held-WebCrypto/Web-Lock/physical-close/public-mapping regressions and live-value positives plus bound provider, PKCE, storage and bridge consumers. No copied-secret revocation or global lifecycle claim. 2026-11-21: classified dependency-only manifest changes for the Dependabot npm-minor-and-patch batch #2855: packages/app-core/package.json (@azure/msal-browser 5.28.0 to 5.29.1 with the batch set recorded under hosted-link-key) and packages/sdk-browser/package.json (jose 6.2.15 to 6.2.17, plus the Biome 2.6.7 formatting of its files array); no connector, key or transport code changed. Regressions executed at the bump head: packages/sdk-browser/src/client.test.ts within the full sdk-browser suite (118 tests in 13 files); app-core native-bitwarden-crypto.test.ts, native-azure-ac.test.ts and native-api-http.test.ts within a 12-file targeted run (161 tests); npm run audit:exposure CLEAN after the rotation. The manifest fingerprints are deterministic output of the reviewed byte changes, not a blind refresh. 2026-11-21: classified dependency-only manifest changes for the Dependabot npm-minor-and-patch batch #2886: packages/app-core/package.json (@vercel/connect 2.9.2 to 2.9.3 and ai 7.0.172 to 7.0.173 with the batch set recorded under hosted-link-key); no connector, key or transport code changed. Regressions executed at the bump head: app-core native-bitwarden-crypto.test.ts, native-azure-ac.test.ts and native-api-http.test.ts within a 12-file targeted run (161 tests), packages/sdk-browser/src/client.test.ts within the full sdk-browser suite (118 tests in 13 files); npm run audit:exposure CLEAN after the rotation. The manifest fingerprints are deterministic output of the reviewed byte changes, not a blind refresh. 2026-11-29: classified dependency-only manifest changes for Dependabot npm-minor-and-patch PR #2973: packages/app-core/package.json (the batch recorded under hosted-link-key) and packages/sdk-browser/package.json (jose 6.2.17 to 6.2.18). No connector, key, or transport code changed. Regressions executed at this head: native-bitwarden-crypto.test.ts, native-azure-ac.test.ts, native-api-http.test.ts, and entra.test.ts (60 tests in 4 files) and sdk-browser client.test.ts (13 tests). The manifest fingerprints are deterministic output of the reviewed byte changes, not a blind refresh. 2026-12-22: classified dependency-only manifest changes from Dependabot batch #3044: packages/app-core/package.json (as recorded under hosted-link-key) and packages/sdk-browser/package.json (jose 6.2.18 to 6.3.1, @types/node). No connector, key, or transport code changed. Executed on these versions: the whole app-core suite (14117 tests in 1380 files, 28 skipped), which contains every app-core regression bound to this surface, sdk-browser (118 tests), and the five Pages regressions bound to this surface (37 tests). npm audit reported 0 vulnerabilities. The manifest fingerprint was updated after that review and those runs. 2026-12-22: reviewed packages/app-core/src/lib/native-api-resources.ts for the Stripe Vault connector. One entry was added to the resource table: a fixed GET of api.stripe.com/v1/payment_methods with a compiled query and version header, run through the existing jsonResource path; imports were re-sorted. No transport, custody, lock, revision or publication code changed, callers can supply no field, and the projector keeps only card ID, brand, mode and whether a customer is set. Executed on this source: every regression bound to this surface (app-core 1016 tests in 48 files, Pages 52 in 6, sdk-browser 13 in 1). No authenticated Stripe account was exercised. 2026-12-23: classified dependency-only change to packages/app-core/package.json: three exact-pinned devDependencies, @distilled.cloud/stripe 1.0.0-rc.24, @emulators/core 0.15.0 and @emulators/stripe 0.15.0, imported only by the Stripe Vault emulator test. No runtime dependency and no code of this surface changed. Every regression bound to the surfaces that review this manifest passed on it (app-core 112 files, Pages 7, ceremony-kit 2, sdk-browser 2, auth-upstream 1). 2026-12-23: a compiled read may now state its own response limit. native-api-http.ts takes an optional maxBytes and keeps 256 KiB when it is absent; native-api-operations.ts passes it on from the compiled definition only; native-api-resources.ts sets 4 MiB for the Stripe Vault card list, because Stripe allows 27,000 characters of metadata on each of its 20 cards and one character can take 6 bytes on the wire. No other read sets it, no caller or saved field can reach it, and the body is still counted before it is parsed. Credential placement, egress, custody, locks, revisions and projection are unchanged. Executed on this source: every regression bound to this surface (app-core 48 files, Pages 6, sdk-browser 1), and removing, ignoring or raising the limit each fails a test. 2026-12-23: test only, no product source changed. The browser contract's observation of a connection form now reads the method picker by its radio role, which is what the shared control renders, and its test fixture has the same markup plus a count of the choices. It still reports labels, field kinds and select values, never a credential value, and the test still puts a value in the secret field that must not be collected. Executed on this source: the 16 native-browser contract files (162 tests), and the browser journey over 312 provider identities at both widths. 2026-12-23 (dependency update): dependency-only manifest changes: packages/app-core/package.json (as recorded under hosted-link-key) and packages/sdk-browser/package.json (Vitest). No connector, key or transport code changed. Executed: the whole app-core suite (14149 tests, 28 skipped), sdk-browser (118 tests), and the whole Pages suite. npm audit reported 0 vulnerabilities. The fingerprints were updated after that review and those runs. 2026-12-23 (merge with main): packages/app-core/package.json joins two dependency-only versions, each reviewed above. Executed: the whole app-core suite (14206 tests, 28 skipped). The fingerprint was updated after that review and that run. 2026-12-25: classified dependency-only change to packages/app-core/package.json (devDependency fast-check 4.11.0 to 5.0.1). No connector, key, or transport code changed. Regressions executed at this head: native-bitwarden-crypto.test.ts, native-azure-ac.test.ts, native-api-http.test.ts, native-api-operations.test.ts, native-api-admission.test.ts, native-provider-capture.test.ts, native-key-lifetime.test.ts and vault-credential-custody.test.ts (119 tests in 8 files); sdk-browser client.test.ts within the full sdk-browser suite (118 tests in 13 files); and native-api-stripe-vault.test.ts within the app-core files that import fast-check (83 tests in 14 files). The manifest fingerprint is deterministic output of the reviewed byte change, not a blind refresh. 2026-12-25: classified dependency-only manifest changes for Dependabot npm-minor-and-patch batch #3126. packages/app-core/package.json carries the bumps recorded under hosted-link-key, including @vercel/connect 3.0.1 to 3.0.4 and @vercel/oidc 6.0.1 to 6.0.4. packages/sdk-browser/package.json moves only typescript 7.0.2 to 7.1.2. No connector, key, or transport code changed. The connect and oidc changelogs were read: the browser export stays dist/index-browser.js, and the Pages browser-graph test still bundles the browser client without jose or @vercel/oidc-verify. Regressions executed before the fingerprint rotation: app-core native-bitwarden-crypto.test.ts, native-azure-ac.test.ts, native-api-http.test.ts and vercel-connect.test.ts within the 14-file run (172 tests); the full sdk-browser suite including client.test.ts (118 tests in 13 files); Pages vercel-connect-browser-graph.test.mjs (passed with saml-peer-ownership.test.mjs, 3 tests). The manifest fingerprints were updated after that review and those runs. 2026-12-26 (scan to fill, ADR 0233): packages/app-core/package.json gained one runtime dependency, zxing-wasm 3.1.9, imported only by lib/vault/scan-fill/barcode.ts inside the optional vault.scan-fill chunk. No export, script or existing dependency changed, and no code on this surface imports the new package. Regressions executed before the fingerprint rotation: every app-core, ceremony-kit, sdk-browser, auth-upstream and Pages regression bound to the four surfaces that name this file (1,773 tests in 123 files) and native-browser-auth-field-contract.test.mjs. The manifest fingerprints were updated after that review and those runs. 2026-12-26 (scan to fill, ADR 0234): packages/app-core/package.json gained three runtime dependencies, tesseract.js 7.0.0, tesseract.js-core 7.0.0 and @tesseract.js-data/eng 1.0.0, imported only by lib/vault/scan-fill/mrz.ts inside the optional vault.scan-fill OCR chunk (the core and the model as same-origin asset URLs). No export, script or existing dependency changed, and no code on this surface imports the new packages. Regressions executed before the fingerprint rotation: every app-core, ceremony-kit, sdk-browser, auth-upstream and Pages regression bound to the four surfaces that name this file (1,786 tests in 124 files). The manifest fingerprints were updated after that review and those runs. 2026-12-27 (scan to fill withdrawn, ADR 0233 and ADR 0234): packages/app-core/package.json loses the four runtime dependencies scan to fill added, zxing-wasm 3.1.9, tesseract.js 7.0.0, tesseract.js-core 7.0.0 and @tesseract.js-data/eng 1.0.0, together with every file that imported them. The manifest is byte for byte the one reviewed before ADR 0233 landed; no export, script or other dependency changed, and no code on this surface used the packages. Regressions executed before the fingerprint rotation: the whole app-core suite (14,298 passed, 28 skipped), the whole Pages suite, and the ceremony-kit, sdk-browser and auth-upstream regressions bound to the four surfaces that name this file (53 tests). The manifest fingerprint was updated after that review and those runs. 2026-12-28 (ADR 0235): The secret backend runtime fixture accepts a seal operation so the backup suite creates fresh passkey vaults. No provider, custody, or production host logic changed in this fixture. Ran all 55 bound suites (1081 tests passed) and the 13 backup transfer tests. 2026-12-28 (ADR 0235): Seal service and network test vaults explicitly with passkeys. Checked passkey reopening and saved credential custody. 2026-12-28 (ADR 0235): Restore passkey backups in mounted connector and provider tests. Checked passkey reopening and saved credential custody. 2026-12-28 (ADR 0235): Seal shared native backup and provider fixtures with a passkey by default. Checked passkey reopening and saved credential custody. Reviewed the Bitwarden, Tailscale and browser guidance edits, the matching test and the bridge message and header callback. The same headers are collected. No access check, destination or storage changed. All 81 focused provider, browser policy and bridge tests passed. Live accounts and device builds were not exercised."
     }
   ],
   "sources": {
@@ -4599,14 +4599,14 @@
       "2b4c1499"
     ],
     "packages/app-core/src/lib/vault/tomb-migration.ts": [
-      "0e58a34b",
-      "c59d5fc2",
-      "40b17ef3",
-      "b0863347",
-      "1cb53f9f",
-      "ea435cd6",
-      "31076abb",
-      "c0622449"
+      "1dc0a36e",
+      "9b9c094f",
+      "d022b139",
+      "bf495805",
+      "14acc5ec",
+      "fe8c10fd",
+      "67a2ce34",
+      "06388135"
     ],
     "packages/app-core/src/lib/vault/seal-rebind.ts": [
       "6a9420cf",
@@ -5709,14 +5709,14 @@
       "6a4d87d7"
     ],
     "packages/app-core/src/lib/native-bitwarden-sm.ts": [
-      "508dc48a",
-      "bdf0e2d5",
-      "d763ba53",
-      "b7c4827d",
-      "a65e3003",
-      "2d8f51e1",
-      "b5543c42",
-      "01c3718c"
+      "db2626ce",
+      "e7f016c6",
+      "674aa336",
+      "561b7b7e",
+      "19fd4c79",
+      "c4da6015",
+      "a8c1c4ef",
+      "92e42766"
     ],
     "packages/app-core/src/lib/native-bitwarden-vault.ts": [
       "910c01d7",
@@ -5739,14 +5739,14 @@
       "09a2ee09"
     ],
     "packages/app-core/src/lib/native-bitwarden-vault-ui.ts": [
-      "fc56fb00",
-      "cafdd69d",
-      "abc3500d",
-      "1944dfd5",
-      "afc34a8b",
-      "3285e355",
-      "1b51a014",
-      "8951c53b"
+      "5e49453a",
+      "accc962e",
+      "e90c989b",
+      "2e8e0fa4",
+      "abea81c8",
+      "35554ab2",
+      "a60ceac4",
+      "1f874e85"
     ],
     "packages/app-core/src/lib/native-tailscale.ts": [
       "5fcc9add",
@@ -5769,14 +5769,14 @@
       "0bf5f168"
     ],
     "packages/app-core/src/lib/native-tailscale-ui.ts": [
-      "54257d76",
-      "30672f18",
-      "db4c8261",
-      "64118eff",
-      "baad589c",
-      "adfe5f60",
-      "4258ec29",
-      "bf019b53"
+      "9e2ab84c",
+      "9c48becd",
+      "f0af6200",
+      "99315eaa",
+      "553da0bc",
+      "97144c2e",
+      "db0e1843",
+      "22dfdafe"
     ],
     "packages/app-core/src/lib/native-tailscale.test-support.ts": [
       "e1d89898",
@@ -5949,14 +5949,14 @@
       "a277571e"
     ],
     "packages/app-core/src/lib/native-bridge.ts": [
-      "c4168f28",
-      "b0e0981a",
-      "b3288cf5",
-      "ee0115df",
-      "ef343ede",
-      "118e0a9f",
-      "1b80dbc4",
-      "d49a4cf1"
+      "d2af5bcd",
+      "63f8e30a",
+      "1d77e2f4",
+      "1879eb68",
+      "7d4ab7ec",
+      "5d4b8737",
+      "ef21eda7",
+      "00bcf9fe"
     ],
     "packages/app-core/src/lib/connector-bridge-client.ts": [
       "595c6db7",
@@ -6569,14 +6569,14 @@
       "aaff2ce2"
     ],
     "packages/app-core/src/lib/native-browser-policy.ts": [
-      "f2ec5a92",
-      "1b2c1702",
-      "9751490a",
-      "35956c16",
-      "e6c3a88d",
-      "8c636d18",
-      "9c720f71",
-      "f5063796"
+      "6b63b792",
+      "8a734487",
+      "95644a59",
+      "fb138cd9",
+      "d11f8ae8",
+      "f81a298a",
+      "9e71b795",
+      "c0c4d259"
     ],
     "packages/app-core/src/lib/vault-credential-custody.ts": [
       "9b976eee",
@@ -6849,14 +6849,14 @@
       "c04bc96f"
     ],
     "packages/app-core/src/lib/native-browser-policy.test.ts": [
-      "9031158a",
-      "3f0de752",
-      "a356a9bd",
-      "6f1507fe",
-      "554b7983",
-      "0635d97b",
-      "00b74501",
-      "171b0843"
+      "6266fcd8",
+      "2296ba0d",
+      "50b3ef8c",
+      "01c0ef9c",
+      "ffe75419",
+      "f3b81238",
+      "f7e03866",
+      "76b4d6de"
     ],
     "packages/app-core/src/lib/connect-provider-auth-schema.ts": [
       "78272211",

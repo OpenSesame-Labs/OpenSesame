@@ -68,8 +68,8 @@ export function usePasskeyCeremony(
     if (onDevice) setAttachment("cross-platform");
 
     const why = onDevice
-      ? "This device’s passkey cannot protect a vault. Try a security key that supports PRF."
-      : "That security key cannot protect a vault. Try another passkey that supports PRF.";
+      ? "This device’s passkey cannot protect a vault. Try a security key."
+      : "That security key cannot protect a vault. Try another passkey.";
     setAside(why);
     setStatusNotice({
       id: "unlock:authenticator",

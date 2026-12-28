@@ -119,10 +119,10 @@ describe("WebAuthn host preflight", () => {
     );
     expect(check.ok).toBe(false);
     expect(check.fixUrl).toBe("http://localhost:5180/settings#unlock");
-    expect(check.reason).toMatch(/loopback IP/i);
+    expect(check.reason).toMatch(/Passkeys won’t work at this address/i);
     expect(
       describeWebauthnError(new Error("This is an invalid domain.")),
-    ).toMatch(/localhost|DNS hostname|invalid domain/i);
+    ).toMatch(/site name/i);
   });
 
   it("maps Chrome SecurityError invalid-domain into remediation copy", () => {
@@ -145,7 +145,7 @@ describe("WebAuthn host preflight", () => {
       const message = describeWebauthnError(
         new DOMException("This is an invalid domain.", "SecurityError"),
       );
-      expect(message).toMatch(/loopback IP/i);
+      expect(message).toMatch(/Passkeys won’t work at this address/i);
       expect(message).toContain("http://localhost:5180/settings");
     } finally {
       vi.unstubAllGlobals();

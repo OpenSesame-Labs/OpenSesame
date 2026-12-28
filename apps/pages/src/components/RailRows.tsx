@@ -67,8 +67,7 @@ export const SECTIONS: readonly SectionRowModel[] = [
     jump: "v",
     order: 0,
     Icon: IconVault,
-    explain:
-      "Your encrypted items: passwords, keys, notes and anything else you keep.",
+    explain: "Your saved passwords, keys and notes.",
   },
   {
     id: "settings",
@@ -80,7 +79,7 @@ export const SECTIONS: readonly SectionRowModel[] = [
     order: 1000,
     Icon: IconSettings,
     explain:
-      "How this app behaves on this device: vaults, appearance, keybindings, features and backups. Every page is also a file you can edit.",
+      "Manage vaults, features, backups, appearance and shortcuts on this device.",
   },
 ];
 

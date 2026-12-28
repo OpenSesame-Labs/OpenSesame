@@ -51,6 +51,8 @@ export interface GuideTargetResolver {
   isMounted(target: GuideTargetId): boolean;
   /** Whether a pointable candidate has a visible, unclipped box. */
   isVisible(target: GuideTargetId): boolean;
+  /** Local form or control state. The runtime never sees field contents. */
+  isReady?(target: GuideTargetId): boolean;
   /** Whether the target is declared at all. Unknown targets fail closed. */
   isKnown(target: GuideTargetId): boolean;
   /**
@@ -63,7 +65,10 @@ export interface GuideTargetResolver {
     target: GuideTargetId,
     event: GuideWaitEvent,
     signal: AbortSignal,
-    options?: { readonly allowOffscreen?: boolean },
+    options?: {
+      readonly allowOffscreen?: boolean;
+      readonly expectedReady?: boolean;
+    },
   ): Promise<void>;
 }
 
@@ -140,12 +145,7 @@ export type GuideOutcome =
     };
 
 export type GuideRuntimeStatus =
-  | "idle"
-  | "running"
-  | "waiting"
-  | "paused"
-  | "done"
-  | "failed";
+  "idle" | "running" | "waiting" | "paused" | "done" | "failed";
 
 /**
  * What a presentation needs to draw one step of a tour: the beat's own text,
@@ -161,7 +161,7 @@ export type GuideTourView = {
   readonly message: string | null;
   readonly target: GuideTargetId | null;
   readonly side: GuideSide | null;
-  /** Doing the highlighted thing also advances; Next advances either way. */
+  /** Next is blocked until the step’s required action is complete. */
   readonly action: boolean;
   /** The target is not on screen: the step is shown without a spotlight. */
   readonly degraded: boolean;
@@ -200,9 +200,8 @@ export type GuideRuntimePorts = {
  *
  * `auto` is a model's trajectory: it runs to its next observation boundary on
  * its own and every wait has a deadline. `tour` is a person walking a
- * tutorial: every step holds until they say Next, doing the highlighted thing
- * also moves on, nothing times out on them, and a control that is not on
- * screen degrades the step to text rather than failing the guide.
+ * tutorial. Required actions hold without a deadline. A ready control enables
+ * Next, while activation and new state or route observations advance the step.
  */
 export type GuideRunMode = "auto" | "tour";
 

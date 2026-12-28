@@ -89,8 +89,7 @@ const CONNECTIONS_SECTION: SectionContribution = {
   jump: "c",
   icon: "connection",
   order: 20,
-  explain:
-    "Connections link this vault to the services an agent or a person works with.",
+  explain: "Connect services to your vault for you or your agents.",
   Tree: ConnectionsTreeEntries,
 };
 

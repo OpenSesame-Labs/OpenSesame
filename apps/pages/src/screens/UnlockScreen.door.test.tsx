@@ -94,7 +94,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(screen.getByRole("button", { name: "Join a session" })).toBeTruthy();
   });
 
-  it("reaches deployment setup from the create page and hands back to it", () => {
+  it("reaches deployment setup from the create page and hands back to it", async () => {
     fresh();
     render(<UnlockScreen />);
     fireEvent.click(
@@ -103,11 +103,13 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     // The choice comes first (ADR 0154). Custom opens the ceremony, whose
     // one fixed tab asks what this installation may load before anything
     // optional is configured (ADR 0130).
-    expect(screen.getByRole("button", { name: /^Minimal$/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: /^Minimal$/ }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Custom$/ }));
     expect(
       screen.getByRole("tab", { selected: true }).textContent?.trim(),
-    ).toBe("capabilities");
+    ).toBe("Features");
     expect(
       screen.getAllByRole("tab").map((tab) => tab.textContent?.trim()),
     ).toContain("connectors");
@@ -210,7 +212,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     // Signing out asks for sign-in, which is the one way to reach it here.
     storeAuthOutcome({ kind: "signed_out" });
     render(<UnlockScreen />);
-    expect(screen.getByText(/No sign-in provider is set up/)).toBeTruthy();
+    expect(screen.getByText(/Sign-in isn’t set up/)).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Set up a sign-in provider" }),
@@ -223,7 +225,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
   it("says nothing about identity on a deployment that has one", () => {
     fresh();
     render(<UnlockScreen />);
-    expect(screen.queryByText(/No sign-in provider is set up/)).toBeNull();
+    expect(screen.queryByText(/Sign-in isn’t set up/)).toBeNull();
   });
 
   it("says nothing where the ways in need no identity service", () => {
@@ -244,7 +246,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
       ],
     };
     render(<UnlockScreen />);
-    expect(screen.queryByText(/No sign-in provider is set up/)).toBeNull();
+    expect(screen.queryByText(/Sign-in isn’t set up/)).toBeNull();
   });
 });
 

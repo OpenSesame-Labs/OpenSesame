@@ -134,8 +134,7 @@ export function DeadmanReleaseView({
       ) : release ? (
         <form className="deadman-release__form" onSubmit={open}>
           <p>
-            The deadline passed on this device. Enter the release key that was
-            stored when the switch was armed.
+            The deadline has passed. Enter the release key saved during setup.
           </p>
           <div className="field">
             <label htmlFor="deadman-release-key">Release key</label>
@@ -171,10 +170,7 @@ export function DeadmanReleaseView({
           </Link>
         </>
       ) : (
-        <StatusMark
-          tone="idle"
-          label="Checking this device's deadman record…"
-        />
+        <StatusMark tone="idle" label="Checking the deadline on this device…" />
       )}
     </div>
   );

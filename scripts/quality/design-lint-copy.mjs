@@ -1,9 +1,10 @@
 /**
  * Design lint — copy that narrates instead of showing (DESIGN.md, `controls.md` § 0).
  *
- * Split from `design-lint.mjs`, which owns the sweep and the ledgers. Three
+ * Split from `design-lint.mjs`, which owns the sweep and the ledgers. These
  * checks live here because they are one idea: a screen may not describe itself.
  *
+ *   - `plain-language` and `short-copy` — protocol jargon and long paragraphs.
  *   - `no-explainer` — a caption that narrates a panel instead of showing the
  *     row, field or receipt it stands for.
  *   - `no-hint-caption` (`design-lint-hints.mjs`) — a `hint` that carries a
@@ -15,7 +16,10 @@
  */
 
 import { relative } from "node:path";
+import ts from "@typescript/typescript6";
 import { checkHintCaptions } from "./design-lint-hints.mjs";
+
+export const slogan = "A secure vault for you and your agents";
 
 /** Captions that narrate a connector panel instead of showing the row. */
 const EXPLAINER =
@@ -66,8 +70,67 @@ function checkStatusPills(file, source, report, lineOf) {
   }
 }
 
-/** All three, in the order a reader meets them. */
+// Parse only likely matches. Comments, imports and identifiers can legitimately
+// name protocols. Count inline emphasis as part of the surrounding paragraph.
+export function checkPlainLanguage(file, source, report, lineOf) {
+  if (file.endsWith(".test-support.tsx") || file.endsWith("-harness.tsx"))
+    return;
+  const jargon =
+    /\b(?:PRF|WebAuthn|CTAP2?|FIDO2|IndexedDB|auth broker|authorization fabric|agentic era|military.grade|unhackable|100% secure|invalid credentials|an unexpected error occurred)\b/i;
+  if (!jargon.test(source) && !source.includes(slogan) && !/<p\b/.test(source))
+    return;
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+
+  function visit(node) {
+    if (
+      ts.isJsxText(node) ||
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateLiteralToken(node)
+    ) {
+      if (
+        (jargon.test(node.text) || node.text.includes(slogan)) &&
+        !/^[a-z]+(?:-[a-z]+)+$/.test(node.text) &&
+        !node.text.startsWith("@opensesame/")
+      ) {
+        report(
+          file,
+          lineOf(source, node.getStart(tree)),
+          "plain-language",
+          "Use familiar words and give the next action. Keep slogans, hype and implementation terms out of tasks. See DESIGN.md#brand-voice.",
+        );
+      }
+    }
+    if (
+      ts.isJsxElement(node) &&
+      node.openingElement.tagName.getText(tree) === "p"
+    ) {
+      let words = 0;
+      function count(child) {
+        if (ts.isJsxText(child)) words += child.text.match(/\S+/g)?.length ?? 0;
+        else if (ts.isJsxElement(child)) child.children.forEach(count);
+        else if (
+          ts.isJsxExpression(child) &&
+          child.expression &&
+          ts.isStringLiteralLike(child.expression)
+        )
+          words += child.expression.text.match(/\S+/g)?.length ?? 0;
+      }
+      node.children.forEach(count);
+      if (words > 32)
+        report(
+          file,
+          lineOf(source, node.getStart(tree)),
+          "short-copy",
+          "Keep the action and consequences visible. Cut repetition or move optional detail to Help (32 words per paragraph).",
+        );
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+}
+
 export function checkCopy(root, file, source, report, lineOf) {
+  checkPlainLanguage(file, source, report, lineOf);
   checkExplainers(root, file, source, report, lineOf);
   checkHintCaptions(file, source, report, lineOf);
   checkStatusPills(file, source, report, lineOf);

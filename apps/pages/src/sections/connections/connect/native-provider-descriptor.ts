@@ -71,10 +71,10 @@ function unavailableOAuthKind(
 
 function unavailableOAuthReason(preset: OauthPreset | null): string {
   if (!preset)
-    return "This provider does not publish a browser OAuth application contract. Use another supported connection method.";
+    return "This provider doesn’t support browser sign-in here. Use another supported connection method.";
   return preset.tokenAuth === "none"
-    ? "This provider's public OAuth application route is not supported here. Use its supported MCP authorization route when available."
-    : "This provider requires a confidential OAuth client. Register your own application with it and add its client ID and secret: the secret is sealed in your vault on this device and sent only to the provider's token endpoint.";
+    ? "Browser sign-in isn’t available. Try connecting through MCP if offered."
+    : "Register an app with your provider and enter its client ID and secret. Your vault encrypts the secret and shares it only with the provider’s sign-in service.";
 }
 
 function oauthDescriptor(
@@ -142,7 +142,7 @@ function apiDescriptor(
     available,
     unavailableReason:
       availability.reason ??
-      "This provider does not publish a browser-verifiable API-key route in the connector contract.",
+      "This browser can’t check API keys for this provider.",
     unavailableKind: availability.reason ? "no-contract" : "no-key-check",
     instructions:
       preset?.instructions ??
@@ -309,7 +309,7 @@ export function nativeProviderDescriptor(
       label: "Provider authorization",
       available: false,
       unavailableKind: "no-public-contract",
-      unavailableReason: `${plan.name} publishes a hosted managed connection but no public browser authentication contract. This self-hosted app cannot provision the provider's hosted application.`,
+      unavailableReason: `${plan.name} only offers a hosted connection. You can’t set it up in this browser.`,
       fields: [],
       scopeGroups: [],
     });
@@ -319,8 +319,8 @@ export function nativeProviderDescriptor(
     docsUrl: plan.docsUrl,
     disconnectExplanation:
       availability.oauth.profile?.revoke === "settings"
-        ? "Disconnect forgets the local authorization. Revoke the application or key in your provider's authorization settings to end its provider access."
-        : "Disconnect removes this device's connection. API keys are forgotten locally; revoke a shared key at the provider if you also want to end its other uses.",
+        ? "Disconnect removes access on this device. Revoke the app or key in your provider’s settings to end access everywhere."
+        : "Disconnect removes this device’s connection. Revoke a shared key with the provider to stop all other uses.",
     methods: plan.refused
       ? methods.map((method) => ({
           ...method,

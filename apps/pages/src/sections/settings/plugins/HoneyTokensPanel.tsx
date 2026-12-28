@@ -106,7 +106,7 @@ function HoneyTokenForm({
         />
       </label>
       <IconKey
-        label="Issue token"
+        label="Create decoy key"
         disabled={label.trim() === ""}
         onClick={onIssue}
       >
@@ -128,9 +128,9 @@ function HoneyList({
   onRevoke: (token: HoneyTokenRecord) => void;
 }) {
   if (rows.length === 0)
-    return <p className="plugin-tile__honey-empty">No honey tokens issued.</p>;
+    return <p className="plugin-tile__honey-empty">No decoy keys yet.</p>;
   return (
-    <ul className="plugin-tile__honey-list" aria-label="Issued honey tokens">
+    <ul className="plugin-tile__honey-list" aria-label="Your decoy keys">
       {rows.map((token) => (
         <HoneyTokenRow
           key={token.id}
@@ -167,7 +167,7 @@ export function HoneyTokensPanel({
         if (live) setRows(next);
       })
       .catch(() => {
-        if (live) setError("Could not read the honey-token store.");
+        if (live) setError("Couldn’t load decoy keys.");
       });
     return () => {
       live = false;
@@ -205,7 +205,7 @@ export function HoneyTokensPanel({
       if (outcome !== "copied") throw new Error("clipboard unavailable");
       setError(null);
     } catch {
-      setError("Copy the token from the field instead.");
+      setError("Copy the key from the field instead.");
     }
   };
 
@@ -215,14 +215,14 @@ export function HoneyTokensPanel({
       aria-labelledby="honey-tokens-title"
     >
       <div className="plugin-tile__honey-head">
-        <h3 id="honey-tokens-title">Honey tokens</h3>
+        <h3 id="honey-tokens-title">Decoy keys</h3>
         <p>
-          Plant these synthetic proxy keys beside real secrets. Any use through
-          the surrogate proxy raises a critical tripwire.
+          Store these decoy keys beside real ones. You’ll get a critical alert
+          if anyone uses one through the proxy.
         </p>
       </div>
       <HoneyTokenForm label={label} onLabel={setLabel} onIssue={issue} />
-      <FailureNotice id="honey-tokens" title="Honey tokens" message={error} />
+      <FailureNotice id="honey-tokens" title="Decoy keys" message={error} />
       <HoneyList
         rows={rows}
         onCopy={(token) => void copy(token)}

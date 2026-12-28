@@ -1,9 +1,4 @@
 /** @vitest-environment jsdom */
-/**
- * The live-join gate's two failures, each in the notifications tray under its
- * own id and in words on the page: an installation that refuses Live
- * sessions, and a commit that did not land.
- */
 import type { CompositionSnapshot } from "@opensesame/app-core/lib/capabilities/store-types.js";
 import { double } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import { dismissNotice } from "@opensesame/app-core/lib/notices.js";
@@ -58,7 +53,7 @@ Object.assign(liveJoinGateSeams, {
 });
 afterAll(() => Object.assign(liveJoinGateSeams, originalSeams));
 
-const NOT_ALLOWED = "Live sessions are not allowed on this installation";
+const NOT_ALLOWED = "Live sessions are turned off here";
 
 /** The store's snapshot with no plan yet: the gate is still opening. */
 function opening(): CompositionSnapshot {
@@ -87,19 +82,19 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  dismissNotice("join:live-not-allowed");
   dismissNotice("join:live-commit");
 });
 
 describe("LiveJoinGate failures", () => {
-  it("says and trays an installation that does not allow Live sessions", async () => {
+  it("shows unavailable sessions once without a duplicate notification", () => {
     snapshot = ready({
       approved: false,
       distributed: false,
       permitted: false,
     });
     mount();
-    await expectSaidOnForm(NOT_ALLOWED);
+    expect(screen.getByRole("status").textContent).toBe(NOT_ALLOWED);
+    expect(inTray(NOT_ALLOWED)).toBe(false);
   });
 
   it("raises nothing while the plan is still opening", () => {

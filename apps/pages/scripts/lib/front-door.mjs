@@ -171,7 +171,7 @@ export async function addGoogleInSetup(page) {
 /** Complete first-run setup without granting a test browser an external file. */
 export async function continueWithoutBackup(page, tabTo) {
   const decline = page.getByRole("button", {
-    name: "Continue without a backup",
+    name: "Skip external backup",
     exact: true,
   });
   await decline.waitFor({ timeout: 20000 });

@@ -49,10 +49,11 @@ function chooseProviderStep(
 
 /** On the provider's page: the form, the commit, and the confirmation. */
 const CONNECT_PROVIDER_STEPS: readonly string[] = [
-  'focus "connections.page" "This is the provider\'s page. Fill in the form below it: where there is more than one way to sign in, choose one first, then enter what the provider asks for. The links under the form open the provider\'s own console, where you create the key or app it needs." side=bottom',
-  'focus "connections.connect.commit" "Select this to connect. The details are checked with the provider before anything is saved, and the credential is sealed in your vault. A provider that signs in with OAuth opens its own consent window first." side=top',
+  'focus "connections.page" "This page shows the available sign-in methods and links for creating a key or app." side=bottom',
+  'wait target "connections.page" event=appear timeout=60000',
+  'focus "connections.connect.commit" "Enter your details and select Connect. Approve any provider prompt. If already connected, select Next." side=top',
   'wait state "connections.page-connected" is=true timeout=60000',
-  'focus "connections.connect.complete" "Done. This line is the page\'s word that the provider is set up: a connection the provider accepted, or credentials sealed on this device that are checked when they are first used." side=bottom',
+  'focus "connections.connect.complete" "Setup is complete. Some services check your details on first use." side=bottom',
 ];
 
 export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
@@ -66,10 +67,11 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "connection.github.setup"',
       'focus "connections.github.method" "Choose GitHub App or a personal access token. The controls below follow the method you choose." side=bottom',
-      'say "For a GitHub App, name the app and the account that owns it; GitHub creates it and returns you here to install it. For a token, paste a fine-grained token and the repository for your encrypted backup."',
-      'focus "connections.connect.commit" "Select this to create the app or verify the token. Nothing is saved until GitHub accepts it, and the credential is sealed in your vault." side=top',
+      'say "GitHub App setup uses an app name and owner. Token setup uses a fine-grained token and a backup repository."',
+      'focus "connections.connect.commit" "Enter the details and create the app or verify the token. If GitHub is already connected, select Next." side=top',
       'wait state "connections.page-connected" is=true timeout=60000',
       'focus "connections.github.backup" "Once a repository is chosen, turn on Backup here. Choose to restore or create the first backup. Automatic updates begin after that backup succeeds." side=bottom',
+      'wait target "connections.github.backup" event=ready timeout=60000',
       'success "GitHub is connected when its status says so, and backups run after the first one succeeds."',
       "end",
     ].join("\n"),
@@ -106,6 +108,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/connections"',
       'wait route "/connections" timeout=15000',
       'focus "connections.connected" "Find the connection. Open Settings or select the three dots and choose Configure connection." side=bottom',
+      'wait target "connections.page" event=appear timeout=60000',
       "end",
     ].join("\n"),
   },
@@ -127,6 +130,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/connections/git"',
       'wait route "/connections/git" timeout=15000',
       'focus "connections.back" "Select Back to return to all connections." side=right',
+      'wait route "/connections" timeout=60000',
       'navigate "/connections"',
       'wait route "/connections" timeout=15000',
       'success "Find approved connections under Connected, or use the catalog to add one."',
@@ -163,6 +167,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       'focus "connections.authorize" "Check the provider and account. Revoking access stops projects and agents that use this connection." side=top',
       'focus "connections.revoke" "Select Revoke, then Revoke it to confirm. Select Keep it to cancel." side=top',
       'focus "connections.back" "Select Back to return to your connections." side=bottom',
+      'wait route "/connections" timeout=60000',
       "end",
     ].join("\n"),
   },
@@ -179,6 +184,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       'navigate "/connections"',
       'wait route "/connections" timeout=15000',
       'focus "connections.attention" "Choose a connection here to finish its authorization or review its details." side=bottom',
+      'wait target "connections.attention" event=activate timeout=60000',
       "end",
     ].join("\n"),
   },
@@ -199,7 +205,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
         "bottom",
       ),
       ...CONNECT_PROVIDER_STEPS,
-      'success "Backup is connected. Choose the repository or bucket on this page, then turn on the Backup switch beside its name. The first backup runs when you turn it on, and later ones follow each change."',
+      'success "Turn on Backup beside the repository or bucket. The first backup starts immediately. Changes are backed up automatically."',
       "end",
     ].join("\n"),
   },
@@ -214,6 +220,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       'wait route "/settings/features" timeout=15000',
       'scroll "feature.networking"',
       'focus "feature.networking" "Turn on Networking to sync this encrypted vault through a drive on your tailnet." side=bottom',
+      'wait target "feature.networking" event=ready timeout=60000',
       'navigate "/settings/features/networking"',
       'wait route "/settings/features/networking" timeout=15000',
       'focus "settings.tailnet-sync" "Select Pair, then enter the code from the drive. On another device, unlock the restored vault with its enrolled method." side=top',
@@ -249,7 +256,7 @@ export const CONNECTIONS_HELP: readonly HelpTopic[] = [
     id: "help.connection.github.setup",
     title: "How do I set up GitHub?",
     answer:
-      "Choose GitHub App or personal access token on this page. For an app, create and install it, choose a repository and enable backup. Restore or make the first backup before automatic updates begin. For a token, enter the token and repository details, then verify the connection.",
+      "Install a GitHub App or verify a personal access token. Choose the repository and enable backup. Restore or make the first backup to start automatic updates.",
     routes: ["/connections/github", "/settings/connections/github"],
     goal: "connection.github.setup",
     keywords: ["github", "setup", "configure", "app", "token", "repository"],
@@ -320,7 +327,7 @@ export const CONNECTIONS_HELP: readonly HelpTopic[] = [
     id: "help.backup",
     title: "How do I back up the vault?",
     answer:
-      "In Vault, select Export to save an encrypted backup. Import it on another device using the vault's existing unlock method. For automatic backups, configure a git provider under Settings → Integrations → Backups.",
+      "In Vault, select Export. Import the encrypted backup on another device with your existing unlock method. For automatic backups, open Settings → Integrations → Backups.",
     routes: [],
     goal: "settings.backup",
     keywords: [

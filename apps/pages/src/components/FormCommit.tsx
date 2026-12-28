@@ -41,7 +41,7 @@ export function FormCommit({
   onClick?: () => void;
   children?: ReactNode;
 }) {
-  const guideRef = useGuideCommitRef();
+  const guideRef = useGuideCommitRef(!disabled && !busy);
   const ref = useCallback(
     (element: HTMLButtonElement | null) => {
       if (connects) guideRef(element);

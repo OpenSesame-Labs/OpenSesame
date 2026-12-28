@@ -39,7 +39,7 @@ async function createGuestAccount(page) {
     .getByLabel("Address 1", { exact: true })
     .fill("https://example.test");
   await page.getByRole("button", { name: "Password options" }).click();
-  await page.getByLabel("Include pepper").uncheck();
+  await page.getByLabel("Type part of the password yourself").uncheck();
   await page.getByRole("button", { name: "Generate another password" }).click();
   await page.getByRole("button", { name: "Save item" }).click();
   await page
