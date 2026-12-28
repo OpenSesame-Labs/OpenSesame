@@ -116,7 +116,7 @@ await pinMfaJourney({
 
 await protectorJourney({
   browser,
-  newPage,
+  newPage: (browser) => newPage(browser, "protector"),
   check,
   snap,
   setStep,
