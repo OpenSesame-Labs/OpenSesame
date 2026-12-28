@@ -1,10 +1,13 @@
 /** @vitest-environment jsdom */
+
 import { nativeProviderTransport } from "@opensesame/app-core/lib/native-connector-transport.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { afterEach, expect, it } from "vitest";
 import { createActivation } from "../activation.js";
 import { createTestContext } from "../test-context.js";
 import { bindProviderRuntime } from "./native-runtime.js";
+
 afterEach(() => vaultStore.lock());
 it("gives each genuine session a new transport and never revives an old handle", async () => {
   const test = createTestContext();
@@ -12,7 +15,7 @@ it("gives each genuine session a new transport and never revives an old handle",
   bindProviderRuntime(test.ctx, activation);
   try {
     expect(() => nativeProviderTransport()).toThrow();
-    await vaultStore.create("controlled first native session password");
+    await sealTestVault(vaultStore);
     const first = nativeProviderTransport();
     first.assertCurrent();
     vaultStore.lock();
@@ -21,7 +24,7 @@ it("gives each genuine session a new transport and never revives an old handle",
     expect(() => first.assertCurrent()).toThrow();
     vaultStore.lock();
     vaultStore.loadActiveProjectScope();
-    await vaultStore.unlock("controlled first native session password");
+    await vaultStore.unlockWithPasskey();
     const second = nativeProviderTransport();
     expect(second).not.toBe(first);
     second.assertCurrent();

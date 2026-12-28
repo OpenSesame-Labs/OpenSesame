@@ -41,7 +41,6 @@ async function prepared() {
   closes.push(() => o.close());
   await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
   await vaultStore.enrollPin(PIN);
-  await vaultStore.removePassword();
   const item = createItem("secret", "Azure browser encrypted source");
   item.value = "controlled-private-backup-canary";
   await vaultStore.saveItem(item);
@@ -68,7 +67,7 @@ async function purge(o) {
     vaultStore.getSnapshot().items.some((item) => item.id === o.item.id),
   ).toBe(false);
 }
-it("independently opens actual PIN-encrypted TLS PUT bytes and preserves them in documented browser authority", async () => {
+it("independently opens actual passkey-sealed TLS PUT bytes and preserves them in documented browser authority", async () => {
   const o = current;
   const { stored } = await uploaded(o);
   const source = await openBrowserBackup(stored.secret, PIN);
@@ -104,7 +103,7 @@ it("independently opens actual PIN-encrypted TLS PUT bytes and preserves them in
   expect(reply.status).toBe(200);
   expect(JSON.parse(reply.body).value).toBe(stored.secret);
 });
-it("refuses a wrong PIN without restoring and then imports the actually purged item with the enrolled PIN", async () => {
+it("refuses a wrong PIN without restoring and then imports the actually purged item with the source passkey", async () => {
   const o = current;
   const { reference } = await uploaded(o);
   await purge(o);
@@ -126,7 +125,7 @@ it("refuses a wrong PIN without restoring and then imports the actually purged i
     await restoreVaultFromSecretBackend(
       o.opened,
       reference.id,
-      PIN,
+      null,
       vaultStore,
     ),
   ).toBe(1);
@@ -144,7 +143,7 @@ it("restores actual purged content and preserves it through cold enrolled PIN un
     await restoreVaultFromSecretBackend(
       o.opened,
       reference.id,
-      PIN,
+      null,
       vaultStore,
     ),
   ).toBe(1);
