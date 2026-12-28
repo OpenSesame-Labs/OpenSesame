@@ -12,6 +12,11 @@ import {
 } from "@opensesame/app-core/lib/native-codeberg-backup.test-support.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import {
+  githubBackupToken,
+  nativeGithubBackupFixture,
+} from "@opensesame/app-core/lib/native-github-backup.test-support.js";
+import { configureNativeGithubPersonal } from "@opensesame/app-core/lib/native-github-personal.js";
+import {
   gitlabBackupToken,
   nativeGitlabBackupFixture,
 } from "@opensesame/app-core/lib/native-gitlab-backup.test-support.js";
@@ -69,6 +74,9 @@ const gitlab: ApiBackup = {
   prefix: "/api/v4/projects/owned-group%2Fsealed-vault",
 };
 
+function clickButton(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
 function enter(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
@@ -91,9 +99,7 @@ function signIn(api: ApiBackup, fixture: ApiFixture, withBackup: boolean) {
     enter(key, api.token);
   }
   const start = fixture.state.requests.length;
-  fireEvent.click(
-    screen.getByRole("button", { name: `Verify and connect ${api.name}` }),
-  );
+  clickButton(`Verify and connect ${api.name}`);
   return start;
 }
 
@@ -231,9 +237,7 @@ describe("GitLab", () => {
     expect(fixture.state.requests.slice(start).map((row) => row.url)).toEqual([
       "/api/v4/user",
     ]);
-    fireEvent.click(
-      screen.getByRole("button", { name: "List membership projects" }),
-    );
+    clickButton("List membership projects");
     await screen.findByText("Showing 1 membership projects from first page");
     expect(fixture.state.requests.at(-1)?.url).toBe(
       "/api/v4/projects?membership=true&simple=true&per_page=20&page=1",
@@ -318,10 +322,70 @@ describe("Codeberg", () => {
         screen.getByText("Sign-in options", { selector: "summary" }),
       );
       enterRepository(parameters.backup_owner);
-      fireEvent.click(
-        screen.getByRole("button", { name: "Sign in to Codeberg" }),
-      );
+      clickButton("Sign in to Codeberg");
       return () => expect(fixture.state.exchanges).toBe(1);
     },
   });
+});
+
+describe("GitHub", () => {
+  let fixture: Awaited<ReturnType<typeof nativeGithubBackupFixture>>;
+  let dispose: () => Promise<void>;
+  const parameters = repository("octocat");
+  beforeEach(async () => {
+    fixture = await nativeGithubBackupFixture(sealRuntimeVault);
+    dispose = bindBackupFixture(fixture, false);
+  });
+  afterEach(() => dispose());
+  const mount = () => mountBackup("github", fixture.saved.connectionId);
+  async function configure() {
+    mount();
+    const choice = { name: "Personal access token", checked: true };
+    expect(screen.getByRole("radio", choice)).toBeTruthy();
+    expect(screen.queryByTestId("github-app-presence")).toBeNull();
+    expect(screen.queryByTestId("forge-backup-sync")).toBeNull();
+    enter("GitHub personal access token", githubBackupToken);
+    enterRepository(parameters.backup_owner);
+    clickButton("Verify and connect GitHub");
+    await screen.findByRole("form", { name: "Back up vault" });
+  }
+  verifyRoundTrip(() => ({
+    name: "GitHub",
+    token: githubBackupToken,
+    ...repositoryCredentials,
+    reloadPin: false,
+    mount,
+    configure,
+    fixture,
+    allowed: (url) =>
+      url === "/user" || url.startsWith("/repos/octocat/sealed-vault/"),
+  }));
+  it.each(withdrawals)(
+    "withdraws held actual PUT on %s without readback or late success",
+    async (withdrawal) => {
+      const { draft, saved, transport, state, provider } = fixture;
+      const target = {
+        ...draft,
+        parameters,
+        connectionId: saved.connectionId,
+        revision: saved.revision,
+      };
+      await configureNativeGithubPersonal(target, transport);
+      await vaultStore.saveItem(createItem("note", "Held GitHub source"));
+      const replace = () =>
+        configureNativeGithubPersonal(
+          {
+            ...target,
+            revision: saved.revision + 1,
+            displayName: "Changed mounted backup",
+          },
+          transport,
+        );
+      await heldWithdrawal(
+        { state, provider, mountHeld: async () => mount(), replace },
+        "PUT",
+        withdrawal,
+      );
+    },
+  );
 });

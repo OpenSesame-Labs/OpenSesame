@@ -3,7 +3,6 @@ import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
 } from "@opensesame/app-core/lib/device-connector-records.js";
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
 import { ensureDeviceIdentityKey } from "@opensesame/app-core/lib/device-identity-key.js";
 import {
   kvFileName,
@@ -22,49 +21,22 @@ import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-suppo
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, it } from "vitest";
 import { createActivation } from "../../../modules/activation.js";
 import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
 import { bindNativeOAuthRuntime } from "../../../modules/connectors.external/native-oauth-runtime.js";
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../../modules/test-context.js";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
+import { mountConnectorSettings } from "./connector-mount.test-support.js";
 
 export function mountBackup(providerId: string, connectionId?: string) {
   const provider = catalogProvider(providerId);
   if (!provider) throw new Error(`Missing ${providerId} catalog row`);
-  const onFlash = vi.fn();
-  const connection = connectionId ? deviceConnection(connectionId) : null;
-  return {
-    ...render(
-      <MemoryRouter>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId={providerId}
-          connection={connection}
-          connections={connection ? [connection] : []}
-          loading={false}
-          online={true}
-          canConfigure={true}
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={() => {}}
-        />
-      </MemoryRouter>,
-    ),
-    onFlash,
-  };
+  return mountConnectorSettings(provider, connectionId, {
+    path: "/",
+    includeSelected: true,
+  });
 }
 
 export function newRows(id: string, saved: string) {
@@ -92,6 +64,7 @@ type RoundTrip = {
   name: string;
   token: string;
   branchLabel: string;
+  reloadPin?: boolean;
   sourcePin: string;
   destinationPin: string;
   mount: () => void;
@@ -105,14 +78,29 @@ type RoundTrip = {
   };
   allowed: (url: string) => boolean;
 };
+
+async function flushAndLock() {
+  await vaultStore.flushPendingWrites();
+  await vfsFlush();
+  vaultStore.lock();
+}
+
+async function saveBackup() {
+  fireEvent.submit(await screen.findByRole("form", { name: "Back up vault" }));
+  const saved = await screen.findByLabelText("Saved backup ID");
+  return saved.getAttribute("value") ?? "";
+}
+
+function enterRestoreId(value: string) {
+  fireEvent.change(screen.getByLabelText("Backup name or ID"), {
+    target: { value },
+  });
+}
+
 async function coldReload(mount: () => void, pin?: string) {
   cleanup();
   await kvFlush();
-  if (pin) {
-    await vaultStore.flushPendingWrites();
-    await vfsFlush();
-    vaultStore.lock();
-  }
+  if (pin) await flushAndLock();
   kvForgetFiles(new Set(DEVICE_CONNECTOR_KEYS.map(kvFileName)));
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
   if (pin) await vaultStore.unlockWithPin(pin);
@@ -125,9 +113,7 @@ export function verifyRoundTrip(getOptions: () => RoundTrip) {
     const { name, fixture, token, mount, sourcePin, destinationPin } = options;
     async function targetVault() {
       cleanup();
-      await vaultStore.flushPendingWrites();
-      await vfsFlush();
-      vaultStore.lock();
+      await flushAndLock();
       const project = await createProject(
         `${name} restore ${crypto.randomUUID()}`,
       );
@@ -149,55 +135,44 @@ export function verifyRoundTrip(getOptions: () => RoundTrip) {
     source.value = `mounted-${name.toLowerCase()}-ciphertext-canary`;
     await vaultStore.saveItem(source);
     await options.configure();
-    await coldReload(mount, sourcePin);
+    await coldReload(
+      mount,
+      options.reloadPin === false ? undefined : sourcePin,
+    );
     expect(screen.getByLabelText(options.branchLabel)).toHaveProperty(
       "value",
       "backup/encrypted",
     );
-    fireEvent.submit(
-      await screen.findByRole("form", { name: "Back up vault" }),
-    );
-    const saved = await screen.findByLabelText("Saved backup ID");
-    const id = saved.getAttribute("value") ?? "";
+    const id = await saveBackup();
+
     expect(id).toMatch(/^backups\/.+\.json$/);
     expect(fixture.state.files.get(id)?.bytes.toString()).not.toContain(
       source.value,
     );
     const target = await targetVault();
-    fireEvent.change(screen.getByLabelText("Backup name or ID"), {
-      target: { value: id },
-    });
+    enterRestoreId(id);
     fireEvent.submit(
       screen.getByRole("form", { name: "Restore vault backup" }),
     );
     await screen.findByRole("img", {
       name: "1 items restored from encrypted backup",
     });
-    expect(vaultStore.getSnapshot().items).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: source.id, value: source.value }),
-        expect.objectContaining({ id: target.kept.id }),
-      ]),
+    const restored = { id: source.id, value: source.value };
+    const { items, tomb } = vaultStore.getSnapshot();
+    expect(items).toContainEqual(expect.objectContaining(restored));
+    expect(items).toContainEqual(
+      expect.objectContaining({ id: target.kept.id }),
     );
-    expect(
-      (await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb)).keyId,
-    ).toBe(target.identity.keyId);
+    expect((await ensureDeviceIdentityKey(tomb)).keyId).toBe(
+      target.identity.keyId,
+    );
     cleanup();
-    await vaultStore.flushPendingWrites();
-    await vfsFlush();
-    vaultStore.lock();
+    await flushAndLock();
     await expect(vaultStore.unlockWithPin(sourcePin)).rejects.toThrow();
     await vaultStore.unlockWithPin(destinationPin);
-    expect(
-      vaultStore
-        .getSnapshot()
-        .items.some(
-          (item) =>
-            item.id === source.id &&
-            item.kind === "secret" &&
-            item.value === source.value,
-        ),
-    ).toBe(true);
+    expect(vaultStore.getSnapshot().items).toContainEqual(
+      expect.objectContaining({ ...restored, kind: "secret" }),
+    );
     expect(JSON.stringify(readDeviceRows())).not.toContain(token);
     expect([...fixture.local.files.values()].join()).not.toContain(token);
     expect(
@@ -215,52 +190,47 @@ type HeldBackup = {
     hold: string;
     requests: Exchange[];
     held?: Exchange;
-    received: { path: string; status: number }[];
+    received?: { path: string; status: number }[];
   };
   replace: () => Promise<NativeConnectorView> | Promise<void>;
   filePath?: string;
 };
 export async function heldWithdrawal(
   { mountHeld, provider, state, replace, filePath }: HeldBackup,
-  method: "POST" | "GET",
+  method: "POST" | "GET" | "PUT",
   withdrawal: Withdrawal,
 ) {
+  if (method === "PUT") state.hold = method;
   const mounted = await mountHeld();
   if (method === "GET") {
-    fireEvent.submit(
-      await screen.findByRole("form", { name: "Back up vault" }),
-    );
-    const saved = await screen.findByLabelText("Saved backup ID");
+    const id = await saveBackup();
     await screen.findByRole("img", {
       name: "Encrypted vault backup saved and verified",
     });
-    fireEvent.change(screen.getByLabelText("Backup name or ID"), {
-      target: { value: saved.getAttribute("value") ?? "" },
-    });
+    enterRestoreId(id);
   }
-  mounted.onFlash.mockClear();
-  state.hold = method;
-  fireEvent.submit(
-    await screen.findByRole("form", {
-      name: method === "POST" ? "Back up vault" : "Restore vault backup",
-    }),
-  );
+  if (method !== "PUT") {
+    mounted.onFlash.mockClear();
+    state.hold = method;
+  }
+  const restoring = method === "GET";
+  const name = restoring ? "Restore vault backup" : "Back up vault";
+  fireEvent.submit(await screen.findByRole("form", { name }));
   await waitFor(() => expect(state.held?.method).toBe(method));
-  await waitFor(() =>
-    expect(state.received.at(-1)).toEqual({
-      path: state.held?.url,
-      status: method === "POST" ? 201 : 200,
-    }),
-  );
-  expect(state.held).toMatchObject({ closed: false, premature: false });
-  expect(
-    screen.getByLabelText(
-      method === "POST" ? "Backup name" : "Backup name or ID",
-    ),
-  ).toHaveProperty("disabled", true);
-  expect(mounted.onFlash).not.toHaveBeenCalledWith(
-    expect.objectContaining({ tone: "err" }),
-  );
+  if (method !== "PUT") {
+    await waitFor(() =>
+      expect(state.received?.at(-1)).toEqual({
+        path: state.held?.url,
+        status: method === "POST" ? 201 : 200,
+      }),
+    );
+    expect(state.held).toMatchObject({ closed: false, premature: false });
+    const label = restoring ? "Backup name or ID" : "Backup name";
+    expect(screen.getByLabelText(label)).toHaveProperty("disabled", true);
+    expect(mounted.onFlash).not.toHaveBeenCalledWith(
+      expect.objectContaining({ tone: "err" }),
+    );
+  }
   const heldIndex = state.held ? state.requests.indexOf(state.held) : -1;
   expect(heldIndex).toBeGreaterThanOrEqual(0);
   if (withdrawal === "unmount") mounted.unmount();
@@ -270,18 +240,14 @@ export async function heldWithdrawal(
   await waitFor(() =>
     expect(state.held).toMatchObject({ closed: true, premature: true }),
   );
-  if (filePath)
-    expect(
-      state.requests
+  const reads = filePath
+    ? state.requests
         .slice(heldIndex + 1)
-        .filter((row) => row.url.includes(filePath)),
-    ).toEqual([]);
-  else
-    expect(
-      state.requests.some(
+        .filter((row) => row.url.includes(filePath))
+    : state.requests.filter(
         (row) => row.method === "GET" && row.url.includes("/contents/"),
-      ),
-    ).toBe(false);
+      );
+  expect(reads).toEqual([]);
   expect(screen.queryByLabelText("Saved backup ID")).toBeNull();
   expect(mounted.onFlash).not.toHaveBeenCalledWith(
     expect.objectContaining({ tone: "ok" }),
