@@ -120,7 +120,7 @@ it("lands focus on the register key once a removed provider's row leaves", async
   await userEvent.click(screen.getByRole("button", { name: /^Remove it/ }));
   expect(screen.queryByText("Example IdP")).toBeNull();
   expect(document.activeElement).toBe(
-    screen.getByRole("button", { name: "Register an IdP" }),
+    screen.getByRole("button", { name: "Add a sign-in provider" }),
   );
 });
 
