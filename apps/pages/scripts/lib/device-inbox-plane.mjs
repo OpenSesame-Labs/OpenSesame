@@ -55,11 +55,9 @@ export async function lockedDevice(context, width) {
   page.setDefaultTimeout(PATIENCE);
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${BASE}/access?view=sessions`);
-  const passwordTab = page.getByRole("tab", { name: "Password", exact: true });
-  if (await passwordTab.count()) {
-    await passwordTab.click();
-  }
-  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Unlock with passkey", exact: true }),
+  ).toBeVisible();
   const text = await page.locator("body").innerText();
   expect(text).not.toMatch(/Receipts|Local requests|waiting|Test application/i);
   expect(await page.title()).not.toMatch(/^\(\d+\)/);

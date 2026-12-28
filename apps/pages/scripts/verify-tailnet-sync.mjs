@@ -21,13 +21,8 @@
 // TAILNET_SYNC_TAILNET=<name>,<tls port>,<100.x address> runs the same walk
 // over a real tailnet instead (scripts/test/tailnet-sync-real-tailnet.sh).
 //
-//   Device A's vault is sealed under a master password by the store
-//   (lib/seeded-vault.mjs), not by a screen: no screen makes one any more
-//   (ADR 0180), and a PIN never leaves its device, so a PIN vault could not be
-//   adopted by B. A passkey cannot stand in headlessly: a virtual
-//   authenticator does not carry a credential's PRF secret to a second device.
-//
-//   TS-PAIR    device A opens its seeded vault, saves an item, turns
+//   The devices share a test passkey, as with a synced authenticator.
+//   TS-PAIR    device A seals a new vault, saves an item, turns
 //              Networking on and pairs (the row's key opens the pairing
 //              sheet, the code goes in the sheet, its commit pairs): the panel
 //              reports it in step and the drive holds generation ≥ 1 of a
@@ -47,6 +42,7 @@
 //              allow it
 //
 // Screenshots land in $TAILNET_SYNC_OUT (default: the system temp dir).
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -56,8 +52,12 @@ import { emulateFilePickers } from "./lib/file-pickers.mjs";
 import { doorGuest } from "./lib/front-door.mjs";
 import { answerLocalNetwork } from "./lib/local-network-permission.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
+import { sealLocalOnly, unlockWithPasskey } from "./lib/pages-journey.mjs";
 import { openVaultList, toTheList } from "./lib/phone-vault.mjs";
-import { seedPasswordVault, unlockSeeded } from "./lib/seeded-vault.mjs";
+import { syncedPasskey } from "./lib/synced-passkey.mjs";
+
+const installPasskey = syncedPasskey();
+
 import { createHarness } from "./lib/static-origin-harness.mjs";
 import { driveReady, startSyncDrive } from "./lib/tailnet-sync-drive.mjs";
 import {
@@ -137,12 +137,7 @@ function browserReaches(page) {
 }
 
 /** A device: the harness page, allowed to reach the drive and nothing else. */
-async function device(
-  browser,
-  options,
-  answer = "granted",
-  { seeded = false } = {},
-) {
+async function device(browser, options, answer = "granted") {
   const { page, context } = await harness.newPage(browser, {
     ...options,
     device: { ...options.device, ignoreHTTPSErrors: true },
@@ -153,7 +148,7 @@ async function device(
   pages.push(page);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  if (seeded) await seedPasswordVault(context, origin);
+  await installPasskey(context, origin);
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await page.waitForTimeout(3000);
   return { page, context, errors };
@@ -198,9 +193,8 @@ try {
     browser,
     { device: { viewport: { width: 1280, height: 900 } } },
     "granted",
-    { seeded: true },
   );
-  await unlockSeeded(a.page);
+  await sealLocalOnly(a.page);
   await saveItem(a.page, "Bank of Example");
   await networkingOn(a.page);
   await visit(a.page, "settings/features/networking/networking.tailnet");
@@ -258,10 +252,10 @@ try {
     })
     .tap();
   await b.page
-    .getByLabel("Password", { exact: true })
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
     .waitFor({ timeout: 20_000 });
   await shot(b.page, "390-device-b-unlock");
-  await unlockSeeded(b.page);
+  await unlockWithPasskey(b.page);
   await visit(b.page, "vault");
   // A phone opens the vault on the section tree; the item is two panes in.
   await openVaultList(b.page);
