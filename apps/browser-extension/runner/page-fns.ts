@@ -85,34 +85,31 @@ export function pfFill(
     return "invalid";
   }
   if (!element) return "no_such_field";
-  const field =
-    element instanceof win.HTMLInputElement ||
-    element instanceof win.HTMLTextAreaElement
-      ? element
-      : null;
-  if (!field) return "no_such_field";
-  if (expected) {
-    if (
-      element?.matches(
-        ":disabled,[aria-disabled=true],[readonly],[autocomplete=one-time-code]",
-      )
-    )
-      return "invalid";
+  if (
+    !(element instanceof win.HTMLInputElement) &&
+    !(element instanceof win.HTMLTextAreaElement)
+  )
+    return "no_such_field";
+  const field = element;
+  const unchanged = (was: NonNullable<typeof expected>): boolean => {
     const label =
       field.getAttribute("aria-label") ||
       field.labels?.[0]?.textContent ||
       field.placeholder ||
       field.name ||
       field.id;
-    if (
-      document.querySelectorAll(selector).length !== 1 ||
-      field.type !== expected.kind ||
-      (expected.autocomplete !== undefined &&
-        field.autocomplete !== expected.autocomplete) ||
-      label.trim() !== expected.label
-    )
-      return "invalid";
-  }
+    return (
+      !field.matches(
+        ":disabled,[aria-disabled=true],[readonly],[autocomplete=one-time-code]",
+      ) &&
+      document.querySelectorAll(selector).length === 1 &&
+      field.type === was.kind &&
+      (was.autocomplete === undefined ||
+        field.autocomplete === was.autocomplete) &&
+      label.trim() === was.label
+    );
+  };
+  if (expected && !unchanged(expected)) return "invalid";
   const fillable = (): boolean => {
     const kind =
       field instanceof win.HTMLInputElement

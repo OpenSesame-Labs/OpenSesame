@@ -29,20 +29,14 @@ import {
 } from "./backup";
 import { sha256Hex } from "./bytes";
 import { generatePassword } from "./password";
-import { type StandardProfile, validStandard } from "./standard-profile";
+import {
+  type LoginProfile,
+  type StandardProfile,
+  decodeProfile,
+  decodeStandard,
+  hasText,
+} from "./standard-profile";
 import type { SealedKv } from "./store";
-
-/** How the runner proves a credential works by using it (`verify_login`). */
-export interface LoginProfile {
-  url: string;
-  usernameSelector?: string;
-  passwordSelector: string;
-  submitSelector: string;
-  /** Present only once signed in. */
-  signedInSelector: string;
-  /** Present only when the site refuses the credential. */
-  rejectedSelector?: string;
-}
 
 export interface VaultEntry {
   origin: string;
@@ -85,33 +79,6 @@ const HANDLE = /^candidate:[A-Za-z0-9-]{8,64}$/;
 /** Promoted candidates kept beyond this many are forgotten, oldest first. */
 const KEEP_PROMOTED = 8;
 
-function hasText(value: BoundaryValue): value is string {
-  return isString(value) && value.length > 0;
-}
-
-function decodeProfile(value: BoundaryValue): LoginProfile | undefined {
-  if (!isJsonObject(value)) return undefined;
-  const { url, usernameSelector, passwordSelector, submitSelector } = value;
-  const { signedInSelector, rejectedSelector } = value;
-  if (
-    !hasText(url) ||
-    !hasText(passwordSelector) ||
-    !hasText(submitSelector) ||
-    !hasText(signedInSelector)
-  ) {
-    return undefined;
-  }
-  const profile: LoginProfile = {
-    url,
-    passwordSelector,
-    submitSelector,
-    signedInSelector,
-  };
-  if (hasText(usernameSelector)) profile.usernameSelector = usernameSelector;
-  if (hasText(rejectedSelector)) profile.rejectedSelector = rejectedSelector;
-  return profile;
-}
-
 function decodeEntry(value: BoundaryValue): VaultEntry | null {
   if (!isJsonObject(value)) return null;
   const { origin, username, password, previous, login, updatedAt } = value;
@@ -127,21 +94,8 @@ function decodeEntry(value: BoundaryValue): VaultEntry | null {
   if (hasText(previous)) entry.previous = previous;
   const profile = decodeProfile(login);
   if (profile) entry.login = profile;
-  const spec = value.standard;
-  if (
-    !profile &&
-    isJsonObject(spec) &&
-    hasText(spec.change) &&
-    hasText(spec.login) &&
-    hasText(spec.account)
-  ) {
-    const standard = {
-      change: spec.change,
-      login: spec.login,
-      account: spec.account,
-    };
-    if (validStandard(standard, origin)) entry.standard = standard;
-  }
+  const standard = profile ? null : decodeStandard(value.standard, origin);
+  if (standard) entry.standard = standard;
   return entry;
 }
 

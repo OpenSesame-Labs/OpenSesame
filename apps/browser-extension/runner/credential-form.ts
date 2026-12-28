@@ -8,8 +8,8 @@
  * step that needs it.
  */
 import { drivable, withinOrigin } from "./origin";
-import { validStandard } from "./standard-profile";
-import type { LoginProfile, VaultEntry } from "./vault";
+import { type LoginProfile, validStandard } from "./standard-profile";
+import type { VaultEntry } from "./vault";
 
 export interface CredentialForm {
   origin: string;
