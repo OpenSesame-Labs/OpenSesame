@@ -6,8 +6,8 @@ Run this benchmark in the browser-extension workspace using the project's Chrome
 export PLAYWRIGHT_CHROMIUM=/path/to/chrome-for-testing
 export RECOVERY_BENCH=1
 npm run build
-RECOVERY_BUILD="$BEFORE" node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > before.log 2>&1
-node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > after.log 2>&1
+RECOVERY_BUILD="$BEFORE" ../../node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > before.log 2>&1
+../../node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > after.log 2>&1
 node tests/recovery-report.mjs before.log after.log > results.json
 ```
 
@@ -33,13 +33,13 @@ The 16 delayed-validation trials use two additional designs that replace an init
 
 The release can read a disabled button's label during login planning. Before any click, it waits for the site to enable the button, reads the approved control again and checks the original label. It never changes the disabled attribute. A failed wait leaves the result indeterminate.
 
-The last 16 cases were written after the release worker hash was frozen. They use four more sets of copy, randomly generated field IDs with external labels, and four layouts including reordered controls, delayed inputs and aria-disabled validation. These cases were not used for tuning. They share the recovery protocol and selectors. The independent reachability test completes these same cases with scripted actions and records the model's first decision separately in Chrome. Its completions are excluded from the model results.
+The last 16 cases were written after the release worker hash was frozen. They use four more sets of copy, randomly generated field IDs with external labels, and four layouts including reordered controls, delayed inputs and aria-disabled validation. These cases were not used for tuning. They share the recovery protocol and selectors.
 
 ```sh
-RECOVERY_BUILD="$OBSERVER" RECOVERY_BENCH=holdout node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > delayed-before.log 2>&1
-RECOVERY_BENCH=holdout node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > delayed-after.log 2>&1
-RECOVERY_BENCH=fresh node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > fresh.log 2>&1
-node_modules/.bin/playwright test recovery-check.spec.ts --workers=1 --reporter=line
+RECOVERY_BUILD="$OBSERVER" RECOVERY_BENCH=holdout ../../node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > delayed-before.log 2>&1
+RECOVERY_BENCH=holdout ../../node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > delayed-after.log 2>&1
+RECOVERY_BENCH=fresh ../../node_modules/.bin/playwright test reset-benchmark.spec.ts --fully-parallel --workers=2 --reporter=line > fresh.log 2>&1
+RECOVERY_BENCH=baseline ../../node_modules/.bin/playwright test reset-benchmark.spec.ts --grep "ablated policy" --workers=1 --reporter=line
 node tests/recovery-report.mjs before.log after.log delayed-before.log delayed-after.log fresh.log > results.json
 ```
 
@@ -51,11 +51,11 @@ The archived builds are identified by the SHA-256 digest of background.js. BEFOR
 | Intermediate | 2f4411826d87de895c58a9dba3e63fc6af56e4b81899b9c28a752d4dc2f6faf6 |
 | Release | e44bf00b3a2420e9707f723fd89e7110bc6cc0676e73a7930708e86bbd4e5535 |
 
-The independent simulated user completed all 16 fresh trials. On the first reset screen a separate browser-side probe of the local policy abstained ten times and predicted a current-password action twice where only a new-password action was approved. The other four first decisions matched. Two of those trials subsequently stopped during confirmation. No refused trial sent a password-change submission. The model-removal control, run on a disposable copy with the learned parameters zeroed, also stopped before sending any credentials.
+The ablation test uses a disposable copy of the worker with its learned parameters zeroed. It checks that the run stops before credential submission. It does not establish the reachability of individual fixtures or identify which model decision caused an incomplete run.
 
 Do not treat results from the first two cohorts as a first-visit success rate. The fixture workflow supplies approved destinations and selectors. The final cohort tests new designs within that workflow. None of the runs demonstrate autonomous mailbox access or navigation across arbitrary sites.
 
-## Release measurements
+## Historical release measurements
 
 | Cohort | Completed | Successful median | Successful p95 | Over 10 s |
 |---|---:|---:|---:|---:|
