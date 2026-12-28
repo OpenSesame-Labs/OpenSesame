@@ -16,7 +16,7 @@ import { doorGuest } from "./front-door.mjs";
 import {
   lockVault,
   sealLocalOnly,
-  unlockWithPin,
+  unlockWithPasskey,
   waitOpen,
 } from "./pages-journey.mjs";
 import { openGuestAgain } from "./push-worker-guest.mjs";
@@ -252,7 +252,7 @@ export async function memberVault(browser) {
   });
   env.check(claim.status === 423, `${label}: locked, no claim is created`);
 
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   const again = await hostCall(
     page,
     "/v1/principals/me",
