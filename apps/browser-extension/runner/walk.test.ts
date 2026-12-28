@@ -1,6 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { backupId, openBackup } from "./backup";
 import { RECIPE, changePassword } from "./test-support/executor";
+import { JsdomPages } from "./test-support/jsdom-pages";
 import { CURRENT, rig } from "./test-support/rig";
 import { RP } from "./test-support/site";
 
@@ -107,4 +108,21 @@ describe("a full change-password recipe walk through the runner", () => {
     expect(await r.settings.isArmed(RP)).toBe(false);
     expect((await r.settings.active()).size).toBe(0);
   });
+});
+
+it("stops if the person asks for the page during model observation", async () => {
+  const r = await rig();
+  const original = JsdomPages.prototype.board;
+  const observe = vi.spyOn(JsdomPages.prototype, "board");
+  try {
+    observe.mockImplementation(async function (this: JsdomPages, selector) {
+      if (selector === "#go") r.host.handOff("run:1");
+      return original?.call(this, selector) ?? null;
+    });
+    await walkRun(r);
+    expect(observe).toHaveBeenCalledWith("#go");
+    expect(r.site.submits).toHaveLength(0);
+  } finally {
+    observe.mockRestore();
+  }
 });
