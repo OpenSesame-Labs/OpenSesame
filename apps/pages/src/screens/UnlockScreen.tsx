@@ -612,7 +612,8 @@ function UnlockForm({
 
           {firstRun && passkeyHost.ok && !passkeyOk ? (
             <p role="status">
-              Creating a vault requires a browser and passkey that support PRF.
+              This browser can’t create a passkey for your vault. Try another
+              browser.
             </p>
           ) : null}
           {showsPinField ? (
