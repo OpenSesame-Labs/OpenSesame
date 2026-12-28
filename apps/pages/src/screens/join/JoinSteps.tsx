@@ -39,7 +39,7 @@ function fieldMark(join: JoinCeremony, field: Field) {
 }
 
 const FOREIGN_SERVER =
-  "Not the server this page belongs to. Go on only if you trust it.";
+  "This is a different server. Continue only if you trust it.";
 
 /**
  * What is wrong, or worth a second look, in words. The mark in a field is a

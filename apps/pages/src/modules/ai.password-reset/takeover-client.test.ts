@@ -108,7 +108,7 @@ describe("takeover client", () => {
     );
     const unsupported = { outcome: "dom", text: "x" };
     await expect(api.settleStep("run-9", 4, unsupported)).rejects.toThrow(
-      /cannot report/u,
+      /browser must complete/u,
     );
   });
 
@@ -236,8 +236,8 @@ describe("takeover client", () => {
         }),
       })),
     });
-    await expect(api.getRun("run-9")).rejects.toThrow(/different run/u);
-    await expect(api.claimStep("run-9")).rejects.toThrow(/different run/u);
+    await expect(api.getRun("run-9")).rejects.toThrow(/different session/u);
+    await expect(api.claimStep("run-9")).rejects.toThrow(/different session/u);
   });
 
   it.each(["accepted", "queued"])(

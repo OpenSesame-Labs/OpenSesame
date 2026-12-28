@@ -79,7 +79,9 @@ async function save(page, name) {
 async function account(page) {
   await visit(page, "vault/new/account?uri=https%3A%2F%2Fmail.example.test");
   await button(page, "Password options").click();
-  await page.getByLabel("Include pepper", { exact: true }).uncheck();
+  await page
+    .getByLabel("Type part of the password yourself", { exact: true })
+    .uncheck();
   await save(page, "Example Mail");
   return new URL(page.url()).pathname.slice(base.length);
 }

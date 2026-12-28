@@ -30,15 +30,15 @@ function GcpKmsStatusRow({
         tone={configured ? "ok" : "idle"}
         label={
           configured
-            ? label || "Google Cloud KMS sealed"
-            : "No Google Cloud KMS credentials sealed yet"
+            ? label || "Google Cloud KMS connected"
+            : "No Google Cloud KMS credentials saved yet"
         }
       />
       {enrolled ? (
         <StatusMark tone="ok" label="Protects this vault's key" />
       ) : null}
       {configured ? (
-        <StatusMark tone="ok" label="Service account sealed" />
+        <StatusMark tone="ok" label="Service account saved" />
       ) : null}
     </div>
   );

@@ -124,9 +124,10 @@ export function createTakeoverClient(deps: TakeoverDeps) {
 
   async function expectRun(reply: Reply, runId: string): Promise<AgentRun> {
     if (reply.status < 200 || reply.status >= 300)
-      throw new Error("The run could not be reached on the Host.");
+      throw new Error("Can’t open this session. Check your connection.");
     const run = hostAgentRunSchema.parse(await reply.json());
-    if (run.id !== runId) throw new Error("The Host returned a different run.");
+    if (run.id !== runId)
+      throw new Error("A different session opened. Try again.");
     return run;
   }
 
@@ -152,7 +153,7 @@ export function createTakeoverClient(deps: TakeoverDeps) {
       if (!elevation) throw new Error("Verification did not grant control.");
       const reply = await deps.post(`${base(runId)}/handoff`, { elevation });
       if (reply.status !== 202)
-        throw new Error("The handoff could not be requested on the Host.");
+        throw new Error("Couldn’t request control. Try again.");
       return hostHandoffReceiptSchema.parse(await reply.json());
     },
     takeControl: (runId: string) => transition(runId, "take", "control"),
@@ -161,10 +162,10 @@ export function createTakeoverClient(deps: TakeoverDeps) {
       const reply = await deps.post(`${base(runId)}/steps/claim`);
       if (reply.status === 204) return null;
       if (reply.status < 200 || reply.status >= 300)
-        throw new Error("No step could be claimed.");
+        throw new Error("Couldn’t open this step. Try again.");
       const step = hostClaimedStepSchema.parse(await reply.json());
       if (step.run_id !== runId)
-        throw new Error("The Host returned a step from a different run.");
+        throw new Error("This step belongs to a different session. Try again.");
       return step;
     },
     settleStep: async (
@@ -173,14 +174,12 @@ export function createTakeoverClient(deps: TakeoverDeps) {
       outcome: { outcome: string; error?: string },
     ): Promise<void> => {
       if (!REPORTABLE.has(outcome.outcome))
-        throw new Error(
-          "This panel cannot report that outcome; it never invents page payloads.",
-        );
+        throw new Error("The browser must complete this step.");
       const reply = await deps.post(`${base(runId)}/steps/${seq}/outcome`, {
         outcome,
       });
       if (reply.status < 200 || reply.status >= 300)
-        throw new Error("The Host refused that outcome.");
+        throw new Error("Couldn’t confirm the result. Try again.");
     },
     listHookRecords: async (
       runId: string,
@@ -233,7 +232,7 @@ export function createHostTakeoverClient(): TakeoverClient {
     post: wrap("POST"),
     authenticate: async () => {
       const grant = currentBrowserGrant(hostBase());
-      if (!grant) throw new Error("This browser has no approved Host grant.");
+      if (!grant) throw new Error("Approve this browser before continuing.");
       await authorizeHost(
         {
           operation: "browser.authenticate",

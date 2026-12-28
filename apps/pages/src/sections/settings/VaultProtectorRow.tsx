@@ -47,7 +47,7 @@ export function ProtectorRow({
           {row.dependsOnVault && row.proofStatus === "verified" ? (
             <StatusMark
               tone="idle"
-              label="Its credential is sealed in this vault, so it is not a way back in"
+              label="This key is stored inside your vault. You can’t use it to unlock the vault."
             />
           ) : null}
           {preferred ? <StatusMark tone="ok" label="Preferred unlock" /> : null}

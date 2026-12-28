@@ -20,7 +20,7 @@ async function detectWebAuthnDefault(
 }
 
 const WEBAUTHN_FALLBACK_DEFAULT =
-  "This browser is not your phone or YubiKey. If a site asks for a passkey, use TOTP, email, or approve on your phone instead of waiting on a prompt that cannot finish here.";
+  "This browser can’t complete the passkey prompt. Try a sign-in code, email or approval on your phone.";
 
 export const webauthnSeams = {
   detectWebAuthn: detectWebAuthnDefault,

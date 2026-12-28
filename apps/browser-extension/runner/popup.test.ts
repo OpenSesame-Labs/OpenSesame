@@ -42,9 +42,9 @@ it("keeps the saved confirmation visible alongside the latest health result", as
   form.requestSubmit();
   form.requestSubmit();
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("Start the Host API"),
+    expect(document.body.textContent).toContain("Start the local server"),
   );
-  expect(document.body.textContent).toContain("Host API saved.");
+  expect(document.body.textContent).toContain("Address saved.");
   expect(set).toHaveBeenCalledTimes(1);
   const sealed = set.mock.calls[0]?.[0].hostApiBase;
   expect(sealed).not.toBe(input.value);
@@ -64,13 +64,13 @@ it("focuses invalid input, keeps an unsaved address after a failure, and lets th
   set.mockRejectedValueOnce(new Error("storage unavailable"));
   form.requestSubmit();
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("Could not save"),
+    expect(document.body.textContent).toContain("Couldn’t save"),
   );
   expect(input.value).toBe("http://localhost:8989");
   expect(input.readOnly).toBe(false);
   form.requestSubmit();
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("Host API saved."),
+    expect(document.body.textContent).toContain("Address saved."),
   );
   expect(input.hasAttribute("aria-invalid")).toBe(false);
 });

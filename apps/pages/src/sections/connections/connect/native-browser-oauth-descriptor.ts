@@ -93,7 +93,7 @@ function fields(
         required: false,
         readOnly: true,
         defaultValue: "https://gitlab.com",
-        help: "This public browser profile is verified for GitLab.com. Disable the Confidential setting when registering your application.",
+        help: "Turn off Confidential when registering the app on GitLab.com.",
       });
   }
   return result;
@@ -114,11 +114,11 @@ function methodInstructions(profile: NativeBrowserOAuthProfile): string {
     : profile.id === "codeberg"
       ? "Authorize your Codeberg account with a public OAuth app. Codeberg manages OAuth access without granular permission scopes."
       : profile.mode === "cimd"
-        ? "This self-hosted application publishes its public OAuth client metadata at the HTTPS address below. The provider verifies that document before your consent; no confidential credential is used."
+        ? "The provider checks public app details at the address below before asking for approval. No client secret is needed."
         : profile.mode === "openrouter-key"
           ? "Authorize with OpenRouter to create a key for this connection. Review its provider settings before granting access."
           : profile.mode === "google-token"
-            ? "Register a Google web client for the JavaScript origin below. Google opens a consent popup and issues a short-lived access token; renew it with another consent action."
+            ? "Register the JavaScript origin below with Google. Approve access in the popup and repeat when the token expires."
             : profile.mode === "device-code"
               ? "Enter your Twitch public client ID and select permissions. Sign in opens Twitch’s device authorization page to approve this connection."
               : "Register a public browser application. Copy the callback below and select the permissions you need. No client secret is used.";
@@ -165,7 +165,7 @@ export function nativeBrowserOAuthDescriptor(
           {
             actor: "user",
             label: "User permissions",
-            help: "The account-verification permissions must remain selected to connect. Other permissions are optional.",
+            help: "Only permissions needed to verify your account are required.",
             choices: [...permissions.values()],
             requiredScopes: profile.requiredScopes,
           },

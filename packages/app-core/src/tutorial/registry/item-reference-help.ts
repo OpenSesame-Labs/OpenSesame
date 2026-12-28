@@ -5,7 +5,7 @@ export const ITEM_REFERENCE_HELP: readonly HelpTopic[] = [
     id: "help.vault.item-references",
     title: "How do I make an environment template from an item?",
     answer:
-      "Open the item and select Download reference template to download references to its secret fields. To export a plaintext .env, select Download plaintext .env and confirm. Use the field controls to reveal, copy or update an individual value.",
+      "Open the item and select Download reference template. To include actual secrets, select Download plaintext .env and confirm. Keep that file private.",
     routes: ["/vault"],
     goal: null,
     keywords: [

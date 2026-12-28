@@ -160,9 +160,8 @@ function LockingPrefs(props: VisualPrefsProps) {
           onChange={(value) => props.onNumber("clipboardClearSeconds", value)}
         />
         <p id="settings-clipboard-help" className="field__help">
-          Clearing is best effort: the browser may block clipboard access or
-          keep a history. On lock, if reading is blocked, the app may replace
-          whatever is currently on the clipboard.
+          Your browser may block clearing or keep clipboard history. If it
+          blocks reading, locking the vault may overwrite anything you copied.
         </p>
         <div className="sw">
           <span className="sw__name">

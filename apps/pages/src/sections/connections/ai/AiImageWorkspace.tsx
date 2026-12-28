@@ -100,9 +100,8 @@ export function AiImageWorkspace({ connectionId }: { connectionId: string }) {
           }}
         />
         <p>
-          Generation sends this prompt to your configured image service and may
-          incur charges. Cancel stops local waiting; provider work or charges
-          may continue.
+          Your image service receives this prompt and may charge you even if you
+          cancel.
         </p>
         <FormCommit
           label="Generate image"

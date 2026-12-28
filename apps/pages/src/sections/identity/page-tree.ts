@@ -83,7 +83,7 @@ export const IDENTITY_EXPLAIN = {
   "service-accounts":
     "Applications registered to request sign-in. Each request still requires approval.",
   organization:
-    "An organization groups people and agents. Its roles control who can manage it; they do not grant access to applications or connectors.",
+    "Roles control who manages the organization. You grant access to apps and services separately.",
 } satisfies Record<(typeof IDENTITY_VIEWS)[number], string>;
 
 /** Identity page: each tab is a subtree of the records that tab shows. */

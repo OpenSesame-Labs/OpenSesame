@@ -213,6 +213,8 @@ export function createGuideRuntime(ports: GuideRuntimePorts): GuideRuntime {
   }
 
   function command(next: TourCommand): void {
+    if (next === "next" && (latest.status !== "waiting" || latest.tour?.action))
+      return;
     if (active !== null && active.mode === "tour")
       postTourCommand(active, next);
   }

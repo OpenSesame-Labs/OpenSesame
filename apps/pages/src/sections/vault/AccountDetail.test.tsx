@@ -89,7 +89,7 @@ function renderAt(id: string) {
   );
 }
 
-async function answer(pepper: string, label = "Earlier pepper") {
+async function answer(pepper: string, label = "Original secret part") {
   await userEvent.type(await screen.findByLabelText(label), `${pepper}{Enter}`);
 }
 
@@ -317,7 +317,7 @@ describe("account detail", () => {
     renderAt("itm_pep");
     expect(
       screen.getByRole("img", {
-        name: "Made with an earlier pepper: convert it once",
+        name: "Convert with your original secret part",
       }),
     ).toBeTruthy();
     // Nothing to reveal or copy until it is converted.

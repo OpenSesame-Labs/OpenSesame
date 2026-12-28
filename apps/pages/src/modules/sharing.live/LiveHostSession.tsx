@@ -165,7 +165,7 @@ export function LiveHostSession({
       <CarrierMarks rendezvous={currentHostCarriers()} />
       {automatic ? null : <RequestPaste host={host} />}
       <details className="live-advanced">
-        <summary>Peer trust signal</summary>
+        <summary>Verification code from owner</summary>
         <Suspense fallback={<MissingPart />}>
           <LivePeerTrustExport />
         </Suspense>

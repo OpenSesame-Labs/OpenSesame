@@ -89,7 +89,7 @@ it("rejects a missing configuration after hydration without starting authenticat
   startConfiguredIdentity(operator(), handlers);
   await waitFor(() =>
     expect(handlers.fail).toHaveBeenCalledWith(
-      "Identity configuration is no longer available.",
+      "This sign-in option is no longer available.",
     ),
   );
   expect(dependencies.beginIdentityConnectionSignIn).not.toHaveBeenCalled();

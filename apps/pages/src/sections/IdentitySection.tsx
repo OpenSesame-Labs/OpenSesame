@@ -387,9 +387,7 @@ function IdpCeremony({
           title="Offline"
           tone="warn"
           message={
-            online
-              ? null
-              : "Offline — registration and sign-in both need the Identity service to answer."
+            online ? null : "Reconnect to the internet to register or sign in."
           }
         />
 
