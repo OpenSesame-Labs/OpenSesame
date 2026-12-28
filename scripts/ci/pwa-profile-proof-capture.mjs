@@ -45,7 +45,7 @@ function textOf(texts, step) {
 
 function requireCeremony(texts) {
   const ceremony = textOf(texts, "setup-capabilities");
-  if (ceremony.includes("Use only the basics")) return;
+  if (ceremony.includes("Use the minimal configuration")) return;
   throw new Error(
     `custom capabilities ceremony missing; saw: ${ceremony.slice(0, 500)}`,
   );
