@@ -5,7 +5,7 @@ description: Install and configure the generic and optional Effect anti-slop Oxl
 
 # Install anti-slop
 
-Install the bundled Oxlint plugin into the current repository and integrate it with the repository's existing lint setup. Preserve unrelated work and adapt to the project's package manager and configuration style.
+Install the OpenSesame Oxlint plugin into the current repository and integrate it with the repository's existing lint setup. Preserve unrelated work and adapt to the project's package manager and configuration style.
 
 ## Procedure
 
@@ -16,7 +16,7 @@ Install the bundled Oxlint plugin into the current repository and integrate it w
    - Find Oxlint configuration (`oxlint.config.*`, `.oxlintrc*`, or a Vite+ config).
    - Check whether anti-slop files or rules already exist. Do not overwrite them without reviewing the diff.
 
-2. Copy the bundled plugin from this skill. Run from the target repository:
+2. Copy the plugin with this skill, from an OpenSesame checkout. Run in the target repository:
 
    ```bash
    node <skill-directory>/scripts/install.mjs
