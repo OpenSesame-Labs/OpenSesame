@@ -134,11 +134,10 @@ Certificate authority, Encrypted search, Item types, Environments, Breach and
 two-step checks, Browser autofill, Sharing, Payments, AI, Password reset,
 Surrogate credentials, Networking, Local notifications, Notifications,
 Telemetry, and — for the operator — Instance policy. A section is drawn only
-where it has a switch that acts (ADR 0158): External telemetry and Certificate
-authority are optional so an operator can prohibit them, but have no Pages code
-behind them, so they have no switch (`NO_SURFACE` in `feature-surface.ts`) and
-Telemetry, left with nothing to draw, is absent, except while the plan already
-approves one: its switch then stays, so it can be turned off. A capability
+where it has a switch that acts (ADR 0158). Telemetry appears with a
+[configured relay](../../apps/pages/server/README.md#telemetry-relay).
+Without one, its switch appears only while approved so it can be turned off.
+Certificate authority also keeps a switch while approved. A capability
 another running one is built on shows *needed by …* in place of its switch. A
 section carries one switch on its subheader over all its capabilities; a
 section with more than one (Sharing, AI) also lists each as a tile with its own
