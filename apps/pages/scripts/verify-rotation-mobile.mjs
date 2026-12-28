@@ -7,8 +7,8 @@ import { doorGuest } from "./lib/front-door.mjs";
 import {
   accountTypeOn,
   lockVault,
-  sealLocalOnly,
-  unlockWithPasskey,
+  sealWithPin,
+  unlockWithPin,
 } from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -144,7 +144,7 @@ async function verifyRotationFailureRemoved(page, width) {
     path: path.join(out, `rotation-${width}-locked.png`),
     animations: "disabled",
   });
-  await unlockWithPasskey(page);
+  await unlockWithPin(page);
   const freshTray = await openTray(page);
   assert.equal(await freshTray.getByText(failure, { exact: true }).count(), 0);
   await page.screenshot({
@@ -268,7 +268,7 @@ try {
       await generateAndCopy(page);
     });
     await withPhone(width, async (page) => {
-      await sealLocalOnly(page);
+      await sealWithPin(page);
       await verifyFailureClearsOnLock(page, width);
     });
     console.log(

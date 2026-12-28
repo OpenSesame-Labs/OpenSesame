@@ -3,12 +3,12 @@
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 import { enterEnrollmentCode, readSeed } from "./auth-flow-enroll.mjs";
-import { equipPasskey } from "./front-door.mjs";
 import { activateCapabilitySwitch, addCapabilities } from "./pages-journey.mjs";
+import { installWebAuthn } from "./siop-journey.mjs";
 import { totp } from "./totp.mjs";
 
 export async function contacts(page, { visit, button, enable, link }) {
-  await equipPasskey(page);
+  await installWebAuthn(page);
   await visit(page, "settings/security");
   const row = page
     .locator(".sw--method", { hasText: "Authenticator app" })
@@ -54,10 +54,9 @@ async function registration(page, { visit, button }) {
   await create("people", "Ada");
   await page.locator("summary", { hasText: "Passkeys" }).first().click();
   await button(page, "Enroll passkey").click();
-  const status = page.getByRole("status", { name: "Passkey status" });
-  await expect(status).toContainText("Passkey created", { timeout: 18000 });
-  await button(page, "Keep sign-in only").click();
-  await expect(status).toContainText("Sign-in only");
+  await expect(
+    page.getByRole("status", { name: "Passkey status" }),
+  ).toContainText("Passkey enrolled", { timeout: 18000 });
   await create("organization", "Example Org");
   await page.locator("summary", { hasText: "Members" }).first().click();
   await page
@@ -82,7 +81,7 @@ async function registration(page, { visit, button }) {
 
 export async function alerts(page, actions) {
   const { visit, button, enable } = actions;
-  await equipPasskey(page);
+  await installWebAuthn(page);
   await registration(page, actions);
   await visit(page, "access?view=requests");
   await button(page, "New local request").click();

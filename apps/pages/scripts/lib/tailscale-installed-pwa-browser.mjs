@@ -8,8 +8,8 @@ import { allowLoopbackDevelopment } from "./local-network-permission.mjs";
 import { offlineAppRequests } from "./offline-app-requests.mjs";
 import {
   addCapabilities,
-  sealLocalOnly,
-  unlockWithPasskey,
+  sealWithPin,
+  unlockWithPin,
 } from "./pages-journey.mjs";
 import {
   trackControlledBirth,
@@ -333,7 +333,7 @@ export async function verifyInstalledTailscalePwa(
     await observeCachePlans(page);
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
     await untilBornControlled(page, 60_000);
-    await sealLocalOnly(page);
+    await sealWithPin(page);
     const cached = await verifyCacheConsent(page, {
       origin,
       base,
@@ -366,7 +366,7 @@ export async function verifyInstalledTailscalePwa(
     await stopOwnedApp(appServer, origin, base, width, requestFailures, check);
     await page.reload({ waitUntil: "domcontentloaded" });
     await allowLoopbackDevelopment(page, origin);
-    await unlockWithPasskey(page);
+    await unlockWithPin(page);
     panel = await openNode(page, base);
     await expect(
       panel.getByLabel("Browser node hostname", { exact: true }),

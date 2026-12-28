@@ -1,4 +1,5 @@
 /** Static normal PWA -> independent provider sockets -> real RSA, vault backup and shared restore. */
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -158,7 +159,7 @@ function monitor(context) {
   });
   return errors;
 }
-async function owner(width, passkeys) {
+async function owner(width, install) {
   const device =
     width === 390
       ? phoneContext({ width, height: 844 })
@@ -167,7 +168,7 @@ async function owner(width, passkeys) {
     ...device,
     serviceWorkers: "block",
   });
-  for (const install of passkeys) await install(context, origin);
+  await install(context, origin);
   const errors = monitor(context);
   const traffic = await routeGithubProvider(context, provider, {
     origin,
@@ -205,9 +206,9 @@ try {
     };
     h.setStep(`${phase}-${width}-source`);
     record("stage", "source setup starting");
-    const passkey = syncedPasskey();
-    const sourceOwner = await owner(width, [passkey]);
-    const source = await sourceJourney(sourceOwner, { ...options, passkey });
+    const install = syncedPasskey();
+    const sourceOwner = await owner(width, install);
+    const source = await sourceJourney(sourceOwner, options);
     await closeOwner(sourceOwner);
     const row = {
       width,
@@ -221,13 +222,8 @@ try {
     if (phase === "after") {
       h.setStep(`after-${width}-destination`);
       record("stage", "independent destination recovery starting");
-      // The person carries the source passkey; the destination seals with its own.
-      const ownPasskey = syncedPasskey();
-      const destination = await owner(width, [passkey, ownPasskey]);
-      row.recovery = await destinationJourney(destination, source, {
-        ...options,
-        passkey: ownPasskey,
-      });
+      const destination = await owner(width, install);
+      row.recovery = await destinationJourney(destination, source, options);
       await closeOwner(destination);
     }
     result.receipts.push(row);
