@@ -5,8 +5,6 @@ import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
 } from "@opensesame/app-core/lib/device-connector-records.js";
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
-import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
 import {
   kvFlush,
   kvForgetAll,
@@ -25,27 +23,17 @@ import {
 } from "@opensesame/app-core/lib/native-connector-store.js";
 import { nativeOAuthGuard } from "@opensesame/app-core/lib/native-oauth-session.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  hasConnectRoute,
-  mergeVercelCatalog,
-} from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
+import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { connectorMount } from "./connector-mount.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
+
 declareConnectionsTutorial();
 function line(index = 0) {
   return {
@@ -87,36 +75,7 @@ async function oracle() {
   fixtures.push(owned);
   return owned;
 }
-function mount(id?: string) {
-  const provider = mergeVercelCatalog(getBundledProviders()).find(
-    (row) => row.id === "linq",
-  );
-  if (!provider) throw new Error("Missing actual Linq catalog provider");
-  expect(hasConnectRoute(provider.id)).toBe(true);
-  const onFlash = vi.fn();
-  return {
-    onFlash,
-    ...render(
-      <MemoryRouter initialEntries={["/settings/connections/linq"]}>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId={provider.id}
-          connection={id ? deviceConnection(id) : null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={() => {}}
-        />
-      </MemoryRouter>,
-    ),
-  };
-}
+const mount = connectorMount("linq");
 const draft = () => ({
   providerId: "linq",
   displayName: "Partner messaging lines",
