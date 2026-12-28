@@ -5,6 +5,7 @@ import {
   releaseIdFromManifest,
   shellEntry,
 } from "./release.js";
+import { workerVariantFromBoundary } from "./variant.js";
 
 describe("release id", () => {
   it("is the shell's revision when the manifest has one", () => {
@@ -91,5 +92,19 @@ describe("the manifest a built worker carries", () => {
     expect(workerManifest([...files].reverse()).manifest).toContainEqual(
       manifest[2],
     );
+  });
+});
+
+describe("service-worker variant boundary", () => {
+  it("defaults a direct sw.js registration to core-only", () => {
+    expect(workerVariantFromBoundary(undefined)).toBe("core-only");
+  });
+
+  it("accepts only the push wrapper's explicit marker", () => {
+    expect(workerVariantFromBoundary("push")).toBe("push");
+    for (const value of ["core-only", "Push", "", null, false, {}])
+      expect(() => workerVariantFromBoundary(value)).toThrow(
+        "Unknown service-worker variant boundary",
+      );
   });
 });

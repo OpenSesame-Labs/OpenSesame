@@ -78,3 +78,45 @@ describe("minimal surface", () => {
     expect(plan.approvedItemKinds).not.toContain("drop");
   });
 });
+
+describe("encrypted search across the capability profiles", () => {
+  it("minimal-local proves encrypted search absent: no module, and the stores stay device-sealed", () => {
+    const plan = profilePlan("minimal-local");
+    const id = "storage.encrypted-search";
+    expect(plan.capabilities[id]?.tier).toBe("optional");
+    expect(plan.capabilities[id]?.approved).toBe(false);
+    expect(plan.approvedModules).not.toContain(`${id}/runtime`);
+    // It owns no operation: it routes two core stores and draws no surface.
+    expect(plan.capabilities[id]?.dependencyOf ?? []).toEqual([]);
+    const rich = profilePlan("rich-explicit");
+    expect(rich.approvedModules).toContain(`${id}/runtime`);
+  });
+});
+
+const ID = "sharing.trusted-contacts";
+const OPERATIONS = [
+  "quorum.circle.manage",
+  "quorum.share.ask",
+  "quorum.guardian.hold",
+  "quorum.request.approve",
+  "quorum.recover",
+];
+
+describe("trusted contacts across the capability profiles", () => {
+  it("minimal-local proves trusted contacts absent: no module, no operation", () => {
+    const plan = profilePlan("minimal-local");
+    expect(plan.capabilities[ID]?.tier).toBe("optional");
+    expect(plan.capabilities[ID]?.approved).toBe(false);
+    expect(plan.approvedModules).not.toContain(`${ID}/runtime`);
+    for (const operation of OPERATIONS)
+      expect(plan.approvedOperations).not.toContain(operation);
+  });
+
+  it("rich-explicit, which selects it with consent, resolves its module and every operation", () => {
+    const rich = profilePlan("rich-explicit");
+    expect(rich.capabilities[ID]?.approved).toBe(true);
+    expect(rich.approvedModules).toContain(`${ID}/runtime`);
+    for (const operation of OPERATIONS)
+      expect(rich.approvedOperations).toContain(operation);
+  });
+});
