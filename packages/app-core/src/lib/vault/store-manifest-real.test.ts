@@ -17,17 +17,16 @@ import {
 import { typePassword } from "../account.test-support.js";
 import { vfsFlush } from "../vfs.js";
 import {
-  PASSWORD,
   clearVault,
   installStoreOperationsFixture,
-  unlockedStore,
+  passkeyStore,
 } from "./store-ops.fixture.js";
 
 installStoreOperationsFixture();
 
 describe("the store path manifest in a real vault", () => {
   it("exports, and importing it twice into another vault never duplicates", async () => {
-    const source = await unlockedStore();
+    const source = await passkeyStore();
     const dev = await source.addFolder("Dev");
     const login = createItem("account", "GitHub");
     login.username = "octo";
@@ -44,7 +43,7 @@ describe("the store path manifest in a real vault", () => {
     await vfsFlush();
     clearVault();
 
-    const target = await unlockedStore();
+    const target = await passkeyStore();
     const entries = readStoreManifest(JSON.parse(file.text));
     expect(entries).toHaveLength(2);
     if (entries === null) return;
@@ -73,7 +72,7 @@ describe("the store path manifest in a real vault", () => {
 
 describe("a vault that loaded the retired sample data", () => {
   it("drops the flagged items on the next unlock and keeps the rest", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const demoFolder = await store.addFolder("Sample data");
     const real = createItem("account", "Payroll");
     real.username = "ada";
@@ -91,7 +90,7 @@ describe("a vault that loaded the retired sample data", () => {
     await store.flushPendingWrites();
     store.lock();
 
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     const after = store.getSnapshot();
     expect(outsideAccounts(after.items).map((item) => item.name)).toEqual([
       "Payroll",
