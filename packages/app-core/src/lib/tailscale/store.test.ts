@@ -6,7 +6,7 @@ import {
 import { kvForgetAll } from "../kv.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
@@ -17,6 +17,7 @@ import {
   readTailscaleApp,
   saveTailscaleApp,
 } from "./store.js";
+
 const config = {
   apiBase: "https://api.tailscale.com/",
   tailnet: "-",
@@ -32,7 +33,7 @@ const app = {
 };
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 beforeEach(async () => {
-  fixture = await runtimeFixture();
+  fixture = await runtimeFixture(sealRuntimeVault);
   await hydrateTailscaleApps();
 });
 afterEach(async () => {
@@ -75,7 +76,7 @@ it("refuses foreign target metadata, another vault and use after lock before ope
   expect(() => openTailscaleApp(saved, "another-vault")).toThrow();
   vaultStore.lock();
   expect(() => openTailscaleApp(saved, saved.vaultTomb)).toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
 });
 it("removes its metadata and exact referenced credential without preserving a usable handle", async () => {
   const saved = await saveTailscaleApp(config, app, tomb(), check);
