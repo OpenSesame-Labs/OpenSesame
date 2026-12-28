@@ -103,3 +103,51 @@ the passkey site name caused an earlier stop on the change form. All four
 controls were repeated with a neutral heading to exercise login preflight.
 The eight supported cases are from their first visit. The test sites were
 authored in the same project and share templates and server code.
+
+## Local authentication services
+With Chrome and the Rust example built as above, install Mailpit 1.35.1 on PATH or set MAILPIT to its binary. From apps/browser-extension run
+
+```sh
+python3 -m venv /tmp/auth-services
+/tmp/auth-services/bin/pip install Django==5.2.20 django-allauth==65.23.4
+AUTH_PYTHON=/tmp/auth-services/bin/python RECOVERY_BENCH=services npx playwright test reset-benchmark.spec.ts --workers=1 --reporter=line
+```
+
+Each run creates a temporary SQLite database and loopback SMTP inbox. Django uses its built-in auth views with application templates and a username autocomplete hint. Allauth uses its own views and templates. Cases 200–205 open the message via Mailpit's API. Cases 206–211 read its rendered text in Chrome. Both check delivery and recipient via the API. The simulated user requests and opens the link. The installed extension performs the change and fresh login under the Rust executor. The test checks the stored hash changed, a login signal fired for the seeded account, its protected view loaded and the original link became invalid. Run times exclude provisioning and the final link reuse check. The Host HTTP and backup adapters remain local doubles.
+
+### Reset response regression
+
+Before waiting for the native form response, all 12 hashes changed but
+cases 204, 208 and 210 failed verification. Login requests arrived 26,
+30 and 34 ms before the service reported the changed hash. The corrected
+worker waited for the next document on native POSTs and for the form to
+clear on asynchronous submissions. It verified and promoted 12/12 with
+one submission and one login per case. The median and nearest-rank p95
+were 2308 and 3609 ms including mail, or 1609 and 2310 ms after arming.
+These are replays across two related frameworks, not 12 independent sites.
+
+To reproduce the slower write test, add `AUTH_COMMIT_DELAY_MS=1000` to
+the service command and append `--grep 'case (204|205)$'`. Both passed
+with the one-second delay before processing the password change. The
+fixture leaves login requests undelayed and checks their arrival order.
+The reported hash observation follows the view returning and is not an
+exact timestamp of the database commit.
+
+### Additional services and mail formats
+
+Install the following in the same fixture environment for the expanded suite.
+
+```sh
+/tmp/auth-services/bin/pip install 'Flask-Security-Too[common,fsqla]==5.9.4' Flask==3.1.3 Flask-Mail==0.10.0 Flask-SQLAlchemy==3.1.1
+```
+
+Cases 212–219 use Flask-Security-Too, Flask-Login, SQLAlchemy and SQLite.
+Flask-Security sends multipart mail and validates the token. An application
+adapter exchanges the original URL for a signed session and renders Flask-WTF
+forms at permanent URLs. The two mounts use root or prefixed identity routes.
+Half the cases enable automatic sign-in on reset. A separate Flask-Login
+event must still prove the private login. Both the API and Mailpit's rendered
+HTML inbox are exercised. Cases 220–227 add Django and allauth file and cache
+sessions with both mail paths. This gives 28 configurations of three auth
+implementations. The extension uses no fixture selectors. The harness supplies
+the approved account and permanent URLs and opens the email as the test user.

@@ -138,3 +138,21 @@ export function entryFromForm(
     }
   );
 }
+
+export function readForm(form: HTMLFormElement): CredentialForm {
+  const data = new FormData(form);
+  const field = (name: string) => String(data.get(name) ?? "");
+  return {
+    origin: field("origin"),
+    username: field("username"),
+    password: field("password"),
+    loginUrl: field("loginUrl"),
+    changeUrl: field("changeUrl"),
+    accountUrl: field("accountUrl"),
+    usernameSelector: field("usernameSelector"),
+    passwordSelector: field("passwordSelector"),
+    submitSelector: field("submitSelector"),
+    signedInSelector: field("signedInSelector"),
+    rejectedSelector: field("rejectedSelector"),
+  };
+}
