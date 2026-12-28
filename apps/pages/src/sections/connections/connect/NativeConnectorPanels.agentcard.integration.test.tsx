@@ -17,14 +17,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { connectorMount } from "./connector-mount.test-support.js";
+import { agentcard } from "./native-inventory.test-support.js";
 import { stripeOracle } from "./native-stripe.test-support.js";
 
-const key = "agentcard-owned:platform~token";
-const organization = {
-  object: "api_v2",
-  organization_id: "owned-organization",
-  test_mode: true,
-};
+const spec = agentcard();
+const key = spec.credentials.api_key;
 function draft() {
   return {
     providerId: "agentcard",
@@ -40,13 +37,7 @@ afterEach(async () => {
   for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
 });
 async function oracle(testMode = true) {
-  const o = await stripeOracle("/api/v2", {
-    origin: "https://api.agentcard.sh",
-    authorization: `Bearer ${key}`,
-    headers: {},
-    absentHeaders: ["x-user-token", "x-api-version", "cookie"],
-    reply: { ...organization, test_mode: testMode },
-  });
+  const o = await stripeOracle(spec.path, spec.scenarios[testMode ? 0 : 1].tls);
   fixtures.push(o);
   return o;
 }
@@ -88,13 +79,7 @@ it.each([true, false])(
       "value",
       "",
     );
-    o.reply({
-      ...organization,
-      test_mode: testMode,
-      access_token: "private-access",
-      credentials: { number: "private-pan", cvc: "private-cvc" },
-      member_token: "private-member",
-    });
+    o.reply(spec.scenarios[testMode ? 0 : 1].privateReply);
     await userEvent.click(
       screen.getByRole("button", { name: "Read platform organization" }),
     );
@@ -191,7 +176,7 @@ it("rejects a wrong or member Bearer token at the independently verified TLS ora
 });
 it("refuses malformed HTTP200 organization before saving verification proof", async () => {
   const o = await oracle();
-  o.reply({ ...organization, organization_id: key });
+  o.reply(spec.malformed[0]);
   await expect(configureNativeApiConnector(draft())).rejects.toMatchObject({
     code: "response",
   });
@@ -238,11 +223,7 @@ it("rejects member authority, host, test-mode overrides and writes before native
   expect(o.requests).toHaveLength(count);
   expect(o.browser).not.toHaveBeenCalled();
 });
-it.each([
-  { object: "card", credentials: { number: "private-pan" } },
-  { object: "api_v2", org_id: "wrong", test_mode: true },
-  { ...organization, test_mode: "true" },
-])(
+it.each(spec.malformed.slice(1))(
   "refuses member-card or malformed HTTP200 payload %# before saving",
   async (reply) => {
     const o = await oracle();
