@@ -58,9 +58,11 @@ async function reach(page, target, key = "Tab") {
   );
 }
 
-/** Guest entry from the create page, which lands on its Password field. */
+/** Guest entry from the create page, which lands on its create button. */
 async function enterAsGuest(page) {
-  await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Create my vault" }),
+  ).toBeFocused();
   await reach(
     page,
     page.getByRole("button", { name: "Try it without saving", exact: true }),

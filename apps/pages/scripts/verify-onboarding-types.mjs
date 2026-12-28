@@ -3,16 +3,12 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { expect } from "@playwright/test";
-import { continueWithoutBackup } from "./lib/front-door.mjs";
+import { continueWithoutBackup, equipPasskey } from "./lib/front-door.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
 import { routeNativeApiAuthority } from "./lib/native-browser-api-authority.mjs";
 import { fillNativeApiFixture } from "./lib/native-browser-api-journey.mjs";
 import { nativeVisit } from "./lib/native-browser-catalog-journey.mjs";
-import {
-  OWN_PASSWORD,
-  openSettingsCategory,
-  waitOpen,
-} from "./lib/pages-journey.mjs";
+import { openSettingsCategory, waitOpen } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
 const origin = "https://opensesame-labs.github.io";
@@ -72,8 +68,7 @@ function gitMode(page, name) {
 
 async function createVault(page) {
   await page.goto(origin + base);
-  await page.getByLabel("Password", { exact: true }).fill(OWN_PASSWORD);
-  await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
+  await equipPasskey(page);
   await page.getByRole("button", { name: "Create my vault" }).click();
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
@@ -135,9 +130,7 @@ async function connectAlgolia(page, context, phone) {
 
 async function unlockAgain(page) {
   await page.reload();
-  const password = page.getByLabel(/password/i).first();
-  await password.fill(OWN_PASSWORD);
-  await password.press("Enter");
+  await page.getByRole("button", { name: "Unlock with passkey" }).click();
   await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")

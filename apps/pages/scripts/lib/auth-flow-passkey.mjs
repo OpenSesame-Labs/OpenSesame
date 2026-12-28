@@ -6,7 +6,7 @@ import {
   stubPrfResults,
 } from "./auth-flow-harness.mjs";
 import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { PIN, waitOpen } from "./pages-journey.mjs";
+import { waitOpen } from "./pages-journey.mjs";
 import { expect } from "./patient-expect.mjs";
 import { AUTHENTICATOR } from "./quorum-browser-rig.mjs";
 import {
@@ -19,14 +19,19 @@ import { readStep, startTutorial } from "./tutorial-walk.mjs";
 export async function addTutorialAuthenticator(context, page, prf) {
   const cdp = await context.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      ...AUTHENTICATOR,
-      transport: "internal",
-      hasResidentKey: true,
-      hasPrf: prf,
+  const { authenticatorId } = await cdp.send(
+    "WebAuthn.addVirtualAuthenticator",
+    {
+      options: {
+        ...AUTHENTICATOR,
+        transport: "internal",
+        hasResidentKey: true,
+        hasPrf: prf,
+      },
     },
-  });
+  );
+  return () =>
+    cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
 }
 
 async function startStandalonePasskey(page, env) {
@@ -54,10 +59,10 @@ async function startStandalonePasskey(page, env) {
   return step;
 }
 
-/** The standalone guide follows PIN fields without claiming it sealed the vault. */
-export async function walkStandalonePinFallback(page, env) {
+/** The standalone guide must never offer a typed fallback. */
+export async function walkUnsupportedPasskey(page, env) {
   await startStandalonePasskey(page, env);
-  await addTutorialAuthenticator(page.context(), page, false);
+  const remove = await addTutorialAuthenticator(page.context(), page, false);
   await page.getByRole("button", { name: "Create vault with passkey" }).click();
   await waitForSecurityKey(page, {
     out: env.out,
@@ -65,26 +70,14 @@ export async function walkStandalonePinFallback(page, env) {
     label: "passkey guide",
     keepShots: process.env.TUTORIALS_SHOTS === "1",
   });
-  await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector('[role="tab"][aria-selected="true"]')
-        ?.textContent?.trim() === "PIN",
+  await expect(page.getByRole("tab", { name: /^(PIN|Password)$/ })).toHaveCount(
+    0,
   );
-  // The three-beat passkey program holds its seal decision on
-  // `vault.unlocked` and authors no PIN beats, so fill the fields a person
-  // would fill without waiting for tour steps that never come.
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  // Escape belongs to the PIN field while the caret is in it, so leave by the
-  // card's own exit.
+  await remove();
   await page.getByRole("button", { name: "Exit tutorial" }).click();
   await page.locator(".coach").waitFor({ state: "detached" });
   env.check(
-    await page
-      .getByRole("heading", { name: "Use a passkey or PIN" })
-      .isVisible(),
+    await page.getByRole("heading", { name: "Use a passkey" }).isVisible(),
     "passkey guide: exiting before sealing leaves the vault unopened",
   );
 }
@@ -116,7 +109,7 @@ async function reachSealScreen(page, ORIGIN, BASE) {
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await openDeviceKeyForm(page);
   await page
-    .getByRole("heading", { name: "Use a passkey or PIN" })
+    .getByRole("heading", { name: "Use a passkey" })
     .waitFor({ timeout: 15000 });
 }
 
@@ -224,10 +217,8 @@ async function passkeyNoPrfJourney(
     "the tray sheet stays closed — the caret keeps its field",
   );
   check(
-    (await page
-      .getByRole("heading", { name: "Use a passkey or PIN" })
-      .count()) === 1,
-    "still on Use a passkey or PIN",
+    (await page.getByRole("heading", { name: "Use a passkey" }).count()) === 1,
+    "still on Use a passkey",
   );
   check(
     /cannot protect a vault/.test(
