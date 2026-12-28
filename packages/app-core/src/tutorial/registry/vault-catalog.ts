@@ -43,8 +43,7 @@ export const VAULT_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "editor.pepper-options",
-    description:
-      "Choose whether to include a personal pepper and where it goes.",
+    description: "Choose where to type your part of the password.",
     role: "surface",
     routes: ["/vault"],
     capabilityId: "vault.items.write_meta",
@@ -171,15 +170,14 @@ export const VAULT_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "item.copy-password",
     description:
-      "Copy the password without revealing it. The app tries to clear the clipboard on lock and after the configured delay. Your browser may block clearing or retain clipboard history. Available when the account has a password.",
+      "Copy without showing the password. OpenSesame tries to clear it on lock or after a delay. Your browser may keep clipboard history.",
     role: "action",
     routes: ["/vault/item"],
     capabilityId: "vault.items.reveal",
   },
   {
     id: "item.copy-generated",
-    description:
-      "Copy the generated password parts, including the part after a pepper when present.",
+    description: "Copy the saved parts of your password.",
     role: "action",
     routes: ["/vault/item"],
     capabilityId: "vault.items.reveal",

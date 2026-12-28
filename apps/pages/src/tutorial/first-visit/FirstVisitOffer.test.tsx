@@ -124,7 +124,7 @@ describe("the first-visit offer", () => {
     expect(offered()?.getAttribute("aria-label")).toBe(
       "Tour Settings: Danger walkthrough",
     );
-    expect(offered()?.textContent).toContain("Replay anytime in Support");
+    expect(offered()?.textContent).not.toContain("Replay anytime in Support");
     expect(
       within(seat).getByRole("button", { name: "Start tutorial" }),
     ).toBeTruthy();
@@ -359,7 +359,7 @@ describe("the first-visit offer", () => {
   });
 
   it("counts steps in plain words", () => {
-    expect(offerBody(1)).toBe("1 step. Replay anytime in Support.");
-    expect(offerBody(6)).toBe("6 steps. Replay anytime in Support.");
+    expect(offerBody(1)).toBe("1 step");
+    expect(offerBody(6)).toBe("6 steps");
   });
 });

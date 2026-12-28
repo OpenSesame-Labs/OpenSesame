@@ -131,8 +131,7 @@ type Asked = Readonly<{
 
 /** The sentence under the tour's name. */
 export function offerBody(steps: number): string {
-  const length = steps === 1 ? "1 step" : `${steps} steps`;
-  return `${length}. Replay anytime in Support.`;
+  return steps === 1 ? "1 step" : `${steps} steps`;
 }
 
 function offerHost(gateScreen: boolean): HTMLElement | null {

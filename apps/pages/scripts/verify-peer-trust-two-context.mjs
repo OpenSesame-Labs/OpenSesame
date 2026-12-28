@@ -129,10 +129,10 @@ async function beginOwner(browser) {
   const started = await startSession(owner.page);
   await started.panel
     .locator("summary")
-    .filter({ hasText: /^Peer trust signal$/ })
+    .filter({ hasText: /^Verification code from owner$/ })
     .click();
   const copyKey = started.panel.getByRole("button", {
-    name: "Copy peer trust signal",
+    name: "Copy verification code from owner",
   });
   await copyKey.waitFor({ timeout: 20_000 });
   const sasLoc = started.panel.locator(".live-sas");
@@ -219,7 +219,9 @@ async function crossedSignal(browser, source, target) {
     check(
       (await tray.count()) > 0 ||
         (await joiner.page
-          .getByRole("img", { name: /peer trust|key changed/i })
+          .getByRole("img", {
+            name: /verification code|verify the owner|key changed/i,
+          })
           .count()) > 0,
       `crossed signal refused before a request (${words})`,
     );
@@ -266,12 +268,12 @@ async function changedKey(browser, session) {
   await page.getByLabel("Your name").fill("Casey");
   await equipPasskey(page);
   const advanced = page.locator("details.live-advanced").filter({
-    has: page.getByLabel("Peer trust signal", { exact: true }),
+    has: page.getByLabel("Verification code from owner", { exact: true }),
   });
   if ((await advanced.getAttribute("open")) === null)
     await advanced.locator("summary").click();
   await page
-    .getByLabel("Peer trust signal", { exact: true })
+    .getByLabel("Verification code from owner", { exact: true })
     .fill(session.signal);
   const ask = page.getByRole("button", { name: "Ask to join" });
   if (await ask.isEnabled()) await ask.click();

@@ -20,7 +20,7 @@ export function firstVaultGateGuide(): string {
 
 /** Seal with a passkey: one ceremony, so its step holds until it is done. */
 export const FIRST_VAULT_PASSKEY_STEPS = [
-  'focus "unlock.seal-actions" "Select Create vault with passkey, then approve the prompt. Use a device or security key that supports PRF." side=right',
+  'focus "unlock.seal-actions" "Select Create vault with passkey, then approve the prompt." side=right',
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 

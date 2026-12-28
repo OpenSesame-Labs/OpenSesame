@@ -60,7 +60,7 @@ export function ResetSetupCheck({ plan }: { plan: EffectivePlan }) {
             label="Could not check setup. Reopen to retry."
           />
         ) : result.ok ? (
-          "Ready for password resets. Open a saved login in your vault. Under Rotation, use the circular arrow to request a password change."
+          "Ready. Open a saved login and select the circular arrow under Rotation to change its password."
         ) : result.reason === "approval" ? (
           RESET_APPROVAL_NEEDED
         ) : result.reason === "feature-off" ? (

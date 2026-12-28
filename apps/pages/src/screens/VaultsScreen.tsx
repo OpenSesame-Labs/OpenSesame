@@ -9,7 +9,7 @@
  * its own Unlock form; All vaults in the account menu leads back.
  *
  * Names stay honest: a project's name is sealed inside it, so its row says
- * `project · 4f2a` and "name is inside the vault" — nothing typed as a name
+ * `project · 4f2a` and "unlock to see the name" — nothing typed as a name
  * ever appears here before unlock.
  */
 
@@ -81,24 +81,25 @@ export function VaultsScreen({ providers, onPicked }: Props) {
     return () => cancelAnimationFrame(raf);
   }, [tab, naming, vaults.length]);
 
-  function run<T>(task: () => Promise<T>): void {
+  function run<T>(task: () => Promise<T>, failure: string): void {
     setError(null);
     setBusy(true);
     void task()
       .then(() => onPicked())
-      .catch((caught) => {
-        setError(caught instanceof Error ? caught.message : String(caught));
-      })
+      .catch(() => setError(failure))
       .finally(() => setBusy(false));
   }
 
   function pick(vault: DeviceVault): void {
-    run(() => switchVault(vault.id));
+    run(() => switchVault(vault.id), "Couldn’t switch vaults. Try again.");
   }
 
   function seal(): void {
     // No key to share before unlock: the new tomb gets its own seal ceremony.
-    run(() => sealNewVault(name, { shareKey: false }));
+    run(
+      () => sealNewVault(name, { shareKey: false }),
+      "Couldn’t create the vault. Try again.",
+    );
   }
 
   return (
@@ -174,7 +175,12 @@ export function VaultsScreen({ providers, onPicked }: Props) {
                 type="button"
                 className="unlock__switch"
                 disabled={busy}
-                onClick={() => run(() => switchVault(NEW_GUEST_ROAD))}
+                onClick={() =>
+                  run(
+                    () => switchVault(NEW_GUEST_ROAD),
+                    "Couldn’t start guest mode. Try again.",
+                  )
+                }
               >
                 Continue as guest
               </button>
@@ -188,7 +194,7 @@ export function VaultsScreen({ providers, onPicked }: Props) {
                   seal();
                 }}
               >
-                <label htmlFor="vaults-new-name">Seal a new vault</label>
+                <label htmlFor="vaults-new-name">Create a new vault</label>
                 <div className="identifier__row">
                   <input
                     id="vaults-new-name"
@@ -196,7 +202,7 @@ export function VaultsScreen({ providers, onPicked }: Props) {
                     type="text"
                     value={name}
                     placeholder="Name"
-                    title="A separate key, a separate store"
+                    title="With its own key and storage"
                     autoComplete="off"
                     disabled={busy}
                     onChange={(event) => {
@@ -229,9 +235,9 @@ export function VaultsScreen({ providers, onPicked }: Props) {
                   <IconPlus size={18} />
                 </span>
                 <span className="vault-row__text">
-                  <span className="vault-row__name">Seal a new vault</span>
+                  <span className="vault-row__name">Create a new vault</span>
                   <span className="vault-row__meta">
-                    a separate key, a separate store
+                    with its own key and storage
                   </span>
                 </span>
               </button>

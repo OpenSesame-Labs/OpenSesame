@@ -92,10 +92,13 @@ describe("DuressPanel", () => {
     );
     // Sealing derives a key; give it the room before the tray check.
     await waitFor(
-      () => expect(inTray("A duress response holds this device.")).toBe(true),
+      () =>
+        expect(inTray("Clear the previous alert on this device first.")).toBe(
+          true,
+        ),
       SEALING,
     );
-    await expectInTray("A duress response holds this device.");
+    await expectInTray("Clear the previous alert on this device first.");
     // The sheet stays open with what was typed, so it can be fixed.
     expect(fields()[0]?.value).toBe(CODE);
   });

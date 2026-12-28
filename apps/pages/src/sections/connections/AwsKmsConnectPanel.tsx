@@ -29,15 +29,15 @@ function AwsKmsStatusRow({
         tone={configured ? "ok" : "idle"}
         label={
           configured
-            ? label || "AWS KMS sealed"
-            : "No AWS KMS credentials sealed yet"
+            ? label || "AWS KMS connected"
+            : "No AWS KMS credentials saved yet"
         }
       />
       {enrolled ? (
         <StatusMark tone="ok" label="Protects this vault's key" />
       ) : null}
       {configured ? (
-        <StatusMark tone="ok" label="Secret access key sealed" />
+        <StatusMark tone="ok" label="Secret access key saved" />
       ) : null}
     </div>
   );

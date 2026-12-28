@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, type NavigateFunction, useNavigate } from "react-router";
 import { IdentitySection } from "../IdentitySection.js";
+
 let navigate: NavigateFunction;
 function CaptureNavigation() {
   navigate = useNavigate();
@@ -17,7 +18,7 @@ export function renderIdentity() {
 
 export async function openProviderCeremony() {
   await openTab("Providers");
-  await userEvent.click(firstButton("Register an IdP"));
+  await userEvent.click(firstButton("Add a sign-in provider"));
 }
 
 const views = {

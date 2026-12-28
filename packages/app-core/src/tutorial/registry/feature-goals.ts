@@ -213,7 +213,7 @@ export const FEATURE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "feature.ai"',
-      'say "Enable on-device support, remote support and WebMCP tools for agents."',
+      'say "Choose whether to get help on this device, use remote support or let agents use browser tools."',
       'navigate "/settings/features"',
       'wait route "/settings/features" timeout=15000',
       'scroll "feature.ai"',

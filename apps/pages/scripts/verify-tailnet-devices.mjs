@@ -38,6 +38,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  TailnetAdminError,
+  tailnetErrorText,
+} from "@opensesame/app-core/lib/tailnet-admin/errors.js";
 import { expect } from "@playwright/test";
 import {
   isLogRestEnvelope,
@@ -160,7 +164,7 @@ try {
     .getByRole("button", { name: "Reload tailnet devices" })
     .click();
   await expect(phone.page.getByRole("alert")).toContainText(
-    "no longer knows this page's key",
+    tailnetErrorText(new TailnetAdminError("tailnet_pairing_required")),
     { timeout: 20_000 },
   );
   console.log("TD-READ ok");
@@ -169,13 +173,11 @@ try {
   // TD-FORGET — the owner's pairing went with `--all`; forgetting it here
   // clears the sealed copy, and the panel offers pairing again.
   await page
-    .getByRole("button", { name: "Forget this daemon's pairing" })
+    .getByRole("button", { name: "Disconnect this device manager" })
     .click();
-  await page
-    .getByRole("button", { name: "Confirm forgetting this daemon's pairing" })
-    .click();
+  await page.getByRole("button", { name: "Confirm disconnection" }).click();
   await expect(
-    page.getByRole("button", { name: "Pair with the tailnet daemon" }),
+    page.getByRole("button", { name: "Connect a device manager" }),
   ).toBeVisible({ timeout: 20_000 });
   console.log("TD-FORGET ok");
 

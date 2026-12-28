@@ -140,7 +140,7 @@ export function LocalIdentitySession({
       setError(
         failure instanceof LocalDirectoryError
           ? failure.message
-          : "The local session operation failed. Unlock the vault and retry.",
+          : "Unlock your vault and try again.",
       );
     } finally {
       setBusy(false);

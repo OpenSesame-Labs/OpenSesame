@@ -67,7 +67,7 @@ describe("a user-requested password reset setup check", () => {
       await screen.findByText(/permission to start automatic password changes/),
     ).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.queryByText(/Ready for password resets/)).toBeNull();
+    expect(screen.queryByText(/Ready\. Open a saved login/)).toBeNull();
   });
 
   it("refreshes an open check when password reset finishes starting", async () => {
@@ -83,7 +83,9 @@ describe("a user-requested password reset setup check", () => {
     });
     try {
       expect(
-        await screen.findByText(/open a saved login in your vault/i),
+        await screen.findByText(
+          /open a saved login and select the circular arrow/i,
+        ),
       ).toBeTruthy();
       expect(screen.queryByRole("link")).toBeNull();
     } finally {
@@ -105,7 +107,7 @@ describe("a user-requested password reset setup check", () => {
     );
     expect(check).toHaveBeenCalledTimes(1);
     await userEvent.click(summary);
-    expect(await screen.findByText(/Ready for password resets/)).toBeTruthy();
+    expect(await screen.findByText(/Ready\. Open a saved login/)).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
   });
 });

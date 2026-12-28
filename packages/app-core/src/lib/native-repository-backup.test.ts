@@ -1,7 +1,11 @@
+import { createItem } from "@opensesame/vault-core";
 import { describe, expect, it } from "vitest";
 import { configureNativeApiConnector } from "./native-api-connectors.js";
 import { openNativeBitbucketBackup } from "./native-bitbucket-backup.js";
 import * as bitbucket from "./native-bitbucket-backup.test-support.js";
+import { configureNativeBrowserOAuthConnector } from "./native-browser-oauth-connectors.js";
+import { openNativeCodebergBackup } from "./native-codeberg-backup.js";
+import * as codeberg from "./native-codeberg-backup.test-support.js";
 import {
   loadNativeConnectorRecord,
   readNativeConnector,
@@ -10,6 +14,7 @@ import { openNativeGitlabBackup } from "./native-gitlab-backup.js";
 import * as gitlab from "./native-gitlab-backup.test-support.js";
 import { repositoryBackup } from "./native-repository-backup.test-support.js";
 import { backUpVaultToSecretBackend } from "./secret-backends/backup-transfer.js";
+import { vaultStore } from "./vault/store.js";
 
 const malformed = ["path", "encoding", "size", "ciphertext", "large", "ref"];
 const statuses = [401, 403, 404, 409, 422, 429, 500];
@@ -205,5 +210,84 @@ describe("Bitbucket", () => {
     expect(fixture.state.requests.slice(start).map((row) => row.url)).toEqual([
       "/2.0/user",
     ]);
+  });
+});
+
+const contentErrors = ["sha", ...malformed];
+function contentsContract(
+  { current, open, restore, conflict }: ReturnType<typeof repositoryBackup>,
+  gitBlob: (bytes: Buffer) => string,
+  branchPath: string,
+  create: "PUT" | "POST",
+) {
+  it(restoreCase, async () => {
+    const { state } = current();
+    const id = await restore();
+    const blob = state.files.get(id);
+    expect(blob && "sha" in blob ? blob.sha : undefined).toBe(
+      gitBlob(blob?.bytes ?? Buffer.alloc(0)),
+    );
+    const paths = state.requests.map((row) => row.url);
+    expect(paths.some((path) => path.includes(branchPath))).toBe(true);
+    checkFiles(state.requests, "/contents/", create, "sha");
+    if ("exchanges" in state) expect(state.exchanges).toBe(1);
+  });
+  it("performs explicit SHA-CAS updates and refuses stale revisions, race conflicts and create collisions", async () => {
+    const { state } = current();
+    const previous = await conflict("sha");
+    const puts = state.requests.filter((row) => row.method === "PUT");
+    expect(JSON.parse(puts[create === "PUT" ? 2 : 0]?.body ?? "{}").sha).toBe(
+      previous,
+    );
+  });
+
+  it("requires a real provider commit receipt before reporting a backup write", async () => {
+    const { state } = current();
+    const handle = await open();
+    await vaultStore.saveItem(createItem("note", "Receipt source"));
+    state.corrupt = "write";
+    await expect(
+      backUpVaultToSecretBackend(handle, "Missing receipt"),
+    ).rejects.toMatchObject({ code: "response" });
+    expect(state.files.size).toBe(1);
+    expect(
+      state.requests.filter(
+        (row) => row.url.includes("/contents/") && row.method === "GET",
+      ),
+    ).toHaveLength(0);
+  });
+}
+describe("Codeberg", () => {
+  const repository = repositoryBackup({
+    name: "Codeberg",
+    fixture: codeberg.nativeCodebergBackupFixture,
+    connect: openNativeCodebergBackup,
+    target: codeberg.codebergBackupTarget,
+    token: codeberg.codebergBackupToken,
+    corruptions: contentErrors,
+    statuses,
+    async edit(fixture) {
+      await configureNativeBrowserOAuthConnector(
+        { ...fixture.draft, ...editFields(fixture.saved) },
+        fixture.transport,
+      );
+    },
+  });
+  contentsContract(
+    repository,
+    codeberg.gitBlob,
+    "/branches/backup%2Fencrypted",
+    "POST",
+  );
+  const { current, open } = repository;
+  it("reads back the returned immutable commit instead of accepting the current branch as a write receipt", async () => {
+    const { state } = current();
+    const handle = await open();
+    state.corrupt = "commit";
+    await expect(
+      backUpVaultToSecretBackend(handle, "False receipt"),
+    ).rejects.toMatchObject({ code: "not-found" });
+    expect(state.files.size).toBe(1);
+    expect(state.requests.at(-1)?.url).toMatch(/\?ref=f{40}$/);
   });
 });

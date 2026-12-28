@@ -30,17 +30,13 @@ const RELEASES: readonly ReleaseNote[] = [
   {
     version,
     works: [
-      "Continue as guest, or sign in with Google — you can start without an account",
-      "Unlock with a passkey or PIN; optional authenticator code as step 2",
-      "Store accounts, cards, notes, and secrets on this device",
-      "Create certificates in the vault without leaving the app",
-      "Open on the front door: set up your own vault, or join somebody's live session",
-      "Live sessions pair browsers directly, or through a tunnel address, TURN server or code carrier the owner names",
-      "Connect services from Connections; GitHub can back up your vault",
-      "Link catalog connectors and review their grants and approval requests in Access",
-      "Choose capabilities during setup, then change them later in Settings",
-      "Finish browser sign-in from its popup or follow-up link on this device",
-      "Generate passwords and authenticator codes inside the app",
+      "Create a vault, try guest mode or join a live session",
+      "Unlock with a passkey or PIN and add a second step for extra security",
+      "Save accounts, cards and notes on this device",
+      "Generate passwords, authenticator codes and certificates",
+      "Connect services and back up your vault to GitHub",
+      "Review permissions and requests in Access",
+      "Choose features during setup or later in Settings",
     ],
     inProgress: [],
     knownIssues: [],
@@ -48,10 +44,10 @@ const RELEASES: readonly ReleaseNote[] = [
   {
     version: "0.0.1",
     works: [
-      "Sealed vault on this device",
+      "Protected vault on this device",
       "Continue as guest from the sign-in screen",
     ],
-    inProgress: ["Connections and GitHub backup still landing"],
+    inProgress: ["Connections and GitHub backup in progress"],
     knownIssues: ["Setup still showed leftover wording from older builds"],
   },
 ];

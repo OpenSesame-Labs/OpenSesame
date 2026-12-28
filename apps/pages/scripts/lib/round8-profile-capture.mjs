@@ -142,10 +142,10 @@ async function readSas(locator) {
 async function readExportPanel(panel, measure) {
   await openPeerTrustSignal(panel);
   const copyKey = panel.getByRole("button", {
-    name: "Copy peer trust signal",
+    name: "Copy verification code from owner",
   });
   const unavailable = panel.getByText(
-    "Peer trust is not available on this device",
+    "This device can’t create a verification code",
     { exact: true },
   );
   await copyKey.or(unavailable).first().waitFor({ timeout: 25_000 });

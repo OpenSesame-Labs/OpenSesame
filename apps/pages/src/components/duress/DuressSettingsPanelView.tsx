@@ -9,11 +9,11 @@ import { isPresetId } from "@opensesame/app-core/lib/duress/settings/presets.js"
 import { type Dispatch, type SetStateAction, createElement } from "react";
 
 const ARMING_CHECKLIST_ITEMS = [
-  ["ownerConsent", "I am the affected owner and authorize this scope"],
-  ["destructiveAck", "I understand destructive and hold effects (if any)"],
-  ["rehearsalPassed", "Isolated rehearsal completed without side effects"],
-  ["enrolledTriggers", "Triggers enrolled (codes never shown here)"],
-  ["exposureReviewed", "I reviewed the compiler exposure summary"],
+  ["ownerConsent", "I own the affected data and approve these changes"],
+  ["destructiveAck", "I understand what may be deleted or put on hold"],
+  ["rehearsalPassed", "I tested this separately without changing my data"],
+  ["enrolledTriggers", "I set up the triggers. Codes stay hidden here."],
+  ["exposureReviewed", "I reviewed what others could see"],
 ] as const satisfies ReadonlyArray<readonly [keyof ArmingChecklist, string]>;
 
 export function DuressSettingsPanelView(props: {
@@ -38,7 +38,7 @@ export function DuressSettingsPanelView(props: {
     createElement(
       "p",
       null,
-      "Optional protection that changes what this device reveals under coercion. It does not guarantee personal safety, undetectability, or forensic erasure.",
+      "Choose what to show if someone forces you to unlock. This can’t guarantee your safety, hide all traces or permanently erase data.",
     ),
     createElement("label", { htmlFor: "duress-preset" }, "Preset"),
     createElement(
@@ -63,7 +63,7 @@ export function DuressSettingsPanelView(props: {
     ),
     createElement(
       "ul",
-      { "aria-label": "Compiler exposure summary" },
+      { "aria-label": "What others could see" },
       props.exposureSummary.map((line) =>
         createElement("li", { key: line }, line),
       ),

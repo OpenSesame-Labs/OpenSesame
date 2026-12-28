@@ -549,7 +549,7 @@ function channelWords(channel: CodeChannel) {
         fieldLabel: "Email address",
         icon: <IconMail size={16} />,
         notice:
-          "A code by email is a fallback, not a first second step: anyone who can read your inbox can read it. Keep an authenticator app or passkey enrolled too.",
+          "Use email only as a backup. Anyone with inbox access can read your codes. Keep a passkey or authenticator app too.",
         change: "Use a different address",
       }
     : {
@@ -559,7 +559,7 @@ function channelWords(channel: CodeChannel) {
         fieldLabel: "Phone number",
         icon: <IconMessage size={16} />,
         notice:
-          "A code by text is a fallback, not a first second step: a number can be moved to another SIM without you. Keep an authenticator app or passkey enrolled too.",
+          "Use texts only as a backup. Someone could transfer your number to another phone. Keep a passkey or authenticator app too.",
         change: "Use a different number",
       };
 }

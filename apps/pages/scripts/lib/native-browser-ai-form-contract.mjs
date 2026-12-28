@@ -234,40 +234,48 @@ async function sharedAiModeDefaults(form, row, preset, check) {
 function custodyPatterns(preset) {
   if (nativeIsAiImageFamily(preset.family))
     return [
-      /generate an actual PNG/,
-      /may incur service charges/,
-      /prompt and verification image are not saved/,
-      /Cancel stops waiting and closes the request/,
-      /does not confirm that provider processing or charges stopped/,
-      /API key is sealed in the owning vault/,
-      /configured native Tailscale HTTP transport/,
-      /permit this browser origin and request headers for a direct browser connection/,
+      /generate an image/,
+      /Charges may apply even if you cancel/,
+      /saves neither the prompt nor the image/,
+      /Your vault stores the API key/,
+      /Use Tailscale or allow this site and its request headers/,
+    ];
+  if (preset.vertex?.credential === "access-token")
+    return [
+      /Google access token with Vertex permissions/,
+      /Replace it when it expires/,
+      /Your vault stores the key or token/,
     ];
   if (preset.vertex)
     return [
       /private key stays in this browser/,
-      /Only the issued access token reaches the configured model endpoint/,
-      /write-only credential is saved in the owning vault/,
+      /Only the Google access token goes to the model/,
+      /Your vault stores the key or token/,
     ];
   if (preset.bedrock)
     return [
-      /Credentials stay sealed in the owning vault/,
-      /approved PWA network transport/,
-      /permission to invoke this model/,
+      /Your vault stores the keys/,
+      /permission to run it/,
+      /Temporary keys also need a session token/,
     ];
   if (preset.family === "replicate_predictions")
     return [
-      /model owner\/name or an immutable version/,
-      /model-specific JSON input/,
-      /wait for terminal output/,
-      /Verification input is transient and is not saved/,
-      /API token stays in the owning vault/,
+      /model owner\/name or version ID/,
+      /JSON input for that model/,
+      /run a prediction and may cost money/,
+      /saves your token in this vault and discards the test input/,
     ];
-  return [
-    /Token credential/,
-    /current vault/,
-    /only to the configured endpoint/,
-  ];
+  if (
+    ["elevenlabs_scribe", "deepgram_listen", "assemblyai_transcript"].includes(
+      preset.family,
+    )
+  )
+    return [
+      /send your audio to the selected service/,
+      /Your vault stores the API key/,
+      /clears the sample/,
+    ];
+  return [/Your vault stores the key/, /sends it only to the selected address/];
 }
 
 export async function nativeAiFormContract(
@@ -304,18 +312,17 @@ export async function nativeAiFormContract(
     );
   const observed = await sharedAiDefaults(form, row, preset, check);
   const prediction = preset.family === "replicate_predictions";
-  const image = nativeIsAiImageFamily(preset.family);
-  const plainSetup = prediction || image;
-  const setup = plainSetup
-    ? form.locator("p").filter({
-        hasText: prediction
-          ? "Enter the model owner/name"
-          : "Testing and saving generate an actual PNG",
-      })
-    : form.locator("details").filter({ hasText: "Connection setup" });
-  const wasOpen = plainSetup || (await setup.getAttribute("open")) !== null;
+  const notice = await form.innerText();
+  check(
+    /Charges may apply|may cost money/.test(notice),
+    `${row.id}: charges are visible before opening setup help`,
+  );
+  const setup = form
+    .locator("details")
+    .filter({ hasText: prediction ? "Model setup" : "Connection setup" });
+  const wasOpen = (await setup.getAttribute("open")) !== null;
   if (!wasOpen) await setup.locator("summary").click();
-  const custody = await setup.innerText();
+  const custody = (await form.innerText()).replace(/\s+/g, " ");
   check(
     custodyPatterns(preset).every((pattern) => pattern.test(custody)),
     `${row.id}: visible setup explains vault custody and endpoint authority`,

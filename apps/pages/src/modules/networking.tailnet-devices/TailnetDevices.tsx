@@ -65,7 +65,7 @@ function Unpaired({ admin }: { admin: TailnetAdmin }) {
   return (
     <StatusMark
       tone="idle"
-      label={blockedText(admin) || "No daemon paired for device management."}
+      label={blockedText(admin) || "Connect a device manager first."}
     />
   );
 }
@@ -87,7 +87,10 @@ function Marks({ model }: { model: TailnetModel }) {
         <StatusMark tone="idle" label="Reading the tailnet…" />
       ) : null}
       {loaded && !loaded.status.connected ? (
-        <StatusMark tone="warn" label="The daemon has no tailnet connected." />
+        <StatusMark
+          tone="warn"
+          label="Connect the device manager to a network first."
+        />
       ) : null}
       {target && loaded ? (
         <span className="identity-row__when">
@@ -121,7 +124,7 @@ function HeadKeys({
       <fieldset className="vtree__keys" aria-label="Tailnet device commands">
         <IconKey
           id={PAIR_KEY_ID}
-          label="Pair with the tailnet daemon"
+          label="Connect a device manager"
           small
           onClick={onPair}
         >
@@ -152,9 +155,9 @@ function HeadKeys({
       <ArmedKey
         model={model}
         arm={{ action: "forget", id: "pairing" }}
-        label="Forget this daemon's pairing"
-        confirmLabel="Confirm forgetting this daemon's pairing"
-        keepLabel="Keep this daemon's pairing"
+        label="Disconnect this device manager"
+        confirmLabel="Confirm disconnection"
+        keepLabel="Stay connected"
         onConfirm={() => void model.run(() => model.admin.forget())}
       >
         <IconSignOut size={15} />
