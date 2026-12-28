@@ -2,6 +2,7 @@ import {
   duplicateGuideTargetMounts,
   isKnownGuideTarget,
   isMountedGuideTarget,
+  isReadyGuideTarget,
   isVisibleGuideTarget,
   mountGuideTarget,
   observeGuideTarget,
@@ -190,6 +191,7 @@ function createBoundRuntime(clock: ReturnType<typeof createTestClock>) {
     targets: {
       isKnown: isKnownGuideTarget,
       isMounted: isMountedGuideTarget,
+      isReady: isReadyGuideTarget,
       isVisible: isVisibleGuideTarget,
       observe: observeGuideTarget,
     },

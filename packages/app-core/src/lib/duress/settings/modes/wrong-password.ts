@@ -9,7 +9,7 @@ export const WRONG_PASSWORD = {
   label: "Wrong password",
   opens: "nothing; it reads as a wrong password",
   consent:
-    "I understand this code is refused like a wrong password, which leaves me with nothing to show; a refused unlock may be read as refusing to comply and can escalate the situation.",
+    "I understand this looks like a wrong password. A failed unlock may look like refusing to comply and escalate the danger.",
   presentation: "locked",
   input: { kind: "none" },
 } as const satisfies DuressMode;
