@@ -43,7 +43,7 @@ export const VISIBLE_ITEMS = {
   label: "Show my vault without the items I hide",
   opens: "a decoy holding copies of the items you leave shown",
   consent:
-    "I understand this opens copies of selected items only. New items and later edits stay hidden until I update the copies. Someone with this browser’s data could guess my short code. I’ll choose only items I can afford to show. Passkeys, certificates, drops, files, code secrets, hidden fields, history, folders and deleted items stay out.",
+    "I understand this opens copies of selected items only. New items and later edits stay hidden until I update the copies. Someone with this browser’s data could guess my short code. I’ll choose only items I can afford to show. Passkeys, certificates, drops, files, sign-in code keys, hidden fields, history, folders and deleted items stay out.",
   presentation: "decoy",
   input: {
     kind: "pick",

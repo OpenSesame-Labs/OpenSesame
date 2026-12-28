@@ -14,7 +14,7 @@ export const FREEZE = {
   opens:
     "nothing; it reads as a wrong password, then real credentials are refused for a while",
   consent:
-    "I understand this blocks every unlock method until the device timer expires. I can’t shorten it here. A failed unlock may look like refusing to comply and escalate the danger.",
+    "I understand this blocks all unlocks for the time I choose. I can’t cancel it. Changing the device clock can end the block early. A failed unlock may look like refusing to comply and escalate the danger.",
   presentation: "locked",
   input: {
     kind: "choice",
