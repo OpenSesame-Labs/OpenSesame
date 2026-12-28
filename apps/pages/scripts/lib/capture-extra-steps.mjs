@@ -11,14 +11,67 @@ import { invokeSteps } from "./capture-invoke-steps.mjs";
 import { markSteps } from "./capture-mark-steps.mjs";
 import { memberSteps } from "./capture-member-steps.mjs";
 import { menuSteps } from "./capture-menu-steps.mjs";
-import { networkSteps } from "./capture-network-steps.mjs";
 import { orgSignInSteps } from "./capture-org-signin-steps.mjs";
 import { placeSteps } from "./capture-place-steps.mjs";
 import { railSteps } from "./capture-rail-steps.mjs";
 import { routingSteps } from "./capture-routing-steps.mjs";
 import { pluginAndWalkSteps } from "./capture-settings-walk-steps.mjs";
-import { keySteps } from "./key-steps.mjs";
 import { sealWithPin, unlockWithPin } from "./pages-journey.mjs";
+
+/**
+ * Capture verbs for the network a person is on — a screen that answers
+ * differently offline is only evidenced by taking the device offline — and
+ * for finding what a reset said about it, wherever the build put it.
+ */
+function networkSteps() {
+  return {
+    /** Lose the connection, the way a phone loses signal: `navigator.onLine` goes false. */
+    async goOffline(page) {
+      await page.context().setOffline(true);
+      await page.waitForTimeout(400);
+    },
+    /**
+     * Look for the reset's panel — the question, or what a reset left
+     * behind — and bring it into the middle of the screen. One build keeps
+     * it at the card's foot, another at its head; both are pictured showing
+     * it. Skipped when there is none.
+     */
+    async lookForResetPanel(page) {
+      const panel = page.locator(".unlock__danger").first();
+      if (!(await panel.count())) return;
+      await panel.evaluate((node) => {
+        node.scrollIntoView({ block: "center", behavior: "instant" });
+      });
+      await page.waitForTimeout(600);
+    },
+  };
+}
+
+/**
+ * Keys pressed on the page itself, not in a capture field: what a person at
+ * the keyboard does before the shell's handler reads a half-typed sequence.
+ */
+function keySteps() {
+  return {
+    /**
+     * Press keys on the page, then wait `wait` ms. A field that holds focus is
+     * blurred first: a key pressed there would be typed, not read by the shell.
+     */
+    async keysOptional(page, { keys, wait = 0 }) {
+      const typing = await page.evaluate(() => {
+        const node = document.activeElement;
+        return (
+          node instanceof HTMLInputElement ||
+          node instanceof HTMLTextAreaElement ||
+          node instanceof HTMLSelectElement
+        );
+      });
+      if (typing) await page.evaluate(() => document.activeElement?.blur());
+      for (const key of keys) await page.keyboard.press(key);
+      await page.waitForTimeout(wait);
+    },
+  };
+}
 
 async function sealPin(page) {
   await sealWithPin(page);
