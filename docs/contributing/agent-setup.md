@@ -1,5 +1,7 @@
 # Agent setup (user scope)
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 This repository tracks **no AI-harness dotfiles or dot folders**. Hooks,
 rules, MCP definitions, workflows, permission auto-allows, model and
 subscription routing, plugin enablement, API keys and skill discovery links

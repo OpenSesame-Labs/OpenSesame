@@ -5,6 +5,8 @@ description: "Check half-finished enroll never publishes unlocked while second s
 
 # Verify onboarding / recovery snapshot
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 `buildVaultState` keeps `awaitingSecondStep = pending && !open`, so status `unlocked` never pairs with a parked key.
 
 Replay: `packages/app-core/src/lib/vault/onboarding-recovery-formal.replay.test.ts`.

@@ -5,6 +5,8 @@ description: Compare screenshots from two real builds for any user-visible chang
 
 # Visual evidence
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 Every user-visible change needs evidence a reviewer can inspect without building
 and walking the app. Compare the base and branch builds using the same journey,
 include measurements from the browser, and cover phone and desktop when changing
