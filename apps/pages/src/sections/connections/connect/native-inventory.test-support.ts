@@ -234,4 +234,71 @@ function cards(providerId: "privacy" | "lithic"): Inventory {
   };
 }
 
+export function agentcard(): Inventory {
+  const api_key = "agentcard-owned:platform~token";
+  const id = "owned-organization";
+  const scenario = (test_mode: boolean): Scenario => {
+    const mode = test_mode ? "test mode" : "production";
+    const reply = { object: "api_v2", organization_id: id, test_mode };
+    return {
+      name: String(test_mode),
+      parameters: {},
+      field: "Agentcard API key",
+      tls: {
+        origin: "https://api.agentcard.sh",
+        authorization: `Bearer ${api_key}`,
+        headers: {},
+        absentHeaders: ["x-user-token", "x-api-version", "cookie"],
+        reply,
+      },
+      privateReply: {
+        ...reply,
+        access_token: "private-access",
+        credentials: { number: "private-pan", cvc: "private-cvc" },
+        member_token: "private-member",
+      },
+      region: `Agentcard platform organization (${mode})`,
+      label: `${id} — ${mode}`,
+    };
+  };
+  return {
+    providerId: "agentcard",
+    name: "Agentcard",
+    displayName: "Platform organization",
+    path: "/api/v2",
+    credentials: { api_key },
+    secrets: [
+      api_key,
+      "private-access",
+      "private-pan",
+      "private-cvc",
+      "private-member",
+    ],
+    action: "Read platform organization",
+    operation: "provider.organization.read",
+    id,
+    regionPattern: /Agentcard platform organization/,
+    scenarios: [scenario(true), scenario(false)],
+    malformed: [
+      { object: "api_v2", organization_id: api_key, test_mode: true },
+      { object: "card", credentials: { number: "private-pan" } },
+      { object: "api_v2", org_id: "wrong", test_mode: true },
+      { object: "api_v2", organization_id: id, test_mode: "true" },
+    ],
+    forbidden: [
+      "provider.cards.read",
+      "provider.cards.create",
+      "provider.tokens.create",
+      "provider.organization.write",
+    ],
+    inputs: {
+      url,
+      user_id: "member",
+      member_token: "private-member",
+      test_mode: "false",
+    },
+    pages: [],
+  };
+}
+
 export const inventories = [marqeta(), cards("lithic"), cards("privacy")];
