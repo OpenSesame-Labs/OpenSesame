@@ -7,7 +7,7 @@
 //
 // Same harness as `verify:local-iam`: every request to the origin is served
 // from `dist/`, every other origin is refused, and the run fails on any page
-// error or loopback request. Per width, in a password-sealed vault with a
+// error or loopback request. Per width, in a passkey-sealed vault with a
 // person, an organization and a registered application:
 //
 //   A. A locked device shows nothing of what was decided and answers 423 at
