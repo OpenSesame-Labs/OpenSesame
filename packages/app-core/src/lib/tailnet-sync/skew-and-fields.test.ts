@@ -4,6 +4,7 @@
  * The store stamps every local edit after everything its vault has seen, and
  * records which fields it changed, so neither case loses a write.
  */
+
 import {
   type AccountItem,
   accountTotp,
@@ -12,12 +13,12 @@ import {
   passwordMethod,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 
-const PASSWORD = "correct horse battery staple";
 const NOW = Date.parse("2026-09-01T00:00:00.000Z");
 const HOUR = 3_600_000;
 
@@ -62,7 +63,7 @@ async function pairedDevices() {
     username: "ada",
   };
   await onDevice(laptop, async () => {
-    await laptop.store.create(PASSWORD);
+    await sealTestVault(laptop.store);
     await laptop.store.saveItem(bank);
   });
   await sync(laptop, drive);
@@ -71,7 +72,7 @@ async function pairedDevices() {
   await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
-    await phone.store.unlock(PASSWORD);
+    await phone.store.unlockWithPasskey();
   });
   return { drive, laptop, phone, id: bank.id };
 }
