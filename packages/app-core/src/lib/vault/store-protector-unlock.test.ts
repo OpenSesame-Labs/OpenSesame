@@ -4,6 +4,7 @@
  * open it again from the manifest's capsule — with the same lockout and
  * second-step guards the password has.
  */
+
 import {
   WrongPasswordError,
   createItem,
@@ -13,11 +14,11 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { generateAgeKeyPair } from "../age-keys.js";
 import { kvGet, kvSet } from "../kv.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import {
   GCP_KEY,
   HEADER_KEY,
   KEY_ARN,
-  PASSWORD,
   awsFake,
   clearVaultSurface,
   gcpFake,
@@ -30,7 +31,7 @@ beforeEach(clearVaultSurface);
 
 async function vaultWithItem(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.saveItem(createItem("note", "kept across the lock"));
   await store.flushPendingWrites();
   return store;
@@ -118,7 +119,9 @@ describe("unlock with an enrolled recovery key", () => {
     await expect(
       locked.unlockWithProtector({ method: "recovery", secret }),
     ).rejects.toThrow(/Too many attempts/);
-    await expect(locked.unlock(PASSWORD)).rejects.toThrow(/Too many attempts/);
+    await expect(locked.unlockWithPasskey()).rejects.toThrow(
+      /Too many attempts/,
+    );
     expect(locked.getSnapshot().status).toBe("locked");
   });
 
@@ -220,7 +223,7 @@ describe("unlock with an enrolled age identity", () => {
     ).rejects.toBeInstanceOf(WrongPasswordError);
     expect(untested.getSnapshot().status).toBe("locked");
 
-    await untested.unlock(PASSWORD);
+    await untested.unlockWithPasskey();
     await untested.protection.testProtector(pasted.record.protectorId, {
       ageIdentity: pair.identity,
     });

@@ -9,6 +9,7 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import { sealTestVault } from "../passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import type { AwsKmsTransport } from "./adapters/aws-kms.js";
@@ -98,13 +99,13 @@ export function aws(transport: AwsKmsTransport, keyArn = KEY_ARN) {
 
 export async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   return store;
 }
 
 export async function reopen(store: VaultStore): Promise<VaultStore> {
   store.lock();
   const again = new VaultStore();
-  await again.unlock(PASSWORD);
+  await again.unlockWithPasskey();
   return again;
 }
