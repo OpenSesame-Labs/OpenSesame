@@ -3,10 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { encryptedBackupRoundTrip } from "./lib/secret-backend-backup-browser.mjs";
 import { startBitwardenFixture } from "./lib/secret-backend-bitwarden-fixture.mjs";
-import { startSecretBackendAppServer } from "./lib/secret-backend-browser-server.mjs";
 import {
   backendCrud,
   connectBackend,
@@ -16,6 +15,7 @@ import {
   openBackend,
   saveBackend,
 } from "./lib/secret-backend-browser.mjs";
+import { startSecretBackendAppServer } from "./lib/secret-backend-browser-server.mjs";
 import {
   secretsManagerBrowser,
   secretsManagerEvidence,
@@ -36,6 +36,7 @@ import { nativeConnections } from "./lib/secret-backend-native-browser.mjs";
 import { coldOfflineBackendImport } from "./lib/secret-backend-offline-pwa.mjs";
 import { startPasswordstateFixture } from "./lib/secret-backend-passwordstate-fixture.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+import { syncedPasskey } from "./lib/synced-passkey.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(
@@ -141,15 +142,17 @@ try {
   bws = await startBrowserSecretsManager();
   app = await startSecretBackendAppServer(dist, origin, base);
   for (const width of [1280, 390]) {
+    const passkey = syncedPasskey();
     const { page, context } = await newBackendPage(browser, {
       width,
       origin,
       providers: [...fixtures.map((fixture) => fixture.origin), bws.url],
       record: h.record,
+      passkeys: [passkey],
     });
     setStep(`${width}-configuration-inventory`);
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await enableBackendConnections(page, base);
     await inventory(page, width);
     await nativeConnections(page, {
@@ -160,6 +163,7 @@ try {
       origin,
       h,
       snapshot,
+      passkey,
     });
     setStep(`${width}-official-bws-worker-wasm`);
     await secretsManagerBrowser(page, {
@@ -203,6 +207,7 @@ try {
       width,
       record: h.record,
       check: h.check,
+      passkey,
     });
     setStep(`${width}-official-onepassword-save`);
     await officialOnePasswordHandoff(page, {

@@ -67,7 +67,7 @@ it("offers encrypted backup only on an adapter with an explicit backup capabilit
     screen.queryByRole("button", { name: "Back up encrypted vault" }),
   ).toBeNull();
   expect(
-    screen.getByRole("button", { name: "Restore encrypted vault backup" }),
+    screen.getByRole("button", { name: "Restore with passkey" }),
   ).toBeTruthy();
 });
 
@@ -147,7 +147,7 @@ it("keeps failed backup settings and permits an explicit retry", async () => {
   );
 });
 
-it("restores only on explicit action and clears the transient backup unlock secret", async () => {
+it("restores only on explicit action, with a passkey and never a typed secret", async () => {
   vi.spyOn(dependencies, "restore").mockResolvedValue(3);
   const opened = handle();
   const user = userEvent.setup();
@@ -156,22 +156,17 @@ it("restores only on explicit action and clears the transient backup unlock secr
     screen.getByLabelText("Backup name or ID"),
     "server-backup-17",
   );
-  await user.type(screen.getByLabelText("Backup password or PIN"), "48291037");
+  expect(screen.queryByLabelText(/password|PIN/)).toBeNull();
   expect(dependencies.restore).not.toHaveBeenCalled();
   await user.click(
-    screen.getByRole("button", { name: "Restore encrypted vault backup" }),
+    screen.getByRole("button", { name: "Restore with passkey" }),
   );
   await screen.findByRole("img", {
     name: "3 items restored from encrypted backup",
   });
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   expect(dependencies.restore).toHaveBeenCalledWith(
     opened,
     "server-backup-17",
-    "48291037",
     expect.any(Function),
   );
 });
@@ -198,7 +193,7 @@ function heldTransfer(kind: "backup" | "restore", id = "held-backup") {
     );
   else
     vi.spyOn(dependencies, "restore").mockImplementationOnce(
-      (_handle, _reference, _secret, check) => {
+      (_handle, _reference, check) => {
         current = check;
         return restore.promise;
       },
@@ -225,17 +220,11 @@ async function startTransfer(
 ) {
   if (kind === "restore") {
     await user.type(screen.getByLabelText("Backup name or ID"), "held-backup");
-    await user.type(
-      screen.getByLabelText("Backup password or PIN"),
-      "48291037",
-    );
   }
   await user.click(
     screen.getByRole("button", {
       name:
-        kind === "backup"
-          ? "Back up encrypted vault"
-          : "Restore encrypted vault backup",
+        kind === "backup" ? "Back up encrypted vault" : "Restore with passkey",
     }),
   );
 }

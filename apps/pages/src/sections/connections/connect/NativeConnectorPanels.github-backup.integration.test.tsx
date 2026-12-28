@@ -37,6 +37,7 @@ import { createActivation } from "../../../modules/activation.js";
 import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../../modules/test-context.js";
+import { sealWithPasskey } from "../passkey-backup.test-support.js";
 import { ConnectorSettingsPage } from "../SettingsPage.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 
@@ -130,7 +131,8 @@ async function targetVault() {
   const project = await createProject(`GitHub restore ${crypto.randomUUID()}`);
   await setActiveProject(project.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.createWithPin("68391527");
+  await vaultStore.createWithPasskey();
+  await vaultStore.enrollPin("68391527");
   const kept = createItem("note", "Keep destination note");
   await vaultStore.saveItem(kept);
   const identity = await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
@@ -138,9 +140,8 @@ async function targetVault() {
   await screen.findByRole("form", { name: "Restore vault backup" });
   return { kept, identity };
 }
-it("configures, cold reloads, backs up and restores through shared forms into a different PIN vault", async () => {
-  await vaultStore.enrollPin("83619472");
-  await vaultStore.removePassword();
+it("configures, cold reloads, backs up and restores through shared forms into a different passkey vault", async () => {
+  await sealWithPasskey("83619472");
   const source = createItem("secret", "Mounted GitHub source");
   source.value = "mounted-github-ciphertext-canary";
   await vaultStore.saveItem(source);
@@ -161,14 +162,7 @@ it("configures, cold reloads, backs up and restores through shared forms into a 
   fireEvent.change(screen.getByLabelText("Backup name or ID"), {
     target: { value: id },
   });
-  fireEvent.change(screen.getByLabelText("Backup password or PIN"), {
-    target: { value: "83619472" },
-  });
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   await screen.findByRole("img", {
     name: "1 items restored from encrypted backup",
   });

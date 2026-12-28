@@ -1,16 +1,14 @@
 /** Open only the actual uploaded fixture ciphertext; never inspect a browser store. */
 import { isDeepStrictEqual } from "node:util";
+import { unwrapVaultKeyWithPrf } from "@opensesame/app-core/lib/vault/unlock-factor-crypto.js";
+import { openVaultBody, readVaultFile } from "@opensesame/vault-core";
 import { expect } from "@playwright/test";
-import { unwrapVaultKeyWithPin } from "../../../../packages/app-core/src/lib/vault/unlock-factor-crypto.ts";
-import {
-  openVaultBody,
-  readVaultFile,
-} from "../../../../packages/vault-core/src/vault-file.ts";
 
-export async function openBrowserBackup(ciphertext, pin) {
+export async function openBrowserBackup(ciphertext, passkey) {
   const file = readVaultFile(ciphertext);
-  expect(file.header.unlocks?.pin).toBeTruthy();
-  const raw = await unwrapVaultKeyWithPin(file.header.unlocks.pin, pin);
+  const record = file.header.unlocks?.passkey;
+  expect(record).toBeTruthy();
+  const raw = await unwrapVaultKeyWithPrf(record, await passkey.prf(record));
   try {
     const { body, bound } = await openVaultBody(file, raw);
     expect(bound).toBe(true);
@@ -51,6 +49,6 @@ export function verifyRestoredVaultContent(source, restored, width, check) {
   );
   check(
     itemsPreserved && foldersPreserved,
-    `${width}: target re-backup opens with its own PIN and preserves all ${source.items.length} source items, including vault tokens, and ${source.folders.length} source folders`,
+    `${width}: target re-backup opens with its own passkey and preserves all ${source.items.length} source items, including vault tokens, and ${source.folders.length} source folders`,
   );
 }
