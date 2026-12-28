@@ -121,23 +121,26 @@ export async function activateCapabilitySwitch(page, key) {
  */
 export async function addCapabilities(page, titles) {
   await openSettingsCategory(page, "Features");
-  for (const title of titles) {
-    // Always on (ADR 0135): in every plan, with no row to add it from.
-    if (ALWAYS_ON_TITLES.has(title)) continue;
-    await awaitCapabilitySections(page);
-    const add = capabilityOffSwitch(page, title);
-    if ((await add.count()) === 0) {
-      await capabilityOnSwitch(page, title).waitFor({ timeout: 15000 });
-      continue;
-    }
-    await add.waitFor({ timeout: 15000 });
-    await activateCapabilitySwitch(page, add);
-    await page.getByTestId("capability-review").waitFor({
-      state: "detached",
-      timeout: 15000,
-    });
+  for (const title of titles) await enableCapability(page, title);
+}
+
+/** Enable one feature while the Features screen is open. */
+export async function enableCapability(page, title) {
+  // Always on (ADR 0135): in every plan, with no row to add it from.
+  if (ALWAYS_ON_TITLES.has(title)) return;
+  await awaitCapabilitySections(page);
+  const add = capabilityOffSwitch(page, title);
+  if ((await add.count()) === 0) {
     await capabilityOnSwitch(page, title).waitFor({ timeout: 15000 });
+    return;
   }
+  await add.waitFor({ timeout: 15000 });
+  await activateCapabilitySwitch(page, add);
+  await page.getByTestId("capability-review").waitFor({
+    state: "detached",
+    timeout: 15000,
+  });
+  await capabilityOnSwitch(page, title).waitFor({ timeout: 15000 });
 }
 
 export async function openGeneral(page) {

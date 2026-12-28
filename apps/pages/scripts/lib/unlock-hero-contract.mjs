@@ -3,7 +3,7 @@
  * the hero sits inside the left column with ≥24px margin to the notes
  * divider, and the canvas has non-zero letter-plate ink in both themes.
  */
-import { lockVault, unlockWithPin } from "./pages-journey.mjs";
+import { lockVault, unlockWithPasskey } from "./pages-journey.mjs";
 
 const COL_MARGIN = 24;
 /** Settled plates cover a meaningful fraction of the canvas. */
@@ -166,5 +166,5 @@ export async function checkUnlockHero(page, check) {
 export async function walkUnlockHero(page, check) {
   await lockVault(page);
   await checkUnlockHero(page, check);
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
 }
