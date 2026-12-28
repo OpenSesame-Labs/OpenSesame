@@ -3,12 +3,17 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { expect } from "@playwright/test";
-import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
+
 import {
   nativeEnableConnections,
   nativeVisit,
 } from "./native-browser-catalog-journey.mjs";
-import { PIN, waitOpen } from "./pages-journey.mjs";
+import {
+  PIN,
+  addBackupPin,
+  sealLocalOnly,
+  waitOpen,
+} from "./pages-journey.mjs";
 import { toTheList } from "./phone-vault.mjs";
 import { openBrowserBackup } from "./secret-backend-backup-oracle.mjs";
 
@@ -16,21 +21,15 @@ export const SOURCE_PIN = PIN;
 export const TARGET_PIN = "13579246";
 export const FIRST_WRITE = "Back up this vault and enable automatic backups";
 export async function unlockAt(page, pin) {
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("PIN", { exact: true }).fill(pin);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await waitOpen(page);
 }
 export async function newVault(page, { origin, base, pin, record }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await openDeviceKeyForm(page);
-  await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(pin);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
-  await page
-    .getByRole("button", { name: "Create vault with PIN", exact: true })
-    .click();
-  await waitOpen(page);
-  await remindMeLater(page);
+  await sealLocalOnly(page);
+  await addBackupPin(page, pin);
   await nativeEnableConnections(page, base);
   return await useDeviceIdentity(page, record);
 }
