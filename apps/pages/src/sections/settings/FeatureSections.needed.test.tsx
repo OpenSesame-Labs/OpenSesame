@@ -6,7 +6,7 @@ import {
 } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import type { InstallationCapabilitySelection } from "@opensesame/capability-composition";
 import { cleanup, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PERSONAL_SELECTION,
   installPanelFixture,
@@ -18,6 +18,9 @@ installDoublePorts();
 installPanelFixture();
 
 afterEach(cleanup);
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function selecting(selectedOptional: string[]) {
   const selection: InstallationCapabilitySelection = {
@@ -65,4 +68,12 @@ describe("a switch that could not take is not drawn (ADR 0158)", () => {
     expect(screen.getByRole("switch", { name: "Connections" })).toBeTruthy();
     expect(screen.queryByRole("img", { name: /^needed by/ })).toBeNull();
   });
+});
+
+it("offers the telemetry switch again after opt-out with a configured relay", () => {
+  vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+  selecting([]);
+  renderPanel();
+  const toggle = screen.getByRole("switch", { name: "Telemetry" });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
 });
