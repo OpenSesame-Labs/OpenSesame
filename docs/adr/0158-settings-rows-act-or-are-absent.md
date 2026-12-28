@@ -175,12 +175,10 @@ was fixed at its root:
 
 ## Proposed amendment — Pages diagnostic timelines
 
-For a build with an explicit HTTPS telemetry relay, include `telemetry.external`
-in the first personal-local PWA selection when policy and distribution allow.
-This changes the default for those builds. Existing
-choices and managed policies stand. A default selection records the product
-default and does not demonstrate affirmative consent. Operators must leave the
-relay unset wherever advance consent is required.
+On a fresh personal-local installation with a configured HTTPS relay and
+an eligible plan, offer telemetry checked by default after unlock. Only include it in
+the receipt after the user applies the checked choice. Dismissal declines.
+Existing choices and managed policies stand.
 
 The optional module observes only coarse categories under a revocable lease.
 It sends no DOM, field values, routes, user identifiers, error strings, stack

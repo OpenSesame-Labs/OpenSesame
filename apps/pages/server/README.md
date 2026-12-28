@@ -187,3 +187,9 @@ timestamps show original elapsed time. Enter `quit` to clear all data and exit.
 
 The relay holds up to 200 timelines of 500 events each, expiring 30 minutes
 after first receipt. Restarting the process discards all timelines.
+
+Build Pages with `VITE_OPENSESAME_TELEMETRY_RELAY=https://relay.example.org`.
+Use the canonical HTTPS origin allowed by policy and CSP. New personal-local
+installations offer a checked option after opening a vault. Applying the choice
+shares diagnostics unless unchecked. Escape declines. Existing choices stand. **Settings → Features → Telemetry**
+stops collection or starts a new timeline. Offline and excess events are dropped.
