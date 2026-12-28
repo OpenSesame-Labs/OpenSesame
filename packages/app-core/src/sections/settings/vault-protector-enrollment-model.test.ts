@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { generateAgeKeyPair, writeAgeKeyConfig } from "../../lib/age-keys.js";
-import { AGE_KEYS_CONFIG_PATH } from "../../lib/age-keys.js";
+import {
+  AGE_KEYS_CONFIG_PATH,
+  generateAgeKeyPair,
+  writeAgeKeyConfig,
+} from "../../lib/age-keys.js";
 import { AWS_KMS_CONFIG_PATH } from "../../lib/aws-kms-config.js";
 import { GCP_KMS_CONFIG_PATH } from "../../lib/gcp-kms-config.js";
 import { kvDelete, kvGet } from "../../lib/kv.js";
+import { sealTestVault } from "../../lib/vault/passkey.test-support.js";
 import { crc32cDecimalString } from "../../lib/vault/protection/adapters/gcp-kms.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../lib/vault/store.js";
 import { LEGACY_PREFS_KEY } from "../../lib/vault/tomb-migration.js";
@@ -24,7 +28,6 @@ import {
   testCloudFlow,
 } from "./vault-protector-enrollment-model.js";
 
-const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const KEY_ARN =
   "arn:aws:kms:us-west-2:123456789012:key/12345678-1234-1234-1234-1234567890ab";
@@ -135,7 +138,7 @@ function gcpFetch(log: GcpCall[]) {
 
 async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   return store;
 }
 
