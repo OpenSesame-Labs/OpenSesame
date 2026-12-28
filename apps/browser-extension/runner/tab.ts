@@ -18,8 +18,8 @@ export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Wait for the next load of `tabId` to finish, or `ms` to pass. */
-export function loaded(tabId: number, ms: number, start: () => Promise<void>) {
+/** Wait for a new navigation, or for an in-flight one when start is omitted. */
+export function loaded(tabId: number, ms: number, start?: () => Promise<void>) {
   return new Promise<boolean>((resolve) => {
     const finish = (value: boolean) => {
       browser.tabs.onUpdated.removeListener(listener);
@@ -31,15 +31,19 @@ export function loaded(tabId: number, ms: number, start: () => Promise<void>) {
     };
     const timer = setTimeout(() => finish(false), ms);
     browser.tabs.onUpdated.addListener(listener);
-    start().catch(() => finish(false));
+    if (start) {
+      start().catch(() => finish(false));
+    } else {
+      // Subscribe first. Chrome can finish the load while tabs.get is
+      // returning a stale "loading" snapshot. That event fires only once.
+      void browser.tabs.get(tabId).then(
+        (tab) => {
+          if (tab.status !== "loading") finish(true);
+        },
+        () => finish(false),
+      );
+    }
   });
-}
-
-/** Wait until `tabId` is not mid-navigation, for at most `ms`. */
-async function quiet(tabId: number, ms: number): Promise<void> {
-  const tab = await browser.tabs.get(tabId).catch(() => null);
-  if (tab?.status !== "loading") return;
-  await loaded(tabId, ms, async () => undefined);
 }
 
 export interface Injector {
@@ -82,7 +86,7 @@ export function injectorFor(tabId: number, origin: string): Injector {
       } catch (error) {
         // A page that is mid-navigation loses its frame; wait it out and look again.
         if (attempt >= retries) throw error;
-        await quiet(tabId, 10_000);
+        await loaded(tabId, 10_000);
       }
     }
   }
@@ -100,6 +104,7 @@ export async function press(
   injector: Injector,
   selector: string,
   origin: string,
+  expected?: string,
 ) {
   let navigated = false;
   const listener = (id: number, info: { status?: string; url?: string }) => {
@@ -109,7 +114,13 @@ export async function press(
   };
   browser.tabs.onUpdated.addListener(listener);
   try {
-    const verdict = await injector.inject(pfSubmit, [selector, origin], 0);
+    const verdict = await injector.inject(
+      pfSubmit,
+      expected === undefined
+        ? [selector, origin]
+        : [selector, origin, expected],
+      0,
+    );
     if (verdict === "off_origin") throw new Error("off_origin");
     return verdict;
   } catch (error) {
