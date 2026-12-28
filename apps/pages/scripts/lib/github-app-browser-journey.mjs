@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { expect } from "@playwright/test";
 import {
-  SOURCE_PIN,
-  TARGET_PIN,
   addCanary,
   assertCarriedPrincipal,
   bindRepository,
@@ -17,10 +15,10 @@ import {
   newVault,
   providerIdle,
   registerGithubApp,
-  unlockAt,
 } from "./github-app-browser-setup.mjs";
-import { lockVault } from "./pages-journey.mjs";
+import { lockVault, unlockWithPasskey } from "./pages-journey.mjs";
 import { openBrowserBackup } from "./secret-backend-backup-oracle.mjs";
+import { dismissNextPasskey } from "./synced-passkey.mjs";
 
 const fingerprint = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -72,18 +70,13 @@ async function openRestore(page) {
   ).toHaveCount(0);
   return form;
 }
-async function restoreAt(page, pin, { failure = false } = {}) {
+async function restoreAt(page, { dismissed = false } = {}) {
   const form = await openRestore(page);
-  const credential = form.getByLabel("Backup password or PIN", { exact: true });
-  await credential.fill(pin);
+  if (dismissed) await dismissNextPasskey(page);
   await form
-    .getByRole("button", {
-      name: "Restore encrypted vault backup",
-      exact: true,
-    })
+    .getByRole("button", { name: "Restore with passkey", exact: true })
     .click();
-  await expect(credential).toHaveValue("");
-  if (failure) {
+  if (dismissed) {
     await form.locator(".status-mark--err").waitFor();
     await expect(form.locator(".status-mark--ok")).toHaveCount(0);
   } else
@@ -97,7 +90,7 @@ async function restoreAt(page, pin, { failure = false } = {}) {
 export async function sourceJourney(owner, options) {
   const { phase, repo, width, fixture, base, record } = options;
   let page = owner.page;
-  const principal = await newVault(page, { ...options, pin: SOURCE_PIN });
+  const principal = await newVault(page, options);
   const canary = {
     name: `GitHub source ${width}`,
     value: `github-browser-encrypted-source-${width}`,
@@ -105,26 +98,22 @@ export async function sourceJourney(owner, options) {
   const canaryURL = await addCanary(page, { base, ...canary });
   await githubPage(page, base);
   await captureGithub(page, `${phase}-${width}-setup`, options);
-  page = await registerGithubApp(page, { ...options, pin: SOURCE_PIN });
+  page = await registerGithubApp(page, options);
   owner.page = page;
   await bindRepository(page, repo, { ...options, create: true });
   await explicitWrite(page, repo, { fixture, first: phase === "after" });
-  fixture.assertCiphertextExcludes(repo, [
-    SOURCE_PIN,
-    canary.name,
-    canary.value,
-  ]);
+  fixture.assertCiphertextExcludes(repo, [canary.name, canary.value]);
   const remote = {
     ...fixture.snapshot(repo),
     putRequestCount: putRequests(fixture),
   };
   const body = await openBrowserBackup(
     fixture.ciphertext(repo, remote.head),
-    SOURCE_PIN,
+    options.passkey,
   );
   assert.ok(
     contains(body, canary),
-    "Actual uploaded ciphertext opens with source PIN and contains source item",
+    "Actual uploaded ciphertext opens with the source passkey and contains source item",
   );
   assert.ok(
     body.deviceIdentityKey,
@@ -170,23 +159,24 @@ async function coldDestination(page, options) {
   const { base, fixture, record } = options;
   const previous = fixture.summary().validAppJwtChecks;
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByLabel("PIN", { exact: true }).fill(SOURCE_PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  // The wrong source PIN must not open the independently enrolled destination.
-  await page.getByRole("button", { name: "Unlock", exact: true }).waitFor();
+  const unlock = page.getByRole("button", { name: "Unlock with passkey" });
+  await dismissNextPasskey(page);
+  await unlock.click();
+  // A dismissed passkey must leave the destination locked.
+  await expect(unlock).toBeEnabled();
   await expect(
     page
       .getByRole("button", { name: "Lock vault", exact: true })
       .filter({ visible: true }),
   ).toHaveCount(0);
-  await unlockAt(page, TARGET_PIN);
+  await unlockWithPasskey(page);
   await githubPage(page, base);
   await expect
     .poll(() => fixture.summary().validAppJwtChecks)
     .toBeGreaterThan(previous);
   record(
     "cold",
-    "Different destination PIN retained; real App JWT revalidated after cold reload",
+    "Destination passkey retained; real App JWT revalidated after cold reload",
   );
 }
 async function cancelHeldRead(page, options) {
@@ -234,7 +224,7 @@ async function withdrawApp(page, options) {
     .waitFor();
   const before = fixture.rows.length;
   await page.reload({ waitUntil: "networkidle" });
-  await unlockAt(page, TARGET_PIN);
+  await unlockWithPasskey(page);
   await githubPage(page, base);
   await page
     .getByRole("button", { name: "Create GitHub App", exact: true })
@@ -261,7 +251,10 @@ async function admitDestinationWrites(
   const { fixture, repo, base } = options;
   await githubPage(page, base);
   await explicitWrite(page, repo, { fixture, first: true });
-  const saved = await openBrowserBackup(fixture.ciphertext(repo), TARGET_PIN);
+  const saved = await openBrowserBackup(
+    fixture.ciphertext(repo),
+    options.passkey,
+  );
   assert.ok(
     contains(saved, source.canary) && contains(saved, retained),
     "Deliberate first write uploads merged destination-encrypted snapshot",
@@ -285,7 +278,7 @@ async function admitDestinationWrites(
   );
   const automatic = await openBrowserBackup(
     fixture.ciphertext(repo),
-    TARGET_PIN,
+    options.passkey,
   );
   assert.ok(
     contains(automatic, auto) &&
@@ -294,8 +287,7 @@ async function admitDestinationWrites(
     "Actual automatic ciphertext updates an existing secret without changing item/folder counts",
   );
   fixture.assertCiphertextExcludes(repo, [
-    SOURCE_PIN,
-    TARGET_PIN,
+    options.passkey,
     source.canary.value,
     retained.value,
     auto.value,
@@ -305,19 +297,20 @@ async function admitDestinationWrites(
 export async function destinationJourney(owner, source, options) {
   const { fixture, repo, base, width, record } = options;
   let page = owner.page;
-  const principal = await newVault(page, { ...options, pin: TARGET_PIN });
+  const principal = await newVault(page, options);
   assert.notEqual(principal, source.principal, "Independent UI principals");
   const retained = {
     name: `GitHub destination ${width}`,
     value: `destination-kept-${width}`,
   };
   await addCanary(page, { base, ...retained });
-  page = await registerGithubApp(page, { ...options, pin: TARGET_PIN });
+  page = await registerGithubApp(page, options);
   owner.page = page;
-  const original = await exportedBody(page, `${width}-destination-before`, {
-    ...options,
-    pin: TARGET_PIN,
-  });
+  const original = await exportedBody(
+    page,
+    `${width}-destination-before`,
+    options,
+  );
   assert.ok(
     original.deviceIdentityKey,
     "Destination has its independently sealed identity",
@@ -335,24 +328,24 @@ export async function destinationJourney(owner, source, options) {
     source.remote,
     "binding existing recovery repository",
   );
-  await restoreAt(page, "82946731", { failure: true });
-  unchangedRemote(fixture, repo, source.remote, "wrong backup PIN");
+  await restoreAt(page, { dismissed: true });
+  unchangedRemote(fixture, repo, source.remote, "dismissed backup passkey");
   const failed = await exportedBody(
     page,
     `${width}-destination-after-refusal`,
-    { ...options, pin: TARGET_PIN },
+    options,
   );
   assert.ok(
     fingerprint(failed.items) === fingerprint(original.items),
-    "Wrong PIN changes no destination items",
+    "A dismissed passkey changes no destination items",
   );
   assert.ok(
     fingerprint(failed.deviceIdentityKey) ===
       fingerprint(original.deviceIdentityKey),
-    "Wrong PIN changes no destination identity",
+    "A dismissed passkey changes no destination identity",
   );
   await githubPage(page, base);
-  await restoreAt(page, SOURCE_PIN);
+  await restoreAt(page);
   unchangedRemote(
     fixture,
     repo,
@@ -360,10 +353,11 @@ export async function destinationJourney(owner, source, options) {
     "successful merge before explicit write",
   );
   await captureGithub(page, `after-${width}-restored`, options);
-  const merged = await exportedBody(page, `${width}-destination-merged`, {
-    ...options,
-    pin: TARGET_PIN,
-  });
+  const merged = await exportedBody(
+    page,
+    `${width}-destination-merged`,
+    options,
+  );
   assert.ok(
     contains(merged, source.canary) && contains(merged, retained),
     "Actual restore merges source and retained destination items",
@@ -381,12 +375,12 @@ export async function destinationJourney(owner, source, options) {
   await withdrawApp(page, options);
   record(
     "recovery",
-    "Different PIN/identity, wrong-PIN refusal, read-only merge, explicit write and genuine autosync verified",
+    "Different passkey/identity, dismissed-passkey refusal, read-only merge, explicit write and genuine autosync verified",
   );
   return {
     independentDestination: true,
     sourcePreservedUntilExplicitWrite: true,
-    wrongPinRefused: true,
+    dismissedPasskeyRefused: true,
     mergedOwnIdentity: true,
     coldRevalidated: true,
     appWithdrawal: true,
