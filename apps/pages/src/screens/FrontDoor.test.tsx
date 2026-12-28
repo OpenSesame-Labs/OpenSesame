@@ -135,6 +135,7 @@ describe("the front door", () => {
       .filter(Boolean);
     expect(prose).toHaveLength(1);
     expect(prose[0]).toMatch(/passkey/i);
+    expect(prose[0]).toContain("Recommended features turn on automatically.");
     expect(prose[0]?.split(/\s+/).length).toBeLessThanOrEqual(15);
     const mains = document.querySelectorAll("button.plain-key");
     expect([...mains].map((button) => button.textContent)).toEqual([

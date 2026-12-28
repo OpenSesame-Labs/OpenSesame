@@ -18,6 +18,7 @@ import { useSupportRoute } from "../tutorial/support-context.js";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { CreateVaultForm } from "./door/CreateVaultForm.js";
 import { JoinRoadButton } from "./join/JoinRoad.js";
+import { turnsOnUsualFeatures } from "./setup/apply-configuration.js";
 import {
   GUEST_NOTICE_ID,
   GuestSkip,
@@ -120,7 +121,9 @@ export function FrontDoor({
             Create your vault
           </h1>
           <p className="door__lede">
-            Protect your vault with a passkey. No account or email needed.
+            Use a passkey. No account or email needed.
+            {turnsOnUsualFeatures() &&
+              " Recommended features turn on automatically."}
           </p>
         </header>
 

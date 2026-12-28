@@ -13,7 +13,10 @@ import {
   IconSettings,
   IconShield,
 } from "../../components/Icons.js";
-import { VAULT_ELSEWHERE } from "../setup/apply-configuration.js";
+import {
+  VAULT_ELSEWHERE,
+  turnsOnUsualFeatures,
+} from "../setup/apply-configuration.js";
 import { METHOD_LABEL, isCeremonyMethod } from "./labels.js";
 
 /** A browser that keeps nothing across tabs. Said once, on the form, because it changes what is safe to store. */
@@ -66,6 +69,8 @@ export function FormNotes({
       {firstRun ? (
         <p className="door__note">
           Only this passkey opens your vault. We can’t reset it for you.
+          {turnsOnUsualFeatures() &&
+            " Recommended features turn on automatically."}
         </p>
       ) : header?.hint && activeMethod === "password" && !awaitingSecondStep ? (
         <p className="unlock__hint">
