@@ -6,6 +6,7 @@ import { INTEGRATIONS } from "@opensesame/app-core/lib/capabilities/integrations
 import { useMemo } from "react";
 import { useComposition } from "../../bindings/capabilities.js";
 import { useContributions } from "../../bindings/contributions.js";
+import { featureEnv } from "../../host/capability-artifacts.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuestRowShown } from "./CapabilitySwitch.js";
@@ -34,7 +35,7 @@ export function useSettingsPanels(): SettingsRailSnapshot {
   const { plan } = useComposition();
   const identityApi = useIdentityConfigured();
   const emptyFeatures = FEATURES.filter(
-    (feature) => !isSwitchable(feature, plan, { identityApi }),
+    (feature) => !isSwitchable(feature, plan, featureEnv(identityApi)),
   ).map((feature) => feature.id);
   const drawnIntegrations = useIntegrationsDrawn();
   const emptyIntegrations = INTEGRATIONS.filter(

@@ -64,8 +64,6 @@ export const MODULE_OWNERSHIP: Readonly<Record<ModuleId, ModuleOwnership>> =
  * Entries whose source is being created concurrently by module owners. The
  * ownership test asserts existence for every entry *not* listed here and
  * reports this list; an entry is removed from it the moment its file lands.
- * `telemetry.external` has no Pages code today at all — the module is the
- * only thing that will ever carry it.
  */
 export const PLANNED_MODULE_ENTRIES: readonly string[] = [
   "vault.interop-formats",
@@ -81,7 +79,6 @@ export const PLANNED_MODULE_ENTRIES: readonly string[] = [
   "support.local-ai",
   "support.remote-ai",
   "notifications.web-push",
-  "telemetry.external",
 ].map((id) => runtimeEntry(id).entry);
 
 /** Secondary HTML entries (vite `rollupOptions.input`) and who owns them. */

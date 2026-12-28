@@ -105,8 +105,8 @@ this runbook and the schema ever drift):
   PostHog instance).
 - `.env.schema` also declares `VITE_OPENSESAME_TELEMETRY_KEY` and
   `VITE_OPENSESAME_TELEMETRY_HOST` for the Pages build (Vite inlines
-  `VITE_*` values into the shipped JS), but no Pages code reads them yet: the
-  `telemetry.external` capability has no Pages implementation.
+  `VITE_*` values into the shipped JS), but Pages ignores those keys. Its
+  [diagnostic relay](../../apps/pages/server/README.md#telemetry-relay) is separate.
 
 Put these in local `.env` files — never commit a real project key. Follow
 the same "commit the schema, not the secret" convention the rest of this
