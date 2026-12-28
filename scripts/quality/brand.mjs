@@ -17,6 +17,36 @@ const placements = new Map([
   [`${home}llms.txt`, `# OpenSesame\n\n${slogan}`],
 ]);
 
+const lineOf = (code, offset) => code.slice(0, offset).split("\n").length;
+
+function pageIssues(file, source, introduces, issues, report) {
+  const dom = new JSDOM(source, { includeNodeLocations: true });
+  const doc = dom.window.document;
+  const intro = introduces ? doc.querySelector("main > h1 + p") : null;
+  if (
+    introduces &&
+    (intro?.textContent !== slogan ||
+      intro.closest("[hidden],[aria-hidden=true]"))
+  )
+    issues.push("Show the slogan below the About heading.");
+  for (const node of doc.querySelectorAll(
+    'p, title, label, button, h1, h2, meta[name="description"], meta[property="og:description"], [aria-label]',
+  )) {
+    const line = dom.nodeLocation(node)?.startLine ?? 1;
+    const copy = node.getAttribute("content") ?? node.textContent;
+    for (const words of [copy, node.getAttribute("aria-label")]) {
+      if (!words || (node === intro && words === slogan)) continue;
+      checkPlainLanguage(
+        "static.tsx",
+        `<p>{${JSON.stringify(words)}}</p>`,
+        (_, __, rule, message) => report(file, line, rule, message),
+        lineOf,
+      );
+    }
+  }
+  dom.window.close();
+}
+
 export function brandIssues(file, source) {
   const issues = [];
   const expected = placements.get(file);
@@ -32,35 +62,9 @@ export function brandIssues(file, source) {
     issues.push(`Restore the exact introduction once: ${expected}`);
   const report = (_, line, rule, message) =>
     issues.push(`${line} ${rule}: ${message}`);
-  const lineOf = (code, offset) => code.slice(0, offset).split("\n").length;
   if (/\.tsx?$/.test(file)) checkPlainLanguage(file, source, report, lineOf);
-  if (file.endsWith(".html")) {
-    const dom = new JSDOM(source, { includeNodeLocations: true });
-    const doc = dom.window.document;
-    const intro = expected && doc.querySelector("main > h1 + p");
-    if (
-      expected &&
-      (intro?.textContent !== slogan ||
-        intro.closest("[hidden],[aria-hidden=true]"))
-    )
-      issues.push("Show the slogan below the About heading.");
-    for (const node of doc.querySelectorAll(
-      'p, title, label, button, h1, h2, meta[name="description"], meta[property="og:description"], [aria-label]',
-    )) {
-      const line = dom.nodeLocation(node)?.startLine ?? 1;
-      const copy = node.getAttribute("content") ?? node.textContent;
-      for (const words of [copy, node.getAttribute("aria-label")]) {
-        if (!words || (node === intro && words === slogan)) continue;
-        checkPlainLanguage(
-          "static.tsx",
-          `<p>{${JSON.stringify(words)}}</p>`,
-          (_, __, rule, message) => report(file, line, rule, message),
-          lineOf,
-        );
-      }
-    }
-    dom.window.close();
-  }
+  if (file.endsWith(".html"))
+    pageIssues(file, source, Boolean(expected), issues, report);
   return issues;
 }
 
