@@ -5,7 +5,7 @@ import {
   AI_FIXTURE_MODEL,
 } from "./ai-connection-http-fixture.mjs";
 import { verifyAzureAiLifecycle } from "./azure-ai-browser-lifecycle.mjs";
-import { addCapabilities, unlockWithPasskey } from "./pages-journey.mjs";
+import { addCapabilities, unlockWithPin } from "./pages-journey.mjs";
 import { enableBackendConnections } from "./secret-backend-browser.mjs";
 
 const CASES = [
@@ -157,14 +157,14 @@ async function chooseAndColdReload(
   );
   await beforeReload();
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPasskey(page);
+  await unlockWithPin(page);
   await visit(page, base, "settings/features/ai/support.local-ai");
   await expect(
     page.getByRole("combobox", { name: "Inference model", exact: true }),
   ).toHaveValue(selected);
   check(
     true,
-    `${width}: ${entry.providerId}/${entry.family} exact inference choice survives cold reload and passkey unlock`,
+    `${width}: ${entry.providerId}/${entry.family} exact inference choice survives cold reload and PIN unlock`,
   );
   await open(page, base, entry.providerId);
   const panel = page.getByRole("region", {
@@ -252,7 +252,7 @@ async function infer(page, { fixture, entry, width, check }) {
   }
 }
 
-/** Caller supplies an unlocked real vault, the built app, and the live fixture. */
+/** Caller supplies an unlocked real PIN vault, the built app, and the live fixture. */
 export async function verifyAiConnections({
   page,
   base,
