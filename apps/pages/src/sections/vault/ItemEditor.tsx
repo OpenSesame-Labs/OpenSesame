@@ -3,6 +3,7 @@ import {
   acceptsDraftUsername,
   nameForPickedFile,
 } from "@opensesame/app-core/lib/vault/new-draft.js";
+import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { overlapCast } from "@opensesame/os-domain";
 import {
   type AccountItem,
@@ -133,6 +134,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
       registerDraftSaver("vault-item-editor", async () => {
         const result = await persistRef.current();
         if (!result.ok) return false;
+        reportGuideActivation("item.editor.save");
         formRef.current?.dispatchEvent(
           new Event("os-edit-committed", { bubbles: true }),
         );
@@ -277,6 +279,7 @@ function EditorForm({ mode, renew }: EditorFormProps) {
         setError(result.message);
         return;
       }
+      reportGuideActivation("item.editor.save");
       formRef.current?.dispatchEvent(
         new Event("os-edit-committed", { bubbles: true }),
       );
