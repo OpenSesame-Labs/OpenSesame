@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { kvSet } from "../kv.js";
 import { toastOf } from "../notice-toast.js";
 import {
   clearNotices,
@@ -12,6 +13,7 @@ import {
   syncResetRunNotices,
 } from "./run-notice-bridge.js";
 import {
+  VAULT_RESET_RUNS_KEY,
   clearVaultResetRunsForTest,
   setVaultResetRunPhase,
   vaultResetRunFor,
@@ -334,3 +336,24 @@ it("keeps the reset start through handoff and parking but not a replacement job"
   );
   clearVaultResetRunsForTest();
 });
+
+it.each([undefined, "invalid"])(
+  "rejects a persisted run without a valid start: %s",
+  (startedAt) => {
+    kvSet(
+      VAULT_RESET_RUNS_KEY,
+      JSON.stringify([
+        {
+          scope: "personal",
+          itemId: "missing-start",
+          phase: "needs-you",
+          updatedAt: new Date().toISOString(),
+          startedAt,
+          runId: "job",
+        },
+      ]),
+    );
+    expect(vaultResetRunFor("personal", "missing-start")).toBeNull();
+    clearVaultResetRunsForTest();
+  },
+);
