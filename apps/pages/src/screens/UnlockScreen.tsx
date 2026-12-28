@@ -129,18 +129,17 @@ export function UnlockScreen() {
     (road === "create" || (road === "signin" && startsFromFile));
 
   // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
-  if (join.screen && status !== "unlocked") return join.screen;
-  if (ceremony && status !== "unlocked") {
+  const atGate = status !== "unlocked";
+  if (join.screen && atGate) return join.screen;
+  if (ceremony && atGate)
     return <SetupScreen {...ceremony} onDone={() => setCeremony(null)} />;
-  }
-  if (vaultsOpen && status !== "unlocked") {
+  if (vaultsOpen && atGate)
     return (
       <VaultsScreen
         providers={providers}
         onPicked={() => setVaultsOpen(false)}
       />
     );
-  }
   if (frontDoor) {
     return (
       <FrontDoor
