@@ -3,6 +3,7 @@ import { updateNativeConnector } from "../native-connector-store.js";
 import { nativeOAuthGuard } from "../native-oauth-session.js";
 import { createProject, setActiveProject } from "../projects.js";
 import { deferred } from "../secret-backends/runtime.test-support.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   aiDelegationAvailable,
@@ -75,7 +76,7 @@ it("never resolves a canonical credential from a different real vault", async ()
   const project = await createProject("Delegation isolation vault");
   await setActiveProject(project.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.create("another-real-vault-password");
+  await sealTestVault(vaultStore);
   expect(vaultStore.getSnapshot().tomb).toBe(project.id);
   expect(aiDelegationAvailable(id)).toBe(false);
   await expect(execute(id)).rejects.toThrow();
