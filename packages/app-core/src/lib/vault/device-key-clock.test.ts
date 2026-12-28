@@ -6,7 +6,6 @@
  * unlock that finds the body already carrying the key writes nothing.
  */
 
-/** @vitest-environment jsdom */
 import {
   DEVICE_KEY_CLOCK_MARGIN_MS,
   deviceKeyTimeBounds,
@@ -29,10 +28,11 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { bodyPortOf } from "./store-device-key.js";
+/** @vitest-environment jsdom */
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { bodyPortOf } from "./store-device-key.js";
 
-const PASSWORD = "correct horse battery staple";
 const DAY = DEVICE_KEY_CLOCK_MARGIN_MS;
 
 function wipe(): void {
@@ -63,7 +63,7 @@ afterEach(async () => {
 /** A vault whose tomb holds a key dated `createdAt`, locked and ready to unlock. */
 async function vaultWithTombKeyDated(createdAt: number) {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const record = { ...(await genuineRecord(Date.now())), createdAt };
   await writeStoredDeviceIdentityKey(PERSONAL_TOMB, record);
   await store.flushPendingWrites();
@@ -73,7 +73,7 @@ async function vaultWithTombKeyDated(createdAt: number) {
 }
 
 async function unlockAndSettle(store: VaultStore) {
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   await store.flushPendingWrites();
   await vfsFlush();
   const port = bodyPortOf(store);
