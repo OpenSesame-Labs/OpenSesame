@@ -12,6 +12,9 @@ local now=tonumber(ARGV[1])
 redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',now-1800000)
 if redis.call('EXISTS',KEYS[2])==0 then
  if redis.call('ZCARD',KEYS[1])>=200 then return 429 end
+ local sessions=redis.call('INCR',KEYS[4])
+ if sessions==1 then redis.call('EXPIRE',KEYS[4],1800) end
+ if sessions>10 then return 429 end
  redis.call('ZADD',KEYS[1],now,KEYS[2])
 end
 if redis.call('HSETNX',KEYS[2],ARGV[2],ARGV[3])==0 then return 409 end
@@ -44,25 +47,20 @@ export default async function events(req, res) {
   if (!configured()) return end(503);
   try {
     const now = Date.now();
-    const limit = createHmac(
-      "sha256",
-      Buffer.from(process.env.EVENT_KEY, "hex"),
-    )
-      .update(
-        Math.floor(now / 60000) +
-          "|" +
-          (req.headers["x-vercel-forwarded-for"] ??
-            req.headers["x-real-ip"] ??
-            ""),
-      )
-      .digest("hex");
+    const ip =
+      req.headers["x-vercel-forwarded-for"] ?? req.headers["x-real-ip"] ?? "";
+    const bucket = (duration) =>
+      createHmac("sha256", Buffer.from(process.env.EVENT_KEY, "hex"))
+        .update(`${Math.floor(now / duration)}|${ip}`)
+        .digest("hex");
     const code = await command(
       "EVAL",
       insert,
-      3,
+      4,
       "timelines",
       event.session,
-      `rate:${limit}`,
+      `rate:${bucket(60000)}`,
+      `sessions:${bucket(1800000)}`,
       now,
       event.sequence,
       seal(event),
