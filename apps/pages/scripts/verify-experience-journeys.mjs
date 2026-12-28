@@ -28,7 +28,7 @@ import {
   addCapabilities,
   openSection,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
 } from "./lib/pages-journey.mjs";
 import { inTurn, parseShard } from "./lib/shard.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -41,7 +41,7 @@ import { createHarness } from "./lib/static-origin-harness.mjs";
 
 async function walkJApproval({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   // Access belongs to a capability: choose it before its rail row exists.
   await addCapabilities(page, ["Access authority"]);
   await openSection(page, "access/");
@@ -72,7 +72,7 @@ async function walkJApproval({ page, origin, base, check, snap }) {
 
 async function walkJRecovery({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openSettingsCategory(page, "Security");
   await page.getByRole("heading", { name: "Unlock methods" }).waitFor({
     timeout: 15000,
