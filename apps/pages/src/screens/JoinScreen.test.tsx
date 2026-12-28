@@ -12,6 +12,7 @@ import {
   returnCapturedInvite,
 } from "@opensesame/app-core/lib/join/invite.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import { joinErrorText } from "@opensesame/app-core/screens/join/join-model.js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectSaidOnForm, inTray } from "../components/tray.test-support.js";
@@ -216,10 +217,10 @@ describe("the invite road", () => {
     await approveAndVerify();
     fireEvent.click(screen.getByRole("button", { name: "Look up the invite" }));
     await screen.findByRole("img", {
-      name: /This invite was opened here already/,
+      name: joinErrorText("invite_presented"),
     });
     // Guidance, not a failed call: the field mark only, nothing in the tray.
-    expect(inTray(/This invite was opened here already/)).toBe(false);
+    expect(inTray(joinErrorText("invite_presented"))).toBe(false);
     expect(fakes.presentInvite).not.toHaveBeenCalled();
   });
 
@@ -293,9 +294,9 @@ describe("the invite road", () => {
     await lookUp();
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     await screen.findByRole("img", {
-      name: /This invite was used, canceled or blocked/,
+      name: joinErrorText("invite_spent"),
     });
-    expect(inTray(/This invite was used, canceled or blocked/)).toBe(false);
+    expect(inTray(joinErrorText("invite_spent"))).toBe(false);
     expect(store.stash).toBeNull();
   });
 
