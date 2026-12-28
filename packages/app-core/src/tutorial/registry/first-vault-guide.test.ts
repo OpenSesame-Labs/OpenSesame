@@ -44,10 +44,9 @@ it("compiles every first-vault continuation against the live catalog", () => {
 it("walks the create page and nothing else before the vault opens", () => {
   const guide = firstVaultGateGuide();
   expect([...guide.matchAll(/focus "([^"]+)"/g)].map((hit) => hit[1])).toEqual([
-    "unlock.create-password",
-    "unlock.create-confirm",
     "unlock.create",
   ]);
+  expect(guide).toContain("passkey prompt");
   expect(guide).toContain('wait state "vault.unlocked" is=true');
   expect(FIRST_VAULT_SHELL_GUIDE).not.toContain("editor.generate-password");
   expect(FIRST_VAULT_SHELL_GUIDE).toContain('focus "item.copy-generated"');

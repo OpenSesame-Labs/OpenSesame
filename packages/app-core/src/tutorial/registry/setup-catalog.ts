@@ -70,22 +70,8 @@ export const SETUP_TARGETS: readonly GuideTargetDescriptor[] = [
     capabilityId: null,
   },
   {
-    id: "unlock.create-password",
-    description: "The password field for a new vault.",
-    role: "action",
-    routes: ["/unlock"],
-    capabilityId: null,
-  },
-  {
-    id: "unlock.create-confirm",
-    description: "The same new password, typed again.",
-    role: "action",
-    routes: ["/unlock"],
-    capabilityId: null,
-  },
-  {
     id: "unlock.create",
-    description: "Creates the vault with the password typed above.",
+    description: "Starts the device passkey prompt to create the vault.",
     role: "action",
     routes: ["/unlock"],
     capabilityId: null,

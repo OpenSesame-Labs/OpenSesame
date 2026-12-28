@@ -149,11 +149,11 @@ describe("first-visit tours", () => {
       .mockReturnValue(true);
     const read = vi.spyOn(state, "readGuidePredicate");
     try {
-      // The create page's three steps plus the eight-step walk.
+      // One passkey prompt plus the six-step walkthrough.
       read.mockReturnValue(true);
       const tour = firstVisitTour("/unlock/door", new Set());
       expect(tour?.goal.id).toBe("gate.front-door");
-      expect(tour?.steps).toBe(9);
+      expect(tour?.steps).toBe(7);
     } finally {
       known.mockRestore();
       read.mockRestore();
