@@ -27,10 +27,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { bodyPortOf, installDeviceKeyCarrier } from "./store-device-key.js";
 
-const PASSWORD = "correct horse battery staple";
 const carrier = { ...deviceKeyCarrier };
 
 function wipe(): void {
@@ -62,12 +62,12 @@ afterEach(async () => {
 /** Tab A made the vault; tab B opened it too and then edited it, so A is stale. */
 async function staleTab() {
   const a = new VaultStore();
-  await a.create(PASSWORD);
+  await sealTestVault(a);
   await a.flushPendingWrites();
   await vfsFlush();
   const b = new VaultStore();
   b.rehydrate();
-  await b.unlock(PASSWORD);
+  await b.unlockWithPasskey();
   await b.saveItem(createItem("note", "Written in tab B"));
   await b.flushPendingWrites();
   await vfsFlush();
@@ -79,7 +79,7 @@ async function staleTab() {
 async function nextVisit(): Promise<VaultStore> {
   const c = new VaultStore();
   c.rehydrate();
-  await c.unlock(PASSWORD);
+  await c.unlockWithPasskey();
   return c;
 }
 
