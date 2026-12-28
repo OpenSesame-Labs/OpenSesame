@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { connectPlan } from "./connect-plan.js";
 import { nativeApiVerificationRequest } from "./native-api-auth.js";
 import { projectNativeLithicCards } from "./native-api-lithic.js";
+import { projectNativePrivacyCards } from "./native-api-privacy.js";
 import { nativeApiResourceActions } from "./native-api-resources.js";
 import { nativeApiFingerprint, nativeApiTarget } from "./native-api-target.js";
 import { paymentFixture } from "./native-payment.test-support.js";
@@ -20,7 +21,19 @@ const lithic = {
   type: "VIRTUAL",
   project: projectNativeLithicCards,
 };
-const issuers = [lithic];
+const privacy = {
+  id: "privacy",
+  wrongVersion: "invented",
+  name: "Privacy",
+  key: "api-key-prefixed",
+  query: "page=1&page_size=20",
+  headers: [["authorization", "api-key owned-key"]],
+  token: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1",
+  type: "UNLOCKED",
+  project: projectNativePrivacyCards,
+};
+
+const issuers = [lithic, privacy];
 describe.each(issuers)("$name native readonly contract", (provider) => {
   const { id, name, key, query, headers, token, type, project } = provider;
   const { preset, plan } = paymentFixture(id);
@@ -62,7 +75,15 @@ describe.each(issuers)("$name native readonly contract", (provider) => {
     "swapped-host": variants({ ...sandbox, verify }, production),
     "default-host": { verify },
   };
-  it.each(Object.entries(changes))(
+  const cases =
+    id === "privacy"
+      ? {
+          ...changes,
+          page: request({ url: verify.url.replace("page=1", "page=2") }),
+          "bare-key": { scheme: null },
+        }
+      : changes;
+  it.each(Object.entries(cases))(
     "refuses changed authority: %s",
     (_, patch) => {
       const result = plan(structuredClone({ ...preset, ...patch }));
@@ -113,7 +134,10 @@ describe.each(issuers)("$name native readonly contract", (provider) => {
     expect(() => nativeApiTarget(id, credentials)).toThrow();
   });
   const card = { token, state: "OPEN", type };
-  const cards = { data: [card], has_more: false };
+  const cards =
+    id === "lithic"
+      ? { data: [card], has_more: false }
+      : { data: [card], page: 1, total_entries: 1, total_pages: 1 };
   it("projects only safe identifiers, states and types", () => {
     const sensitive = {
       ...card,
@@ -128,13 +152,36 @@ describe.each(issuers)("$name native readonly contract", (provider) => {
       label: "Showing 1 cards from first page",
       items: [{ id: token, label: `${token} — OPEN (${type})` }],
     });
-
-    expect(project({ data: [], has_more: true })).toEqual({
-      label: "Showing 0 cards from first page; more available",
-      items: [],
-    });
+    if (id === "lithic") {
+      expect(project({ data: [], has_more: true })).toEqual({
+        label: "Showing 0 cards from first page; more available",
+        items: [],
+      });
+    } else {
+      expect(
+        project({ ...cards, total_entries: 21, total_pages: 2 }),
+      ).toMatchObject({
+        label: "Showing 1 cards from first page; more available",
+      });
+      for (const total_pages of [0, 1])
+        expect(
+          project({ data: [], page: 1, total_entries: 0, total_pages }),
+        ).toEqual({ label: "Showing 0 cards from first page", items: [] });
+    }
   });
-  const invalidPages = [{ ...cards, has_more: "false" }];
+  const invalidPages =
+    id === "lithic"
+      ? [{ ...cards, has_more: "false" }]
+      : [
+          ...[2, "1"].map((page) => ({ ...cards, page })),
+          ...["1", -1, 0, Number.MAX_SAFE_INTEGER + 1].map((total_entries) => ({
+            ...cards,
+            total_entries,
+          })),
+          ...[0, -1, "1", 2].map((total_pages) => ({ ...cards, total_pages })),
+          { data: [], page: 1, total_entries: 0, total_pages: 2 },
+          { ...cards, data: [] },
+        ];
   it.each([
     {},
     ...invalidPages,
