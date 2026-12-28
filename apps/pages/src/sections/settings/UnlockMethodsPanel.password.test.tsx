@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { KeyCeremony } from "./security/KeyCeremony.js";
 import { UnlockMethodsPanel } from "./UnlockMethodsPanel.js";
 import {
   checkWebauthnHost,
@@ -26,11 +27,10 @@ import {
 const restoreSeams = installUnlockSeams();
 afterAll(restoreSeams);
 
-const GOOD = "copper lantern meadow";
-
 /**
- * A new vault is locked with a password (ADR 0232), so Settings can change it,
- * add one to a vault that has none, and drop it once another key is in place.
+ * A master password is never added or changed from Settings › Security (ADR
+ * 0180); a vault that already holds one can only drop it, and only once
+ * another key is in place.
  */
 describe("UnlockMethodsPanel — the master password", () => {
   beforeEach(() => {
@@ -43,7 +43,6 @@ describe("UnlockMethodsPanel — the master password", () => {
     });
     for (const fn of Object.values(store)) fn.mockReset();
     store.enrollPin.mockResolvedValue(undefined);
-    store.enrollPassword.mockResolvedValue(undefined);
     store.removePassword.mockResolvedValue(undefined);
   });
 
@@ -52,66 +51,50 @@ describe("UnlockMethodsPanel — the master password", () => {
     vi.clearAllMocks();
   });
 
-  it("adds a password to a vault that has none, typed twice", async () => {
+  it("draws no password row at all on a vault that holds none", () => {
     passkeyOnlyHeader();
     render(<UnlockMethodsPanel />);
-    await userEvent.click(row("Password").getByRole("button", { name: "Add" }));
-    const dialog = sheet();
-    await userEvent.type(dialog.getByLabelText("Password"), GOOD);
-    await userEvent.type(dialog.getByLabelText("Type it again"), GOOD);
-    await userEvent.click(dialog.getByRole("button", { name: "Set password" }));
-    await waitFor(() =>
-      expect(store.enrollPassword).toHaveBeenCalledExactlyOnceWith(GOOD),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      screen.queryByText("Password", { selector: ".sw__name" }),
+    ).toBeNull();
+    expect(row("Passkey").getByRole("button", { name: "Remove" })).toBeTruthy();
+    expect(row("PIN").getByRole("button", { name: "Add" })).toBeTruthy();
   });
 
-  it("changes the password without the old one, and says why a short one waits", async () => {
+  it("never offers a password as an alternative in any key sheet", async () => {
+    passkeyOnlyHeader();
     render(<UnlockMethodsPanel />);
-    await userEvent.click(
-      row("Password").getByRole("button", { name: "Change" }),
-    );
+    await userEvent.click(row("PIN").getByRole("button", { name: "Add" }));
     const dialog = sheet();
-    const field = dialog.getByLabelText("New password");
-    const change = dialog.getByRole("button", { name: "Change password" });
-    await userEvent.type(field, "sunny");
-    expect(change).toHaveProperty("disabled", true);
-    expect(dialog.getByText(/at least 12 characters/)).toBeTruthy();
-    await userEvent.clear(field);
-    await userEvent.type(field, GOOD);
-    await userEvent.type(dialog.getByLabelText("Type it again"), GOOD);
-    await userEvent.click(change);
-    await waitFor(() =>
-      expect(store.enrollPassword).toHaveBeenCalledExactlyOnceWith(GOOD),
-    );
+    expect(dialog.queryByRole("button", { name: /password/i })).toBeNull();
+    expect(dialog.queryByLabelText(/password/i)).toBeNull();
   });
 
-  async function openRemoval() {
+  it("confirms a removal in the card and refuses to remove the last key", async () => {
+    render(<UnlockMethodsPanel />);
     await userEvent.click(
-      row("Password").getByRole("button", { name: "Change" }),
+      row("Password").getByRole("button", { name: "Remove" }),
     );
     const dialog = sheet();
-    await userEvent.click(
-      dialog.getByRole("button", { name: "Remove this password" }),
-    );
-    return dialog;
-  }
-
-  it("refuses to remove the last key", async () => {
-    render(<UnlockMethodsPanel />);
-    const dialog = await openRemoval();
+    expect(document.querySelector(".found--ask .go")).toBeTruthy();
     expect(
       dialog.getByRole("button", { name: "Remove password" }),
     ).toHaveProperty("disabled", true);
     expect(dialog.getByText(/only key/)).toBeTruthy();
     expect(dialog.getByRole("button", { name: "Add a passkey" })).toBeTruthy();
     expect(dialog.getByRole("button", { name: "Add a PIN" })).toBeTruthy();
+    await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(store.removePassword).not.toHaveBeenCalled();
   });
 
   it("removes the password once another key exists", async () => {
     pinAndPasswordHeader();
     render(<UnlockMethodsPanel />);
-    const dialog = await openRemoval();
+    await userEvent.click(
+      row("Password").getByRole("button", { name: "Remove" }),
+    );
+    const dialog = sheet();
     await userEvent.click(
       dialog.getByRole("button", { name: "Remove password" }),
     );
@@ -127,5 +110,22 @@ describe("UnlockMethodsPanel — the master password", () => {
     expect(
       row("Password").getByText("The reminder you saved shows at unlock."),
     ).toBeTruthy();
+  });
+
+  it("draws no password form even if a sheet is asked for one", () => {
+    render(
+      <KeyCeremony
+        kind="password"
+        view="add"
+        enrolled={["passkey"]}
+        host={{ ok: true, hostname: "localhost", reason: "", fixUrl: null }}
+        busy={false}
+        run={async () => {}}
+        onDone={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.queryByLabelText(/password/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /set password/i })).toBeNull();
   });
 });
