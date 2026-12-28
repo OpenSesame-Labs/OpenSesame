@@ -5,7 +5,6 @@
  * person is told.
  */
 
-/** @vitest-environment jsdom */
 import type { BoundaryValue, JsonObject } from "@opensesame/os-domain";
 import {
   createItem,
@@ -17,12 +16,13 @@ import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { deviceKeyCarrier } from "../device-identity-carrier.js";
 import { deviceVaultSeams } from "../device-identity-vault.js";
 import { clearNotices, listNotices } from "../notices.js";
+/** @vitest-environment jsdom */
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
 import { adoptSnapshot } from "./adopt.js";
 import { device, onDevice } from "./devices.fixture.js";
 import { memoryDrive } from "./drive.fixture.js";
 import {
-  PASSWORD,
   acting,
   connect,
   principalOf,
@@ -45,7 +45,7 @@ async function pair(mintOnLaptopFirst: boolean) {
   const laptop = device("laptop");
   const phone = device("phone");
   await onDevice(laptop, async () => {
-    await laptop.store.create(PASSWORD);
+    await sealTestVault(laptop.store);
     await laptop.store.saveItem(createItem("note", "bank"));
   });
   if (mintOnLaptopFirst) await connect(laptop);
@@ -55,7 +55,7 @@ async function pair(mintOnLaptopFirst: boolean) {
   await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
-    await phone.store.unlock(PASSWORD);
+    await phone.store.unlockWithPasskey();
   });
   return { drive, laptop, phone };
 }
@@ -214,7 +214,7 @@ describe("a body that carries something that is not a key", () => {
     await onDevice(late, async () => {
       await adoptSnapshot(snapshot);
       late.store.rehydrate();
-      await late.store.unlock(PASSWORD);
+      await late.store.unlockWithPasskey();
     });
     // Nothing carried is a key, so the phone mints its own instead of failing.
     expect(await connect(late)).toMatchObject({
