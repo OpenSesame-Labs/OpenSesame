@@ -5,6 +5,11 @@
  * Pages shell binds a client once a connections capability is active; with none
  * bound the bridge is absent and every provider behaves as it did.
  */
+
+import type {
+  BridgeFetchRequest,
+  HeaderPair,
+} from "@opensesame/connector-bridge";
 import {
   authoritiesOf,
   connectorBridgeTable,
@@ -12,10 +17,6 @@ import {
   isNamedHost,
   oauthAuthoritiesOf,
   providerOfHost,
-} from "@opensesame/connector-bridge";
-import type {
-  BridgeFetchRequest,
-  HeaderPair,
 } from "@opensesame/connector-bridge";
 import {
   BridgeCallError,

@@ -5949,14 +5949,14 @@
       "a277571e"
     ],
     "packages/app-core/src/lib/native-bridge.ts": [
-      "49802b73",
-      "dfec749a",
-      "43ea0f1c",
-      "16a487a2",
-      "be603611",
-      "44939091",
-      "91e65c7e",
-      "bde271bc"
+      "d2af5bcd",
+      "63f8e30a",
+      "1d77e2f4",
+      "1879eb68",
+      "7d4ab7ec",
+      "5d4b8737",
+      "ef21eda7",
+      "00bcf9fe"
     ],
     "packages/app-core/src/lib/connector-bridge-client.ts": [
       "595c6db7",
