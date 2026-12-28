@@ -9,8 +9,7 @@ export const pwaManifest = {
   id: "./",
   name: "OpenSesame",
   short_name: "OpenSesame",
-  description:
-    "Keep passwords on your device. Choose what apps and agents can do without giving them your password.",
+  description: "A secure vault for you and your agents",
   lang: "en",
   dir: "ltr",
   categories: ["productivity", "security", "utilities"],

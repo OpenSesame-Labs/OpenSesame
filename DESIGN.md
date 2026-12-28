@@ -112,12 +112,12 @@ decorative but the brand's own plates.
 
 ## Brand voice
 
-**An all-in-one authorization fabric for the agentic era.**
+**A secure vault for you and your agents**
 
 Keep the line above verbatim. It identifies OpenSesame in the README, product
-brief, agent instructions, About page, Markdown home and agent guide. Use it
-once, then explain the benefit in everyday words. Preserve spelling, case and
-punctuation. Use OpenSesame in prose and the existing artwork for the wordmark.
+brief, agent instructions, About page, Markdown home and agent guide.
+Reuse it in the startup wordmark caption, link preview and install descriptions.
+Preserve the exact wording and capitalization with no trailing punctuation. Use OpenSesame in prose and the existing artwork for the wordmark.
 
 Write as a calm guide. Address the person as “you”. Name what they can do,
 who gets access, where data stays and how to undo a choice when relevant.
