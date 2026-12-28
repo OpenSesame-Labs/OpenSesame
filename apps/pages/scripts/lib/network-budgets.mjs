@@ -3,7 +3,7 @@ import { captureBrowserApis } from "./network-probes.mjs";
 
 // HTTP transfers at the loopback server, including service worker traffic.
 export const transfers = {
-  boot: 565,
+  boot: 459,
   seal: 49,
   features: 0,
   "External connectors": 0,
@@ -24,27 +24,29 @@ export const transfers = {
 
 // Routed contexts disable the browser cache and block service workers.
 // Count all requests here, including scripts, stylesheets and font files.
-// Each entry is [maximum requests, expected local document loads].
+// Each entry is [maximum requests, expected local documents, maximum fetches].
 export const journeys = {
   static: {
-    sections: [865, 2],
-    broker: [1079, 2],
-    deepLink: [724, 2],
-    syncedBackup: [950, 3],
-    exportBackup: [456, 1],
-    restoreBackup: [437, 1],
-    importEnv: [436, 1],
-    cancelImport: [362, 1],
+    sections: [609, 2, 48],
+    // At each redirect Chromium cancels pending module loads. Count the
+    // complete setup and return legs plus both broker navigations.
+    broker: [899, 2, 63],
+    deepLink: [440, 2, 40],
+    syncedBackup: [983, 3, 85],
+    exportBackup: [325, 1, 28],
+    restoreBackup: [306, 1, 27],
+    importEnv: [305, 1, 27],
+    cancelImport: [220, 1, 20],
   },
   auth: {
-    guestMfa: [754, 2],
-    pinMfa: [462, 1],
-    protector: [873, 2],
-    passkey: [434, 1],
-    ctap2: [362, 1],
-    ctap2_1: [362, 1],
+    guestMfa: [481, 2, 40],
+    passkeyMfa: [342, 1, 28],
+    protector: [624, 2, 55],
+    passkey: [306, 1, 27],
+    ctap2: [220, 1, 20],
+    ctap2_1: [220, 1, 20],
   },
-  reset: { passwordReset: [473, 1] },
+  reset: { passwordReset: [353, 1, 29] },
 };
 
 export function checkBudget(name, count, limit) {
@@ -96,7 +98,7 @@ export function routedBudgets(group, origin, base) {
       pending.delete(name),
       `Unknown or repeated network journey ${name}`,
     );
-    const [max, expected] = limits[name];
+    const [max, expected, maxFetches] = limits[name];
     const prior = phases.get(context);
     if (prior) context.off("request", prior.count);
     const transport = prior?.transport ?? (await monitorTransport(context));
@@ -113,6 +115,7 @@ export function routedBudgets(group, origin, base) {
     let total = 0;
     let docs = 0;
     let configs = 0;
+    let fetches = 0;
     let unexpected = 0;
     let resetProbes = 0;
     const count = (request) => {
@@ -120,6 +123,7 @@ export function routedBudgets(group, origin, base) {
       if (url.protocol === "blob:" || url.protocol === "data:") return;
       total++;
       const type = request.resourceType();
+      fetches += Number(type === "fetch");
       if (isResetProbe(name, request, origin + base)) resetProbes++;
       else if (url.origin === "https://shoo.dev") {
         const key = `${request.method()} ${url.pathname}`;
@@ -152,6 +156,8 @@ export function routedBudgets(group, origin, base) {
     checks.push(() => {
       transport();
       checkBudget(name, total, max);
+      // Script cancellation must never give API calls extra room.
+      checkBudget(`${name} fetches`, fetches, maxFetches);
       assert.equal(unexpected, 0, `${name} made an unapproved request`);
       if (name === "syncedBackup")
         assert.equal(resetProbes, 1, "Expected one reset probe");
