@@ -44,8 +44,6 @@ it("compiles every first-vault continuation against the live catalog", () => {
 it("walks the create page and nothing else before the vault opens", () => {
   const guide = firstVaultGateGuide();
   expect([...guide.matchAll(/focus "([^"]+)"/g)].map((hit) => hit[1])).toEqual([
-    "unlock.create-password",
-    "unlock.create-confirm",
     "unlock.create",
   ]);
   expect(guide).toContain('wait state "vault.unlocked" is=true');
@@ -79,7 +77,7 @@ it("holds every way of making a vault until one is open", () => {
 
 it("never ends the sign-in tour on a screen with no vault and no next step", () => {
   expect(guideGoal("gate.sign-in")?.guide).toContain(
-    'wait target "unlock.create-password" event=appear',
+    'wait target "unlock.create" event=appear',
   );
 });
 

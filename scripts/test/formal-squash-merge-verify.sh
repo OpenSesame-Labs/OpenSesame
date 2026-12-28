@@ -122,8 +122,9 @@ PY
   git add -A
   # A branch that leaves the authority, DPoP and SPIFFE inputs untouched
   # overlays no change, so the simulated squash is empty. Commit it anyway:
-  # the drift checks below must still run against origin/main.
-  git -c user.name="formal-squash-verify" -c user.email="formal-squash-verify@example.invalid" \
+  # the drift checks below must still run against origin/main. This commit is
+  # thrown away and its worktree has no node_modules, so no commit hook runs.
+  git -c core.hooksPath=/dev/null -c user.name="formal-squash-verify" -c user.email="formal-squash-verify@example.invalid" \
     commit -q --allow-empty -m "squash-sim: formal stack on origin/main"
 )
 python3 "$SCRATCH/spec/formal/authority/check-drift.py"

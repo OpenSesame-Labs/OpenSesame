@@ -1,6 +1,6 @@
 /**
  * One tour per category of Settings, and one for each row a person comes to
- * Settings to use: the idle timer, the master password, the recovery codes.
+ * Settings to use: the idle timer, the recovery codes.
  *
  * A tour points at a category or a row and says what it does. It never presses
  * anything and never asks for a secret: a row that opens a sheet is pointed at,
@@ -15,23 +15,6 @@
 import type { GuideGoalDescriptor } from "./goal-types.js";
 
 export const SETTINGS_GOALS: readonly GuideGoalDescriptor[] = [
-  {
-    id: "vault.password.change",
-    title: "Change your vault password",
-    routes: ["/settings/security"],
-    libraryOnly: true,
-    guide: [
-      "guide/1",
-      'goal "vault.password.change"',
-      'say "This changes how you unlock your vault. Your website passwords stay the same."',
-      'navigate "/settings/security"',
-      'wait route "/settings/security" timeout=15000',
-      'focus "settings.password" "Select Change beside Password." side=left',
-      'wait target "settings.password" event=activate timeout=60000',
-      'success "Choose at least 12 characters. Enter the new password twice in the form."',
-      "end",
-    ].join("\n"),
-  },
   {
     id: "settings.general.review",
     title: "Tour Settings: General",

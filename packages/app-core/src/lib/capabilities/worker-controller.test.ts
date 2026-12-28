@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { subscribeNativeNetwork } from "../network-transport.js";
 import {
   CORE_ONLY_DISTRIBUTION,
   CORE_URL,
@@ -30,8 +31,15 @@ describe("variant selection (PWA-02)", () => {
       selection: null,
       receipt: null,
     });
+    const observed = vi.fn();
+    const stop = subscribeNativeNetwork(observed);
     const { settled } = arm(container, store);
-    await settled();
+    try {
+      await settled();
+      expect(observed).toHaveBeenCalledExactlyOnceWith("registerServiceWorker");
+    } finally {
+      stop();
+    }
     expect(container.registered).toEqual([
       {
         url: CORE_URL,

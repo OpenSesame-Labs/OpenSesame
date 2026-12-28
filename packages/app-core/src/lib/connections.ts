@@ -14,17 +14,13 @@
  * with the reason, never attempted.
  */
 
-import {
-  type JsonObject,
-  isTypeofObject,
-  overlapCast,
-} from "@opensesame/os-domain";
-import type { BoundaryValue } from "@opensesame/os-domain";
-import { page, pageOrigin } from "../ports.js";
+import type { JsonObject } from "@opensesame/os-domain";
+import { page } from "../ports.js";
 import {
   noteConnectionCreated,
   noteConnectionRevoked,
 } from "./activity-log.js";
+import { waitForConsent } from "./connections-consent.js";
 import { ConnectionsError } from "./connections-error.js";
 import {
   type Integration,
@@ -56,13 +52,10 @@ import type { ProviderCategory } from "./provider-category.js";
 import * as vercelConnect from "./vercel-connect-ops.js";
 
 export type { Integration } from "./connections-integrations.js";
-export { ConnectionsError };
-
 export type { ModelApi, ProviderCategory };
+export { ConnectionsError };
 export type AuthKind =
-  | "oauth2_authorization_code"
-  | "api_key"
-  | "configuration";
+  "oauth2_authorization_code" | "api_key" | "configuration";
 
 export type ConfigurationField = {
   name: string;
@@ -108,20 +101,10 @@ export type Provider = {
 };
 
 export type ConnectionStatus =
-  | "pending"
-  | "active"
-  | "needs_reauth"
-  | "expired"
-  | "revoked"
-  | "error";
+  "pending" | "active" | "needs_reauth" | "expired" | "revoked" | "error";
 
 export type BindingTargetKind =
-  | "organization"
-  | "project"
-  | "agent"
-  | "group"
-  | "device"
-  | "identity";
+  "organization" | "project" | "agent" | "group" | "device" | "identity";
 
 export type Binding = {
   id: string;
@@ -157,10 +140,6 @@ export type Connection = {
   createdAt: string;
   updatedAt: string;
 };
-
-function obj(value: BoundaryValue): JsonObject {
-  return value && isTypeofObject(value) ? overlapCast(value) : {};
-}
 
 /** A call no road on this device can take: said with its reason, not tried. */
 function noRoad(providerName: string, what: string): ConnectionsError {
@@ -303,84 +282,14 @@ async function revokeConnectionDefault(id: string): Promise<{
 
 /* ----------------------------------------------------------- consent flow */
 
-export type ConsentOutcome =
-  | { result: "active"; connection: Connection }
-  | { result: "failed"; connection: Connection }
-  | { result: "abandoned" };
+export type { ConsentOutcome } from "./connections-consent.js";
 
-const POLL_MS = 1500;
-const CONSENT_TIMEOUT_MS = 5 * 60_000;
-
-/**
- * Wait for the consent popup's round trip. Connect bounces the popup back to
- * this app, which tells its opener from its own origin, so that is the one
- * origin a message may come from; the poll settles it when no message does.
- */
-async function awaitConsentDefault(
+function awaitConsentDefault(
   connectionId: string,
   popup: Window | null,
   signal?: AbortSignal,
-): Promise<ConsentOutcome> {
-  const origin = pageOrigin();
-  const deadline = Date.now() + CONSENT_TIMEOUT_MS;
-
-  let settled = false;
-  let sawMessage = false;
-  let onMessage: ((event: MessageEvent) => void) | null = null;
-
-  const messaged = new Promise<void>((resolve) => {
-    onMessage = (event: MessageEvent) => {
-      if (event.origin !== origin) return;
-      // When the popup handle survived `noopener`, the message must come from
-      // that window, not merely from a same-origin iframe in this tab.
-      if (popup && event.source !== popup) return;
-      const data = obj(event.data);
-      if (data.type !== "opensesame:connection") return;
-      if (data.connectionId !== connectionId) return;
-      sawMessage = true;
-      resolve();
-    };
-    page().addEventListener("message", onMessage);
-  });
-
-  try {
-    while (!settled) {
-      if (signal?.aborted) return { result: "abandoned" };
-      if (Date.now() > deadline) return { result: "abandoned" };
-
-      if (sawMessage) {
-        await sleep(POLL_MS);
-      } else {
-        await Promise.race([messaged, sleep(POLL_MS)]);
-      }
-
-      const connection = await getConnection(connectionId).catch(() => null);
-      if (connection && connection.status !== "pending") {
-        settled = true;
-        return connection.status === "active"
-          ? { result: "active", connection }
-          : { result: "failed", connection };
-      }
-
-      if (popup?.closed) {
-        await sleep(POLL_MS);
-        const last = await getConnection(connectionId).catch(() => null);
-        if (last && last.status !== "pending") {
-          return last.status === "active"
-            ? { result: "active", connection: last }
-            : { result: "failed", connection: last };
-        }
-        return { result: "abandoned" };
-      }
-    }
-    return { result: "abandoned" };
-  } finally {
-    if (onMessage) page().removeEventListener("message", onMessage);
-  }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+) {
+  return waitForConsent(getConnection, connectionId, popup, signal);
 }
 
 function openConsentPopupDefault(url: string): Window | null {
