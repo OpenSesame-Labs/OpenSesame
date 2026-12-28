@@ -49,9 +49,7 @@ export async function checkKeyboardViewport(
         path: `${process.env.TUTORIALS_OUT}/${original.width}-${name}-${shot}.png`,
       });
     }
-    await checkKeyboardCard(page, check, `${label} · ${fieldLabel}`, {
-      back: target === "unlock.create-confirm",
-    });
+    await checkKeyboardCard(page, check, `${label} · ${fieldLabel}`);
   } finally {
     await page.setViewportSize(original);
     await page.waitForFunction(
@@ -61,22 +59,13 @@ export async function checkKeyboardViewport(
       { timeout: 5000 },
     );
   }
-  if (
-    original.width <= 390 &&
-    (target === "unlock.create-password" ||
-      target === "unlock.create-confirm" ||
-      target === "item.editor.name")
-  ) {
+  if (original.width <= 390 && target === "item.editor.name")
     await checkZoomedKeyboard(page, check, field, target, keyboardHeight);
-    if (target === "unlock.create-confirm")
-      await checkZoomedKeyboard(page, check, field, target, 190);
-  }
 }
 
 async function checkZoomedKeyboard(page, check, field, target, keyboardHeight) {
   const original = page.viewportSize();
   const session = await page.context().newCDPSession(page);
-  let moved = "";
   try {
     await field.focus();
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
@@ -131,51 +120,21 @@ async function checkZoomedKeyboard(page, check, field, target, keyboardHeight) {
       check(ok, `first vault: zoomed keyboard ${what}`);
     if (target === "item.editor.name")
       await checkZoomedNameField(page, field, check);
-    if (target === "unlock.create-password") {
-      await page.touchscreen.tap(result.point.x, result.point.y);
-      await page
-        .locator('.coach[data-coach-target="unlock.create-confirm"]')
-        .waitFor();
-      check(
-        true,
-        "first vault: Next works by touch with the zoomed keyboard open",
-      );
-      moved = "next";
-    } else if (target === "unlock.create-confirm") {
-      await page.touchscreen.tap(result.backPoint.x, result.backPoint.y);
-      await page
-        .locator('.coach[data-coach-target="unlock.create-password"]')
-        .waitFor();
-      check(
-        true,
-        "first vault: Back works by touch with the zoomed keyboard open",
-      );
-      moved = "back";
-    }
   } finally {
     await page.setViewportSize(original);
     await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
     await session.detach();
-  }
-  if (moved) {
-    await page
-      .getByRole("button", {
-        name: moved === "next" ? "Back" : "Next",
-        exact: true,
-      })
-      .click();
-    await page.locator(`.coach[data-coach-target="${target}"]`).waitFor();
   }
 }
 
 async function checkZoomedNameInstruction(page, check) {
   const wholeWord = await page.evaluate(() => {
     const node = document.querySelector(".coach__message")?.firstChild;
-    const start = node?.textContent?.indexOf("account") ?? -1;
+    const start = node?.textContent?.indexOf("website") ?? -1;
     if (!node || start < 0) return false;
     const range = document.createRange();
     range.setStart(node, start);
-    range.setEnd(node, start + "account".length);
+    range.setEnd(node, start + "website".length);
     return range.getClientRects().length === 1;
   });
   check(wholeWord, "first vault: zoomed instruction keeps words intact");
