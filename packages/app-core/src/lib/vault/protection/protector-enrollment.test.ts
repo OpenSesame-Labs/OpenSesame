@@ -5,7 +5,6 @@ import { VaultStore } from "../store.js";
 import { ProtectionError } from "./errors.js";
 import {
   HEADER_KEY,
-  PASSWORD,
   clearVaultSurface,
   openStore,
   reopen,
@@ -155,7 +154,7 @@ describe("enrolling an age recipient", () => {
     ).rejects.toMatchObject({ code: "unavailable" });
 
     const store = new VaultStore();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     const candidate = await store.protection.enrollExternal({
       kind: "age-recipient",
     });

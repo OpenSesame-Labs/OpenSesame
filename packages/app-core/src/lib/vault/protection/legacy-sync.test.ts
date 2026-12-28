@@ -9,9 +9,9 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import { sealTestVault } from "../passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 
-const PASSWORD = "correct horse battery staple";
 const PIN = "73915248";
 
 async function openStore(): Promise<VaultStore> {
@@ -26,7 +26,7 @@ async function openStore(): Promise<VaultStore> {
     kvDelete(tombFileKey(PERSONAL_TOMB, path));
   }
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.protection.ensureProtectionProjected();
   return store;
 }
@@ -41,15 +41,15 @@ describe("the manifest follows the header's own wraps", () => {
   });
 
   it("lists a PIN enrolled after the first projection, and drops it when removed", async () => {
-    expect(kinds(store)).toEqual(["password"]);
+    expect(kinds(store)).toEqual(["webauthn-prf"]);
     await store.enrollPin(PIN);
-    expect(kinds(store)).toEqual(["password", "pin"]);
+    expect(kinds(store)).toEqual(["webauthn-prf", "pin"]);
     await store.protection.ensureProtectionProjected();
-    expect(kinds(store)).toEqual(["password", "pin"]);
+    expect(kinds(store)).toEqual(["webauthn-prf", "pin"]);
 
     await store.removePin();
     await store.protection.ensureProtectionProjected();
-    expect(kinds(store)).toEqual(["password"]);
+    expect(kinds(store)).toEqual(["webauthn-prf"]);
   });
 
   it("keeps a protector's id and what was proved about it across a sync", async () => {
@@ -72,18 +72,18 @@ describe("the manifest follows the header's own wraps", () => {
     await store.protection.commitEnrollment(recovery.operationId);
     await store.enrollPin(PIN);
     await store.protection.ensureProtectionProjected();
-    expect(kinds(store)).toEqual(["password", "recovery-key", "pin"]);
+    expect(kinds(store)).toEqual(["webauthn-prf", "recovery-key", "pin"]);
 
     await store.removePin();
     await store.protection.ensureProtectionProjected();
-    expect(kinds(store)).toEqual(["password", "recovery-key"]);
+    expect(kinds(store)).toEqual(["webauthn-prf", "recovery-key"]);
 
     store.lock();
     const again = new VaultStore();
-    await again.unlock(PASSWORD);
+    await again.unlockWithPasskey();
     const header = again.getSnapshot().header;
     expect(header?.protection?.records.map((record) => record.kind)).toEqual([
-      "password",
+      "webauthn-prf",
       "recovery-key",
     ]);
     // The MAC verifies under the root: an action on it reaches the service's own
