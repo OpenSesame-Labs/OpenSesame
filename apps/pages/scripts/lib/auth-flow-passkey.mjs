@@ -153,7 +153,7 @@ async function passkeyPrfJourney({
 }) {
   // ---- 4: PRF results stubbed — seal and unlock with a passkey
   setStep("4-passkey-prf");
-  const { page, context } = await newPage(browser);
+  const { page, context } = await newPage(browser, "passkey");
   await stubPrfResults(page);
   await addVirtualAuthenticator(context, page, "ctap2_1");
   await reachSealScreen(page, ORIGIN, BASE);
@@ -196,7 +196,7 @@ async function passkeyNoPrfJourney(
 ) {
   // ---- 5: PRF off — the seal steps past to the Security key road
   setStep(`5-passkey-no-prf-${protocol}`);
-  const { page, context } = await newPage(browser);
+  const { page, context } = await newPage(browser, protocol);
   await addVirtualAuthenticator(context, page, protocol);
   await reachSealScreen(page, ORIGIN, BASE);
   check(
