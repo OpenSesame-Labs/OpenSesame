@@ -66,14 +66,8 @@ async function targetRestore(
     await connectFixture(page, { base, preset, fixture, width });
     await page.getByLabel("Backup name or ID", { exact: true }).fill(reference);
     await page
-      .getByRole("button", {
-        name: "Restore encrypted vault backup",
-        exact: true,
-      })
+      .getByRole("button", { name: "Restore with passkey", exact: true })
       .click();
-    await expect(
-      page.getByLabel("Backup password or PIN", { exact: true }),
-    ).toHaveValue("");
     await page
       .getByRole("img", {
         name: /^[1-9][0-9]* items restored from encrypted backup$/,
