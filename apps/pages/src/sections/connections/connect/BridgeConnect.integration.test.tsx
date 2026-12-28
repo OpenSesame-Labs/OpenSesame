@@ -1,6 +1,7 @@
 import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { resetNativeBridgeForTest } from "@opensesame/app-core/lib/native-bridge.js";
+import { nativeBrowserApiPolicy } from "@opensesame/app-core/lib/native-browser-policy.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 /** @vitest-environment jsdom */
 import { act, render, screen, waitFor } from "@testing-library/react";
@@ -47,7 +48,9 @@ it("offers direct setup without an extension and reports actual denied fetch wit
     throw new TypeError("Direct browser request denied");
   };
   render(panel());
-  expect(screen.getByText(/\bTailscale\b/)).toBeTruthy();
+  const advice = nativeBrowserApiPolicy("sendgrid").advice;
+  if (!advice) throw new Error("Missing sendgrid browser advice");
+  expect(screen.getByText(advice, { exact: false })).toBeTruthy();
   expect(screen.queryByRole("link", { name: /connector bridge/i })).toBeNull();
   await userEvent.type(
     screen.getByLabelText("SendGrid API key"),
