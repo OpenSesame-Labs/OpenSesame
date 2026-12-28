@@ -20,8 +20,8 @@ public struct WalletView: View {
 
     public var body: some View {
         Group {
-            if let error = model.error {
-                ContentUnavailableView("Wallet unavailable", systemImage: "exclamationmark.shield", description: Text(error.localizedDescription))
+            if model.error != nil {
+                ContentUnavailableView("Wallet unavailable", systemImage: "exclamationmark.shield", description: Text("Reopen the app to try again. If the problem continues, contact support."))
             } else if model.ready {
                 ProvisioningView(
                     provisioningModel: model.provisioningModel,
@@ -30,7 +30,7 @@ public struct WalletView: View {
                     }
                 )
             } else {
-                ProgressView("Opening encrypted wallet…")
+                ProgressView("Opening wallet…")
             }
         }
         .task { await model.initialize(appGroup: appGroup, backendURL: backendURL) }
