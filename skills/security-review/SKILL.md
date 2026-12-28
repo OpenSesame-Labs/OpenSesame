@@ -5,6 +5,8 @@ description: Run and interpret OpenSesame security reviews using the repository'
 
 # Security review
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 Use the repository's existing gates. Do not install a second scanner, add CI, or
 weaken a rule to obtain a green result.
 
