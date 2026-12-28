@@ -5,6 +5,8 @@ description: "Check that the vault screen never says a second step is still wait
 
 # Verify the vault unlock screen
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 The vault screen never says a second step is still waiting while the vault is open.
 
 If it did, every surface that treats `awaitingSecondStep` as "the key is parked and the vault is not open" would treat an open vault as unfinished. Cancelling that challenge locks the session. A person who had already opened the vault would be locked out by a second step the screen should have dropped.

@@ -295,6 +295,7 @@ looks arbitrary, the ADR it cites explains it.
 | [0229](0229-every-control-is-explainable.md) | Every control is explainable, one way | Accepted |
 | [0230](0230-workload-oidc-identities.md) | Workload identities: platform OIDC in, config values and transit sealing out | Accepted |
 | [0231](0231-symbolic-proofs-and-independent-laws.md) | Models are proved symbolically, and their laws must notice faults | Accepted |
-| [0232](0232-a-new-vault-is-one-page-and-a-password.md) | A new vault is one page and a password | Accepted |
+| [0232](0232-a-new-vault-is-one-page-and-a-password.md) | One-page vault creation | Accepted (partly superseded) |
 | [0233](0233-scan-to-fill-reads-a-licence-barcode-on-device.md) | Scan to fill reads a licence barcode on the device | Withdrawn |
 | [0234](0234-scan-to-fill-reads-a-travel-document-zone-on-device.md) | Scan to fill reads a passport or ID card zone on the device | Withdrawn |
+| [0235](0235-passkey-only-vault-sealing.md) | Vault sealing requires a passkey | Accepted |
