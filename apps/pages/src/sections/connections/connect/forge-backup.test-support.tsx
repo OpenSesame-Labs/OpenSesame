@@ -92,6 +92,7 @@ type RoundTrip = {
   name: string;
   token: string;
   branchLabel: string;
+  reloadPin?: boolean;
   sourcePin: string;
   destinationPin: string;
   mount: () => void;
@@ -149,7 +150,10 @@ export function verifyRoundTrip(getOptions: () => RoundTrip) {
     source.value = `mounted-${name.toLowerCase()}-ciphertext-canary`;
     await vaultStore.saveItem(source);
     await options.configure();
-    await coldReload(mount, sourcePin);
+    await coldReload(
+      mount,
+      options.reloadPin === false ? undefined : sourcePin,
+    );
     expect(screen.getByLabelText(options.branchLabel)).toHaveProperty(
       "value",
       "backup/encrypted",
@@ -215,16 +219,17 @@ type HeldBackup = {
     hold: string;
     requests: Exchange[];
     held?: Exchange;
-    received: { path: string; status: number }[];
+    received?: { path: string; status: number }[];
   };
   replace: () => Promise<NativeConnectorView> | Promise<void>;
   filePath?: string;
 };
 export async function heldWithdrawal(
   { mountHeld, provider, state, replace, filePath }: HeldBackup,
-  method: "POST" | "GET",
+  method: "POST" | "GET" | "PUT",
   withdrawal: Withdrawal,
 ) {
+  if (method === "PUT") state.hold = method;
   const mounted = await mountHeld();
   if (method === "GET") {
     fireEvent.submit(
@@ -238,29 +243,33 @@ export async function heldWithdrawal(
       target: { value: saved.getAttribute("value") ?? "" },
     });
   }
-  mounted.onFlash.mockClear();
-  state.hold = method;
+  if (method !== "PUT") {
+    mounted.onFlash.mockClear();
+    state.hold = method;
+  }
   fireEvent.submit(
     await screen.findByRole("form", {
-      name: method === "POST" ? "Back up vault" : "Restore vault backup",
+      name: method === "GET" ? "Restore vault backup" : "Back up vault",
     }),
   );
   await waitFor(() => expect(state.held?.method).toBe(method));
-  await waitFor(() =>
-    expect(state.received.at(-1)).toEqual({
-      path: state.held?.url,
-      status: method === "POST" ? 201 : 200,
-    }),
-  );
-  expect(state.held).toMatchObject({ closed: false, premature: false });
-  expect(
-    screen.getByLabelText(
-      method === "POST" ? "Backup name" : "Backup name or ID",
-    ),
-  ).toHaveProperty("disabled", true);
-  expect(mounted.onFlash).not.toHaveBeenCalledWith(
-    expect.objectContaining({ tone: "err" }),
-  );
+  if (method !== "PUT") {
+    await waitFor(() =>
+      expect(state.received?.at(-1)).toEqual({
+        path: state.held?.url,
+        status: method === "POST" ? 201 : 200,
+      }),
+    );
+    expect(state.held).toMatchObject({ closed: false, premature: false });
+    expect(
+      screen.getByLabelText(
+        method === "POST" ? "Backup name" : "Backup name or ID",
+      ),
+    ).toHaveProperty("disabled", true);
+    expect(mounted.onFlash).not.toHaveBeenCalledWith(
+      expect.objectContaining({ tone: "err" }),
+    );
+  }
   const heldIndex = state.held ? state.requests.indexOf(state.held) : -1;
   expect(heldIndex).toBeGreaterThanOrEqual(0);
   if (withdrawal === "unmount") mounted.unmount();
