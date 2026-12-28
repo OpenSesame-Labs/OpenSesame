@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RECIPE, changePassword } from "./test-support/executor";
 import { type Rig, enqueue, rig } from "./test-support/rig";
 import { RP } from "./test-support/site";
+import { RunnerVault } from "./vault";
 
 describe("a backup that cannot be proven stops the run before the submit", () => {
   for (const [name, arrange] of [
@@ -62,23 +63,28 @@ describe("a rejected or unprovable login is not a pass", () => {
     });
     expect(walk.ended.kind).toBe("reconcile");
     expect((await r.vault.getEntry(RP))?.password).not.toBe(r.site.password);
+    const restarted = new RunnerVault(r.kv);
+    const [held] = await restarted.candidates();
+    expect(held?.review).toBe("uncertain");
+    if (!held) throw Error("missing durable record");
+    const context = { origin: RP, runId: "run:1" };
+    expect(await restarted.resolve(held.handle, context)).toBe(r.site.password);
+    expect(await restarted.promote(context, held.handle)).toBe(false);
+    expect(await restarted.retireAfterRecovery(held.handle)).toBe(true);
+    expect(await restarted.promote(context, held.handle)).toBe(false);
+    expect(await restarted.candidates()).toMatchObject([{ state: "retired" }]);
   });
 
-  it("Indeterminate with no login profile to sign in with", async () => {
+  it("blocks before generating a candidate without a login profile", async () => {
     const r = await rig({ loginProfile: false });
     r.host.openRun("run:1", RP);
     const [walk] = await Promise.all([
       changePassword(r.host, "run:1", RECIPE),
       r.runner.tick(),
     ]);
-    const verified = r.host.settled.find(
-      (s) => s.request.step === "verify_login",
-    );
-    expect(verified?.outcome).toEqual({
-      outcome: "verified",
-      verified: "Indeterminate",
-    });
-    expect(walk.ended.kind).toBe("reconcile");
+    expect(walk.ended.kind).toBe("blocked");
+    expect(r.site.submits).toEqual([]);
+    expect(await r.vault.candidates()).toEqual([]);
     expect(r.browser.privateWindows.opened).toBe(0);
   });
 
