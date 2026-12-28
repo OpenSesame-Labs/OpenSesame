@@ -7,6 +7,10 @@ import {
   canSyncFile,
   fileScope,
   observeBackupFile,
+  pauseReason,
+  rememberFile,
+  syncLabel,
+  syncPaused,
 } from "../lib/backup-file-sync.js";
 import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import { useModalFocus } from "../lib/modal-focus.js";
@@ -29,8 +33,10 @@ function useFileState(scope: string) {
   );
 }
 
-const sessionNotice =
-  "On this site, reconnect the file after reloading or closing this tab.";
+const accessNotice = () =>
+  rememberFile()
+    ? "If your browser remembers file access, sync resumes when you unlock this vault."
+    : "On this shared site, reconnect the file after reloading or closing this tab.";
 
 function FileStatus({
   state,
@@ -40,18 +46,12 @@ function FileStatus({
   reminder: boolean;
 }) {
   const synced = state === "synced";
-  const failed = state === "paused" || state === "changed";
+  const failed = syncPaused(state);
   const supported = canSyncFile();
   return (
     <>
-      {supported && <p>{sessionNotice}</p>}
-      {failed && (
-        <p>
-          {state === "changed"
-            ? "The file changed outside this app. Choose a new file to keep both copies."
-            : "Unable to sync. Check file access and choose a file again."}
-        </p>
-      )}
+      {supported && <p>{accessNotice()}</p>}
+      {failed && <p>{pauseReason(state)}</p>}
       {!synced && !failed && reminder && (
         <p>Clearing browser data can erase this vault.</p>
       )}
@@ -80,7 +80,9 @@ function useFileChoice(scope: string, dismiss?: () => void) {
     setBusy(true);
     const outcome = stop
       ? await backupFile.run(scope, "stop")
-      : await backupFile.choose(scope);
+      : backupFile.state(scope) === "permission"
+        ? await backupFile.run(scope, "resume")
+        : await backupFile.choose(scope);
     handBack.current = !dismiss || outcome !== "synced";
     setBusy(false);
     if (outcome === "synced") dismiss?.();
@@ -92,7 +94,7 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
   const state = useFileState(scope);
   const [error, setError] = useState(false);
   const synced = state === "synced";
-  const failed = state === "paused" || state === "changed";
+  const failed = syncPaused(state);
   const supported = canSyncFile();
   const { syncButton, stopButton, busy, changeFile } = useFileChoice(
     scope,
@@ -129,7 +131,7 @@ function Options({ scope, dismiss }: { scope: string; dismiss?: () => void }) {
       {supported && !synced && (
         <FormCommit
           buttonRef={syncButton}
-          label={failed ? "Choose file again" : "Sync to file"}
+          label={syncLabel(state)}
           icon={<IconRefresh size={18} />}
           busy={busy}
           disabled={busy || state === "checking"}
@@ -216,7 +218,7 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
       setHidden(false);
     }
   }, [state]);
-  const failed = state === "paused" || state === "changed";
+  const failed = syncPaused(state);
   const before = useRef<Element | null>(null);
   const closed =
     inEditor ||
@@ -344,7 +346,7 @@ export function BackupSetup({ done }: { done: () => void }) {
                     ? "This browser doesn’t support automatic file updates."
                     : "Choose a dedicated file and allow OpenSesame to update it after each change.")}
           </output>
-          {supported && <p>{sessionNotice}</p>}
+          {supported && <p>{accessNotice()}</p>}
           <fieldset
             className="capset__roads"
             aria-label="Backup options"
