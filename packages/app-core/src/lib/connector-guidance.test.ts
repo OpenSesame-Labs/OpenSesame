@@ -105,7 +105,7 @@ describe("connector setup guidance", () => {
     });
   });
 
-  it("explains the default credential chain before manual overrides", () => {
+  it("explains when to use the existing AWS settings", () => {
     expect(
       fieldGuidance({
         name: "access_key_id",
@@ -113,7 +113,7 @@ describe("connector setup guidance", () => {
         secret: false,
         required: false,
       }).help,
-    ).toContain("default credential chain");
+    ).toContain("use your AWS settings");
   });
 
   it("allows providers whose protocol has no scope vocabulary", () => {
