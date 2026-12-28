@@ -14,14 +14,15 @@
 
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { GuideRuntimeSnapshot } from "@opensesame/guide-runtime";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useContext, useEffect, useState } from "react";
+import { GateActivation } from "../../bindings/gate-activation.js";
 import { type SupportHost, loadBrowserEngine } from "../engine.js";
 import {
   carryFirstVaultWait,
   continueFirstVaultGuide,
   takeFirstVaultWait,
 } from "../first-vault-handoff.js";
-import { useGateRoute } from "../gate-seat.js";
+import { useGateRoute, useGateSeat } from "../gate-seat.js";
 import { createSupportController, supportSessionSeams } from "../session.js";
 import { SupportContext } from "../support-context.js";
 import { SupportLauncher } from "./SupportLauncher.js";
@@ -53,6 +54,8 @@ export function firstVaultSealingState(
 
 export function SupportGate(): ReactElement {
   const route = useGateRoute();
+  const seat = useGateSeat();
+  const activation = useContext(GateActivation);
   const [controller] = useState(() =>
     createSupportController({
       ...supportSessionSeams,
@@ -107,6 +110,14 @@ export function SupportGate(): ReactElement {
   useEffect(() => {
     controller.setNavigator(() => false);
   }, [controller]);
+
+  useEffect(() => {
+    if (activation?.support && seat) {
+      activation.openSupport(false);
+      seat.querySelector("button")?.focus({ preventScroll: true });
+      controller.open();
+    }
+  }, [activation, controller, seat]);
 
   return (
     <SupportContext.Provider value={controller}>

@@ -3,8 +3,8 @@ import { captureBrowserApis } from "./network-probes.mjs";
 
 // HTTP transfers at the loopback server, including service worker traffic.
 export const transfers = {
-  boot: 459,
-  seal: 49,
+  boot: 73,
+  seal: 435,
   features: 0,
   "External connectors": 0,
   "Access authority": 0,
