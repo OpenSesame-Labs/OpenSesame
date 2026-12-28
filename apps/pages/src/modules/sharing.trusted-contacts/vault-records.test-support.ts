@@ -12,6 +12,7 @@ import {
 } from "@opensesame/app-core/lib/quorum/desk/harness.test-support.js";
 import type { OwnedRecord } from "@opensesame/app-core/lib/quorum/desk/ports.js";
 import type { HeldRecord } from "@opensesame/app-core/lib/quorum/records.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { VaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   BODY_PATH,
@@ -44,7 +45,7 @@ export async function clearPersonalTomb(): Promise<void> {
 export async function openVault(): Promise<VaultStore> {
   await clearPersonalTomb();
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   return store;
 }
 
@@ -59,7 +60,7 @@ export async function closeVault(store: VaultStore): Promise<void> {
 export async function reopenVault(store: VaultStore): Promise<VaultStore> {
   await closeVault(store);
   const again = new VaultStore();
-  await again.unlock(PASSWORD);
+  await again.unlockWithPasskey();
   return again;
 }
 
