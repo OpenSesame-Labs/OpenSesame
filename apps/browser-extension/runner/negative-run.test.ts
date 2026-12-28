@@ -157,6 +157,10 @@ describe("a settle that never arrived", () => {
     );
     await Promise.all([first, r.runner.tick()]);
     // A submit is the step that must not run twice.
+    const handle = `candidate:${crypto.randomUUID()}`;
+    const ctx = { runId: "run:1", origin: RP };
+    await r.vault.generate(ctx, handle);
+    await r.vault.seal(ctx, handle, r.host);
     for (const selector of ["#current", "#new", "#confirm"])
       await r.browser.main?.fill(selector, "synthetic-filled");
     const settle = r.host.settle.bind(r.host);
@@ -170,6 +174,7 @@ describe("a settle that never arrived", () => {
       5_000,
     );
     await expect(r.runner.tick()).rejects.toThrow("network down");
+    expect(await r.vault.candidates()).toMatchObject([{ review: "uncertain" }]);
     expect(r.browser.main?.submitCount).toBe(1);
     // The lease lapses; the Host offers the step again; the Host is back.
     r.host.settle = settle;
