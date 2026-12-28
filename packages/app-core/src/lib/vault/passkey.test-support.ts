@@ -1,15 +1,20 @@
 import { overlapCast } from "@opensesame/os-domain";
 import {
   type PasskeyUnlockRecord,
+  type VaultHeader,
   bytesToB64,
+  openVaultBody,
   readVaultFile,
+  summarizeVaultBody,
 } from "@opensesame/vault-core";
 import { vi } from "vitest";
+import type { VaultStore } from "./store.js";
 import { unlockMethodsSeams, unwrapVaultKeyWithPrf } from "./unlock-methods.js";
 
 /** Stand in for the authenticator only. The store mints and wraps each vault key. */
-export function installTestPasskeys() {
-  const credentials = new Map<string, Uint8Array<ArrayBuffer>>();
+export function installTestPasskeys(
+  credentials = new Map<string, Uint8Array<ArrayBuffer>>(),
+) {
   function answer(record: PasskeyUnlockRecord) {
     const secret = credentials.get(record.credentialIdB64);
     if (!secret)
@@ -50,10 +55,33 @@ export function installTestPasskeys() {
 }
 
 export async function backupKey(text: string) {
-  const record = readVaultFile(text).header.unlocks?.passkey;
+  return testVaultKey(readVaultFile(text).header);
+}
+export async function testVaultKey(header: VaultHeader) {
+  const record = header.unlocks?.passkey;
   if (!record) throw new Error("Expected a passkey export");
   return unwrapVaultKeyWithPrf(
     record,
     await unlockMethodsSeams.getPasskeyUnlockCeremony(record),
   );
+}
+
+/** Real store publication with a fresh credential on the test authenticator. */
+export async function sealTestVault(
+  store: Pick<VaultStore, "createWithPasskey">,
+) {
+  if (!vi.isMockFunction(unlockMethodsSeams.createPasskeyUnlockCeremony))
+    installTestPasskeys();
+  await store.createWithPasskey();
+}
+
+export async function openTestBackup(text: string) {
+  const file = readVaultFile(text);
+  const key = await testVaultKey(file.header);
+  try {
+    const { body, bound } = await openVaultBody(file, key);
+    return summarizeVaultBody(file, body, bound);
+  } finally {
+    key.fill(0);
+  }
 }
