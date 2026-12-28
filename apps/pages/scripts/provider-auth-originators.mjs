@@ -5,7 +5,12 @@ import {
   nativeEnableConnections,
   nativeVisit,
 } from "./lib/native-browser-catalog-journey.mjs";
-import { lockVault, sealWithPin, unlockWithPin } from "./lib/pages-journey.mjs";
+import {
+  lockVault,
+  prepareTwoTabs,
+  unlockSecondTab,
+  unlockWithPasskey,
+} from "./lib/pages-journey.mjs";
 import {
   cancelProviderConsent,
   refuseLateProviderApproval,
@@ -76,11 +81,11 @@ export async function prepareProviderOriginators({
   label,
 }) {
   await page.goto(`${site.origin}${base}`);
-  await sealWithPin(page);
+  await prepareTwoTabs(page);
   await nativeEnableConnections(page, base);
   const secondary = await context.newPage();
   await secondary.goto(`${site.origin}${base}`);
-  await unlockWithPin(secondary);
+  await unlockSecondTab(secondary);
   await nativeEnableConnections(secondary, base);
   const canceled = await beginProvider(page, {
     base,
@@ -114,7 +119,7 @@ export async function prepareProviderOriginators({
     approve: () => finishProvider(lockedPopup, idp),
     exchanges,
   });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await nativeEnableConnections(page, base);
   await context.clearCookies({ domain: new URL(idp.issuer).hostname });
   const leftPopup = await beginProvider(page, {
