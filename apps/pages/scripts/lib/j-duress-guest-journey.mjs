@@ -5,18 +5,17 @@
  *
  * Skip at the front door seals nothing, so there is no key for a code to
  * guard. Both sections are drawn anyway, marked "After a key", and Add opens
- * the key sheet. Once a PIN is set the real Duress and Travel rows appear and
+ * the key sheet. Once a passkey is set the real Duress and Travel rows appear and
  * the placeholders are gone; the Duress sheet then lists every mode.
  */
-import { doorGuest } from "./front-door.mjs";
+import { doorGuest, equipPasskey } from "./front-door.mjs";
 import { openSettingsCategory, waitOpen } from "./pages-journey.mjs";
-
-const PIN = "48291037";
 
 const text = async (page, selector) =>
   (await page.locator(selector).innerText()).replace(/\s+/g, " ");
 
 export async function walkJDuressGuest({ page, origin, base, check, snap }) {
+  await equipPasskey(page);
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await doorGuest(page).click();
   await waitOpen(page);
@@ -48,13 +47,8 @@ export async function walkJDuressGuest({ page, origin, base, check, snap }) {
     .click();
   const dialog = page.locator("[role=dialog]");
   await dialog.waitFor({ timeout: 15000 });
-  // The sheet opens on the passkey card; a PIN is the road a script can walk.
-  await dialog.getByRole("button", { name: "Use a PIN instead" }).click();
-  const fields = dialog.locator("input[type=password]");
-  await fields.nth(0).fill(PIN);
-  await fields.nth(1).fill(PIN);
   await snap(page, "J-DURESS-GUEST-key-sheet");
-  await dialog.getByRole("button", { name: "Set PIN" }).first().click();
+  await dialog.getByRole("button", { name: "Create passkey" }).click();
 
   await page.locator("#duress-profiles").waitFor({ timeout: 30000 });
   check(
