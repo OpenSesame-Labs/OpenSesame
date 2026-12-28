@@ -188,14 +188,17 @@ describe.each(inventories)("$providerId", (spec) => {
       expect(row()).toBeUndefined();
     },
   );
-  it("refuses malformed HTTP200 inventory before saving verification proof", async () => {
-    const o = await oracle();
-    o.reply(spec.malformed);
-    await expect(configureNativeApiConnector(draft())).rejects.toMatchObject({
-      code: "response",
-    });
-    expect(row()).toBeUndefined();
-  });
+  it.each(spec.malformed)(
+    "refuses malformed HTTP200 inventory %# before saving verification proof",
+    async (reply) => {
+      const o = await oracle();
+      o.reply(reply);
+      await expect(configureNativeApiConnector(draft())).rejects.toMatchObject({
+        code: "response",
+      });
+      expect(row()).toBeUndefined();
+    },
+  );
   it("refuses changing the selected environment outside the captured native authority", async () => {
     const o = await oracle();
     await expect(
