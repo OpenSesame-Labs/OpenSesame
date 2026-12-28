@@ -38,6 +38,7 @@ export const SHELL_GOALS: readonly GuideGoalDescriptor[] = [
       'say "Use the command bar to navigate, search or copy a field. If it cannot interpret what you type, it sends the text to Support as a question."',
       'wait state "vault.unlocked" is=true timeout=60000',
       'focus "shell.command-bar" "Type a command and select the arrow. Never enter a password or recovery code here." side=bottom',
+      'wait target "shell.command-bar" event=activate timeout=60000',
       "end",
     ].join("\n"),
   },
