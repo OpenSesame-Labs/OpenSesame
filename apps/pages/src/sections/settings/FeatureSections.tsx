@@ -243,7 +243,9 @@ function CapabilitySection({
   first = false,
 }: SectionProps) {
   const { plan } = useComposition();
-  const ownHead = useGuideTarget<HTMLDivElement>(`feature.${feature.id}`);
+  const ownHead = useGuideTarget<HTMLDivElement>(`feature.${feature.id}`, {
+    ready: featureState(feature, plan).on,
+  });
   const listHead = useGuideTarget<HTMLDivElement>("settings.features-list");
   const headRef = useCallback(
     (element: HTMLDivElement | null) => {

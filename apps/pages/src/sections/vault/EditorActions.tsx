@@ -23,11 +23,7 @@ import { useGuideTarget } from "../../tutorial/registry/react.jsx";
 import { useIntegrationsDrawn } from "../settings/use-integrations-drawn.js";
 import { hasNoGeneratedPassword } from "./account-secrets.js";
 
-/**
- * Render after all fields so keyboard and visual order agree. The save is the
- * shared \`.go\` square with its verb beside it, so the row that ends the
- * editor names what it does instead of being two bare glyphs on a line.
- */
+/** Render after all fields so keyboard and visual order agree. */
 export function EditorActions({
   busy,
   label,
@@ -45,9 +41,12 @@ export function EditorActions({
    */
   onAnother?: () => void;
 }) {
-  // A walkthrough may point at Save; it never presses it.
-  const guideRef = useGuideTarget<HTMLButtonElement>("item.editor.save");
   const password = item.kind === "account" ? passwordMethod(item) : undefined;
+  // The existing-password walkthrough needs a replacement for the suggestion.
+  const guideRef = useGuideTarget<HTMLButtonElement>("item.editor.save", {
+    activation: "manual",
+    ready: password?.generator.id === "manual" && Boolean(password.secret),
+  });
   const pepperEmpty =
     password !== undefined && hasNoGeneratedPassword(password);
   return (
