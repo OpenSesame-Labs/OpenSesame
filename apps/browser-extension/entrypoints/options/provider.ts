@@ -3,7 +3,7 @@ import {
   isJsonObject,
   isString,
 } from "@opensesame/os-domain";
-import { drivable, withinOrigin } from "../../runner/origin";
+import { drivable, matchPattern, withinOrigin } from "../../runner/origin";
 
 // Discovery never arms the runner. Metadata is advisory and cannot choose
 // an issuer, issue a credential action or send a user to a different host.
@@ -49,6 +49,22 @@ export async function providerOptions(origin: string, get = fetch) {
   };
 }
 
+export async function discoverProvider(
+  origin: string,
+  request: (grant: { origins: string[] }) => Promise<boolean>,
+  current: () => boolean,
+  get = fetch,
+) {
+  if (!drivable(origin) || !origin.startsWith("https://")) return "invalid";
+  try {
+    if (!(await request({ origins: [matchPattern(origin)] }))) return "denied";
+  } catch {
+    return "denied";
+  }
+  if (!current()) return "stale";
+  return providerOptions(origin, get);
+}
+
 export function bindProvider() {
   const form = document.querySelector<HTMLFormElement>("#provider");
   const result = document.querySelector<HTMLElement>("#provider-result");
@@ -65,9 +81,19 @@ export function bindProvider() {
       .trim()
       .replace(/\/$/, "");
     result.textContent = "Checking public account options…";
-    const found = await providerOptions(origin).catch(() => null);
+    const found = await discoverProvider(
+      origin,
+      (grant) => browser.permissions.request(grant),
+      () => request === revision,
+    );
     if (request !== revision) return;
-    if (!found) {
+    if (found === "stale") return;
+    if (found === "denied") {
+      result.textContent =
+        "Site access was not granted. No account options were checked.";
+      return;
+    }
+    if (found === "invalid") {
       result.textContent =
         "Enter the HTTPS site address without a page or query.";
       return;

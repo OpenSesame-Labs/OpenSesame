@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { providerOptions } from "../entrypoints/options/provider";
+import {
+  discoverProvider,
+  providerOptions,
+} from "../entrypoints/options/provider";
 
 const site = "https://account.example";
 it("supports native passkey management without exposing credentials", async () => {
@@ -39,4 +42,22 @@ it("does not follow metadata to another site or start an OAuth flow", async () =
   const get = vi.fn();
   await expect(providerOptions(site + "/other", get)).rejects.toThrow();
   expect(get).not.toHaveBeenCalled();
+});
+
+it("requests only the entered site and never fetches after denial, an edit or an invalid address", async () => {
+  const request = vi.fn(async () => false);
+  const get = vi.fn(async () => Response.json({}));
+  expect(await discoverProvider(site + "/path", request, () => true, get)).toBe(
+    "invalid",
+  );
+  expect(request).not.toHaveBeenCalled();
+  expect(await discoverProvider(site, request, () => true, get)).toBe("denied");
+  expect(request).toHaveBeenCalledWith({ origins: [site + "/*"] });
+  request.mockRejectedValueOnce(new Error("cancelled"));
+  expect(await discoverProvider(site, request, () => true, get)).toBe("denied");
+  request.mockResolvedValue(true);
+  expect(await discoverProvider(site, request, () => false, get)).toBe("stale");
+  expect(get).not.toHaveBeenCalled();
+  await discoverProvider(site, request, () => true, get);
+  expect(get).toHaveBeenCalledTimes(2);
 });
