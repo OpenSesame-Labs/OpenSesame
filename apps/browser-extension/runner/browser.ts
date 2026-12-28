@@ -35,15 +35,7 @@ import {
   pfFormReader,
   pfStandard,
 } from "./standard-page";
-import {
-  type Injector,
-  type Tab,
-  delay,
-  injectorFor,
-  loaded,
-  press,
-  stillOf,
-} from "./tab";
+import { type Tab, delay, injectorFor, loaded, press, stillOf } from "./tab";
 
 const LOAD_MS = 30_000;
 const SCRIPTING = "scripting" as const;
@@ -76,23 +68,6 @@ export function browserGrants(): Grants {
   };
 }
 
-async function changeAnswered(
-  { inject, onOrigin }: Injector,
-  origin: string,
-  from: number | null,
-) {
-  const until = Date.now() + 8000;
-  while (Date.now() < until) {
-    // Never repeat a credential write or click. Only repeat the
-    // observation when the old document is replaced during injection.
-    if (!(await onOrigin())) return "stop";
-    if (await inject(pfChangeFinished, [origin, from], 0).catch(() => false))
-      return "ok";
-    await delay(70);
-  }
-  return "stop";
-}
-
 function pagesForTab(tab: Tab, origin: string): StepPages {
   const { tabId } = tab;
   const injector = injectorFor(tabId, origin);
@@ -106,7 +81,22 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
         : await inject(pfStandard, [url, task], 0);
       if (!result || isString(result) || Array.isArray(result)) return result;
       if (action?.type !== "click" || task !== "change") return "stop";
-      return changeAnswered(injector, origin, result.navigationFrom);
+      const until = Date.now() + 8000;
+      while (Date.now() < until) {
+        // Never repeat a credential write or click. Only repeat the
+        // observation when the old document is replaced during injection.
+        if (!(await onOrigin())) return "stop";
+        if (
+          await inject(
+            pfChangeFinished,
+            [origin, result.navigationFrom],
+            0,
+          ).catch(() => false)
+        )
+          return "ok";
+        await delay(70);
+      }
+      return "stop";
     },
     handoff: () => inject(pfHandoff, [origin], 0),
     async focusForUser() {
