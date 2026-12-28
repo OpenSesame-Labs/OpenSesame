@@ -19,7 +19,7 @@ export async function tabTo(page, target, key = "Tab") {
   throw new Error("Keyboard could not reach target");
 }
 
-export async function installWebAuthn(page) {
+export async function installWebAuthn(page, transport = "internal") {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   const { authenticatorId } = await cdp.send(
@@ -27,7 +27,7 @@ export async function installWebAuthn(page) {
     {
       options: {
         protocol: "ctap2",
-        transport: "internal",
+        transport,
         hasResidentKey: true,
         hasUserVerification: true,
         isUserVerified: true,

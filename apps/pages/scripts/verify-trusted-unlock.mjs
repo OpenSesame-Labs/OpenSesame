@@ -14,13 +14,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
+import { equipPasskey } from "./lib/front-door.mjs";
 import {
-  PIN,
   addCapabilities,
   lockVault,
   openSettingsCategory,
-  sealWithPin,
-  unlockWithPin,
+  sealLocalOnly,
+  unlockWithPasskey,
   waitOpen,
 } from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
@@ -59,10 +59,16 @@ async function createPersonPasskey(name) {
   await page
     .getByRole("button", { name: "Enroll passkey", exact: true })
     .click();
-  await page
-    .getByRole("status", { name: "Passkey status" })
-    .filter({ hasText: "Passkey enrolled" })
-    .waitFor({ timeout: 15_000 });
+  const status = page.getByRole("status", { name: "Passkey status" });
+  await expect(status).toContainText(/Passkey (created|enrolled)/, {
+    timeout: 15000,
+  });
+  if ((await status.innerText()).includes("Passkey created")) {
+    await page
+      .getByRole("button", { name: "Keep sign-in only", exact: true })
+      .click();
+    await expect(status).toContainText("Sign-in only");
+  }
 }
 
 /** Approval signatures may take a moment to check. */
@@ -91,16 +97,29 @@ async function chooseThreshold(label) {
 
 try {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await addCapabilities(page, ["Directory provisioning", "Trusted contacts"]);
-  await installWebAuthn(page);
 
   await page.goto(`${origin}${base}identity?view=people`, {
     waitUntil: "networkidle",
   });
   // A document navigation locks the vault. Wait for the app to present
-  // its PIN field even when the network becomes idle before first paint.
-  await unlockWithPin(page);
+  // its passkey button even when the network becomes idle before first paint.
+  await unlockWithPasskey(page);
+  // Contacts sign approvals with a separate authenticator. Keep the vault
+  // owner's PRF credential out of their registration and approval prompts.
+  const owner = await equipPasskey(page);
+  const contacts = await installWebAuthn(page, "usb");
+  const present = async (device, enabled) =>
+    device.cdp.send("WebAuthn.setAutomaticPresenceSimulation", {
+      authenticatorId: device.authenticatorId,
+      enabled,
+    });
+  const useOwner = async (active) => {
+    await present(active ? contacts : owner, false);
+    await present(active ? owner : contacts, true);
+  };
+  await useOwner(false);
   for (const name of ["Ada", "Ben", "Cy"]) {
     await createPersonPasskey(name);
   }
@@ -128,8 +147,10 @@ try {
   );
 
   await lockVault(page);
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await useOwner(true);
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
   await page.getByRole("heading", { name: "Trusted contacts" }).waitFor({
     timeout: 15_000,
   });
@@ -137,6 +158,7 @@ try {
     (await text(".unlock__trusted-line")).includes("0 of 2 approvals"),
     "the vault parks at 0 of 2 approvals",
   );
+  await useOwner(false);
   await page.getByRole("button", { name: "Approve as Ada" }).click();
   await counted("1 of 2 approvals");
   check(
@@ -164,11 +186,14 @@ try {
   );
 
   await lockVault(page);
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await useOwner(true);
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
   await page.getByRole("heading", { name: "Trusted contacts" }).waitFor({
     timeout: 15_000,
   });
+  await useOwner(false);
   await page.getByRole("button", { name: "Approve as Ada" }).click();
   await counted("1 of 3 approvals");
   await page.getByRole("button", { name: "Approve as Ben" }).click();

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * Peer-trust peering on the static dist, two browser contexts (journeys-2).
  *
@@ -11,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, expect } from "@playwright/test";
+import { equipPasskey } from "./lib/front-door.mjs";
 import { answerAddresses } from "./lib/live-join-addresses.mjs";
 import {
   WATCH_RTC,
@@ -27,7 +29,7 @@ import {
 } from "./lib/live-join-walk.mjs";
 import { joinedMarks, opensSharedItems } from "./lib/live-joined.mjs";
 import { allowLoopbackDevelopment } from "./lib/local-network-permission.mjs";
-import { OWN_PASSWORD } from "./lib/pages-journey.mjs";
+
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -262,11 +264,7 @@ async function changedKey(browser, session) {
   if (session.code)
     await page.getByLabel("Code").fill(session.code.toLowerCase());
   await page.getByLabel("Your name").fill("Casey");
-  const own = page.getByLabel("Your vault password", { exact: true });
-  if (await own.isVisible()) {
-    await own.fill(OWN_PASSWORD);
-    await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
-  }
+  await equipPasskey(page);
   const advanced = page.locator("details.live-advanced").filter({
     has: page.getByLabel("Peer trust signal", { exact: true }),
   });
