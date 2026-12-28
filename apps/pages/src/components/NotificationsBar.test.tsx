@@ -62,7 +62,7 @@ describe("NotificationsBar", () => {
     ).toBeTruthy();
   });
 
-  it("dismisses old tutorial reminders together without clearing other notices", () => {
+  it("dismisses old tutorial reminders together without clearing other notices", async () => {
     for (const id of ["vault.lock", "settings.danger.review"]) {
       queueTutorial(id, { title: "Tutorial" });
       postQueuedTutorialNotice(id);
@@ -81,7 +81,7 @@ describe("NotificationsBar", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Dismiss all tutorial reminders" }),
     );
-    expect(listQueuedTutorials()).toEqual([]);
+    await vi.waitFor(() => expect(listQueuedTutorials()).toEqual([]));
     expect(
       screen.queryByRole("button", { name: "Resume walkthrough" }),
     ).toBeNull();
@@ -156,7 +156,7 @@ describe("NotificationsBar", () => {
     ).toBe("/vault/health");
   });
 
-  it("shows a status notice with its retry, repair, and dismiss actions", () => {
+  it("shows a status notice with its retry, repair, and dismiss actions", async () => {
     const retry = vi.fn();
     setStatusNotice({
       id: "host-down",
@@ -182,7 +182,9 @@ describe("NotificationsBar", () => {
     // and carries the notice's own label, not the generic fallback.
     expect(screen.queryByRole("link")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Repair the Identity connection" }),
+      await screen.findByRole("button", {
+        name: "Repair the Identity connection",
+      }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);

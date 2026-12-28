@@ -66,21 +66,20 @@ afterEach(() => {
   Object.assign(webauthnHostSeams, originalHost);
 });
 
-describe("the rotate sheet's password", () => {
-  it("asks for the current master password, because the store proves it before rotating", () => {
+describe("passkey-only key rotation", () => {
+  it("requires removal of a legacy master password before rotating", () => {
+    passkeysWork(true);
     const sheet = openRotate(headerWithRecords([]));
-    expect(sheet.textContent).toContain(
-      "A new vault key; the master password is wrapped anew",
-    );
-    const field = screen.getByLabelText("Master password");
-    expect(field.getAttribute("autocomplete")).toBe("current-password");
+    expect(sheet.textContent).toContain("remove the master password");
+    expect(sheet.querySelector("input")).toBeNull();
+    expect(rotateCompromisedRoot).not.toHaveBeenCalled();
   });
 
   it("never gives a vault without a password one: it is re-keyed under a new passkey, with nothing typed", () => {
     passkeysWork(true);
     const { wrap: _wrap, kdf: _kdf, ...bare } = passwordHeader();
     const sheet = openRotate({ ...bare, protection: undefined });
-    expect(sheet.textContent).toContain("a new passkey opens it");
+    expect(sheet.textContent).toContain("opens with a new passkey");
     expect(sheet.textContent).not.toContain("becomes the master password");
     expect(screen.queryByLabelText("Master password")).toBeNull();
     expect(screen.queryByLabelText("New master password")).toBeNull();
@@ -90,14 +89,13 @@ describe("the rotate sheet's password", () => {
     ).toBe(false);
   });
 
-  it("asks for a new PIN instead where the browser cannot make a passkey", () => {
+  it("stops when the browser cannot make a passkey", () => {
     passkeysWork(false);
     const { wrap: _wrap, kdf: _kdf, ...bare } = passwordHeader();
     const sheet = openRotate({ ...bare, protection: undefined });
-    expect(sheet.textContent).toContain("the new PIN opens it");
-    const field = screen.getByLabelText("New PIN");
-    expect(field.getAttribute("autocomplete")).toBe("new-password");
-    expect(screen.queryByLabelText("Master password")).toBeNull();
+    expect(sheet.textContent).toContain("supports passkeys");
+    expect(sheet.querySelector("input")).toBeNull();
+    expect(rotateCompromisedRoot).not.toHaveBeenCalled();
   });
 
   it("rotates a vault with no password under a new passkey, typing nothing", async () => {
@@ -109,42 +107,6 @@ describe("the rotate sheet's password", () => {
       expect(rotateCompromisedRoot).toHaveBeenCalledWith({ passkey: true }),
     );
     expect(rotateCompromisedRoot).toHaveBeenCalledTimes(1);
-  });
-
-  it("rotates under the typed PIN where the browser cannot make a passkey, and not before one is typed", async () => {
-    passkeysWork(false);
-    const { wrap: _wrap, kdf: _kdf, ...bare } = passwordHeader();
-    openRotate({ ...bare, protection: undefined });
-    const rotate = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Rotate",
-    });
-    expect(rotate.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("New PIN"), {
-      target: { value: "73920146" },
-    });
-    expect(rotate.disabled).toBe(false);
-    fireEvent.click(rotate);
-    await waitFor(() =>
-      expect(rotateCompromisedRoot).toHaveBeenCalledWith({ pin: "73920146" }),
-    );
-  });
-
-  it("proves the master password a vault holds, and only then rotates", async () => {
-    passkeysWork(true);
-    openRotate(headerWithRecords([]));
-    const rotate = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Rotate",
-    });
-    expect(rotate.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Master password"), {
-      target: { value: "correct horse battery staple" },
-    });
-    fireEvent.click(rotate);
-    await waitFor(() =>
-      expect(rotateCompromisedRoot).toHaveBeenCalledWith({
-        password: "correct horse battery staple",
-      }),
-    );
   });
 
   it("does not name the key it keeps among the methods it removes", () => {

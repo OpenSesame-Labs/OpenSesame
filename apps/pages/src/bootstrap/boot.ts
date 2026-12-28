@@ -63,7 +63,7 @@ import {
   tombFileKey,
 } from "@opensesame/app-core/lib/vfs.js";
 import { bootstrapTheme } from "../lib/theme.js";
-import { bootBucket } from "./bucket.js";
+import { bootBucket, hasBootBucket } from "./bucket.js";
 import { CORE_BOOT_KEYS } from "./core-keys.js";
 
 export type CoreBoot = Readonly<{
@@ -77,16 +77,17 @@ export const bootSeams = {
 };
 
 async function hydrateBootConfiguration(): Promise<ParsedRuntimeConfig> {
-  const runtimeConfig = await loadRuntimeConfig();
-  await kvHydrate([...CORE_BOOT_KEYS]);
-  const { rehydrateTutorialQueueNotices } = await import(
-    "@opensesame/app-core/lib/tutorial-queue-present.js"
-  );
-  rehydrateTutorialQueueNotices();
+  // Read independent device records alongside deployment config. Only
+  // install a file store once settings are ready, before reading headers.
+  const [runtimeConfig, bucket] = await Promise.all([
+    loadRuntimeConfig(),
+    hasBootBucket(),
+    kvHydrate([...CORE_BOOT_KEYS]),
+  ]);
   // A configured provider revalidates its assertion while the local vault
   // opens. Unconfigured installations make no identity request.
   restoreConfiguredIdentityAtBootIfPresent();
-  await bootBucket();
+  if (bucket) await bootBucket();
   return runtimeConfig;
 }
 

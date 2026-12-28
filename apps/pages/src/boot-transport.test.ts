@@ -30,15 +30,9 @@ describe("publicRelayBuildDefault", () => {
   });
 });
 
-describe("core boot graph", () => {
-  it("does not static-import the tutorial presenter on the boot graph", () => {
-    const src = readFileSync(
-      join(import.meta.dirname, "bootstrap/boot.ts"),
-      "utf8",
-    );
-    expect(src).not.toMatch(/^import[^;]*tutorial-queue-present/m);
-    expect(src).toMatch(
-      /import\s*\(\s*["']@opensesame\/app-core\/lib\/tutorial-queue-present\.js["']\s*\)/,
-    );
-  });
+it("keeps the tutorial presenter out of locked boot", () => {
+  for (const file of ["bootstrap/boot.ts", "lib/tray-boot.ts"]) {
+    const source = readFileSync(join(import.meta.dirname, file), "utf8");
+    expect(source, file).not.toContain("tutorial-queue-present");
+  }
 });
