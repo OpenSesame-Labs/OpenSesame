@@ -60,9 +60,9 @@ export function recoveryKeyFile(secret: string): string {
 type MadeKey = Readonly<{ secret: string; protectorId: string | null }>;
 
 const NOT_MADE =
-  "A recovery key could not be made just now. You can add one later in Settings, under Security.";
+  "A recovery key could not be created. Add one later in Settings under Security.";
 const NOT_REMOVED =
-  "That key could not be cancelled, so it still opens your vault. You can remove it in Settings, under Security.";
+  "This key still opens your vault. Remove it in Settings under Security.";
 
 function useRecoveryKey() {
   const { protection } = useVaultStore();
@@ -209,8 +209,7 @@ function RecoveryKeySheet({ next }: { next: () => void }) {
         </div>
         <div className="sheet__body recovery-offer">
           <p>
-            If you ever can’t unlock your OpenSesame vault, this key opens it.
-            Print it or write it down, and keep it somewhere safe.
+            Anyone with this key can open your vault. Keep it somewhere safe.
           </p>
           <KeyOnScreen
             secret={secret}
