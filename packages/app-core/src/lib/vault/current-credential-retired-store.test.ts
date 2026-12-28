@@ -63,7 +63,7 @@ test("current password replacement cannot reuse a retained credential", async ()
     const before = f.store.getSnapshot();
     await expect(
       f.store.changeMasterPassword(OWNER_PASSWORD, retired),
-    ).rejects.toThrow("retained");
+    ).rejects.toThrow(/passkey/);
     expect(f.store.getSnapshot()).toEqual(before);
     expect(f.held).toEqual(openSessionLocks(f.store));
     // The lease is the session's: locking lets it go.
@@ -82,8 +82,8 @@ test("unlocked owner cannot enroll retained password or PIN as an ordinary alter
     await f.store.unlock(OWNER_PASSWORD);
     expect(f.store.isGenuineSession()).toBe(true);
     const before = f.store.getSnapshot();
-    await expect(f.store.enrollPassword(retired)).rejects.toThrow("retained");
-    await expect(f.store.enrollPin(retired)).rejects.toThrow("retained");
+    await expect(f.store.enrollPassword(retired)).rejects.toThrow(/passkey/);
+    await expect(f.store.enrollPin(retired)).rejects.toThrow(/passkey/);
     expect(f.store.getSnapshot()).toEqual(before);
     expect(f.store.isGenuineSession()).toBe(true);
     expect(f.held).toEqual(openSessionLocks(f.store));
@@ -130,8 +130,8 @@ test("empty selected scope still refuses global retained password and PIN before
   const f = await fixture();
   const store = emptyScopeStore(f);
   try {
-    await expect(store.create(retired)).rejects.toThrow("retained");
-    await expect(store.createWithPin(retired)).rejects.toThrow("retained");
+    await expect(store.create(retired)).rejects.toThrow(/passkey/);
+    await expect(store.createWithPin(retired)).rejects.toThrow(/passkey/);
     expect(store.isUnlocked()).toBe(false);
     expect(f.held).toEqual([]);
   } finally {
