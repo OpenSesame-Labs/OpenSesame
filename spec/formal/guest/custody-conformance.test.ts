@@ -332,7 +332,7 @@ for (const kind of ["directory", "vercel"] as const)
   });
 it("page functions agree with `pageReads`/`pageActs` (EXT-O1)", () => {
   const cases = group("page");
-  expect(cases).toHaveLength(8 * 3 * 2);
+  expect(cases).toHaveLength(10 * 3 * 2);
   const site = "https://rp.example";
   for (const [fn, win, moved, reads, acts] of cases) {
     const dom = new JSDOM(
@@ -375,6 +375,8 @@ it("page functions agree with `pageReads`/`pageActs` (EXT-O1)", () => {
       ["readDom", page.pfReadDom, [[], origin]],
       ["mask", page.pfMask, [["#a"], origin]],
       ["unmask", page.pfUnmask, [origin]],
+      ["control", page.pfControl, ["#a", origin]],
+      ["board", page.pfBoard, ["#a", origin]],
     ] as const;
     const [, source, args] = calls.find(([name]) => name === fn) ?? [];
     const run = dom.window.eval(`(document) => (${String(source)})`)(target);

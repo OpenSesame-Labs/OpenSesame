@@ -21,6 +21,7 @@ export function pfWaitFor(
   selector: string,
   timeoutMs: number,
   expectedOrigin: string,
+  enabled = false,
 ): Promise<PageVerdict> {
   if (document.defaultView?.location.origin !== expectedOrigin) {
     return Promise.reject(new Error("off_origin"));
@@ -28,7 +29,12 @@ export function pfWaitFor(
   return new Promise((resolve) => {
     const present = (): boolean | null => {
       try {
-        return document.querySelector(selector) !== null;
+        const node = document.querySelector(selector);
+        return (
+          node !== null &&
+          (!enabled ||
+            !node.matches(':disabled,[aria-disabled="true"],[readonly]'))
+        );
       } catch {
         return null;
       }
@@ -64,6 +70,7 @@ export function pfFill(
   selector: string,
   value: string,
   expectedOrigin: string,
+  expected?: { kind: string; label: string; autocomplete?: string },
 ): "ok" | "no_such_field" | "invalid" | "off_origin" {
   const win = document.defaultView;
   if (!win) return "no_such_field";
@@ -84,6 +91,28 @@ export function pfFill(
       ? element
       : null;
   if (!field) return "no_such_field";
+  if (expected) {
+    if (
+      element?.matches(
+        ":disabled,[aria-disabled=true],[readonly],[autocomplete=one-time-code]",
+      )
+    )
+      return "invalid";
+    const label =
+      field.getAttribute("aria-label") ||
+      field.labels?.[0]?.textContent ||
+      field.placeholder ||
+      field.name ||
+      field.id;
+    if (
+      document.querySelectorAll(selector).length !== 1 ||
+      field.type !== expected.kind ||
+      (expected.autocomplete !== undefined &&
+        field.autocomplete !== expected.autocomplete) ||
+      label.trim() !== expected.label
+    )
+      return "invalid";
+  }
   const fillable = (): boolean => {
     const kind =
       field instanceof win.HTMLInputElement
@@ -154,10 +183,102 @@ export function pfPresence(
   return field.value === expected ? "present" : "mismatch";
 }
 
-/** Press the control at `selector`: submit a form, click anything else. */
+/** Never read an input value into a model observation. */
+export function pfControl(
+  selector: string,
+  expectedOrigin: string,
+  login?: string[],
+) {
+  if (document.defaultView?.location.origin !== expectedOrigin) return null;
+  const elements = document.querySelectorAll(selector);
+  const el = elements[0];
+  if (
+    elements.length !== 1 ||
+    !el ||
+    el.matches("[autocomplete=one-time-code],[readonly]") ||
+    (el.matches(':disabled,[aria-disabled="true"]') && !el.matches("button"))
+  )
+    return null;
+  const win = document.defaultView;
+  if (!win) return null;
+  if (
+    el instanceof win.HTMLInputElement &&
+    ["email", "text", "password"].includes(el.type)
+  ) {
+    const label =
+      el.getAttribute("aria-label") ||
+      el.labels?.[0]?.textContent ||
+      el.placeholder ||
+      el.name ||
+      el.id;
+    return { kind: el.type, label: label.trim().slice(0, 201) };
+  }
+  if (!el.matches('button,[role="button"]')) return null;
+  const label = (el.getAttribute("aria-label") ?? el.textContent ?? "")
+    .trim()
+    .slice(0, 201);
+  const button = { kind: "button", label };
+  if (!login || !/^continue$/i.test(label)) return button;
+  // Only the exact saved two-field, same-page POST profile can disambiguate
+  // "Continue". Never guess from a generic button on another form.
+  if (
+    !(el instanceof win.HTMLButtonElement) ||
+    el.type !== "submit" ||
+    !el.form ||
+    el.matches("[formaction],[formmethod],[formtarget]")
+  )
+    return null;
+  const form = el.form;
+  if (form.method !== "post" || form.action !== document.URL || form.target)
+    return null;
+  const [user, password] = login;
+  if (!user || !password) return null;
+  const users = document.querySelectorAll(user);
+  const passwords = document.querySelectorAll(password);
+  const u = users[0];
+  const p = passwords[0];
+  if (
+    users.length !== 1 ||
+    passwords.length !== 1 ||
+    !(u instanceof win.HTMLInputElement) ||
+    !(p instanceof win.HTMLInputElement) ||
+    u.form !== form ||
+    p.form !== form ||
+    !["email", "text"].includes(u.type) ||
+    p.type !== "password" ||
+    u.autocomplete !== "username" ||
+    p.autocomplete !== "current-password"
+  )
+    return null;
+  for (const node of Array.from(form.elements)) {
+    if (
+      node === u ||
+      node === p ||
+      node === el ||
+      node.matches("fieldset,input[type=hidden]")
+    )
+      continue;
+    // Presentation-only helpers cannot submit the form. A second submit,
+    // additional input, or a button that can redirect still blocks inference.
+    if (
+      node instanceof win.HTMLButtonElement &&
+      node.type === "button" &&
+      !node.matches("[formaction],[formmethod],[formtarget]") &&
+      (node.disabled ||
+        /^(?:help|(?:show|hide) password)$/i.test(
+          (node.getAttribute("aria-label") ?? node.textContent ?? "").trim(),
+        ))
+    )
+      continue;
+    return null;
+  }
+  return { ...button, loginSubmit: true };
+}
+
 export function pfSubmit(
   selector: string,
   expectedOrigin: string,
+  expectedLabel?: string,
 ): "ok" | "no_such_element" | "invalid" | "off_origin" {
   const win = document.defaultView;
   if (!win) return "no_such_element";
@@ -171,6 +292,20 @@ export function pfSubmit(
   if (!element || !(element instanceof win.HTMLElement)) {
     return "no_such_element";
   }
+  if (
+    expectedLabel !== undefined &&
+    (document.querySelectorAll(selector).length !== 1 ||
+      element.matches(':disabled,[aria-disabled="true"]') ||
+      !element.matches(
+        'button:not(:disabled),[role="button"]:not([aria-disabled="true"])',
+      ) ||
+      (
+        element.getAttribute("aria-label") ??
+        element.textContent ??
+        ""
+      ).trim() !== expectedLabel)
+  )
+    return "invalid";
   if (element instanceof win.HTMLFormElement) element.requestSubmit();
   else element.click();
   return "ok";
@@ -306,4 +441,45 @@ export function pfUnmask(expectedOrigin: string): number {
   );
   for (const cover of covers) cover.remove();
   return covers.length;
+}
+
+// Serialized into the isolated world. Only non-secret control metadata and
+// presence bits leave the page. The approved index is used after inference.
+export function pfBoard(selector: string, expectedOrigin: string) {
+  if (document.defaultView?.location.origin !== expectedOrigin) return null;
+  const approved = document.querySelectorAll(selector);
+  if (approved.length !== 1) return null;
+  const nodes = Array.from(
+    document.querySelectorAll("input:not([type=hidden]),button,[role=button]"),
+  ).filter(
+    (el) =>
+      !el.closest("[hidden],[inert],[aria-hidden=true]") &&
+      !el.matches(":disabled,[aria-disabled=true]") &&
+      getComputedStyle(el).display !== "none" &&
+      getComputedStyle(el).visibility !== "hidden",
+  );
+  const fields = nodes.map((el) => {
+    if (el instanceof HTMLInputElement) {
+      const label =
+        el.getAttribute("aria-label") ||
+        el.labels?.[0]?.textContent ||
+        el.placeholder ||
+        el.name ||
+        el.id;
+      return {
+        kind: el.autocomplete === "one-time-code" ? "otp" : el.type,
+        label: label.trim().slice(0, 201),
+        filled: el.value.length > 0,
+        autocomplete: el.autocomplete,
+      };
+    }
+    return {
+      kind: "button",
+      label: (el.getAttribute("aria-label") ?? el.textContent ?? "")
+        .trim()
+        .slice(0, 201),
+      filled: false,
+    };
+  });
+  return { fields, approved: nodes.indexOf(approved.item(0)) };
 }

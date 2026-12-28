@@ -2,6 +2,7 @@ import type { BoundaryValue } from "@opensesame/os-domain";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import {
+  pfControl,
   pfFill,
   pfLayout,
   pfMask,
@@ -290,5 +291,92 @@ describe("pfWaitFor", () => {
     expect(await waiting).toBe("ok");
     expect(await call(pfWaitFor, "#never", 20, RP)).toBe("timeout");
     expect(await call(pfWaitFor, "###", 20, RP)).toBe("invalid");
+  });
+});
+
+describe("approved control readiness", () => {
+  it("waits for an enabled field without changing ordinary presence checks", async () => {
+    const { call, doc } = inPage(FORM);
+    expect(await call(pfWaitFor, "#off", 0, RP)).toBe("ok");
+    expect(await call(pfWaitFor, "#off", 0, RP, true)).toBe("timeout");
+    const pending = call(pfWaitFor, "#off", 500, RP, true);
+    doc.querySelector("#off")?.removeAttribute("disabled");
+    expect(await pending).toBe("ok");
+  });
+  it("refuses a field that became a challenge and a disabled submit", () => {
+    const { call } = inPage(
+      '<input type="password" aria-label="Password" autocomplete="one-time-code"><button aria-disabled="true">Save</button>',
+    );
+    expect(
+      call(pfFill, "input", "test", RP, {
+        kind: "password",
+        label: "Password",
+      }),
+    ).toBe("invalid");
+    expect(call(pfSubmit, "button", RP, "Save")).toBe("invalid");
+  });
+});
+
+describe("form semantics at the browser boundary", () => {
+  const controls =
+    "<input id=u autocomplete=username><input id=p type=password autocomplete=current-password><button id=go>Continue</button>";
+  it("disambiguates only the saved same-page login", () => {
+    const { call } = inPage(`<form method=post>${controls}</form>`);
+    expect(call(pfControl, "#go", RP, ["#u", "#p"])).toEqual({
+      kind: "button",
+      label: "Continue",
+      loginSubmit: true,
+    });
+    expect(call(pfControl, "#go", RP)).toEqual({
+      kind: "button",
+      label: "Continue",
+    });
+    expect(call(pfControl, "#go", RP, ["#p", "#u"])).toBeNull();
+  });
+  it.each([
+    `<form>${controls}</form>`,
+    `<form method=post action="/other">${controls}</form>`,
+    `<form method=post>${controls}<input autocomplete=one-time-code></form>`,
+    `<form method=post>${controls}<button>Other</button></form>`,
+    `<form method=post>${controls.replace("current-password", "new-password")}</form>`,
+  ])("stops when the generic button lacks sufficient evidence", (html) => {
+    const { call } = inPage(html);
+    expect(call(pfControl, "#go", RP, ["#u", "#p"])).toBeNull();
+  });
+  it("does not fill when the purpose changed after inference", () => {
+    const { call } = inPage(
+      '<input id=target type=password aria-label="Password" autocomplete=current-password>',
+    );
+    expect(
+      call(pfFill, "#target", "synthetic", RP, {
+        kind: "password",
+        label: "Password",
+        autocomplete: "new-password",
+      }),
+    ).toBe("invalid");
+  });
+});
+
+describe("login helpers around a Continue button", () => {
+  const form = (extra: string) =>
+    `<form method="post"><input id=u autocomplete=username><input id=p type=password autocomplete=current-password>${extra}<button id=go>Continue</button></form>`;
+  it.each(["Help", "Show password", "Hide password"])(
+    "accepts %s only as a non-submit helper",
+    (label) => {
+      const { call } = inPage(form(`<button type="button">${label}</button>`));
+      expect(call(pfControl, "#go", RP, ["#u", "#p"])).toMatchObject({
+        loginSubmit: true,
+      });
+    },
+  );
+  it.each([
+    "<button>Help</button>",
+    '<button type="button">Verify identity</button>',
+    '<button type="button" formaction="/other">Help</button>',
+    "<input name=otp>",
+  ])("blocks extra actions and challenges", (extra) => {
+    expect(
+      inPage(form(extra)).call(pfControl, "#go", RP, ["#u", "#p"]),
+    ).toBeNull();
   });
 });
