@@ -22,11 +22,15 @@ export function reviewRequest(fragment: string, now: number) {
   const query = new URLSearchParams(fragment.slice(1));
   const site = query.get("site");
   const since = Number(query.get("since"));
+  const reviewed = Number(query.get("reviewed") ?? since);
   if (
     !site ||
     !Number.isSafeInteger(since) ||
-    since > now ||
-    now - since > 120000
+    !Number.isSafeInteger(reviewed) ||
+    reviewed > now ||
+    since > reviewed ||
+    reviewed - since > 120000 ||
+    now - reviewed > 120000
   )
     return null;
   try {
@@ -139,6 +143,7 @@ export function MailReview({
                   if (active)
                     location.hash = new URLSearchParams({
                       site,
+                      reviewed: String(Date.now()),
                       since: String(
                         Math.max(
                           Date.now() - 119000,

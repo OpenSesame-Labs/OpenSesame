@@ -17,6 +17,7 @@ it("only accepts fresh review requests for an exact secure origin", () => {
   const fragment = `#site=${site}&since=10000`;
   expect(reviewRequest(fragment, 11000)).toEqual({ site, since: 10000 });
   expect(reviewRequest(fragment, 131000)).toBeNull();
+  expect(reviewRequest(fragment + "&reviewed=129000", 131000)).not.toBeNull();
   expect(reviewRequest(fragment, 9000)).toBeNull();
   expect(reviewRequest(fragment.replace("https", "http"), 11000)).toBeNull();
   expect(
