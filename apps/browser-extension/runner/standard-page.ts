@@ -204,16 +204,46 @@ export function pfAccount(url: string, username: string) {
   if (document.URL !== url || document.readyState !== "complete") return false;
   const visible = document.body.innerText;
   return (
-    visible.split(/\s+/).includes(username) &&
+    !!username &&
+    Array.from(document.querySelectorAll("body *")).some((node) => {
+      if (
+        !(node instanceof HTMLElement) ||
+        !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      )
+        return false;
+      const identity =
+        node.getAttribute("aria-label")?.trim() === username ||
+        Array.from(node.childNodes).some(
+          (n) =>
+            n.nodeType === Node.TEXT_NODE &&
+            n.textContent?.trim().split(/\s+/).includes(username),
+        );
+      return identity && node.getClientRects().length > 0;
+    }) &&
     Array.from(document.querySelectorAll("button,a[href]")).some(
       (node) =>
         node instanceof HTMLElement &&
         node.getClientRects().length > 0 &&
         getComputedStyle(node).visibility === "visible" &&
-        /^(sign out|log out|logout)$/i.test(node.innerText.trim()),
+        node.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }) &&
+        /^(sign out|log out|logout|cerrar sesión|se déconnecter|abmelden)$/i.test(
+          (node.getAttribute("aria-label") || node.innerText).trim(),
+        ),
     ) &&
     !document.querySelector(
-      "input[type=password],input[autocomplete=one-time-code]",
+      "input[type=password],input[autocomplete=one-time-code],[aria-busy=true]",
+    ) &&
+    !Array.from(document.querySelectorAll('[role="alert"]')).some(
+      (alert) =>
+        alert instanceof HTMLElement &&
+        alert.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }) &&
+        !!(alert.innerText.trim() || alert.getAttribute("aria-label")?.trim()),
     ) &&
     !/\b(captcha|verification code|passkey)\b/i.test(visible)
   );

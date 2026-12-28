@@ -15,6 +15,7 @@
  *   before it is attempted, and the browser would refuse it anyway for want of
  *   a grant.
  */
+import { pfHandoff } from "./handoff";
 import { matchPattern, withinOrigin } from "./origin";
 import {
   pfBoard,
@@ -113,6 +114,9 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
     async fresh(url) {
       if (!withinOrigin(url, origin)) return null;
       if (!(await browser.extension.isAllowedIncognitoAccess())) return null;
+      // Chromium shares the cookie jar across private windows.
+      if ((await browser.windows.getAll()).some((w) => w.incognito))
+        return null;
       const window = await browser.windows.create({
         incognito: true,
         url,

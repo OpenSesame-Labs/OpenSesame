@@ -75,11 +75,11 @@ async function answer(
   if (request === null) return null;
   const kept = await env.deps.settings.lastOutcome(run.id);
   if (kept?.seq === step.seq) return kept.outcome;
-  // A submit is the one step that must never be pressed twice. A worker that
+  // Neither a change nor its verification login may be submitted twice. A worker that
   // stopped after pressing it and before keeping its outcome finds it marked,
   // and answers that it did not land rather than pressing again.
   let driver = context;
-  if (request.step === "submit") {
+  if (request.step === "submit" || request.step === "verify_login") {
     const pending = await env.deps.settings.pendingSeq(run.id);
     if (pending === step.seq) return failed("transport");
     await env.deps.settings.markPending(run.id, step.seq);
