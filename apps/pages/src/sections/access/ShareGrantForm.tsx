@@ -9,7 +9,12 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { FormCommit } from "../../components/FormCommit.js";
 import { IconX } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
-import { shareGrantCommitLabel } from "./share-grant-commit-label.js";
+
+function shareGrantCommitLabel(kind: string | undefined): string {
+  return kind === "agent" || kind === "application"
+    ? "Request approval"
+    : "Grant";
+}
 
 type SaveInput = {
   principalId: string;
