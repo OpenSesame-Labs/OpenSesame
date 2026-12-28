@@ -99,6 +99,7 @@ function createLatchedTargets(): LatchedTargets {
     isKnown: () => true,
     isMounted: () => true,
     isVisible: () => true,
+    isReady: () => false,
     observe: () =>
       new Promise<void>((resolve) => {
         releases.push(resolve);
@@ -918,6 +919,7 @@ describe("createGuideRuntime", () => {
       isKnown: () => true,
       isMounted: () => true,
       isVisible: () => true,
+      isReady: () => false,
       observe: () => Promise.reject(new Error("adapter detached")),
     };
     const runtime = createGuideRuntime({
