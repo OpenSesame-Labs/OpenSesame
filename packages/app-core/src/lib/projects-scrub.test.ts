@@ -10,10 +10,9 @@ import {
   rehydrateProjects,
   setActiveProject,
 } from "./projects.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 import { VaultStore } from "./vault/store.js";
 import { lockAllTombs, unregisterTomb, vfsSeams } from "./vfs.js";
-
-const PASSWORD = "correct horse battery staple";
 
 afterEach(() => {
   lockAllTombs();
@@ -27,7 +26,7 @@ describe("the unlock-time scrub (ADR 0143)", () => {
     rehydrateProjects();
     const store = new VaultStore();
     store.loadActiveProjectScope();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     // Both named from personal, so personal's sealed view lists both.
     const work = await createProject("Work");
     const trip = await createProject("Trip");
@@ -47,7 +46,7 @@ describe("the unlock-time scrub (ADR 0143)", () => {
         ? Promise.reject(new Error("QuotaExceededError"))
         : writeRaw(key, value);
     try {
-      await store.unlock(PASSWORD);
+      await store.unlockWithPasskey();
       await hydrateProjectsFromVfs(PERSONAL_PROJECT_ID);
     } finally {
       vfsSeams.writeRaw = writeRaw;

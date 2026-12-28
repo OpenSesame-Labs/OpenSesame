@@ -1,3 +1,4 @@
+import { testVaultKey } from "./passkey.test-support.js";
 /**
  * Credentials are entries of their own (ADR 0179), through a real store: an
  * account saved with methods keeps each as a credential bound to it, the
@@ -5,6 +6,7 @@
  * kept on its own binds and unbinds, and nothing a person removed comes back
  * or is lost by an edit made somewhere else.
  */
+
 import {
   type AccountItem,
   type CredentialItem,
@@ -19,7 +21,6 @@ import {
   outsideAccounts,
   resolveAccounts,
   unboundCredentials,
-  unwrapRawVaultKeyFromPassword,
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -34,9 +35,8 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
-
-const PASSWORD = "correct horse battery staple";
 
 beforeEach(async () => {
   await vfsFlush();
@@ -53,7 +53,7 @@ beforeEach(async () => {
 
 async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   return store;
 }
 
@@ -87,9 +87,7 @@ async function sealedBody(store: VaultStore): Promise<VaultBody> {
   const header = store.getSnapshot().header;
   const sealed = readSealedFile(PERSONAL_TOMB, BODY_PATH);
   if (!header || !sealed) throw new Error("nothing was written");
-  const key = await importVaultKey(
-    await unwrapRawVaultKeyFromPassword(header, PASSWORD),
-  );
+  const key = await importVaultKey(await testVaultKey(header));
   return openJson<VaultBody>(
     key,
     sealed,
@@ -128,7 +126,7 @@ describe("an account's credentials are entries of their own", () => {
     await store.saveItem(account);
     await store.flushPendingWrites();
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(
       accountIn(store, account.id).methods.map((method) => method.id),
     ).toEqual(account.methods.map((method) => method.id));

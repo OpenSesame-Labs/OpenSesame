@@ -8,7 +8,6 @@ import {
   pepperBinding,
   resolveAccounts,
   sealWithPepper,
-  unwrapRawVaultKeyFromPassword,
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { afterEach, expect, it, vi } from "vitest";
@@ -16,14 +15,13 @@ import { configureHost } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { atRestBinding, openAtRest } from "../at-rest/cipher.js";
-import { atRestKeyNow } from "../at-rest/key.js";
-import { forgetAtRestKeyForTest } from "../at-rest/key.js";
+import { atRestKeyNow, forgetAtRestKeyForTest } from "../at-rest/key.js";
 import { makeOpfs } from "../duress/wipe/fake-opfs.test-support.js";
 import { kvForgetAll } from "../kv.js";
 import { BODY_PATH, PERSONAL_TOMB, readSealedFile, vfsFlush } from "../vfs.js";
+import { sealTestVault, testVaultKey } from "./passkey.test-support.js";
 import { VaultStore } from "./store.js";
 
-const PASSWORD = "same password for both independent customers";
 const OPRF_KEY = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=";
 const SECRETS = [
   "plain-password-canary",
@@ -111,16 +109,14 @@ async function persistCustomer(rootByte: number, account: AccountItem) {
   );
   atRestKeyNow();
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.saveItem(account);
   await store.flushPendingWrites();
   await vfsFlush();
   const header = store.getSnapshot().header;
   const body = readSealedFile(PERSONAL_TOMB, BODY_PATH);
   if (!header || !body) throw new Error("Vault failed to persist");
-  const key = await importVaultKey(
-    await unwrapRawVaultKeyFromPassword(header, PASSWORD),
-  );
+  const key = await importVaultKey(await testVaultKey(header));
   store.lock();
   return { files, root, key, body };
 }
