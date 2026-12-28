@@ -3,7 +3,7 @@ import {
   setStatusNotice,
 } from "@opensesame/app-core/lib/notices.js";
 import type { PasskeyAttachment } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-ceremony.js";
-import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
+
 import { cancelPasskeyDuressCode } from "@opensesame/app-core/screens/unlock/unlock-passkey-duress.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -22,7 +22,6 @@ export function usePasskeyCeremony(
   setAwaitingCode: (value: boolean) => void,
   setBusy: (value: boolean) => void,
   setError: (message: string | null) => void,
-  setMethod: (id: UnlockTabId) => void,
 ) {
   const passkeyAbort = useRef<AbortController | null>(null);
   // Where a first-run passkey is made. Choosing the other kind is how a person
@@ -61,27 +60,24 @@ export function usePasskeyCeremony(
   /**
    * An authenticator that cannot answer PRF cannot seal a vault, and no second
    * try on it will. That is not a failure: the form moves to the next road that
-   * can work — a security key after this device, a PIN after a key — and the
+   * can work — a security key after this device, another security key after a key — and the
    * form and the tray say why with a plain line, not an error.
    */
-  const sealUnsupported = useCallback(
-    (kind: PasskeyAttachment) => {
-      const onDevice = kind === "platform";
-      if (onDevice) setAttachment("cross-platform");
-      else setMethod("pin");
-      const why = onDevice
-        ? "This device’s passkey cannot protect a vault. Use a security key, a PIN or a password instead."
-        : "That security key cannot protect a vault. Use a PIN or a password instead.";
-      setAside(why);
-      setStatusNotice({
-        id: "unlock:authenticator",
-        tone: "info",
-        title: "Passkey",
-        body: why,
-      });
-    },
-    [setMethod],
-  );
+  const sealUnsupported = useCallback((kind: PasskeyAttachment) => {
+    const onDevice = kind === "platform";
+    if (onDevice) setAttachment("cross-platform");
+
+    const why = onDevice
+      ? "This device’s passkey cannot protect a vault. Try a security key that supports PRF."
+      : "That security key cannot protect a vault. Try another passkey that supports PRF.";
+    setAside(why);
+    setStatusNotice({
+      id: "unlock:authenticator",
+      tone: "info",
+      title: "Passkey",
+      body: why,
+    });
+  }, []);
   return {
     passkeyAbort,
     cancelPasskeyCeremony,
