@@ -19,13 +19,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
-import { messagingInventories as catalogContracts } from "./native-api-inventory-cases.test-support.js";
+import {
+  messagingInventories,
+  serviceInventories,
+} from "./native-api-inventory-cases.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
 
+const catalogContracts = [...messagingInventories, ...serviceInventories];
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
 afterEach(async () => {
@@ -92,7 +96,7 @@ it.each(catalogContracts)(
     expect(within(region).getAllByRole("listitem")).toHaveLength(1);
     expect(region.querySelector("img, a")).toBeNull();
     expect(region.textContent).not.toMatch(
-      /private-body|private-phone|private-webhook/,
+      /private-body|private-phone|private-webhook|private-contact|private-sdk-key/,
     );
     expect(region.textContent).not.toContain(primaryKey);
     expect([...o.storage.files.values()].join()).not.toContain(primaryKey);
@@ -164,7 +168,10 @@ it.each(catalogContracts)(
 );
 it.each(
   catalogContracts.flatMap((contract) =>
-    ["malformed", "failed-envelope"].map((kind) => ({ contract, kind })),
+    (messagingInventories.includes(contract)
+      ? ["malformed", "failed-envelope"]
+      : ["malformed"]
+    ).map((kind) => ({ contract, kind })),
   ),
 )(
   "$contract.id rejects $kind HTTP200 resource data without claiming read success",
