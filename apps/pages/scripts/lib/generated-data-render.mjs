@@ -5,7 +5,10 @@ import {
 
 export function renderGeneratedDataModule(source, descriptor, referenceId) {
   const data = readPackedGeneratedData(source, descriptor);
-  const reference = `import.meta.ROLLUP_FILE_URL_${referenceId}`;
+  const reference =
+    referenceId === null
+      ? { data }
+      : { url: `import.meta.ROLLUP_FILE_URL_${referenceId}` };
   if (descriptor.kind === "embedded-array") {
     return renderEmbeddedArray(source, descriptor, reference, data);
   }
@@ -13,7 +16,7 @@ export function renderGeneratedDataModule(source, descriptor, referenceId) {
     return responseModule(
       descriptor,
       reference,
-      `const { value } = await response.json();
+      `const { value } = ${payload(reference)};
 export const ${descriptor.exportName} = value;`,
       data,
     );
@@ -22,7 +25,7 @@ export const ${descriptor.exportName} = value;`,
     return responseModule(
       descriptor,
       reference,
-      `const { value } = await response.json();
+      `const { value } = ${payload(reference)};
 export default value;`,
       data,
       descriptor.assetName,
@@ -41,7 +44,7 @@ export default value;`,
     return responseModule(
       descriptor,
       reference,
-      `const { values } = await response.json();
+      `const { values } = ${payload(reference)};
 ${exports}`,
       data,
     );
@@ -69,7 +72,7 @@ function renderEmbeddedArray(source, descriptor, reference, data) {
   const declaration = source.slice(declarationStart, expressionStart).trimEnd();
   const suffix = source.slice(expressionEnd);
   return {
-    code: `${prefix}\n\n${fetchBlock(descriptor, reference)}\nconst { value: __opensesameDataValue } = await response.json();\n${declaration} __opensesameDataValue${suffix}`,
+    code: `${prefix}\n\n${fetchBlock(descriptor, reference)}\nconst { value: __opensesameDataValue } = ${payload(reference)};\n${declaration} __opensesameDataValue${suffix}`,
     data,
     map: null,
   };
@@ -83,7 +86,7 @@ function renderLiteralArray(source, descriptor, reference, data) {
     code: `${prefix}
 
 ${fetchBlock(descriptor, reference)}
-const { value } = await response.json();
+const { value } = ${payload(reference)};
 ${declaration} value;
 `,
     data,
@@ -103,7 +106,7 @@ function renderPackedString(source, descriptor, reference, data) {
     code: `${prefix}
 
 ${fetchBlock(descriptor, reference, `${descriptor.exportName} generated data`)}
-const { value } = await response.json();
+const { value } = ${payload(reference)};
 export const ${descriptor.exportName} = value;
 `,
     data,
@@ -124,7 +127,7 @@ function renderRows(source, descriptor, reference, data) {
 import { unpackGeneratedJson } from "./generated-json.js";
 
 ${fetchBlock(descriptor, reference, `${descriptor.exportName} generated data`)}
-const { dictionary, rows } = await response.json();
+const { dictionary, rows } = ${payload(reference)};
 export const ${descriptor.exportName}: readonly string[] = rows.map((row) =>
   unpackGeneratedJson(row, dictionary),
 );
@@ -134,12 +137,19 @@ export const ${descriptor.exportName}: readonly string[] = rows.map((row) =>
   };
 }
 
+function payload(reference) {
+  return "url" in reference
+    ? "await response.json()"
+    : `JSON.parse(${JSON.stringify(JSON.stringify(reference.data))})`;
+}
+
 function fetchBlock(
   descriptor,
   reference,
   subject = `${descriptor.exportName} static data`,
 ) {
-  return `const response = await fetch(${reference});
+  if ("data" in reference) return "";
+  return `const response = await fetch(${reference.url});
 if (!response.ok) {
   throw new Error(
     \`Unable to load ${subject} (\${response.status})\`,
@@ -174,7 +184,7 @@ function renderPackIndex(source, descriptor, reference, data) {
     code: `${prefix}
 
 ${fetchBlock(descriptor, reference, `${descriptor.exportName} generated data`)}
-const { values } = await response.json();
+const { values } = ${payload(reference)};
 ${declaration} values.${descriptor.exportName};
 
 ${tail}`,
@@ -209,7 +219,7 @@ function renderCapabilityCatalog(source, descriptor, reference, data) {
     code: `${prefix}
 
 ${fetchBlock(descriptor, reference)}
-const { descriptors } = await response.json();
+const { descriptors } = ${payload(reference)};
 ${version}
 export const CAPABILITY_CATALOG: CapabilityCatalog = buildCatalog(
   descriptors,
