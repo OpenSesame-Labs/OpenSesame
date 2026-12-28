@@ -239,6 +239,11 @@ function detectTools(name, step, bootstraps) {
 
 function checkToolOrder({ name, id, label, steps, boot, bootstraps }) {
   const tools = new Set();
+  if (name === pwa && id === "proof")
+    assert.ok(
+      steps.some((step) => runOf(step).trim() === runnerNode),
+      label,
+    );
   for (const [index, step] of steps.entries()) {
     if (name === npmCli && usesOf(step).startsWith("actions/cache/restore@"))
       assertRestore(step, "node", label);
