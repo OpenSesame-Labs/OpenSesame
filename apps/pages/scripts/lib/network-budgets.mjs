@@ -3,7 +3,7 @@ import { captureBrowserApis } from "./network-probes.mjs";
 
 // HTTP transfers at the loopback server, including service worker traffic.
 export const transfers = {
-  boot: 565,
+  boot: 415,
   seal: 49,
   features: 0,
   "External connectors": 0,
@@ -27,23 +27,25 @@ export const transfers = {
 // Each entry is [maximum requests, expected local document loads].
 export const journeys = {
   static: {
-    sections: [865, 2],
-    broker: [1079, 2],
-    deepLink: [724, 2],
-    exportBackup: [456, 1],
-    restoreBackup: [437, 1],
-    importEnv: [436, 1],
-    cancelImport: [362, 1],
+    sections: [561, 2],
+    // At each redirect Chromium cancels pending module loads. Count the
+    // complete legs (398 setup + 417 return + two broker navigations).
+    broker: [817, 2],
+    deepLink: [420, 2],
+    exportBackup: [304, 1],
+    restoreBackup: [285, 1],
+    importEnv: [284, 1],
+    cancelImport: [210, 1],
   },
   auth: {
-    guestMfa: [754, 2],
-    pinMfa: [462, 1],
-    protector: [873, 2],
-    passkey: [434, 1],
-    ctap2: [362, 1],
-    ctap2_1: [362, 1],
+    guestMfa: [450, 2],
+    passkeyMfa: [310, 1],
+    protector: [569, 2],
+    passkey: [282, 1],
+    ctap2: [210, 1],
+    ctap2_1: [210, 1],
   },
-  reset: { passwordReset: [473, 1] },
+  reset: { passwordReset: [321, 1] },
 };
 
 export function checkBudget(name, count, limit) {
@@ -102,12 +104,14 @@ export function routedBudgets(group, origin, base) {
     let total = 0;
     let docs = 0;
     let configs = 0;
+    let fetches = 0;
     let unexpected = 0;
     const count = (request) => {
       const url = new URL(request.url());
       if (url.protocol === "blob:" || url.protocol === "data:") return;
       total++;
       const type = request.resourceType();
+      if (type === "fetch") fetches++;
       if (url.origin === "https://shoo.dev") {
         const key = `${request.method()} ${url.pathname}`;
         const left = broker.get(key);
@@ -139,6 +143,8 @@ export function routedBudgets(group, origin, base) {
     checks.push(() => {
       transport();
       checkBudget(name, total, max);
+      // Script cancellation must never give API calls extra room.
+      if (name === "broker") checkBudget("broker fetches", fetches, 30 + 33);
       assert.equal(unexpected, 0, `${name} made an unapproved request`);
       assert.equal(docs, expected, `${name} document count`);
       assert.equal(

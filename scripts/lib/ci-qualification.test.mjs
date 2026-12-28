@@ -66,7 +66,7 @@ describe("integration compiles only the impacted graph", () => {
     }
   });
 
-  it("never turns tests, static analysis or browser qualification into a trunk gate", () => {
+  it("limits trunk qualification to workflow inventory, PR admission and the Pages network gate", () => {
     const scope = "node scripts/quality/pr-scope-gate.mjs --pr";
     const admission = source
       .split(/\n {6}- /)
@@ -86,7 +86,8 @@ describe("integration compiles only the impacted graph", () => {
       .map((step) => step.split(/\n {8}run:/)[1])
       .join("\n")
       .replaceAll(trunkInventoryCommand, "")
-      .replace(scope, "");
+      .replace(scope, "")
+      .replace("npm run verify:network:ci", "");
     expect(source).toContain(trunkInventoryCommand);
     expect(commands).not.toMatch(
       /ci-affected-tests|\b(?:test|typecheck|lint|quality|verify|audit)(?::|\b)|vitest|playwright|clippy|rustfmt|bundle-budget|evidence-gate|repository-size-gate|sync-agent-skills|check-(?:pr|merge-group)-signature/,
@@ -222,6 +223,8 @@ describe("candidate qualification records successful immutable-artifact checks",
       expect(smoke).toContain(
         'archive-safe.py tar "$PAGES_ARCHIVE" apps/pages/dist',
       );
+      expect(smoke).toContain("verify:network");
+      expect(smoke).toContain("verify:vault-password-reset");
       expect(smoke).toContain("verify:static");
       expect(smoke).toContain("verify:sw-dirty-edit");
       expect(smoke).toContain("verify:push-worker");

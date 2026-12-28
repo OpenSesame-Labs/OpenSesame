@@ -158,3 +158,28 @@ it("rejects native methods and constructors captured before transport installati
   expect(sendBeacon).toHaveBeenCalledTimes(1);
   expect(error).toHaveBeenCalledTimes(2);
 });
+
+it("does not trade cancelled broker scripts for extra fetches", async () => {
+  const budgets = routedBudgets("static", origin, base);
+  for (const [name, [, docs]] of Object.entries(journeys.static)) {
+    const context = Object.assign(new EventEmitter(), {
+      pages: () => [],
+      addInitScript: vi.fn(),
+    });
+    await budgets.watch(name, context);
+    const send = (type, path) =>
+      context.emit("request", {
+        url: () => origin + base + path,
+        resourceType: () => type,
+        method: () => "GET",
+      });
+    for (let i = 0; i < docs; i++) {
+      send("document", "");
+      send("fetch", "os-runtime-config.json");
+    }
+    if (name === "broker")
+      for (let i = docs; i < 64; i++)
+        send("fetch", "assets/generated-data/catalog-abcdefgh.json");
+  }
+  expect(() => budgets.finish()).toThrow(/broker fetches exceeded/);
+});
