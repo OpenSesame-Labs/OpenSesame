@@ -1,5 +1,7 @@
+import { ambientBootRequested } from "@opensesame/app-core/lib/ambient-auth-seam.js";
 import { activatePlan } from "@opensesame/app-core/lib/capabilities/change.js";
 import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
+import { runtimeConfigSnapshot } from "@opensesame/app-core/lib/runtime-config.js";
 import {
   type ComponentProps,
   Suspense,
@@ -19,12 +21,25 @@ export function useGateActivation(required: boolean, start = activatePlan) {
   const [requested, request] = useState(false);
   const [support, openSupport] = useState(false);
   const active = required || requested || support;
+  const [early] = useState(() => {
+    if (required || !ambientBootRequested(runtimeConfigSnapshot().ambientAuth))
+      return null;
+    let release = () => {};
+    const resume = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { first: "identity.ambient-sso" as const, resume, release };
+  });
+  const enabled = active || !!early;
+  useEffect(() => {
+    if (enabled) return start(compositionStore, early ?? undefined);
+  }, [enabled, early, start]);
   useEffect(() => {
     if (!active) return;
     request(true);
+    early?.release();
     allowOfflineDownloads();
-    return start(compositionStore);
-  }, [active, start]);
+  }, [active, early]);
   return { request, support, openSupport };
 }
 

@@ -300,3 +300,16 @@ export function ExportKey() {
     </>
   );
 }
+
+import { useStorageRiskNotice } from "../../lib/storage-risk-notice.js";
+export function UnlockedStorage({
+  tomb,
+  items,
+}: {
+  tomb: string;
+  items: Parameters<typeof useStorageRiskNotice>[2];
+}) {
+  const flow = useExportFlow();
+  useStorageRiskNotice("unlocked", tomb, items, false, flow.show);
+  return flow.element;
+}

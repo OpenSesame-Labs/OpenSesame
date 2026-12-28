@@ -122,6 +122,15 @@ export function useStorageRiskNotice(
   const changedAt = newestChange(items);
   // Which words stand in the tray now: the two states say different things.
   const shown = useRef<"stale" | "none" | false>(false);
+  useEffect(
+    () => () => {
+      if (shown.current) {
+        shown.current = false;
+        storageRiskSeams.dismissNotice(STORAGE_RISK_NOTICE_ID);
+      }
+    },
+    [],
+  );
   const exportRef = useRef(onExport);
   exportRef.current = onExport;
   useEffect(() => {
