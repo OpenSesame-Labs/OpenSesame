@@ -1,8 +1,11 @@
 import { registerLegacyItemKinds } from "@opensesame/app-core/lib/contributions.test-support.js";
 import { switchCredentialPacksOn } from "@opensesame/app-core/lib/type-packs/credential-packs.test-support.js";
+import { setStatus } from "@opensesame/app-core/lib/type-packs/state.js";
 import { createItem, typeExtension } from "@opensesame/vault-core";
+import { dropPack, loadPack } from "@opensesame/vault-item-types";
 /** @vitest-environment jsdom */
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -337,6 +340,17 @@ describe("vault editor route types", () => {
       expect(saveItem).not.toHaveBeenCalled();
     },
   );
+
+  it("says a type is on its way, then opens its form", async () => {
+    dropPack("account");
+    setStatus("account", { phase: "downloading" });
+    open("/vault/new/account");
+    expect(screen.getByText("Installing Account…")).toBeTruthy();
+    expect(screen.queryByText(/not installed/)).toBeNull();
+    await loadPack("account");
+    act(() => setStatus("account", { phase: "on" }));
+    expect(screen.getByLabelText("Name")).toBeTruthy();
+  });
 
   it("keeps an untyped secret selectable and preserves its name across type changes", async () => {
     open("/vault/new");

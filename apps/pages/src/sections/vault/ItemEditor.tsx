@@ -1,4 +1,5 @@
 import { registerDraftSaver } from "@opensesame/app-core/lib/dirty-edit.js";
+import { isBusy, statusOf } from "@opensesame/app-core/lib/type-packs/state.js";
 import {
   acceptsDraftUsername,
   nameForPickedFile,
@@ -23,6 +24,7 @@ import {
   useState,
 } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { usePackSnapshot } from "../../bindings/type-packs.js";
 import { useWebMcpLoginDraft } from "../../bindings/webmcp-login-draft.js";
 import { EmptyTip } from "../../components/EmptyTip.js";
 import { FailureNotice } from "../../components/FailureNotice.js";
@@ -63,12 +65,14 @@ import { useEditorPath } from "./useEditorPath.js";
 
 export function ItemEditor({ mode }: { mode: "new" | "edit" }) {
   const { kind, itemId } = useParams();
+  const packs = usePackSnapshot();
   // Each "Save and add another", and each kept draft, is a whole fresh form.
   const batch = readBatchRun(useLocation().state)?.round ?? 0;
   const round = readKeptDraftId(useSearchParams()[0]) ?? batch;
   const [sealed, renew] = useReducer((count: number) => count + 1, 0);
   if (mode === "new" && kind !== undefined && !itemTypeRegistry().has(kind)) {
-    return <UnknownItemType kind={kind} />;
+    const { phase } = statusOf(kind, packs);
+    return <UnknownItemType kind={kind} installing={isBusy(phase)} />;
   }
   return (
     <EditorForm
