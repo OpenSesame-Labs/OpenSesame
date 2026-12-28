@@ -62,6 +62,7 @@ export async function verifyByFreshLogin(
         entry.standard,
         entry.username,
         sealed,
+        d.recheckAfterReview ?? (async () => false),
       );
       return verified(
         ok && (await d.vault.confirmForm(ctx, reference))
