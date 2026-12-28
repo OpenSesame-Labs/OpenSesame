@@ -89,13 +89,13 @@ describe("GeneralPrefsPanel", () => {
       screen.getByRole("combobox", {
         name: "Clear copied secrets after",
         description:
-          /Clearing is best effort:.*may replace whatever is currently on the clipboard\./,
+          /Your browser may block clearing.*may overwrite anything you copied\./,
       }),
     ).toBeTruthy();
     expect(
       screen.queryByRole("combobox", {
         name: "Lock after inactivity",
-        description: /Clearing is best effort/,
+        description: /Your browser may block clearing/,
       }),
     ).toBeNull();
   });
