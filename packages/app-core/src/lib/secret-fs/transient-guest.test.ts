@@ -1,5 +1,6 @@
 import { createItem } from "@opensesame/vault-core";
 import { expect, it } from "vitest";
+import { installTestPasskeys } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import { vfsFlush, writeFile } from "../vfs.js";
 import { installFileBackedVfs } from "./install.js";
@@ -21,7 +22,8 @@ it("keeps guest files in memory and refuses unsupported promotion before writing
     expect(
       [...files.snapshot().keys()].some((key) => key.startsWith(`${tomb}/`)),
     ).toBe(false);
-    await expect(store.enrollPin("48291037")).rejects.toThrow(
+    installTestPasskeys();
+    await expect(store.enrollPasskey()).rejects.toThrow(
       /cannot protect a temporary guest/i,
     );
     expect(
