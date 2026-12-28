@@ -83,7 +83,9 @@ const ROUTE = {
 };
 
 /** Answer by path and method; a refused save when `saveStatus` says so. */
-function fake(options: { saveStatus?: number; signedIn?: boolean } = {}) {
+type FakeOptions = { saveStatus?: number; signedIn?: boolean };
+
+function fake(options: FakeOptions = {}) {
   const fetch = vi.fn(async (path: string, init: RequestInit) => {
     const method = init.method ?? "GET";
     if (path.startsWith("/v1/notification-preferences/effective")) {

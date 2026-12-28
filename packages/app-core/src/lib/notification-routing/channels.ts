@@ -106,7 +106,7 @@ const EXCLUSION_SENTENCES = {
     "Allowed, but you have not put it in your order, so it is not used.",
 } as const satisfies Record<ChannelIneligibilityReason, string>;
 
-const STATE_SENTENCES: Readonly<Record<string, string>> = {
+const STATE_SENTENCES = {
   pending: "Waiting to be confirmed — nothing is delivered here yet",
   active: "Active",
   revoked: "Revoked — nothing is delivered here",
@@ -128,8 +128,8 @@ function kindOf(value: BoundaryValue): NotificationChannelKind | null {
 }
 
 /** An own entry of a sentence table; a key like `constructor` finds none. */
-function lookup(
-  table: Readonly<Record<string, string>>,
+function lookup<T extends Readonly<Record<string, string>>>(
+  table: T,
   key: string,
   fallback: string,
 ): string {
@@ -219,14 +219,15 @@ export function readBindings(body: BoundaryValue): BindingRow[] {
     const kind = kindOf(entry.kind);
     if (kind === null) continue;
     const state = isString(entry.state) ? entry.state : "pending";
-    rows.push({
+    const row: BindingRow = {
       id: entry.id,
       kind,
       name: channelName(kind),
-      ...(isString(entry.displayLabel) ? { label: entry.displayLabel } : {}),
       state,
       stateSentence: bindingStateSentence(state),
-    });
+    };
+    if (isString(entry.displayLabel)) row.label = entry.displayLabel;
+    rows.push(row);
   }
   return rows;
 }
