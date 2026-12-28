@@ -1,7 +1,6 @@
 /** A real encrypted vault round trip through Connect into an independently sealed browser vault. */
 import { expect } from "@playwright/test";
-import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { PIN, waitOpen } from "./pages-journey.mjs";
+import { sealLocalOnly, unlockWithPasskey } from "./pages-journey.mjs";
 import {
   openBrowserBackup,
   verifyRestoredVaultContent,
@@ -16,19 +15,8 @@ import {
   openBackend,
   saveBackend,
 } from "./secret-backend-browser.mjs";
+import { syncedPasskey } from "./synced-passkey.mjs";
 
-const TARGET_PIN = "13579246";
-async function sealTarget(page) {
-  await openDeviceKeyForm(page);
-  await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(TARGET_PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(TARGET_PIN);
-  await page
-    .getByRole("button", { name: "Create vault with PIN", exact: true })
-    .click();
-  await waitOpen(page);
-  await remindMeLater(page);
-}
 async function connectFixture(page, { base, preset, fixture, width }) {
   await openBackend(page, base, preset);
   await page
@@ -40,31 +28,38 @@ async function connectFixture(page, { base, preset, fixture, width }) {
 }
 async function targetRestore(
   browser,
-  { origin, base, presets, fixture, reference, source, width, record, check },
+  {
+    origin,
+    base,
+    presets,
+    fixture,
+    reference,
+    source,
+    width,
+    record,
+    check,
+    passkey,
+  },
 ) {
+  // The person carries the source vault's passkey; this vault seals with its own.
+  const ownPasskey = syncedPasskey();
   const { page, context } = await newBackendPage(browser, {
     origin,
     width,
     providers: [fixture.origin],
     record,
+    passkeys: [passkey, ownPasskey],
   });
   try {
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealTarget(page);
+    await sealLocalOnly(page);
     await enableBackendConnections(page, base);
     const preset = presets.find((entry) => entry.providerId === "1password");
     await connectFixture(page, { base, preset, fixture, width });
     await page.getByLabel("Backup name or ID", { exact: true }).fill(reference);
-    await page.getByLabel("Backup password or PIN", { exact: true }).fill(PIN);
     await page
-      .getByRole("button", {
-        name: "Restore encrypted vault backup",
-        exact: true,
-      })
+      .getByRole("button", { name: "Restore with passkey", exact: true })
       .click();
-    await expect(
-      page.getByLabel("Backup password or PIN", { exact: true }),
-    ).toHaveValue("");
     await page
       .getByRole("img", {
         name: /^[1-9][0-9]* items restored from encrypted backup$/,
@@ -72,9 +67,7 @@ async function targetRestore(
       .waitFor({ timeout: 45_000 });
     await disconnectBackend(page);
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByLabel("PIN", { exact: true }).fill(TARGET_PIN);
-    await page.getByRole("button", { name: "Unlock", exact: true }).click();
-    await waitOpen(page);
+    await unlockWithPasskey(page);
     await openBackend(
       page,
       base,
@@ -96,7 +89,7 @@ async function targetRestore(
     );
     check(
       true,
-      `${width}: socket-backed ciphertext backup restores actual items into another browser vault, preserving that vault's different enrolled PIN after cold reload`,
+      `${width}: socket-backed ciphertext backup restores actual items into another browser vault, preserving that vault's own passkey after cold reload`,
     );
     await disconnectBackend(page);
     await verifyRestoredSnapshot(page, {
@@ -106,6 +99,7 @@ async function targetRestore(
       source,
       width,
       check,
+      passkey: ownPasskey,
     });
   } finally {
     await context.close();
@@ -147,7 +141,7 @@ async function deleteUploadedBackup(page, reference) {
 }
 async function verifyRestoredSnapshot(
   page,
-  { base, preset, fixture, source, width, check },
+  { base, preset, fixture, source, width, check, passkey },
 ) {
   await openBackend(page, base, preset);
   await connectBackend(page);
@@ -156,7 +150,7 @@ async function verifyRestoredSnapshot(
     fixture,
     `Restored encrypted vault ${width}`,
   );
-  const restored = await openBrowserBackup(uploaded.ciphertext, TARGET_PIN);
+  const restored = await openBrowserBackup(uploaded.ciphertext, passkey);
   verifyRestoredVaultContent(source, restored, width, check);
   await deleteUploadedBackup(page, uploaded.reference);
   await disconnectBackend(page);
@@ -164,7 +158,7 @@ async function verifyRestoredSnapshot(
 
 export async function encryptedBackupRoundTrip(
   page,
-  { browser, origin, base, presets, fixture, width, record, check },
+  { browser, origin, base, presets, fixture, width, record, check, passkey },
 ) {
   const preset = presets.find((entry) => entry.providerId === "1password");
   await connectFixture(page, { base, preset, fixture, width });
@@ -173,12 +167,10 @@ export async function encryptedBackupRoundTrip(
     fixture,
     `Encrypted browser vault ${width}`,
   );
-  const source = await openBrowserBackup(serialized, PIN);
+  const source = await openBrowserBackup(serialized, passkey);
   verifyVaultTokensInBackup(source, serialized, width, check);
   expect(JSON.parse(serialized).format).toBe("opensesame-offline-backup");
   for (const plaintext of [
-    PIN,
-    TARGET_PIN,
     "Imported origin login",
     "browser-offline-fixture-password",
     "Real Proton-format JSON note",
@@ -186,7 +178,7 @@ export async function encryptedBackupRoundTrip(
     expect(serialized).not.toContain(plaintext);
   check(
     true,
-    `${width}: actual Connect item holds a verified canonical encrypted vault envelope without source PIN or item plaintext`,
+    `${width}: actual Connect item holds a verified canonical encrypted vault envelope without item plaintext`,
   );
   await targetRestore(browser, {
     origin,
@@ -198,6 +190,7 @@ export async function encryptedBackupRoundTrip(
     width,
     record,
     check,
+    passkey,
   });
   await deleteUploadedBackup(page, reference);
   await expect.poll(() => fixture.items.size).toBe(0);
