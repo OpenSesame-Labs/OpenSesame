@@ -109,7 +109,7 @@ async function prfOutputForNewCredential(
   }
   throw new PrfCeremonyError(
     "prf_missing_output",
-    "This authenticator did not return a WebAuthn PRF result, so it cannot seal a vault. Try another device or security key that supports PRF.",
+    "This passkey didn’t work. Try another device or security key.",
   );
 }
 
