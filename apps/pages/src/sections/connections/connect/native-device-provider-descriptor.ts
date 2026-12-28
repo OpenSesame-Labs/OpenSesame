@@ -68,8 +68,8 @@ function instanceMethod(
     id: "api-key",
     label: `${provider.displayName} token`,
     available,
-    unavailableReason: `${provider.displayName} token verification is unavailable in this browser runtime.`,
-    instructions: `Use a restricted ${provider.displayName} token for your own HTTPS instance. Allow this app's origin in the instance CORS policy. Access is verified with token lookup-self; provider policies determine permissions. Disconnect forgets the local token and does not revoke other uses of it.`,
+    unavailableReason: `${provider.displayName} token verification is unavailable in this browser.`,
+    instructions: `Use a restricted ${provider.displayName} token and allow this site in your server’s CORS policy. Disconnect removes the token here only. Revoke it with your provider to stop other uses.`,
     fields: available
       ? [
           {
@@ -96,7 +96,7 @@ function instanceMethod(
             kind: "text",
             secret: true,
             required: true,
-            help: "Enter the token once. It is verified before being sealed on this device.",
+            help: "Enter the token once. It is verified before being encrypted on this device.",
           },
         ]
       : [],

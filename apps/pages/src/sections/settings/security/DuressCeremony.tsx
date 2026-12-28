@@ -34,7 +34,7 @@ const REFUSAL = new Map<DuressRefusal, string>([
   ],
   ["not_durable", "This browser is not keeping files for this site."],
   ["too_large", "Those items are too large to keep with a code. Show fewer."],
-  ["incident_active", "A duress response holds this device."],
+  ["incident_active", "Clear the previous alert on this device first."],
   ["failed", "The code could not be set."],
 ]);
 
@@ -55,7 +55,7 @@ function RemoveCard({
     <CeremonyShell
       name="Duress code · this device"
       facts={[
-        { key: "After", value: "unlock is ordinary; the code is just a guess" },
+        { key: "After", value: "this code will no longer trigger a response" },
         { key: "Vault", value: "untouched; nothing inside changes" },
       ]}
       primary={{
@@ -250,8 +250,7 @@ export function DuressCeremony({
             { key: "Asked", value: "where you unlock, as the whole code" },
             {
               key: "Vault",
-              value:
-                form.mode.vault ?? "stays sealed; this code never opens it",
+              value: form.mode.vault ?? "stays locked",
             },
           ]}
           primary={{

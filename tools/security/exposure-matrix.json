@@ -4599,14 +4599,14 @@
       "2b4c1499"
     ],
     "packages/app-core/src/lib/vault/tomb-migration.ts": [
-      "0e58a34b",
-      "c59d5fc2",
-      "40b17ef3",
-      "b0863347",
-      "1cb53f9f",
-      "ea435cd6",
-      "31076abb",
-      "c0622449"
+      "1dc0a36e",
+      "9b9c094f",
+      "d022b139",
+      "bf495805",
+      "14acc5ec",
+      "fe8c10fd",
+      "67a2ce34",
+      "06388135"
     ],
     "packages/app-core/src/lib/vault/seal-rebind.ts": [
       "6a9420cf",

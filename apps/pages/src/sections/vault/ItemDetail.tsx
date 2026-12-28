@@ -134,8 +134,8 @@ export function ItemDetail() {
       />
       {confirmPurge ? (
         <p className="visually-hidden" role="alert">
-          Purging deletes the encrypted record permanently. Press the trash key
-          again to confirm — this cannot be undone.
+          Press the trash button again to delete this item permanently. This
+          cannot be undone.
         </p>
       ) : null}
     </div>

@@ -108,7 +108,9 @@ describe("passkey ceremonies", () => {
     stubCredentials({
       create: async () => new TestPublicKeyCredential({}),
     });
-    await expect(createPasskeyUnlockCeremony()).rejects.toThrow(/PRF result/);
+    await expect(createPasskeyUnlockCeremony()).rejects.toThrow(
+      /Try another device or security key/,
+    );
   });
 
   it("gets a PRF output for an enrolled record", async () => {
@@ -182,7 +184,7 @@ describe("passkey ceremonies", () => {
       get: async () => new TestPublicKeyCredential({}, enrolledRawId),
     });
     await expect(getPasskeyUnlockCeremony(record)).rejects.toThrow(
-      /PRF result/,
+      /Try another device or security key/,
     );
   });
 });

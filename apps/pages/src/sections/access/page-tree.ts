@@ -21,11 +21,11 @@ export type AccessPlanes = {
 /** What each Access tab is, for `K` and `Explain` on its row (ADR 0229). */
 export const ACCESS_EXPLAIN = {
   grants:
-    "Who may use what. A grant lets a person or agent use a resource under a policy without seeing its credential.",
+    "Let a person or agent use a resource without revealing its password or key.",
   requests:
-    "Asks for access waiting on you. Review each one, then approve with your passkey or deny it.",
+    "Review access requests. Approve with your passkey or deny the request.",
   sessions:
-    "Access in use right now, and drops you sent. Revoking a session also ends the grants that depend on it.",
+    "Review active access and sent drops. Ending a session also removes access that depends on it.",
   connectors: "The connectors a grant can reach.",
   resources: "The resources a grant can be given for.",
   policies:

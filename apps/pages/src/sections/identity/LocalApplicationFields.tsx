@@ -53,7 +53,7 @@ function ScopeRolesRows({
 }) {
   return (
     <fieldset>
-      <legend title="Unchecked roles are denied, including owners. New custom scopes allow nobody until selected. Sign-in still requires explicit consent.">
+      <legend title="Only checked roles have access, even for owners. New permissions start unchecked. Sign-in still requires consent.">
         Roles allowed per scope
       </legend>
       {policy.map((entry) => (

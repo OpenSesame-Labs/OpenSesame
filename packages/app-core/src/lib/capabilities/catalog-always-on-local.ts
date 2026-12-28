@@ -17,7 +17,7 @@ export const BROWSER_LOCAL_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "identity.local-iam",
     "Browser-local IAM",
-    "This device as an identity host: the local directory of people, agents, devices and applications, local passkeys, application sign-in and grants.",
+    "Manage people, agents, devices, apps and their permissions on this device.",
     {
       operationIds: [
         "identity.local.agent.keys.manage",

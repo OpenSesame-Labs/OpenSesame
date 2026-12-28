@@ -172,7 +172,7 @@ export async function pairByLink(page, base, link) {
   const fragment = new URL(link).hash;
   await visit(page, base, `identity?view=devices${fragment}`);
   const sheet = page.getByRole("dialog", {
-    name: "Pair with the tailnet daemon",
+    name: "Connect a device manager",
   });
   await expect(sheet.getByLabel("Pairing code", { exact: true })).toHaveValue(
     /^opensesame-tailnet:v1:/,
@@ -180,7 +180,7 @@ export async function pairByLink(page, base, link) {
   if (page.url().includes("pair-tailnet"))
     throw new Error("the code stayed in the address bar");
   await sheet
-    .getByRole("button", { name: "Pair with this daemon", exact: true })
+    .getByRole("button", { name: "Connect this device manager", exact: true })
     .click();
   await sheet.waitFor({ state: "detached", timeout: 20_000 });
 }

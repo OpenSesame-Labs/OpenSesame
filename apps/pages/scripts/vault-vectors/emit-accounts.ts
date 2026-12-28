@@ -281,7 +281,7 @@ export async function emitAccountVectors(): Promise<AccountVectors> {
 /**
  * The derived password (ADR 0173) kept both ways, added once beside the others
  * under its own key: a root and the parameters it is computed from, and the same
- * with *Include pepper* on, which keeps only where the pepper goes (ADR 0174).
+ * with *Type part of the password yourself* on, which keeps only where the pepper goes (ADR 0174).
  * No password and no pepper is in either. The names avoid `derived`, which is
  * now a value a method stores.
  */

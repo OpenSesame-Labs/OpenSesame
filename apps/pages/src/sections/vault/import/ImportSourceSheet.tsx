@@ -72,13 +72,12 @@ export function ImportSourceSheet({
         ) : null}
         <ul className="import-source__facts">
           <li>
-            OpenSesame cannot read your browser itself. The exported file is
-            read only on this device, and you preview everything before anything
-            is sealed.
+            OpenSesame reads only the file you choose, on this device. Preview
+            it before importing.
           </li>
           <li>
-            An exported passwords file is usually plain text anyone could read.
-            Delete it once the import finishes.
+            Anyone with the file may see your passwords. Delete it after
+            importing.
           </li>
         </ul>
         <button type="button" className="btn choice" onClick={onPick}>

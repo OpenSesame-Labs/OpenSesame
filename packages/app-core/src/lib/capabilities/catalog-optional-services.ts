@@ -63,7 +63,7 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "support.local-ai",
     "On-device model",
-    "Answer support questions and interpret command-bar utterances with the browser's own Prompt API; choose which plane runs a website's password-reset model.",
+    "Use your browser’s AI for help and commands. Choose where AI runs during password resets.",
     {
       dependencies: ["support.guided-help"],
       operationIds: ["model_plane.choose", "model_plane.read"],
@@ -74,7 +74,7 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "ai.password-reset",
     "Password reset",
-    "Keep email accounts as vault items, bind one to each login, and check the ones a login names for a password-reset message. When one arrives you are told, and the website password-reset ceremony is asked to start for that site.",
+    "Link an inbox to a login. When a reset email arrives, OpenSesame alerts you and starts the password reset process for that site.",
     {
       // The login item types: a mailbox is chosen on the account editor.
       dependencies: ["vault.derived-records"],
@@ -141,7 +141,7 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "notifications.local",
     "Local notifications",
-    "Tell you that a request is waiting while the app is open or in the background: a mark on the bell and the tab, and a system notification if you allow one. Nothing leaves this device.",
+    "Get alerts on this device, including in the background if you allow notifications. Nothing leaves this device.",
     {
       // The requests it tells you about are the ones Browser-local IAM
       // serves; with it off there is nothing to be told.
@@ -175,7 +175,7 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "notifications.routing",
     "Notification routing",
-    "Choose where the Identity API tells you about requests: its channels, the destinations you connect, and the order each kind of prompt tries them. Where you are told never changes what it takes to approve.",
+    "Choose where to receive approval requests and which destination to try first. Approval requirements stay the same.",
     {
       operationIds: [
         "identity.notification.bindings.manage",
@@ -253,7 +253,7 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "networking.tailnet-devices",
     "Tailnet devices",
-    "Manage the tailnet's real machines from Identity › Devices: approve, rename, tag, re-key, route and remove them, and add one with an auth key. The paired daemon holds the Tailscale credential and makes every call (ADR 0169).",
+    "Add and manage Tailscale devices in Identity › Devices. Your paired computer keeps the access key and contacts Tailscale.",
     {
       dependencies: ["networking.tailnet", "identity.local-iam"],
       operationIds: [
@@ -272,7 +272,7 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
       ],
       requiresService: true,
       offlineLimits:
-        "Devices are read from the paired daemon; offline the list is not shown and nothing can be changed.",
+        "Connect to your paired computer to view or change devices.",
     },
   ),
 ];

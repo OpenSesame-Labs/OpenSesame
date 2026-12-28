@@ -43,7 +43,7 @@ export const capabilityRuntime: CapabilityRuntime = {
       icon: "clock",
       order: 60,
       explain:
-        "The log of what happened on this device: vault, settings, access and request events.",
+        "Review vault activity, setting changes and access requests on this device.",
       Tree: ActivityTree,
     });
     activation.register("route", {

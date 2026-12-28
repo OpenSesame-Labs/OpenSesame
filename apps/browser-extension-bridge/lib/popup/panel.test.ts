@@ -75,7 +75,7 @@ describe("the popup panel", () => {
       granted: [],
     });
     expect(root.textContent).toContain("Nothing is waiting.");
-    expect(root.textContent).toContain("No host is allowed yet.");
+    expect(root.textContent).toContain("No sites allowed yet.");
   });
 
   it("draws every host name as text, never as markup", () => {

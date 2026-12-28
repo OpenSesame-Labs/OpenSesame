@@ -51,7 +51,7 @@ async function saveHost() {
   const value = normalizeLoopbackBaseUrl(raw);
   if (!value) {
     input.setAttribute("aria-invalid", "true");
-    hint.textContent = `Enter a loopback URL such as ${DEFAULT_HOST}.`;
+    hint.textContent = `Enter an address on this computer, such as ${DEFAULT_HOST}.`;
     input.focus();
     return;
   }
@@ -62,15 +62,15 @@ async function saveHost() {
   try {
     const sealed = await sealForRest(STORE, "hostApiBase", value);
     if (sealed === null) {
-      hint.textContent = "This browser cannot keep the Host API setting.";
+      hint.textContent = "This browser can’t save the address.";
       return;
     }
     await browser.storage.local.set({ hostApiBase: sealed });
     input.value = value;
-    hint.textContent = "Host API saved.";
+    hint.textContent = "Address saved.";
     void loadStatus();
   } catch {
-    hint.textContent = "Could not save the Host API. Try saving again.";
+    hint.textContent = "Couldn’t save the address. Try again.";
   } finally {
     input.readOnly = false;
     save.disabled = false;
@@ -112,25 +112,23 @@ async function loadStatus() {
     const daemon = res.daemon?.available
       ? "available"
       : "unavailable (optional)";
-    const cursor = res.cursor
-      ? `${res.cursor.deviceId ?? "?"} @ epoch ${res.cursor.epoch ?? 0}`
-      : "n/a";
+    const cursor = res.cursor ? "saved on this device" : "no saved progress";
     const base = res.hostBase ?? DEFAULT_HOST;
     setStatusItems(list, [
-      `Host API (${base}): ${host}`,
-      `Daemon: ${daemon}`,
-      `Sync cursor: ${cursor}`,
+      `Local server: ${host === "up" ? "connected" : "offline"}`,
+      `OpenSesame app: ${daemon}`,
+      `Sync: ${cursor}`,
     ]);
     if (host === "down" && hint) {
       hint.hidden = false;
-      hint.textContent = `Start the Host API on ${base}, then retry.`;
+      hint.textContent = `Start the local server at ${base} and try again.`;
     }
   } catch {
     if (check !== latestCheck) return;
     setStatusItems(list, ["Could not load status"]);
     if (hint) {
       hint.hidden = false;
-      hint.textContent = "Background worker unavailable. Retry to check again.";
+      hint.textContent = "Reopen the extension and try again.";
     }
   }
 }

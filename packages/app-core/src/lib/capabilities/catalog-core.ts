@@ -64,7 +64,7 @@ export const CORE_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   core(
     "vault.local-unlock",
     "Local unlock",
-    "Password, PIN and passkey protectors, enrolled factors, recovery codes, vault switching, travel, duress, retired-password detection, controlled canary owner ceremonies and browser reset.",
+    "Manage unlock methods, recovery and safety settings. Switch vaults, prepare for travel or reset this browser.",
     {
       operationIds: [
         "device.browser_reset",

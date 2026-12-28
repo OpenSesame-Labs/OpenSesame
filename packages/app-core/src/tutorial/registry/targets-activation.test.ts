@@ -82,6 +82,22 @@ it("does not scroll after the reveal wait has been aborted", async () => {
 });
 
 describe("how a guide target is activated", () => {
+  it("waits for a selection instead of opening a select", async () => {
+    const select = document.createElement("select");
+    document.body.append(select);
+    const detach = mountGuideTarget("vault.import", select);
+    try {
+      expect(await activated("vault.import", () => select.click())).toBe(false);
+      expect(
+        await activated("vault.import", () =>
+          select.dispatchEvent(new Event("change")),
+        ),
+      ).toBe(true);
+    } finally {
+      detach();
+    }
+  });
+
   it("is a click on its element by default", async () => {
     const element = attached();
     const detach = mountGuideTarget("vault.import", element);

@@ -302,14 +302,14 @@ describe("WebAuthn host preflight extras", () => {
     );
     expect(check.ok).toBe(false);
     expect(check.fixUrl).toBeNull();
-    expect(check.reason).toMatch(/192\.168\.1\.5/);
+    expect(check.reason).toMatch(/Passkeys won’t work at this address/);
   });
 
   it("offers a localhost hop for IPv6 loopback", () => {
     const check = checkWebauthnHost("::1", "http://[::1]:5180/settings");
     expect(check.ok).toBe(false);
     expect(check.fixUrl).toBe("http://localhost:5180/settings");
-    expect(check.reason).toMatch(/loopback IP/i);
+    expect(check.reason).toMatch(/Passkeys won’t work at this address/i);
   });
 
   it("formats the error with or without a fix URL", () => {
@@ -318,7 +318,7 @@ describe("WebAuthn host preflight extras", () => {
       "http://localhost:5180/",
     );
     const withoutFix = checkWebauthnHost("10.0.0.8", "http://10.0.0.8/");
-    expect(formatWebauthnHostError(withoutFix)).toMatch(/hostname/);
+    expect(formatWebauthnHostError(withoutFix)).toMatch(/site name/);
   });
 
   it("assertWebauthnHost throws a WebauthnHostError carrying the check", () => {
@@ -348,7 +348,7 @@ describe("WebAuthn host preflight extras", () => {
 describe("describeWebauthnError mapping", () => {
   it("maps each well-known browser failure", () => {
     expect(describeWebauthnError("not an error")).toBe(
-      "Passkey ceremony failed.",
+      "Couldn’t use your passkey. Try again.",
     );
     expect(
       describeWebauthnError(new DOMException("cancelled", "NotAllowedError")),
@@ -367,7 +367,7 @@ describe("describeWebauthnError mapping", () => {
       ),
     ).toMatch(/passkey extension disconnected.*Reload this page/i);
     expect(describeWebauthnError(new Error("  "))).toBe(
-      "Passkey ceremony failed.",
+      "Couldn’t use your passkey. Try again.",
     );
     expect(describeWebauthnError(new Error("something else"))).toBe(
       "something else",
