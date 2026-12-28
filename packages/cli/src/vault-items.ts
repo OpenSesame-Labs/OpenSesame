@@ -13,6 +13,7 @@ import {
   type VaultItem,
   activeItems,
   createItem,
+  readVaultFile,
 } from "@opensesame/vault-core";
 import {
   leavesPepperSlot,
@@ -25,6 +26,7 @@ import { readPasswordFromTty } from "./tty-password.js";
 import { writeClipboard } from "./vault-clipboard.js";
 import { createAvailableCliVaultHost } from "./vault-host.js";
 import { useVaultKv } from "./vault-kv.js";
+import { filePasskey, vaultPasskeys } from "./vault-passkey.js";
 
 type ItemCommand = Extract<
   ParsedCommand,
@@ -58,14 +60,14 @@ export interface VaultItemDependencies {
 }
 
 const MASTER = "Master password: ";
-const MASTER_AGAIN = "Master password again: ";
+
 const SECRET = "Secret value: ";
 const NEW_SECRET = "New value: ";
 const EXPORT_PASSWORD = "Export password: ";
 
 type Store = VaultStore;
 
-async function openStore(deps: VaultItemDependencies): Promise<Store> {
+export async function openStore(deps: VaultItemDependencies): Promise<Store> {
   const stateDir = deps.stateDir ?? defaultStateDir();
   await useVaultKv(stateDir);
   configureHost(await createAvailableCliVaultHost(stateDir));
@@ -80,20 +82,15 @@ async function openStore(deps: VaultItemDependencies): Promise<Store> {
 export async function ensureVault(
   store: Store,
   deps: VaultItemDependencies,
-  createIfEmpty: boolean,
 ): Promise<void> {
   const readPassword = deps.readPassword ?? readPasswordFromTty;
   if (store.getSnapshot().status === "empty") {
-    if (!createIfEmpty) {
-      throw new Error("There is no vault yet. Create an item with vault new.");
-    }
-    const password = await readPassword(MASTER);
-    const again = await readPassword(MASTER_AGAIN);
-    if (password !== again)
-      throw new Error("The master passwords did not match.");
-    await store.create(password);
-    return;
+    throw new Error(
+      "Vault creation requires a passkey. This CLI can only open an existing vault.",
+    );
   }
+  const header = store.getSnapshot().header;
+  if (header && vaultPasskeys(header).length) return store.unlockWithPasskey();
   await store.unlock(await readPassword(MASTER));
 }
 
@@ -269,10 +266,16 @@ async function runImport(
 ): Promise<number> {
   const readPassword = deps.readPassword ?? readPasswordFromTty;
   const fileText = await readFile(command.file, "utf8");
-  const count = await store.importSealed(
-    fileText,
-    await readPassword(EXPORT_PASSWORD),
-  );
+  const raw = await filePasskey(readVaultFile(fileText).header);
+  let count: number;
+  try {
+    count = await store.importSealed(
+      fileText,
+      raw ?? (await readPassword(EXPORT_PASSWORD)),
+    );
+  } finally {
+    raw?.fill(0);
+  }
   emit(command.flags, `Imported ${count} item${count === 1 ? "" : "s"}.`, {
     ok: true,
     imported: count,
@@ -306,7 +309,7 @@ export async function runVaultItems(
   const given = deps ?? {};
   const store = await openStore(given);
   try {
-    await ensureVault(store, given, command.name === "vault-new");
+    await ensureVault(store, given);
     switch (command.name) {
       case "vault-new":
         return await runNew(command, store, given);
