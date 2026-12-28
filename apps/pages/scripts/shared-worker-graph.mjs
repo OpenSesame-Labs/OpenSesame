@@ -53,17 +53,18 @@ function original(id) {
 function privateSource(file, realm, sdk) {
   if (sdk?.owns(file, realm)) return true;
   const path = file.replaceAll("\\", "/");
-  if (realm === "kdbx-argon2.worker")
-    return /\/packages\/app-core\/src\/lib\/vault\/import\/formats\/kdbx-argon2\.worker\.ts$/.test(
-      path,
-    );
-  if (/\/packages\/os-domain\/src\//.test(path)) return true;
+  // The transport has no host dependencies. Each worker gets a private copy.
   if (
-    /\/packages\/(?:os-domain\/src\/json|vault-core\/src\/bytes|app-core\/src\/lib\/zod-jitless)\.ts$/.test(
-      path,
-    )
+    /\/packages\/app-core\/src\/lib\/network-(boot|transport)\.ts$/.test(path)
   )
     return true;
+  if (realm === "kdbx-argon2.worker")
+    return path.endsWith(
+      "/packages/app-core/src/lib/vault/import/formats/kdbx-argon2.worker.ts",
+    );
+  if (path.includes("/packages/os-domain/src/")) return true;
+  if (path.endsWith("/packages/vault-core/src/bytes.ts")) return true;
+  if (path.endsWith("/packages/app-core/src/lib/zod-jitless.ts")) return true;
   return realm === "tailscale-node"
     ? /\/(?:src\/modules\/networking\.tailnet\/browser\/(?:worker|worker-csp|worker-native-http|worker-peer-get|protocol|sdk|sdk-peer-get|worker-egress)|packages\/app-core\/src\/lib\/tailscale\/(?:browser-node-peer-http|browser-node-port))\.ts$/.test(
         path,

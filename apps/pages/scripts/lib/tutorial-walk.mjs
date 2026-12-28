@@ -13,7 +13,7 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { PIN, waitOpen } from "./pages-journey.mjs";
+import { waitOpen } from "./pages-journey.mjs";
 import { measureStep, stepChecks } from "./tutorial-measure.mjs";
 import {
   measureButton,
@@ -261,7 +261,10 @@ export async function resetToVault(page, base) {
  * of the two states arrives before deciding which one it is in.
  */
 export async function unlockIfLocked(page) {
-  const field = page.getByLabel("PIN", { exact: true });
+  const field = page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
   const open = page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
@@ -271,13 +274,12 @@ export async function unlockIfLocked(page) {
     open.waitFor({ state: "visible", timeout: 10000 }),
   ]).catch(() => {});
   // Both controls can be visible while an earlier unlock's doors finish.
-  // Complete that ceremony instead of typing into the departing PIN field.
+  // Complete that ceremony instead of resubmitting the passkey prompt.
   const locked =
     !(await open.isVisible().catch(() => false)) &&
     (await field.isVisible().catch(() => false));
   if (locked) {
-    await field.fill(PIN);
-    await field.press("Enter");
+    await field.click();
   }
   await waitOpen(page);
   return locked;

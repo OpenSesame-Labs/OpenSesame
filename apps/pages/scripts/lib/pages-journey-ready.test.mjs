@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PIN, unlockWithPin, waitOpen } from "./pages-journey.mjs";
+import { unlockWithPasskey, waitOpen } from "./pages-journey.mjs";
 import { unlockIfLocked } from "./tutorial-walk.mjs";
 
 function deferred() {
@@ -13,19 +13,14 @@ function deferred() {
 }
 
 /** Locator contract only; the compiled app/browser remains an acceptance gate. */
-function fixture({ open = true, pin = true, detached = false } = {}) {
+function fixture({ open = true, passkey = true, detached = false } = {}) {
   const opened = deferred();
   const finished = deferred();
   const gateStarted = deferred();
   const field = {
-    waitFor: vi.fn(() => (pin ? Promise.resolve() : opened.promise)),
-    isVisible: vi.fn(async () => pin),
-    fill: vi.fn(async () => {}),
-    press: vi.fn(async (key) => {
-      expect(key).toBe("Enter");
-      open = true;
-      opened.resolve();
-    }),
+    waitFor: vi.fn(() => (passkey ? Promise.resolve() : opened.promise)),
+    isVisible: vi.fn(async () => passkey),
+    click: () => submit(),
   };
   const lock = {
     locator: vi.fn((selector) => {
@@ -51,13 +46,8 @@ function fixture({ open = true, pin = true, detached = false } = {}) {
     getByRole(role, { name, exact }) {
       expect(role).toBe("button");
       if (name === "Lock vault") return lock;
-      expect(name).toBe("Unlock");
+      expect(name).toBe("Unlock with passkey");
       expect(exact).toBe(true);
-      return { click: submit };
-    },
-    getByLabel(label, options) {
-      expect(label).toBe("PIN");
-      expect(options).toEqual({ exact: true });
       return field;
     },
     locator(selector) {
@@ -129,19 +119,17 @@ describe("open means the actual ceremony completed", () => {
   });
 });
 
-describe("PIN and reload completion", () => {
-  it("keeps a real PIN button submission pending until its gate detaches", async () => {
+describe("passkey and reload completion", () => {
+  it("keeps a real passkey button submission pending until its gate detaches", async () => {
     const f = fixture({ open: false });
-    const ready = unlockWithPin(f.page);
+    const ready = unlockWithPasskey(f.page);
     await f.gateStarted.promise;
-    expect(f.field.fill).toHaveBeenCalledExactlyOnceWith(PIN);
     expect(f.submit).toHaveBeenCalledTimes(1);
-    expect(f.field.press).not.toHaveBeenCalled();
     f.finished.resolve();
     await ready;
   });
 
-  it("reuses readiness after exactly one locked tutorial PIN/Enter submission", async () => {
+  it("reuses readiness after exactly one locked tutorial passkey submission", async () => {
     const f = fixture({ open: false });
     let settled = false;
     const ready = unlockIfLocked(f.page).then((result) => {
@@ -149,14 +137,13 @@ describe("PIN and reload completion", () => {
       return result;
     });
     await f.gateStarted.promise;
-    expect(f.field.fill).toHaveBeenCalledExactlyOnceWith(PIN);
-    expect(f.field.press).toHaveBeenCalledExactlyOnceWith("Enter");
+    expect(f.submit).toHaveBeenCalledTimes(1);
     expect(settled).toBe(false);
     f.finished.resolve();
     await expect(ready).resolves.toBe(true);
   });
 
-  it("does not resubmit the still-visible PIN during an already-open ceremony", async () => {
+  it("does not resubmit the still-visible passkey during an already-open ceremony", async () => {
     const f = fixture();
     let settled = false;
     const ready = unlockIfLocked(f.page).then((result) => {
@@ -164,37 +151,36 @@ describe("PIN and reload completion", () => {
       return result;
     });
     await Promise.race([f.gateStarted.promise, ready]);
-    expect(f.field.fill).not.toHaveBeenCalled();
-    expect(f.field.press).not.toHaveBeenCalled();
+    expect(f.submit).not.toHaveBeenCalled();
     expect(settled).toBe(false);
     f.finished.resolve();
     await expect(ready).resolves.toBe(false);
   });
 
-  it("fails closed when neither the PIN nor open shell arrives", async () => {
-    const f = fixture({ open: false, pin: false });
-    f.field.waitFor.mockRejectedValue(new Error("PIN absent"));
+  it("fails closed when neither the passkey nor open shell arrives", async () => {
+    const f = fixture({ open: false, passkey: false });
+    f.field.waitFor.mockRejectedValue(new Error("passkey absent"));
     f.lock.waitFor.mockRejectedValue(new Error("open shell absent"));
     await expect(unlockIfLocked(f.page)).rejects.toThrow("open shell absent");
-    expect(f.field.fill).not.toHaveBeenCalled();
+    expect(f.submit).not.toHaveBeenCalled();
     expect(f.gate.waitFor).not.toHaveBeenCalled();
   });
 
   it("returns false for an open vault whose ceremony has already finished", async () => {
-    const f = fixture({ pin: false, detached: true });
+    const f = fixture({ passkey: false, detached: true });
     await expect(unlockIfLocked(f.page)).resolves.toBe(false);
-    expect(f.field.fill).not.toHaveBeenCalled();
+    expect(f.submit).not.toHaveBeenCalled();
     expect(f.gate.waitFor).toHaveBeenCalledTimes(1);
   });
 
-  it("propagates an unfinished reload ceremony even when no PIN is visible", async () => {
-    const f = fixture({ pin: false });
+  it("propagates an unfinished reload ceremony even when no passkey is visible", async () => {
+    const f = fixture({ passkey: false });
     const refused = expect(unlockIfLocked(f.page)).rejects.toThrow(
       "reload gate still mounted",
     );
     await f.gateStarted.promise;
     f.finished.reject(new Error("reload gate still mounted"));
     await refused;
-    expect(f.field.fill).not.toHaveBeenCalled();
+    expect(f.submit).not.toHaveBeenCalled();
   });
 });

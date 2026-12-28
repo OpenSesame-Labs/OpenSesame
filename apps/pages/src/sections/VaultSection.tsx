@@ -7,7 +7,7 @@ import {
   listedItems,
   sortItems,
 } from "@opensesame/vault-core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   Outlet,
@@ -20,6 +20,7 @@ import { IconChevronLeft } from "../components/Icons.js";
 import { NavTree } from "../components/NavTree.js";
 import { SetupTip } from "../components/SetupTip.js";
 import { UpLink } from "../components/UpLink.js";
+import { VaultContentSkeleton } from "../components/VaultShellSkeleton.js";
 import { clearCommandBarSearch } from "../lib/command-bar/focus.js";
 import { swipeBack } from "../lib/gestures.js";
 import { AscendProvider, usePaneTrail } from "../lib/pane-trail.js";
@@ -341,7 +342,9 @@ export function VaultSection() {
           platform's own back gesture, and the touch twin of the ← key. */}
         <div className="vault__detail" ref={detailRef} tabIndex={-1}>
           <VaultTipContext.Provider value={tip}>
-            <Outlet />
+            <Suspense fallback={<VaultContentSkeleton />}>
+              <Outlet />
+            </Suspense>
           </VaultTipContext.Provider>
         </div>
 

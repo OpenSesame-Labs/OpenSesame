@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { open, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 export async function assertIsolatedParsers(outputs, roots, dir) {
   const runner = `
@@ -158,4 +158,24 @@ process.stdout.write("isolated-official-crypto-kdf-cbor-ok");`;
     await readFile(join(dir, "crypto.stdout"), "utf8"),
     "isolated-official-crypto-kdf-cbor-ok",
   );
+}
+
+export async function writeWorkerFixtures(sdk, workers, coreZod, pageZod) {
+  const boot = resolve(dirname(sdk), "../network-boot.ts");
+  await writeFile(boot, 'import "./network-transport.ts";');
+  await writeFile(
+    resolve(dirname(boot), "network-transport.ts"),
+    "globalThis.transportFixture = true;",
+  );
+  for (const [index, plan] of workers.entries()) {
+    await writeFile(
+      resolve(dirname(plan.owner), plan.specifier),
+      `import ${JSON.stringify(boot)};
+import {z} from ${JSON.stringify(index === 0 ? coreZod : pageZod)};
+z.config({jitless:true});
+const schema = z.object({id:z.number().int().positive()}).strict();
+globalThis.onmessage = value => schema.safeParse(value).success;
+globalThis.workerRealm = ${JSON.stringify(plan.name)};`,
+    );
+  }
 }

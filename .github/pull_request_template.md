@@ -6,7 +6,7 @@
 
 <!-- Name the one package (or repo-only), the single change, and how you verified it independently. For dependent work, link the native GitHub stack and identify this layer. -->
 
-- [ ] This PR can land without coordinating another release. It adds no pre-v1 compatibility path.
+- [ ] This PR can land without coordinating another release. It adds no pre-v1 compatibility path. Tests and fixtures use only current behavior.
 - [ ] Any dependent PRs appear together in GitHub’s stack view. Upper PRs are drafts.
 
 ## Rollback
