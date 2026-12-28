@@ -26,150 +26,107 @@ test("reviewed matrix permits public RSA keys and explicit portable-copy limits"
   assert.deepEqual(row(baseline, "share-lifecycle").guarantees, []);
 });
 
+for (const [name, artifact] of [
+  ["public signing secret", "private-key"],
+  ["public OTP seed", "otp-seed"],
+  ["exposed offline code verifier", "code-verifier"],
+]) {
+  test(`forbids ${name}`, () => {
+    const value = matrix();
+    row(value, "public-signing-keys").artifacts.push(artifact);
+    assert.ok(rules(value).includes("EM-SECRET-PROJECTION"));
+  });
+}
 const forbidden = [
   [
     "optional server code",
     "hosted-secret-drop",
-    (surface) => {
-      surface.controls = [];
-    },
+    { controls: [] },
     "EM-ONLINE-PROOF",
   ],
   [
     "client-only code gate",
     "hosted-secret-drop",
-    (surface) => {
-      surface.verification = "client-only";
-    },
+    { verification: "client-only" },
     "EM-KEY-CIPHERTEXT",
   ],
   [
     "no bearer admission",
     "hosted-secret-drop",
-    (surface) => {
-      surface.controls = ["mandatory-proof"];
-    },
+    { controls: ["mandatory-proof"] },
     "EM-BEARER-FIRST",
-  ],
-  [
-    "public signing secret",
-    "public-signing-keys",
-    (surface) => {
-      surface.artifacts.push("private-key");
-    },
-    "EM-SECRET-PROJECTION",
-  ],
-  [
-    "public OTP seed",
-    "public-signing-keys",
-    (surface) => {
-      surface.artifacts.push("otp-seed");
-    },
-    "EM-SECRET-PROJECTION",
-  ],
-  [
-    "exposed offline code verifier",
-    "public-signing-keys",
-    (surface) => {
-      surface.artifacts.push("code-verifier");
-    },
-    "EM-SECRET-PROJECTION",
   ],
   [
     "private-field deletion projection",
     "public-signing-keys",
-    (surface) => {
-      surface.controls = [];
-    },
+    { controls: [] },
     "EM-PUBLIC-KEYS",
   ],
   [
     "portable code with only forty bits",
     "portable-secret-drop",
-    (surface) => {
-      surface.entropyBits = 40;
-    },
+    { entropyBits: 40 },
     "EM-OFFLINE-CODE",
   ],
   [
     "unbounded portable KDF",
     "portable-secret-drop",
-    (surface) => {
-      surface.controls = ["code-derived-aead", "cryptographic-random"];
-    },
+    { controls: ["code-derived-aead", "cryptographic-random"] },
     "EM-OFFLINE-CODE",
   ],
   [
     "portable ciphertext beside its key",
     "portable-secret-drop",
-    (surface) => {
-      surface.verification = "client-only";
-    },
+    { verification: "client-only" },
     "EM-KEY-CIPHERTEXT",
   ],
   [
     "offline one-use claim",
     "portable-secret-drop",
-    (surface) => {
-      surface.guarantees = ["single-use"];
-      surface.enforcement = "authoritative";
-    },
+    { guarantees: ["single-use"], enforcement: "authoritative" },
     "EM-LIFECYCLE",
   ],
   [
     "revocation borrowed from another endpoint",
     "share-lifecycle",
-    (surface) => {
-      surface.guarantees = ["revocation"];
-      surface.enforcement = "authoritative";
-    },
+    { guarantees: ["revocation"], enforcement: "authoritative" },
     "EM-LIFECYCLE",
   ],
   [
     "secondary listener omitted",
     "host-listeners",
-    (surface) => {
-      surface.controls = ["explicit-network-bind", "joined-listener-lifetime"];
-    },
+    { controls: ["explicit-network-bind", "joined-listener-lifetime"] },
     "EM-LISTENERS",
   ],
   [
     "detached listener",
     "host-listeners",
-    (surface) => {
-      surface.controls = ["all-listeners-classified", "explicit-network-bind"];
-    },
+    { controls: ["all-listeners-classified", "explicit-network-bind"] },
     "EM-LISTENERS",
   ],
   [
     "implicit proof-policy weakening",
     "est-policy",
-    (surface) => {
-      surface.controls = [];
-    },
+    { controls: [] },
     "EM-POLICY-OMISSION",
   ],
   [
     "four-byte stored enrollment credential",
     "est-password",
-    (surface) => {
-      surface.minSecretBytes = 4;
-    },
+    { minSecretBytes: 4 },
     "EM-WEAK-ENROLLMENT",
   ],
   [
     "ingress leaf substituted for client",
     "certificate-binding",
-    (surface) => {
-      surface.controls = [];
-    },
+    { controls: [] },
     "EM-ORIGINATING-CLIENT",
   ],
 ];
-for (const [name, id, mutate, expected] of forbidden) {
+for (const [name, id, fields, expected] of forbidden) {
   test(`forbids ${name}`, () => {
     const value = matrix();
-    mutate(row(value, id));
+    Object.assign(row(value, id), fields);
     assert.ok(rules(value).includes(expected));
   });
 }
@@ -196,6 +153,68 @@ test("changing the owner to an unrelated durable bucket does not count as protec
   row(value, "account-totp").budget.scope = "send";
   assert.ok(rules(value).includes("EM-BUDGET-SCOPE"));
 });
+
+test("EST source isolation is an explicit long-credential contract", () => {
+  assert.deepEqual(rules(baseline), []);
+  assert.equal(row(baseline, "est-password").budget.scope, "profile-source");
+});
+
+for (const scope of ["profile", "ip", "account", "global"]) {
+  test(`EST cannot substitute the ${scope} scope for its reviewed partition`, () => {
+    const value = matrix();
+    row(value, "est-password").budget.scope = scope;
+    assert.ok(rules(value).includes("EM-BUDGET-SCOPE"));
+  });
+}
+
+test("caller-selected or unbound EST source labels are not sufficient", () => {
+  const value = matrix();
+  const est = row(value, "est-password");
+  est.controls = est.controls.filter(
+    (control) => control !== "trusted-budget-source",
+  );
+  assert.ok(rules(value).includes("EM-BUDGET-SOURCE"));
+});
+
+test("a source partition cannot justify a short EST secret", () => {
+  const value = matrix();
+  row(value, "est-password").minSecretBytes = 6;
+  assert.ok(rules(value).includes("EM-BUDGET-SOURCE"));
+});
+
+test("a short account code cannot borrow EST's source partition", () => {
+  const value = matrix();
+  const account = row(value, "account-totp");
+  account.budget.scope = "profile-source";
+  account.controls.push("trusted-budget-source");
+  assert.ok(rules(value).includes("EM-BUDGET-SOURCE"));
+  assert.ok(rules(value).includes("EM-BUDGET-SCOPE"));
+});
+
+for (const id of [
+  "bitwarden-account",
+  "bitwarden-send",
+  "bitwarden-api-key",
+  "bitwarden-device-code",
+]) {
+  for (const [title, control] of [
+    [
+      "requires validated owners before budget allocation",
+      "validated-budget-owner",
+    ],
+    [
+      "cannot exhaust unrelated owners through shared capacity",
+      "owner-isolated-capacity",
+    ],
+  ]) {
+    test(`${id} ${title}`, () => {
+      const value = matrix();
+      const surface = row(value, id);
+      surface.controls = surface.controls.filter((item) => item !== control);
+      assert.ok(rules(value).includes("EM-BUDGET-OWNER"));
+    });
+  }
+}
 
 test("splitting ciphertext and payload key into separate endpoints does not hide co-exposure", () => {
   const value = matrix();
@@ -265,109 +284,58 @@ test("an authorized export still requires grant, recipient binding and step-up",
   assert.deepEqual(rules(value), []);
 });
 
+// Every edit gets a fresh policy, including its nested surface and source rows.
+
+const change = (fields) => (target) => Object.assign(target, fields);
+const changeFirst = (fields) => (policy) =>
+  Object.assign(policy.surfaces[0], fields);
+const fingerprint = (digest) => (policy) => {
+  const { sources } = policy;
+  sources[Object.keys(sources)[0]] = digest;
+};
+
 const invalid = [
-  [
-    "unknown version",
-    (value) => {
-      value.version = 2;
-    },
-  ],
-  [
-    "unknown policy field",
-    (value) => {
-      value.ignore = true;
-    },
-  ],
-  [
-    "empty surfaces",
-    (value) => {
-      value.surfaces = [];
-    },
-  ],
-  [
-    "duplicate surface",
-    (value) => {
-      value.surfaces.push(value.surfaces[0]);
-    },
-  ],
-  [
-    "deleted required surface",
-    (value) => {
-      value.surfaces.shift();
-    },
-  ],
+  ["unknown version", change({ version: 2 })],
+  ["unknown policy field", change({ ignore: true })],
+  ["empty surfaces", change({ surfaces: [] })],
+  ["duplicate surface", ({ surfaces }) => surfaces.push(surfaces[0])],
+  ["deleted required surface", ({ surfaces }) => surfaces.shift()],
   [
     "weakened required observer",
-    (value) => {
-      row(value, "public-signing-keys").observer = "device-owner";
+    (policy) => {
+      row(policy, "public-signing-keys").observer = "device-owner";
     },
   ],
   [
     "reclassified required boundary",
-    (value) => {
-      row(value, "portable-secret-drop").kind = "projection";
+    (policy) => {
+      row(policy, "portable-secret-drop").kind = "projection";
     },
   ],
-  [
-    "empty implementation",
-    (value) => {
-      value.surfaces[0].implementation = [];
-    },
-  ],
-  [
-    "empty regressions",
-    (value) => {
-      value.surfaces[0].regressions = [];
-    },
-  ],
+  ["empty implementation", changeFirst({ implementation: [] })],
+  ["empty regressions", changeFirst({ regressions: [] })],
   [
     "unknown control",
-    (value) => {
-      value.surfaces[0].controls.push("captcha-is-enough");
-    },
+    ({ surfaces }) => surfaces[0].controls.push("captcha-is-enough"),
   ],
   [
     "unknown artifact",
-    (value) => {
-      value.surfaces[0].artifacts.push("trust-me");
-    },
+    ({ surfaces }) => surfaces[0].artifacts.push("trust-me"),
   ],
   [
     "duplicate control",
-    (value) => {
-      value.surfaces[0].controls.push(value.surfaces[0].controls[0]);
-    },
+    ({ surfaces }) => surfaces[0].controls.push(surfaces[0].controls[0]),
   ],
-  [
-    "empty fingerprint inventory",
-    (value) => {
-      value.sources = {};
-    },
-  ],
-  [
-    "invalid fingerprint",
-    (value) => {
-      value.sources[Object.keys(value.sources)[0]] = "1234";
-    },
-  ],
-  [
-    "contiguous fingerprint",
-    (value) => {
-      value.sources[Object.keys(value.sources)[0]] = "a".repeat(64);
-    },
-  ],
+  ["empty fingerprint inventory", change({ sources: {} })],
+  ["invalid fingerprint", fingerprint("1234")],
+  ["contiguous fingerprint", fingerprint("a".repeat(64))],
   [
     "unbound fingerprint",
-    (value) => {
-      value.sources["unused.ts"] = encodeSourceDigest("a".repeat(64));
+    ({ sources }) => {
+      sources["unused.ts"] = encodeSourceDigest("a".repeat(64));
     },
   ],
-  [
-    "no review reason",
-    (value) => {
-      value.surfaces[0].review = "";
-    },
-  ],
+  ["no review reason", changeFirst({ review: "" })],
 ];
 for (const [name, mutate] of invalid) {
   test(`schema refuses ${name}`, () => {
