@@ -14,7 +14,6 @@ import {
   type MailFetch,
   readRecentMessages,
 } from "@opensesame/app-core/lib/password-reset/jmap.js";
-import { adoptLegacyResetEmails } from "@opensesame/app-core/lib/password-reset/legacy-emails.js";
 import { connectionOf } from "@opensesame/app-core/lib/password-reset/mailbox-connection.js";
 import {
   type ResetLoginRef,
@@ -142,7 +141,6 @@ export function createPasswordResetScan(deps: ScanDeps) {
     if (running || !active()) return;
     running = true;
     try {
-      await adoptLegacyResetEmails(vaultStore).catch(() => 0);
       if (!active()) return;
       const all = items();
       await act(all, await readMailboxes(all));
