@@ -61,6 +61,16 @@ export const timelineLifetime = 30 * 60_000;
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/** A time in whole tenths of a second, from zero to `max` milliseconds. */
+function isCoarseTime(value, max) {
+  return (
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= max &&
+    value % 100 === 0
+  );
+}
+
 export function validTimelineEvent(event) {
   if (!isJsonObject(event)) return false;
   const { session, sequence, elapsed, screen, action, ready } = event;
@@ -70,10 +80,7 @@ export function validTimelineEvent(event) {
     !Number.isInteger(sequence) ||
     sequence < 0 ||
     sequence >= 500 ||
-    !Number.isSafeInteger(elapsed) ||
-    elapsed < 0 ||
-    elapsed > timelineLifetime ||
-    elapsed % 100 !== 0 ||
+    !isCoarseTime(elapsed, timelineLifetime) ||
     !screens.has(screen) ||
     !actions.has(action)
   )
@@ -82,10 +89,7 @@ export function validTimelineEvent(event) {
     return (
       Object.keys(event).length === 6 &&
       sequence === 0 &&
-      Number.isInteger(ready) &&
-      ready >= 0 &&
-      ready <= 60000 &&
-      ready % 100 === 0
+      isCoarseTime(ready, 60000)
     );
   return Object.keys(event).length === 5 && ready === undefined;
 }
