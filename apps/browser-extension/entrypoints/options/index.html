@@ -84,6 +84,16 @@
         <ul id="credentials" class="status"></ul>
       </section>
 
+      <section aria-labelledby="provider-h">
+        <h2 id="provider-h">Use a passkey or company sign-in</h2>
+        <p>Allow site access to check public settings. You can remove access in your browser’s extension settings. Your browser handles security keys and passkey prompts. This check does not start a reset.</p>
+        <form id="provider">
+          <label class="field">Site address<input type="url" name="site" placeholder="https://example.com" required /></label>
+          <button type="submit">Find sign-in options</button>
+        </form>
+        <p role="status" id="provider-result"></p>
+      </section>
+
       <section aria-labelledby="drive-h">
         <h2 id="drive-h">Drive a site</h2>
         <label class="field">
@@ -91,6 +101,7 @@
           <select id="drive-origin" disabled></select>
         </label>
         <p id="model-info">OpenSesame checks password fields and buttons on this device. If a step is unclear, it stops.</p>
+        <p>If a private window asks for verification, finish it there within 45 seconds. If access remains uncertain, check Held candidates before starting another reset.</p>
         <div class="actions">
           <button id="drive-arm" type="button" disabled>Allow this site</button>
         </div>
