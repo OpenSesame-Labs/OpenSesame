@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete } from "../../kv.js";
+import {
+  installTestPasskeys,
+  sealTestVault,
+} from "../../vault/passkey.test-support.js";
 import { passwordSeams } from "../../vault/password.js";
 import { VaultStore } from "../../vault/store.js";
 import {
@@ -55,9 +59,10 @@ describe("an ordinary unlock secret may not equal an armed duress code", () => {
   it("refuses a first-run PIN equal to the duress code", async () => {
     await armDuress(DURESS);
     const store = new VaultStore();
-    await expect(store.createWithPin(DURESS)).rejects.toThrow(AMBIGUOUS);
+    await expect(store.createWithPin(DURESS)).rejects.toThrow(/passkey/);
     expect(store.getSnapshot().status).toBe("empty");
-    await store.createWithPin("48291037");
+    await sealTestVault(store);
+    await store.enrollPin("48291037");
     expect(store.getSnapshot().status).toBe("unlocked");
     await store.destroy();
   });
@@ -66,6 +71,9 @@ describe("an ordinary unlock secret may not equal an armed duress code", () => {
     await armDuress(DURESS);
     const store = new VaultStore();
     await store.createGuest();
+    await expect(store.enrollPin(DURESS)).rejects.toThrow(/passkey/);
+    installTestPasskeys();
+    await store.enrollPasskey();
     await expect(store.enrollPin(DURESS)).rejects.toThrow(AMBIGUOUS);
     await store.enrollPin("55443322");
     store.lock();
@@ -83,25 +91,18 @@ describe("an ordinary unlock secret may not equal an armed duress code", () => {
     });
     await armDuress(DURESS);
     const store = new VaultStore();
-    await expect(store.create(DURESS)).rejects.toThrow(AMBIGUOUS);
-    await store.createGuest();
-    await expect(store.enrollPassword(DURESS)).rejects.toThrow(AMBIGUOUS);
-    const password = "p".repeat(40);
-    await store.enrollPassword(password);
-    await expect(store.changeMasterPassword(password, DURESS)).rejects.toThrow(
-      AMBIGUOUS,
-    );
-    store.lock();
-    // Root rotation is a member-vault operation (a guest cannot mutate
-    // protectors), so it is checked on a sealed personal vault.
-    const member = new VaultStore();
-    await member.create(password);
-    await member.protection.ensureProtectionProjected();
-    const epoch = member.getSnapshot().header?.protection?.rootEpoch;
+    await expect(store.create(DURESS)).rejects.toThrow(/passkey/);
+    await sealTestVault(store);
+    await expect(store.enrollPassword(DURESS)).rejects.toThrow(/passkey/);
     await expect(
-      member.protection.rotateCompromisedRoot({ password: DURESS }),
+      store.changeMasterPassword("p".repeat(40), DURESS),
     ).rejects.toThrow(/passkey/);
-    expect(member.getSnapshot().header?.protection?.rootEpoch).toBe(epoch);
-    await member.destroy();
+    await store.protection.ensureProtectionProjected();
+    const epoch = store.getSnapshot().header?.protection?.rootEpoch;
+    await expect(
+      store.protection.rotateCompromisedRoot({ password: DURESS }),
+    ).rejects.toThrow(/passkey/);
+    expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch);
+    await store.destroy();
   });
 });
