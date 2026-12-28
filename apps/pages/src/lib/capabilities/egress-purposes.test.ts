@@ -18,6 +18,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CAPABILITY_CATALOG } from "@opensesame/app-core/lib/capabilities/catalog.js";
 import {
   LINEAR_API_PURPOSE,
   NATIVE_PROVIDER_PURPOSE,
@@ -30,6 +31,7 @@ import {
   TAILSCALE_BROWSER_NODE_PURPOSE,
   TAILSCALE_BROWSER_PEER_PURPOSE,
   TAILSCALE_IDENTITY_HTTP_PURPOSE,
+  TELEMETRY_COLLECTOR_PURPOSE,
   WEB_PUSH_ENROLMENT_PURPOSE,
 } from "@opensesame/app-core/lib/capabilities/catalog-optional-services.js";
 import {
@@ -37,7 +39,6 @@ import {
   PWNED_PURPOSE,
   TWO_FACTOR_PURPOSE,
 } from "@opensesame/app-core/lib/capabilities/catalog-optional-vault.js";
-import { CAPABILITY_CATALOG } from "@opensesame/app-core/lib/capabilities/catalog.js";
 import type ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
@@ -71,6 +72,7 @@ const catalogConstants: ReadonlyMap<string, string> = new Map(
     TAILSCALE_BROWSER_NODE_PURPOSE,
     TAILSCALE_BROWSER_PEER_PURPOSE,
     TAILSCALE_IDENTITY_HTTP_PURPOSE,
+    TELEMETRY_COLLECTOR_PURPOSE,
     TWO_FACTOR_PURPOSE,
     WEB_PUSH_ENROLMENT_PURPOSE,
   }),
