@@ -148,7 +148,7 @@ function DirectoryWorkspace({
             to={featureConfigPath("sharing", "sharing.trusted-contacts")}
             state={{ fromSetup: true }}
           >
-            Choose people and add passkeys in Trusted contacts
+            Choose people and enroll passkeys in Trusted contacts
           </Link>
         </p>
       ) : null}
