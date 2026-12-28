@@ -51,7 +51,7 @@ describe("HoneyTokensPanel", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "CI decoy" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create decoy key" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Copy CI decoy" }),
     );
@@ -65,7 +65,7 @@ describe("HoneyTokensPanel", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "CI decoy" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create decoy key" }));
     expect(await screen.findByText("CI decoy")).toBeTruthy();
     expect(screen.getByLabelText("Active")).toBeTruthy();
     expect(screen.getByText(/^osr_hny_/u)).toBeTruthy();
@@ -78,7 +78,7 @@ describe("HoneyTokensPanel", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "CI decoy" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create decoy key" }));
     const id = (await screen.findByText(/^osr_hny_/u)).textContent?.slice(
       8,
       40,

@@ -33,7 +33,7 @@ export function PairForm({
   const autofill = session.plugin.id === "browser-autofill";
   const action = autofill
     ? "Pair with the OpenSesame app"
-    : "Pair with the daemon";
+    : "Connect the plugin to OpenSesame";
   const ready = code.trim().length > 0;
   return (
     <form
