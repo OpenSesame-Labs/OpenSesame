@@ -2,28 +2,11 @@
  * Candidate build checks out the selected snapshot only in read-only jobs.
  * A job that carries github.token checks out the workflow SHA, never that tree.
  */
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { repoRootFromHere } from "./ci-changed-areas.mjs";
+import { checkouts, readWorkflow } from "./ci-checkout.test-support.mjs";
 
-const { parse } = createRequire(
-  new URL("../../node_modules/node_modules/", import.meta.url),
-)("yaml");
-
-const WORKFLOW = ".github/workflows/candidate-build.yml";
-const root = repoRootFromHere();
-const yaml = readFileSync(join(root, WORKFLOW), "utf8");
-const workflow = parse(yaml);
-
+const { yaml, workflow } = readWorkflow("candidate-build");
 const UNTRUSTED = ["bridge-untrusted", "pages-untrusted", "native-untrusted"];
-
-function checkouts(job) {
-  return (job.steps ?? []).filter((step) =>
-    step.uses?.startsWith("actions/checkout@"),
-  );
-}
 
 describe("candidate-build untrusted checkout", () => {
   it("checks out the selected snapshot only from read-only jobs", () => {

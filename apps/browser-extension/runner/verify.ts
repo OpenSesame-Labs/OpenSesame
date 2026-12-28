@@ -62,6 +62,7 @@ export async function verifyByFreshLogin(
         entry.standard,
         entry.username,
         sealed,
+        d.recheckAfterReview ?? (async () => false),
       );
       return verified(
         ok && (await d.vault.confirmForm(ctx, reference))
@@ -98,14 +99,19 @@ export async function verifyByFreshLogin(
       ),
     );
     if (!pressed) return verified("Indeterminate");
-    return verified(
-      await outcomeOf(
-        clean,
-        profile.signedInSelector,
-        profile.rejectedSelector,
-        d.loginWindowMs ?? LOGIN_WINDOW_MS,
-      ),
+    const outcome = await outcomeOf(
+      clean,
+      profile.signedInSelector,
+      profile.rejectedSelector,
+      d.loginWindowMs ?? LOGIN_WINDOW_MS,
     );
+    if (
+      outcome === "Works" &&
+      reference !== "current_password" &&
+      !(await d.vault.confirmForm(ctx, reference))
+    )
+      return verified("Indeterminate");
+    return verified(outcome);
   } finally {
     await clean.close().catch(() => undefined);
   }

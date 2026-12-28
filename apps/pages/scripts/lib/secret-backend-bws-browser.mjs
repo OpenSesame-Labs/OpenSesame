@@ -1,10 +1,11 @@
 /** Official browser WASM/worker against independently encrypted Node HTTP responses. */
-import { expect } from "@playwright/test";
+
 import {
   accessToken,
   secretsManagerFixture,
-} from "../../../../packages/app-core/src/lib/secret-backends/bitwarden-secrets.test-support.ts";
-import { unlockWithPin } from "./pages-journey.mjs";
+} from "@opensesame/app-core/lib/secret-backends/bitwarden-secrets.test-support.js";
+import { expect } from "@playwright/test";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 import {
   backendCrud,
   connectBackend,
@@ -33,7 +34,7 @@ export async function secretsManagerBrowser(
   await page.getByLabel("Project ID", { exact: true }).fill(server.projectId);
   await saveBackend(page);
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await openBackend(page, base, preset);
   await expect(page.getByLabel("API base URL", { exact: true })).toHaveValue(
     `${server.url}/api`,

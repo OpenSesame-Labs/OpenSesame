@@ -1,0 +1,269 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { RESET_MODEL } from "@opensesame/cua-password-reset/control-decision";
+import { chromium, expect, test } from "@playwright/test";
+import { recoverySite, variants } from "./recovery-site";
+import { resetFixture } from "./reset-fixture";
+import { count } from "./reset-site";
+import { standardSite } from "./standard-site";
+
+function range(mode: string | undefined) {
+  switch (mode) {
+    case "held-out":
+      return [160, 172] as const;
+    case "architectures":
+      return [136, 160] as const;
+    case "standard":
+      return [112, 136] as const;
+    case "audit":
+      return [104, 112] as const;
+    case "prospective":
+      return [80, 104] as const;
+    case "fresh":
+      return [64, 80] as const;
+    case "holdout":
+      return [variants, variants + 16] as const;
+    case "1":
+      return [0, variants] as const;
+    default:
+      return [-1, count] as const;
+  }
+}
+type Fixture = Awaited<ReturnType<typeof resetFixture>>;
+function credentialFor(fixture: Fixture) {
+  const account = {
+    origin: fixture.origin,
+    username: "person@example.test",
+    password: fixture.initial,
+  };
+  if (fixture.standard)
+    return {
+      ...account,
+      loginUrl: fixture.standard.login,
+      changeUrl: fixture.standard.change,
+      accountUrl: fixture.standard.account,
+    };
+  return {
+    ...account,
+    loginUrl: `${fixture.origin}/login`,
+    usernameSelector: "[name=email]",
+    passwordSelector: "[name=password]",
+    submitSelector: "#save",
+    signedInSelector: "#welcome",
+    rejectedSelector: "#denied",
+  };
+}
+const [first, last] = range(process.env.RECOVERY_BENCH);
+const recovery = first >= 0;
+const build = process.env.RECOVERY_BUILD ?? ".output/chrome-mv3";
+function expectReset(fixture: Fixture, idCase: number) {
+  const status = fixture.status();
+  if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
+  if (recovery) expect(status).toMatchObject({ requests: 1, redemptions: 1 });
+  if (fixture.standard) expect(status).toMatchObject({ accountViews: 1 });
+  expect(status).toMatchObject({
+    failure: "",
+    changed: true,
+    submissions: 1,
+    attempts: 1,
+    logins: 1,
+    seq: fixture.total,
+  });
+}
+for (let idCase = first; idCase < last; idCase++)
+  test(
+    idCase < 0
+      ? "ablated policy stops before any credential submission"
+      : `MV3 reset case ${idCase}`,
+    async () => {
+      test.setTimeout(52000);
+      const directory = await mkdtemp(join(tmpdir(), "reset-extension-"));
+      const extension = join(directory, "extension");
+      const fixture = await resetFixture(
+        Math.max(0, idCase),
+        idCase >= 112 ? standardSite : recovery ? recoverySite : undefined,
+      );
+      try {
+        await cp(build, extension, { recursive: true });
+        const artifact = JSON.parse(
+          await readFile(
+            "../../packages/cua-password-reset/src/reset-policy.json",
+            "utf8",
+          ),
+        );
+        const workerFile = join(extension, "background.js");
+        const worker = await readFile(workerFile, "utf8");
+        expect(worker.includes(artifact.data)).toBe(true);
+        if (idCase < 0) {
+          // Same worker and claims. Remove all learned signal in this copy.
+          await writeFile(
+            workerFile,
+            worker.replace(artifact.data, "A".repeat(artifact.data.length)),
+          );
+        }
+        // Chrome's native grant prompt cannot be automated in headless mode.
+        // Stage the scripting grant only in this disposable test installation.
+        const file = join(extension, "manifest.json");
+        const manifest = JSON.parse(await readFile(file, "utf8"));
+        manifest.permissions.push("scripting");
+        manifest.optional_permissions = undefined;
+        await writeFile(file, JSON.stringify(manifest));
+        const profilePath = join(directory, "profile");
+        const chrome = spawn(
+          process.env.PLAYWRIGHT_CHROMIUM ?? chromium.executablePath(),
+          [
+            "--headless=new",
+            "--no-sandbox",
+            "--no-first-run",
+            "--disable-background-networking",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            "--no-default-browser-check",
+            "--remote-debugging-port=0",
+            `--user-data-dir=${profilePath}`,
+            `--load-extension=${extension}`,
+            "about:blank",
+          ],
+          { stdio: "ignore" },
+        );
+        try {
+          const portFile = join(profilePath, "DevToolsActivePort");
+          await expect
+            .poll(() => readFile(portFile, "utf8").catch(() => ""))
+            .toMatch(/^\d+\n/);
+          const port = (await readFile(portFile, "utf8")).split("\n")[0];
+          const browser = await chromium.connectOverCDP(
+            `http://127.0.0.1:${port}`,
+          );
+          const context = browser.contexts()[0];
+          if (!context) throw new Error("Missing browser context");
+          const id = "andanakeegblbdembmccncgpmnfgnkhg";
+          const settings = await context.newPage();
+          settings.setDefaultTimeout(7000);
+          await settings.goto(`chrome://extensions/?id=${id}`);
+          await settings
+            .getByRole("button", { name: "Developer mode", exact: true })
+            .click();
+          await settings.locator("#allow-incognito").click();
+          await expect(settings.locator("#allow-incognito")).toHaveJSProperty(
+            "checked",
+            true,
+          );
+          await expect(
+            settings.getByRole("button", { name: "On, extension enabled" }),
+          ).toBeVisible();
+          const page = await context.newPage();
+          page.setDefaultTimeout(7000);
+          await expect(async () => {
+            await page.goto(`chrome-extension://${id}/popup.html`);
+          }).toPass({ timeout: 5000 });
+          await page.locator("#host").fill(fixture.base);
+          await page.locator("#save").click();
+          await expect(page.locator("#status")).toContainText(fixture.base);
+          await page.goto(`chrome-extension://${id}/options.html`);
+          await page.locator("#token").fill("loopback-fixture");
+          await page.locator("#token-save").click();
+          await expect(page.locator("#hint")).toHaveText("Session saved.");
+          await page.locator("#recovery-create").click();
+          await expect(page.locator("#hint")).toContainText(
+            "Recovery key pinned",
+          );
+          const profile = credentialFor(fixture);
+          await page
+            .getByText(
+              fixture.standard
+                ? "Detect standard forms on this site"
+                : "Advanced field selectors",
+              { exact: true },
+            )
+            .click();
+          for (const [name, value] of Object.entries(profile))
+            await page.locator(`#credential [name="${name}"]`).fill(value);
+          await page.getByRole("button", { name: "Save credential" }).click();
+          await expect(page.locator("#credentials")).toContainText(
+            fixture.origin,
+          );
+          const start = performance.now();
+          if (recovery) {
+            const user = await context.newPage();
+            await user.goto(`${fixture.origin}/forgot`);
+            await user.getByRole("textbox").fill(profile.username);
+            await user.getByRole("button").click();
+            await expect(user.getByText("Check your inbox")).toBeVisible();
+            await user.goto(`${fixture.origin}/mailbox`);
+            await user.getByRole("link").click();
+            await expect(user.getByText("Recovery approved")).toBeVisible();
+            await user.close();
+          }
+          const armed = performance.now();
+          const startTime = Date.now();
+          await page.locator("#drive-arm").click();
+          // Detach before the worker opens its private window. A debugger
+          // attached to the regular profile can stall private targets.
+          await browser.close();
+          await expect
+            .poll(
+              () =>
+                fixture.status().failure ? fixture.total : fixture.status().seq,
+              {
+                timeout: 38000,
+                intervals: [20],
+              },
+            )
+            .toBe(fixture.total);
+          const ms = Math.round(performance.now() - start);
+
+          if (idCase < 0) {
+            expect(fixture.status()).toMatchObject({
+              seq: 4,
+              failure: "failed fill_credential",
+              submissions: 0,
+              attempts: 0,
+              changed: false,
+            });
+            return;
+          }
+          console.log(
+            JSON.stringify({
+              model: RESET_MODEL,
+              recovery,
+              standard: !!fixture.standard,
+              armedMs: Math.round(performance.now() - armed),
+              transport: "MV3",
+              timings: Object.fromEntries(
+                Object.entries(fixture.times).map(([k, v]) => [
+                  k,
+                  v - startTime,
+                ]),
+              ),
+              idCase,
+              ms,
+              ...fixture.status(),
+            }),
+          );
+          if (idCase >= 168) {
+            expect(fixture.status()).toMatchObject({
+              failure: "failed generate_candidate",
+              changed: false,
+              submissions: 0,
+              attempts: 0,
+              loginViews: 1,
+            });
+            return;
+          }
+          expectReset(fixture, idCase);
+        } finally {
+          if (chrome.exitCode === null && !chrome.signalCode) {
+            const exited = once(chrome, "exit");
+            chrome.kill();
+            await exited;
+          }
+        }
+      } finally {
+        fixture.close();
+        await rm(directory, { recursive: true, force: true, maxRetries: 5 });
+      }
+    },
+  );

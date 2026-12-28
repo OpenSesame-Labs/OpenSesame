@@ -1,26 +1,12 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-function stubStorage(): void {
-  const memory = new Map<string, string>();
-  const store = {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      memory.set(key, value);
-    },
-    removeItem: (key: string) => {
-      memory.delete(key);
-    },
-    clear: () => {
-      memory.clear();
-    },
-  };
-  vi.stubGlobal("localStorage", store);
-}
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../test-host.js";
 
 beforeEach(() => {
-  stubStorage();
+  vi.stubGlobal("localStorage", memoryStorage());
 });
+
 import {
   ambientControllerSeams,
   evaluateEligibility,

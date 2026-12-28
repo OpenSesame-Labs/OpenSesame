@@ -133,6 +133,10 @@ async function restoreBackup(page, check, snap, step = "F1") {
   await sheet.getByText("the passkey", { exact: true }).waitFor();
   check(true, "backup: the sheet names the original passkey");
   await snap(page, `${step}-restore-card`);
+  check(
+    (await sheet.locator("input[type=password]").count()) === 0,
+    "backup: restoring a passkey export never prompts for a password",
+  );
   const restore = sheet.getByRole("button", { name: "Restore with passkey" });
   await page.evaluate(() => {
     const get = navigator.credentials.get.bind(navigator.credentials);
@@ -269,9 +273,18 @@ async function reopenFileSync(page, origin, base) {
   await page.goto(origin + base, { waitUntil: "networkidle" });
   await unlockWithPasskey(page);
   await nativeVisit(page, base, BACKUPS);
-  await page.getByRole("button", { name: "Sync to file", exact: true }).click();
-  const stop = page.getByRole("button", { name: "Stop sync" });
-  await expect(stop).toBeFocused();
+  const shared = origin === "https://opensesame-labs.github.io";
+  expect(await hasBackupDatabase(page)).toBe(!shared);
+  if (shared)
+    await page
+      .getByRole("button", { name: "Sync to file", exact: true })
+      .click();
+  await expect(
+    page.getByText("File sync is on", { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.backupPickerCalls)).toBe(
+    shared ? 1 : 0,
+  );
 }
 
 async function createSynced(page) {

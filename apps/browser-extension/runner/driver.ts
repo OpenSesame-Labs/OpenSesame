@@ -1,4 +1,5 @@
 import type { RunnerStepRequest } from "@opensesame/api-client";
+import { canVerify } from "./preflight";
 import { STANDARD, observeForm, standardChange } from "./standard";
 
 /**
@@ -109,7 +110,10 @@ async function submit(
     selector,
     "save",
     undefined,
-    d.recheckAfterReview,
+    async () =>
+      !!d.recheckAfterReview &&
+      (await d.recheckAfterReview()) &&
+      (await d.vault.beginSubmission(ctxOf(d))),
   );
   moved(d.epoch);
   return pressed ? done() : failed("no_such_element");
@@ -151,6 +155,7 @@ async function custody(
 ): Promise<RunnerStepOutcome> {
   const ctx = ctxOf(d);
   if (request.step === "generate_candidate") {
+    if (!(await canVerify(d))) return failed("transport");
     return (await d.vault.generate(ctx, request.handle))
       ? done()
       : failed("transport");
@@ -201,7 +206,10 @@ async function execute(
         standard.change,
         action,
         value,
-        d.recheckAfterReview,
+        async () =>
+          !!d.recheckAfterReview &&
+          (await d.recheckAfterReview()) &&
+          (await d.vault.beginSubmission(ctxOf(d))),
       );
       if (action === "check") return presence(ok ? "Present" : "Mismatch");
       moved(d.epoch);

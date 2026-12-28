@@ -66,15 +66,32 @@
           <fieldset>
             <legend>Login check (optional, proves a new password works)</legend>
             <label class="field">Login URL<input name="loginUrl" type="url" /></label>
+            <details><summary>Detect standard forms on this site</summary>
+              <p>Use the login URL above and both URLs below to approve automatic field detection. Use permanent addresses only. Never paste a recovery link. The account page must show your username and a sign-out option.</p>
+              <label class="field">Password change URL<input name="changeUrl" type="url" /></label>
+              <label class="field">Signed-in account URL<input name="accountUrl" type="url" /></label>
+            </details>
+            <details><summary>Advanced field selectors</summary>
             <label class="field">Username selector (optional)<input name="usernameSelector" type="text" /></label>
             <label class="field">Password selector<input name="passwordSelector" type="text" /></label>
             <label class="field">Submit selector<input name="submitSelector" type="text" /></label>
             <label class="field">Signed-in selector<input name="signedInSelector" type="text" /></label>
             <label class="field">Rejected selector (optional)<input name="rejectedSelector" type="text" /></label>
+            </details>
           </fieldset>
           <div class="actions"><button type="submit">Save credential</button></div>
         </form>
         <ul id="credentials" class="status"></ul>
+      </section>
+
+      <section aria-labelledby="provider-h">
+        <h2 id="provider-h">Use a passkey or company sign-in</h2>
+        <p>Allow site access to check public settings. You can remove access in your browser’s extension settings. Your browser handles security keys and passkey prompts. This check does not start a reset.</p>
+        <form id="provider">
+          <label class="field">Site address<input type="url" name="site" placeholder="https://example.com" required /></label>
+          <button type="submit">Find sign-in options</button>
+        </form>
+        <p role="status" id="provider-result"></p>
       </section>
 
       <section aria-labelledby="drive-h">
@@ -83,6 +100,8 @@
           Origin
           <select id="drive-origin" disabled></select>
         </label>
+        <p id="model-info">OpenSesame checks password fields and buttons on this device. If a step is unclear, it stops.</p>
+        <p>If a private window asks for verification, finish it there within 45 seconds. If access remains uncertain, check Held candidates before starting another reset.</p>
         <div class="actions">
           <button id="drive-arm" type="button" disabled>Allow this site</button>
         </div>
