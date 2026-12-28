@@ -5,7 +5,7 @@ import {
 } from "../device-connector-records.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
@@ -15,13 +15,14 @@ import {
   savedBrowserNodeConfiguration,
   writeBrowserNodeState,
 } from "./browser-node-store.js";
+
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 const config = {
   hostname: "operator-browser",
   controlURL: "https://controlplane.tailscale.com",
 };
 beforeEach(async () => {
-  fixture = await runtimeFixture();
+  fixture = await runtimeFixture(sealRuntimeVault);
 });
 afterEach(async () => {
   await fixture.close();
@@ -68,7 +69,7 @@ it("keeps real SDK private state in a vault Token credential, seals it on disk a
   ).rejects.toThrow();
   vaultStore.lock();
   expect(() => readBrowserNodeState(initial.record)).toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   expect(readBrowserNodeState(initial.record)).toEqual(state);
 });
 it("refuses private state replacement, retired credentials and cancelled writes", async () => {
@@ -147,7 +148,7 @@ it("does not publish a pending node-state write after lock or reopen it in anoth
   );
   vaultStore.lock();
   await expect(pending).rejects.toThrow();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   expect(readBrowserNodeState(initial.record)).toEqual({});
 });
 
