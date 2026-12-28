@@ -171,12 +171,19 @@ export function startResetRunNoticeBridge(
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
+  const checked = new Set<TrackedRecord["runId"]>();
+  const hasNewJob = (runs: TrackedRecord[]) =>
+    runs.some((r) => !checked.has(r.runId));
   let delay = intervalMs;
   const tick = async () => {
     if (running || controller.signal.aborted) return;
+    clearTimeout(timer);
     timer = undefined;
     const before = activeRuns();
     if (!before.length) return;
+    if (hasNewJob(before)) delay = intervalMs;
+    checked.clear();
+    for (const run of before) checked.add(run.runId);
     running = true;
     try {
       await syncResetRunNotices(deps, controller.signal);
@@ -184,7 +191,7 @@ export function startResetRunNoticeBridge(
       running = false;
       const after = activeRuns();
       if (!controller.signal.aborted && after.length) {
-        timer = setTimeout(() => void tick(), delay);
+        timer = setTimeout(() => void tick(), hasNewJob(after) ? 0 : delay);
         delay =
           JSON.stringify(before) === JSON.stringify(after)
             ? Math.min(delay * 2, 300_000)
@@ -194,11 +201,12 @@ export function startResetRunNoticeBridge(
   };
   const unsubscribe = subscribeVaultResetRuns(() => {
     if (running) return;
-    if (!activeRuns().length) {
+    const active = activeRuns();
+    if (!active.length) {
       clearTimeout(timer);
       timer = undefined;
       delay = intervalMs;
-    } else if (!timer) void tick();
+    } else if (!timer || hasNewJob(active)) void tick();
   });
   void tick();
   return () => {

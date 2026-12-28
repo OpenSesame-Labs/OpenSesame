@@ -248,6 +248,35 @@ describe("reset run notice bridge", () => {
     }
   });
 
+  it("wakes only for a new job during backoff", async () => {
+    vi.useFakeTimers();
+    trackedRun();
+    const host = deps([]);
+    const stop = startResetRunNoticeBridge(host);
+    try {
+      await vi.advanceTimersByTimeAsync(465_000);
+      const count = host.listAgentRuns.mock.calls.length;
+      const replace = (id: string) =>
+        setVaultResetRunPhase(
+          "personal",
+          "item-1",
+          "in-progress",
+          null,
+          new Date(),
+          id,
+        );
+      replace("job-1");
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(count);
+      replace("job-2");
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(count + 1);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(count + 2);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
   it("publishes no effects when stopped during a pending Host response", async () => {
     trackedRun();
     let answer!: (runs: AgentRunView[]) => void;
