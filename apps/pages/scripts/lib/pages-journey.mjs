@@ -12,9 +12,6 @@ import { equipPasskey, remindMeLater } from "./front-door.mjs";
 import { openSessionMenu, openSessionSection } from "./session-section.mjs";
 /** For tests of previously enrolled PINs. */
 export const PIN = "48291037";
-/** What a person joining a live session gives the vault they make there. */
-export const OWN_PASSWORD = "copper lantern meadow";
-
 export async function waitOpen(page) {
   const deadline = performance.now() + 20000;
   await page
@@ -49,23 +46,15 @@ export async function unlockWithPasskey(page) {
   await waitOpen(page);
 }
 
-export const sealWithPin = sealLocalOnly;
-
-export async function unlockWithPin(page) {
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await waitOpen(page);
-}
-
 export async function lockVault(page) {
   await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
     .first()
     .click();
-  // A vault sealed here asks for its passkey; a seeded one may still hold a password.
+  // Some scenarios separately enroll an unlock PIN after passkey creation.
   await page
-    .getByLabel(/^(PIN|Password)$/)
+    .getByLabel("PIN", { exact: true })
     .or(page.getByRole("button", { name: "Unlock with passkey" }))
     .first()
     .waitFor({ timeout: 15000 });
