@@ -1,4 +1,8 @@
-import { type ServerResponse, createServer } from "node:http";
+import {
+  type IncomingMessage,
+  type ServerResponse,
+  createServer,
+} from "node:http";
 import { architecture } from "./architecture";
 import { heldOut } from "./held-out";
 import { listen } from "./reset-site";
@@ -43,13 +47,48 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     html: string,
   ) => `<!doctype html><html lang=en><meta charset=utf-8><title>${design.name}</title>
  <style>body{font:17px system-ui;margin:auto;background:#eef2f4;color:#203247;max-width:760px}header,main{padding:28px;background:white}header{background:#1d4166;color:white}input,button{display:block;padding:10px;margin:10px 0}fieldset{border:none}button{background:#0a4c46;color:white}button:disabled{opacity:.55}</style>
- <header>${design.name}</header><main>${html}</main></html>`;
+ <header>${id >= 168 ? "Regional Services" : design.name}</header><main>${html}</main></html>`;
   const deny = (res: ServerResponse) =>
     res.writeHead(403).end(doc("Unable to complete request"));
   const redirect = (location: string, res: ServerResponse) =>
     res.writeHead(303, { location }).end();
   const barred = (login: boolean, cookie: string) =>
     login ? !!cookie : cookie !== `proof=${proof}` || current !== initial;
+  // Rotate the login cookie when issuing any authenticated session.
+  function rotate(res: ServerResponse) {
+    const set = res.setHeader.bind(res);
+    res.setHeader = (header, value) =>
+      header === "Set-Cookie"
+        ? set(header, [
+            ...(Array.isArray(value) ? value : [String(value)]),
+            "login=; Path=/; HttpOnly; Max-Age=0",
+          ])
+        : set(header, value);
+  }
+  function freshLogin(cookie: string, res: ServerResponse) {
+    if (cookie) return deny(res);
+    loginViews++;
+    session = random();
+    res.setHeader(
+      "Set-Cookie",
+      `login=${session}; Path=/; HttpOnly; SameSite=Strict`,
+    );
+    return res.end(doc(design.form(true, names, session)));
+  }
+  function freshSignIn(
+    cookie: string,
+    data: URLSearchParams,
+    res: ServerResponse,
+  ) {
+    if (
+      !session ||
+      cookie !== `login=${session}` ||
+      data.get("nonce") !== session
+    )
+      return deny(res);
+    session = "";
+    return signIn(data, res);
+  }
   // Answers the request, inbox and one-use link pages; false for any other.
   function recover(
     url: string | undefined,
@@ -184,19 +223,25 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
       return deny(res);
     return variant?.push ? challenge(res) : complete(res);
   }
+  function forms(
+    req: IncomingMessage,
+    data: URLSearchParams,
+    res: ServerResponse,
+  ) {
+    const post = req.method === "POST";
+    const cookie = req.headers.cookie ?? "";
+    const login = req.url === routes.login;
+    if (!login && req.url !== routes.change) return res.writeHead(404).end();
+    mark?.((post ? "POST" : "GET") + (login ? "/login" : "/change"));
+    if (extra && login)
+      return post ? freshSignIn(cookie, data, res) : freshLogin(cookie, res);
+    if (barred(login, cookie)) return deny(res);
+    if (!post) return res.end(doc(design.form(login, names, nonce)));
+    if (data.get("nonce") !== nonce) return deny(res);
+    return login ? signIn(data, res) : change(data, res);
+  }
   const server = createServer(async (req, res) => {
-    if (extra) {
-      // Rotate the login cookie when issuing any authenticated session.
-      const set = res.setHeader.bind(res);
-      res.setHeader = (header, value) => {
-        if (header === "Set-Cookie" && req.headers.cookie?.startsWith("login="))
-          return set(header, [
-            ...(Array.isArray(value) ? value : [String(value)]),
-            "login=; Path=/; HttpOnly; Max-Age=0",
-          ]);
-        return set(header, value);
-      };
-    }
+    if (extra && req.headers.cookie?.startsWith("login=")) rotate(res);
     const url = req.url;
     const post = req.method === "POST";
     let body = "";
@@ -209,13 +254,7 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     if (url === routes.account) return account(cookie, res);
     if (url === bridge) return exchange(cookie, res);
     if (url === verify) return approved(cookie, res);
-    const login = url === routes.login;
-    if (!login && url !== routes.change) return res.writeHead(404).end();
-    mark?.((post ? "POST" : "GET") + (login ? "/login" : "/change"));
-    if (barred(login, cookie)) return deny(res);
-    if (!post) return res.end(doc(design.form(login, names, nonce)));
-    if (data.get("nonce") !== nonce) return deny(res);
-    return login ? signIn(data, res) : change(data, res);
+    return forms(req, data, res);
   });
   const origin = await listen(server);
   return {
