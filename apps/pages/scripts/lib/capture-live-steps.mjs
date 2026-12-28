@@ -12,15 +12,11 @@
  */
 
 import { expect } from "@playwright/test";
-import { OWN_PASSWORD } from "./pages-journey.mjs";
+import { equipPasskey } from "./front-door.mjs";
 
 /** Complete the device seal fields when the joiner needs their own vault. */
 async function sealOwnJoinerVault(page) {
-  const own = page.getByLabel("Your vault password", { exact: true });
-  if (await own.isVisible()) {
-    await own.fill(OWN_PASSWORD);
-    await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
-  }
+  await equipPasskey(page);
 }
 
 /** Letters of the invite alphabet that are not any real code. */
