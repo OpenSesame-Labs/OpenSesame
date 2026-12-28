@@ -3,8 +3,6 @@ import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
 } from "@opensesame/app-core/lib/device-connector-records.js";
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
-import { getBundledProviders } from "@opensesame/app-core/lib/embedded-catalog.js";
 import {
   kvFlush,
   kvForgetAll,
@@ -14,16 +12,11 @@ import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import {
-  hasConnectRoute,
-  mergeVercelCatalog,
-} from "@opensesame/app-core/lib/vercel-connect-catalog.js";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
+import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { connectorMount } from "./connector-mount.test-support.js";
 import { stripeOracle } from "./native-stripe.test-support.js";
 
 const key = "lithic-owned:read-only~key";
@@ -55,36 +48,7 @@ async function oracle(environment = "sandbox") {
   fixtures.push(o);
   return o;
 }
-function mount(id?: string) {
-  const onFlash = vi.fn();
-  const provider = mergeVercelCatalog(getBundledProviders()).find(
-    (row) => row.id === "lithic",
-  );
-  if (!provider) throw new Error("Missing actual Lithic catalog provider");
-  expect(hasConnectRoute(provider.id)).toBe(true);
-  return {
-    ...render(
-      <MemoryRouter initialEntries={["/settings/connections/lithic"]}>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId={provider.id}
-          connection={id ? deviceConnection(id) : null}
-          connections={[]}
-          loading={false}
-          online
-          canConfigure
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={() => {}}
-        />
-      </MemoryRouter>,
-    ),
-    onFlash,
-  };
-}
+const mount = connectorMount("lithic");
 async function fill(environment = "sandbox") {
   await userEvent.selectOptions(
     screen.getByLabelText("Credential type"),
