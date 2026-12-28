@@ -1,3 +1,4 @@
+import { installTestPasskeys } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 /**
  * VAULT-01 … VAULT-05 — the password/passkey vault under a composed
  * installation.
@@ -23,7 +24,6 @@ import {
   VaultStore,
 } from "@opensesame/app-core/lib/vault/store.js";
 import { LEGACY_PREFS_KEY } from "@opensesame/app-core/lib/vault/tomb-migration.js";
-import type { PasskeyCeremony } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
   assertKeepsPrimaryUnlock,
   listAvailableUnlockMethods,
@@ -38,9 +38,9 @@ import {
   tombFileKey,
   vfsFlush,
 } from "@opensesame/app-core/lib/vfs.js";
-import { type BoundaryValue, overlapCast } from "@opensesame/os-domain";
-import { KIND_LABEL, createItem, randomBytes } from "@opensesame/vault-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { overlapCast } from "@opensesame/os-domain";
+import { KIND_LABEL, createItem } from "@opensesame/vault-core";
+import { beforeEach, describe, expect, it } from "vitest";
 import { withPassword } from "../../../sections/vault/account.test-support.js";
 import {
   approved,
@@ -49,49 +49,12 @@ import {
   profileSelection,
 } from "./vault-profiles.js";
 
-const PASSWORD = "correct horse battery staple";
 const PIN = "918273645";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
 
-/**
- * The WebAuthn ceremony needs a real authenticator; everything around it —
- * salt, wrapping, unwrapping, header persistence — runs for real. This is
- * the same stand-in `store-passkey.test.ts` uses.
- */
-/** What the stand-in ceremony hands back, set per case. */
-type CeremonyStandIn = {
-  prfOutput: ArrayBuffer | null;
-  credentialId: BoundaryValue;
-};
-
 /** The identity fields a test may point a vault scope elsewhere with. */
 type ScopeIdentity = { vaultId?: string; instanceId?: string };
-
-const ceremony = vi.hoisted(
-  (): CeremonyStandIn => ({
-    prfOutput: null,
-    credentialId: null,
-  }),
-);
-Object.assign(unlockMethodsSeams, {
-  createPasskeyUnlockCeremony: async (): Promise<PasskeyCeremony> => {
-    const prfOutput: ArrayBuffer = overlapCast(randomBytes(32).buffer);
-    const rawId: ArrayBuffer = overlapCast(randomBytes(16).buffer);
-    ceremony.prfOutput = prfOutput;
-    ceremony.credentialId = overlapCast(rawId);
-    return {
-      credential: overlapCast({ rawId }),
-      prfOutput,
-      prfSalt: randomBytes(16),
-      userId: randomBytes(16),
-    };
-  },
-  getPasskeyUnlockCeremony: async (): Promise<ArrayBuffer> => {
-    if (!ceremony.prfOutput) throw new Error("no ceremony was run");
-    return ceremony.prfOutput;
-  },
-});
 
 async function clearVaultSurface(): Promise<void> {
   await vfsFlush();
@@ -105,6 +68,7 @@ async function clearVaultSurface(): Promise<void> {
 
 beforeEach(async () => {
   await clearVaultSurface();
+  installTestPasskeys();
 });
 
 describe("VAULT-01 — the vault works with every optional service blocked", () => {
@@ -118,7 +82,7 @@ describe("VAULT-01 — the vault works with every optional service blocked", () 
     );
 
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await store.createWithPasskey();
     const login = createItem("account", "Library card");
     login.username = "ada";
     withPassword(login, "hunter2-but-longer");
@@ -128,7 +92,7 @@ describe("VAULT-01 — the vault works with every optional service blocked", () 
     expect(store.getSnapshot().status).toBe("locked");
 
     const reopened = new VaultStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     const found = reopened
       .getSnapshot()
       .items.find((item) => item.id === login.id);
@@ -140,7 +104,7 @@ describe("VAULT-01 — the vault works with every optional service blocked", () 
     await reopened.flushPendingWrites();
     reopened.lock();
     const again = new VaultStore();
-    await again.unlock(PASSWORD);
+    await again.unlockWithPasskey();
     expect(again.getSnapshot().items.find((i) => i.id === login.id)?.name).toBe(
       "Library card II",
     );
@@ -164,10 +128,9 @@ describe("VAULT-02 — PRF protection is preserved under an accepted profile", (
     expect(approved(plan, "vault.local-unlock")).toBe(true);
 
     const store = new VaultStore();
-    await store.create(PASSWORD);
-    const wrapBefore = store.getSnapshot().header?.wrap?.ctB64;
-    const kdfBefore = store.getSnapshot().header?.kdf?.saltB64;
-
+    await store.createWithPasskey();
+    const first = store.getSnapshot().header?.unlocks?.passkey;
+    expect(first).toBeDefined();
     await store.enrollPasskey();
     const record = store.getSnapshot().header?.unlocks?.passkey;
     expect(record).toBeDefined();
@@ -175,18 +138,18 @@ describe("VAULT-02 — PRF protection is preserved under an accepted profile", (
     expect(record?.prfSaltB64).toBeTruthy();
     // Bound to the credential that produced the PRF output.
     expect(record?.credentialIdB64).toBeTruthy();
-    // Root wrapping is preserved: the password wrap and its derivation are
-    // untouched, so enrolling a second method never rewrites the first.
-    expect(store.getSnapshot().header?.wrap?.ctB64).toBe(wrapBefore);
-    expect(store.getSnapshot().header?.kdf?.saltB64).toBe(kdfBefore);
-
+    expect(record?.credentialIdB64).not.toBe(first?.credentialIdB64);
+    expect(record?.prfSaltB64).not.toBe(first?.prfSaltB64);
+    expect(store.getSnapshot().header?.wrap).toBeUndefined();
     // The unlock screen's tabs are exactly the enrolled methods.
     expect(
       listAvailableUnlockMethods(store.getSnapshot().header).sort(),
-    ).toEqual(["passkey", "password"]);
+    ).toEqual(["passkey"]);
 
     // The plaintext header is public: the PRF output is never in it.
-    const prf = ceremony.prfOutput;
+    const prf = await unlockMethodsSeams.getPasskeyUnlockCeremony(
+      overlapCast(record),
+    );
     expect(prf).toBeTruthy();
     // SAFETY: asserted above.
     const prfB64 = btoa(
@@ -205,31 +168,31 @@ describe("VAULT-02 — PRF protection is preserved under an accepted profile", (
 describe("VAULT-03 — the last protector cannot be removed", () => {
   it("refuses, and leaves no weaker way in behind it", async () => {
     const store = new VaultStore();
-    await store.createWithPin(PIN);
+    await store.createWithPasskey();
     const header = store.getSnapshot().header;
     expect(header).toBeTruthy();
-    expect(listAvailableUnlockMethods(header)).toEqual(["pin"]);
+    expect(listAvailableUnlockMethods(header)).toEqual(["passkey"]);
 
     // SAFETY: created above.
-    expect(() => assertKeepsPrimaryUnlock(overlapCast(header), "pin")).toThrow(
-      /at least one primary unlock method/,
-    );
+    expect(() =>
+      assertKeepsPrimaryUnlock(overlapCast(header), "passkey"),
+    ).toThrow(/at least one primary unlock method/);
     // The refusal changes nothing: no fallback appeared in its place.
     expect(listAvailableUnlockMethods(store.getSnapshot().header)).toEqual([
-      "pin",
+      "passkey",
     ]);
 
     // With a replacement in place the same removal is allowed — the rule is
     // "keep one", not "never remove".
-    await store.enrollPassword(PASSWORD);
+    await store.enrollPin(PIN);
     const withBoth = store.getSnapshot().header;
     expect(listAvailableUnlockMethods(withBoth).sort()).toEqual([
-      "password",
+      "passkey",
       "pin",
     ]);
     // SAFETY: as above.
     expect(() =>
-      assertKeepsPrimaryUnlock(overlapCast(withBoth), "pin"),
+      assertKeepsPrimaryUnlock(overlapCast(withBoth), "passkey"),
     ).not.toThrow();
   });
 });
@@ -314,14 +277,14 @@ describe("VAULT-05 — records of an excluded kind survive without their surface
     expect(plan.approvedItemKinds).toEqual(["file", "secret"]);
 
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await store.createWithPasskey();
     const record = createItem("drop", "shared wifi");
     await store.saveItem(record);
     await store.flushPendingWrites();
     store.lock();
 
     const reopened = new VaultStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     const kept = reopened
       .getSnapshot()
       .items.find((item) => item.id === record.id);
