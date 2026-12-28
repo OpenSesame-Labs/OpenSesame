@@ -11,7 +11,10 @@ import {
   attachOnePasswordAssets,
 } from "./onepassword-wasm-assets.mjs";
 import { sharedWorkerGraph } from "./shared-worker-graph.mjs";
-import { assertIsolatedParsers } from "./shared-worker-graph.test-support.mjs";
+import {
+  assertIsolatedParsers,
+  writeWorkerFixtures,
+} from "./shared-worker-graph.test-support.mjs";
 import {
   TAILSCALE_ASSETS,
   attachTailscaleAssets,
@@ -58,16 +61,7 @@ await writeFile(
 export const check = v => z.object({id:z.number().int().positive()}).strict().safeParse(v).success;
 export const start = () => new Worker(new URL("./worker.ts",import.meta.url),{type:"module",name:"original-tailnet"});`,
 );
-for (const [index, plan] of workers.entries()) {
-  await writeFile(
-    resolve(dirname(plan.owner), plan.specifier),
-    `import {z} from ${JSON.stringify(index === 0 ? coreZod : pageZod)};
-z.config({jitless:true});
-const schema = z.object({id:z.number().int().positive()}).strict();
-globalThis.onmessage = value => schema.safeParse(value).success;
-globalThis.workerRealm = ${JSON.stringify(plan.name)};`,
-  );
-}
+await writeWorkerFixtures(sdk, workers, coreZod, pageZod);
 await writeFile(
   host,
   `import * as sdk from ${JSON.stringify(sdk)};import * as tailnet from ${JSON.stringify(controller)};
@@ -167,6 +161,7 @@ test("module workers retain original owners, patched Zod, pure versions, and com
   for (const root of roots) {
     const chunk = workerPlugin.workerChunk(root.fileName);
     assert.equal(chunk.code, root.source);
+    assert.match(chunk.code, /transportFixture/);
     assert.ok(
       Object.keys(chunk.modules).some((id) =>
         id.startsWith("\0opensesame-worker:"),

@@ -16,6 +16,7 @@ const CORE_INFRA = [
   "theme",
   "focus",
   "use-focus-after",
+  "use-visible-refresh",
   "gestures",
   "gesture-runtime",
   "gesture-motion",
@@ -58,6 +59,8 @@ const CORE_INFRA = [
   "urls",
   "agent-page-dump",
   "local-network-fetch",
+  "network-transport",
+  "network-boot",
   // Browser file operations shared by core exports, settings and intake.
   "file-system",
   "wake-lock",

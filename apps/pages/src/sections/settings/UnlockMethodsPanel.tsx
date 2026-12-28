@@ -83,7 +83,7 @@ export function UnlockMethodsPanel() {
   const secondStepRef = useGuideTarget<HTMLButtonElement>(
     "settings.second-step",
   );
-  const passwordRef = useGuideTarget<HTMLButtonElement>("settings.password");
+
   const recoveryRef = useGuideTarget<HTMLButtonElement>("settings.recovery");
 
   useEffect(() => {
@@ -142,7 +142,9 @@ export function UnlockMethodsPanel() {
 
   const keyRow = (kind: KeyKind, sub: string, enrolledSub: string) => {
     const on = enrolled.includes(kind);
-    const target = kind === "password" ? passwordRef : undefined;
+    if (kind === "password" && !on) return null;
+    if (kind === "pin" && enrolled.length === 0) return null;
+
     return (
       <MethodRow
         kind={kind}
@@ -153,13 +155,12 @@ export function UnlockMethodsPanel() {
         action={
           on ? (
             <IconKey
-              keyRef={target}
-              label={kind === "passkey" ? "Remove" : "Change"}
+              label={kind !== "pin" ? "Remove" : "Change"}
               small
               disabled={busy}
-              onClick={open(kind, kind === "passkey" ? "remove" : "change")}
+              onClick={open(kind, kind !== "pin" ? "remove" : "change")}
             >
-              {kind === "passkey" ? (
+              {kind !== "pin" ? (
                 <IconTrash size={16} />
               ) : (
                 <IconEdit size={16} />
@@ -167,7 +168,6 @@ export function UnlockMethodsPanel() {
             </IconKey>
           ) : (
             <IconKey
-              keyRef={target}
               label="Add"
               small
               disabled={busy}
@@ -207,7 +207,7 @@ export function UnlockMethodsPanel() {
             // against the first row (DESIGN.md: no in-page note box).
             <p
               className="hint"
-              title={`Until this vault has a key it is not kept on this device. Start with a ${webauthnHost.ok ? "passkey" : "PIN"}.`}
+              title={`Until this vault has a key it is not kept on this device. Start with a passkey.`}
             >
               You are a guest.
             </p>
@@ -279,10 +279,7 @@ export function UnlockMethodsPanel() {
           key yet: Add opens the key sheet, the same road the page's first
           line points at. Never in a decoy, which is also a guest. */}
       {guest && !decoy && enrolled.length === 0 ? (
-        <GuestAfterKeyRows
-          busy={busy}
-          onAddKey={open(webauthnHost.ok ? "passkey" : "pin", "add")}
-        />
+        <GuestAfterKeyRows busy={busy} onAddKey={open("passkey", "add")} />
       ) : null}
 
       {hasRecovery ? (

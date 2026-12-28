@@ -12,6 +12,7 @@
 
 /// <reference lib="webworker" />
 
+import "../network-boot.js";
 import type { BoundaryValue } from "@opensesame/os-domain";
 import { SopsEngine, type VerifiedDocument } from "./engine.js";
 import { redactError } from "./errors.js";

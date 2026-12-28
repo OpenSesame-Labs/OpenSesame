@@ -8,7 +8,7 @@ import {
   submitFirstRunUnlock,
 } from "./unlock-form-paths.js";
 
-/** The two ways a new vault is sealed, and nothing else (ADR 0180). */
+/** The only way a new vault is sealed, and nothing else (ADR 0180). */
 function setup() {
   const store = {
     createWithPasskey: vi.fn(
@@ -19,13 +19,13 @@ function setup() {
   const passkeyAbort: MutableRefObject<AbortController | null> = {
     current: null,
   };
-  const setPin = vi.fn();
-  return { store, passkeyAbort, setPin };
+
+  return { store, passkeyAbort };
 }
 
 describe("sealing a new vault from the first-run form", () => {
   it("seals with a passkey and lets go of the abort handle afterwards", async () => {
-    const { store, passkeyAbort, setPin } = setup();
+    const { store, passkeyAbort } = setup();
     let during: AbortController | null = null;
     store.createWithPasskey.mockImplementation(async () => {
       during = passkeyAbort.current;
@@ -34,9 +34,6 @@ describe("sealing a new vault from the first-run form", () => {
       activeMethod: "passkey",
       store: overlap(store),
       passkeyAbort,
-      pin: "",
-      confirm: "",
-      setPin,
     });
     expect(store.createWithPasskey).toHaveBeenCalledTimes(1);
     expect(during).toBeInstanceOf(AbortController);
@@ -45,15 +42,12 @@ describe("sealing a new vault from the first-run form", () => {
   });
 
   it("names the kind of authenticator the person chose", async () => {
-    const { store, passkeyAbort, setPin } = setup();
+    const { store, passkeyAbort } = setup();
     await submitFirstRunUnlock({
       activeMethod: "passkey",
       store: overlap(store),
       passkeyAbort,
       attachment: "cross-platform",
-      pin: "",
-      confirm: "",
-      setPin,
     });
     expect(store.createWithPasskey).toHaveBeenCalledWith(
       expect.any(AbortSignal),
@@ -61,50 +55,17 @@ describe("sealing a new vault from the first-run form", () => {
     );
   });
 
-  it("seals with a PIN once both entries match, and forgets the PIN", async () => {
-    const { store, passkeyAbort, setPin } = setup();
-    await submitFirstRunUnlock({
-      activeMethod: "pin",
-      store: overlap(store),
-      passkeyAbort,
-      pin: "48291037",
-      confirm: "48291037",
-      setPin,
-    });
-    expect(store.createWithPin).toHaveBeenCalledWith("48291037");
-    expect(setPin).toHaveBeenCalledWith("");
-  });
-
-  it("refuses a PIN whose two entries differ, and seals nothing", async () => {
-    const { store, passkeyAbort, setPin } = setup();
-    await expect(
-      submitFirstRunUnlock({
-        activeMethod: "pin",
-        store: overlap(store),
-        passkeyAbort,
-        pin: "48291037",
-        confirm: "48291038",
-        setPin,
-      }),
-    ).rejects.toThrow("The two entries do not match.");
-    expect(store.createWithPin).not.toHaveBeenCalled();
-    expect(setPin).not.toHaveBeenCalled();
-  });
-
-  it.each(["password", "recovery", "age", "agePasskey"] as const)(
+  it.each(["pin", "password", "recovery", "age", "agePasskey"] as const)(
     "refuses to seal a new vault with %s",
     async (activeMethod) => {
-      const { store, passkeyAbort, setPin } = setup();
+      const { store, passkeyAbort } = setup();
       await expect(
         submitFirstRunUnlock({
           activeMethod,
           store: overlap(store),
           passkeyAbort,
-          pin: "48291037",
-          confirm: "48291037",
-          setPin,
         }),
-      ).rejects.toThrow("Choose a passkey or a PIN for this vault.");
+      ).rejects.toThrow("A passkey is required");
       expect(store.createWithPasskey).not.toHaveBeenCalled();
       expect(store.createWithPin).not.toHaveBeenCalled();
     },
