@@ -4,6 +4,7 @@
  * around a root of their choosing (ADR 0152). The opened root must therefore
  * verify the manifest's root-derived MAC, or it is not this vault's.
  */
+
 import {
   WrongPasswordError,
   createItem,
@@ -11,6 +12,7 @@ import {
 } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvGet, kvSet } from "../kv.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { publishUntestedAgeRecipient } from "./protection/adapters/age-recipient.js";
 import {
   manifestWithoutAuth,
@@ -18,7 +20,6 @@ import {
 } from "./protection/manifest-auth.js";
 import {
   HEADER_KEY,
-  PASSWORD,
   clearVaultSurface,
 } from "./protection/protector-enrollment.test-support.js";
 import { VaultStore } from "./store.js";
@@ -27,7 +28,7 @@ beforeEach(clearVaultSurface);
 
 async function ageVault() {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.saveItem(createItem("note", "kept across the lock"));
   await store.flushPendingWrites();
   const candidate = await store.protection.enrollExternal({
