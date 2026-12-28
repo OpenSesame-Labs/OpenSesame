@@ -98,6 +98,7 @@ describe("what the key opens", () => {
     const user = userEvent.setup();
     renderGate([support], { route });
     await user.click(screen.getByRole("button", { name: "Support" }));
+    await screen.findByRole("tab", { name: "Tutorials" });
     const sheet = await screen.findByRole("dialog", { name: "Support" });
     expect(within(sheet).queryByText("About this project")).toBeNull();
     expect(sheet.querySelector(".support__project-links")).toBeNull();
