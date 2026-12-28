@@ -237,11 +237,14 @@ function useCommandBar() {
     void run(value);
   };
 
+  const barRef = useGuideTarget<HTMLElement>("shell.command-bar", {
+    activation: "manual",
+    ready: Boolean(search.live?.trim()),
+  });
   return {
+    barRef,
     runner,
     listening,
-    guideOpen,
-    setGuideOpen,
     closeGuide,
     toggleGuide,
     search,
@@ -254,10 +257,9 @@ function useCommandBar() {
 
 export function CommandBar() {
   const {
+    barRef,
     runner,
     listening,
-    guideOpen,
-    setGuideOpen,
     closeGuide,
     toggleGuide,
     search,
@@ -267,11 +269,8 @@ export function CommandBar() {
     onListening,
   } = useCommandBar();
   const { value, setValue, notice, setNotice, busy, run } = runner;
+  const { guideOpen, setGuideOpen } = runner;
   const touch = useCoarsePointer();
-  const barRef = useGuideTarget<HTMLElement>("shell.command-bar", {
-    activation: "manual",
-    ready: Boolean(search.live?.trim()),
-  });
   return (
     <search
       className="command-bar"
