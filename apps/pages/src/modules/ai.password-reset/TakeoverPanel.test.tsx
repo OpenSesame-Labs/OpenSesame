@@ -261,9 +261,16 @@ describe("TakeoverPanel", () => {
       await screen.findByRole("button", { name: "Verify to control" }),
     );
     fireEvent.click(await screen.findByText("Additional steps"));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Check for a step" }),
-    );
+    const check = screen.getByLabelText("Check for a step");
+    vi.useFakeTimers({ now: Date.parse("1999-12-31T23:58:00Z") });
+    await act(async () => check.click());
+    const done = screen.getByLabelText("I did this");
+    expect(done.hasAttribute("disabled")).toBe(false);
+    const reads = client.getRun.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(done.hasAttribute("disabled")).toBe(true);
+    expect(client.getRun).toHaveBeenCalledTimes(reads);
+    vi.useRealTimers();
     fireEvent.click(
       await screen.findByRole("button", { name: "Restart step" }),
     );

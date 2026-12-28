@@ -7,7 +7,7 @@ import {
   IconUser,
 } from "../../components/Icons.js";
 import { useFailureNotice } from "../../components/use-failure-notice.js";
-import { type Act, HumanDriving } from "./TakeoverSteps.js";
+import { type Act, HumanDriving, useExpiry } from "./TakeoverSteps.js";
 import {
   type AgentRun,
   type HookRecord,
@@ -68,19 +68,7 @@ function useTakeoverRun(client: TakeoverClient, runId: string) {
       latest.current++;
     };
   }, [refresh]);
-  useEffect(() => {
-    if (
-      !run ||
-      run.closed_at ||
-      run.control_state !== "human_driving" ||
-      !run.lease_expires_at
-    )
-      return;
-    const remaining = Date.parse(run.lease_expires_at) - Date.now();
-    if (!(remaining > 0) || remaining > 2_147_483_647) return;
-    const timer = setTimeout(() => setRun({ ...run }), remaining);
-    return () => clearTimeout(timer);
-  }, [run]);
+  useExpiry(run?.lease_expires_at);
   const act: Act = async (work) => {
     setBusy(true);
     setActionError(null);
@@ -111,18 +99,24 @@ function useTakeoverRun(client: TakeoverClient, runId: string) {
 
 function VerifyButton(props: { busy: boolean; verify: () => Promise<void> }) {
   return (
+    <button
+      type="button"
+      className="icon-btn"
+      aria-label="Verify to control"
+      title="Verify to control"
+      disabled={props.busy}
+      onClick={() => void props.verify()}
+    >
+      <IconUser size={18} />
+    </button>
+  );
+}
+
+function VerifyControl(props: Parameters<typeof VerifyButton>[0]) {
+  return (
     <>
       <span>Verify to control</span>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label="Verify to control"
-        title="Verify to control"
-        disabled={props.busy}
-        onClick={() => void props.verify()}
-      >
-        <IconUser size={18} />
-      </button>
+      <VerifyButton {...props} />
     </>
   );
 }
@@ -142,7 +136,7 @@ function ControlButtons(props: {
   return (
     <div className="keyed-row">
       {actions.length > 0 && !props.authenticated ? (
-        <VerifyButton busy={props.busy} verify={props.verify} />
+        <VerifyControl busy={props.busy} verify={props.verify} />
       ) : null}
       {props.authenticated && actions.includes("handoff") ? (
         <span>Request handoff</span>
@@ -275,22 +269,16 @@ function DrivingInstructions() {
   );
 }
 
-function RefreshStatus({
-  busy,
-  refresh,
-}: {
-  busy: boolean;
-  refresh: () => void;
-}) {
+function RefreshStatus(props: { busy: boolean; refresh(): void }) {
   return (
     <div className="keyed-row">
       <span>Refresh status</span>
       <button
         type="button"
         className="icon-btn"
-        disabled={busy}
+        disabled={props.busy}
         aria-label="Refresh status"
-        onClick={refresh}
+        onClick={props.refresh}
       >
         <IconRefresh size={18} />
       </button>
@@ -318,7 +306,7 @@ function RunPanel({
       <section aria-label="Browser takeover">
         <h1>Browser takeover</h1>
         <p>Verify to check this reset.</p>
-        {authenticated ? null : <VerifyButton busy={busy} verify={verify} />}
+        {authenticated ? null : <VerifyControl busy={busy} verify={verify} />}
       </section>
     );
   }
