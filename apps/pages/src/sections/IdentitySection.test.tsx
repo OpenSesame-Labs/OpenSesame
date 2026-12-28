@@ -1,5 +1,9 @@
 /** @vitest-environment jsdom */
 import type { IdpRecord } from "@opensesame/app-core/lib/idp-registry.js";
+import {
+  listIdpRegistrations,
+  registerIdp,
+} from "@opensesame/app-core/lib/idp-registry.js";
 import { IDENTITY_VIEWS } from "@opensesame/app-core/lib/section-view-names.js";
 import {
   IDENTITY_ROUTES,
@@ -9,6 +13,7 @@ import { IDENTITY_GOALS } from "@opensesame/app-core/tutorial/registry/identity-
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectInTray } from "../components/tray.test-support.js";
 import { declareTutorialForTest } from "../modules/tutorial-test-realm.js";
 import { contributeIdentityForTests } from "./identity/identity-test-support.js";
 import { expectProseBudget, makeClient } from "./identity/test-fixtures.js";
@@ -28,12 +33,6 @@ import {
   registry,
   session,
 } from "./identity/test-seams.js";
-
-import {
-  listIdpRegistrations,
-  registerIdp,
-} from "@opensesame/app-core/lib/idp-registry.js";
-import { expectInTray } from "../components/tray.test-support.js";
 
 function makeRecord(overrides: Partial<IdpRecord> = {}): IdpRecord {
   return {
@@ -645,7 +644,7 @@ describe("IdentitySection", () => {
     expect(await screen.findByText("OpenSesame (this device)")).toBeTruthy();
     expect(screen.queryByText("No identity provider registered.")).toBeNull();
 
-    await userEvent.click(firstButton("Register an IdP"));
+    await userEvent.click(firstButton("Add a sign-in provider"));
     expect(
       await screen.findByText("Connect your identity provider"),
     ).toBeTruthy();
@@ -757,7 +756,7 @@ describe("IdentitySection", () => {
     await openTab("Providers");
     expect(await screen.findByText("Shoo")).toBeTruthy();
 
-    await userEvent.click(firstButton("Register an IdP"));
+    await userEvent.click(firstButton("Add a sign-in provider"));
     await screen.findByText("Connect your identity provider");
     await userEvent.click(
       await screen.findByRole("button", { name: "Continue with Google" }),
@@ -766,7 +765,7 @@ describe("IdentitySection", () => {
     expect(await screen.findByText(/Sign-in started with Google/)).toBeTruthy();
     expect(listIdpRegistrations()).toHaveLength(3);
 
-    await userEvent.click(firstButton("Register an IdP"));
+    await userEvent.click(firstButton("Add a sign-in provider"));
     await screen.findByText("Connect your identity provider");
     await userEvent.click(
       await screen.findByRole("button", { name: "Continue with GitHub" }),
