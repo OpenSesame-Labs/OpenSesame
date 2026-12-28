@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 
+import "../../../network-boot.js";
 import { argon2d, argon2id } from "hash-wasm";
 import { KeyEncryptorAes } from "kdbxweb";
 

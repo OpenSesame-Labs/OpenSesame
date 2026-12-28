@@ -1,3 +1,4 @@
+import "../network-boot.js";
 import type { BoundaryValue } from "@opensesame/os-domain";
 import type { BitwardenKdfResourceLimits } from "./bitwarden-native-kdf.js";
 import { createBitwardenNativeWorkerFetch } from "./bitwarden-native-worker-fetch.js";
@@ -19,6 +20,8 @@ if ("importScripts" in globalThis) {
     (message) => self.postMessage(message),
     owner.signal,
   );
+  // Ambient SDK requests must use the same owner-approved channel.
+  self.fetch = network.fetch;
   const runtime = createBitwardenNativeWorkerRuntime(
     {
       send: (reply) => self.postMessage(reply),

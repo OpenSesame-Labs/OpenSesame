@@ -4,6 +4,7 @@
  * variant may run yet, and the register and getRegistration calls themselves.
  */
 
+import { serviceWorkerNetwork } from "../../network-boot.js";
 import { sameScript, scriptUrlFor, workerControllerSeams } from "./seams.js";
 import { diagnose, state } from "./state.js";
 import {
@@ -65,11 +66,15 @@ export async function register(
 ): Promise<ServiceWorkerRegistration | null> {
   state.registeredThisPage = true;
   try {
-    return await container.register(scriptUrl, {
-      type: "classic",
-      updateViaCache: "none",
-      scope: workerControllerSeams.baseUrl(),
-    });
+    return await serviceWorkerNetwork.registerServiceWorker(
+      container,
+      scriptUrl,
+      {
+        type: "classic",
+        updateViaCache: "none",
+        scope: workerControllerSeams.baseUrl(),
+      },
+    );
   } catch {
     diagnose("WORKER_REGISTRATION_FAILED");
     return null;

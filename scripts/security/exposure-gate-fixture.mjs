@@ -136,6 +136,7 @@ export function gateFixture(t) {
 export function installFormalGate(f) {
   for (const name of [
     "scripts/lib/json-boundary.mjs",
+    "scripts/quality/pr-scope-gate.mjs",
     "scripts/security/cargo-lock-projection.py",
     "scripts/security/cargo-workspace-projection.py",
     "scripts/security/cargo-workspace-multipackage.py",

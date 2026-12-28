@@ -331,10 +331,10 @@ export function installHook(f) {
   );
   f.write(
     "scripts/lib/json-boundary.mjs",
-    readFileSync(
-      fileURLToPath(new URL("../lib/json-boundary.mjs", import.meta.url)),
-    ),
+    readFileSync(new URL("../lib/json-boundary.mjs", import.meta.url)),
   );
+  // These commits carry whole gate scripts, so they never fit a PR's budget.
+  f.write("scripts/quality/pr-scope-gate.mjs", "");
   f.write(
     "scripts/security/exposure-matrix-gate.mjs",
     "process.stdin.resume();\n",

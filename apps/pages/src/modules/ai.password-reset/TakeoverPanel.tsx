@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams } from "react-router";
 import {
   IconCheck,
@@ -9,6 +9,7 @@ import {
   IconX,
 } from "../../components/Icons.js";
 import { useFailureNotice } from "../../components/use-failure-notice.js";
+import { useVisibleRefresh } from "../../lib/use-visible-refresh.js";
 import {
   type AgentRun,
   type ClaimedStep,
@@ -53,36 +54,32 @@ function useTakeoverRun(client: TakeoverClient, runId: string) {
     "Browser takeover",
     actionError ?? pollError,
   );
-  const refresh = useCallback(async () => {
-    try {
-      const [next, nextRecords] = await Promise.all([
-        client.getRun(runId),
-        client.listHookRecords(runId),
-      ]);
-      if (next.id !== runId) return;
-      setRun(next);
-      setRecords(nextRecords);
-      setPollError(null);
-    } catch {
-      setPollError("The run could not be reached on the Host.");
-    }
-  }, [client, runId]);
-  useEffect(() => {
-    setRun(null);
-    setRecords([]);
-    setPollError(null);
-    setActionError(null);
-    setAuthenticated(false);
-    void refresh();
-    const timer = setInterval(() => void refresh(), 3_000);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        const next = await client.getRun(runId);
+        if (signal.aborted || next.id !== runId) return;
+        const nextRecords = await client.listHookRecords(runId);
+        if (signal.aborted) return;
+        setRun(next);
+        setRecords(nextRecords);
+        setPollError(null);
+      } catch {
+        if (signal.aborted) return;
+        setPollError("The run could not be reached on the Host.");
+      }
+    },
+    [client, runId],
+  );
+  useVisibleRefresh(refresh, {
+    enabled: !busy && !run?.closed_at,
+    fallbackMs: 3_000,
+  });
   const act: Act = async (work) => {
     setBusy(true);
     setActionError(null);
     try {
       await work();
-      await refresh();
     } catch (cause) {
       setActionError(
         cause instanceof Error ? cause.message : "That did not go through.",
@@ -322,7 +319,16 @@ export function TakeoverPanel({
   const { runId = "" } = useParams();
   const clientRef = useRef<TakeoverClient | null>(null);
   clientRef.current ??= provided ?? createHostTakeoverClient();
-  const client = clientRef.current;
+  return <RunPanel key={runId} runId={runId} client={clientRef.current} />;
+}
+
+function RunPanel({
+  runId,
+  client,
+}: {
+  runId: string;
+  client: TakeoverClient;
+}) {
   const { run, records, busy, authenticated, act, verify } = useTakeoverRun(
     client,
     runId,

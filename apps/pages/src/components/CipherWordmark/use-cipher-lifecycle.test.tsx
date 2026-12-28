@@ -1,13 +1,15 @@
 /** @vitest-environment jsdom */
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useArtworkReady } from "../../lib/use-artwork-ready.js";
+import { useCipherLifecycle } from "./use-cipher-lifecycle.js";
+
 /**
  * The wordmark's resize observer (`use-cipher-lifecycle.ts`): sizing the
  * canvas sizes the root it watches, so the size changes on the next frame,
  * never inside the observer's own callback — there it is a ResizeObserver
  * loop, which WebKit raises as a page error on every title screen.
  */
-import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCipherLifecycle } from "./use-cipher-lifecycle.js";
 
 let observed: (() => void) | null = null;
 let frames: Map<number, FrameRequestCallback>;
@@ -93,5 +95,36 @@ describe("the wordmark's resize observer", () => {
     view.unmount();
     runFrames();
     expect(resize).not.toHaveBeenCalled();
+  });
+});
+
+describe("use artwork ready", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("keeps canvas work off the first keystrokes and only defers it once", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    vi.stubGlobal("performance", {
+      getEntriesByType: () => [{ type: "reload" }],
+      now: () => Date.now(),
+    });
+    const { result, unmount } = renderHook(useArtworkReady);
+    expect(result.current).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(250);
+      window.dispatchEvent(new Event("input"));
+      vi.advanceTimersByTime(250);
+    });
+    expect(result.current).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(result.current).toBe(true);
+    unmount();
+    expect(renderHook(useArtworkReady).result.current).toBe(true);
   });
 });
