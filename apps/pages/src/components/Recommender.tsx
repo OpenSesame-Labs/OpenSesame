@@ -53,6 +53,7 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useContext, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
+import { backupFile, fileScope } from "../lib/backup-file-sync.js";
 import { hasBackup } from "../lib/setup-suggestions.js";
 import { useIdentityConfigured } from "../lib/use-configured.js";
 import { useVault } from "../lib/vault/hooks.js";
@@ -314,7 +315,7 @@ export function Recommender(): null {
         integrationDrawn: (id) =>
           (id !== "backups" || !recommenderSeams.guest()) &&
           now.device.integrationDrawn(id),
-        backupSaved: recommenderSeams.backupSaved(),
+        backupSaved: backupCovered(trigger),
         recoveryKeySaved: recommenderSeams.recoveryKeySaved(),
         passwordResetBlocker,
       };
@@ -372,4 +373,14 @@ export function VaultOpenedSignal(): null {
     if (kept && !vaultJustCreated()) signalRecommendation("vault.opened");
   }, [kept]);
   return null;
+}
+
+// Post-save file choices already cover this recommendation.
+function backupCovered(trigger: RecommendationTrigger) {
+  const scope = fileScope(vaultStore.getSnapshot());
+  return (
+    (scope !== null &&
+      (trigger === "item.saved" || backupFile.state(scope) === "synced")) ||
+    recommenderSeams.backupSaved()
+  );
 }

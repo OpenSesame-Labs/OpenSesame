@@ -27,6 +27,7 @@ import {
   subscribeGatePresence,
 } from "../tutorial/gate-presence.js";
 import { AppHeader } from "./AppHeader.js";
+import { BackupReminder } from "./BackupFile.js";
 import { Crumbs } from "./Crumbs.js";
 import { DuressPresentationOverlay } from "./duress/DuressPresentationOverlay.js";
 import { KeymapSheet } from "./KeymapSheet.js";
@@ -149,6 +150,7 @@ function Shell({ children }: { children?: ReactNode }) {
           aria-live="polite"
         />
         <div className="recommendation-seat" ref={placeRecommendation} />
+        <BackupReminder />
         <Crumbs />
 
         <DuressPresentationOverlay />
