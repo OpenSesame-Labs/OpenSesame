@@ -1,12 +1,12 @@
 /** Settings → real backend sockets/native browser APIs → local encrypted vault. */
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { PIN, addBackupPin, sealLocalOnly } from "./lib/pages-journey.mjs";
 import { encryptedBackupRoundTrip } from "./lib/secret-backend-backup-browser.mjs";
 import { startBitwardenFixture } from "./lib/secret-backend-bitwarden-fixture.mjs";
-import { startSecretBackendAppServer } from "./lib/secret-backend-browser-server.mjs";
 import {
   backendCrud,
   connectBackend,
@@ -16,6 +16,7 @@ import {
   openBackend,
   saveBackend,
 } from "./lib/secret-backend-browser.mjs";
+import { startSecretBackendAppServer } from "./lib/secret-backend-browser-server.mjs";
 import {
   secretsManagerBrowser,
   secretsManagerEvidence,
@@ -36,6 +37,7 @@ import { nativeConnections } from "./lib/secret-backend-native-browser.mjs";
 import { coldOfflineBackendImport } from "./lib/secret-backend-offline-pwa.mjs";
 import { startPasswordstateFixture } from "./lib/secret-backend-passwordstate-fixture.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+import { syncedPasskey } from "./lib/synced-passkey.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(
@@ -148,8 +150,11 @@ try {
       record: h.record,
     });
     setStep(`${width}-configuration-inventory`);
+    const install = syncedPasskey();
+    await install(context, origin);
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
+    await addBackupPin(page, PIN);
     await enableBackendConnections(page, base);
     await inventory(page, width);
     await nativeConnections(page, {
@@ -195,6 +200,7 @@ try {
     });
     setStep(`${width}-encrypted-backup-restore`);
     await encryptedBackupRoundTrip(page, {
+      install,
       browser,
       origin,
       base,

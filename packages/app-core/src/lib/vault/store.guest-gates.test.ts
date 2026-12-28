@@ -5,6 +5,7 @@ import { isIsolatedGuestVaultId } from "../guest-vault-id.js";
 import { kvDelete, kvGet, kvSet } from "../kv.js";
 import { readGuestSessionPerson } from "../local-guest.js";
 import { GUEST_TOMB, HEADER_PATH, PERSONAL_TOMB, tombFileKey } from "../vfs.js";
+import { installTestPasskeys } from "./passkey.test-support.js";
 import { VaultStore } from "./store.js";
 
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
@@ -15,10 +16,21 @@ beforeEach(() => {
 });
 
 describe("isolated and protected guest vaults", () => {
+  beforeEach(() => {
+    installTestPasskeys();
+  });
+  it("refuses to make a guest durable with a PIN", async () => {
+    const store = new VaultStore();
+    await store.createGuest();
+    await expect(store.enrollPin("48291037")).rejects.toThrow(/passkey/);
+    expect(store.getSnapshot().guest).toBe(true);
+    expect(kvGet(tombFileKey(store.activeTomb(), HEADER_PATH))).toBeNull();
+    store.lock();
+  });
   it("refuses to create a protected vault directly in an empty guest scope", async () => {
     const store = new VaultStore();
     store.prepareGuestUnlock();
-    await expect(store.createWithPin("48291037")).rejects.toThrow(
+    await expect(store.createWithPasskey()).rejects.toThrow(
       /start a guest session/i,
     );
     expect(store.isUnlocked()).toBe(false);
@@ -40,7 +52,7 @@ describe("isolated and protected guest vaults", () => {
     const protectedId = store.activeTomb();
     const actor = readGuestSessionPerson();
     await store.saveItem(createItem("note", "Protected guest item"));
-    await store.enrollPin("48291037");
+    await store.enrollPasskey();
     await store.flushPendingWrites();
     store.lock();
 
@@ -51,7 +63,7 @@ describe("isolated and protected guest vaults", () => {
     store.lock();
 
     store.prepareGuestUnlock(protectedId);
-    await store.unlockWithPin("48291037");
+    await store.unlockWithPasskey();
     expect(store.getSnapshot().items.map((item) => item.name)).toContain(
       "Protected guest item",
     );
@@ -68,7 +80,7 @@ describe("isolated and protected guest vaults", () => {
     const store = new VaultStore();
     await store.createGuest();
     const guest = store.activeTomb();
-    await store.enrollPin("48291037");
+    await store.enrollPasskey();
     expect(kvGet(tombFileKey(guest, HEADER_PATH))).not.toBeNull();
     store.lock();
 
@@ -77,8 +89,8 @@ describe("isolated and protected guest vaults", () => {
     const snap = reopened.getSnapshot();
     expect(snap.tomb).toBe(guest);
     expect(snap.status).toBe("locked");
-    expect(snap.header?.unlocks?.pin).toBeTruthy();
-    await reopened.unlockWithPin("48291037");
+    expect(snap.header?.unlocks?.passkey).toBeTruthy();
+    await reopened.unlockWithPasskey();
     expect(reopened.isUnlocked()).toBe(true);
     expect(kvGet(HEADER_KEY)).toBe(JSON.stringify(header));
     reopened.lock();
@@ -88,10 +100,10 @@ describe("isolated and protected guest vaults", () => {
     const store = new VaultStore();
     await store.createGuest({ localOnly: true });
     const tomb = store.activeTomb();
-    await store.enrollPin("48291037");
+    await store.enrollPasskey();
     store.lock();
     store.prepareGuestUnlock(tomb);
-    await store.unlockWithPin("48291037");
+    await store.unlockWithPasskey();
     expect(isLocalOnlyGuest()).toBe(true);
     expect(readGuestSessionPerson()?.localOnly).toBe(true);
     store.lock();
@@ -101,11 +113,11 @@ describe("isolated and protected guest vaults", () => {
     const store = new VaultStore();
     await store.createGuest({ localOnly: true });
     const tomb = store.activeTomb();
-    await store.enrollPin("48291037");
+    await store.enrollPasskey();
     store.lock();
     kvDelete(tombFileKey(tomb, "config/guest-person"));
     store.prepareGuestUnlock(tomb);
-    await store.unlockWithPin("48291037");
+    await store.unlockWithPasskey();
     expect(isLocalOnlyGuest()).toBe(true);
     expect(readGuestSessionPerson()).toBeNull();
     store.lock();

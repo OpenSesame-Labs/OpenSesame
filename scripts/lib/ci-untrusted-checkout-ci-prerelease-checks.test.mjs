@@ -5,21 +5,10 @@
  * A job that carries github.token checks out the workflow SHA, never that tree.
  * The privileged materialize job uploads verified archives. Smoke downloads them.
  */
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { repoRootFromHere } from "./ci-changed-areas.mjs";
+import { checkouts, readWorkflow } from "./ci-checkout.test-support.mjs";
 
-const { parse } = createRequire(
-  new URL("../../node_modules/node_modules/", import.meta.url),
-)("yaml");
-
-const WORKFLOW = ".github/workflows/ci-prerelease-checks.yml";
-const root = repoRootFromHere();
-const yaml = readFileSync(join(root, WORKFLOW), "utf8");
-const workflow = parse(yaml);
-
+const { yaml, workflow } = readWorkflow("ci-prerelease-checks");
 const UNTRUSTED = [
   "changes",
   "behavior-verification",
@@ -38,12 +27,6 @@ const UNTRUSTED = [
   "mtls",
   "artifact-smoke",
 ];
-
-function checkouts(job) {
-  return (job.steps ?? []).filter((step) =>
-    step.uses?.startsWith("actions/checkout@"),
-  );
-}
 
 describe("ci-prerelease-checks untrusted checkout", () => {
   it("checks out the selected snapshot only from read-only jobs", () => {

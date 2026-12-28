@@ -5,7 +5,7 @@ import {
   AI_FIXTURE_MODEL,
 } from "./ai-connection-http-fixture.mjs";
 import { verifyAzureAiLifecycle } from "./azure-ai-browser-lifecycle.mjs";
-import { addCapabilities, unlockWithPin } from "./pages-journey.mjs";
+import { addCapabilities, unlockWithPasskey } from "./pages-journey.mjs";
 import { enableBackendConnections } from "./secret-backend-browser.mjs";
 
 const CASES = [
@@ -157,7 +157,7 @@ async function chooseAndColdReload(
   );
   await beforeReload();
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await visit(page, base, "settings/features/ai/support.local-ai");
   await expect(
     page.getByRole("combobox", { name: "Inference model", exact: true }),

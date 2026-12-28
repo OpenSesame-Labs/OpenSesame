@@ -16,7 +16,7 @@ import { placeSteps } from "./capture-place-steps.mjs";
 import { railSteps } from "./capture-rail-steps.mjs";
 import { routingSteps } from "./capture-routing-steps.mjs";
 import { pluginAndWalkSteps } from "./capture-settings-walk-steps.mjs";
-import { sealWithPin, unlockWithPin } from "./pages-journey.mjs";
+import { sealLocalOnly, unlockWithPasskey } from "./pages-journey.mjs";
 
 /**
  * Capture verbs for the network a person is on — a screen that answers
@@ -73,8 +73,8 @@ function keySteps() {
   };
 }
 
-async function sealPin(page) {
-  await sealWithPin(page);
+async function sealPasskey(page) {
+  await sealLocalOnly(page);
 }
 
 export function extraSteps({ press }) {
@@ -93,12 +93,12 @@ export function extraSteps({ press }) {
     ...routingSteps(),
     ...orgSignInSteps(),
     ...networkSteps(),
-    sealPin,
+    sealPasskey,
     /** Reload and unlock, for a change a device only picks up on a cold load. */
     async reloadUnlock(page) {
       await page.reload({ waitUntil: "networkidle" });
       await page.waitForTimeout(5200);
-      await unlockWithPin(page);
+      await unlockWithPasskey(page);
       await page.waitForTimeout(1400);
     },
     ...pluginAndWalkSteps(),

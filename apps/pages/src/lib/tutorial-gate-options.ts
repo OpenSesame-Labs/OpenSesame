@@ -15,6 +15,7 @@ import {
   registerGuidePredicates,
 } from "@opensesame/app-core/tutorial/registry/predicates.js";
 import { readGuidePredicate } from "@opensesame/app-core/tutorial/registry/state.js";
+import { featureEnv } from "../host/capability-artifacts.js";
 import { integrationDraws } from "../sections/settings/provider-tile-items.js";
 import { isTouchPointer } from "./gestures.js";
 import { installState } from "./install.js";
@@ -42,7 +43,7 @@ export function buildTutorialGateOptions(
   );
   const drawn = new Set(
     FEATURES.filter((feature) =>
-      isSwitchable(feature, plan, { identityApi }),
+      isSwitchable(feature, plan, featureEnv(identityApi)),
     ).map((feature) => `feature.${feature.id}`),
   );
   for (const integration of INTEGRATIONS) {

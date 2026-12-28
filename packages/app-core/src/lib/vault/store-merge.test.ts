@@ -10,10 +10,9 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import type { SealedSnapshot } from "./store-merge.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { VaultCorruptError, VaultStore } from "./store.js";
-
-const PASSWORD = "correct horse battery staple";
+import type { SealedSnapshot } from "./store-merge.js";
 
 function input(snapshot: SealedSnapshot) {
   return {
@@ -26,7 +25,7 @@ function input(snapshot: SealedSnapshot) {
 
 async function unlockedWith(...names: string[]) {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const ids: string[] = [];
   for (const name of names) {
     const item = createItem("note", name);

@@ -92,7 +92,7 @@ export function firstLoadGroup(apart, eligible) {
     },
     tags: ["$initial"],
     entriesAware: true,
-    entriesAwareMergeThreshold: 300_000,
+    entriesAwareMergeThreshold: 600_000,
     minShareCount: 2,
     priority: -1,
   };
@@ -138,7 +138,7 @@ export function sharedEntryGroup(main, callbacks, eligible) {
 
 /** The gate arrives after boot. Merge only its shared static dependencies,
  * leaving the entry documents and their dependencies in their own groups. */
-export function gateGroup(root, entries, eligible) {
+export function gateGroup(root, entries, eligible, name = "gate") {
   let shared;
   return {
     name: (id, api) => {
@@ -147,7 +147,7 @@ export function gateGroup(root, entries, eligible) {
         shared.delete(root);
         for (const early of staticClosure(entries, api)) shared.delete(early);
       }
-      return shared.has(id) && eligible(id) ? "gate" : undefined;
+      return shared.has(id) && eligible(id) ? name : undefined;
     },
     entriesAware: true,
     entriesAwareMergeThreshold: 300_000,

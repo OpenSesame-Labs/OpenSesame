@@ -1,4 +1,5 @@
 /** Explicit owners and clean storage for the store operation/lifecycle suites. */
+
 import { afterEach, beforeEach } from "vitest";
 import { kvDelete } from "../kv.js";
 import {
@@ -10,6 +11,7 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, PREFS_CONFIG_PATH, VaultStore } from "./store.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
 
@@ -36,9 +38,9 @@ export function newStore(): VaultStore {
   return store;
 }
 
-export async function unlockedStore(): Promise<VaultStore> {
+export async function passkeyStore(): Promise<VaultStore> {
   const store = newStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   return store;
 }
 

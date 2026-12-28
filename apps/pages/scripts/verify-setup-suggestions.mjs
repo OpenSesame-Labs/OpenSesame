@@ -8,7 +8,7 @@ import { expect } from "@playwright/test";
 import {
   activateCapabilitySwitch,
   chooseMinimal,
-  sealWithPin,
+  sealLocalOnly,
 } from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { alerts, contacts } from "./lib/setup-suggestion-identity.mjs";
@@ -359,7 +359,7 @@ try {
       // Start from Minimal to exercise the two missing-feature paths.
       if (name === "itemType" || name === "connections")
         await chooseMinimal(page);
-      await sealWithPin(page);
+      await sealLocalOnly(page);
       await walk(page, { visit, button, enable, link });
       assert.deepEqual(errors, []);
       console.log("PASS setup and first use", name);

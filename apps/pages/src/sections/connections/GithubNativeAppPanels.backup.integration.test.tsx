@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import {
   clearLocalBackupTarget,
   readLocalBackupTarget,
@@ -20,6 +21,7 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { stopVaultBackupObserver } from "@opensesame/app-core/lib/vault-backup-observer.js";
 import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
@@ -108,7 +110,7 @@ async function waitForWrites(count: number) {
   );
 }
 
-it("the full native parent composes the installed App summary once, selects a real repository, syncs ciphertext, and restores it into an independent cold PIN vault", async () => {
+it("the full native parent composes the installed App summary once, selects a real repository, syncs ciphertext, and restores it into an independent cold passkey vault", async () => {
   clearLocalBackupTarget("github");
   stopVaultBackupObserver();
   rememberLocalGithubApp({
@@ -186,7 +188,8 @@ it("the full native parent composes the installed App summary once, selects a re
   vaultStore.lock();
   await setActiveProject(destination.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.createWithPin("68391527");
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin("68391527");
   const kept = createItem("note", "Destination-only full-parent note");
   await vaultStore.saveItem(kept);
   const identity = await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
@@ -217,17 +220,10 @@ it("the full native parent composes the installed App summary once, selects a re
     "readOnly",
     true,
   );
-  fireEvent.change(screen.getByLabelText("Backup password or PIN"), {
-    target: { value: "83619472" },
-  });
   fireEvent.submit(restore);
   await screen.findByRole("img", {
     name: /items restored from encrypted backup/u,
   });
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   expect(vaultStore.getSnapshot().items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: kept.id }),

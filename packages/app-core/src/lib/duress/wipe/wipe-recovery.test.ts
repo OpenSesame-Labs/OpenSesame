@@ -15,6 +15,7 @@ import {
   offlineBackupFile,
   sealedVaultText,
 } from "../../vault/offline-backup-file.js";
+import { backupKey, sealTestVault } from "../../vault/passkey.test-support.js";
 import { vaultStore } from "../../vault/store.js";
 import { loadIncidentIntent } from "../incident/intent-journal.js";
 import { rejectionOf } from "../rejection.test-support.js";
@@ -72,8 +73,8 @@ afterEach(async () => {
 describe("a wiped device recovers", () => {
   it("seals a new vault, restores the backup, sees the code used, clears it, and arms a new one", async () => {
     allowRealWipe();
-    // The owner's vault, with something in it, and a backup made while they could.
-    await vaultStore.createWithPin(OLD_PIN);
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin(OLD_PIN);
     await vaultStore.saveItem(createItem("note", "Passport number"));
     await vaultStore.flushPendingWrites();
     const { header, tomb } = vaultStore.getSnapshot();
@@ -103,9 +104,8 @@ describe("a wiped device recovers", () => {
     expect(fenced()).toBeGreaterThan(0);
     expect(loadIncidentIntent()).not.toBeNull();
     expect(duressStatus()).toEqual({ armed: true, incidents: fenced() });
-
-    // (a) A brand-new vault seals on a held device, and is the owner's, not a guest's.
-    await vaultStore.createWithPin(NEW_PIN);
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin(NEW_PIN);
     const fresh = vaultStore.getSnapshot();
     expect(fresh.status).toBe("unlocked");
     expect(fresh.guest).toBe(false);
@@ -114,7 +114,7 @@ describe("a wiped device recovers", () => {
     // (b) The backup made before the wipe restores into it, with its own PIN.
     const added = await vaultStore.importSealed(
       sealedVaultText(backup),
-      OLD_PIN,
+      await backupKey(backup),
     );
     expect(added).toBe(1);
     expect(vaultStore.getSnapshot().items.map((item) => item.name)).toEqual([
@@ -145,7 +145,8 @@ describe("a wiped device recovers", () => {
 
   it("holds the fence while a real vault exists: nothing but the owner's own clear lifts it", async () => {
     allowRealWipe();
-    await vaultStore.createWithPin(OLD_PIN);
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin(OLD_PIN);
     expect(
       await enableDuressCode({
         code: WIPE_CODE,

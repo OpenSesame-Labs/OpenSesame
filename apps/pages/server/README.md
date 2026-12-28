@@ -159,3 +159,41 @@ Put the first in `apps/pages/.env.local` (dev) or `os-runtime-config.json`
 (deploy). Visit the https URL once in the approving browser and accept the
 dev certificate. Providers that accept plain loopback callbacks skip all of
 this — leave the callback base empty.
+
+## Telemetry relay
+
+Run the separate, memory-only process in a private interactive terminal.
+Pass the exact Pages origin, without a path or trailing slash.
+
+```sh
+node apps/pages/server/server.mjs telemetry https://app.example.org
+```
+
+Forward only `POST` and `OPTIONS /events` from your relay's HTTPS endpoint
+to `127.0.0.1:8790`. Preserve Origin and Content-Length, cap bodies at 512
+bytes, rate-limit intake and disable request and terminal logging. The proxy
+sees IP addresses. Origin checks restrict browsers but cannot authenticate
+events. Treat all counts as untrusted diagnostics. Keep console access private.
+
+This process only receives events. Starting it does not activate Pages
+collection. Check intake and playback with synthetic events by running
+`node --test apps/pages/server/test/body-limit.test.mjs`.
+
+In the relay terminal, enter `list` for event counts, errors, slow tasks
+(200 ms or longer where supported) and rounded DOM readiness in milliseconds
+(falling back to elapsed page time at activation). Enter `replay <id>` for
+ordered screen categories and events. Pauses are capped at two seconds and
+timestamps show original elapsed time. Enter `quit` to clear all data and exit.
+
+The relay holds up to 200 timelines of 500 events each, expiring 30 minutes
+after first receipt. Restarting the process discards all timelines.
+
+Build Pages with `VITE_OPENSESAME_TELEMETRY_RELAY=https://relay.example.org`.
+Use the canonical HTTPS origin allowed by policy and CSP. New personal-local
+installations offer a checked option after opening a vault. Applying the choice
+shares diagnostics unless unchecked. Escape declines. Existing choices stand. **Settings → Features → Telemetry**
+stops collection or starts a new timeline. Offline and excess events are dropped.
+
+To verify first-run choices and playback locally, build with `https://relay.example`
+and run `node apps/pages/server/test/body-limit.test.mjs --browser`. The harness
+intercepts synthetic events in memory.

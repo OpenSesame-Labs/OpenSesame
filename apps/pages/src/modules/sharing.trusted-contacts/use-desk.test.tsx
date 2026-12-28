@@ -1,4 +1,5 @@
 import { TRUSTED_CIRCLE_TYPE } from "@opensesame/app-core/lib/quorum/records.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 /** @vitest-environment jsdom */
 /**
@@ -6,8 +7,7 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
  * vault is locked, empty, a guest or a decoy, and for an open vault one set of
  * ports whose records follow the vault as it changes.
  */
-import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
-import { PERSONAL_TOMB } from "@opensesame/app-core/lib/vfs.js";
+import { PERSONAL_TOMB, vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import type { TypedItem } from "@opensesame/vault-core";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -18,11 +18,7 @@ import {
   useDesk,
   useUnreadableRecords,
 } from "./use-desk.js";
-import {
-  PASSWORD,
-  clearPersonalTomb,
-  records,
-} from "./vault-records.test-support.js";
+import { clearPersonalTomb, records } from "./vault-records.test-support.js";
 
 const seams = { ...vaultHooksSeams };
 
@@ -40,7 +36,7 @@ afterEach(async () => {
   await vaultStore.destroy();
 });
 
-const open = () => act(() => vaultStore.create(PASSWORD));
+const open = () => act(() => sealTestVault(vaultStore));
 
 describe("useDesk", () => {
   it("is the real desk until a test replaces it", () => {

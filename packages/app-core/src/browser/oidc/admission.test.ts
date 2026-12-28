@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { forgetAtRestKeyForTest } from "../../lib/at-rest/key.js";
 import { advanceAuthGeneration } from "../../lib/auth-generation.js";
 import { SETTINGS_PERSIST_KEY } from "../../lib/capability-connector-scope.js";
+import { loadSession, saveSession } from "../../lib/federation.js";
 import { configuredIdentitySessionTrusted } from "../../lib/federation-configured-token.js";
 import { readNativeFederationSession } from "../../lib/federation-native-session.js";
 import {
@@ -10,7 +11,6 @@ import {
   restoreAuthenticatedSession,
 } from "../../lib/federation-restoration.js";
 import { readFederationSessionJson } from "../../lib/federation-session-store.js";
-import { loadSession, saveSession } from "../../lib/federation.js";
 import {
   getIdentityConnectionRuntime,
   hydrateIdentityConnections,
@@ -219,13 +219,13 @@ it("real local PIN/password ceremony keeps locked ciphertext and identity while 
   await vaultStore.lock();
   expect(loadSession()).toBeNull();
 });
-it("real ordinary password unlock preserves original vault and clears local identity at the next explicit lock", async () => {
+it("real ordinary passkey unlock preserves original vault and clears local identity at the next explicit lock", async () => {
   const c = await localCeremony("password");
   const identity = await c.runtime.admit(c.proof, c.target);
   expect(vaultStore.getSnapshot().status).toBe("locked");
   await expect(vaultStore.unlock("wrong ordinary password")).rejects.toThrow();
   expect(loadSession()).toBe(identity);
-  await vaultStore.unlock("ordinary local test password");
+  await vaultStore.unlockWithPasskey();
   expect(material()).toBe(c.before);
   expect(kvGet("tomb/personal/body")).toBe(c.body);
   expect(loadSession()).toBe(identity);

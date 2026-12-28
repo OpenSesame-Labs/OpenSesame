@@ -15,6 +15,12 @@
  * import erases at build and carries no module edge.
  */
 
+import {
+  type BoundaryValue,
+  isJsonObject,
+  overlapCast,
+} from "@opensesame/os-domain";
+import { maybeLocalStore } from "../ports.js";
 import type { AuthenticationIntent } from "./ambient-auth/types.js";
 import type { CompletedSignIn } from "./federation.js";
 
@@ -151,4 +157,24 @@ export function isAmbientIntent(
   intent: AuthenticationIntent | undefined,
 ): intent is Extract<AuthenticationIntent, { kind: "ambient" }> {
   return intent?.kind === "ambient";
+}
+
+export const USER_AMBIENT_PREFERENCE_KEY = "opensesame:ambient-auth:preference";
+
+export function readUserAmbientPreference(): BoundaryValue | null {
+  try {
+    const raw = maybeLocalStore()?.getItem(USER_AMBIENT_PREFERENCE_KEY);
+    if (!raw) return null;
+    return overlapCast(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/** A loading hint only. The approved provider still evaluates full eligibility. */
+export function ambientBootRequested(deployment: BoundaryValue): boolean {
+  if (isJsonObject(deployment) && deployment.mode === "deployment-selected")
+    return true;
+  const local = readUserAmbientPreference();
+  return isJsonObject(local) && local.mode === "returning-opt-in";
 }

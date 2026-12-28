@@ -35,7 +35,10 @@ import {
   updateNativeConnector,
 } from "@opensesame/app-core/lib/native-connector-store.js";
 import { nativeOAuthGuard } from "@opensesame/app-core/lib/native-oauth-session.js";
-import { runtimeFixture } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import {
+  runtimeFixture,
+  sealRuntimeVault,
+} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   act,
@@ -57,7 +60,7 @@ async function setup(providerId = "deepgram", model = "nova-3") {
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("File", NodeFile);
   vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const http = await deepgramTlsFixture(
     providerId === "byo-ai"
       ? "https://operator.example/custom/runtime"

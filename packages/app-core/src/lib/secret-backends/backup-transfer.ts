@@ -9,7 +9,13 @@ import {
   exportRefusal,
   sealedVaultText,
 } from "../vault/offline-backup-file.js";
+import { passkeyUnlockRecords } from "../vault/passkey-unlock-session.js";
 import type { VaultStore } from "../vault/store.js";
+import {
+  getPasskeyUnlockCeremonyFor,
+  listPasskeyUnlockRecords,
+  unwrapVaultKeyWithPrf,
+} from "../vault/unlock-methods.js";
 import { localVaultSessionGuard } from "./local-vault-port.js";
 import {
   type SecretBackend,
@@ -181,7 +187,7 @@ export async function backUpVaultToSecretBackend(
 export async function restoreVaultFromSecretBackend(
   open: SecretBackendBackupHandle,
   reference: string,
-  secret: string | Uint8Array,
+  secret: string | Uint8Array | null,
   provided?: VaultBackupPort,
   assertCurrent?: () => void,
 ): Promise<number> {
@@ -204,13 +210,40 @@ export async function restoreVaultFromSecretBackend(
     operation();
     return guard.current();
   };
-  const unlock = secret instanceof Uint8Array ? secret.slice() : secret;
+  let unlock: string | Uint8Array | null =
+    secret instanceof Uint8Array ? secret.slice() : secret;
   try {
     checkDestination(port);
     check();
     const item = await open.backend.getItem(reference, open.session);
     check();
-    const count = await port.importSealed(backupText(item), unlock, {
+    const sealed = backupText(item);
+    // A null credential explicitly requests the backup's original passkey.
+    if (unlock === null) {
+      const { header } = readVaultFile(sealed);
+      const records = new Map(
+        [
+          ...listPasskeyUnlockRecords(header.unlocks),
+          ...passkeyUnlockRecords(header),
+        ].map((row) => [row.credentialIdB64, row]),
+      );
+      if (!records.size)
+        throw new SecretBackendError(
+          "unsupported",
+          "This backup has no passkey.",
+        );
+      const { record, prfOutput: prf } = await getPasskeyUnlockCeremonyFor([
+        ...records.values(),
+      ]);
+      try {
+        check();
+        unlock = await unwrapVaultKeyWithPrf(record, prf);
+      } finally {
+        new Uint8Array(prf).fill(0);
+      }
+      check();
+    }
+    const count = await port.importSealed(sealed, unlock, {
       adoptIdentity: false,
       assertCurrent: check,
     });

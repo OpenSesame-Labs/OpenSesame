@@ -20,8 +20,8 @@ The six baselines it enforces:
 
 | Baseline | What it captures |
 | --- | --- |
-| `pages-desktop.png` / `pages-mobile.png` | The create page of a fresh device: a password typed twice, Create my vault, and the other ways to start as links (ADR 0232) |
-| `vault-unlock-desktop.png` / `vault-unlock-mobile.png` | The device-PIN seal form behind "Use a passkey or PIN instead" (Device PIN, Confirm PIN) |
+| `pages-desktop.png` / `pages-mobile.png` | The create page of a fresh device: a WebAuthn passkey prompt, Create my vault, and the other ways to start as links (ADR 0232) |
+| `vault-unlock-desktop.png` / `vault-unlock-mobile.png` | The passkey chooser behind "Choose a passkey device" |
 | `vault-list-desktop.png` / `vault-list-mobile.png` | The empty vault, right after sealing |
 
 ## Running it locally
@@ -62,18 +62,12 @@ This drives `playwright test` (config: `playwright.config.ts`), which:
    (390×844, `devices["iPhone 13"]` with
    `isMobile`/`hasTouch`) — walking the first run a visitor walks today:
    the create page (`apps/pages/src/screens/FrontDoor.tsx`, `.door`), the
-   "Use a passkey or PIN instead" link to the seal form
-   (`apps/pages/src/screens/UnlockScreen.tsx`: select the PIN tab, fill
-   Device PIN and Confirm PIN, use the "Create vault with PIN" button, then put off
-   the recovery key; ADR 0232), and the vault
+   "Choose a passkey device" button, "Create vault with passkey" button, recovery and backup offers and vault
    (`apps/pages/src/sections/VaultSection.tsx`, `.vault`). Desktop shows
    the empty `"Your vault is empty"` list; phone opens its Sections tree with Vault
    expanded and all selected, retaining the empty list behind it. Both verify
    the unlocked vault and its empty state before capture. Every test gets a fresh browser context, so every run
-   is a true first run. The IP-address preview origin cannot host a WebAuthn
-   relying party, so enrollment offers PIN; the spec asserts it is selected and
-   master-password enrollment is absent (ADR 0180). The vault journey fills a
-   valid PIN and actually seals the device. Nothing is mocked: Pages calls no backend by default
+   is a true first run. The localhost preview uses a virtual CTAP2.1 authenticator with PRF. The spec rejects typed sealing and uses browser WebAuthn. Pages calls no backend by default
    (ADR 0090), so a request that leaves the preview origin, or an uncaught
    page error, fails the test. Service workers are blocked
    (`serviceWorkers: "block"`, as in the other Pages harnesses): a fresh
@@ -136,7 +130,7 @@ they're correct. In practice that means:
   all pixels, and these screens are mostly paper: a capture of a blank frame
   once passed `pages-mobile` inside 1.5%. `src/compare.ts` therefore also
   measures the diff against the content pixels alone (the 5% budget above),
-  and each capture asserts its landmark (the door's card, Device PIN, `.vault`)
+  and each capture asserts its landmark (the door's card, passkey chooser, `.vault`)
   is visible immediately before and after the screenshot. Keep that when
   adding a screen.
 - **Motion is frozen for capture.** An init script sets `animation: none` and

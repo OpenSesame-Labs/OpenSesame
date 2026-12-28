@@ -1,10 +1,14 @@
 /**
- * A master password changed on one device opens the vault on the others
+ * A passkey synced from one device opens the vault on the others
  * (ADR 0144), and nothing but a device holding the vault key can change it.
  */
+
 import { createItem, wrapVaultKeyWithPassword } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Host, configureHost, host } from "../../host.js";
+
+const credentials = new Map<string, Uint8Array<ArrayBuffer>>();
+
 import { SEALED_UNDER_ANOTHER_KEY } from "../vault/store-merge.js";
 import type { Device } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
@@ -45,6 +49,10 @@ async function device(name: string): Promise<Device> {
   // The fixture has memory files and no other tabs on this device. Do not
   // inherit Node's process-wide navigator.locks across physical devices.
   const deviceHost = testHost.createTestHost({ locks: undefined });
+  const { installTestPasskeys } = await import(
+    "../vault/passkey.test-support.js"
+  );
+  installTestPasskeys(credentials);
   const on = fixture.device(name);
   realms.set(on, {
     host: deviceHost,
@@ -77,23 +85,24 @@ function tick(minutes = 1): void {
   vi.setSystemTime(Date.now() + minutes * 60_000);
 }
 
-/** Set a device up from what the drive holds now, and open it with `password`. */
-async function adopt(on: Device, drive: MemoryDrive, password: string) {
+/** Set a device up from what the drive holds now, and open it with the synced passkey. */
+async function adopt(on: Device, drive: MemoryDrive) {
   const snapshot = drive.snapshot;
   if (!snapshot) throw new Error("the drive is empty");
   await onDevice(on, async () => {
     expect(await realmOf(on).adopt.adoptSnapshot(snapshot)).toBe("adopted");
     on.store.rehydrate();
-    await on.store.unlock(password);
+    await on.store.unlockWithPasskey();
   });
 }
 
 /** Lock, then try `password`: true when it opens the vault. */
-async function opensWith(on: Device, password: string): Promise<boolean> {
+async function opensWith(on: Device, password?: string): Promise<boolean> {
   return onDevice(on, async () => {
     on.store.lock();
     try {
-      await on.store.unlock(password);
+      if (password) await on.store.unlock(password);
+      else await on.store.unlockWithPasskey();
       return true;
     } catch (error) {
       if (error instanceof realmOf(on).vaultCore.WrongPasswordError) {
@@ -109,16 +118,17 @@ async function pairedDevices() {
   const laptop = await device("laptop");
   const phone = await device("phone");
   await onDevice(laptop, async () => {
-    await laptop.store.create(OLD);
+    await laptop.store.createWithPasskey();
     await laptop.store.enrollPin(PIN);
     await laptop.store.saveItem(createItem("note", "bank"));
   });
   await sync(laptop, drive);
-  await adopt(phone, drive, OLD);
+  await adopt(phone, drive);
   return { drive, laptop, phone };
 }
 
 beforeEach(() => {
+  credentials.clear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 });
@@ -127,39 +137,32 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("a master password changed on one device", () => {
-  it("opens the vault on the others, and the old one no longer does", async () => {
+describe("passkey-only sealing across devices", () => {
+  it("refuses a typed rekey and leaves the synced vault accessible", async () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
-    await onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
-    expect((await sync(laptop, drive)).pushed).toBe(true);
+    await expect(
+      onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW)),
+    ).rejects.toThrow(/passkey/);
+    await sync(laptop, drive);
     await sync(phone, drive);
-
-    expect(await opensWith(phone, OLD)).toBe(false);
-    expect(await opensWith(phone, NEW)).toBe(true);
-    // The phone's items are the vault's: same key, new password.
+    expect(await opensWith(phone, NEW)).toBe(false);
+    expect(await opensWith(phone)).toBe(true);
     expect(phone.store.getSnapshot().items.map((item) => item.name)).toEqual([
       "bank",
     ]);
-    // In step afterwards: taking the change in writes nothing new.
     expect(await sync(phone, drive)).toMatchObject({ pushed: false });
   });
-
-  it("is what a device set up later opens with", async () => {
-    const { drive, laptop } = await pairedDevices();
-    tick();
-    await onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
-    await sync(laptop, drive);
+  it("opens on a later device using only the synced passkey", async () => {
+    const { drive } = await pairedDevices();
     const tablet = await device("tablet");
-    await adopt(tablet, drive, NEW);
+    await adopt(tablet, drive);
+    expect(tablet.store.getSnapshot().header?.wrap).toBeUndefined();
     expect(tablet.store.getSnapshot().status).toBe("unlocked");
   });
-
-  it("keeps the PIN each device enrolled for itself", async () => {
-    const { drive, laptop } = await pairedDevices();
-    tick();
-    await onDevice(laptop, () => laptop.store.changeMasterPassword(OLD, NEW));
-    await sync(laptop, drive);
+  it("keeps the device PIN local", async () => {
+    const { laptop, phone } = await pairedDevices();
+    expect(phone.store.getSnapshot().header?.unlocks?.pin).toBeUndefined();
     await onDevice(laptop, async () => {
       laptop.store.lock();
       await laptop.store.unlockWithPin(PIN);
@@ -189,7 +192,7 @@ describe("what a drive cannot do", () => {
     };
     await sync(phone, drive);
     expect(await opensWith(phone, "the drive's own password")).toBe(false);
-    expect(await opensWith(phone, OLD)).toBe(true);
+    expect(await opensWith(phone)).toBe(true);
   });
 });
 
@@ -198,7 +201,7 @@ describe("a vault key rotated on another device", () => {
     const { drive, laptop, phone } = await pairedDevices();
     tick();
     await onDevice(laptop, () =>
-      laptop.store.protection.rotateCompromisedRoot({ password: OLD }),
+      laptop.store.protection.rotateCompromisedRoot({ passkey: true }),
     );
     // The laptop cannot merge the copy under the old key; it replaces it.
     expect(await sync(laptop, drive)).toMatchObject({ pushed: true });
@@ -212,7 +215,7 @@ describe("a vault key rotated on another device", () => {
 
     // Removed from the phone and set up from the drive, it opens again.
     await onDevice(phone, () => phone.store.destroy());
-    await adopt(phone, drive, OLD);
+    await adopt(phone, drive);
     expect(phone.store.getSnapshot().items.map((item) => item.name)).toEqual([
       "bank",
     ]);
@@ -220,24 +223,13 @@ describe("a vault key rotated on another device", () => {
   });
 });
 
-describe("a master password removed on one device", () => {
-  it("is removed where another way in remains, and kept where it is the only one", async () => {
-    const { drive, laptop, phone } = await pairedDevices();
-    const tablet = await device("tablet");
-    await adopt(tablet, drive, OLD);
-    // The tablet has a PIN of its own; the phone has only the password.
-    await onDevice(tablet, () => tablet.store.enrollPin(PIN));
-
-    tick();
-    await onDevice(laptop, () => laptop.store.removePassword());
-    await sync(laptop, drive);
-    await sync(tablet, drive);
-    await sync(phone, drive);
-
-    expect(await opensWith(tablet, OLD)).toBe(false);
-    await onDevice(tablet, () => tablet.store.unlockWithPin(PIN));
-    expect(tablet.store.getSnapshot().status).toBe("unlocked");
-    // Never stranded: the phone keeps the one way in it has.
-    expect(await opensWith(phone, OLD)).toBe(true);
-  });
+it("refuses password enrollment without stranding a passkey-only peer", async () => {
+  const { laptop, drive, phone } = await pairedDevices();
+  await expect(
+    onDevice(laptop, () => laptop.store.enrollPassword(NEW)),
+  ).rejects.toThrow(/passkey/);
+  await sync(laptop, drive);
+  await sync(phone, drive);
+  expect(await opensWith(phone, NEW)).toBe(false);
+  expect(await opensWith(phone)).toBe(true);
 });

@@ -1,7 +1,12 @@
 /** A real encrypted vault round trip through Connect into an independently sealed browser vault. */
 import { expect } from "@playwright/test";
-import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { PIN, waitOpen } from "./pages-journey.mjs";
+
+import {
+  PIN,
+  addBackupPin,
+  sealLocalOnly,
+  waitOpen,
+} from "./pages-journey.mjs";
 import {
   openBrowserBackup,
   verifyRestoredVaultContent,
@@ -19,15 +24,8 @@ import {
 
 const TARGET_PIN = "13579246";
 async function sealTarget(page) {
-  await openDeviceKeyForm(page);
-  await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(TARGET_PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(TARGET_PIN);
-  await page
-    .getByRole("button", { name: "Create vault with PIN", exact: true })
-    .click();
-  await waitOpen(page);
-  await remindMeLater(page);
+  await sealLocalOnly(page);
+  await addBackupPin(page, TARGET_PIN);
 }
 async function connectFixture(page, { base, preset, fixture, width }) {
   await openBackend(page, base, preset);
@@ -40,7 +38,18 @@ async function connectFixture(page, { base, preset, fixture, width }) {
 }
 async function targetRestore(
   browser,
-  { origin, base, presets, fixture, reference, source, width, record, check },
+  {
+    install,
+    origin,
+    base,
+    presets,
+    fixture,
+    reference,
+    source,
+    width,
+    record,
+    check,
+  },
 ) {
   const { page, context } = await newBackendPage(browser, {
     origin,
@@ -49,22 +58,16 @@ async function targetRestore(
     record,
   });
   try {
+    await install(context, origin);
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
     await sealTarget(page);
     await enableBackendConnections(page, base);
     const preset = presets.find((entry) => entry.providerId === "1password");
     await connectFixture(page, { base, preset, fixture, width });
     await page.getByLabel("Backup name or ID", { exact: true }).fill(reference);
-    await page.getByLabel("Backup password or PIN", { exact: true }).fill(PIN);
     await page
-      .getByRole("button", {
-        name: "Restore encrypted vault backup",
-        exact: true,
-      })
+      .getByRole("button", { name: "Restore with passkey", exact: true })
       .click();
-    await expect(
-      page.getByLabel("Backup password or PIN", { exact: true }),
-    ).toHaveValue("");
     await page
       .getByRole("img", {
         name: /^[1-9][0-9]* items restored from encrypted backup$/,
@@ -72,6 +75,7 @@ async function targetRestore(
       .waitFor({ timeout: 45_000 });
     await disconnectBackend(page);
     await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "PIN", exact: true }).click();
     await page.getByLabel("PIN", { exact: true }).fill(TARGET_PIN);
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await waitOpen(page);
@@ -164,7 +168,7 @@ async function verifyRestoredSnapshot(
 
 export async function encryptedBackupRoundTrip(
   page,
-  { browser, origin, base, presets, fixture, width, record, check },
+  { browser, install, origin, base, presets, fixture, width, record, check },
 ) {
   const preset = presets.find((entry) => entry.providerId === "1password");
   await connectFixture(page, { base, preset, fixture, width });
@@ -189,6 +193,7 @@ export async function encryptedBackupRoundTrip(
     `${width}: actual Connect item holds a verified canonical encrypted vault envelope without source PIN or item plaintext`,
   );
   await targetRestore(browser, {
+    install,
     origin,
     base,
     presets,

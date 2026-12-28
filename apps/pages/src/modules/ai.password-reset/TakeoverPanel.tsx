@@ -1,23 +1,19 @@
 import { useCallback, useRef, useState } from "react";
 import { useParams } from "react-router";
 import {
-  IconCheck,
   IconPause,
   IconPlay,
   IconRefresh,
   IconUser,
-  IconX,
 } from "../../components/Icons.js";
 import { useFailureNotice } from "../../components/use-failure-notice.js";
 import { useVisibleRefresh } from "../../lib/use-visible-refresh.js";
+import { type Act, HumanDriving } from "./TakeoverSteps.js";
 import {
   type AgentRun,
-  type ClaimedStep,
   type HookRecord,
   type TakeoverClient,
-  claimExpired,
   createHostTakeoverClient,
-  expectedOutcome,
   takeoverActions,
 } from "./takeover-client.js";
 
@@ -39,8 +35,6 @@ function stateWords(state: string): string {
       return state;
   }
 }
-
-type Act = (run: () => Promise<AgentRun> | Promise<void>) => Promise<void>;
 
 function useTakeoverRun(client: TakeoverClient, runId: string) {
   const [run, setRun] = useState<AgentRun | null>(null);
@@ -171,120 +165,6 @@ function ControlButtons(props: {
   );
 }
 
-function ClaimedStepCard(props: {
-  step: ClaimedStep;
-  busy: boolean;
-  settle: (outcome: { outcome: string; error?: string }) => void;
-  reacquire: () => void;
-}) {
-  const expected = expectedOutcome(props.step.request.step);
-  const expired = claimExpired(props.step);
-  return (
-    <div>
-      <p>
-        Step {props.step.seq}: {props.step.request.step ?? "step"}
-        {props.step.request.selector ? ` · ${props.step.request.selector}` : ""}
-        {props.step.request.url ? ` · ${props.step.request.url}` : ""}
-      </p>
-      <div className="keyed-row">
-        {expected === "done" ? (
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="I did this"
-            title="I did this"
-            disabled={props.busy}
-            onClick={() => props.settle({ outcome: "done" })}
-          >
-            <IconCheck size={18} />
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="I can't do this"
-          title="I can't do this"
-          disabled={props.busy}
-          onClick={() =>
-            props.settle({ outcome: "failed", error: "challenge" })
-          }
-        >
-          <IconX size={18} />
-        </button>
-        {expired ? (
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Reacquire step"
-            title="Reacquire step"
-            disabled={props.busy}
-            onClick={() => props.reacquire()}
-          >
-            <IconRefresh size={18} />
-          </button>
-        ) : null}
-      </div>
-      {expired ? (
-        <p>This claim has expired. Reacquire the step to finish it.</p>
-      ) : null}
-      {expected !== null && expected !== "done" ? (
-        <p>
-          This step expects a {expected} result from the page driver; this panel
-          never invents one.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function HumanDriving(props: {
-  busy: boolean;
-  act: Act;
-  client: TakeoverClient;
-  runId: string;
-}) {
-  const [step, setStep] = useState<ClaimedStep | null>(null);
-  const { act, client, runId } = props;
-  return (
-    <>
-      <p>
-        The browser session is yours — the agent cannot drive while you hold it.
-        Complete the challenge in the live session, then hand back. Anything you
-        do is recorded as your segment of the ceremony; passwords are never
-        shown or stored here.
-      </p>
-      {step === null ? (
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Check for a step"
-          title="Check for a step"
-          disabled={props.busy}
-          onClick={() =>
-            void act(async () => setStep(await client.claimStep(runId)))
-          }
-        >
-          <IconRefresh size={18} />
-        </button>
-      ) : (
-        <ClaimedStepCard
-          step={step}
-          busy={props.busy}
-          reacquire={() =>
-            void act(async () => setStep(await client.claimStep(runId)))
-          }
-          settle={(outcome) =>
-            void act(async () => {
-              await client.settleStep(runId, step.seq, outcome);
-              setStep(null);
-            })
-          }
-        />
-      )}
-    </>
-  );
-}
-
 function RunRecords({ records }: { records: HookRecord[] }) {
   if (records.length === 0) return null;
   return (
@@ -311,21 +191,32 @@ function RunRecords({ records }: { records: HookRecord[] }) {
  */
 export function TakeoverPanel({
   client: provided,
+  checkMail,
 }: {
   client?: TakeoverClient;
+  checkMail?: (job: string) => Promise<void>;
 }) {
   const { runId = "" } = useParams();
   const clientRef = useRef<TakeoverClient | null>(null);
   clientRef.current ??= provided ?? createHostTakeoverClient();
-  return <RunPanel key={runId} runId={runId} client={clientRef.current} />;
+  return (
+    <RunPanel
+      key={runId}
+      runId={runId}
+      client={clientRef.current}
+      checkMail={checkMail}
+    />
+  );
 }
 
 function RunPanel({
   runId,
   client,
+  checkMail,
 }: {
   runId: string;
   client: TakeoverClient;
+  checkMail?: (job: string) => Promise<void>;
 }) {
   const { run, records, busy, authenticated, act, verify } = useTakeoverRun(
     client,
@@ -368,6 +259,33 @@ function RunPanel({
           client={client}
           runId={runId}
         />
+      ) : null}
+      {authenticated &&
+      checkMail &&
+      run.job_id &&
+      takeoverActions(run).includes("claim") ? (
+        <div className="keyed-row">
+          <span>Check reset email</span>
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label="Check reset email"
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                const live = await client.getRun(runId);
+                if (
+                  live.job_id &&
+                  live.job_id === run.job_id &&
+                  takeoverActions(live).includes("claim")
+                )
+                  await checkMail(live.job_id);
+              })
+            }
+          >
+            <IconRefresh size={18} />
+          </button>
+        </div>
       ) : null}
       <RunRecords records={records} />
     </section>

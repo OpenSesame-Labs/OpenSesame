@@ -9,10 +9,9 @@ import {
   rehydrateProjects,
   setActiveProject,
 } from "./projects.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 import { VaultStore } from "./vault/store.js";
 import { listTombs, lockAllTombs } from "./vfs.js";
-
-const PASSWORD = "correct horse battery staple";
 
 afterEach(async () => {
   lockAllTombs();
@@ -25,7 +24,7 @@ async function personalWithTwoProjects() {
   rehydrateProjects();
   const store = new VaultStore();
   store.loadActiveProjectScope();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const work = await createProject("Work");
   await setActiveProject(work.id);
   await store.forkUnlockedIntoActiveScope();
@@ -41,13 +40,13 @@ describe("the list after unlock (ADR 0143)", () => {
     await setActiveProject(PERSONAL_PROJECT_ID);
     store.lock();
     store.loadActiveProjectScope();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     await hydrateProjectsFromVfs(PERSONAL_PROJECT_ID);
     const draft = await createProject("Draft");
     expect(listTombs()).toContain(draft.id);
     store.lock();
     store.loadActiveProjectScope();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     await hydrateProjectsFromVfs(PERSONAL_PROJECT_ID);
     expect(listProjects().map((p) => p.id)).toEqual([
       PERSONAL_PROJECT_ID,

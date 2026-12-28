@@ -1,4 +1,6 @@
+import * as passkeys from "../passkey-unlock-session.js";
 /** Completion holds delegate to actual cryptography; no owner or MAC is supplied. */
+
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -12,11 +14,11 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import { backupKey, sealTestVault } from "../passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
 import * as manifestAuth from "./manifest-auth.js";
 
-const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
 const stores: VaultStore[] = [];
@@ -37,7 +39,7 @@ function gate() {
 async function owner() {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.protection.ensureProtectionProjected();
   const item = vaultCore.createItem("note", "delegated generation control");
   item.notes = "genuine payload survives refused administration";
@@ -49,7 +51,7 @@ async function owner() {
 async function snapshot(store: VaultStore) {
   const header = store.getSnapshot().header;
   if (!header) throw new Error("The genuine owner has no header.");
-  const root = await vaultCore.unwrapRawVaultKeyFromPassword(header, PASSWORD);
+  const root = await backupKey(store.exportSealed());
   roots.push(root);
   return {
     header: kvGet(HEADER_KEY),
@@ -99,8 +101,8 @@ it("refuses an old preferred-protector operation after its genuine MAC completes
   const { store, item } = await owner();
   const record = store.protection
     .listProtectors()
-    .find((entry) => entry.kind === "password");
-  if (!record) throw new Error("The genuine owner has no password protector.");
+    .find((entry) => entry.kind === "webauthn-prf");
+  if (!record) throw new Error("The genuine owner has no passkey protector.");
   const before = await snapshot(store);
   const delivery = gate();
   const actualSeal = manifestAuth.sealAuthenticatedManifest;
@@ -124,7 +126,7 @@ it("refuses an old preferred-protector operation after its genuine MAC completes
   try {
     await delivery.entered;
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     delivery.release();
     await refusal;
     await assertUnchanged(store, before);
@@ -133,7 +135,7 @@ it("refuses an old preferred-protector operation after its genuine MAC completes
       record.protectorId,
     );
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);
@@ -145,14 +147,14 @@ it("refuses an old preferred-protector operation after its genuine MAC completes
   }
 });
 
-it("refuses an old rotation after its genuine password wrap completes in a fresh owner generation", async () => {
+it("refuses an old rotation after its genuine passkey wrap completes in a fresh owner generation", async () => {
   const { store, item } = await owner();
   const before = await snapshot(store);
   const delivery = gate();
-  const actualWrap = vaultCore.wrapVaultKeyWithPassword;
+  const actualWrap = passkeys.wrapVaultKeyWithCeremony;
   let once = true;
   const observe = vi
-    .spyOn(vaultCore, "wrapVaultKeyWithPassword")
+    .spyOn(passkeys, "wrapVaultKeyWithCeremony")
     .mockImplementation(async (...args) => {
       const pause = once;
       once = false;
@@ -164,7 +166,7 @@ it("refuses an old rotation after its genuine password wrap completes in a fresh
       return wrapped;
     });
   const pending = store.protection.rotateCompromisedRoot({
-    password: PASSWORD,
+    passkey: true,
   });
   const refusal = expect(pending).rejects.toMatchObject({
     code: "stale_operation",
@@ -172,17 +174,17 @@ it("refuses an old rotation after its genuine password wrap completes in a fresh
   try {
     await delivery.entered;
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     delivery.release();
     await refusal;
     await assertUnchanged(store, before);
     const epoch = store.getSnapshot().header?.protection?.rootEpoch;
     if (epoch === undefined)
       throw new Error("The genuine owner has no root epoch.");
-    await store.protection.rotateCompromisedRoot({ password: PASSWORD });
+    await store.protection.rotateCompromisedRoot({ passkey: true });
     expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(epoch + 1);
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);

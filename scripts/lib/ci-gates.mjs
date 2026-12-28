@@ -16,9 +16,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DRIVER_GATES } from "./ci-gate-drivers.mjs";
-
-export { DRIVER_GATES } from "./ci-gate-drivers.mjs";
-
 import {
   liveJoinFixturePath,
   relayJoinPath,
@@ -26,7 +23,7 @@ import {
   releaseKitPath,
 } from "./ci-gate-paths.mjs";
 
-export { liveJoinFixturePath, relayJoinPath };
+export { DRIVER_GATES, liveJoinFixturePath, relayJoinPath };
 /** The gates the bundle job's shards run, by shard name (`mobile-*` is one). */
 export const SHARD_GATES = [
   "budgets",

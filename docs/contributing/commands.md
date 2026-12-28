@@ -216,8 +216,8 @@ PLAYWRIGHT_CHROMIUM=<chromium-binary> \
 # first claim, or anything drawn over a new vault (ADR 0232). Four first-time
 # visitors (desktop, a late service worker, two phones) with tutorials on press
 # only what such a person would press. Fails unless every one has a vault that
-# opens again with its password, on one page load, with each mistake explained
-# beside the field. FIRST_VAULT_URL walks a deployed site instead of dist/;
+# opens again with its passkey and recovery key and can save a login password.
+# FIRST_VAULT_URL walks a deployed site instead of dist/;
 # FIRST_VAULT_OUT writes screenshots to an ignored folder.
 PLAYWRIGHT_CHROMIUM=<chromium-binary> \
   npm run verify:mobile -w @opensesame/pages

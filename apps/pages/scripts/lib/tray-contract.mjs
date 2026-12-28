@@ -79,7 +79,14 @@ export async function takeRefusal(page, timeout = 20000) {
     .first()
     .click();
   const sheet = page.getByRole("dialog", { name: "Notifications" });
-  const body = sheet.locator("article.notice-card--err p").first();
+  // A wipe can remount the gate, closing the sheet and moving the same
+  // refusal into the notification corner before the text is read.
+  const corner = page.locator(".notice-corner");
+  const body = sheet
+    .or(corner)
+    .locator("article.notice-card--err p")
+    .filter({ visible: true })
+    .first();
   await body.waitFor({ timeout });
   const text = (await body.innerText()).replace(/\s+/g, " ").trim();
   const dismiss = sheet.getByRole("button", { name: "Dismiss" });

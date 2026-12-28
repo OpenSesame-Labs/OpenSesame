@@ -96,7 +96,6 @@ async function configure(origin: string) {
 it("saves one native credential, cold reloads and uses unchanged shared backup/restore forms with real ciphertext", async (context) => {
   const o = await prepare();
   await vaultStore.enrollPin("83619472");
-  await vaultStore.removePassword();
   const source = createItem("secret", "Mounted Azure source");
   source.value = "azure-mounted-plaintext-canary";
   await vaultStore.saveItem(source);
@@ -160,14 +159,7 @@ it("saves one native credential, cold reloads and uses unchanged shared backup/r
   fireEvent.change(screen.getByLabelText("Backup name or ID"), {
     target: { value: id },
   });
-  fireEvent.change(screen.getByLabelText("Backup password or PIN"), {
-    target: { value: "83619472" },
-  });
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   await screen.findByRole("img", {
     name: "1 items restored from encrypted backup",
   });
@@ -221,7 +213,6 @@ it.each(["azure-sm", "azure-key-vault-secrets"])(
     const o = await prepare();
     bindNativeCleanupRuntime(o.fixture.activation);
     await vaultStore.enrollPin("83619472");
-    await vaultStore.removePassword();
     const ui = mount(undefined, providerId);
     const row = await configure(o.service.origin);
     ui.unmount();

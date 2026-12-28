@@ -2,6 +2,7 @@ import { WrongPasswordError, createVault } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvSet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
+import { installTestPasskeys } from "../../vault/passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import {
   GUEST_TOMB,
@@ -162,6 +163,8 @@ describe("the vault store while the device is held", () => {
   it("refuses the real PIN with the text a wrong PIN gets", async () => {
     const store = await lockedStore();
     await store.unlock(PASSWORD);
+    installTestPasskeys();
+    await store.enrollPasskey();
     await store.enrollPin(PIN);
     store.lock();
     const wrong = await messageOf(store.unlockWithPin("13572468"));
@@ -186,6 +189,8 @@ describe("the vault store while the device is held", () => {
     const store = await lockedStore();
     await store.createGuest();
     const guestTomb = store.activeTomb();
+    installTestPasskeys();
+    await store.enrollPasskey();
     await store.enrollPin(PIN);
     store.lock();
     store.rehydrate();

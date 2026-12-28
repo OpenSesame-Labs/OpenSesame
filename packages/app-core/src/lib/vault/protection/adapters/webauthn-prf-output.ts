@@ -99,12 +99,12 @@ export function requirePrfOutputFromExtension(
     if (prf?.enabled) {
       throw new PrfCeremonyError(
         "prf_enabled_without_output",
-        "This authenticator reported PRF enabled but returned no output. That is not a key — finish assertion, or use a PIN / password.",
+        "This authenticator reported PRF enabled but returned no output. Try another passkey that supports PRF.",
       );
     }
     throw new PrfCeremonyError(
       "prf_missing_output",
-      "This authenticator did not return a WebAuthn PRF result. Use a platform passkey that supports PRF, or unlock with a PIN / password.",
+      "This authenticator did not return a WebAuthn PRF result. Use a passkey that supports PRF.",
     );
   }
   assertUsablePrfOutput(first);
