@@ -42,16 +42,6 @@ function seedKey(tool) {
   return `mise-v2-\${{ runner.os }}-seed-main-${tool}-`;
 }
 
-function needsNode(step) {
-  return /\bnpm\s+(?:ci|run|exec)\b/u.test(runOf(step));
-}
-
-function needsRust(step) {
-  const uses = readString(step?.uses) ?? "";
-  if (uses.startsWith("Swatinem/rust-cache@")) return true;
-  return /\b(?:cargo|rustup)\s+/u.test(runOf(step));
-}
-
 function sparsePatterns(job) {
   const steps = Array.isArray(job?.steps) ? job.steps : [];
   for (const step of steps) {
@@ -105,8 +95,7 @@ function nativeDistributionRestoreUses(text) {
 /**
  * Installer workflows may not write an Actions cache, except the reviewed
  * native distribution: GHCR restores and saves it, and PWA CD uses the
- * restore-only cache action for the same path and key. install-mise-locked.pwa.test.mjs
- * checks the PWA steps. This file checks the GHCR steps.
+ * restore-only cache action for the same path and key.
  */
 function assertInstallerCacheWrites(name, text) {
   if (name === "cd-ghcr-publish.yml") {
@@ -195,17 +184,6 @@ function assertGhcrNativeDistributionCache(jobs) {
   assert.ok(prepareAt < uploadAt && uploadAt < saveAt, "save after upload");
 }
 
-// Every workflow that runs the installer, mapped to the test file that checks
-// its jobs in detail. A workflow that adopts the installer without an entry
-// here fails, so it cannot go uncovered.
-const coveredBy = new Map([
-  ["cd-ghcr-publish.yml", "install-mise-locked.test.mjs"],
-  ["cd-npm-cli.yml", "install-mise-locked.npm-cli.test.mjs"],
-  ["cd-pwa.yml", "install-mise-locked.pwa.test.mjs"],
-  ["cd-pwa-profile-proof.yml", "install-mise-locked.pwa.test.mjs"],
-  ["cd-pwa-stranded-dispatch.yml", "install-mise-locked.pwa.test.mjs"],
-]);
-
 function installerWorkflows() {
   return readdirSync(workflowDir).filter((name) =>
     read(join(".github/workflows", name)).includes(
@@ -214,43 +192,6 @@ function installerWorkflows() {
   );
 }
 
-/** Where a job's first checkout, its cache restore, bootstrap and first tool steps sit. */
-function stepPositions(steps) {
-  let checkoutAt = -1;
-  let restoreAt = -1;
-  let bootAt = -1;
-  let nodeAt = -1;
-  let rustAt = -1;
-  steps.forEach((step, index) => {
-    const uses = readString(step?.uses) ?? "";
-    const run = runOf(step).trim();
-    if (uses.startsWith("actions/checkout@") && checkoutAt < 0) {
-      checkoutAt = index;
-    }
-    if (isMiseRestore(step, uses)) restoreAt = index;
-    if (run === nodeBootstrap || run === rustBootstrap) bootAt = index;
-    if (nodeAt < 0 && run !== nodeBootstrap && needsNode(step)) {
-      nodeAt = index;
-    }
-    if (rustAt < 0 && run !== rustBootstrap && needsRust(step)) {
-      rustAt = index;
-    }
-  });
-  return { checkoutAt, restoreAt, bootAt, nodeAt, rustAt };
-}
-
-/** A sparse checkout must still carry the installer, its pins and the mise files. */
-function assertSparseCheckoutCoversInstaller(job, label) {
-  const patterns = sparsePatterns(job);
-  assert.equal(pathCoveredBySparseCheckout(scriptRel, patterns), true, label);
-  assert.equal(pathCoveredBySparseCheckout(pinsRel, patterns), true, label);
-  if (patterns.length > 0) {
-    assert.ok(patterns.includes("/mise.toml"), label);
-    assert.ok(patterns.includes("/mise.lock"), label);
-  }
-}
-
-/** Restoring the cache needs actions: read; the Rust build job holds actions: write. */
 function assertActionsPermission({ doc, id, job, label }) {
   if (job.permissions === undefined) {
     assert.equal(doc.permissions?.actions, "read", label);
@@ -262,81 +203,167 @@ function assertActionsPermission({ doc, id, job, label }) {
   }
 }
 
-/** One job: no tools means no bootstrap; otherwise checkout, restore, bootstrap, tools. */
-function assertJobBootstrapsLockedMise({ doc, name, id, job }) {
-  const steps = Array.isArray(job?.steps) ? job.steps : [];
-  const label = `${name}:${id}`;
-  const { checkoutAt, restoreAt, bootAt, nodeAt, rustAt } =
-    stepPositions(steps);
-  const tool = nodeAt >= 0 ? "node" : rustAt >= 0 ? "rust" : "";
-  assert.equal(nodeAt >= 0 && rustAt >= 0, false, label);
-  if (tool === "") {
-    assert.equal(restoreAt, -1, `${label} restores without tools`);
-    assert.equal(bootAt, -1, `${label} bootstraps without tools`);
-    return;
-  }
-  assert.ok(checkoutAt >= 0, label);
-  assert.ok(restoreAt > checkoutAt, `${label} restores after checkout`);
-  assert.ok(bootAt > restoreAt, `${label} bootstraps after restore`);
-  const needAt = tool === "node" ? nodeAt : rustAt;
-  assert.ok(needAt > bootAt, `${label} runs tools before locked mise`);
-  assert.equal(
-    runOf(steps[bootAt]).trim(),
-    tool === "node" ? nodeBootstrap : rustBootstrap,
-    label,
-  );
-  assertRestore(steps[restoreAt], tool, label);
-  assert.equal(steps[restoreAt].if, undefined, label);
-  assert.equal(steps[bootAt].if, undefined, label);
-  assertSparseCheckoutCoversInstaller(job, label);
-  assertActionsPermission({ doc, id, job, label });
+const node24 = "bash scripts/lib/install-mise-locked.sh node@24";
+const hurlBootstrap =
+  "bash scripts/lib/install-mise-locked.sh node@24 hurl@8.1.0";
+const runnerNode = "node scripts/release/cd-resolve-main-ci-run.mjs";
+
+const ghcr = "cd-ghcr-publish.yml";
+const npmCli = "cd-npm-cli.yml";
+const pwa = "cd-pwa.yml";
+const pages = [pwa, "cd-pwa-profile-proof.yml", "cd-pwa-stranded-dispatch.yml"];
+
+function expectedBootstrap(name, id, tool) {
+  if (name === ghcr) return tool === "rust" ? rustBootstrap : nodeBootstrap;
+  return name === pwa && id === "preview_smoke" ? hurlBootstrap : node24;
 }
 
+function detectTools(name, step, bootstraps) {
+  const uses = usesOf(step);
+  const run = runOf(step);
+  if (name === ghcr) {
+    const tools = [];
+    if (/\bnpm\s+(?:ci|run|exec)\b/u.test(run)) tools.push("node");
+    if (
+      uses.startsWith("Swatinem/rust-cache@") ||
+      /\b(?:cargo|rustup)\s+/u.test(run)
+    )
+      tools.push("rust");
+    return tools;
+  }
+  if (uses.includes("publish-npm-package")) return ["node"];
+  const command =
+    name === npmCli ? /\b(?:node|npm)\s+\S/u : /\b(?:node|npm|hurl)\s+\S/u;
+  return !bootstraps.includes(run.trim()) && command.test(run) ? ["node"] : [];
+}
+
+function checkToolOrder({ name, id, label, steps, boot, bootstraps }) {
+  const tools = new Set();
+  if (name === pwa && id === "proof")
+    assert.ok(
+      steps.some((step) => runOf(step).trim() === runnerNode),
+      label,
+    );
+  for (const [index, step] of steps.entries()) {
+    if (name === npmCli && usesOf(step).startsWith("actions/cache/restore@"))
+      assertRestore(step, "node", label);
+    const required = detectTools(name, step, bootstraps);
+    if (!required.length) continue;
+    for (const tool of required) tools.add(tool);
+    // Only the proof resolver runs on the runner's own Node before mise.
+    if (name === pwa && id === "proof" && runOf(step).trim() === runnerNode) {
+      assert.ok(index < boot, label);
+      assert.equal(step.if, undefined, label);
+    } else assert.ok(index > boot, `${label} runs tools before locked mise`);
+  }
+  return tools;
+}
+
+function checkJobSetup({ doc, name, id, job, label, steps, restore, boot }) {
+  const isGhcr = name === ghcr;
+  const patterns = sparsePatterns(job);
+  for (const file of [scriptRel, pinsRel])
+    assert.equal(pathCoveredBySparseCheckout(file, patterns), true, label);
+  if (name === npmCli) return;
+  for (const index of [restore, boot])
+    assert.equal(steps[index].if, undefined, label);
+  if (patterns.length) {
+    assert.ok(patterns.includes("/mise.toml"), label);
+    assert.ok(
+      patterns.includes("/mise.lock") ||
+        (!isGhcr && patterns.includes("mise.lock")),
+      label,
+    );
+  }
+  if (isGhcr) assertActionsPermission({ doc, id, job, label });
+  else {
+    const granted = (
+      job.permissions === undefined ? doc.permissions : job.permissions
+    )?.actions;
+    assert.ok(granted === "read" || granted === "write", label);
+  }
+}
+function assertJob(doc, name, id, job) {
+  const steps = Array.isArray(job?.steps) ? job.steps : [];
+  const label = `${name}:${id}`;
+  if (name === npmCli && id === "production") {
+    // This job only reports the publication policy.
+    assert.deepEqual(job.permissions, {});
+    assert.equal(steps.length, 1);
+    assert.match(runOf(steps[0]), /npm publication is disabled/);
+    assert.doesNotMatch(runOf(steps[0]), /secrets\.|inputs\.|npm publish/);
+    return;
+  }
+  const isGhcr = name === ghcr;
+  const isCli = name === npmCli;
+  const bootstraps = isGhcr
+    ? [nodeBootstrap, rustBootstrap]
+    : isCli
+      ? [node24]
+      : [node24, hurlBootstrap];
+  const checkout = steps.findIndex((step) =>
+    usesOf(step).startsWith("actions/checkout@"),
+  );
+  const restore = steps.findLastIndex((step) =>
+    isMiseRestore(step, usesOf(step)),
+  );
+  const boot = steps.findLastIndex((step) =>
+    bootstraps.includes(runOf(step).trim()),
+  );
+
+  const tools = checkToolOrder({ name, id, label, steps, boot, bootstraps });
+  if (!tools.size && !isCli) {
+    assert.equal(restore, -1, label);
+    assert.equal(boot, -1, label);
+    return;
+  }
+  assert.equal(tools.size, 1, label);
+  const tool = tools.has("rust") ? "rust" : "node";
+  assert.ok(checkout >= 0 && restore > checkout && boot > restore, label);
+  const expected = expectedBootstrap(name, id, tool);
+  assert.equal(runOf(steps[boot]).trim(), expected, label);
+  assertRestore(steps[restore], tool, label);
+
+  checkJobSetup({ doc, name, id, job, label, steps, restore, boot });
+}
+function checkWorkflow(name) {
+  const text = read(join(".github/workflows", name));
+  assert.doesNotMatch(text, /jdx\/mise-action/u, name);
+  assert.doesNotMatch(text, /uses:\s+actions\/cache@/u, name);
+  assert.doesNotMatch(text, /^[ \t]+cache:[ \t]+true[ \t]*$/mu, name);
+  assertInstallerCacheWrites(name, text);
+  const doc = parse(text);
+  const jobs = doc.jobs ?? {};
+  assert.ok(Object.keys(jobs).length > 0, name);
+  for (const [id, job] of Object.entries(jobs)) assertJob(doc, name, id, job);
+  if (name === ghcr) assertGhcrNativeDistributionCache(jobs);
+  if (name === pwa || name === npmCli) {
+    assert.equal(jobs.promotion_failed?.permissions?.actions, "read");
+    assert.equal(jobs.promotion_failed?.permissions?.contents, "write");
+  }
+  if (name === pwa) assert.equal(jobs.deploy?.permissions?.actions, undefined);
+}
+const cases = [
+  [
+    "covers GHCR CD toolchain jobs and saves only the pinned native distribution",
+    [ghcr],
+  ],
+  ["covers PWA CD jobs and does not save the cache", pages],
+  ["covers every cd-npm-cli job and does not save the cache", [npmCli]],
+];
 describe("locked mise bootstrap", () => {
   it("every workflow that runs the installer has a coverage test", () => {
-    const present = installerWorkflows();
-    assert.ok(present.length > 0);
-    for (const name of present) {
-      assert.ok(coveredBy.has(name), `${name} has no coverage test`);
-      const text = read(join(".github/workflows", name));
-      assert.doesNotMatch(text, /jdx\/mise-action/u, name);
-      assert.doesNotMatch(text, /^[ \t]+cache:[ \t]+true[ \t]*$/mu, name);
-      assertInstallerCacheWrites(name, text);
-    }
-    for (const [name, file] of coveredBy) {
-      assert.ok(present.includes(name), `${name} no longer runs the installer`);
-      assert.ok(
-        read(join("scripts/lib", file)).includes(name),
-        `${file}: ${name}`,
-      );
-    }
-  });
-
-  it("covers GHCR CD toolchain jobs and saves only the pinned native distribution", () => {
     const ci = read(".github/workflows/ci.yml");
-    assert.ok(ci.includes(`key: ${primaryKey("node")}`));
-    assert.ok(ci.includes(`key: ${primaryKey("rust")}`));
-    assert.ok(ci.includes(seedKey("node")));
-    assert.ok(ci.includes(seedKey("rust")));
-    assert.ok(ci.includes(legacyKey));
-    const required = ["cd-ghcr-publish.yml"];
-    const present = installerWorkflows();
-    for (const name of required) assert.ok(present.includes(name), name);
-    // Only this test's workflows: PWA CD has its own coverage test and its own
-    // invocation (install-mise-locked.pwa.test.mjs).
-    for (const name of required) {
-      const text = read(join(".github/workflows", name));
-      assert.doesNotMatch(text, /jdx\/mise-action/u, name);
-      assert.doesNotMatch(text, /uses:\s+actions\/cache@/u, name);
-      assert.doesNotMatch(text, /^[ \t]+cache:[ \t]+true[ \t]*$/mu, name);
-      const doc = parse(text);
-      const jobs = doc.jobs ?? {};
-      const ids = Object.keys(jobs);
-      assert.ok(ids.length > 0, name);
-      for (const id of ids) {
-        assertJobBootstrapsLockedMise({ doc, name, id, job: jobs[id] });
-      }
-      assertGhcrNativeDistributionCache(jobs);
+    for (const tool of ["node", "rust"]) {
+      assert.ok(ci.includes(`key: ${primaryKey(tool)}`));
+      assert.ok(ci.includes(seedKey(tool)));
     }
+    assert.ok(ci.includes(legacyKey));
+    assert.deepEqual(
+      installerWorkflows().sort(),
+      cases.flatMap(([, names]) => names).sort(),
+    );
   });
+  for (const [title, names] of cases)
+    it(title, () => names.forEach(checkWorkflow));
 });

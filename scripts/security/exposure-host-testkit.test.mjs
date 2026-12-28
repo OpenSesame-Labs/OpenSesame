@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   coverageViolations,
@@ -10,33 +9,21 @@ import {
   HOST_TESTKIT_CONTRACT,
   HOST_TESTKIT_CONTROLS,
 } from "../lib/exposure-host-testkit.mjs";
+import { encodeSourceDigest, validatePolicy } from "../lib/exposure-policy.mjs";
 import {
-  encodeSourceDigest,
-  exposureViolations,
-  parsePolicy,
-  validatePolicy,
-} from "../lib/exposure-policy.mjs";
-import {
-  POLICY,
-  assertBlocked,
-  assertClean,
-  gateFixture,
+  assertBindings,
+  assertCheckerDrift,
+  assertRefChecks,
+  assertSourceDrift,
+  assertUnclassifiedHelper,
+  matrix,
+  rules,
+  snapshot,
+  surface,
 } from "./exposure-gate-fixture.mjs";
-import { CHECKER_SOURCES } from "./exposure-matrix-gate.mjs";
 
 const ID = "host-testkit-listener";
-const baseline = parsePolicy(
-  readFileSync(new URL(`../../${POLICY}`, import.meta.url)),
-);
-const matrix = () => structuredClone(baseline);
-const row = (value, id = ID) => value.surfaces.find((item) => item.id === id);
-const rules = (value) =>
-  exposureViolations(validatePolicy(value)).map((issue) => issue.rule);
-const snapshot = (paths = []) => ({
-  paths: () => paths,
-  mode: () => "100644",
-  read: () => Buffer.alloc(0),
-});
+const row = (value, id = ID) => surface(value, id);
 
 test("the synthetic listener has its own mandatory, limited classification", () => {
   const value = matrix();
@@ -135,20 +122,7 @@ test("another listener cannot borrow the synthetic exception", () => {
 });
 
 test("every fixed implementation and regression must remain bound to the synthetic row", () => {
-  for (const role of ["implementation", "regressions"]) {
-    for (const path of HOST_TESTKIT_CONTRACT[role]) {
-      const value = matrix();
-      row(value)[role] = row(value)[role].filter((item) => item !== path);
-      if (!row(value, "host-listeners")[role].includes(path))
-        row(value, "host-listeners")[role].push(path);
-      assert.ok(
-        coverageViolations(value, snapshot()).includes(
-          `EM-BINDING: ${ID} is missing its ${role} binding ${path}`,
-        ),
-        path,
-      );
-    }
-  }
+  assertBindings(ID, HOST_TESTKIT_CONTRACT, "host-listeners");
 });
 
 test("testkit discovery covers nested test and support files within its bounded lane", () => {
@@ -177,29 +151,27 @@ test("a new helper hash on the production listener cannot steal the testkit boun
   value.sources[path] = encodeSourceDigest(sha256(Buffer.alloc(0)));
   validatePolicy(value);
   assert.ok(
-    coverageViolations(value, snapshot([path])).some((issue) =>
+    coverageViolations(value, snapshot(path)).some((issue) =>
       issue.startsWith(`EM-COVERAGE: unclassified protected source ${path};`),
     ),
   );
 });
 
 test("the actual gate rejects changes to fixture, guards and regressions", (t) => {
-  const f = gateFixture(t);
-  assertClean(f.run());
-  for (const path of [
-    "crates/gateway/src/testkit/mod.rs",
-    "crates/gateway/src/testkit/server.rs",
-    "crates/gateway/src/testkit/state.rs",
-    "crates/gateway/src/middleware/auth.rs",
-    "crates/connection-broker/src/constructor.rs",
-    "crates/gateway/tests/testkit.rs",
-    "crates/gateway/tests/host-consumer.test.ts",
-    "crates/connection-broker/src/constructor_tests.rs",
-  ]) {
-    f.write(path, `${f.read(path)}\n// unreviewed drift\n`);
-    assertBlocked(f.run(), /EM-DRIFT: reviewed implementation changed/u);
-    f.restore(path);
-  }
+  assertSourceDrift(
+    t,
+    [
+      "crates/gateway/src/testkit/mod.rs",
+      "crates/gateway/src/testkit/server.rs",
+      "crates/gateway/src/testkit/state.rs",
+      "crates/gateway/src/middleware/auth.rs",
+      "crates/connection-broker/src/constructor.rs",
+      "crates/gateway/tests/testkit.rs",
+      "crates/gateway/tests/host-consumer.test.ts",
+      "crates/connection-broker/src/constructor_tests.rs",
+    ],
+    /EM-DRIFT: reviewed implementation changed/u,
+  );
 });
 
 for (const path of [
@@ -208,27 +180,15 @@ for (const path of [
   "crates/gateway/src/testkit/test-support/helper.rs",
 ]) {
   test(`a new helper ${path} is rejected in worktree, index and commit snapshots`, (t) => {
-    const f = gateFixture(t);
-    f.write(path, "pub fn future_fixture() {}\n");
-    assertBlocked(f.run(), /EM-COVERAGE: unclassified protected source/u);
-    f.git(["add", path]);
-    assertBlocked(
-      f.run(["--staged"]),
-      /EM-COVERAGE: unclassified protected source/u,
+    const { f, rule } = assertUnclassifiedHelper(
+      t,
+      path,
+      "pub fn future_fixture() {}\n",
     );
-    const head = f.commit("unclassified testkit helper");
-    assertBlocked(
-      f.run(["--ref", head]),
-      /EM-COVERAGE: unclassified protected source/u,
-    );
+    assertRefChecks(f, f.commit("unclassified testkit helper"), rule);
   });
 }
 
 test("the fixture contract is an actual checker dependency", (t) => {
-  const f = gateFixture(t);
-  const path = "scripts/lib/exposure-host-testkit.mjs";
-  assert.ok(CHECKER_SOURCES.includes(path));
-  f.write(path, `${f.read(path)}\n// unstaged checker drift\n`);
-  assertBlocked(f.run(["--staged"]), /EM-CHECKER-SNAPSHOT/u);
-  assertBlocked(f.run(["--ref", f.head]), /EM-CHECKER-SNAPSHOT/u);
+  assertCheckerDrift(t, "scripts/lib/exposure-host-testkit.mjs");
 });
