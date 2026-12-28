@@ -8,9 +8,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { findChromium } from "./duress/find-chromium.mjs";
-import { isLinkCall } from "./lib/ambient-link-calls.mjs";
 import { prepareAmbientInstallation } from "./lib/ambient-sso-setup.mjs";
 import { doorGuest } from "./lib/front-door.mjs";
+
+// A local static chunk can contain "history" in its filename.
+function isLinkCall(url, origin, base) {
+  if (url.origin === origin && url.pathname.startsWith(`${base}assets/`))
+    return false;
+  return /link-identities|federated-session|history|claimProvisional/i.test(
+    url.pathname,
+  );
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.PAGES_VERIFY_DIST

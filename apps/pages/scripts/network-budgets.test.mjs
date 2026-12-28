@@ -160,11 +160,12 @@ it("rejects native methods and constructors captured before transport installati
 });
 
 it.each([
+  ["extra broker fetch", [""], /broker fetches exceeded/],
   ["one reset probe", [""], null],
   ["missing probe", [], /one reset probe/],
   ["duplicate probe", ["", ""], /one reset probe/],
   ["unrelated endpoint", ["poll"], /unapproved request/],
-])("checks synchronized backup requests with %s", async (_, paths, failure) => {
+])("checks static journeys with %s", async (scenario, paths, failure) => {
   const budgets = routedBudgets("static", origin, base);
   for (const [name, [, docs]] of Object.entries(journeys.static)) {
     const context = Object.assign(new EventEmitter(), {
@@ -182,6 +183,9 @@ it.each([
       send("document", "");
       send("fetch", "os-runtime-config.json");
     }
+    if (name === "broker" && scenario === "extra broker fetch")
+      for (let i = docs; i < 64; i++)
+        send("fetch", "assets/generated-data/catalog-abcdefgh.json");
     if (name === "syncedBackup")
       for (const path of paths) send("fetch", path, "HEAD");
   }

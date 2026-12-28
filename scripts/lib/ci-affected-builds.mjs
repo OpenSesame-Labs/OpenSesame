@@ -44,15 +44,8 @@ export const TRUNK_BUILD_CD_ONLY_PREFIXES = [
   "apps/pages/scripts/duress/",
 ];
 
-const TRUNK_BUILD_CD_ONLY_FILES = new Set([
-  "apps/pages/scripts/lib/static-origin-harness.mjs",
-]);
-
 export function isTrunkBuildCdOnlyPath(path) {
   const normalized = path.replaceAll("\\", "/").replace(/^\.\//, "");
-  if (TRUNK_BUILD_CD_ONLY_FILES.has(normalized)) {
-    return true;
-  }
   return TRUNK_BUILD_CD_ONLY_PREFIXES.some(
     (prefix) => normalized === prefix || normalized.startsWith(prefix),
   );

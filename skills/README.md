@@ -74,7 +74,7 @@ reviewed commits). Anything a build or gate depends on must be core.
 | [`verify-auth-formal`](verify-auth-formal/SKILL.md) | Maintain the Lean authorization model, its source correspondence, and the real-code conformance check. |
 | [`verify-formal-vault`](verify-formal-vault/SKILL.md) | The vault screen never says a second step is still waiting while the vault is open. |
 | [`verify-formal-proxy-lease`](verify-formal-proxy-lease/SKILL.md) | Tomb destroy waits until open leases are gone; stale releases never drop a newer generation. |
-| [`install-anti-slop`](install-anti-slop/SKILL.md) | Installing the anti-slop Oxlint plugin into another repository; its `assets/` mirror [`tools/oxlint/anti-slop`](../tools/oxlint/anti-slop) (`npm run test:anti-slop` checks they match), `install.mjs --no-tests` leaves the test suites out, and the asset's `MANIFEST.sha256` and `verify.mjs` let a consuming repository check its copy offline (`npm run anti-slop:manifest` regenerates the manifest). |
+| [`install-anti-slop`](install-anti-slop/SKILL.md) | Installing the anti-slop Oxlint plugin into another repository; `install.mjs` copies [`tools/oxlint/anti-slop`](../tools/oxlint/anti-slop), `--no-tests` leaves the test suites out, and the `MANIFEST.sha256` and `verify.mjs` it adds let a consuming repository check its copy offline (`npm run anti-slop:manifest` regenerates the manifest). |
 
 ## Reusable optional (third-party, in `.agents/skills/`)
 
