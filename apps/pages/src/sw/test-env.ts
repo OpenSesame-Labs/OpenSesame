@@ -70,6 +70,8 @@ export type DispatchedEvent = Readonly<
     data: JsonObject | string | FakePushData;
     source: FakeClient | null;
     request: Request;
+    clientId: string;
+    resultingClientId: string;
     respondWith: (response: Promise<Response>) => void;
     notification: FakeNotification;
   }>
@@ -332,9 +334,13 @@ export class FakeWorkerEnv {
   }
 
   /** Run the fetch handler for one request; `null` when it did not respond. */
-  async fetchEvent(request: Request): Promise<Response | null> {
+  async fetchEvent(
+    request: Request,
+    ids?: Partial<Pick<FetchEvent, "clientId" | "resultingClientId">>,
+  ): Promise<Response | null> {
     let answer: Promise<Response> | null = null;
     await this.dispatch("fetch", {
+      ...ids,
       request,
       respondWith: (response: Promise<Response>) => {
         answer = response;

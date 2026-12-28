@@ -61,6 +61,10 @@ break the build, first remove the dependency in the consumer, then change
 the provider and reconnect the consumer in a later PR. Before v1, never
 bridge the gap with compatibility code. Never require synchronized releases.
 
+At each restack and review, check the [pre-v1 rule](../../AGENTS.md#no-legacy-support-before-v1).
+Reject legacy support in both the implementation and its tests. Update stale
+callers, examples and test data to use the current contract.
+
 Use [GitHub stacked pull requests](https://docs.github.com/en/pull-requests/reference/stacked-prs-cli-commands)
 in the same repository. For example, with two existing branches in order
 from bottom to top, use a current GitHub CLI and run the following.
