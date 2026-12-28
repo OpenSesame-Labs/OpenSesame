@@ -2,10 +2,10 @@ import { DEVICE_CONNECTOR_KEYS } from "../device-connector-records.js";
 import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vaultStore } from "../vault/store.js";
+import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vfsFlush } from "../vfs.js";
 import { aiConnectionDraft } from "./presets.js";
 import { saveAiConnection } from "./runtime.js";
@@ -21,7 +21,7 @@ import { bindAiConnectionTransport } from "./transport.js";
 export async function savedImageFixture(
   provider: "stability" | "byo-ai" = "stability",
 ) {
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const baseUrl =
     provider === "stability"
       ? STABILITY_SD3_BASE
@@ -71,6 +71,6 @@ export async function coldSavedImageVault() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }

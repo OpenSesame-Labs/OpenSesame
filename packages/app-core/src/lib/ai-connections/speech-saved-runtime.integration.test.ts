@@ -12,10 +12,10 @@ import {
 } from "../native-connector-store.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vaultStore } from "../vault/store.js";
+import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vfsFlush } from "../vfs.js";
 import { aiDelegationAvailable } from "./delegation.js";
 import { aiConnectionProjection } from "./projection.js";
@@ -33,6 +33,7 @@ import {
 import { readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
 import type { AiConnectionDraft } from "./types.js";
+
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
@@ -53,7 +54,7 @@ function selected(id: string) {
     : null;
 }
 async function setup(providerId = "elevenlabs") {
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const http = await speechTlsFixture(
     providerId === "byo-ai"
       ? "https://operator.example/custom/runtime"
@@ -103,7 +104,7 @@ async function coldReload() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 it.each(["elevenlabs", "byo-ai"])(
