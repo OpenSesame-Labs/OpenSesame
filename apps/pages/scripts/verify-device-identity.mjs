@@ -19,7 +19,7 @@
 //      roll.
 //   D. Settings › General now draws the row.
 //   E. Every Settings section reads clean (the forbidden-copy gate).
-//   G. A member vault (password-sealed): the bound principal is the vault key's
+//   G. A member vault (passkey-sealed): the bound principal is the vault key's
 //      thumbprint; locked, every device route answers 423; unlocked again it is
 //      the same principal; a guest beside it is another principal and the
 //      member's bearer does not speak for it.
