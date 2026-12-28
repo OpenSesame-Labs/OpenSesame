@@ -1,6 +1,6 @@
 /**
  * `opensesame-id vault verify <file>` and `vault ls <file>` (ADR 0133 §5):
- * open a sealed vault export or offline backup with its master password,
+ * open a sealed vault export or offline backup with its enrolled credential,
  * through the same read path the Pages PWA uses, and print what may be shown
  * — the tomb, whether the body is bound to it, its revision, and each item's
  * name, kind and path. No field value is ever printed. The password is read
@@ -14,11 +14,15 @@ import {
   type OpenedVaultFile,
   VaultCorruptError,
   WrongPasswordError,
+  openVaultBody,
   openVaultFile,
+  readVaultFile,
+  summarizeVaultBody,
 } from "@opensesame/vault-core";
 import { emit } from "./output.js";
 import type { ParsedCommand } from "./parse.js";
 import { readPasswordFromTty } from "./tty-password.js";
+import { filePasskey } from "./vault-passkey.js";
 
 type VaultCommand = Extract<
   ParsedCommand,
@@ -51,10 +55,22 @@ export async function runVaultCommand(
   configureHost(createNodeHost());
   const text = await readFile(command.file, "utf8");
   const readPassword = deps?.readPassword ?? readPasswordFromTty;
-  const password = await readPassword("Master password: ");
   let opened: OpenedVaultFile;
   try {
-    opened = await openVaultFile(text, password);
+    const file = readVaultFile(text);
+    const raw = await filePasskey(file.header);
+    if (raw) {
+      try {
+        const { body, bound } = await openVaultBody(file, raw);
+        opened = summarizeVaultBody(file, body, bound);
+      } finally {
+        raw.fill(0);
+      }
+    } else
+      opened = await openVaultFile(
+        text,
+        await readPassword("Master password: "),
+      );
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     process.stderr.write(`${refusal(error)}\n`);
