@@ -13,19 +13,19 @@ import {
 } from "./native-connector-store.js";
 import type { NativeProviderTransport } from "./native-connector-transport.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
-import { nativeOAuthClientClassification } from "./native-oauth-client-config.js";
 import {
   CLIENT_SECRET,
   nativeOAuthClientFixture,
 } from "./native-oauth-client.test-support.js";
+import { nativeOAuthClientClassification } from "./native-oauth-client-config.js";
 import { createNativeOAuthResourceDriver } from "./native-oauth-resource-driver.js";
 import {
   nativeOAuthGuard,
   requireNativeOAuthRecord,
 } from "./native-oauth-session.js";
 import { localVaultSessionGuard } from "./secret-backends/local-vault-port.js";
-import { runtimePassword } from "./secret-backends/runtime.test-support.js";
 import { vaultStore } from "./vault/store.js";
+
 const closes: (() => Promise<void>)[] = [];
 const operations: Promise<unknown>[] = [];
 afterEach(async () => {
@@ -217,7 +217,7 @@ it("does not deliver a held resource response after the original vault locks and
   const rejected = expect(operation).rejects.toThrow();
   await f.entered.promise;
   vaultStore.lock();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   f.release.resolve();
   await rejected;
   const record = requireNativeOAuthRecord(saved.connectionId);

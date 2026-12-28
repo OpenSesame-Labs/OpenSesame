@@ -7,8 +7,9 @@ import {
   updateDeviceConfigurationDurable,
 } from "../device-connector-records.js";
 import { kvGet } from "../kv.js";
-import { readVaultCredentials } from "../vault-credential-custody.js";
+import { backupKey } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import { readVaultCredentials } from "../vault-credential-custody.js";
 import { secretBackendCredentialTarget } from "./credential-custody.js";
 import { secretBackendDraft } from "./presets.js";
 import {
@@ -20,7 +21,6 @@ import {
   deferred,
   remoteDraft,
   runtimeFixture,
-  runtimePassword,
 } from "./runtime.test-support.js";
 import {
   readSecretBackendConnection,
@@ -93,7 +93,7 @@ it("keeps a BWS token in an actual vault credential, never in either public or d
     ),
   ).toBeNull();
   expect(
-    await vaultStore.importSealed(exported, runtimePassword, {
+    await vaultStore.importSealed(exported, await backupKey(exported), {
       adoptIdentity: false,
     }),
   ).toBe(1);
@@ -103,7 +103,7 @@ it("keeps a BWS token in an actual vault credential, never in either public or d
   expect(
     secretBackendRuntimeConfiguration(saved.connectionId, tomb),
   ).toBeNull();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   expect(actualCredentials(saved.connectionId).fields.get("token")).toBe(token);
 });
 

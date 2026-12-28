@@ -7,11 +7,7 @@ import { kvForgetAll } from "../kv.js";
 import { vaultStore } from "../vault/store.js";
 import { secretBackendCredentialTarget } from "./credential-custody.js";
 import { saveSecretBackendConnection } from "./runtime.js";
-import {
-  remoteDraft,
-  runtimeFixture,
-  runtimePassword,
-} from "./runtime.test-support.js";
+import { remoteDraft, runtimeFixture } from "./runtime.test-support.js";
 import { validateSecretBackendDraft } from "./schema.js";
 import {
   hydrateSecretBackendConnections,
@@ -59,7 +55,7 @@ it("uses a separate actual vault Token for inventory encryption and cold-reloads
   );
   vaultStore.lock();
   kvForgetAll();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await hydrateSecretBackendConnections();
   expect(
     secretBackendRuntimeConfiguration(saved.connectionId, tomb)?.encryptionKey,
