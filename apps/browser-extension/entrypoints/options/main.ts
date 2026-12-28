@@ -109,11 +109,18 @@ async function disarm(origin: string) {
   await render();
 }
 
+let update: ReturnType<typeof setTimeout> | undefined;
 async function render() {
+  clearTimeout(update);
   const now = await status().catch(() => null);
   if (!now) {
     say("The background worker did not answer.");
     return;
+  }
+  if (now.active.length || now.armed.length) {
+    update = setTimeout(() => {
+      if (!document.hidden) void render();
+    }, 2000);
   }
   rows(el("ready"), [
     { text: "Host session", ok: now.session },
@@ -359,6 +366,9 @@ el("drive-arm").addEventListener("click", () => {
     .catch(() => say("Could not confirm site access. Reload to check."));
 });
 
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void render();
+});
 bindProvider();
 bindVaultAppNavigation(kv, say);
 
