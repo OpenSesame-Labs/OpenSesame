@@ -182,7 +182,7 @@ describe("support panel", () => {
     const user = userEvent.setup();
     mount(
       fakeAgentAnswering(
-        "Identity, then Providers, then Register an IdP.\nsources: help.identity.account.add",
+        "Identity, then Providers, then Add a sign-in provider.\nsources: help.identity.account.add",
       ),
     );
     await openPanel(user);
@@ -190,17 +190,17 @@ describe("support panel", () => {
 
     expect(
       await screen.findByText(
-        "Identity, then Providers, then Register an IdP.",
+        "Identity, then Providers, then Add a sign-in provider.",
       ),
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Drawn from the written help: “How do I add someone to this deployment?”.",
+        "Drawn from the written help: “How do I let someone sign in?”.",
       ),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "Show me: Add an account to this deployment",
+        name: "Show me: Set up sign-in for others",
       }),
     ).toBeTruthy();
     expect(screen.queryByText(/sources:/)).toBeNull();
@@ -216,14 +216,14 @@ describe("support panel", () => {
     await openPanel(user);
     await ask(user, "how do I add a user?");
 
-    const note = await screen.findByText(/cited nothing from the written help/);
-    expect(note.textContent).toContain(
-      "“How do I add someone to this deployment?”",
+    const note = await screen.findByText(
+      /Check this reply against the written help/,
     );
-    expect(note.textContent).toContain("Register an IdP");
+    expect(note.textContent).toContain("“How do I let someone sign in?”");
+    expect(note.textContent).toContain("Add a sign-in provider");
     expect(
       screen.getByRole("button", {
-        name: "Show me: Add an account to this deployment",
+        name: "Show me: Set up sign-in for others",
       }),
     ).toBeTruthy();
   });
@@ -234,9 +234,7 @@ describe("support panel", () => {
     await openPanel(user);
     await ask(user, "zzyzx quux?");
     expect(
-      await screen.findByText(
-        /it is unverified: a control it names may not exist/,
-      ),
+      await screen.findByText(/written help couldn’t confirm this answer/),
     ).toBeTruthy();
   });
 
@@ -295,7 +293,7 @@ describe("support panel", () => {
     await ask(user, "how do I add a connection");
 
     expect(await screen.findByText("Connections is the place.")).toBeTruthy();
-    await expectInTray(/refused before anything ran/i);
+    await expectInTray(/walkthrough couldn’t start. Nothing ran/i);
     // Nothing was drawn: a program that does not compile never reaches a run.
     expect(built.renderer.calls).toHaveLength(0);
   });
@@ -325,7 +323,7 @@ describe("support panel", () => {
       ).toBeTruthy(),
     );
     const notice = listNotices().find((n) => n.id === "support.failure");
-    expect(notice?.body).toContain("did not arrive in one piece");
+    expect(notice?.body).toContain("was incomplete");
     // No code, no stack, nothing internal.
     expect(notice?.body).not.toContain("AGENT_PROTOCOL_ERROR");
     expect(screen.queryByRole("alert")).toBeNull();
