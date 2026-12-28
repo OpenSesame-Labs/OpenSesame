@@ -1,9 +1,12 @@
 import { type RefObject, useEffect } from "react";
+import {
+  injectedNowMs as dialNowMs,
+  prefersReducedMotion as dialPrefersReducedMotion,
+} from "../../lib/injected-clock.js";
 import type { CipherDialPhase } from "./CipherDial.js";
-import { dialNowMs, dialPrefersReducedMotion } from "./dial-time.js";
+import { paintDialStaticFrame } from "./draw-rings.js";
 import type { DialLayout } from "./layout-types.js";
 import { paintDialAnimatedFrame } from "./paint-dial-frame.js";
-import { paintDialStaticFrame } from "./paint-dial-static.js";
 
 export function useDialAnimation(input: {
   layoutRef: RefObject<DialLayout | null>;

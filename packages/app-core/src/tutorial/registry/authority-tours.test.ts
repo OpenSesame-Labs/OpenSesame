@@ -32,8 +32,9 @@ const TOURS = {
     "connections.catalog",
     "connections.back",
   ],
-  "connection.revoke": [
-    "connections.connected",
+  "connection.revoke": ["connections.connected"],
+  "connection.revoke.confirm": [
+    "connections.authorize",
     "connections.revoke",
     "connections.back",
   ],
@@ -99,6 +100,18 @@ describe("the Access, Connections and Identity tours", () => {
       expect(guideGoal(id)?.libraryOnly, id).toBe(true);
       expect(offered).not.toContain(id);
     }
+  });
+
+  it("keeps provider controls out of the connection list lesson", () => {
+    const list = guideGoal("connection.revoke")?.guide;
+    expect(list).toContain("Remove connection");
+    expect(list).not.toContain('focus "connections.revoke"');
+    const ids = (ready: boolean) =>
+      tutorialLibrary("/connections", {
+        holds: (id) => id !== "connections.can-revoke" || ready,
+      }).flatMap((group) => group.tutorials.map(({ goal }) => goal.id));
+    expect(ids(false)).not.toContain("connection.revoke.confirm");
+    expect(ids(true)).toContain("connection.revoke.confirm");
   });
 
   it("offer the revoke tour only while a connection is on the page", () => {

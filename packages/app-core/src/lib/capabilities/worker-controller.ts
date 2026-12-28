@@ -281,6 +281,13 @@ export function registerWorkerForPlan(
   }
   state.container = container;
   state.distribution = options.distribution;
+  let stopped = false;
+  state.offlineDeferred = !!options.offlineReady;
+  void options.offlineReady?.then(() => {
+    if (stopped) return;
+    state.offlineDeferred = false;
+    if (state.latest) syncPlan(state.latest);
+  });
   attachContainerListeners(container);
   // A page that starts under a worker learns which release that is; it is what
   // a later change of controller is compared with (`onControllerChange`).
@@ -305,6 +312,7 @@ export function registerWorkerForPlan(
     store.setOfflineSaved?.(saved);
   });
   return () => {
+    stopped = true;
     unsubscribe();
     stopSaved();
     state.recheckCancel?.();

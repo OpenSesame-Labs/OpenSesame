@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { workerStatus } from "./worker-controller.js";
 import {
   CORE_URL,
   FakeContainer,
@@ -10,6 +9,7 @@ import {
   restoreSeams,
   selection,
 } from "./worker/test-harness.js";
+import { workerStatus } from "./worker-controller.js";
 
 beforeEach(installSeams);
 afterEach(restoreSeams);
@@ -20,6 +20,33 @@ describe("plan assets and offline status", () => {
       "connectors.external/runtime",
       "notifications.web-push/worker",
     ],
+  });
+
+  it("checks the release immediately and saves only the latest plan on demand", async () => {
+    const container = new FakeContainer(CORE_URL);
+    const current = {
+      plan: richPlan,
+      selection: selection("selected-only"),
+      receipt: null,
+    };
+    const store = new FakeStore(current);
+    let start = () => {};
+    const ready = new Promise<void>((resolve) => {
+      start = () => resolve();
+    });
+    const { settled } = arm(container, store, undefined, ready);
+    await settled();
+    container.emit("message", { type: "WORKER_INFO", releaseId: "r1abc" });
+    store.set({ ...current, plan: plan({ planDigest: "sha256:next" }) });
+    await settled();
+    expect(container.posted).toEqual([{ type: "WORKER_HELLO" }]);
+    start();
+    await ready;
+    expect(container.posted).toHaveLength(2);
+    expect(container.posted[1]).toMatchObject({
+      type: "PLAN_ASSETS",
+      planDigest: "sha256:next",
+    });
   });
 
   it("posts only the hello that names the release when the selection is shell-only: no plan, no module ids", async () => {

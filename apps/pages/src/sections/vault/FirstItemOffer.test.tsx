@@ -209,6 +209,19 @@ describe("passwords", () => {
       ).toBeNull();
     });
 
+    it.each(["distributed", "permitted"] as const)(
+      "offers private text, not a password, when the types are not %s",
+      (fact) => {
+        types = { ...OFF, [fact]: false };
+        offer();
+        const save = screen.getByRole("link", { name: "Save private text" });
+        expect(save.className).toContain("btn--primary");
+        expect(save.getAttribute("href")).toBe("/vault/new");
+        expect(screen.queryByText(/Add your first password/)).toBeNull();
+        expect(screen.queryByText(/Turn on passwords/)).toBeNull();
+      },
+    );
+
     it("does not claim there are no passwords when the Account pack is on", () => {
       // Item types as a whole are off, but Account was switched on by itself.
       firstItemOfferSeams.accountCreatable = () => true;
