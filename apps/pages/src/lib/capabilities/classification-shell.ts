@@ -137,7 +137,6 @@ export const SHELL_RULES = [
   core("src/sandbox/", null, "the isolate host; never in a Pages build"),
   core("src/test-setup", null, "installs the app-core test host (ADR 0133)"),
   core("src/boot-transport", null, "boot never reaches the transport client"),
-  core("src/runtime-config.shipped", null, "the shipped runtime config file"),
   core(
     "src/no-source-toggle",
     null,
