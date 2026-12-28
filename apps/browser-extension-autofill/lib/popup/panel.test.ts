@@ -135,7 +135,7 @@ describe("the companion popup", () => {
     await settle();
     expect(p.calls).toEqual(["status"]);
     expect(els.mark.getAttribute("aria-label")).toBe(
-      "The browser did not grant this site",
+      "Allow site access in your browser",
     );
   });
 
