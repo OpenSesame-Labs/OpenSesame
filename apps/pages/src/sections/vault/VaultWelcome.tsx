@@ -43,10 +43,7 @@ export function VaultWelcome() {
       <div className="buffer buffer--ready">
         <VaultFace />
         <h2 className="buffer__line">Vault unlocked</h2>
-        <p>
-          Choose New item (+) to get started. Select a saved item to see its
-          details here.
-        </p>
+        <p>Choose New item (+) to save your first item.</p>
         <div className="buffer__shortcuts">
           <span>
             <kbd>n</kbd> New item
@@ -72,7 +69,7 @@ export function VaultWelcome() {
             ? "trash is empty"
             : what
               ? `no ${what} yet`
-              : "nothing sealed yet"}
+              : "nothing saved yet"}
         </p>
         <WelcomeKeys inTrash={inTrash} empty />
       </div>

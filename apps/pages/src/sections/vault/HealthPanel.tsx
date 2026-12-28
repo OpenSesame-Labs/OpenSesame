@@ -94,11 +94,8 @@ export function HealthPanel() {
           </p>
           <div className="note" ref={findingsRef}>
             <span>
-              {report.unchecked === 1
-                ? "This vault’s one password leaves"
-                : `All ${report.unchecked} passwords here leave`}{" "}
-              room for a pepper only you know, or came from an older version, so
-              the vault cannot score {report.unchecked === 1 ? "it" : "them"}.
+              Passwords can’t be checked if you type part yourself or saved them
+              with an older version.
             </span>
           </div>
         </div>
