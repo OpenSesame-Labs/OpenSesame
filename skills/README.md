@@ -1,5 +1,7 @@
 # skills/
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 Agent skills — self-contained instructions a coding agent loads for one kind
 of task. Each directory holds a `SKILL.md` with a `description` the agent
 matches against. This repo tracks no `.agents/` or other harness dot

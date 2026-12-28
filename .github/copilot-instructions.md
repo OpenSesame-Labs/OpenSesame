@@ -10,3 +10,5 @@ errors, and patch the hot-reloaded process. Do not hand off a URL or switch
 to a production `dist/` unless a merge gate was requested.
 
 See `skills/local-debug-session/SKILL.md`.
+
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.

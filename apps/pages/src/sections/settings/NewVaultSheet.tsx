@@ -54,7 +54,7 @@ export function NewVaultSheet({
               key: "Opens",
               value: shared
                 ? "with this vault's key, no extra prompt"
-                : "with a passkey, PIN or password of its own",
+                : "with a passkey of its own",
             },
             {
               key: "Name",

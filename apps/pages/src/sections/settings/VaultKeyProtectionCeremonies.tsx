@@ -140,25 +140,24 @@ export function AddKeyProtection({ onDone }: Done): ReactNode {
 function RotateCeremony({ onDone }: { onDone: () => void }): ReactNode {
   const store = useVaultStore();
   const { header } = useVault();
-  const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   // Read once, when the sheet opens: the rotation rewrites the header.
   const [keeps] = useState(() => rotationKeeps(header, checkWebauthnHost().ok));
-  const [lost] = useState(() => rotationLosses(header, keeps));
+  const [lost] = useState(() => rotationLosses(header, "passkey"));
+  if (keeps !== "passkey") {
+    return (
+      <p>
+        {header?.wrap && header.kdf
+          ? "Add and test a passkey, then remove the master password before rotating the vault key."
+          : "Open this vault on a host that supports passkeys to rotate its key."}
+      </p>
+    );
+  }
   const gone = lost.join(", ");
-  // A master password is proved against what is enrolled and wrapped anew. A
-  // vault without one is never given one (ADR 0180): it is re-keyed under a
-  // new passkey, or a new PIN where the browser cannot make a passkey.
-  const typed = keeps !== "passkey";
-  const ready = !typed || secret.length > 0;
-  const effect = {
-    password: "A new vault key; the master password is wrapped anew",
-    passkey: "A new vault key; a new passkey opens it",
-    pin: "A new vault key; the new PIN opens it",
-  }[keeps];
+  const effect = "A new vault key opens with a new passkey.";
   return (
     <CeremonyShell
-      ok={ready}
+      ok
       name="Rotate compromised vault key"
       facts={[
         { key: "Effect", value: effect },
@@ -168,18 +167,12 @@ function RotateCeremony({ onDone }: { onDone: () => void }): ReactNode {
         label: "Rotate",
         icon: <IconRefresh size={18} />,
         busy,
-        disabled: busy || !ready,
+        disabled: busy,
         tone: "danger",
         onClick: () => {
           setBusy(true);
           void runCaught(async () => {
-            await store.protection.rotateCompromisedRoot(
-              keeps === "password"
-                ? { password: secret }
-                : keeps === "pin"
-                  ? { pin: secret }
-                  : { passkey: true },
-            );
+            await store.protection.rotateCompromisedRoot({ passkey: true });
             status(
               "info",
               "Keys to this vault",
@@ -191,20 +184,7 @@ function RotateCeremony({ onDone }: { onDone: () => void }): ReactNode {
           }, "Could not rotate the vault key.").finally(() => setBusy(false));
         },
       }}
-    >
-      {typed ? (
-        <FieldShell
-          label={keeps === "password" ? "Master password" : "New PIN"}
-          type="password"
-          value={secret}
-          onValueChange={setSecret}
-          autoComplete={
-            keeps === "password" ? "current-password" : "new-password"
-          }
-          mono
-        />
-      ) : null}
-    </CeremonyShell>
+    />
   );
 }
 
