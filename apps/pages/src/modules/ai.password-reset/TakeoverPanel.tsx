@@ -319,15 +319,24 @@ export function TakeoverPanel({
   const { runId = "" } = useParams();
   const clientRef = useRef<TakeoverClient | null>(null);
   clientRef.current ??= provided ?? createHostTakeoverClient();
-  return <RunPanel key={runId} runId={runId} client={clientRef.current} />;
+  return (
+    <RunPanel
+      key={runId}
+      runId={runId}
+      client={clientRef.current}
+      checkMail={checkMail}
+    />
+  );
 }
 
 function RunPanel({
   runId,
   client,
+  checkMail,
 }: {
   runId: string;
   client: TakeoverClient;
+  checkMail?: (job: string) => Promise<void>;
 }) {
   const { run, records, busy, authenticated, act, verify } = useTakeoverRun(
     client,
