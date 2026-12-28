@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { chromium, devices } from "@playwright/test";
 /**
  * Could a person who has never seen this app get a vault? (ADR 0232)
  *
@@ -21,7 +16,10 @@ import { chromium, devices } from "@playwright/test";
  * FIRST_VAULT_URL walks a deployed site instead of the local build.
  * FIRST_VAULT_OUT keeps screenshots.
  */
-import { continueWithoutBackup } from "./lib/front-door.mjs";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, devices } from "@playwright/test";
 import { serve } from "./lib/push-worker-harness.mjs";
 
 const dist = path.resolve(
@@ -159,8 +157,10 @@ async function keepTheRecoveryKey(page, walk) {
   const key = await shown.innerText();
   await onPaper(page, key);
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
-  await continueWithoutBackup(page);
   await sheet.waitFor({ state: "detached", timeout: 10_000 });
+  await page
+    .getByRole("button", { name: "Continue without a backup" })
+    .click();
   return key;
 }
 
