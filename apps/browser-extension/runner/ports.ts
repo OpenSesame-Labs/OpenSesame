@@ -19,6 +19,8 @@ export interface StepPages {
     task: FormTask,
     action?: FormAction,
   ): Promise<Observation>;
+  handoff?(): Promise<"verification" | "authenticator" | "provider" | null>;
+  focusForUser?(): Promise<void>;
   account?(url: string, username: string): Promise<boolean>;
   /** Load `url` in the run's tab. `navigation` when it ended anywhere but the run's origin. */
   navigate(url: string): Promise<"ok" | "navigation" | "timeout">;
