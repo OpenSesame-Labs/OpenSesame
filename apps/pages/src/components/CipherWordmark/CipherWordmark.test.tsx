@@ -130,3 +130,9 @@ describe("CipherWordmark", () => {
     ref.current?.replay();
   });
 });
+
+it("uses the vector mark without a canvas for the lightweight hero", () => {
+  const { container } = render(<CipherWordmark lightweight size={32} />);
+  expect(container.querySelector("svg")).toBeTruthy();
+  expect(container.querySelector("canvas")).toBeNull();
+});

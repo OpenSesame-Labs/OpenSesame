@@ -1,4 +1,5 @@
 /** No registration until a relay is configured and the loader approves the lease. */
+import { TELEMETRY_COLLECTOR_PURPOSE } from "@opensesame/app-core/lib/capabilities/catalog-optional-services.js";
 import type {
   ApprovedCapabilityContext,
   CapabilityRuntime,
@@ -88,7 +89,7 @@ function monitor(
         },
         {
           capability: CAPABILITY,
-          purpose: "an operator-configured telemetry collector",
+          purpose: TELEMETRY_COLLECTOR_PURPOSE,
         },
       )
       .catch(() => undefined)
