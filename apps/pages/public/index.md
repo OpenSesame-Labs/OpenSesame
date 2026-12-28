@@ -1,8 +1,8 @@
 # OpenSesame
 
-An all-in-one authorization fabric for the agentic era.
+A secure vault for you and your agents
 
-Keep passwords on your device. Choose what apps and agents can do without giving them your password.
+Keep your passwords on this device. Choose what apps and agents can do without sharing your password.
 
 ## What you can do
 
