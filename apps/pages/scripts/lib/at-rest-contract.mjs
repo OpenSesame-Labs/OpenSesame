@@ -258,11 +258,7 @@ function indexedDbValues(page) {
     const values = [];
     let keyExtractable = null;
     for (const { name } of await indexedDB.databases()) {
-      if (
-        !name?.startsWith("opensesame-") &&
-        name !== "opensesame.backup-files"
-      )
-        continue;
+      if (!name?.startsWith("opensesame-")) continue;
       const db = await settle(indexedDB.open(name));
       for (const store of db.objectStoreNames) {
         const rows = await settle(
@@ -273,16 +269,8 @@ function indexedDbValues(page) {
             keyExtractable = row.wrappingKey?.extractable ?? null;
             continue;
           }
-          if (
-            name === "opensesame.backup-files" &&
-            Object.keys(row).sort().join() !== "handle,sealed"
-          )
-            throw new Error("Unexpected backup file metadata");
           const text = String(row.sealed ?? JSON.stringify(row));
-          values.push({
-            where: `idb:${name}/${store}/${row.id ?? "binding"}`,
-            text,
-          });
+          values.push({ where: `idb:${name}/${store}/${row.id}`, text });
         }
       }
       db.close();
@@ -341,7 +329,7 @@ export async function checkNothingInTheClear(
   );
 }
 
-/** Only dedicated deployments may retain access to a user-chosen file. */
+/** No deployment should store a writable file handle in IndexedDB. */
 export async function hasBackupDatabase(page) {
   return page.evaluate(async () =>
     (await indexedDB.databases()).some(
@@ -351,20 +339,11 @@ export async function hasBackupDatabase(page) {
 }
 
 export async function checkBackupStorage(page, check, forbidden) {
-  const durable =
-    process.env.PAGES_DEPLOYMENT_PROFILE === "dedicated_origin" &&
-    new URL(page.url()).origin === process.env.PAGES_CANONICAL_ORIGIN;
   check(
-    (await hasBackupDatabase(page)) === durable,
-    "file access follows the deployment profile",
+    !(await hasBackupDatabase(page)),
+    "file access stays in the current tab",
   );
-  await checkNothingInTheClear(
-    page,
-    check,
-    forbidden,
-    durable ? ["idb:opensesame.backup-files/bindings/binding"] : [],
-  );
-  return durable;
+  await checkNothingInTheClear(page, check, forbidden, []);
 }
 
 export const BACKUP_FIXTURE = "fixture-vault.backup.json";

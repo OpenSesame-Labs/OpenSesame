@@ -292,18 +292,14 @@ async function save(page, name, secret) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
-async function reopenFileSync(page, origin, base, durable) {
+async function reopenFileSync(page, origin, base) {
   await lockVault(page);
   await page.goto(origin + base, { waitUntil: "networkidle" });
   await unlockWithPin(page);
   await nativeVisit(page, base, BACKUPS);
-  if (!durable)
-    await page
-      .getByRole("button", { name: "Sync to file", exact: true })
-      .click();
+  await page.getByRole("button", { name: "Sync to file", exact: true }).click();
   const stop = page.getByRole("button", { name: "Stop sync" });
-  if (!durable) await expect(stop).toBeFocused();
-  else await expect(stop).toBeEnabled();
+  await expect(stop).toBeFocused();
 }
 
 async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
@@ -331,8 +327,8 @@ async function syncBackup({ h, browser, ORIGIN, BASE }, canary) {
       .poll(async () => changedBody(await read(page), initial))
       .toBe(true);
     const created = await read(page);
-    const durable = await checkBackupStorage(page, h.check, [FIRST, OLD]);
-    await reopenFileSync(page, ORIGIN, BASE, durable);
+    await checkBackupStorage(page, h.check, [FIRST, OLD]);
+    await reopenFileSync(page, ORIGIN, BASE);
     await nativeVisit(page, BASE, itemPath);
     await page.getByRole("link", { name: "Edit", exact: true }).click();
     await save(page, canary.name, canary.secret);
