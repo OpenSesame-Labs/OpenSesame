@@ -42,9 +42,9 @@ export function coachMessage(
   if (recovery === "edit")
     return "There is no generated password to copy. Select Edit.";
   if (recovery === "options")
-    return "Open Password options to change the pepper position.";
+    return "Open Password options to choose where to type your part.";
   if (recovery === "pepper")
-    return "Set the pepper position to end or turn off Include pepper.";
+    return "Set the position to end or turn off “Type part of the password yourself”.";
   if (recovery === "save") return "Select Save item to save the password.";
   if (
     requiredAction &&

@@ -19,8 +19,7 @@ export default defineConfig({
       ],
     },
     name: "OpenSesame",
-    description:
-      "Private authorization fabric — Host API health and sealed sync, never raw secrets",
+    description: "Check your local connection and sync status",
     permissions: ["storage", "alarms"],
     host_permissions: ["http://127.0.0.1/*", "http://localhost/*"],
     // The local runner (ADR 0076/0079/0082): nothing here is held until a

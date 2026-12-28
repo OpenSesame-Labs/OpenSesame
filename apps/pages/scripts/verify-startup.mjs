@@ -334,7 +334,7 @@ try {
     assert.equal(await page.locator(".boot").count(), 0);
     assert.match(
       await page.locator(".door__lede").innerText(),
-      /don’t need an account or an email/,
+      /No account or email needed/,
     );
     assert.equal(
       await page.locator(".unlock__notes-title").innerText(),

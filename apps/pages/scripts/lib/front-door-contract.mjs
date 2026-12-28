@@ -41,7 +41,7 @@ export async function checkFrontDoor(page, check, text) {
     "the first screen is the form that makes a vault",
   );
   check(
-    /You don’t need an account or an email/.test(text),
+    /No account or email needed/.test(text),
     "the first screen says no account or email is needed",
   );
   check(!/This device is empty/.test(text), "no setup wall");

@@ -52,13 +52,13 @@ function planeSentence(plane: ResolvedModelPlane): string {
         ? "Running on this device, in this browser. Nothing leaves the page."
         : plane.kind === "local"
           ? "Running on this machine. Nothing crosses your network."
-          : "Hosted model selected. Answers require a verified connector and active Remote AI support and External connectors capabilities.";
+          : "To use a hosted model, verify the connection and enable Remote AI support and External connectors.";
     case "fell-back-to-browser":
-      return "No provider set, so this device's own model is doing it. Nothing leaves the page — this is the narrowest arrangement available.";
+      return "Using your browser’s AI. Nothing leaves this page.";
     case "browser-not-ready":
-      return "This device could run a model, but not without fetching one first. Until then password changes stay manual.";
+      return "Download a model to automate password changes. Until then, change passwords yourself.";
     default:
-      return "No model. OpenSesame opens the right settings page and you make the change yourself; it never half-tries.";
+      return "No AI model available. OpenSesame opens the website’s settings so you can change the password yourself.";
   }
 }
 

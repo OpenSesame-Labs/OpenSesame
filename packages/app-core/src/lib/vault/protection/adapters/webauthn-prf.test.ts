@@ -17,12 +17,12 @@ import {
   withPasskeyUnlock,
   wrapVaultKeyWithPrf,
 } from "../../unlock-methods.js";
+import { webauthnPrfCapabilities } from "./webauthn-prf.js";
 import { protectorFromPrfMaterial } from "./webauthn-prf-ops.js";
 import {
   type PrfCeremonyErrorCode,
   isPrfUnsupported,
 } from "./webauthn-prf-output.js";
-import { webauthnPrfCapabilities } from "./webauthn-prf.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -90,7 +90,7 @@ describe("KP-22 usable PRF output", () => {
       PrfCeremonyError,
     );
     expect(() => assertUsablePrfOutput(new ArrayBuffer(16))).toThrow(
-      /at least 32 bytes/,
+      /can’t protect the vault/,
     );
   });
 

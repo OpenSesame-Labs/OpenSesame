@@ -31,7 +31,7 @@ export function TrustedContacts() {
           <div className="actions">
             <StatusMark
               tone="idle"
-              label="Trusted contacts need an unlocked owner vault. A guest or decoy session cannot keep a circle."
+              label="Unlock your own vault to manage trusted contacts."
             />
           </div>
         </div>

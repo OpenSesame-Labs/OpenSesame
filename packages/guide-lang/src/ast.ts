@@ -26,11 +26,13 @@ export const GUIDE_SIDES: readonly GuideSide[] = [
   "left",
 ];
 
-export type GuideWaitEvent = "activate" | "appear" | "disappear";
+/** ready checks a boolean supplied by the control. In a tour it enables Next without advancing. */
+export type GuideWaitEvent = "activate" | "appear" | "disappear" | "ready";
 export const GUIDE_WAIT_EVENTS: readonly GuideWaitEvent[] = [
   "activate",
   "appear",
   "disappear",
+  "ready",
 ];
 
 /** Every directive name the parser accepts. Anything else fails closed. */
@@ -109,9 +111,7 @@ export type WaitStateInstruction = {
 };
 
 export type WaitInstruction =
-  | WaitTargetInstruction
-  | WaitRouteInstruction
-  | WaitStateInstruction;
+  WaitTargetInstruction | WaitRouteInstruction | WaitStateInstruction;
 
 export type SuccessInstruction = {
   readonly kind: "success";

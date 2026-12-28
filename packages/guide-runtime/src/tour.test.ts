@@ -2,13 +2,11 @@ import {
   AUTHORED_GUIDE_LIMITS,
   GUIDE_LANG_VERSION,
   GUIDE_LIMITS,
-} from "@opensesame/guide-lang";
-import type {
-  GuideGoalId,
-  GuideInstruction,
-  GuideProgram,
-  GuideRouteId,
-  GuideTargetId,
+  type GuideGoalId,
+  type GuideInstruction,
+  type GuideProgram,
+  type GuideRouteId,
+  type GuideTargetId,
 } from "@opensesame/guide-lang";
 import { describe, expect, it } from "vitest";
 
@@ -126,7 +124,7 @@ describe("planGuideSteps", () => {
 });
 
 describe("tour mode", () => {
-  it("holds on every step until Next, with Next available on each", async () => {
+  it("accepts Next only after required actions", async () => {
     const h = harness();
     const outcome = h.runtime.start(program(TOUR), { mode: "tour" });
     await h.settle();
@@ -138,6 +136,11 @@ describe("tour mode", () => {
       steps.push(`${tour.kind}:${tour.step}/${tour.count}`);
       expect(h.runtime.snapshot().status).toBe("waiting");
       h.runtime.next();
+      if (tour.action) {
+        await h.settle();
+        expect(h.runtime.snapshot().tour).toEqual(tour);
+        h.targets.activate("vault.create");
+      }
       await h.settle();
     }
     expect(steps).toEqual([
@@ -185,7 +188,7 @@ describe("tour mode", () => {
     await h.settle();
     h.runtime.next();
     await h.settle();
-    h.runtime.next();
+    h.targets.activate("vault.create");
     await h.settle();
     expect(h.routes.current()).toBe("/settings");
     expect(h.runtime.snapshot().tour?.canBack).toBe(true);
@@ -228,6 +231,7 @@ describe("tour mode", () => {
     expect(h.renderer.renderCalls()).toEqual([]);
     h.runtime.next();
     await h.settle();
+    expect(h.runtime.snapshot().tour?.step).toBe(2);
     h.runtime.cancel("user");
     await expect(outcome).resolves.toMatchObject({ kind: "cancelled" });
   });
@@ -263,7 +267,7 @@ describe("tour mode", () => {
     await h.settle();
     h.runtime.next();
     await h.settle();
-    h.runtime.next();
+    h.targets.activate("vault.create");
     await h.settle();
     const sequence = h.renderer.sequence().join(",");
     expect(sequence).toMatch(/clear.*focus.*clear.*hint/);
@@ -331,7 +335,8 @@ describe("what a tour leaves behind", () => {
     await h.settle();
     expect(h.runtime.snapshot().message).toBeNull();
     for (let step = 0; step < 3; step += 1) {
-      h.runtime.next();
+      if (step === 1) h.targets.activate("vault.create");
+      else h.runtime.next();
       await h.settle();
     }
     expect(h.runtime.snapshot().tour?.kind).toBe("close");
@@ -345,8 +350,6 @@ describe("what a tour leaves behind", () => {
 describe("a wait that is already true", () => {
   it("does not skip the step it follows, and is not offered as a move", async () => {
     const h = harness();
-    // The person is already on /vault: `wait route "/vault"` holds as the
-    // step is drawn, so the step holds for Next like any other.
     const outcome = h.runtime.start(
       program([
         { kind: "say", message: "You are here." },

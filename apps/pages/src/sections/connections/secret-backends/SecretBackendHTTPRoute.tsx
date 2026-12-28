@@ -41,7 +41,11 @@ export function SecretBackendHTTPRoute({
   draft,
   online,
   busy,
-}: { draft: PublicEndpointDraft; online: boolean; busy: boolean }) {
+}: {
+  draft: PublicEndpointDraft;
+  online: boolean;
+  busy: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const node = useSyncExternalStore(
     subscribeTailscaleBrowserNode,
@@ -57,9 +61,8 @@ export function SecretBackendHTTPRoute({
     >
       <summary>HTTPS connection route</summary>
       <p>
-        Browser HTTPS uses this provider directly. To use the PWA's Tailscale
-        browser node, configure its approved exit node for public endpoints or
-        its approved peer for a tailnet service below.
+        Connect directly or use Tailscale. Choose an approved exit node for
+        public services or a peer for private services.
       </p>
       {target.complete ? (
         <>
@@ -78,9 +81,8 @@ export function SecretBackendHTTPRoute({
         </p>
       )}
       <p>
-        This is the shared browser-node configuration. Choose the route and TLS
-        trust, save it and connect the node before connecting this provider.
-        Disconnect the provider before changing its route, then reconnect it.
+        Connect Tailscale first. To change routes later, disconnect this
+        provider, update the route, then reconnect.
       </p>
       {open && !node ? (
         <p>

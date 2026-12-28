@@ -89,7 +89,7 @@ export function guideParseErrorMessage(code: GuideParseErrorCode): string {
     case "invalid_wait_subject":
       return "A wait must name target, route or state.";
     case "invalid_wait_event":
-      return "A target wait must name the event activate, appear or disappear.";
+      return "A target wait must name the event activate, appear, disappear or ready.";
     case "invalid_boolean":
       return "A state wait expects is=true or is=false.";
     case "timeout_not_an_integer":

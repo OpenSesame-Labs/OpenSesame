@@ -216,8 +216,8 @@ function ProjectSwitcherDefault({ glyphHost }: ProjectSwitcherProps = {}) {
               />
               <button
                 type="submit"
-                aria-label="Seal a new vault"
-                title="Seal a new vault with this vault's key"
+                aria-label="Create a new vault"
+                title="Create a new vault with this vault's key"
                 disabled={draftName.trim().length === 0}
               >
                 <IconPlus size={14} />

@@ -31,7 +31,7 @@ const OUT = path.resolve(
 
 /** Keep in step with `CLI_AUTHORIZE_LOAD_BLOCKED`. */
 const BLOCKED =
-  "CLI pairing is optional and only works on your own deployment, where a passkey approves the terminal. Local CLI approval is blocked on this site.";
+  "Terminal pairing is optional and blocked on this site. Use a passkey on your own installation.";
 
 if (!fs.existsSync(path.join(DIST, "index.html"))) {
   console.error(`no build at ${DIST} — run the pages build first`);

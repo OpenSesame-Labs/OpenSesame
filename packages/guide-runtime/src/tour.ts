@@ -1,20 +1,9 @@
 /**
  * Tour mode: a person walking a tutorial at their own pace.
  *
- * `auto` mode is a trajectory — it runs to the next observation boundary and
- * every wait carries a deadline. A tutorial is the other thing: it holds on
- * each step until the person says Next, it moves on by itself when they do
- * the thing it points at, it never times out on somebody reading, and when a
- * control is not on screen it keeps the step as text instead of failing the
- * guide. Back and Replay exist because a person who missed a step should be
- * able to read it again.
- *
- * Nothing here is new authority. The directives are the same ten, the checks
- * are the same checks (`checkProgram` ran before this does), and Next is the
- * *person's* command arriving through `post`: the runtime still cannot click,
- * type or submit, and a command that arrives while no step is listening is
- * dropped rather than remembered, so a double press cannot skip a step the
- * person never read.
+ * Required actions hold until observed. Form readiness enables manual Next
+ * without interrupting typing. Back, Replay and cancellation remain available
+ * even when a target is missing. The runtime never activates controls.
  */
 
 import type {
@@ -67,6 +56,7 @@ type Wake =
 
 type Raced =
   | Wake
+  | { readonly kind: "relit" }
   | { readonly kind: "observed" }
   | { readonly kind: "elapsed" };
 
@@ -107,6 +97,7 @@ async function raceWith(
   run: TourRun,
   observe: ((signal: AbortSignal) => Promise<void>) | null,
   patienceMs: number | null,
+  missing: GuideBeat["target"] = null,
 ): Promise<Raced> {
   const listener = listen(run);
   const side = new AbortController();
@@ -117,6 +108,16 @@ async function raceWith(
         () => ({ kind: "observed" }) as const,
         () => ({ kind: "aborted" }) as const,
       ),
+    );
+  }
+  if (missing !== null) {
+    sides.push(
+      host.ports.targets
+        .observe(missing, "appear", side.signal, { allowOffscreen: true })
+        .then(
+          () => ({ kind: "relit" }) as const,
+          () => ({ kind: "aborted" }) as const,
+        ),
     );
   }
   if (patienceMs !== null) {
@@ -148,9 +149,7 @@ type TourContext = {
 };
 
 /**
- * What an interrupted wait means for the step being entered: the run ended,
- * Back or Replay leaves the step, and Next only stops the waiting — the step
- * is still shown. `null` is "carry on".
+ * During entry only Back, Replay or cancellation can interrupt the wait.
  */
 function interruption(raced: Raced, live: boolean): Entry | null {
   if (!live || raced.kind === "aborted") return { kind: "stop" };
@@ -238,8 +237,6 @@ async function lightTarget(
     );
     const interrupted = interruption(raced, host.isLive(run));
     if (interrupted !== null) return interrupted;
-    // Next only stops the waiting: the step is still shown, as text when the
-    // control never mounted.
     mounted = ports.targets.isMounted(target);
   }
   if (!mounted) return { kind: "present", degraded: true };
@@ -293,8 +290,12 @@ function mustRecheck(
   raced: Raced,
   mountedCounts: boolean,
 ): boolean {
+  // A ready marker can change on every edit. Repaint Next in both
+  // directions, leaving the person in the field until they choose Next.
+  if (raced.kind === "observed") {
+    return held || (wait?.subject === "target" && wait.event === "ready");
+  }
   if (!held) return false;
-  if (raced.kind === "observed") return true;
   return (
     raced.kind === "command" &&
     raced.command === "next" &&
@@ -329,14 +330,13 @@ async function holdBeat(
       viewOf(plan, beat, missing, holds),
       beat.present < 0 ? beat.start : beat.present,
     );
-    const target = missing ? beat.target : null;
-    const observe = watchStep(ports, until, target, holds, nextTarget);
-    const raced = await raceWith(host, run, observe, null);
-    if (target === null) {
+    const target = missing && !holds ? beat.target : null;
+    const observe = watchStep(ports, until, holds, nextTarget);
+    const raced = await raceWith(host, run, observe, null, target);
+    if (target === null || raced.kind !== "relit") {
       if (mustRecheck(ports, until, holds, raced, mountedCounts)) continue;
       return raced;
     }
-    if (raced.kind !== "observed") return raced;
     // A control that returns should be lit again and its action observed;
     // treating its appearance as the action would skip a required step.
     const entry = await lightTarget(ctx, beat, target);

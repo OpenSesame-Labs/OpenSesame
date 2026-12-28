@@ -15,6 +15,7 @@ import {
   recoveryQuestionOpen,
   settleRecoveryOffer,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
+import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   act,
@@ -131,13 +132,32 @@ describe("the create form", () => {
     expect(create).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
   });
 
-  it("has no typed fallback after a cancelled prompt", async () => {
-    create.mockRejectedValueOnce(new Error("Passkey cancelled"));
+  it("offers a next step without exposing the passkey diagnostic", async () => {
+    create.mockRejectedValueOnce(
+      new PrfCeremonyError("prf_missing_output", "Missing WebAuthn PRF result"),
+    );
     press();
-    await screen.findAllByText(/Passkey cancelled/);
+    await screen.findAllByText(/Try another device or security key/);
+    expect(document.body.textContent).not.toMatch(/WebAuthn|PRF/);
+    expect(offerKey).not.toHaveBeenCalled();
+  });
+
+  it("has no typed fallback after a cancelled prompt", async () => {
+    create.mockRejectedValueOnce(
+      new PrfCeremonyError("canceled", "NotAllowedError"),
+    );
+    press();
+    await screen.findAllByText(/Passkey setup was canceled/);
     expect(document.querySelector("form input")).toBeNull();
     expect(offerKey).not.toHaveBeenCalled();
   });
+  it("keeps unexpected internal errors off the page and out of notices", async () => {
+    create.mockRejectedValueOnce(new Error("IndexedDB transaction failed"));
+    press();
+    await screen.findAllByText(/Couldn’t create your vault/);
+    expect(document.body.textContent).not.toContain("IndexedDB");
+  });
+
   it("says why when the vault cannot be made", async () => {
     create.mockRejectedValueOnce(new Error("Storage is full"));
 
@@ -345,7 +365,7 @@ describe("the recovery key sheet", () => {
     showOffer();
     await waitFor(() =>
       expect(
-        screen.getAllByText(/could not be made just now/).length,
+        screen.getAllByText(/could not be created/).length,
       ).toBeGreaterThan(0),
     );
     expect(shownKey()).toBe("");

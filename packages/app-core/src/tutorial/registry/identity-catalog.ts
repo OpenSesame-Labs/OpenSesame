@@ -26,7 +26,7 @@ export const IDENTITY_TARGETS: readonly GuideTargetDescriptor[] = [
   },
   {
     id: "identity.providers",
-    description: "Review identity providers registered for this deployment.",
+    description: "Review your sign-in providers.",
     role: "navigation",
     routes: ["/identity"],
     capabilityId: "identity.admin",

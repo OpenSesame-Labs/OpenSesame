@@ -12,18 +12,18 @@ export const FIRST_ITEM_GOAL: GuideGoalDescriptor = {
 };
 
 /**
- * Password options and pepper, kept out of the first-password walk so a new
+ * Password options, kept out of the first-password walk so a new
  * person learns only name, username, save and copy. A link away.
  */
 export const PASSWORD_OPTIONS_GOAL: GuideGoalDescriptor = {
   id: "vault.item.password-options",
-  title: "Password options and pepper",
+  title: "Password options",
   routes: [],
   capabilities: ["vault.derived-records"],
   guide: [
     "guide/1",
     'goal "vault.item.password-options"',
-    'say "You can change how passwords are made or add a secret part called a pepper."',
+    'say "Choose how to make passwords and whether to type part yourself."',
     'navigate "/vault/list"',
     'wait route "/vault/list" timeout=15000',
     'focus "vault.create" "Select New item (+) to open the editor." side=bottom',
@@ -31,8 +31,8 @@ export const PASSWORD_OPTIONS_GOAL: GuideGoalDescriptor = {
     'focus "editor.generate-password" "Generate another password replaces the suggestion." side=top',
     'focus "editor.password-options" "Open Password options." side=top',
     'wait target "editor.password-options-open" event=appear timeout=60000',
-    'focus "editor.pepper-options" "Include pepper means you type an extra secret each time you paste. OpenSesame never stores it. Turn this off to copy the whole password." side=top',
-    'success "If you use a pepper, add it at the same spot on the website every time. Use Copy rest for any remaining characters."',
+    'focus "editor.pepper-options" "Turn this on to type part of the password yourself each time. OpenSesame never stores that part." side=top',
+    'success "Type your part in the same place each time. Select Copy rest for any remaining characters."',
     "end",
   ].join("\n"),
 };

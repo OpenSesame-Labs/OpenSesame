@@ -127,9 +127,16 @@ describe("the front door", () => {
       screen.getByRole("heading", { level: 1, name: "Create your vault" }),
     ).toBeTruthy();
     expect(document.querySelector(".wordmark .wordmark__slots")).toBeTruthy();
-    expect(
-      screen.getByText(/You don’t need an account or an email/),
-    ).toBeTruthy();
+    expect(screen.getByText(/No account or email needed/)).toBeTruthy();
+    const card = document.querySelector(".door__card");
+    expect(card?.textContent).not.toMatch(/\b(PRF|WebAuthn)\b/i);
+    const prose = [...document.querySelectorAll(".door__card p:not(.wordmark)")]
+      .map((p) => p.textContent?.trim())
+      .filter(Boolean);
+    expect(prose).toHaveLength(1);
+    expect(prose[0]).toMatch(/passkey/i);
+    expect(prose[0]).toContain("Recommended features turn on automatically.");
+    expect(prose[0]?.split(/\s+/).length).toBeLessThanOrEqual(15);
     const mains = document.querySelectorAll("button.plain-key");
     expect([...mains].map((button) => button.textContent)).toEqual([
       "Create my vault",

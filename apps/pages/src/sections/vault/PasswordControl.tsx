@@ -28,7 +28,7 @@ const GENERATED = new Set(["rules", "passphrase", "derived"]);
 const GENERATION_FAILURE =
   "Could not generate a password. Check the password options and try again.";
 const EMPTY_PEPPER_FAILURE =
-  "Pepper position leaves no password to copy. Set the pepper position to end or turn off Include pepper, then generate again.";
+  "Nothing left to copy. Set the position to end or turn off “Type part of the password yourself”, then generate again.";
 
 function attemptGeneration(
   method: PasswordMethod,

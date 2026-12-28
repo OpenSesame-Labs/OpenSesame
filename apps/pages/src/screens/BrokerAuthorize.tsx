@@ -5,7 +5,6 @@
  */
 
 import {
-  FederationError,
   type UpstreamIdentity,
   beginSignIn,
   clearSession,
@@ -37,14 +36,14 @@ import "./broker.css";
 import { FailureNotice } from "../components/FailureNotice.js";
 
 type Phase =
-  | { kind: "invalid"; error: string; detail: string; state?: string }
+  | { kind: "invalid" }
   | { kind: "loading" }
-  | { kind: "blocked"; request: BrokerRequest; detail: string }
+  | { kind: "blocked"; request: BrokerRequest }
   | { kind: "sign_in"; request: BrokerRequest }
   | { kind: "consent"; request: BrokerRequest; identity: UpstreamIdentity }
   | { kind: "busy"; label: string }
   | { kind: "done"; via: string }
-  | { kind: "error"; message: string };
+  | { kind: "error" };
 
 /**
  * Always the compiled-in broker, never the provider chosen for the vault: the
@@ -80,32 +79,27 @@ function resumePath(request: BrokerRequest): string {
   return `/broker/authorize?${params.toString()}`;
 }
 
-/**
- * A failed phase, told twice: `said` on the card, for the person who came to
- * sign in, and `message` in the tray, with what the site's maker needs.
- */
+/** The card and the notice give the same next step. */
 function brokerFailure(
   phase: Phase,
-): { title: string; message: string; said: string } | null {
+): { title: string; message: string } | null {
   if (phase.kind === "invalid") {
     return {
       title: "Invalid request",
-      message: `${phase.error} — ${phase.detail}`,
-      said: "The site that sent you here did not ask in a way that is safe to answer. Nothing was shared. Go back to the site and try again, or tell the people who run it.",
+      message:
+        "Nothing was shared. Go back to the site and try signing in again.",
     };
   }
   if (phase.kind === "blocked") {
     return {
-      title: "Domain not allowed",
-      message: `${phase.request.origin} — ${phase.detail}`,
-      said: `Your rules do not allow signing in to ${phase.request.origin}. Nothing was shared.`,
+      title: "Site blocked",
+      message: `Your rules block sign-in to ${phase.request.origin}. Nothing was shared.`,
     };
   }
   if (phase.kind === "error") {
     return {
       title: "Sign-in failed",
-      message: phase.message,
-      said: phase.message,
+      message: "Couldn’t open sign-in. Go back to the site and try again.",
     };
   }
   return null;
@@ -165,12 +159,7 @@ export function BrokerAuthorize() {
 
   useEffect(() => {
     if (!parsed.ok) {
-      setPhase({
-        kind: "invalid",
-        error: parsed.error,
-        detail: parsed.detail,
-        state: new URLSearchParams(searchParams).get("state") ?? undefined,
-      });
+      setPhase({ kind: "invalid" });
       return;
     }
 
@@ -187,7 +176,7 @@ export function BrokerAuthorize() {
         redirectUri: searchParams.get("redirect_uri"),
         close: false,
       });
-      setPhase({ kind: "blocked", request, detail });
+      setPhase({ kind: "blocked", request });
       return;
     }
 
@@ -218,14 +207,8 @@ export function BrokerAuthorize() {
           : `openid ${request.scope}`.trim(),
         returnTo: resumePath(request),
       });
-    } catch (error) {
-      const message =
-        error instanceof FederationError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : "Sign-in failed.";
-      setPhase({ kind: "error", message });
+    } catch {
+      setPhase({ kind: "error" });
     }
   };
 
@@ -252,12 +235,10 @@ export function BrokerAuthorize() {
           <p className="broker__status">Checking request…</p>
         ) : null}
 
-        {/* What went wrong, in words, on the card that stands for the request;
-            the site's own fault is spelled out by the notice in the tray. */}
         {failure ? (
           <div className="broker__card">
             <h2>{failure.title}</h2>
-            <p>{failure.said}</p>
+            <p>{failure.message}</p>
           </div>
         ) : null}
 
@@ -277,9 +258,8 @@ export function BrokerAuthorize() {
             <h2>Sign in first</h2>
             <p>
               <code className="broker__origin">{phase.request.origin}</code>{" "}
-              asked OpenSesame who you are. Sign in with{" "}
-              {upstreamForSite().accountKind}, then choose what to tell it.
-              Nothing is sent before you agree.
+              wants to know who you are. You choose what to share after signing
+              in.
             </p>
             <button
               type="button"

@@ -11,7 +11,7 @@ export const TAILNET_DEVICES_TARGETS: readonly GuideTargetDescriptor[] = [
   {
     id: "identity.tailnet-devices",
     description:
-      "Review tailnet devices through a paired daemon. Approve devices, change settings, expire keys or remove devices.",
+      "Review tailnet devices with the device manager. Approve devices, change settings, expire keys or remove devices.",
     role: "surface",
     routes: ["/identity"],
     capabilityId: "tailnet.devices.manage",
@@ -37,7 +37,7 @@ export const TAILNET_DEVICES_GOALS: readonly GuideGoalDescriptor[] = [
       'wait state "vault.unlocked" is=true timeout=60000',
       'navigate "/identity"',
       'wait route "/identity" timeout=15000',
-      'focus "identity.devices" "Pair the daemon with opensesame daemon tailnet pair and this page\'s address, then open the link it prints. The daemon manages tailnet changes." side=bottom',
+      'focus "identity.devices" "Pair the device manager with opensesame daemon tailnet pair and this page\'s address, then open the link it prints." side=bottom',
       'wait target "identity.tailnet-devices" event=appear timeout=60000',
       'focus "identity.tailnet-devices" "Review devices here. You can approve a device, change its settings, expire its key or remove it. Changes appear in Activity." side=top',
       'focus "identity.tailnet-devices.add" "Select Add a device to create an auth key. Copy the key and command when shown; they are displayed only once." side=bottom',
@@ -51,7 +51,7 @@ export const TAILNET_DEVICES_HELP: readonly HelpTopic[] = [
     id: "help.tailnet-devices",
     title: "How do I approve, rename or add a device on my tailnet?",
     answer:
-      "Run opensesame daemon tailnet connect on a machine in your tailnet with a Tailscale OAuth client or API token. Run opensesame daemon tailnet pair --origin with this page's address, then open the printed link. Manage devices under Identity › Devices, or select Add a device to create an auth key.",
+      "Run opensesame daemon tailnet connect with a Tailscale OAuth client or API token. Run opensesame daemon tailnet pair --origin with this site’s address. Open the printed link.",
     routes: [],
     goal: "identity.tailnet.devices.manage",
     keywords: [

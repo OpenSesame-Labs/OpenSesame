@@ -21,7 +21,7 @@ export function nativeCatalogConfigurationDescriptor(
         unavailableReason: available
           ? undefined
           : "Enable External connectors and open your own vault to save this configuration on this device.",
-        instructions: `Enter the ${provider.displayName} configuration to validate and seal in this vault. Verification checks only the saved configuration; it makes no provider request and does not verify provider access or an account.`,
+        instructions: `Your vault encrypts these settings. OpenSesame checks them on this device without contacting ${provider.displayName} or confirming account access.`,
         fields: available
           ? (provider.configurationFields ?? []).map((field) => ({
               id: field.name,
@@ -30,7 +30,7 @@ export function nativeCatalogConfigurationDescriptor(
               secret: field.secret,
               required: field.required,
               help: field.secret
-                ? "Sealed in this vault and never rendered after saving."
+                ? "Encrypted in this vault and hidden after saving."
                 : undefined,
             }))
           : [],
@@ -39,6 +39,6 @@ export function nativeCatalogConfigurationDescriptor(
     ],
     actions: [],
     disconnectExplanation:
-      "Remove forgets this device's sealed configuration. It makes no provider request and does not revoke provider access or delete provider data.",
+      "Remove deletes settings on this device only. Your provider keeps its data and access permissions.",
   };
 }

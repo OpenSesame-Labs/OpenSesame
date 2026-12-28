@@ -12,27 +12,27 @@ type FieldGuidance = { help: string; placeholder: string };
 const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
   Object.entries({
     recipients: {
-      help: "One or more age recipients, such as age1… or an SSH public key. Secrets are encrypted so only these recipients can decrypt them.",
+      help: "Enter each recipient’s age or SSH public key. Only these recipients can read the secrets.",
       placeholder: "age1… or ssh-ed25519 …",
     },
     identity: {
-      help: "The private age identity that matches a recipient. Paste it once; OpenSesame seals it immediately.",
+      help: "Paste the matching private age key once. It’s encrypted immediately.",
       placeholder: "AGE-SECRET-KEY-…",
     },
     credential_id: {
-      help: "The credential identifier for this WebAuthn / passkey protector. Prefer enrolling under Keys to this vault rather than as a connector.",
+      help: "The ID for this passkey. To add a passkey, open Keys to this vault.",
       placeholder: "Credential ID",
     },
     recipient: {
-      help: "The public recipient produced for this YubiKey. It is safe to identify the key; the private key stays on the device.",
+      help: "Enter your YubiKey’s public address. The private key stays on the device.",
       placeholder: "age1yubikey…",
     },
     slot: {
-      help: "The YubiKey PIV slot holding the key. Leave blank to use the provider default.",
+      help: "Leave blank for the default YubiKey slot.",
       placeholder: "9a",
     },
     pin: {
-      help: "The device PIN, only when your key requires one for this operation.",
+      help: "Enter your device PIN only if prompted.",
       placeholder: "Paste PIN once",
     },
     region: {
@@ -40,15 +40,15 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "us-east-1",
     },
     access_key_id: {
-      help: "An access-key ID for a dedicated, least-privilege service identity.",
+      help: "Use a separate access key with only the permissions you need.",
       placeholder: "AKIA…",
     },
     secret_access_key: {
-      help: "The matching secret access key. OpenSesame seals it and never returns it to the browser.",
+      help: "Paste the matching secret key. You won’t see it again.",
       placeholder: "Paste secret access key once",
     },
     session_token: {
-      help: "A temporary session token when the credential was issued by STS or a password-manager login. Leave blank for long-lived credentials.",
+      help: "Enter a token only for a temporary login.",
       placeholder: "Optional temporary token",
     },
     endpoint: {
@@ -56,15 +56,15 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "https://example.vault.azure.net",
     },
     api_key_header: {
-      help: "The request header configured by the Better Auth API Key plugin. Its default is x-api-key.",
+      help: "Use x-api-key unless your server specifies another header.",
       placeholder: "x-api-key",
     },
     config_id: {
-      help: "The Better Auth API Key plugin configuration ID. Keep default unless the server defines multiple key configurations.",
+      help: "Keep the default unless your server uses multiple key configurations.",
       placeholder: "default",
     },
     domain: {
-      help: "Your Auth0 tenant or custom domain without a path. OpenSesame derives the Management API audience from it when Audience is blank.",
+      help: "Enter your Auth0 domain without a path. Leave Audience blank for the Management API.",
       placeholder: "tenant.us.auth0.com",
     },
     audience: {
@@ -80,7 +80,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "Application client ID",
     },
     client_secret: {
-      help: "The client secret value, not its name or secret ID. It is sealed immediately.",
+      help: "Paste the secret value, not its name or ID.",
       placeholder: "Paste client secret value once",
     },
     project_id: {
@@ -88,7 +88,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "my-project-id",
     },
     service_account_json: {
-      help: "The complete service-account JSON credential with only the permissions this connection needs.",
+      help: "Paste the service account JSON key. Limit access to what this connection needs.",
       placeholder: "Paste service-account JSON once",
     },
     service_account_token: {
@@ -96,7 +96,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "Paste service-account token once",
     },
     access_token: {
-      help: "A provider access token scoped to the organization or project this connection should use.",
+      help: "Limit this token to the organization or project you need.",
       placeholder: "Paste access token once",
     },
     organization_id: {
@@ -104,7 +104,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "Optional organization ID",
     },
     token: {
-      help: "A restricted provider token created for this connection. OpenSesame seals it immediately.",
+      help: "Create a restricted token for this connection.",
       placeholder: "Paste token once",
     },
     host: {
@@ -116,35 +116,35 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "https://vault.example.com",
     },
     vault: {
-      help: "The vault name or identifier to use by default. Leave blank to choose it per secret reference.",
+      help: "Choose a default vault or leave blank to choose one each time.",
       placeholder: "Engineering",
     },
     service: {
-      help: "The service name used to namespace entries in the operating-system keychain.",
+      help: "The name used to group these entries in your device’s keychain.",
       placeholder: "opensesame",
     },
     database_path: {
-      help: "An absolute path on this machine to the KeePass .kdbx database.",
+      help: "Full path to the KeePass .kdbx file on this device.",
       placeholder: "/home/user/secrets.kdbx",
     },
     password: {
-      help: "The database password. OpenSesame seals it and never returns it to the browser.",
+      help: "Enter the database password. You won’t see it again.",
       placeholder: "Paste database password once",
     },
     store_dir: {
-      help: "An absolute path on this machine to the password-store directory.",
+      help: "Full path to the password-store folder on this device.",
       placeholder: "/home/user/.password-store",
     },
     remote_url: {
-      help: "HTTPS or SSH clone URL for any git forge or bare host.",
+      help: "Copy the HTTPS or SSH clone address for your repository.",
       placeholder: "https://git.example.com/org/store.git",
     },
     auth_mode: {
-      help: "How OpenSesame authenticates: https_token, https_basic, ssh_key, or ssh_agent.",
+      help: "Choose how to sign in to your repository.",
       placeholder: "https_token",
     },
     ssh_private_key: {
-      help: "OpenSSH private key for this remote. Sealed immediately.",
+      help: "Paste the private SSH key for this repository. It’s encrypted immediately.",
       placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----",
     },
     ssh_passphrase: {
@@ -152,7 +152,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "Passphrase if the key has one",
     },
     namespace: {
-      help: "An optional namespace that keeps this connection's entries separate from others.",
+      help: "Optional name to keep these entries separate.",
       placeholder: "team-name",
     },
     location: {
@@ -160,7 +160,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "/absolute/path or provider location",
     },
     key: {
-      help: "The encryption key used for this location. Paste it once; it is sealed immediately.",
+      help: "Paste this location’s encryption key once. It’s encrypted immediately.",
       placeholder: "Paste encryption key once",
     },
     address: {
@@ -172,7 +172,7 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
       placeholder: "https://service.example.com/api",
     },
     api_key: {
-      help: "A restricted API key created for this connection. It is sealed immediately.",
+      help: "Create a restricted API key for this connection.",
       placeholder: "Paste API key once",
     },
   }),
@@ -181,13 +181,13 @@ const FIELD_GUIDANCE = new Map<string, FieldGuidance>(
 export function fieldGuidance(field: ConfigurationField): FieldGuidance {
   if (field.required && field.name === "session_token") {
     return {
-      help: "The session token required by this provider. Paste it once; OpenSesame seals it immediately.",
+      help: "Paste the session token from your provider. It’s encrypted immediately.",
       placeholder: "Paste session token once",
     };
   }
   if (field.required && field.name === "namespace") {
     return {
-      help: "The namespace used to keep this connection's entries separate from others.",
+      help: "A name to keep this connection’s entries separate.",
       placeholder: "team-name",
     };
   }
@@ -195,43 +195,43 @@ export function fieldGuidance(field: ConfigurationField): FieldGuidance {
     const delegated = new Map<string, FieldGuidance>(
       Object.entries({
         region: {
-          help: "Leave blank to use the region from this machine’s AWS profile, environment, container, or instance identity.",
+          help: "Leave blank to use the AWS region on this device.",
           placeholder: "Auto-detect on this device",
         },
         access_key_id: {
-          help: "Leave blank to use this machine’s AWS default credential chain. Supply this only with a matching secret access key.",
+          help: "Leave blank to use your AWS settings. Otherwise enter the matching secret key too.",
           placeholder: "Use this device’s identity",
         },
         secret_access_key: {
-          help: "Leave blank to use this machine’s AWS default credential chain. A manual override is sealed immediately.",
+          help: "Leave blank to use your AWS settings. Any key you enter is encrypted immediately.",
           placeholder: "Use this device’s identity",
         },
         tenant_id: {
-          help: "Leave blank to let Azure DefaultAzureCredential select this machine’s tenant. Override only for a service principal.",
+          help: "Leave blank to use the Azure directory on this device.",
           placeholder: "Auto-detect on this device",
         },
         client_id: {
-          help: "Leave blank to use this machine’s managed identity or signed-in Azure CLI session.",
+          help: "Leave blank to use your current Azure sign-in or managed identity.",
           placeholder: "Use this device’s identity",
         },
         client_secret: {
-          help: "Leave blank to use delegated Azure credentials. A service-principal secret override is sealed immediately.",
+          help: "Leave blank to use your Azure sign-in. Any secret you enter is encrypted immediately.",
           placeholder: "Use this device’s identity",
         },
         project_id: {
-          help: "Leave blank to use the project discovered by Google Application Default Credentials.",
+          help: "Leave blank to use your default Google Cloud project.",
           placeholder: "Auto-detect on this device",
         },
         service_account_json: {
-          help: "Leave blank to use Google Application Default Credentials from this machine. A JSON override is sealed immediately.",
+          help: "Leave blank to use Google Cloud access on this device. Any key you enter is encrypted immediately.",
           placeholder: "Use this device’s identity",
         },
         service_account_token: {
-          help: "Leave blank to reuse the signed-in 1Password CLI session on this device. A service-account override is sealed immediately.",
+          help: "Leave blank to use your current 1Password CLI session. Any key you enter is encrypted immediately.",
           placeholder: "Use this device’s session",
         },
         session_token: {
-          help: "Leave blank to reuse the unlocked Bitwarden CLI session on this device. A session-token override is sealed immediately.",
+          help: "Leave blank to use your unlocked Bitwarden CLI session. Any token you enter is encrypted immediately.",
           placeholder: "Use this device’s session",
         },
       }),

@@ -193,13 +193,13 @@ describe("CommandBar — command or ask", () => {
     renderBar(true);
     const field = screen.getByRole("combobox", { name: "Command" });
     await user.type(field, "where are my connections?{Enter}");
-    const sheet = await screen.findByRole("dialog", { name: "Support" });
+    const sheet = () => screen.getByRole("dialog", { name: "Support" });
     // The question lands in the transcript, the field is spent, and the bar
     // does not also print a "no match" beside an answer that is on its way.
     await waitFor(() =>
-      expect(sheet.textContent).toContain("where are my connections?"),
+      expect(sheet().textContent).toContain("where are my connections?"),
     );
-    expect(sheet.textContent).toContain("Connections live under the rail.");
+    expect(sheet().textContent).toContain("Connections live under the rail.");
     expect(field).toHaveProperty("value", "");
     expect(screen.queryByText(/No match/)).toBeNull();
   });
@@ -300,7 +300,7 @@ describe("CommandBar — command or ask", () => {
     const field = commandField();
     await user.click(screen.getByRole("button", { name: "Command guide" }));
     const close = screen.getByRole("button", { name: "Close command guide" });
-    expect(screen.getByText(/In-app voice input is unavailable/)).toBeTruthy();
+    expect(screen.getByText(/Voice input is unavailable/)).toBeTruthy();
     expect(screen.queryByText("Open voice settings")).toBeNull();
     expect(document.activeElement).toBe(close);
     await user.keyboard("{Escape}");

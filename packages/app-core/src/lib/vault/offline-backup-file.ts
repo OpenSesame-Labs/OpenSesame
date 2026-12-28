@@ -23,9 +23,17 @@ import {
   readVaultFile,
   unwrapRawVaultKeyFromPassword,
 } from "@opensesame/vault-core";
-import { BODY_PATH, PERSONAL_TOMB, readSealedFile } from "../vfs.js";
+import { kvDurability, kvGet, kvRefresh, kvSetDurable } from "../kv.js";
 import {
+  BODY_PATH,
+  PERSONAL_TOMB,
+  readSealedFile,
+  tombFileKey,
+} from "../vfs.js";
+import {
+  MAX_OFFLINE_BACKUP_BYTES,
   buildOfflineBackup,
+  parseOfflineBackup,
   serializeOfflineBackup,
 } from "./offline-backup.js";
 import { unwrapVaultKeyWithPin } from "./unlock-methods.js";
@@ -178,4 +186,33 @@ export function sealedVaultText(text: string): string {
     header: file.header,
     body: file.body,
   });
+}
+
+export const LOCAL_COPY_PATH = "offline-copy";
+
+/** Called under the body lock. Keep the importable envelope inside the
+ * device seal. Never replace a file that cannot be opened by this device. */
+export async function syncLocalCopy(vault: BackupSource, check: () => void) {
+  const key = tombFileKey(vault.tomb, LOCAL_COPY_PATH);
+  const { text } = offlineBackupFile(vault);
+  await kvRefresh(key, MAX_OFFLINE_BACKUP_BYTES, check);
+  check();
+  if (kvDurability() !== "persistent") return false;
+  const prior = kvGet(key);
+  if (prior) {
+    const saved = parseOfflineBackup(prior);
+    const next = parseOfflineBackup(text);
+    if (
+      saved.projectId !== next.projectId ||
+      saved.vault.header.createdAt !== next.vault.header.createdAt ||
+      (saved.vault.header.bodyRev ?? 0) > (next.vault.header.bodyRev ?? 0)
+    )
+      throw new Error(
+        "Local copy belongs to a different vault or newer revision.",
+      );
+    if (JSON.stringify(saved.vault) === JSON.stringify(next.vault)) return true;
+  }
+  await kvSetDurable(key, text, check);
+  check();
+  return kvDurability() === "persistent";
 }

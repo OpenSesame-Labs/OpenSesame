@@ -85,9 +85,9 @@ describe("command-bar-voice", () => {
       installFakeSpeech(false);
       mount();
       await pressAndRelease();
-      await expectInTray("Speech engine never started");
+      await expectInTray("Voice input didn’t start");
       expect(
-        screen.getByRole("img", { name: /^Speech engine never started/ }),
+        screen.getByRole("img", { name: /^Voice input didn’t start/ }),
       ).toBeTruthy();
     });
 
@@ -98,7 +98,7 @@ describe("command-bar-voice", () => {
       await pressAndRelease();
       await waitFor(() =>
         expect(setNotice).toHaveBeenCalledWith(
-          "No speech heard. Allow the mic, speak while it is lit, then tap again.",
+          "No speech heard. Speak while the mic is lit, then tap it again.",
         ),
       );
       expect(inTray(/No speech heard/)).toBe(false);

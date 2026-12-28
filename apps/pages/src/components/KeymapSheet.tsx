@@ -59,7 +59,6 @@ export function KeymapSheet({
       <section
         ref={sheetRef}
         className="sheet keymap"
-        // biome-ignore lint/a11y/useSemanticElements: native <dialog open> inerts the page and conflicts with the shared sheet layer
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -82,10 +81,9 @@ export function KeymapSheet({
           <h3>Voice and typed commands</h3>
           <p>
             {assist?.Voice
-              ? "Type a command or use the microphone. Press it again to run, or Esc to cancel. Never dictate secrets."
-              : "Type a command or use your device’s voice control to select a button by name."}{" "}
-            Try “new item”, “next item”, “click” and a link name, or “focus” and
-            a field label.
+              ? "Type a command or tap the mic. Tap again to run. Never dictate secrets."
+              : "Type a command or say a button name using your device’s voice controls."}{" "}
+            Try “new item” or “next item”.
           </p>
           <table className="keymap__table">
             <tbody>

@@ -34,11 +34,11 @@ const safeSwitch = (page, name) =>
 /** Seal a named vault with this vault's key, then return to personal. */
 // CI: click races dialog teardown; Promise.all click + retry below (journeys-2).
 async function sealNamed(page, name) {
-  await page.getByRole("button", { name: "Seal a new vault" }).click();
-  const dialog = page.getByRole("dialog", { name: "Seal a new vault" });
+  await page.getByRole("button", { name: "Create a new vault" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a new vault" });
   await dialog.waitFor({ timeout: 15000 });
   await dialog.locator("#vaults-new-name").fill(name);
-  const seal = dialog.getByRole("button", { name: "Seal vault" });
+  const seal = dialog.getByRole("button", { name: "Create vault" });
   await seal.waitFor({ state: "visible", timeout: 15000 });
   await Promise.all([
     dialog.waitFor({ state: "hidden", timeout: 20000 }),
@@ -146,8 +146,7 @@ async function gone({ page, check }) {
     .filter((text) => /personal|Work|Trip|project ·/.test(text));
   const stayed = offered.filter(
     (text) =>
-      /project · [0-9a-f]{4}/.test(text) &&
-      /name is inside the vault/.test(text),
+      /project · [0-9a-f]{4}/.test(text) && /unlock to see the name/.test(text),
   );
   check(
     stayed.length === 1,

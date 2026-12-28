@@ -53,7 +53,7 @@ export function startConfiguredIdentity(
     await configuredIdentityDependencies.hydrateIdentityConnections();
     const draft = configuredIdentityDependencies.readIdentityConnection(id);
     if (!draft) {
-      handlers.fail("Identity configuration is no longer available.");
+      handlers.fail("This sign-in option is no longer available.");
       return;
     }
     if (draft.protocol === "better-auth" || draft.protocol === "supabase")

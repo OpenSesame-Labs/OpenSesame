@@ -125,7 +125,7 @@ describe("states an assistive technology has to hear", () => {
       ).toBeTruthy(),
     );
     const body = listNotices().find((n) => n.id === "support.failure")?.body;
-    expect(body).toContain("did not arrive in one piece");
+    expect(body).toContain("was incomplete");
     expect(body).not.toContain("AGENT_PROTOCOL_ERROR");
     expect(body).not.toContain("_");
     expect(within(sheet).queryByRole("alert")).toBeNull();

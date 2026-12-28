@@ -31,21 +31,21 @@ export const TWO_FACTOR_PURPOSE =
  * capability is on. Kept under the catalog's 400-character summary limit.
  */
 export const SECURITY_CHECKS_SUMMARY =
-  "Checks the open vault's logins against known password breaches and sites that offer an authenticator code you have not stored. Hash prefixes only leave this browser.";
+  "Check for exposed passwords and missing sign-in codes. Only a small part of each password fingerprint leaves this browser.";
 
 /**
  * What Settings says `vault.environments` does (ADR 0194). Kept under the
  * catalog's 400-character summary limit.
  */
 export const ENVIRONMENTS_SUMMARY =
-  "Adds an Environment item type. Each item holds one varlock-compatible .env.schema, its environment name, and alias bindings from schema keys to named vault item paths. The generated <vault-item-name>.<env-name>.env.schema never contains a value; values stay sealed in the vault.";
+  "Link settings in a .env.schema file to vault items. The file contains references only. Your secrets stay in the vault.";
 
 /**
  * What Settings says `sharing.trusted-contacts` does. Kept under the catalog's
  * 400-character summary limit.
  */
 export const TRUSTED_CONTACTS_SUMMARY =
-  "Name people you trust and, if you choose, require a quorum of them: a request is honoured only when enough of them approve it with their own security keys, and a recovery key is split so that no one contact, or small group, can open it. A short delay gives you time to object. Nothing is stored with a service; their devices do the work (ADR 0187).";
+  "Choose how many trusted people must approve a request or help recover your vault. You have time to object. Their devices hold the recovery shares.";
 
 export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
@@ -57,7 +57,7 @@ export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "sharing.live",
     "Live sessions",
-    "Share the whole vault or chosen items live with people who join from a link — browser to browser, while this tab stays open — and join somebody else's session from the front door. The owner may also let a terminal use saved connections: read-only, and it never holds a credential. No server is needed; routes the owner names are optional, and nothing of a session is stored.",
+    "Share items or your vault by link while this tab stays open. You can also allow read-only use of connections without sharing passwords. Sessions aren’t saved.",
     {
       operationIds: [
         "shared_sessions.live_host",
@@ -100,7 +100,7 @@ export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "storage.encrypted-search",
     "Encrypted search",
-    "Keep the stores that hold identifiers - history backups and retired-password digests - in encrypted databases where no table, field, id or name is readable on disk, and search them by blind index (equality, order, keywords) without opening the rest. A field is searchable only once a query has needed it, and stops being the moment it is dropped (ADR 0175).",
+    "Search encrypted backups and old password records without opening the entire history. Names and other identifying details stay encrypted on disk.",
     {
       keyAccess: ["item-plaintext", "protector-wrap"],
       offlineLimits:
@@ -167,11 +167,11 @@ export const VAULT_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
   optional(
     "sharing.relay",
     "Vault relay",
-    "Publish a sealed vault snapshot to a relay the owner pairs, and pull it onto another device. The relay stores ciphertext and a generation. It does not hold a vault key.",
+    "Send an encrypted copy of your vault to another device. The transfer service can store the copy but has no key to open it.",
     {
       keyAccess: "none",
       offlineLimits:
-        "A push or pull waits until the paired relay answers. The vault stays on this device either way.",
+        "Sync resumes when the service responds. Your vault stays on this device.",
     },
   ),
 ];
