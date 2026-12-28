@@ -11,6 +11,7 @@ import {
 } from "@opensesame/app-core/lib/command-bar/parse.js";
 import type { SlashSuggestion } from "@opensesame/app-core/lib/command-bar/slash.js";
 import type { AppCommand } from "@opensesame/app-core/lib/command-bar/types.js";
+import { reportGuideActivation } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { listedItems } from "@opensesame/vault-core";
 import {
   type FormEvent,
@@ -29,7 +30,6 @@ import { useFieldSearch } from "../lib/command-bar/use-field-search.js";
 import { useCopySecret, useVault } from "../lib/vault/hooks.js";
 import { useGuideTarget } from "../tutorial/registry/react.jsx";
 import { useSupportIfMounted } from "../tutorial/support-access.js";
-
 import {
   CommandSuggestions,
   useCommandSuggestions,
@@ -41,7 +41,6 @@ import {
   useCommandNotice,
 } from "./command-bar-form.js";
 import { useCoarsePointer } from "./use-coarse-pointer.js";
-
 import "./command-bar.css";
 
 function useCommandNames(items: ReturnType<typeof useVault>["items"]) {
@@ -105,6 +104,10 @@ function useCommandRunner() {
   const input = useRef<HTMLInputElement>(null);
   const { canAsk, support } = useSupportRoad(assist != null);
 
+  function commandCompleted() {
+    setValue("");
+    reportGuideActivation("shell.command-bar");
+  }
   async function run(utterance: string) {
     const text = utterance.trim();
     if (!text || busy) return;
@@ -117,7 +120,7 @@ function useCommandRunner() {
       guide: () => setGuideOpen(true),
     });
     if (local) {
-      if (local.ok) setValue("");
+      if (local.ok) commandCompleted();
       setNotice(local.message);
       return;
     }
@@ -149,7 +152,7 @@ function useCommandRunner() {
       );
       if (!current()) return;
       actions.report(outcome.message, topic);
-      if (outcome.ok) setValue("");
+      if (outcome.ok) commandCompleted();
     } finally {
       if (!current()) setNotice(null);
       setBusy(false);
@@ -182,7 +185,6 @@ function useCommandBar() {
 
   const [recording, setRecording] = useState(false);
   const listening = Boolean(runner.Voice) && recording;
-  // Tentative speech must not start a live search or open slash completions.
   const typed = listening ? "" : value;
   const suggestions = useCommandSuggestions(typed, names);
   const { guideOpen, setGuideOpen } = runner;
@@ -229,6 +231,7 @@ function useCommandBar() {
     suggestions.setDismissed(true);
     if (search.live !== null) {
       search.commit();
+      if (!search.empty) reportGuideActivation("shell.command-bar");
       return;
     }
     void run(value);
@@ -265,7 +268,10 @@ export function CommandBar() {
   } = useCommandBar();
   const { value, setValue, notice, setNotice, busy, run } = runner;
   const touch = useCoarsePointer();
-  const barRef = useGuideTarget<HTMLElement>("shell.command-bar");
+  const barRef = useGuideTarget<HTMLElement>("shell.command-bar", {
+    activation: "manual",
+    ready: Boolean(search.live?.trim()),
+  });
   return (
     <search
       className="command-bar"

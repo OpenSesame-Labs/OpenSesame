@@ -35,7 +35,6 @@ export const CLOSING_TEXT = "Tutorial complete.";
 /** Describe a recovery control when the original action cannot yet succeed. */
 export function coachMessage(
   tour: GuideTourView,
-  requiredAction: boolean,
   ready: boolean,
   recovery: "edit" | "options" | "pepper" | "save" | "",
 ): string | null {
@@ -46,12 +45,7 @@ export function coachMessage(
   if (recovery === "pepper")
     return "Set the position to end or turn off “Type part of the password yourself”.";
   if (recovery === "save") return "Select Save item to save the password.";
-  if (
-    requiredAction &&
-    ready &&
-    !tour.action &&
-    tour.target === "editor.password-options"
-  )
+  if (ready && !tour.action && tour.target === "editor.password-options")
     return "Password options are open. Select Next.";
   return tour.message;
 }
@@ -240,7 +234,6 @@ export function Foot({
   primary,
   firstVault,
   canBack,
-  requiredAction,
   ready,
 }: {
   tour: GuideTourView;
@@ -249,7 +242,6 @@ export function Foot({
   primary: React.Ref<HTMLButtonElement>;
   firstVault: boolean;
   canBack: boolean;
-  requiredAction: boolean;
   ready: boolean;
 }): ReactElement {
   const closing = tour.kind === "close";
@@ -286,11 +278,9 @@ export function Foot({
           ref={primary}
           type="button"
           className="coach__btn coach__btn--go"
-          aria-disabled={
-            !ready || (requiredAction && tour.action) ? true : undefined
-          }
+          aria-disabled={!ready || tour.action ? true : undefined}
           onClick={() => {
-            if (ready && (!requiredAction || !tour.action)) support.nextStep();
+            if (ready && !tour.action) support.nextStep();
           }}
         >
           {closing ? (
@@ -358,6 +348,7 @@ const GATE_EDITOR = new Set([
 // An open editor hides New item on a phone; Back never returns to it.
 const ITEM_EDITOR_GOALS = new Set([
   "vault.item.first",
+  "vault.item.existing",
   "vault.item.password-options",
 ]);
 const BACK_BLOCKED_TARGETS = new Set([
@@ -390,5 +381,10 @@ export function canReturn(
   const target = tour.target ?? "";
   if (!tour.canBack || narrowFilterHidden(goal, target)) return false;
   if (goal === "gate.front-door") return gateCanReturn(tour, target);
+  if (
+    target === "item.editor.save" &&
+    (goal === "vault.item.create" || goal === "vault.item.edit")
+  )
+    return false;
   return !(ITEM_EDITOR_GOALS.has(goal) && BACK_BLOCKED_TARGETS.has(target));
 }

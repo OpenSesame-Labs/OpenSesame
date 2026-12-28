@@ -163,6 +163,7 @@ function buildRuntime(mods: Modules, host: SupportHost) {
     targets: {
       isMounted: targets.isMountedGuideTarget,
       isVisible: targets.isVisibleGuideTarget,
+      isReady: targets.isReadyGuideTarget,
       isKnown: targets.isKnownGuideTarget,
       observe: targets.observeGuideTarget,
     },
