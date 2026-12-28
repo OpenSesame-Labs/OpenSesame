@@ -12,6 +12,8 @@ import { standardSite } from "./standard-site";
 
 function range(mode: string | undefined) {
   switch (mode) {
+    case "architectures":
+      return [136, 160] as const;
     case "standard":
       return [112, 136] as const;
     case "audit":
