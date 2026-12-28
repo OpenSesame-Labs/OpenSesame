@@ -11,7 +11,7 @@ import {
   NATIVE_SHARED_AI_PRESETS,
 } from "./native-browser-catalog-projection.mjs";
 /** Human controls against real compiled HTTP handlers, with encrypted cold reload. */
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 function nativeKeyLabel(fixture) {
   return `${fixture.name} ${fixture.variant?.label ?? "API key"}`;
@@ -236,7 +236,7 @@ export async function nativeApiJourney(
   );
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await verifiedMark(page, fixture).waitFor({ timeout: 20_000 });
   await noSecretRendered(page, fixture, harness.check);
   harness.check(

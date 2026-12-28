@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 import { requestJson } from "../../../scripts/test/provider-auth-services.mjs";
 import { checkNothingInTheClear } from "./lib/at-rest-contract.mjs";
 import { nativeEnableConnections } from "./lib/native-browser-catalog-journey.mjs";
-import { unlockWithPin } from "./lib/pages-journey.mjs";
+import { unlockWithPasskey } from "./lib/pages-journey.mjs";
 import {
   proveAlreadyRevokedProviderCleanup,
   proveDeniedProviderCleanup,
@@ -199,12 +199,12 @@ async function reloadAndRemoveProviders(input) {
   await secondary.close();
   // Fresh document loses every in-memory grant and must unlock sealed state.
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await nativeEnableConnections(page, base);
   const policyCleanup = await removeProvidersWithPolicyDenial(input);
   await assertActualProviderRevocation(input);
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await nativeEnableConnections(page, base);
   for (const provider of providers) {
     await openProvider(page, base, provider);
