@@ -48,7 +48,11 @@ async function captureVaultShellWalk({ browser, walk, outDir }) {
     capabilityProfile: walk.capabilityProfile,
   });
   const dist = out;
-  const server = await serveLoopbackDist({ dist, base: BASE });
+  const server = await serveLoopbackDist({
+    dist,
+    base: BASE,
+    host: "localhost",
+  });
   const stepsDir = join(outDir, walk.name);
   mkdirSync(stepsDir, { recursive: true });
   const harness = createHarness({
