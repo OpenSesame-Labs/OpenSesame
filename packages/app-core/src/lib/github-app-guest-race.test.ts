@@ -9,6 +9,7 @@ import {
   saveGuestGithubApp,
 } from "./github-app-guest.js";
 import { kvForgetAll } from "./kv.js";
+import { installTestPasskeys } from "./vault/passkey.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import { INDEX_PATH, tombFileKey, vfsFlush, vfsSeams } from "./vfs.js";
 
@@ -29,7 +30,8 @@ it("reuses the original item after a body commit reports an index failure", asyn
   kvForgetAll();
   await vaultStore.createGuest();
   const tomb = vaultStore.activeTomb();
-  await vaultStore.enrollPin("48291037");
+  installTestPasskeys();
+  await vaultStore.enrollPasskey();
   const app = {
     id: "12",
     key: "github-oauth",
