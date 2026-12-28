@@ -5,16 +5,19 @@
  * be read (SB-034), what may never appear in a URL, a log, or a diagnostic
  * (SB-059), and that an import lands whole or not at all (SB-069).
  *
+ *
  * Several of these read the shipped sources rather than trusting a
  * convention, because the thing being asserted is the *absence* of a path
  * that a future edit could quietly add back.
  */
+
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createItem } from "@opensesame/vault-core";
 import { describe, expect, it, vi } from "vitest";
 import { mayUseVaultIdentities } from "../../sections/settings/sops/identities.js";
 import { kvDelete } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -211,7 +214,8 @@ describe("SB-069 a vault import lands whole or not at all", () => {
     const originalWrite = vfsSeams.writeRaw;
     const bodyKey = tombFileKey(PERSONAL_TOMB, BODY_PATH);
     try {
-      await store.createWithPin(pin);
+      await sealTestVault(store);
+      await store.enrollPin(pin);
       await store.saveItem(createItem("note", "Kept"));
       const before = readSealedFile(PERSONAL_TOMB, BODY_PATH);
       expect(before).not.toBeNull();
