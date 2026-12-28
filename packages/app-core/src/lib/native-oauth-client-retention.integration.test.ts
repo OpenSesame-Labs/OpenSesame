@@ -10,22 +10,22 @@ import {
 } from "./native-connector-store.js";
 import { bindNativeOAuthBrowserPort } from "./native-oauth-browser-port.js";
 import {
-  configureNativeOAuthClient,
-  nativeOAuthClientClassification,
-} from "./native-oauth-client-config.js";
-import {
   CLIENT_SECRET,
   nativeOAuthClientFixture,
 } from "./native-oauth-client.test-support.js";
+import {
+  configureNativeOAuthClient,
+  nativeOAuthClientClassification,
+} from "./native-oauth-client-config.js";
 import { createNativeOAuthResourceDriver } from "./native-oauth-resource-driver.js";
 import {
   nativeOAuthGuard,
   requireNativeOAuthRecord,
 } from "./native-oauth-session.js";
 import { localVaultSessionGuard } from "./secret-backends/local-vault-port.js";
-import { runtimePassword } from "./secret-backends/runtime.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
+
 const closes: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
@@ -122,7 +122,7 @@ it("cold-reloads actual encrypted vault and device ledger then reuses the origin
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   const view = readNativeConnector(f.record.connectionId);
   expect(view?.status).toBe("connected");
   const changed = await f.driver.configure({
@@ -205,7 +205,7 @@ it("refuses an edited real Token even before entry and refuses the same edit aft
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await expect(f.driver.configure(f.edit)).rejects.toThrow();
   expect(requireNativeOAuthRecord(f.record.connectionId)).toEqual(f.record);
   expect(f.requests).toHaveLength(2);
