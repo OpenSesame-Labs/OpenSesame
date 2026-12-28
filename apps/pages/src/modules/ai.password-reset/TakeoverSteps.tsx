@@ -12,6 +12,19 @@ export type Act = (
   run: () => Promise<AgentRun> | Promise<void>,
 ) => Promise<void>;
 
+const steps = new Map([
+  ["navigate", "Open the page"],
+  ["wait_for", "Wait for the page"],
+  ["submit", "Submit the form"],
+  ["fill_credential", "Fill in the sign-in details"],
+  ["assert_present", "Check the page"],
+  ["read_dom_redacted", "Read the page with private details hidden"],
+  ["screenshot_redacted", "Capture the screen with private details hidden"],
+  ["verify_login", "Check sign-in"],
+  ["capture_credential", "Save the sign-in details"],
+  ["capture_download", "Save the download"],
+]);
+
 function ClaimedStepCard(props: {
   step: ClaimedStep;
   busy: boolean;
@@ -23,10 +36,16 @@ function ClaimedStepCard(props: {
   return (
     <div>
       <p>
-        Step {props.step.seq}: {props.step.request.step ?? "step"}
-        {props.step.request.selector ? ` · ${props.step.request.selector}` : ""}
+        Step {props.step.seq}:{" "}
+        {steps.get(props.step.request.step ?? "") ?? "Check the page"}
         {props.step.request.url ? ` · ${props.step.request.url}` : ""}
       </p>
+      {props.step.request.selector ? (
+        <details>
+          <summary>Page details</summary>
+          <code>{props.step.request.selector}</code>
+        </details>
+      ) : null}
       <div className="keyed-row">
         {expected === "done" ? (
           <button
@@ -56,8 +75,8 @@ function ClaimedStepCard(props: {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Reacquire step"
-            title="Reacquire step"
+            aria-label="Restart step"
+            title="Restart step"
             disabled={props.busy}
             onClick={() => props.reacquire()}
           >
@@ -65,14 +84,9 @@ function ClaimedStepCard(props: {
           </button>
         ) : null}
       </div>
-      {expired ? (
-        <p>This claim has expired. Reacquire the step to finish it.</p>
-      ) : null}
+      {expired ? <p>This step timed out. Restart it to continue.</p> : null}
       {expected !== null && expected !== "done" ? (
-        <p>
-          This step expects a {expected} result from the page driver; this panel
-          never invents one.
-        </p>
+        <p>The browser must complete this step.</p>
       ) : null}
     </div>
   );
@@ -90,10 +104,8 @@ export function HumanDriving(props: {
   return (
     <>
       <p>
-        The browser session is yours — the agent cannot drive while you hold it.
-        Complete the challenge in the live session, then hand back. Anything you
-        do is recorded as your segment of the ceremony; passwords are never
-        shown or stored here.
+        The agent is paused. Complete the challenge, then return control. Your
+        actions are recorded. Passwords are never shown or stored here.
       </p>
       {step === null ? (
         <button
