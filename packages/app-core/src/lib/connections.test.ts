@@ -18,6 +18,7 @@ import {
   setConnectionConfiguration,
   setConnectionCredential,
 } from "./connections.js";
+import { waitForConsent } from "./connections-consent.js";
 import { forgetDeviceConnectors } from "./device-connectors.js";
 import { identitySeams } from "./identity.js";
 
@@ -28,7 +29,12 @@ const origin = "https://app.example.test";
 type MessageListener = (event: MessageEvent) => void;
 let listeners: MessageListener[] = [];
 
+let visible = true;
+let visibilityChanged: (() => void) | undefined;
+
 function installPage() {
+  visible = true;
+  visibilityChanged = undefined;
   listeners = [];
   configureHost(
     createTestHost({
@@ -39,6 +45,15 @@ function installPage() {
         },
         removeEventListener: (_type: string, listener: MessageListener) => {
           listeners = listeners.filter((held) => held !== listener);
+        },
+        get visibilityState() {
+          return visible ? "visible" : "hidden";
+        },
+        onVisibilityChange(listener: () => void) {
+          visibilityChanged = listener;
+          return () => {
+            visibilityChanged = undefined;
+          };
         },
         open: () => null,
       }),
@@ -144,6 +159,45 @@ describe("reading and revoking", () => {
 });
 
 describe("waiting for consent", () => {
+  it("waits for the tab to return and reads immediately on visibility", async () => {
+    const made = await createConnection({ providerId: "anthropic" });
+    vi.useFakeTimers();
+    visible = false;
+    const outcome = awaitConsent(made.connectionId, null);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(listeners).toHaveLength(1);
+    visible = true;
+    visibilityChanged?.();
+    await expect(outcome).resolves.toMatchObject({ result: "active" });
+    expect(visibilityChanged).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("backs off when the popup has no callback and stops reading when cancelled", async () => {
+    vi.useFakeTimers();
+    const read = vi.fn(async () => {
+      throw new Error("pending");
+    });
+    const controller = new AbortController();
+    const result = waitForConsent(read, "pending", null, controller.signal);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(read).toHaveBeenCalledTimes(4);
+    controller.abort();
+    await result;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it("cancels the pending fallback on abort", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const outcome = awaitConsent("pending", null, controller.signal);
+    controller.abort();
+    await expect(outcome).resolves.toEqual({ result: "abandoned" });
+    expect(listeners).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("does not need a Host named: it settles on the app's own origin", async () => {
     identitySeams.hostBase = () => "";
     const made = await createConnection({ providerId: "anthropic" });
