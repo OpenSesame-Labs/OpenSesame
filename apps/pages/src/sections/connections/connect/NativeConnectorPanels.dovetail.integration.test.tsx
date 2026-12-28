@@ -30,77 +30,12 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConnectorSettingsPage } from "../SettingsPage.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+import { remountedResources as catalogContracts } from "./native-api-inventory-cases.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
-
-const catalogContracts: PrimaryContract[] = [
-  {
-    id: "lemma",
-    name: "Lemma",
-    origin: "https://api.getlemma.com",
-    authorization: `Bearer ${primaryKey}`,
-    parameters: {},
-    verifyPath: "/v0/entities",
-    readPath: "/v0/entities",
-    verifyReply: { data: [], has_next: false, cursor: null },
-    reply: {
-      data: [
-        {
-          id: "entity_k7mXp2vR9nTfBw4s",
-          name: "Riverside Family Medicine",
-          npi: "1234567890",
-          address: { line1: "private-street" },
-          structure: "professional_llc",
-          balance: "private-balance",
-        },
-      ],
-      has_next: true,
-      cursor: "https://untrusted.example/next",
-    },
-    action: "List entities",
-    operation: "provider.entities.read",
-    resultLabel: "Showing 1 entities from first page",
-  },
-  {
-    id: "dovetail",
-    name: "Dovetail",
-    origin: "https://dovetail.com",
-    authorization: `Bearer ${primaryKey}`,
-    parameters: {},
-    verifyPath: "/api/v1/token/info",
-    readPath: "/api/v1/projects?page%5Blimit%5D=20",
-    verifyReply: { id: "owned-token" },
-    reply: {
-      data: [
-        {
-          id: "research-1",
-          title: "Research",
-          type: "project",
-          deleted: false,
-          author: { name: "private-person" },
-          url: "https://private.example",
-        },
-        {
-          id: "deleted-project",
-          title: "private-deleted",
-          type: "project",
-          deleted: true,
-        },
-      ],
-      page: {
-        total_count: 100,
-        has_more: true,
-        next_cursor: "https://untrusted.example",
-      },
-    },
-    action: "List projects",
-    operation: "provider.projects.read",
-    resultLabel: "Showing 1 active projects from first page",
-  },
-];
 
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];

@@ -17,104 +17,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { mountContract as mount } from "./connector-mount.test-support.js";
+import { catalogResources as catalogContracts } from "./native-api-inventory-cases.test-support.js";
 import {
   type PrimaryContract,
   primaryKey,
   primaryOracle,
 } from "./native-api-primary.test-support.js";
-
-const catalogContracts: PrimaryContract[] = [
-  {
-    id: "netlify",
-    name: "Netlify",
-    origin: "https://api.netlify.com",
-    authorization: `Bearer ${primaryKey}`,
-    parameters: {},
-    verifyPath: "/api/v1/sites?per_page=20",
-    readPath: "/api/v1/sites?page=1&per_page=20",
-    verifyReply: [{ id: "site_owned", name: "Documentation" }],
-    reply: [
-      {
-        id: "site_owned",
-        name: "Documentation",
-        password: "private-password",
-        build_settings: { env: { SECRET: "private-env" } },
-      },
-    ],
-    action: "List sites",
-    operation: "provider.sites.read",
-    resultLabel: "Showing 1 sites from first page",
-  },
-  {
-    id: "render",
-    name: "Render",
-    origin: "https://api.render.com",
-    authorization: `Bearer ${primaryKey}`,
-    parameters: {},
-    verifyPath: "/v1/owners?limit=20",
-    readPath: "/v1/owners?limit=20",
-    verifyReply: [{ owner: { id: "tea_owned", name: "Team", type: "team" } }],
-    reply: [
-      {
-        owner: {
-          id: "tea_owned",
-          name: "Team",
-          type: "team",
-          email: "private@example.test",
-        },
-        cursor: "private-cursor",
-      },
-    ],
-    action: "List workspaces",
-    operation: "provider.workspaces.read",
-    resultLabel: "Showing 1 workspaces from first page",
-  },
-  {
-    id: "newsapi",
-    name: "NewsAPI",
-    origin: "https://newsapi.org",
-    headers: { "x-api-key": primaryKey },
-    parameters: {},
-    verifyPath: "/v2/top-headlines/sources",
-    readPath: "/v2/top-headlines/sources",
-    verifyReply: { status: "ok", sources: [] },
-    reply: {
-      status: "ok",
-      sources: [
-        {
-          id: "owned-news",
-          name: "Newsroom",
-          description: "private-description",
-          url: "https://discard.test",
-        },
-      ],
-    },
-    action: "List news sources",
-    operation: "provider.sources.read",
-    resultLabel: "Showing 1 of 1 returned news sources",
-  },
-  {
-    id: "gitlab",
-    name: "GitLab",
-    origin: "https://gitlab.com",
-    authorization: `Bearer ${primaryKey}`,
-    parameters: {},
-    verifyPath: "/api/v4/user",
-    readPath: "/api/v4/projects?membership=true&simple=true&per_page=20&page=1",
-    verifyReply: { id: 1, username: "Owned" },
-    reply: [
-      {
-        id: 17,
-        name: "Client",
-        http_url_to_repo: "https://discard.test",
-        ci_config_path: "private-ci",
-      },
-    ],
-    action: "List membership projects",
-    operation: "provider.projects.read",
-    resultLabel: "Showing 1 membership projects from first page",
-  },
-];
 
 declareConnectionsTutorial();
 const fixtures: Awaited<ReturnType<typeof primaryOracle>>[] = [];
