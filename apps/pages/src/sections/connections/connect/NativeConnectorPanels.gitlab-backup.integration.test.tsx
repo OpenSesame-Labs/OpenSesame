@@ -1,49 +1,26 @@
 /** @vitest-environment jsdom */
 
-import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "@opensesame/app-core/lib/device-connector-records.js";
-import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
-import { ensureDeviceIdentityKey } from "@opensesame/app-core/lib/device-identity-key.js";
-import {
-  kvFileName,
-  kvFlush,
-  kvForgetFiles,
-  kvHydrate,
-} from "@opensesame/app-core/lib/kv.js";
+import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import {
   gitlabBackupToken,
   nativeGitlabBackupFixture,
 } from "@opensesame/app-core/lib/native-gitlab-backup.test-support.js";
-import {
-  createProject,
-  setActiveProject,
-} from "@opensesame/app-core/lib/projects.js";
+import { setActiveProject } from "@opensesame/app-core/lib/projects.js";
 import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
-import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createActivation } from "../../../modules/activation.js";
 import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
 import { bindNativeOAuthRuntime } from "../../../modules/connectors.external/native-oauth-runtime.js";
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../../modules/test-context.js";
-import { ConnectorSettingsPage } from "../SettingsPage.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+
+import { mountBackup, verifyRoundTrip } from "./forge-backup.test-support.js";
 
 declareConnectionsTutorial();
 
@@ -80,32 +57,7 @@ afterEach(async () => {
   await fixture.close();
 });
 function mount() {
-  const provider = catalogProvider("gitlab");
-  if (!provider) throw new Error("Missing GitLab catalog row");
-  const onFlash = vi.fn();
-  const connection = connectionId ? deviceConnection(connectionId) : null;
-  return {
-    ...render(
-      <MemoryRouter>
-        <ConnectorSettingsPage
-          provider={provider}
-          providerId="gitlab"
-          connection={connection}
-          connections={connection ? [connection] : []}
-          loading={false}
-          online={true}
-          canConfigure={true}
-          configureHint=""
-          flash={null}
-          rememberOffer={null}
-          onFlash={onFlash}
-          onRememberOffer={() => {}}
-          onChanged={() => {}}
-        />
-      </MemoryRouter>,
-    ),
-    onFlash,
-  };
+  return mountBackup("gitlab", connectionId);
 }
 async function configureTarget() {
   const mounted = mount();
@@ -148,99 +100,19 @@ async function configureTarget() {
   );
   return mounted;
 }
-async function coldReload(pin?: string) {
-  cleanup();
-  await kvFlush();
-  if (pin) {
-    await vaultStore.flushPendingWrites();
-    await vfsFlush();
-    vaultStore.lock();
-  }
-  kvForgetFiles(new Set(DEVICE_CONNECTOR_KEYS.map(kvFileName)));
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  if (pin) await vaultStore.unlockWithPin(pin);
-  return mount();
-}
-async function targetVault() {
-  cleanup();
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  vaultStore.lock();
-  const project = await createProject(`GitLab restore ${crypto.randomUUID()}`);
-  await setActiveProject(project.id);
-  vaultStore.loadActiveProjectScope();
-  await sealTestVault(vaultStore);
-  await vaultStore.enrollPin(destinationPin);
-  const kept = createItem("note", "Keep destination note");
-  await vaultStore.saveItem(kept);
-  const identity = await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
-  await coldReload();
-  await screen.findByRole("form", { name: "Restore vault backup" });
-  return { kept, identity };
-}
-it("configures, cold reloads, backs up and restores through shared forms into a different passkey vault", async () => {
-  await vaultStore.enrollPin(sourcePin);
-  const source = createItem("secret", "Mounted GitLab source");
-  source.value = "mounted-gitlab-ciphertext-canary";
-  await vaultStore.saveItem(source);
-  await configureTarget();
-  await coldReload(sourcePin);
-  expect(screen.getByLabelText("Backup branch (optional)")).toHaveProperty(
-    "value",
-    parameters.backup_branch,
-  );
-  fireEvent.submit(await screen.findByRole("form", { name: "Back up vault" }));
-  const saved = await screen.findByLabelText("Saved backup ID");
-  const id = saved.getAttribute("value") ?? "";
-  expect(id).toMatch(/^backups\/.+\.json$/);
-  expect(fixture.state.files.get(id)?.bytes.toString()).not.toContain(
-    source.value,
-  );
-  const target = await targetVault();
-  fireEvent.change(screen.getByLabelText("Backup name or ID"), {
-    target: { value: id },
-  });
-  fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
-  await screen.findByRole("img", {
-    name: "1 items restored from encrypted backup",
-  });
-  expect(vaultStore.getSnapshot().items).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ id: source.id, value: source.value }),
-      expect.objectContaining({ id: target.kept.id }),
-    ]),
-  );
-  expect(
-    (await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb)).keyId,
-  ).toBe(target.identity.keyId);
-  cleanup();
-  await vaultStore.flushPendingWrites();
-  await vfsFlush();
-  vaultStore.lock();
-  await expect(vaultStore.unlockWithPin(sourcePin)).rejects.toThrow();
-  await vaultStore.unlockWithPin(destinationPin);
-  expect(
-    vaultStore
-      .getSnapshot()
-      .items.some(
-        (item) =>
-          item.id === source.id &&
-          item.kind === "secret" &&
-          item.value === source.value,
-      ),
-  ).toBe(true);
-  expect(JSON.stringify(readDeviceRows())).not.toContain(gitlabBackupToken);
-  expect([...fixture.local.files.values()].join()).not.toContain(
-    gitlabBackupToken,
-  );
-  expect(
-    fixture.state.requests.every(
-      (row) =>
-        row.url === "/api/v4/user" ||
-        row.url.startsWith("/api/v4/projects/owned-group%2Fsealed-vault"),
-    ),
-  ).toBe(true);
-});
+verifyRoundTrip(() => ({
+  name: "GitLab",
+  token: gitlabBackupToken,
+  branchLabel: "Backup branch (optional)",
+  sourcePin,
+  destinationPin,
+  mount,
+  configure: configureTarget,
+  fixture,
+  allowed: (url) =>
+    url === "/api/v4/user" ||
+    url.startsWith("/api/v4/projects/owned-group%2Fsealed-vault"),
+}));
 it.each(["unmount", "provider", "vault", "replacement"] as const)(
   "withdraws held actual POST201 on %s without readback or late success",
   async (withdrawal) => {
