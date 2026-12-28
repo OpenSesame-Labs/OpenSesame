@@ -24,14 +24,18 @@ export const FIRST_VAULT_PASSKEY_STEPS = [
   'wait state "vault.unlocked" is=true timeout=60000',
 ] as const;
 
+export const ACCOUNT_FIELDS = [
+  'focus "item.editor.name" "Enter the website name. Select Next." side=bottom',
+  'wait target "item.editor.name" event=ready timeout=60000',
+  'focus "item.editor.username" "Enter your email or username for that site. Select Next." side=bottom',
+  'wait target "item.editor.username" event=ready timeout=60000',
+] as const;
+
 /**
  * The first-account walk the shell continuation and the vault tour share.
  *
- * The Save step waits until the vault HOLDS an item (`vault.has-items`),
- * not for Save to be pressed or the editor to close: `activate` fires
- * before the form runs, so a rejected draft would complete the step, and
- * Cancel or Escape closes the editor without a write. Only a save that
- * actually seals makes the predicate true. The copy control exists only on
+ * The first save must actually put an item in the vault. A rejected draft
+ * or Cancel leaves it empty. The copy control exists only on
  * the saved item, so its `appear` wait follows the save as the way into the
  * copy step. A successful copy completes the walkthrough.
  */
@@ -40,8 +44,7 @@ const PASSWORD_STEPS = [
   'wait route "/vault/list" timeout=15000',
   'focus "vault.create" "Select New item (+) to add an account." side=bottom',
   'wait target "vault.create" event=activate timeout=60000',
-  'focus "item.editor.name" "Enter the website name. Select Next." side=bottom',
-  'focus "item.editor.username" "Enter your email or username for that site. Select Next." side=bottom',
+  ...ACCOUNT_FIELDS,
   'focus "item.editor.save" "Select Save item. By default, you add a secret ending on the website. Pick one you can remember." side=top',
   'wait state "vault.has-items" is=true timeout=60000',
   'wait target "item.copy-generated" event=appear timeout=60000',

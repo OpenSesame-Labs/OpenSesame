@@ -25,6 +25,7 @@ export type Inventory = {
   scenarios: [Scenario, Scenario];
   malformed: BoundaryObject[];
   forbidden: string[];
+  forbiddenParameters?: Data;
   inputs: Data;
   pages: {
     reply: BoundaryValue;
@@ -234,14 +235,14 @@ function cards(providerId: "privacy" | "lithic"): Inventory {
   };
 }
 
-export function agentcard(): Inventory {
+function agentcard(): Inventory {
   const api_key = "agentcard-owned:platform~token";
   const id = "owned-organization";
   const scenario = (test_mode: boolean): Scenario => {
     const mode = test_mode ? "test mode" : "production";
     const reply = { object: "api_v2", organization_id: id, test_mode };
     return {
-      name: String(test_mode),
+      name: mode,
       parameters: {},
       field: "Agentcard API key",
       tls: {
@@ -297,8 +298,18 @@ export function agentcard(): Inventory {
       member_token: "private-member",
       test_mode: "false",
     },
+    forbiddenParameters: {
+      user_id: "member",
+      host: "other.test",
+      test_mode: "false",
+    },
     pages: [],
   };
 }
 
-export const inventories = [marqeta(), cards("lithic"), cards("privacy")];
+export const inventories = [
+  marqeta(),
+  cards("lithic"),
+  cards("privacy"),
+  agentcard(),
+];

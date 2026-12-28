@@ -26,16 +26,22 @@ export function brandIssues(file, source) {
     .replaceAll("\r", "");
   if (
     expected &&
-    (!("\n" + text + "\n").includes("\n" + expected + "\n") ||
+    (!`\n${text}\n`.includes(`\n${expected}\n`) ||
       text.split(slogan).length !== 2)
   )
     issues.push(`Restore the exact introduction once: ${expected}`);
   const report = (_, line, rule, message) =>
     issues.push(`${line} ${rule}: ${message}`);
-  const lineOf = (code, offset) => code.slice(0, offset).split("\n").length;
   if (/\.tsx?$/.test(file)) checkPlainLanguage(file, source, report, lineOf);
-  if (file.endsWith(".html")) {
-    const dom = new JSDOM(source, { includeNodeLocations: true });
+  if (file.endsWith(".html")) checkHtml(file, source, expected, issues, report);
+  return issues;
+}
+
+const lineOf = (code, offset) => code.slice(0, offset).split("\n").length;
+
+function checkHtml(file, source, expected, issues, report) {
+  const dom = new JSDOM(source, { includeNodeLocations: true });
+  try {
     const doc = dom.window.document;
     const intro = expected && doc.querySelector("main > h1 + p");
     if (
@@ -59,9 +65,9 @@ export function brandIssues(file, source) {
         );
       }
     }
+  } finally {
     dom.window.close();
   }
-  return issues;
 }
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
@@ -70,8 +76,8 @@ function main(mode) {
   const paths = new Set([
     ...placements.keys(),
     "apps/pages/index.html",
-    home + "privacy.html",
-    home + "contact.html",
+    `${home}privacy.html`,
+    `${home}contact.html`,
   ]);
   const files = staged
     ? git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
@@ -95,7 +101,7 @@ function main(mode) {
     // Sparse CI checkouts omit root documents. Hooks must see partially staged edits.
     const source =
       staged || (mode === "--ci" && placements.has(file))
-        ? git("show", ":" + file)
+        ? git("show", `:${file}`)
         : readFileSync(file, "utf8");
     for (const issue of brandIssues(file, source)) {
       console.error(`${file}: ${issue}`);

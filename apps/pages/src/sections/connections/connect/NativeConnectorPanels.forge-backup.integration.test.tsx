@@ -6,6 +6,11 @@ import {
   bitbucketBackupToken,
   nativeBitbucketBackupFixture,
 } from "@opensesame/app-core/lib/native-bitbucket-backup.test-support.js";
+import { configureNativeBrowserOAuthConnector } from "@opensesame/app-core/lib/native-browser-oauth-connectors.js";
+import {
+  codebergBackupToken,
+  nativeCodebergBackupFixture,
+} from "@opensesame/app-core/lib/native-codeberg-backup.test-support.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import {
   gitlabBackupToken,
@@ -16,6 +21,7 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { nativeCallbackUrl } from "../../../modules/connectors.external/native-oauth-runtime.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 
 import {
@@ -100,7 +106,7 @@ function newRows(id: string, saved: string) {
 function configured(
   id: string,
   saved: string,
-  parameters: Record<string, string>,
+  parameters: ApiBackup["parameters"],
 ) {
   const created = newRows(id, saved);
   expect(created).toHaveLength(1);
@@ -252,4 +258,107 @@ describe("Bitbucket", () => {
       "/2.0/user",
     ]);
   });
+});
+
+const branchLabel = "Backup repository branch";
+function enterRepository(owner: string) {
+  enter("Backup repository owner", owner);
+  enter("Backup repository name", "sealed-vault");
+  enter(branchLabel, branch);
+}
+const sourcePin = "83619472";
+const destinationPin = "68391527";
+describe("Codeberg", () => {
+  let fixture: Awaited<ReturnType<typeof nativeCodebergBackupFixture>>;
+  let connectionId: string | undefined;
+  let dispose: () => Promise<void>;
+  const parameters = {
+    backup_owner: "owned-user",
+    backup_repo: "sealed-vault",
+    backup_branch: branch,
+  };
+  beforeEach(async () => {
+    connectionId = undefined;
+    fixture = await nativeCodebergBackupFixture(
+      {
+        authorize: false,
+        backupTarget: false,
+        redirectUri: nativeCallbackUrl(),
+      },
+      sealRuntimeVault,
+    );
+    dispose = bindBackupFixture(fixture);
+  });
+  afterEach(() => dispose());
+  const mount = () => mountBackup("codeberg", connectionId);
+  async function configure() {
+    const mounted = mount();
+    expect(screen.queryByTestId("forge-backup-sync")).toBeNull();
+    const label = "Codeberg public client ID";
+    expect(screen.getByLabelText(label)).toHaveProperty("value", "");
+    enter(label, "public-browser-client");
+    expect(fixture.state.exchanges).toBe(0);
+    fireEvent.click(
+      screen.getByText("Sign-in options", { selector: "summary" }),
+    );
+    enterRepository(parameters.backup_owner);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sign in to Codeberg" }),
+    );
+    await screen
+      .findByRole("form", { name: "Back up vault" })
+      .catch((error) => {
+        expect(mounted.onFlash).not.toHaveBeenCalledWith(
+          expect.objectContaining({ tone: "err" }),
+        );
+        throw error;
+      });
+    expect(fixture.state.exchanges).toBe(1);
+    connectionId = configured(
+      "codeberg",
+      fixture.saved.connectionId,
+      parameters,
+    );
+    return mounted;
+  }
+  verifyRoundTrip(() => ({
+    name: "Codeberg",
+    token: codebergBackupToken,
+    branchLabel,
+    sourcePin,
+    destinationPin,
+    mount,
+    configure,
+    fixture,
+    allowed: (url) =>
+      url === "/login/oauth/access_token" ||
+      url === "/api/v1/user" ||
+      url.startsWith("/api/v1/repos/owned-user/sealed-vault/"),
+  }));
+  it.each(["unmount", "provider", "vault", "replacement"] as const)(
+    "withdraws held actual POST on %s without readback or late success",
+    async (withdrawal) => {
+      await vaultStore.saveItem(createItem("note", "Held Codeberg source"));
+      await heldWithdrawal(
+        {
+          state: fixture.state,
+          provider: fixture.provider,
+          mountHeld: configure,
+          replace: () =>
+            configureNativeBrowserOAuthConnector(
+              {
+                ...fixture.draft,
+                parameters: { ...fixture.draft.parameters, ...parameters },
+                connectionId,
+                revision: readNativeConnector(connectionId ?? "")?.revision,
+                displayName: "Changed mounted backup",
+              },
+              fixture.transport,
+            ),
+        },
+        "POST",
+        withdrawal,
+      );
+    },
+  );
 });
