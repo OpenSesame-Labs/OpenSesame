@@ -24,8 +24,7 @@ import {
 } from "react";
 import { type FocusTarget, useFocusAfter } from "../../lib/use-focus-after.js";
 
-/** How often the list is read again while the page is visible. */
-export const REFRESH_MS = 60_000;
+import { useVisibleRefresh } from "../../lib/use-visible-refresh.js";
 
 export type Loaded = Readonly<{
   status: TailnetStatus;
@@ -75,22 +74,6 @@ async function readAll(admin: TailnetAdmin): Promise<Loaded> {
   };
 }
 
-/** Read again every `REFRESH_MS` while the page is visible; stop on unmount. */
-function useRefresh(
-  load: () => Promise<void>,
-  generation: { current: number },
-) {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, REFRESH_MS);
-    return () => {
-      clearInterval(timer);
-      generation.current += 1;
-    };
-  }, [load, generation]);
-}
-
 export function useTailnetAdmin(admin: TailnetAdmin) {
   // Re-render when the pairing moves; the target itself is read fresh.
   useSyncExternalStore(admin.subscribe, () => admin.target()?.revision ?? -1);
@@ -132,14 +115,17 @@ export function useTailnetAdmin(admin: TailnetAdmin) {
   // Read now, and again whenever a pairing is made, forgotten or swapped for
   // another vault's.
   useEffect(() => {
-    void load();
-    return admin.subscribe(() => {
+    const unsubscribe = admin.subscribe(() => {
       setError("");
       void load();
     });
+    return () => {
+      generation.current += 1;
+      unsubscribe();
+    };
   }, [admin, load]);
 
-  useRefresh(load, generation);
+  useVisibleRefresh(load);
 
   /** Run one change; read everything again; land focus where asked. */
   async function run<T>(
