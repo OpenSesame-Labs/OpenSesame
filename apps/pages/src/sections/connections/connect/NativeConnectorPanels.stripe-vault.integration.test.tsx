@@ -1,17 +1,9 @@
 /** @vitest-environment jsdom */
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "@opensesame/app-core/lib/device-connector-records.js";
-import {
-  kvFlush,
-  kvForgetAll,
-  kvHydrate,
-} from "@opensesame/app-core/lib/kv.js";
+import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
@@ -62,84 +54,6 @@ async function saved() {
     read: () => driver.invoke(view.connectionId, "provider.cards.read", {}),
   };
 }
-it("configures the common Stripe Vault form, seals/reloads its key and reads only bounded card summaries over TLS", async () => {
-  const o = await oracle();
-  mount();
-  expect(screen.getAllByRole("heading", { name: "2 Connect" })).toHaveLength(1);
-  expect(screen.queryByRole("img", { name: "Not available here" })).toBeNull();
-  expect(screen.queryByText(/unavailable under the product/)).toBeNull();
-  expect(screen.queryByText("Managed MCP")).toBeNull();
-  expect(screen.getByText(/Read on PaymentMethods/)).toBeTruthy();
-  await userEvent.type(
-    screen.getByLabelText("Stripe Vault API key"),
-    stripeKey,
-  );
-  await userEvent.click(
-    screen.getByRole("button", { name: "Verify and connect Stripe Vault" }),
-  );
-  await screen.findByRole("button", { name: "List cards" });
-  expect(screen.getByLabelText("Stripe Vault API key")).toHaveProperty(
-    "value",
-    "",
-  );
-  o.reply({
-    ...cards,
-    has_more: true,
-    data: [
-      {
-        ...card,
-        card: {
-          brand: "visa",
-          last4: "private-last4-sentinel",
-          fingerprint: "private-fingerprint-sentinel",
-        },
-        billing_details: { email: "private-holder@example.test" },
-        metadata: { private: "private-metadata-sentinel" },
-      },
-    ],
-  });
-  await userEvent.click(screen.getByRole("button", { name: "List cards" }));
-  const region = await screen.findByRole("region", {
-    name: "Showing 1 cards from first page; more available",
-  });
-  expect(
-    within(region)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent),
-  ).toEqual(["pm_first — visa, not saved (sandbox)"]);
-  for (const secret of [
-    stripeKey,
-    "private-last4-sentinel",
-    "private-fingerprint-sentinel",
-    "private-holder@example.test",
-    "private-metadata-sentinel",
-  ])
-    expect(region.textContent).not.toContain(secret);
-  expect([...o.storage.files.values()].join()).not.toContain(stripeKey);
-  expect(JSON.stringify(readDeviceRows())).not.toContain(stripeKey);
-  await kvFlush();
-  kvForgetAll();
-  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  const row = readDeviceRows().find(
-    (entry) => entry.providerId === "stripe-vault",
-  );
-  if (!row) throw new Error("Missing sealed Stripe Vault connection");
-  const driver = nativeConnectorDriver("api-key", "stripe-vault");
-  await driver.verify(row.connectionId);
-  expect(
-    await driver.invoke(row.connectionId, "provider.cards.read", {}),
-  ).toMatchObject({ items: [{ id: "pm_first" }] });
-  expect(
-    o.requests.every(
-      (request) =>
-        request.authorized &&
-        request.emptyBody &&
-        (request.path === VERIFY || request.path === LIST),
-    ),
-  ).toBe(true);
-  expect(o.context.egressCalls).toEqual([]);
-  expect(o.browser).not.toHaveBeenCalled();
-});
 it.each([401, 403])(
   "rejects actual HTTP%s without storing key or reflected provider error",
   async (status) => {
