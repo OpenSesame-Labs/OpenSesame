@@ -60,7 +60,7 @@
       <section aria-labelledby="cred-h">
         <h2 id="cred-h">Credential</h2>
         <form id="credential" autocomplete="off">
-          <label class="field">Origin<input name="origin" type="url" placeholder="https://example.com" /></label>
+          <label class="field">Site (filled from the login URL if blank)<input name="origin" type="url" placeholder="https://example.com" /></label>
           <label class="field">Username<input name="username" type="text" autocomplete="off" /></label>
           <label class="field">Current password<input name="password" type="password" autocomplete="off" /></label>
           <fieldset>
@@ -70,6 +70,7 @@
               <p>Use the login URL above and both URLs below to approve automatic field detection. Use permanent addresses only. Never paste a recovery link. The account page must show your username and a sign-out option.</p>
               <label class="field">Password change URL<input name="changeUrl" type="url" /></label>
               <label class="field">Signed-in account URL<input name="accountUrl" type="url" /></label>
+              <p>When the reset page is ready, you can save and allow OpenSesame to run on this site for 30 minutes.</p>
             </details>
             <details><summary>Advanced field selectors</summary>
             <label class="field">Username selector (optional)<input name="usernameSelector" type="text" /></label>
@@ -79,7 +80,7 @@
             <label class="field">Rejected selector (optional)<input name="rejectedSelector" type="text" /></label>
             </details>
           </fieldset>
-          <div class="actions"><button type="submit">Save credential</button></div>
+          <div class="actions"><button type="submit">Save credential</button><button id="save-allow" type="submit">Save and allow this site for 30 minutes</button></div>
         </form>
         <ul id="credentials" class="status"></ul>
       </section>

@@ -13,13 +13,13 @@ import { createApiClient } from "@opensesame/api-client";
 import { overlapCast } from "@opensesame/os-domain";
 import { backupId, createRecoveryKey, openBackup } from "../../runner/backup";
 import {
-  type CredentialForm,
   type FormError,
   entryFromForm,
+  readForm,
 } from "../../runner/credential-form";
 import { recoverBackup } from "../../runner/host";
 import { resolveHostBase } from "../../runner/host-base";
-import { matchPattern } from "../../runner/origin";
+import { drivable, matchPattern, originOf } from "../../runner/origin";
 import type { RunnerStatus } from "../../runner/service";
 import { RunnerSettings } from "../../runner/settings";
 import { SealedKv, browserStore } from "../../runner/store";
@@ -215,24 +215,6 @@ function describe(error: FormError): string {
   }
 }
 
-function readForm(form: HTMLFormElement): CredentialForm {
-  const data = new FormData(form);
-  const field = (name: string) => String(data.get(name) ?? "");
-  return {
-    origin: field("origin"),
-    username: field("username"),
-    password: field("password"),
-    loginUrl: field("loginUrl"),
-    changeUrl: field("changeUrl"),
-    accountUrl: field("accountUrl"),
-    usernameSelector: field("usernameSelector"),
-    passwordSelector: field("passwordSelector"),
-    submitSelector: field("submitSelector"),
-    signedInSelector: field("signedInSelector"),
-    rejectedSelector: field("rejectedSelector"),
-  };
-}
-
 const parses = (selector: string) => {
   try {
     document.createDocumentFragment().querySelector(selector);
@@ -242,7 +224,29 @@ const parses = (selector: string) => {
   }
 };
 
-el("credential").addEventListener("submit", (event) => {
+const credential = el<HTMLFormElement>("credential");
+credential.addEventListener("change", (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.name !== "loginUrl") return;
+  const site = credential.elements.namedItem("origin");
+  const origin = originOf(input.value);
+  if (
+    site instanceof HTMLInputElement &&
+    !site.value &&
+    origin &&
+    drivable(origin)
+  )
+    site.value = origin;
+});
+
+function requestSite(origin: string) {
+  return browser.permissions.request({
+    permissions: ["scripting"],
+    origins: [matchPattern(origin)],
+  });
+}
+
+credential.addEventListener("submit", (event) => {
   event.preventDefault();
   const form: HTMLFormElement = overlapCast(event.currentTarget);
   const result = entryFromForm(readForm(form), parses);
@@ -252,14 +256,27 @@ el("credential").addEventListener("submit", (event) => {
     say(describe(result.error));
     return;
   }
-  void vault
-    .putEntry(result.entry)
-    .then(() => {
+  const allow = event.submitter === el("save-allow");
+  const { entry } = result;
+  if (allow && !entry.standard) {
+    say("Complete the three standard form URLs or use Save credential.");
+    return;
+  }
+  // The permission request must originate in this explicit button click.
+  const permission = allow ? requestSite(entry.origin) : Promise.resolve(true);
+  void permission
+    .then(async (granted) => {
+      if (!granted) return say("Site access declined. Nothing was saved.");
+      await vault.putEntry(entry);
       form.reset();
+      if (allow) return arm(entry.origin);
       say("Credential saved.");
-      return render();
+      await render();
+      el<HTMLSelectElement>("drive-origin").value = entry.origin;
     })
-    .catch(() => say("This browser cannot keep the credential."));
+    .catch(() =>
+      say("Could not finish setup. Check saved credentials and site access."),
+    );
 });
 
 el("token-save").addEventListener("click", () => {
@@ -325,8 +342,7 @@ el("drive-arm").addEventListener("click", () => {
   const origin = el<HTMLSelectElement>("drive-origin").value;
   if (origin === "") return;
   // The browser's own prompt, on this click and for this one origin.
-  void browser.permissions
-    .request({ permissions: ["scripting"], origins: [matchPattern(origin)] })
+  void requestSite(origin)
     .then((granted) =>
       granted ? arm(origin) : say("The browser did not grant that site."),
     )

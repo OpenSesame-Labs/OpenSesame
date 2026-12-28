@@ -276,3 +276,7 @@ fieldset {
   max-width: 100%;
   scroll-margin-bottom: 6rem;
 }
+
+#credential:not(:has(details:first-of-type[open])) #save-allow {
+  display: none;
+}
