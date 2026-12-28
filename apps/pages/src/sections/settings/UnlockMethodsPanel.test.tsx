@@ -75,7 +75,7 @@ describe("UnlockMethodsPanel", () => {
     expect(row("Passkey").getByRole("button", { name: "Add" })).toBeTruthy();
     expect(row("PIN").getByRole("button", { name: "Add" })).toBeTruthy();
     expect(
-      row("Password").getByRole("button", { name: "Change" }),
+      row("Password").getByRole("button", { name: "Remove" }),
     ).toBeTruthy();
     // State is a glyph whose sentence is its accessible name, never a pill.
     expect(row("Password").getByRole("img", { name: "Enrolled" })).toBeTruthy();
@@ -250,17 +250,11 @@ describe("UnlockMethodsPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("walks a keyless vault through the key first, in the same card the PIN sheet uses", async () => {
+  it("requires a passkey before adding a second step to a guest vault", async () => {
     guestHeader();
-    checkWebauthnHost.mockReturnValue({
-      ok: false,
-      hostname: "127.0.0.1",
-      reason: "no",
-      fixUrl: null,
-    });
-    store.enrollPin.mockImplementation(async () => {
-      vault.current = { header: { unlocks: { pin: {} } } };
-      listAvailableUnlockMethods.mockReturnValue(["pin"]);
+    store.enrollPasskey.mockImplementation(async () => {
+      vault.current = { header: { unlocks: { passkey: {} } } };
+      listAvailableUnlockMethods.mockReturnValue(["passkey"]);
     });
     const view = render(<UnlockMethodsPanel />);
     expect(screen.getByText(/You are a guest/)).toBeTruthy();
@@ -271,10 +265,11 @@ describe("UnlockMethodsPanel", () => {
     expect(dialog.getByText("1 · Key")).toBeTruthy();
     expect(dialog.getByText("3 · Confirm")).toBeTruthy();
     expect(store.beginTotpEnrollment).not.toHaveBeenCalled();
-    await userEvent.type(dialog.getByLabelText("PIN"), "48291037");
-    await userEvent.type(dialog.getByLabelText("Confirm PIN"), "48291037");
-    await userEvent.click(dialog.getByRole("button", { name: "Set PIN" }));
-    await waitFor(() => expect(store.enrollPin).toHaveBeenCalled());
+    expect(dialog.queryByLabelText("PIN")).toBeNull();
+    await userEvent.click(
+      dialog.getByRole("button", { name: "Create passkey" }),
+    );
+    await waitFor(() => expect(store.enrollPasskey).toHaveBeenCalled());
     view.rerender(<UnlockMethodsPanel />);
     await waitFor(() => expect(store.beginTotpEnrollment).toHaveBeenCalled());
     expect(await sheet().findByTestId("qr")).toBeTruthy();
