@@ -4,7 +4,7 @@ import {
   showSavedLinear,
 } from "./linear-browser-consent.mjs";
 /** Recover real sealed records through UI controls; faults affect provider HTTP only. */
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 const connected = (page) =>
   page.getByRole("img", { name: "Linear connected", exact: true });
@@ -156,7 +156,7 @@ async function retryRegistered(
   );
   authority.expectedCallbacks.add(page.url());
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await visit(page, "connections/linear");
   await retry(page).waitFor();
   await incomplete(page).waitFor();
@@ -240,7 +240,7 @@ async function createPending({ harness, visit }, page, label, authority) {
   );
   authority.expectedCallbacks.add(page.url());
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await visit(page, "connections/linear");
   await incomplete(page).waitFor();
   await retry(page).waitFor();

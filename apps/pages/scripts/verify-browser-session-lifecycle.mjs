@@ -24,7 +24,7 @@ import {
 } from "./lib/live-join-walk.mjs";
 import {
   openSettingsCategory,
-  unlockWithPin,
+  unlockWithPasskey,
   waitOpen,
 } from "./lib/pages-journey.mjs";
 
@@ -281,7 +281,7 @@ async function hideJourney(origin, owner, joiner) {
   const restored = await owner.page.evaluate(() => document.visibilityState);
   console.log(`visibility after restore=${restored}`);
   await refused(joiner.page);
-  await unlockWithPin(owner.page);
+  await unlockWithPasskey(owner.page);
   const { session } = await openLive(owner.page);
   await expect(
     session.getByRole("button", { name: "Share this vault", exact: true }),
@@ -329,8 +329,11 @@ async function bfcacheJourney(origin, owner, joiner) {
     );
   }
   await refused(joiner.page);
-  if (await owner.page.getByLabel("PIN", { exact: true }).isVisible())
-    await unlockWithPin(owner.page);
+  const locked = owner.page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
+  if (await locked.isVisible()) await unlockWithPasskey(owner.page);
   await waitOpen(owner.page);
   const { session } = await openLive(owner.page);
   await expect(
