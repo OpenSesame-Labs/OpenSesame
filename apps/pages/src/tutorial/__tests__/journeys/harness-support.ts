@@ -23,7 +23,7 @@ export const TOURING = "Support — tutorial in progress";
  */
 export async function reopenSupport(user: JourneyUser): Promise<HTMLElement> {
   await user.click(await screen.findByRole("button", { name: TOURING }));
-  return screen.findByRole("dialog", { name: "Support" });
+  return screen.findByRole("dialog", { name: "Support", busy: false });
 }
 
 /** The tutorial card: its name is "Tutorial: <the tutorial's title>". */

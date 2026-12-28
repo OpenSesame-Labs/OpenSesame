@@ -8,10 +8,6 @@
  * Only two things are substituted, because neither can be driven
  * deterministically: the scripted model and the manually advanced deadline clock.
  *
- * The renderer is the recording one rather than Driver.js: these stories are
- * about *what* a walkthrough was asked to point at and when, and the overlay
- * Driver.js actually draws already has its own suite.
- *
  * The shell's identity, connectivity and breadcrumb widgets are stood down
  * through their own seams. They reach for storage and the network, none of
  * them is part of a support journey, and leaving them in would make every
@@ -36,6 +32,7 @@ import {
   guideTargetIds,
   isKnownGuideTarget,
   isMountedGuideTarget,
+  isReadyGuideTarget,
   observeGuideTarget,
 } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { AUTHORED_GUIDE_LIMITS, compileGuide } from "@opensesame/guide-lang";
@@ -213,6 +210,7 @@ function buildEngine(
     targets: {
       isKnown: isKnownGuideTarget,
       isMounted: isMountedGuideTarget,
+      isReady: isReadyGuideTarget,
       isVisible: isMountedGuideTarget,
       observe: observeGuideTarget,
     },
