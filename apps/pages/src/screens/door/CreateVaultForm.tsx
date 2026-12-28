@@ -21,7 +21,7 @@ export const createVaultDependencies = {
     vaultStore.createWithPasskey(signal),
 };
 
-function creationMessage(error: unknown): string {
+function creationMessage(error: Error | null): string {
   if (error instanceof PrfCeremonyError) {
     return error.code === "canceled"
       ? "Passkey setup was canceled. Try again."
@@ -29,7 +29,7 @@ function creationMessage(error: unknown): string {
   }
   if (error instanceof VaultElsewhereError) return error.message;
   if (
-    error instanceof Error &&
+    error &&
     (error.name === "QuotaExceededError" || error.message === "Storage is full")
   )
     return "Storage is full. Free up space and try again.";
@@ -68,7 +68,7 @@ export function CreateVaultForm({
       );
     } catch (error) {
       if (controller.signal.aborted) return;
-      setFailure(creationMessage(error));
+      setFailure(creationMessage(error instanceof Error ? error : null));
       buttonRef.current?.focus();
     } finally {
       pending.current = null;
