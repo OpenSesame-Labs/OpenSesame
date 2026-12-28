@@ -16,10 +16,10 @@ import {
 import { nativeOAuthGuard } from "../native-oauth-session.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vaultStore } from "../vault/store.js";
+import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vfsFlush } from "../vfs.js";
 import { aiConnectionDraft } from "./presets.js";
 import { aiHttpFixture } from "./protocol.test-support.js";
@@ -39,7 +39,7 @@ let vault: Awaited<ReturnType<typeof runtimeFixture>>;
 let http: Awaited<ReturnType<typeof aiHttpFixture>>;
 const releases: (() => void)[] = [];
 beforeEach(async () => {
-  vault = await runtimeFixture();
+  vault = await runtimeFixture(sealRuntimeVault);
   http = await aiHttpFixture((request, response) => {
     const body = JSON.parse(request.body);
     const responses = request.path.includes("/responses");
@@ -165,7 +165,7 @@ async function restoreVaultAndLedger() {
   kvForgetAll();
   expect(readDeviceRows()).toHaveLength(0);
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 function checkWire(index: number, value: AiConnectionDraft, credential = key) {
