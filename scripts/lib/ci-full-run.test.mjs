@@ -190,6 +190,22 @@ function scopedStepFor(command) {
 }
 
 describe("affected Pages build preparation", () => {
+  it("propagates failures from both test suites and every budgeted browser driver", () => {
+    const commands = JSON.parse(
+      readFileSync(join(root, "package.json"), "utf8"),
+    ).scripts["verify:network:ci"].split(" && ");
+    expect(commands).toEqual([
+      "npm run test:network:core",
+      ...[
+        "test:network",
+        "verify:network",
+        "verify:vault-password-reset",
+        "verify:auth",
+        "verify:static",
+      ].map((script) => `npm run ${script} -w @opensesame/pages`),
+    ]);
+  });
+
   it("selects a cold-build-capable runner before the package job starts", () => {
     const changes = ci.split("\n  typescript-build:\n")[0];
     const packages = changes
@@ -232,7 +248,16 @@ describe("affected Pages build preparation", () => {
     expect(scopedSteps.indexOf(cache)).toBeLessThan(scopedSteps.indexOf(build));
     expect(build).toContain("VITE_BASE: /OpenSesame/");
     expect(scopedJob).not.toContain(trunkInventoryCommand);
-    expect(scopedJob).not.toMatch(
+    const network = scopedStepFor("npm run verify:network:ci");
+    expect(network).toContain(`if: ${pagesAffected}`);
+    expect(network).toContain("PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome");
+    expect(network).toContain("VITE_BASE: /OpenSesame/");
+    expect(network).toContain("shell: bash");
+    expect(network).not.toMatch(/continue-on-error:|\|\| true/);
+    expect(scopedSteps.indexOf(network)).toBeGreaterThan(
+      scopedSteps.indexOf(build),
+    );
+    expect(scopedJob.replace("npm run verify:network:ci", "")).not.toMatch(
       /ci-affected-tests|npm run quality|npm run lint|npm run typecheck|verify:|vitest/,
     );
   });
