@@ -3,6 +3,7 @@
  * device is set up on another beside the vaults it already holds, in the tomb
  * it was sealed in, and the two keep each other's changes from then on.
  */
+
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -10,6 +11,7 @@ import {
   type PagesProject,
   projectSeams,
 } from "../projects.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import {
   BODY_PATH,
   HEADER_PATH,
@@ -23,8 +25,6 @@ import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 import { buildDriveSnapshot } from "./snapshot.js";
 
-const PASSWORD = "correct horse battery staple";
-const PERSONAL_PASSWORD = "an entirely separate personal passphrase";
 const PROJECT = "prj_4f2a0c1e-9b7d-4e21-8a3c-5d6e7f809a1b";
 
 const original = { ...projectSeams };
@@ -76,7 +76,7 @@ describe("a project vault on a second device", () => {
     // The laptop's project vault, with one item, on the drive.
     await onDevice(laptop, async () => {
       scopeTo(laptop, PROJECT);
-      await laptop.store.create(PASSWORD);
+      await sealTestVault(laptop.store);
       await laptop.store.saveItem(createItem("note", "deploy keys"));
     });
     await sync(laptop, drive);
@@ -85,7 +85,7 @@ describe("a project vault on a second device", () => {
     // The phone already has its own personal vault, open.
     await onDevice(phone, async () => {
       scopeTo(phone, PERSONAL_PROJECT_ID);
-      await phone.store.create(PERSONAL_PASSWORD);
+      await sealTestVault(phone.store);
       await phone.store.saveItem(createItem("note", "my own"));
     });
     const personalBody = phone.files.get(tombFileKey(PERSONAL_TOMB, BODY_PATH));
@@ -107,7 +107,7 @@ describe("a project vault on a second device", () => {
     // Switched to it, the project opens with its own password.
     await onDevice(phone, async () => {
       scopeTo(phone, PROJECT);
-      await phone.store.unlock(PASSWORD);
+      await phone.store.unlockWithPasskey();
     });
     expect(itemNames(phone)).toEqual(["deploy keys"]);
     expect(await sync(phone, drive)).toMatchObject({ pushed: false });
@@ -122,7 +122,7 @@ describe("a project vault on a second device", () => {
     // And the personal vault still opens, with what it had.
     await onDevice(phone, async () => {
       scopeTo(phone, PERSONAL_PROJECT_ID);
-      await phone.store.unlock(PERSONAL_PASSWORD);
+      await phone.store.unlockWithPasskey();
     });
     expect(itemNames(phone)).toEqual(["my own"]);
   });
@@ -134,7 +134,7 @@ describe("a project vault on a second device", () => {
     for (const on of [laptop, phone]) {
       await onDevice(on, async () => {
         scopeTo(on, PROJECT);
-        await on.store.create(PASSWORD);
+        await sealTestVault(on.store);
       });
     }
     await sync(laptop, drive);
@@ -151,7 +151,7 @@ describe("a project vault on a second device", () => {
     const laptop = device("laptop");
     await onDevice(laptop, async () => {
       scopeTo(laptop, PROJECT);
-      await laptop.store.create(PASSWORD);
+      await sealTestVault(laptop.store);
     });
     const sealed = await onDevice(laptop, () => laptop.store.sealedSnapshot());
     const forged = { ...buildDriveSnapshot(sealed), tomb: "prj_../personal" };
