@@ -19,6 +19,7 @@ import { pageControl } from "./model-port";
 import { withinOrigin } from "./origin";
 import type { StepPages } from "./ports";
 import { standardLogin } from "./standard";
+import type { StandardProfile } from "./standard-profile";
 import { type RunnerStepOutcome, failed, verified } from "./wire";
 
 export const LOGIN_WINDOW_MS = 20_000;
@@ -42,36 +43,39 @@ async function outcomeOf(
   return "Indeterminate";
 }
 
+async function verifyStandard(
+  reference: string,
+  standard: StandardProfile,
+  username: string,
+  d: DriverDeps,
+): Promise<RunnerStepOutcome> {
+  const ctx = ctxOf(d);
+  const sealed = await d.vault.sealedForForm(ctx, reference);
+  if (!sealed || !withinOrigin(standard.login, d.run.origin))
+    return verified("Indeterminate");
+  const clean = await d.pages.fresh(standard.login);
+  if (!clean) return verified("Indeterminate");
+  try {
+    const ok = await standardLogin(clean, standard, username, sealed);
+    return verified(
+      ok && (await d.vault.confirmForm(ctx, reference))
+        ? "Works"
+        : "Indeterminate",
+    );
+  } finally {
+    await clean.close().catch(() => undefined);
+  }
+}
+
 export async function verifyByFreshLogin(
   reference: string,
   d: DriverDeps,
 ): Promise<RunnerStepOutcome> {
-  const ctx = ctxOf(d);
   const entry = await d.vault.getEntry(d.run.origin);
-  const password = await d.vault.resolve(reference, ctx);
+  const password = await d.vault.resolve(reference, ctxOf(d));
   if (password === null) return failed("transport");
-  if (entry?.standard) {
-    const sealed = await d.vault.sealedForForm(ctx, reference);
-    if (!sealed || !withinOrigin(entry.standard.login, d.run.origin))
-      return verified("Indeterminate");
-    const clean = await d.pages.fresh(entry.standard.login);
-    if (!clean) return verified("Indeterminate");
-    try {
-      const ok = await standardLogin(
-        clean,
-        entry.standard,
-        entry.username,
-        sealed,
-      );
-      return verified(
-        ok && (await d.vault.confirmForm(ctx, reference))
-          ? "Works"
-          : "Indeterminate",
-      );
-    } finally {
-      await clean.close().catch(() => undefined);
-    }
-  }
+  if (entry?.standard)
+    return verifyStandard(reference, entry.standard, entry.username, d);
   const profile = entry?.login;
   if (!entry || !profile || !withinOrigin(profile.url, d.run.origin)) {
     return verified("Indeterminate");

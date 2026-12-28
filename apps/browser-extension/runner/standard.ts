@@ -2,7 +2,7 @@ import { decide } from "@opensesame/cua-password-reset/control-decision";
 import { modelLabel, unchanged } from "./observation";
 import type { StepPages } from "./ports";
 import { semanticBoard } from "./semantic-board";
-import type { FormTask, StandardField } from "./standard-page";
+import type { FormAction, FormTask, StandardField } from "./standard-page";
 import type { StandardProfile } from "./standard-profile";
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -59,15 +59,10 @@ export async function standardChange(
 ) {
   const fields = await observeForm(pages, url, "change", action === "click");
   if (!fields) return false;
+  const act = async (step: FormAction) =>
+    (await pages.standard?.(url, "change", step)) === "ok";
   if (action === "check")
-    return (
-      (await pages.standard?.(url, "change", {
-        type: "check",
-        value: candidate,
-        index: 0,
-        expected: fields,
-      })) === "ok"
-    );
+    return act({ type: "check", value: candidate, index: 0, expected: fields });
   const next = planForm(fields, "change");
   if (!next) return false;
   const field = fields[next.index];
@@ -81,13 +76,7 @@ export async function standardChange(
       !(await recheck())
     )
       return false;
-    return (
-      (await pages.standard?.(url, "change", {
-        ...choice,
-        type: "click",
-        candidate,
-      })) === "ok"
-    );
+    return act({ ...choice, type: "click", candidate });
   }
   if (
     next.action !== "new" ||
@@ -95,13 +84,21 @@ export async function standardChange(
     field.filled
   )
     return false;
-  return (
-    (await pages.standard?.(url, "change", {
-      ...choice,
-      type: "fill",
-      value: candidate,
-    })) === "ok"
-  );
+  return act({ ...choice, type: "fill", value: candidate });
+}
+
+async function signedIn(
+  pages: StepPages,
+  profile: StandardProfile,
+  username: string,
+) {
+  const until = Date.now() + 6000;
+  while (Date.now() < until) {
+    await pause();
+    if (await pages.account?.(profile.account, username).catch(() => false))
+      return true;
+  }
+  return false;
 }
 
 export async function standardLogin(
@@ -110,6 +107,15 @@ export async function standardLogin(
   username: string,
   candidate: string,
 ) {
+  const act = async (step: FormAction) =>
+    (await pages.standard?.(profile.login, "login", step)) === "ok";
+  const valueFor = (action: string, field: StandardField) => {
+    if (action === "identifier" && field.autocomplete === "username")
+      return username;
+    if (action === "password" && field.autocomplete === "current-password")
+      return candidate;
+    return null;
+  };
   const used = new Set<string>();
   for (let step = 0; step < 3; step++) {
     const fields = await observeForm(pages, profile.login, "login", step === 2);
@@ -119,40 +125,15 @@ export async function standardLogin(
     const field = fields[move.index];
     if (!field || field.filled) return false;
     const choice = { index: move.index, expected: fields };
-    if (step === 2) {
-      if (move.action !== "login" || field.kind !== "button") return false;
-      if (
-        (await pages.standard?.(profile.login, "login", {
-          ...choice,
-          type: "click",
-          candidate,
-          username,
-        })) !== "ok"
-      )
-        return false;
-      const until = Date.now() + 6000;
-      while (Date.now() < until) {
-        await pause();
-        if (await pages.account?.(profile.account, username).catch(() => false))
-          return true;
-      }
-      return false;
-    }
-    const value =
-      move.action === "identifier" && field.autocomplete === "username"
-        ? username
-        : move.action === "password" &&
-            field.autocomplete === "current-password"
-          ? candidate
-          : null;
-    if (
-      !value ||
-      (await pages.standard?.(profile.login, "login", {
-        ...choice,
-        type: "fill",
-        value,
-      })) !== "ok"
-    )
+    if (step === 2)
+      return (
+        move.action === "login" &&
+        field.kind === "button" &&
+        (await act({ ...choice, type: "click", candidate, username })) &&
+        signedIn(pages, profile, username)
+      );
+    const value = valueFor(move.action, field);
+    if (!value || !(await act({ ...choice, type: "fill", value })))
       return false;
     used.add(move.action);
   }
