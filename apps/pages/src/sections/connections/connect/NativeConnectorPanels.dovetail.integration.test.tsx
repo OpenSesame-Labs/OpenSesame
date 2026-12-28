@@ -38,6 +38,33 @@ import {
 
 const catalogContracts: PrimaryContract[] = [
   {
+    id: "lemma",
+    name: "Lemma",
+    origin: "https://api.getlemma.com",
+    authorization: `Bearer ${primaryKey}`,
+    parameters: {},
+    verifyPath: "/v0/entities",
+    readPath: "/v0/entities",
+    verifyReply: { data: [], has_next: false, cursor: null },
+    reply: {
+      data: [
+        {
+          id: "entity_k7mXp2vR9nTfBw4s",
+          name: "Riverside Family Medicine",
+          npi: "1234567890",
+          address: { line1: "private-street" },
+          structure: "professional_llc",
+          balance: "private-balance",
+        },
+      ],
+      has_next: true,
+      cursor: "https://untrusted.example/next",
+    },
+    action: "List entities",
+    operation: "provider.entities.read",
+    resultLabel: "Showing 1 entities from first page",
+  },
+  {
     id: "dovetail",
     name: "Dovetail",
     origin: "https://dovetail.com",
@@ -171,6 +198,11 @@ it.each(catalogContracts)(
       "private-cursor",
       "private-description",
       "private-ci",
+
+      "1234567890",
+      "private-street",
+      "private-balance",
+      "professional_llc",
     ])
       expect(region.textContent).not.toContain(hidden);
     expect([...o.storage.files.values()].join()).not.toContain(primaryKey);
