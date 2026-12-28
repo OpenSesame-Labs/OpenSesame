@@ -37,15 +37,13 @@ declare global {
 /** Inject before every `pfStandard`: a page without it is not read or changed. */
 export function pfFormReader(): void {
   const onlyForm = (url: string) => {
-    const forms = Array.from(document.forms).filter((form) =>
+    const [form, second] = Array.from(document.forms).filter((form) =>
       Array.from(form.elements).some(
         (el) => el instanceof HTMLInputElement && el.type === "password",
       ),
     );
-    if (!forms.length) return "wait";
-    const form = forms[0];
-    return forms.length === 1 &&
-      form instanceof HTMLFormElement &&
+    if (!form) return "wait";
+    return !second &&
       form.method === "post" &&
       !form.target &&
       // Named controls can shadow form.action. Read the browser's resolved
