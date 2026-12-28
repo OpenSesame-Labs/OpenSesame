@@ -8,8 +8,7 @@
  * Egress: the one JMAP server a person named on a mailbox, through
  * `ctx.egress.fetch` under `PASSWORD_RESET_MAIL_PURPOSE`. The Host is asked
  * only for a rotation of an origin, never given a link or a message.
- * Side effects: none at import; the check starts as a background job under the
- * lease and stops with it.
+ * Only a person controlling an active reset can request a mail check.
  */
 
 import { browserInference } from "@opensesame/app-core/lib/browser-inference.js";
@@ -20,15 +19,20 @@ import {
   resolveModelPlane,
 } from "@opensesame/app-core/lib/model-provider.js";
 import { evaluatePasswordResetReadiness } from "@opensesame/app-core/lib/password-reset/readiness.js";
-import { VAULT_RESET_RUNS_KEY } from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
+import {
+  VAULT_RESET_RUNS_KEY,
+  listVaultResetRuns,
+} from "@opensesame/app-core/lib/password-reset/vault-run-tracker.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { createElement } from "react";
 import { createActivation } from "../activation.js";
-import { TakeoverPanel } from "./TakeoverPanel.js";
 import { PasswordResetMailPanel } from "./panel.js";
 import {
   createHostResetRunNoticeBridge,
   installPasswordResetRotationRelay,
 } from "./rotation-relay.js";
 import { createPasswordResetScan } from "./scan.js";
+import { TakeoverPanel } from "./TakeoverPanel.js";
 import { installPasswordResetVaultUiSeams } from "./vault-ui.js";
 
 export const CAPABILITY = "ai.password-reset";
@@ -49,17 +53,39 @@ export const capabilityRuntime: CapabilityRuntime = {
       Panel: PasswordResetMailPanel,
       order: 10,
     });
-    const scan = createPasswordResetScan({
-      fetch: (url, init) =>
-        ctx.egress.fetch(url, init, {
-          capability: CAPABILITY,
-          purpose: PASSWORD_RESET_MAIL_PURPOSE,
-        }),
-    });
-    activation.register("background-job", {
-      id: "password-reset-mail",
-      start: scan.start,
-    });
+    const checkMail = async (job: string) => {
+      const state = vaultStore.getSnapshot();
+      const tracked = () =>
+        listVaultResetRuns().find(
+          (r) =>
+            r.scope === state.tomb &&
+            r.runId === job &&
+            (r.phase === "needs-you" || r.phase === "in-progress"),
+        );
+      const id = tracked()?.itemId;
+      const login = state.items.find((item) => item.id === id);
+      if (login?.kind !== "account" || !login.resetEmailId) return;
+      const active = () =>
+        !activation.disposed() &&
+        vaultStore.getSnapshot().status === "unlocked" &&
+        vaultStore.getSnapshot().tomb === state.tomb &&
+        tracked()?.itemId === login.id &&
+        vaultStore.getSnapshot().items === state.items;
+      await createPasswordResetScan({
+        active,
+        items: () =>
+          state.items.filter(
+            (item) => item === login || item.id === login.resetEmailId,
+          ),
+        fetch: async (url, init) => {
+          if (!active()) throw new Error("Reset ended");
+          return ctx.egress.fetch(url, init, {
+            capability: CAPABILITY,
+            purpose: PASSWORD_RESET_MAIL_PURPOSE,
+          });
+        },
+      }).scan();
+    };
     activation.register("background-job", {
       id: "password-reset-run-notices",
       start: createHostResetRunNoticeBridge().start,
@@ -67,7 +93,7 @@ export const capabilityRuntime: CapabilityRuntime = {
     activation.register("route", {
       id: "password-reset-takeover",
       path: "/runs/:runId",
-      element: TakeoverPanel,
+      element: () => createElement(TakeoverPanel, { checkMail }),
       framed: true,
       order: 70,
     });
