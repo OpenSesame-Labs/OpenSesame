@@ -32,10 +32,13 @@ import { GuideTarget } from "../../tutorial/registry/react.jsx";
 import { NewVaultSheet } from "./NewVaultSheet.js";
 
 export function VaultsPanel() {
-  const { status, guest } = useVault();
+  const { status, guest, header } = useVault();
   const vaults = useDeviceVaults();
   // A guest's key was never wrapped to disk, so there is nothing to share.
-  const canShareKey = status === "unlocked" && !guest;
+  const canShareKey =
+    status === "unlocked" &&
+    !guest &&
+    Boolean(header?.unlocks?.passkey && !header.unlocks.pin && !header.wrap);
   const [creating, setCreating] = useState(false);
   const [arming, setArming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
