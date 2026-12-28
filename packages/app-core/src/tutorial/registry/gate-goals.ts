@@ -1,6 +1,5 @@
 import {
   FIRST_VAULT_PASSKEY_STEPS,
-  FIRST_VAULT_PIN_STEPS,
   firstVaultGateGuide,
 } from "./first-vault-guide.js";
 import type { GuideGoalDescriptor } from "./goal-types.js";
@@ -67,10 +66,10 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
     guide: [
       "guide/1",
       'goal "gate.sign-in"',
-      'focus "unlock.signin" "Select a provider to sign in. Your vault still needs its own password, chosen next." side=top',
+      'focus "unlock.signin" "Select a provider to sign in. Your vault still needs a passkey." side=top',
       'focus "unlock.local-only" "No account? Select this to create a vault without one." side=top',
-      'wait target "unlock.create-password" event=appear timeout=60000',
-      'success "Enter a vault password of at least 12 characters twice. Select Create my vault."',
+      'wait target "unlock.create" event=appear timeout=60000',
+      'success "Select Create my vault and approve the passkey prompt."',
       "end",
     ].join("\n"),
   },
@@ -86,13 +85,13 @@ export const GATE_GOALS: readonly GuideGoalDescriptor[] = [
         "guide/1",
         'goal "gate.unlock"',
         creating
-          ? 'say "A PIN protects the vault on this device only. To use a password instead, select Use a password instead."'
-          : 'say "Use the same method you chose when you set up your vault."',
+          ? 'say "A passkey protects your vault."'
+          : 'say "Use an enrolled key to unlock your vault."',
         creating
-          ? 'focus "unlock.methods" "Select PIN, then select Next." side=bottom'
+          ? 'focus "unlock.methods" "Select Passkey, then select Next." side=bottom'
           : 'focus "unlock.methods" "Keep the selected method for this walkthrough." side=bottom',
         ...(creating
-          ? FIRST_VAULT_PIN_STEPS
+          ? FIRST_VAULT_PASSKEY_STEPS
           : [
               'focus "unlock.secret" "Enter the password, PIN or recovery key for the selected option." side=bottom',
               'focus "unlock.submit" "Select Unlock. If you set up a second step, enter its code when asked." side=top',
