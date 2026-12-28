@@ -51,7 +51,7 @@ describe("while there is no desk (locked, a guest, a decoy)", () => {
     ).toBeTruthy();
     expect(
       screen.getByRole("img", {
-        name: /unlocked owner vault/,
+        name: /Unlock your own vault/,
       }),
     ).toBeTruthy();
   });

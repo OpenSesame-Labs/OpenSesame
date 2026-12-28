@@ -124,7 +124,7 @@ function DeadmanForm({
         <input
           id="deadman-relay"
           type="url"
-          title="The relay must publish the signing key with the arm record and treat a missing heartbeat as the event."
+          title="The service must publish the signing key with your settings and act on missed check-ins."
           autoComplete="off"
           placeholder="https://relay.example/deadman"
           value={relayUrl}
@@ -179,8 +179,8 @@ function DeadmanConfirmation({
     <div className="deadman__confirm">
       <h3>Store the release key first</h3>
       <p>
-        The selected items are sealed under this key. It is not stored on this
-        device, so losing it loses the release.
+        Keep this key safe. It’s never saved here. Without it, the recipients
+        can’t open the items.
       </p>
       <code className="deadman__key">{releaseKey}</code>
       <IconKey

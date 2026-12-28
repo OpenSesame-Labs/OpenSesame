@@ -83,11 +83,11 @@ describe("Authorize CLI pending check", () => {
     expect(await screen.findByRole("img", { name: BLOCKED })).toBeTruthy();
     expect(screen.queryByLabelText("Pairing code")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Pair with the daemon" }),
+      screen.queryByRole("button", { name: "Pair with the OpenSesame app" }),
     ).toBeNull();
     await expectInTray(BLOCKED);
     expect(BLOCKED).toMatch(/optional/i);
-    expect(BLOCKED).toMatch(/own deployment/i);
+    expect(BLOCKED).toMatch(/own installation/i);
     expect(BLOCKED).toMatch(/passkey/i);
     expect(BLOCKED).toMatch(/blocked on this site/i);
   });
@@ -96,7 +96,7 @@ describe("Authorize CLI pending check", () => {
     localNetworkFetchSeams.eligible = () => true;
     render(<CliAuthorizePanel />);
     const pair = await screen.findByRole("button", {
-      name: "Pair with the daemon",
+      name: "Pair with the OpenSesame app",
     });
     expect(pair.hasAttribute("disabled")).toBe(true);
     expect(screen.queryByRole("img", { name: BLOCKED })).toBeNull();
@@ -119,7 +119,7 @@ describe("Authorize CLI pending check", () => {
       target: { value: "opensesame-cli-app:v1:test" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Pair with the daemon" }),
+      screen.getByRole("button", { name: "Pair with the OpenSesame app" }),
     );
     expect(
       await screen.findByRole("button", { name: "Finish pairing" }),
@@ -249,7 +249,7 @@ describe("Authorize CLI pending check", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
       expect(
         await screen.findByRole("img", {
-          name: "The passkey proof was rejected.",
+          name: "This passkey wasn’t accepted. Try the one you paired with.",
         }),
       ).toBeTruthy();
       expect(screen.getByText("vault list")).toBeTruthy();

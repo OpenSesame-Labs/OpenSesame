@@ -36,8 +36,8 @@ function CliAuthorizePairingCodeField({
           className="icon-btn"
           disabled={busy || code.trim() === ""}
           aria-busy={busy || undefined}
-          aria-label="Pair with the daemon"
-          title="Pair with the daemon"
+          aria-label="Pair with the OpenSesame app"
+          title="Pair with the OpenSesame app"
         >
           <IconConnection size={16} />
         </button>
