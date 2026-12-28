@@ -21,7 +21,7 @@ import {
   restoreOriginPublicationFixture,
 } from "@opensesame/app-core/lib/origin-file-publication-custody.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { PIN_PBKDF2_ITERATIONS } from "@opensesame/app-core/lib/vault/unlock-methods.js";
+import { unlockMethodsSeams } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
   HEADER_PATH,
   PERSONAL_TOMB,
@@ -29,6 +29,7 @@ import {
   vfsFlush,
 } from "@opensesame/app-core/lib/vfs.js";
 import { createMemoryStorage } from "@opensesame/app-core/memory-storage.js";
+import { overlapCast } from "@opensesame/os-domain";
 import {
   act,
   cleanup,
@@ -46,7 +47,6 @@ import { App, type AppSlots } from "./App.js";
 import { unlockCeremonyStore } from "./lib/unlock-ceremony-store.js";
 import { UnlockMethodsPanel } from "./sections/settings/UnlockMethodsPanel.js";
 
-const PIN = "48291037"; // The original verify-auth guest PIN, at the actual configured KDF cost.
 const slots: Partial<AppSlots> = {
   hasAuthResponse: () => false,
   // Bind App directly to the real publisher; no synthetic vault snapshots.
@@ -128,7 +128,7 @@ async function openAuthenticator() {
   return screen.getByRole("dialog", { name: "Authenticator app" });
 }
 
-it("keeps the original root dialog and three-step rail when actual guest PIN publication makes the same vault durable", async () => {
+it("keeps the original root dialog and three-step rail when guest passkey enrollment makes the same vault durable", async () => {
   const original = vaultStore.getSnapshot();
   expect(original).toMatchObject({
     status: "unlocked",
@@ -141,30 +141,26 @@ it("keeps the original root dialog and three-step rail when actual guest PIN pub
   const dialog = await openAuthenticator();
   expect(within(dialog).getByText("1 · Key")).toBeTruthy();
   expect(within(dialog).getByText("3 · Confirm")).toBeTruthy();
-  await userEvent.click(
-    within(dialog).getByRole("button", { name: "Use a PIN instead" }),
+  // Only stand in for the platform authenticator. The store wraps, persists
+  // and reopens the same guest vault.
+  const bytes = (size: number) => crypto.getRandomValues(new Uint8Array(size));
+  const prf = bytes(32);
+  vi.spyOn(unlockMethodsSeams, "createPasskeyUnlockCeremony").mockResolvedValue(
+    {
+      credential: overlapCast({ rawId: bytes(16).buffer }),
+      prfOutput: prf.slice().buffer,
+      prfSalt: bytes(32),
+      userId: bytes(16),
+    },
   );
-  fireEvent.change(within(dialog).getByLabelText("PIN", { exact: true }), {
-    target: { value: PIN },
-  });
-  fireEvent.change(
-    within(dialog).getByLabelText("Confirm PIN", { exact: true }),
-    { target: { value: PIN } },
+  vi.spyOn(unlockMethodsSeams, "getPasskeyUnlockCeremony").mockResolvedValue(
+    prf.slice().buffer,
   );
-  const submit = within(dialog).getByRole("button", { name: "Set PIN" });
+  const submit = within(dialog).getByRole("button", { name: "Create passkey" });
   expect(submit).toHaveProperty("disabled", false);
-  expect(submit.closest("form")).toBe(
-    within(dialog).getByRole("form", { name: "Set PIN form" }),
-  );
-  // No implementation replacement: observe and await the exact store promise.
-  const enrollment = vi.spyOn(vaultStore, "enrollPin");
   await userEvent.click(submit);
-  expect(enrollment).toHaveBeenCalledExactlyOnceWith(PIN);
-  await expect(enrollment.mock.results[0]?.value).resolves.toBeUndefined();
-  // Observe genuine KDF/publication without leaving an unresolved async act
-  // scope open if enrollment fails; the following cases still render normally.
   await waitFor(() => {
-    expect(vaultStore.getSnapshot().header?.unlocks?.pin).toBeDefined();
+    expect(vaultStore.getSnapshot().header?.unlocks?.passkey).toBeDefined();
     expect(vaultStore.getSnapshot().guest).toBe(false);
   });
   expect(
@@ -187,16 +183,13 @@ it("keeps the original root dialog and three-step rail when actual guest PIN pub
     guest: false,
     decoy: false,
   });
-  expect(promoted.header?.unlocks?.pin?.kdf.iterations).toBeGreaterThanOrEqual(
-    PIN_PBKDF2_ITERATIONS,
-  );
-  expect(kvGet(tombFileKey(original.tomb, HEADER_PATH))).toContain('"pin"');
+  expect(kvGet(tombFileKey(original.tomb, HEADER_PATH))).toContain('"passkey"');
   await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   act(() => vaultStore.lock());
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByText("Vault is locked")).toBeTruthy();
   await act(async () => {
-    await vaultStore.unlockWithPin(PIN);
+    await vaultStore.unlockWithPasskey();
   });
   expect(vaultStore.getSnapshot()).toMatchObject({
     status: "unlocked",
@@ -206,24 +199,19 @@ it("keeps the original root dialog and three-step rail when actual guest PIN pub
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("keeps invalid PIN input uncommitted in the same guest ceremony", async () => {
+it("leaves cancelled passkey enrollment uncommitted in the same guest ceremony", async () => {
   await settings();
   const dialog = await openAuthenticator();
-  await userEvent.click(
-    within(dialog).getByRole("button", { name: "Use a PIN instead" }),
-  );
-  fireEvent.change(within(dialog).getByLabelText("PIN", { exact: true }), {
-    target: { value: "11111111" },
-  });
-  fireEvent.change(
-    within(dialog).getByLabelText("Confirm PIN", { exact: true }),
-    { target: { value: "11111111" } },
-  );
-  expect(
-    within(dialog).getByRole("button", { name: "Set PIN" }),
-  ).toHaveProperty("disabled", true);
+  const ceremony = vi
+    .spyOn(unlockMethodsSeams, "createPasskeyUnlockCeremony")
+    .mockRejectedValue(new DOMException("Cancelled", "NotAllowedError"));
+  const create = within(dialog).getByRole("button", { name: "Create passkey" });
+  await userEvent.click(create);
+  await waitFor(() => expect(ceremony).toHaveBeenCalledOnce());
+  await waitFor(() => expect(create).toHaveProperty("disabled", false));
+  expect(screen.getByRole("dialog")).toBe(dialog);
   expect(vaultStore.getSnapshot().guest).toBe(true);
-  expect(vaultStore.getSnapshot().header?.unlocks?.pin).toBeUndefined();
+  expect(vaultStore.getSnapshot().header?.unlocks?.passkey).toBeUndefined();
   expect(kvGet(tombFileKey(vaultStore.activeTomb(), HEADER_PATH))).toBeNull();
   expect(
     screen.queryByRole("img", { name: "Scan to add vault MFA" }),
@@ -233,13 +221,9 @@ it("keeps invalid PIN input uncommitted in the same guest ceremony", async () =>
 it("discards a guest ceremony at lock, at the scratch-decoy actor boundary, and on a real tomb switch", async () => {
   await settings();
   const originalDialog = await openAuthenticator();
-  await userEvent.click(
-    within(originalDialog).getByRole("button", { name: "Use a PIN instead" }),
-  );
-  fireEvent.change(
-    within(originalDialog).getByLabelText("PIN", { exact: true }),
-    { target: { value: "retained draft" } },
-  );
+  expect(
+    within(originalDialog).getByRole("button", { name: "Create passkey" }),
+  ).toBeTruthy();
   await expect(
     vaultStore.createGuest({ decoy: true, scratch: true }),
   ).rejects.toThrow(/Lock/);
@@ -365,6 +349,7 @@ describe("a guest start holds the gate only for the reveal", () => {
       window.location.hash = `#token=${token}`;
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
+    await screen.findByLabelText("Invite link");
     expect(document.querySelector(".setup")).not.toBeNull();
     await act(async () => admit());
     await screen.findByText("the open vault");
