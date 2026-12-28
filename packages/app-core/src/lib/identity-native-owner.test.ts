@@ -16,6 +16,7 @@ import {
   saveSettingsDurable,
   signInMethods,
 } from "./settings.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
 
@@ -161,12 +162,14 @@ it("an explicit original vault lock cancels and never revives the owner", async 
 it.each(["pin", "password"])(
   "ordinary original %s unlock preserves the admitted owner but cannot resume an old pending ceremony",
   async (mode) => {
-    if (mode === "pin") await vaultStore.createWithPin("82946731");
-    else await vaultStore.create("Public synthetic owner password 2026!");
+    if (mode === "pin") {
+      await sealTestVault(vaultStore);
+      await vaultStore.enrollPin("82946731");
+    } else await sealTestVault(vaultStore);
     await vaultStore.lock();
     const { selected, draft } = await owner();
     if (mode === "pin") await vaultStore.unlockWithPin("82946731");
-    else await vaultStore.unlock("Public synthetic owner password 2026!");
+    else await vaultStore.unlockWithPasskey();
     expect(vaultStore.getSnapshot().status).toBe("unlocked");
     expect(() =>
       selected.assertSessionCurrent(draft.samlEntityId, draft.clientId),
@@ -177,7 +180,8 @@ it.each(["pin", "password"])(
 it("normal first-vault setup in the original empty tomb can retain the same identity owner", async () => {
   const { selected, draft } = await owner();
   expect(vaultStore.getSnapshot().status).toBe("empty");
-  await vaultStore.createWithPin("82946731");
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin("82946731");
   expect(() =>
     selected.assertSessionCurrent(draft.samlEntityId, draft.clientId),
   ).not.toThrow();

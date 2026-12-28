@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureHost, host } from "../host.js";
 import { processReturn } from "../screens/federation-return-model.js";
@@ -29,6 +30,7 @@ import {
 } from "./identity-token-proof.js";
 import { kvDelete } from "./kv.js";
 import { saveSettings } from "./settings.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import {
   BODY_PATH,
@@ -311,7 +313,8 @@ it("actual signed brokered return leaves a genuinely created and locked vault lo
   for (const path of [HEADER_PATH, BODY_PATH, INDEX_PATH])
     kvDelete(tombFileKey(PERSONAL_TOMB, path));
   vaultStore.loadActiveProjectScope();
-  await vaultStore.createWithPin("48291037");
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin("48291037");
   vaultStore.lock();
   expect(vaultStore.getSnapshot().status).toBe("locked");
   const tomb = vaultStore.getSnapshot().tomb;
