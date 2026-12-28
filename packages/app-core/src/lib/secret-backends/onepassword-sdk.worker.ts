@@ -1,3 +1,4 @@
+import "../network-boot.js";
 import {
   type BoundaryValue,
   type JsonObject,
@@ -287,14 +288,20 @@ async function bootSdk(
 
 // Importing the engine in Node tests never registers a worker or downloads assets.
 if ("importScripts" in globalThis) {
-  const nativeFetch = globalThis.fetch.bind(globalThis);
+  const assetTransport = globalThis.fetch.bind(globalThis);
+  // An SDK may capture fetch during module evaluation. Switch that same
+  // function from the pinned asset loader to the owner after SDK boot.
+  let active: SecretBackendFetch = async () => {
+    throw onePasswordNetworkError();
+  };
+  self.fetch = (input, init) => active(input, init);
   const install = (fetcher: SecretBackendFetch) => {
-    self.fetch = fetcher;
+    active = fetcher;
   };
   const engine = createOnePasswordWorkerEngine({
     origin: self.location.origin,
     boot: (assets, signal, check) =>
-      bootSdk(assets, signal, check, nativeFetch, install),
+      bootSdk(assets, signal, check, assetTransport, install),
     installFetch: install,
     post: (message) => self.postMessage(message),
     stop: () => self.close(),

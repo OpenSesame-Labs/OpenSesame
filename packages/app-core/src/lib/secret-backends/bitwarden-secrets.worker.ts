@@ -1,3 +1,4 @@
+import "../network-boot.js";
 import * as bindings from "@bitwarden/sdk-wasm/bitwarden_wasm_bg.js";
 import wasmURL from "@bitwarden/sdk-wasm/bitwarden_wasm_bg.wasm?url";
 import type { BoundaryValue } from "@opensesame/os-domain";
@@ -30,7 +31,7 @@ async function initialize(): Promise<BitwardenBrowserBindings> {
     { url: wasmURL, base: globalThis.location?.href, ...artifact },
     lifetime.signal,
     () => lifetime.signal.throwIfAborted(),
-    fetch,
+    assetTransport,
     failure,
   );
   const response = await fetchAsset(wasmURL);
@@ -62,6 +63,11 @@ const network = createBitwardenWorkerFetch((message) =>
   self.postMessage(message),
 );
 
+// Only the pinned WASM loader holds the boot transport. Install the owner
+// channel before any bindings initialize or capture a reference to fetch.
+const assetTransport = globalThis.fetch.bind(globalThis);
+self.fetch = network.fetch;
+
 self.onmessage = (event: MessageEvent<BoundaryValue>) => {
   if (event.origin !== "" && event.origin !== self.location.origin) return;
   if (network.receive(event.data)) return;
@@ -78,7 +84,6 @@ self.onmessage = (event: MessageEvent<BoundaryValue>) => {
         secretBackendUrl(message.settings.apiUrl);
         secretBackendUrl(message.settings.identityUrl);
         client = await createIsolatedBitwardenClient(message.settings);
-        self.fetch = network.fetch;
         self.postMessage({ id: message.id, ok: true, result: "null" });
       } else if (message.type === "free") {
         network.close();
