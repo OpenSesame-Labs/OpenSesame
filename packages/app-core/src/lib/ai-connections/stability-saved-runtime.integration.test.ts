@@ -10,10 +10,11 @@ import { loadNativeConnectorRecord } from "../native-connector-store.js";
 import { createProject, setActiveProject } from "../projects.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
+import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vfsFlush } from "../vfs.js";
 import { aiDelegationAvailable } from "./delegation.js";
 import { AiImageOutput } from "./image-output.js";
@@ -40,7 +41,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 async function setup(providerId: "stability" | "byo-ai" = "stability") {
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   closes.push(vault.close);
   const baseUrl =
     providerId === "stability"
@@ -75,7 +76,7 @@ async function coldReload() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 it.each(["stability", "byo-ai"] as const)(
@@ -270,7 +271,7 @@ it("refuses reauthentication from a different real vault before egress and retai
   try {
     await setActiveProject(project.id);
     vaultStore.loadActiveProjectScope();
-    await vaultStore.create(runtimePassword);
+    await sealTestVault(vaultStore);
     expect(vaultStore.getSnapshot().tomb).toBe(project.id);
     const retained = readAiConnection(saved.connectionId);
     if (!retained) throw new Error("Saved row missing");
