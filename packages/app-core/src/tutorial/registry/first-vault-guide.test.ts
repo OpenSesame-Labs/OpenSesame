@@ -79,9 +79,26 @@ it("explains verification and the next step without timing out the provider", ()
   const guide = guideGoal("gate.sign-in")?.guide;
   expect(guide).toContain("human check");
   expect(guide).toContain("Create my vault and approve the passkey prompt");
-  expect(guide).not.toContain("timeout=");
+  expect(guide).toContain('wait target "unlock.signin" event=disappear');
   expect(guide).not.toContain("unlock.local-only");
   expect(guideGoal("gate.local-only")?.guide).toContain("unlock.local-only");
+});
+
+it("requires a ready website name and username in every first-account walk", () => {
+  for (const guide of [
+    FIRST_ITEM_GUIDE,
+    FIRST_VAULT_SHELL_GUIDE,
+    FIRST_VAULT_PACK_GUIDE,
+  ]) {
+    const steps = guide.split("\n");
+    for (const field of ["item.editor.name", "item.editor.username"]) {
+      const index = steps.findIndex((line) =>
+        line.startsWith(`focus "${field}"`),
+      );
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(steps[index + 1]).toContain(`wait target "${field}" event=ready`);
+    }
+  }
 });
 
 it("keeps password options and pepper out of the first-password walk", () => {
