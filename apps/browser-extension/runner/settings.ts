@@ -58,7 +58,10 @@ export class RunnerSettings {
       if (!isJsonObject(row)) continue;
       const { armedAt, expiresAt } = row;
       if (isNumber(armedAt) && isNumber(expiresAt)) {
-        live.set(origin, { armedAt, expiresAt });
+        live.set(origin, {
+          armedAt,
+          expiresAt,
+        });
       }
     }
     return live;

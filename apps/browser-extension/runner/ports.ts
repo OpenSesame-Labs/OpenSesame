@@ -64,7 +64,7 @@ export interface StepPages {
    */
   capture(maskSelectors: string[]): Promise<Capture | null | "unsupported">;
   /** A clean, private browsing context for `verify_login`; null when there is none. */
-  fresh(): Promise<StepPages | null>;
+  fresh(url: string): Promise<StepPages | null>;
   close(): Promise<void>;
 }
 

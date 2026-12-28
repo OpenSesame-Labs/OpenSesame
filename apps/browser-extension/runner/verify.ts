@@ -51,7 +51,7 @@ export async function verifyByFreshLogin(
   if (!entry || !profile || !withinOrigin(profile.url, d.run.origin)) {
     return verified("Indeterminate");
   }
-  const clean = await d.pages.fresh();
+  const clean = await d.pages.fresh(profile.url);
   if (clean === null) return verified("Indeterminate");
   try {
     if ((await clean.navigate(profile.url)) !== "ok") {
