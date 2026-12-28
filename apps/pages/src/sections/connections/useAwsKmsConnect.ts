@@ -84,7 +84,7 @@ export function useAwsKmsConnect(onFlash: (flash: Flash) => void) {
     if (enrolled && form.keyArn.trim() !== saved?.keyArn) {
       onFlash({
         tone: "err",
-        text: "A vault protector wraps with this key. Remove the protector before changing the key ARN.",
+        text: "Remove this key from Keys to this vault before changing its ARN.",
       });
       return;
     }
@@ -98,7 +98,7 @@ export function useAwsKmsConnect(onFlash: (flash: Flash) => void) {
       setForm(formFromConfig(next));
       onFlash({
         tone: "ok",
-        text: "AWS KMS credentials sealed on this device.",
+        text: "AWS KMS credentials saved securely on this device.",
         connected: true,
       });
     } catch (error) {
