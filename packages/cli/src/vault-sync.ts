@@ -3,7 +3,7 @@
  * terminal (ADR 0144), the same pass the Pages app runs:
  *
  *   - no vault here and a code: the vault is set up from the drive, then
- *     opened with its master password from the terminal;
+ *     opened with its enrolled credential;
  *   - a vault here: it is opened, merged with the drive's copy, and the
  *     drive replaced when it lacks something this device holds.
  *
@@ -30,6 +30,7 @@ import { emit } from "./output.js";
 import type { ParsedCommand } from "./parse.js";
 import { readPasswordFromTty } from "./tty-password.js";
 import { createAvailableCliVaultHost } from "./vault-host.js";
+import { ensureVault } from "./vault-items.js";
 import { useVaultKv } from "./vault-kv.js";
 
 type SyncCommand = Extract<ParsedCommand, { name: "vault-sync" }>;
@@ -87,7 +88,7 @@ export async function syncVault(
     adopted = (await adoptSnapshot(snapshot)) === "adopted";
     vaultStore.rehydrate();
   }
-  await vaultStore.unlock(await readPassword("Master password: "));
+  await ensureVault(vaultStore, { readPassword });
   const tomb = vaultStore.activeTomb();
   const pairing = given ?? (await readDriveConfig(tomb));
   if (!pairing) {
