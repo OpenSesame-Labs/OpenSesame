@@ -48,9 +48,7 @@ export function useLocalConsent(
         setLoaded(true);
       } catch {
         if (current === generation.current) {
-          setError(
-            "This application request is unavailable. Check its registration in Identity, then start again from the application.",
-          );
+          setError("Check this app in Identity, then try again from the app.");
           issuer?.close();
         }
       }
