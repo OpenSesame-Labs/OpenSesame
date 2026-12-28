@@ -168,7 +168,9 @@ test("the backup is acknowledged only after it was pushed and read back", () => 
   // A candidate is promoted only once sealed (its backup proven).
   assertSourceOrder(vault, [
     "async promote(",
-    'if (record.state === "generated") return false',
+    "!record.confirmed",
+    "record.submittedFor !== entry.username",
+    'if (record.state !== "sealed") return false',
     "password: record.value",
   ]);
 });

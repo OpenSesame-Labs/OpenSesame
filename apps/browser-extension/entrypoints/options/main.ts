@@ -47,6 +47,7 @@ interface Row {
   ok?: boolean;
   /** A secondary action on the row: its label and what it does. */
   action?: [string, () => void];
+  resolve?: () => void;
 }
 
 function rows(list: HTMLElement, items: Row[]) {
@@ -63,6 +64,13 @@ function rows(list: HTMLElement, items: Row[]) {
         button.className = "secondary";
         button.textContent = item.action[0];
         button.addEventListener("click", item.action[1]);
+        li.append(button);
+      }
+      if (item.resolve) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "I restored access";
+        button.addEventListener("click", item.resolve);
         li.append(button);
       }
       return li;
@@ -156,10 +164,30 @@ async function render() {
   );
   rows(
     el("held"),
-    now.candidates.map((candidate) => ({
-      text: `${candidate.origin} · ${candidate.state} · ${candidate.handle}`,
-      action: ["Recover", () => void recover(candidate.handle)],
-    })),
+    now.candidates.map((candidate) => {
+      const row: Row = {
+        text: candidate.review
+          ? `${candidate.origin} · ${candidate.review === "verified" ? "Sign-in succeeded but saving is incomplete." : "Password may have changed."} Recover the backup and check access before another reset.`
+          : `${candidate.origin} · ${candidate.state} · ${candidate.handle}`,
+
+        action: ["Recover", () => void recover(candidate.handle)],
+      };
+      if (
+        candidate.review &&
+        !now.active.length &&
+        !now.armed.some((a) => a.origin === candidate.origin)
+      ) {
+        row.resolve = () => {
+          if (
+            window.confirm(
+              "Have you signed in independently and saved the working password? This clears the warning and keeps the backup.",
+            )
+          )
+            void vault.retireAfterRecovery(candidate.handle).then(render);
+        };
+      }
+      return row;
+    }),
   );
 }
 
