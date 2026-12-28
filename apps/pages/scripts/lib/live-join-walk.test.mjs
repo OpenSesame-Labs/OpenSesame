@@ -213,6 +213,17 @@ function requestFixture() {
   const page = {
     ...pageOf(null),
     async goto() {},
+    context: () => ({
+      browser: () => null,
+      newCDPSession: async () => ({
+        async send(command, input) {
+          if (command === "WebAuthn.enable") return {};
+          assert.equal(command, "WebAuthn.addVirtualAuthenticator");
+          assert.equal(input.options.hasPrf, true);
+          return { authenticatorId: "joiner" };
+        },
+      }),
+    }),
     getByLabel: () => field,
     getByTestId: () => field,
     locator: () => advanced,

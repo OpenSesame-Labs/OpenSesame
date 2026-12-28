@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { captureShotsDirectory } from "./lib/evidence-paths.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import {
   deviceManagementOn,
   pairByLink,
@@ -90,7 +90,7 @@ try {
     [390, { device: phoneContext({ width: 390, height: 844 }) }],
   ]) {
     const { page } = await stack.browserPage(options);
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await deviceManagementOn(page, stack.base);
     if (side === "after")
       await pairByLink(
