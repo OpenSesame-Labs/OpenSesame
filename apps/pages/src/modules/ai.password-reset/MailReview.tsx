@@ -62,12 +62,12 @@ function activeRun(mailbox: ResetMailbox, site: string) {
     : null;
 }
 
-export function uniqueDestination(
+export function hasSingleMatch(
   mailbox: ResetMailbox,
   site: string,
   messages: readonly ResetMailMessage[],
 ) {
-  const destinations = new Set<string>();
+  let count = 0;
   for (const message of messages) {
     if (message.mailbox !== mailbox.address) continue;
     const links = /https:\/\/[^\s<>"']+/g;
@@ -83,13 +83,13 @@ export function uniqueDestination(
           [{ id: "review", resetEmailId: mailbox.id, uris: [site] }],
           [{ ...message, subject, text: `${context} ${url.href}` }],
         );
-        if (matches.length) destinations.add(url.href);
+        if (matches.length) count += 1;
       } catch {
         /* Ignore malformed text. */
       }
     }
   }
-  return destinations.size === 1 ? [...destinations][0] : undefined;
+  return count === 1;
 }
 
 export function MailReview({
@@ -145,12 +145,11 @@ export function MailReview({
         { since: new Date(since - 1000), limit: 10 },
       );
       if (!active()) return;
-      const url = uniqueDestination(mailbox, site, messages);
-      if (!url)
-        return setStatus(
-          "No single matching reset link yet. Check the inbox or try again.",
-        );
-      location.replace(url);
+      setStatus(
+        hasSingleMatch(mailbox, site, messages)
+          ? "Possible match. Check the sender and account in your inbox before continuing."
+          : "No single match. Check your inbox or try again.",
+      );
     } catch {
       setStatus(
         "Could not read mail. Check your active reset and server settings.",
@@ -167,7 +166,7 @@ export function MailReview({
         disabled={busy}
         onClick={() => void read()}
       >
-        Open the new reset link for {site} from {mailbox.address}
+        Check {mailbox.address} for a reset at {site}
       </button>
       <span role="status">{status}</span>
     </div>

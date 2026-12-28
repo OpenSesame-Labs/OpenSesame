@@ -311,7 +311,7 @@ it("never reads Fastmail outside an active reset", async () => {
   type("Password", "example-only");
   await press("Add reset email");
   expect(calls).toEqual([]);
-  expect(screen.queryByText(/Open the new reset link/)).toBeNull();
+  expect(screen.queryByText(/for a reset at/)).toBeNull();
   expect(document.body.textContent).not.toContain("example-only");
   const mailbox = mailboxes()[0];
   if (!mailbox) throw Error("no mailbox");
@@ -326,7 +326,7 @@ it("never reads Fastmail outside an active reset", async () => {
     setVaultResetRunPhase(scope, login.id, "needs-you", null);
   });
   const review = "Review reset for https://example.com";
-  const name = /Open the new reset link/;
+  const name = /for a reset at/;
   await press(review);
   expect(location.hash).toContain(`since=${start.getTime()}`);
   const link = await screen.findByRole("button", { name });
