@@ -14,6 +14,8 @@
     "test": "vitest run && node --test server/test/*.test.mjs",
     "test:relay": "node --test server/test/*.test.mjs",
     "generate:connect": "node scripts/emit-connect-verify-targets.mjs && biome format --write server/connect-verify-targets.generated.mjs",
+    "test:network": "vitest run scripts/network-budgets.test.mjs scripts/bitwarden-gzip-worker.test.mjs scripts/shared-worker-entry-csp.test.mjs scripts/shared-worker-graph.test.mjs src/sw src/lib/pwa-update src/lib/use-visible-refresh src/modules/networking.tailnet/browser/worker-egress.test.ts src/modules/networking.tailnet/browser/worker-channel.test.ts src/modules/ai.password-reset/TakeoverPanel src/modules/networking.tailnet-devices src/modules/identity.local-iam/cli-authorize src/modules/support.remote-ai src/sections/settings/plugins --maxWorkers=2",
+    "verify:network": "node scripts/verify-network.mjs",
     "verify:static": "node scripts/verify-static-origin.mjs",
     "verify:first-vault": "node scripts/verify-first-vault.mjs",
     "verify:startup": "node scripts/verify-startup.mjs",
