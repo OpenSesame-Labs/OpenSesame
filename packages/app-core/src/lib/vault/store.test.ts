@@ -43,10 +43,8 @@ const PASSWORD = "correct horse battery staple";
 /** The personal tomb's vault files — where header/body live now (ADR 0063). */
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
-
 /** Lets a test make the durable write fail the way a full disk would. */
 const refuseWrites = vi.hoisted(() => ({ on: false }));
-
 const originalKvSeams = { ...kvSeams };
 Object.assign(kvSeams, {
   kvSetDurable: async (key: string, value: string) => {
@@ -54,20 +52,17 @@ Object.assign(kvSeams, {
     return originalKvSeams.kvSetDurable(key, value);
   },
 });
-
 /** Seed a real vault header, then hand back a store that reads it. */
 async function storeWithVault(): Promise<VaultStore> {
   const { header } = await createVault(PASSWORD);
   kvSet(HEADER_KEY, JSON.stringify(header));
   return new VaultStore();
 }
-
 describe("VaultStore unlock lockout", () => {
   // The KV memory map is process-wide, so attempts must not leak between cases.
   beforeEach(() => {
     kvDelete(ATTEMPTS_KEY);
   });
-
   it("counts a wrong master password", async () => {
     const store = await storeWithVault();
     await expect(store.unlock("not the password")).rejects.toBeInstanceOf(
@@ -75,7 +70,6 @@ describe("VaultStore unlock lockout", () => {
     );
     expect(kvGet(ATTEMPTS_KEY)).toContain('"fails":1');
   });
-
   it("does not count a vault no password can open", async () => {
     const { header } = await createVault(PASSWORD);
     // An unsupported format fails for every password — a lockout here would punish a broken file.
@@ -352,6 +346,12 @@ describe("VaultStore multi-method unlock", () => {
     // the shared records are still identical.
     await store.enrollPin("48291037");
     expect(store.sharesKeyWith(readTombHeader(PERSONAL_PROJECT_ID))).toBe(true);
+    const fresh = await createProject("No typed forks");
+    await setActiveProject(fresh.id);
+    await expect(store.forkUnlockedIntoActiveScope()).rejects.toThrow(
+      /passkey/,
+    );
+    expect(readTombHeader(fresh.id)).toBeNull();
 
     store.lock();
     await setActiveProject(PERSONAL_PROJECT_ID);
@@ -400,7 +400,7 @@ describe("VaultStore multi-method unlock", () => {
 
   it("rejects a weak PIN without creating a vault", async () => {
     const store = new VaultStore();
-    await expect(store.createWithPin("11111111")).rejects.toThrow(/repeated/);
+    await expect(store.createWithPin("11111111")).rejects.toThrow(/passkey/);
     expect(store.getSnapshot().status).toBe("empty");
   });
 
@@ -409,7 +409,6 @@ describe("VaultStore multi-method unlock", () => {
     await sealTestVault(store);
     await store.enrollPin("48291037");
     store.lock();
-
     const reopened = new VaultStore();
     await reopened.unlockWithPin("48291037");
     expect(reopened.getSnapshot().status).toBe("unlocked");
@@ -448,6 +447,7 @@ describe("VaultStore multi-method unlock", () => {
     const store = new VaultStore();
     await sealTestVault(store);
     await store.enrollPin("48291037");
+    await expect(store.enrollPassword(PASSWORD)).rejects.toThrow(/passkey/);
     expect(store.getSnapshot().header?.wrap).toBeUndefined();
     store.lock();
 
