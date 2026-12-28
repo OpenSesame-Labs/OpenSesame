@@ -45,3 +45,47 @@ export function objectOr(value) {
 export function readString(value) {
   return isString(value) ? value : undefined;
 }
+
+const actions = new Set([
+  "start",
+  "navigate",
+  "click",
+  "error",
+  "rejection",
+  "visible",
+  "hidden",
+  "slow",
+]);
+const screens = new Set(["vault", "item", "settings", "other"]);
+export const timelineLifetime = 30 * 60_000;
+const uuid =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export function validTimelineEvent(event) {
+  if (!isJsonObject(event)) return false;
+  const { session, sequence, elapsed, screen, action, ready } = event;
+  if (
+    !isString(session) ||
+    !uuid.test(session) ||
+    !Number.isInteger(sequence) ||
+    sequence < 0 ||
+    sequence >= 500 ||
+    !Number.isSafeInteger(elapsed) ||
+    elapsed < 0 ||
+    elapsed > timelineLifetime ||
+    elapsed % 100 !== 0 ||
+    !screens.has(screen) ||
+    !actions.has(action)
+  )
+    return false;
+  if (action === "start")
+    return (
+      Object.keys(event).length === 6 &&
+      sequence === 0 &&
+      Number.isInteger(ready) &&
+      ready >= 0 &&
+      ready <= 60000 &&
+      ready % 100 === 0
+    );
+  return Object.keys(event).length === 5 && ready === undefined;
+}
