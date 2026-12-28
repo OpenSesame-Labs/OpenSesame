@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import { backupEgressGate } from "./backup-egress-gate.js";
 import { mintLease } from "./capabilities/lease.js";
 import { compositionStore } from "./capabilities/store.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 
 /** Real minted lease; a controlled policy port keeps these protocol tests independent of catalog fixtures. */
 export function allowGithub() {
@@ -41,5 +42,5 @@ export async function openGithubTestOwner() {
   await kvFlush();
   kvForgetAll();
   vaultStore.loadActiveProjectScope();
-  await vaultStore.create("genuine GitHub registration owner fixture 53947");
+  await sealTestVault(vaultStore);
 }
