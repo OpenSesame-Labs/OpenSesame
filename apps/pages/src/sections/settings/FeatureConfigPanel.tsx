@@ -31,6 +31,7 @@ import { useGuestsAllowed } from "../../bindings/guest-access.js";
 import { FieldRow } from "../../components/FieldRow.js";
 import { IconChevronLeft } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { featureEnv } from "../../host/capability-artifacts.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { CapabilitySwitch, useGuestRowShown } from "./CapabilitySwitch.js";
@@ -325,7 +326,7 @@ export function FeatureConfigPanel({
   if (featureId === "instance-policy") return <InstancePolicyConfig />;
   const rawFeature = FEATURES.find((entry) => entry.id === featureId);
   const feature = rawFeature
-    ? shown(rawFeature, snapshot.plan, { identityApi })
+    ? shown(rawFeature, snapshot.plan, featureEnv(identityApi))
     : undefined;
   if (!feature || feature.capabilities.length === 0) {
     return (
