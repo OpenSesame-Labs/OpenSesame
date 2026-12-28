@@ -181,6 +181,23 @@ jobs:
             /tsconfig.base.json
             /.env.schema
             /.dockerignore
+            /AGENTS.md
+            /CLAUDE.md
+            /docs/adr/0180-vaults-are-sealed-by-passkey-not-password.md
+            /docs/adr/0232-a-new-vault-is-one-page-and-a-password.md
+            /docs/adr/0235-passkey-only-vault-sealing.md
+            /docs/adr/README.md
+            /docs/contributing/agent-routines.md
+            /docs/contributing/agent-setup.md
+            /docs/contributing/cloud-agents.md
+            /docs/contributing/design-rules.md
+            /skills/README.md
+            /skills/local-debug-session/SKILL.md
+            /skills/opensesame-clis/SKILL.md
+            /skills/security-review/SKILL.md
+            /skills/verify-formal-onboarding-recovery/SKILL.md
+            /skills/verify-formal-vault/SKILL.md
+            /skills/visual-evidence/SKILL.md
       - name: Enforce PR scope, native stacks and rollback plans
         if: github.event_name == 'pull_request'
         env:
@@ -193,6 +210,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: node scripts/lib/ci-main-baseline.mjs
+      - name: Enforce passkey-only vault sealing and standing instructions
+        run: node --test apps/pages/server/test/passkey-sealing.test.mjs
       - name: Enforce reviewed exposure combinations
         # Core Node only: this policy runs even when no affected build is selected.
         run: node scripts/security/exposure-matrix-gate.mjs --ref HEAD
