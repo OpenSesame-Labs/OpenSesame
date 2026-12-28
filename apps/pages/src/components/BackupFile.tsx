@@ -35,8 +35,8 @@ function useFileState(scope: string) {
 
 const accessNotice = () =>
   rememberFile()
-    ? "If your browser remembers file access, sync resumes when you unlock this vault."
-    : "On this shared site, reconnect the file after reloading or closing this tab.";
+    ? "Sync resumes on unlock if your browser remembers file access."
+    : "Reconnect the file after reloading or closing this tab.";
 
 function FileStatus({
   state,
@@ -58,8 +58,8 @@ function FileStatus({
       {supported && !reminder && (
         <p>
           {synced
-            ? "Changes update the encrypted file. Stopping sync leaves the file on your device."
-            : "Choose a file to keep an encrypted copy up to date after each change."}
+            ? "Stopping sync leaves the encrypted file on your device."
+            : "Choose a file for automatic encrypted backups."}
         </p>
       )}
     </>
@@ -332,8 +332,8 @@ export function BackupSetup({ done }: { done: () => void }) {
               Back up your vault
             </h2>
             <p className="door__lede">
-              Clearing browser data can erase your vault. An encrypted file
-              stays on your device and can be imported later.
+              Clearing browser data can erase your vault. Save a backup to
+              restore it later.
             </p>
           </header>
           <output>
@@ -344,7 +344,7 @@ export function BackupSetup({ done }: { done: () => void }) {
                   ? "This vault can’t be exported yet."
                   : !supported
                     ? "This browser doesn’t support automatic file updates."
-                    : "Choose a dedicated file and allow OpenSesame to update it after each change.")}
+                    : "")}
           </output>
           {supported && <p>{accessNotice()}</p>}
           <fieldset
@@ -357,7 +357,7 @@ export function BackupSetup({ done }: { done: () => void }) {
                 className="road road--lead"
                 name="Sync to file"
                 descriptionId="sync-file"
-                description="Keep one encrypted copy up to date"
+                description="Update a dedicated encrypted file after each change"
                 onClick={choose}
                 icon={<IconRefresh size={20} />}
               />
@@ -367,7 +367,7 @@ export function BackupSetup({ done }: { done: () => void }) {
                 className="road"
                 name="Download encrypted copy"
                 descriptionId="once-file"
-                description="One snapshot of the vault as it is now"
+                description="Save a one-time backup"
                 onClick={download}
                 icon={<IconDownload size={20} />}
               />
@@ -376,7 +376,7 @@ export function BackupSetup({ done }: { done: () => void }) {
               className="road"
               name="Other backup options"
               descriptionId="other-file"
-              description="Connect a provider in Settings"
+              description="Choose a backup service in Settings"
               onClick={() => {
                 navigate("/settings/integrations#integration-backups");
                 done();

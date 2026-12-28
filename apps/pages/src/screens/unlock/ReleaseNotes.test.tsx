@@ -81,15 +81,17 @@ it("starts collapsed on a stacked gate, toggles releases, and keeps at most one 
     within(newestPanel).getByRole("heading", { name: "Works" }),
   ).toBeTruthy();
   expect(
-    within(newestPanel).getByText(/Continue as guest, or sign in with Google/),
+    within(newestPanel).getByText(
+      /Create a vault, try guest mode or join a live session/,
+    ),
   ).toBeTruthy();
 
   fireEvent.click(priorBtn);
   expect(priorBtn.getAttribute("aria-expanded")).toBe("true");
   expect(newestBtn.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.getByText("Sealed vault on this device")).toBeTruthy();
+  expect(screen.getByText("Protected vault on this device")).toBeTruthy();
   expect(
-    screen.queryByText(/Continue as guest, or sign in with Google/),
+    screen.queryByText(/Create a vault, try guest mode or join a live session/),
   ).toBeNull();
 
   fireEvent.click(newestBtn);
@@ -107,7 +109,7 @@ it("starts collapsed on a stacked gate, toggles releases, and keeps at most one 
   fireEvent.click(priorBtn);
   fireEvent.click(priorBtn);
   expect(priorBtn.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.queryByText("Sealed vault on this device")).toBeNull();
+  expect(screen.queryByText("Protected vault on this device")).toBeNull();
 
   expect(screen.queryByRole("link")).toBeNull();
   expect(screen.queryByText(/ADR|Host|Vercel Connect|backend/i)).toBeNull();
@@ -132,9 +134,7 @@ it("advertises only completed behavior for the current release while preserving 
   expect(screen.queryByRole("heading", { name: "In progress" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Known issues" })).toBeNull();
   expect(
-    screen.getByText(
-      "Link catalog connectors and review their grants and approval requests in Access",
-    ),
+    screen.getByText("Review permissions and requests in Access"),
   ).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "0.0.1" }));
@@ -145,7 +145,7 @@ it("advertises only completed behavior for the current release while preserving 
     screen.getByRole("heading", { level: 3, name: "Known issues" }),
   ).toBeTruthy();
   expect(
-    screen.getByText("Connections and GitHub backup still landing"),
+    screen.getByText("Connections and GitHub backup in progress"),
   ).toBeTruthy();
 });
 
