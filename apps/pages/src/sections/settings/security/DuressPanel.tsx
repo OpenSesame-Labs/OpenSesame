@@ -20,8 +20,8 @@ import {
 import { useVault } from "../../../lib/vault/hooks.js";
 import { DuressCeremony } from "./DuressCeremony.js";
 import { MethodRow } from "./MethodRow.js";
-import { SheetFrame } from "./SheetFrame.js";
 import type { Run } from "./run.js";
+import { SheetFrame } from "./SheetFrame.js";
 
 /** Whether the Duress row draws: the owner of an open vault, never a guest. */
 export function useDuressPanelShown(): boolean {
