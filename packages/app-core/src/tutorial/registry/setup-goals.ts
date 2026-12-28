@@ -38,7 +38,7 @@ export const SETUP_GOALS: readonly GuideGoalDescriptor[] = [
         'wait state "vault.unlocked" is=true timeout=60000',
         'focus "shell.account" "Open the account menu. Select Sign in or, if already signed in, Add an account." side=bottom',
         'wait target "shell.account" event=activate timeout=30000',
-        'success "Choose how to sign in and follow the prompts."',
+        'success "Choose how to sign in. Complete any verification on the sign-in page, then return here."',
         "end",
       ]);
     },
