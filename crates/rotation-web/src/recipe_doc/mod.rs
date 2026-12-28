@@ -49,6 +49,24 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// any real recipe, and a bound on what one request makes the parser walk.
 pub const MAX_RECIPE_BYTES: usize = 16 * 1024;
 
+/// Reserved capability for the extension's locally pinned native POST profile.
+/// The signed recipe and the local profile must both opt in.
+pub const STANDARD_FORM: &str = "@standard-form";
+
+impl ChangePasswordRecipe {
+    /// Build the steps before signing. Never rewrite a signed CSS recipe.
+    #[must_use]
+    pub fn standard_form(change_url: String, confirmation: bool) -> Self {
+        Self {
+            change_url,
+            current_password_selector: None,
+            new_password_selector: STANDARD_FORM.into(),
+            confirm_password_selector: confirmation.then(|| STANDARD_FORM.into()),
+            submit_selector: STANDARD_FORM.into(),
+        }
+    }
+}
+
 /// Longest selector a document may name, in characters.
 pub const MAX_SELECTOR_CHARS: usize = 512;
 
@@ -247,6 +265,25 @@ impl RecipeDocument {
         });
         if !on_origin {
             return Err(RecipeError::OffOrigin);
+        }
+        let targets = [
+            Some(steps.new_password_selector.as_str()),
+            steps.confirm_password_selector.as_deref(),
+            steps.current_password_selector.as_deref(),
+            Some(steps.submit_selector.as_str()),
+        ];
+        if targets
+            .into_iter()
+            .flatten()
+            .any(|s| s.trim() == STANDARD_FORM)
+        {
+            let expected = ChangePasswordRecipe::standard_form(
+                steps.change_url.clone(),
+                steps.confirm_password_selector.is_some(),
+            );
+            if steps != &expected || steps.change_url.contains(['?', '#']) {
+                return Err(RecipeError::BadSelector("standard_form"));
+            }
         }
         selector(&steps.new_password_selector, "new_password_selector")?;
         selector(&steps.submit_selector, "submit_selector")?;
