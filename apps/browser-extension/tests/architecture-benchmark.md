@@ -103,3 +103,69 @@ the passkey site name caused an earlier stop on the change form. All four
 controls were repeated with a neutral heading to exercise login preflight.
 The eight supported cases are from their first visit. The test sites were
 authored in the same project and share templates and server code.
+
+## Local authentication services
+
+From apps/browser-extension, after installing workspace dependencies, run
+
+```sh
+npm run test:services -- /tmp/service-results.json
+```
+
+Use Chrome for Testing via PLAYWRIGHT_CHROMIUM, Mailpit 1.35.1 on PATH or
+via MAILPIT, Python 3 with venv, and the repository Rust toolchain. This
+builds the Rust example and extension, provisions the Python dependencies
+in a disposable environment, and runs 28 cases followed by four additional
+one-second write delays across the three frameworks. The process fails on
+missing verdicts, a failed Playwright check, repeated writes or logins,
+out-of-order verification, token reuse or incomplete promotion.
+It removes temporary mailboxes, profiles, databases and diagnostic logs.
+The JSON retains timings and case outcomes. PREBUILT_ROTATION=1 reuses an
+already built debug example. Set AUTH_PYTHON to reuse an environment
+containing the pinned dependencies from tests/service-benchmark.mjs.
+
+Half the normal runs select **Save and allow this site for 30 minutes** after
+opening the link. The login URL supplies the site unless it was filled
+explicitly. The other half save first, then select **Allow this site**.
+Chrome's native scripting permission is granted in the disposable manifest.
+The harness toggles private-window access for its temporary profile. Both
+actions still require consent in a normal installation.
+
+For a focused replay with a prepared environment and build, run
+
+```sh
+RECOVERY_BENCH=services npx playwright test reset-benchmark.spec.ts --workers=1 --reporter=line
+```
+
+Each run creates a temporary SQLite database and loopback SMTP inbox. Django uses its built-in auth views with application templates and a username autocomplete hint. Allauth uses its own views and templates. Cases 200–205 open the message via Mailpit's API. Cases 206–211 read its rendered text in Chrome. Both check delivery and recipient via the API. The simulated user requests and opens the link. The installed extension performs the change and fresh login under the Rust executor. The test checks the stored hash changed, a login signal fired for the seeded account, its protected view loaded and the original link became invalid. Run times exclude provisioning and the final link reuse check. The Host HTTP and backup adapters remain local doubles.
+
+### Reset response regression
+
+Before waiting for the native form response, all 12 hashes changed but
+cases 204, 208 and 210 failed verification. Login requests arrived 26,
+30 and 34 ms before the service reported the changed hash. The corrected
+worker waited for the next document on native POSTs and for the form to
+clear on asynchronous submissions. It verified and promoted 12/12 with
+one submission and one login per case. The median and nearest-rank p95
+were 2308 and 3609 ms including mail, or 1609 and 2310 ms after arming.
+These are replays across two related frameworks, not 12 independent sites.
+
+To reproduce the slower write test, add `AUTH_COMMIT_DELAY_MS=1000` to
+the service command and append `--grep 'case (204|205)$'`. Both passed
+with the one-second delay before processing the password change. The
+fixture leaves login requests undelayed and checks their arrival order.
+The reported hash observation follows the view returning and is not an
+exact timestamp of the database commit.
+
+### Additional services and mail formats
+
+Cases 212–219 use Flask-Security-Too, Flask-Login, SQLAlchemy and SQLite.
+Flask-Security sends multipart mail and validates the token. An application
+adapter exchanges the original URL for a signed session and renders Flask-WTF
+forms at permanent URLs. The two mounts use root or prefixed identity routes.
+Half the cases enable automatic sign-in on reset. A separate Flask-Login
+event must still prove the private login. Both the API and Mailpit's rendered
+HTML inbox are exercised. Cases 220–227 add Django and allauth file and cache
+sessions with both mail paths. This gives 28 configurations of three auth
+implementations. The extension uses no fixture selectors. The harness supplies
+the approved account and permanent URLs and opens the email as the test user.

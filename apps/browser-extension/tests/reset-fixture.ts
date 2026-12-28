@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { RunnerStepOutcome } from "@opensesame/api-client";
+import { localAuth } from "./local-auth";
 import { listen, resetSite } from "./reset-site";
 import { rotationHost } from "./rotation-host";
 
@@ -9,26 +10,7 @@ function succeeded(o: RunnerStepOutcome) {
   if (o.outcome === "presence") return o.presence === "Present";
   return o.outcome !== "verified" || o.verified === "Works";
 }
-export async function resetFixture(
-  id = 0,
-  makeSite: typeof resetSite = resetSite,
-) {
-  const times: Record<string, number> = {};
-  const mark = (event: string) => {
-    times[event] = Date.now();
-  };
-  const site = await makeSite(id, mark);
-  const { initial, origin } = site;
-  // SAFETY: The local fixture factory is the only producer of this optional test profile.
-  const standard =
-    "standard" in site
-      ? (site.standard as { login: string; change: string; account: string })
-      : undefined;
-  const handle = `candidate:${crypto.randomUUID()}`;
-  const executor =
-    standard && process.env.ROTATION_HOST === "rust"
-      ? await rotationHost(standard.change, site.needConfirm, handle)
-      : null;
+function resetSteps(origin: string, handle: string, change?: string) {
   const requests = [
     { step: "navigate", url: `${origin}/change` },
     { step: "wait_for", selector: "[name=new]" },
@@ -46,12 +28,40 @@ export async function resetFixture(
     { step: "verify_login", reference: handle },
     { step: "promote_candidate", handle },
   ];
-  if (standard) {
+  if (change) {
     for (const request of requests) {
-      if (request.url) request.url = standard.change;
+      if (request.url) request.url = change;
       if (request.selector) request.selector = "@standard-form";
     }
   }
+  return requests;
+}
+export async function resetFixture(
+  id = 0,
+  makeSite: typeof resetSite = resetSite,
+) {
+  const times: Record<string, number> = {};
+  const mark = (event: string) => {
+    times[event] = Date.now();
+  };
+  const site = id >= 200 ? await localAuth(id, mark) : await makeSite(id, mark);
+  const { initial, origin } = site;
+  // SAFETY: The local fixture factory is the only producer of this optional test profile.
+  const standard =
+    "standard" in site
+      ? (site.standard as { login: string; change: string; account: string })
+      : undefined;
+  const handle = `candidate:${crypto.randomUUID()}`;
+  const executor =
+    standard && ("recover" in site || process.env.ROTATION_HOST === "rust")
+      ? await rotationHost(standard.change, site.needConfirm, handle).catch(
+          async (error) => {
+            await site.close();
+            throw error;
+          },
+        )
+      : null;
+  const requests = resetSteps(origin, handle, standard?.change);
   const expected = [
     "done",
     "done",
@@ -147,6 +157,7 @@ export async function resetFixture(
     origin,
     standard,
     base,
+    recover: "recover" in site ? site.recover : undefined,
     initial,
     total: requests.length,
     times,
@@ -158,8 +169,8 @@ export async function resetFixture(
     }),
     close() {
       executor?.close();
-      site.close();
       host.close();
+      return site.close();
     },
   };
 }

@@ -37,7 +37,7 @@ interface Wired {
 }
 
 /** The options page over a real runner service, with the browser stubbed under it. */
-async function openPage(): Promise<Wired> {
+async function openPage(accept = true): Promise<Wired> {
   useClientAtRestKeys(() => deviceKey);
   const store = new MemoryStore();
   const kv = new SealedKv(store);
@@ -87,6 +87,7 @@ async function openPage(): Promise<Wired> {
     permissions: {
       request: async (want: { permissions?: string[]; origins?: string[] }) => {
         wired.requested.push(want);
+        if (!accept) return false;
         for (const origin of want.origins ?? [])
           granted.add(origin.replace("/*", ""));
         return true;
@@ -216,6 +217,56 @@ describe("the options page", () => {
     ).toBe(true);
     expect(document.querySelector("#armed")?.textContent).toContain(RP);
   });
+
+  it.each(["allow", "decline", "mismatch", "save only"])(
+    "standard setup handles %s",
+    async (action) => {
+      const wired = await openPage(action !== "decline");
+      const origin = action === "mismatch" ? "https://another.example" : "";
+      for (const [name, value] of Object.entries({
+        origin,
+        username: "test",
+        password: "test password",
+        loginUrl: `${RP}/login`,
+        changeUrl: `${RP}/change`,
+        accountUrl: `${RP}/account`,
+      })) {
+        const input = field(name);
+        if (input) input.value = value;
+      }
+      field("loginUrl")?.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(field("origin")?.value).toBe(origin || RP);
+      expect(wired.requested).toEqual([]);
+      document
+        .querySelector<HTMLButtonElement>(
+          action === "save only" ? "#credential button" : "#save-allow",
+        )
+        ?.click();
+      if (action === "allow") {
+        await eventually(() =>
+          expect(document.querySelector("#armed")?.textContent).toContain(RP),
+        );
+      } else if (action === "save only") {
+        await eventually(() =>
+          expect(document.querySelector("#credentials")?.textContent).toContain(
+            RP,
+          ),
+        );
+      } else {
+        await settle();
+        expect(wired.store.rows.size).toBe(0);
+        expect(field("password")?.value).toBe("test password");
+      }
+      expect(wired.requested).toEqual(
+        action === "allow" || action === "decline"
+          ? [{ permissions: ["scripting"], origins: [`${RP}/*`] }]
+          : [],
+      );
+      expect(
+        wired.messages.filter((m) => m.type === "opensesame.runner.arm"),
+      ).toHaveLength(action === "allow" ? 1 : 0);
+    },
+  );
 
   it("pins a created recovery key and shows its private half once", async () => {
     await openPage();
