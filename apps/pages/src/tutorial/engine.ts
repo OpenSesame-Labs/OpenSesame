@@ -28,6 +28,7 @@ import type {
   SupportSession,
 } from "@opensesame/support-agent";
 import { lazyEngineAgent } from "./lazy-engine-agent.js";
+import { observePageTarget } from "./registry/observe.js";
 import { tourRunner } from "./tour-runner.js";
 
 /** Who wrote the walkthrough. It selects the vocabulary and budget it is checked against, never whether it is checked. */
@@ -165,7 +166,7 @@ function buildRuntime(mods: Modules, host: SupportHost) {
       isVisible: targets.isVisibleGuideTarget,
       isReady: targets.isReadyGuideTarget,
       isKnown: targets.isKnownGuideTarget,
-      observe: targets.observeGuideTarget,
+      observe: observePageTarget,
     },
     routes: {
       current: host.currentRoute,
