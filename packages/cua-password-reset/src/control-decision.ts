@@ -143,12 +143,14 @@ export interface ControlPort {
   press(label: string): Promise<boolean>;
 }
 
+interface PermittedControl {
+  port: ControlPort;
+  permit: Goal;
+}
+
 // Re-observe after every action. The capability map guards the prediction
 // after inference and cannot supply a fallback action.
-export async function runForm(
-  task: Task,
-  ports: { port: ControlPort; permit: Goal }[],
-) {
+export async function runForm(task: Task, ports: PermittedControl[]) {
   const used = new Set<number>();
   for (let step = 0; step < Math.min(12, ports.length); step++) {
     const observed = await Promise.all(ports.map((p) => p.port.observe()));
