@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+
+import { setTimeout as delay } from "node:timers/promises";
 import {
   DEVICE_CONNECTOR_KEYS,
   readDeviceRows,
@@ -29,6 +31,7 @@ import {
   remountedResources,
   serviceInventories,
 } from "./native-api-inventory-cases.test-support.js";
+import { plivoContracts } from "./native-api-plivo.test-support.js";
 import {
   type PrimaryContract,
   primaryContracts,
@@ -40,6 +43,7 @@ const inventories = [...messagingInventories, ...serviceInventories];
 const catalogContracts = catalogResources.concat(
   remountedResources,
   inventories,
+  plivoContracts,
   primaryContracts,
   ciCloudContracts,
   dataWorkspaceContracts,
@@ -108,7 +112,10 @@ it.each(catalogContracts)(
     if (!row) throw new Error("Missing sealed provider connection");
     const driver = nativeConnectorDriver("api-key", contract.id);
     await driver.verify(row.connectionId);
-    if (remountedResources.includes(contract)) {
+    if (
+      remountedResources.includes(contract) ||
+      plivoContracts.includes(contract)
+    ) {
       cleanup();
       mount(contract, row.connectionId);
       expect(screen.getByLabelText(/API key$/)).toHaveProperty("value", "");
@@ -226,6 +233,17 @@ it.each(catalogContracts)(
     );
   },
 );
+async function expectStillOpen(
+  contract: PrimaryContract,
+  closed: Promise<void>,
+) {
+  if (!plivoContracts.includes(contract)) return;
+  const state = await Promise.race([
+    closed.then(() => "closed"),
+    delay(250, "open"),
+  ]);
+  expect(state).toBe("open");
+}
 const withdrawals = catalogContracts.flatMap((contract) =>
   ["lease", "node", "vault", "caller"].map((kind) => ({ contract, kind })),
 );
@@ -244,6 +262,7 @@ it.each(withdrawals)(
       }),
     ]);
     const rejected = expect(pending).rejects.toThrow();
+    await expectStillOpen(contract, held.closed);
     if (kind === "lease") o.context.abort();
     if (kind === "node") o.lifetime.abort();
     if (kind === "vault") vaultStore.lock({ recordLastVault: false });
@@ -275,7 +294,9 @@ it.each(catalogContracts)(
       await screen.findByRole("button", { name: contract.action }),
     );
     await held.arrived;
+    await expectStillOpen(contract, held.closed);
     page.unmount();
+    expect(page.onChanged).not.toHaveBeenCalled();
     await closedWithin(held.closed);
     expect(page.onFlash).not.toHaveBeenCalled();
     expect(
