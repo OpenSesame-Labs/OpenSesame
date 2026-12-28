@@ -17,7 +17,7 @@ export const capabilityCatalogPins = Object.freeze({
   "catalog-optional-identity.ts":
     "ffc64484d56453b4042d45683b199aef9d51f7a7a5fc455b4ec0ee3de2cd9c3f",
   "catalog-optional-services.ts":
-    "110cfb254f59fc849d578c5c7f7cf0ec1e5e753f100984167f0fb0fca4608ff1",
+    "d2dbba4400e1ba32157637cfa2ae8565e8d2a51b171f7172c1e7dfa3dbf90e3d",
   "catalog-optional-plugins.ts":
     "ba3317f06ea778ae3be1f00a40a927715b84e243f3ba2f4525bd7f301b9b045f",
 });

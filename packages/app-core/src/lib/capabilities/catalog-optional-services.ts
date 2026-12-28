@@ -43,6 +43,13 @@ export const PASSWORD_RESET_MAIL_PURPOSE =
   "the JMAP mail server a person named on a reset mailbox, read for password-reset messages";
 
 /**
+ * What `telemetry.external` declares for the relay a build is stamped with.
+ * The module imports this, so the descriptor and the requests cannot drift.
+ */
+export const TELEMETRY_COLLECTOR_PURPOSE =
+  "an operator-configured telemetry collector";
+
+/**
  * What `support.remote-ai` declares for its external-service egress; model
  * posts import this so the descriptor and runtime cannot drift.
  */
@@ -203,7 +210,7 @@ export const SERVICE_FAMILY_DESCRIPTORS: readonly AuthoredDescriptor[] = [
       egress: [
         {
           class: "external-service",
-          purpose: "an operator-configured telemetry collector",
+          purpose: TELEMETRY_COLLECTOR_PURPOSE,
           automatic: true,
         },
       ],
