@@ -60,7 +60,7 @@ export default function LivePeerTrustExport() {
     return (
       <StatusMark
         tone="warn"
-        label="Peer trust is not available on this device"
+        label="This device can’t create a verification code"
       />
     );
   }
@@ -74,7 +74,7 @@ export default function LivePeerTrustExport() {
           <>
             <CopyButton
               value={ready.signal}
-              label="peer trust signal"
+              label="verification code from owner"
               fieldKey="live-peer-trust-signal"
               copied={signalCopy.copied}
               failed={signalCopy.failed}
@@ -97,7 +97,7 @@ export default function LivePeerTrustExport() {
         </span>
       </FieldRow>
       {showQr ? (
-        <QrCode value={ready.signal} label="Peer trust signal" />
+        <QrCode value={ready.signal} label="Verification code from owner" />
       ) : null}
     </>
   );
