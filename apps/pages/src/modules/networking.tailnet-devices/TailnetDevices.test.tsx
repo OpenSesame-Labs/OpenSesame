@@ -1,6 +1,11 @@
 /** @vitest-environment jsdom */
+
 import { registerContributionForTest } from "@opensesame/app-core/lib/contributions.js";
 import { tailnetAdminSeams } from "@opensesame/app-core/lib/tailnet-admin/client.js";
+import {
+  TailnetAdminError,
+  tailnetErrorText,
+} from "@opensesame/app-core/lib/tailnet-admin/errors.js";
 import { tailscaleKindPrefix } from "@opensesame/app-core/lib/tailscale-key-prefix.js";
 import { TAILNET_DEVICES_TARGETS } from "@opensesame/app-core/tutorial/registry/tailnet-devices-catalog.js";
 import {
@@ -297,7 +302,9 @@ describe("Tailnet devices", () => {
     };
     render(<TailnetDevices admin={pairedClient(daemon)} />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/Tailscale denied access/);
+    expect(alert.textContent).toContain(
+      tailnetErrorText(new TailnetAdminError("tailscale_credential_refused")),
+    );
   });
 
   it("filters to what needs someone", async () => {
