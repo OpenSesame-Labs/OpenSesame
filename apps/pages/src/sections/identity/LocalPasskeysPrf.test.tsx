@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { webLocksDouble } from "@opensesame/app-core/lib/__tests__/web-locks-double.js";
 import {
   authenticator,
@@ -7,6 +8,7 @@ import {
 } from "@opensesame/app-core/lib/local-authenticator.fixture.js";
 import { readLocalPasskeys } from "@opensesame/app-core/lib/local-credentials.js";
 import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { lockAllTombs } from "@opensesame/app-core/lib/vfs.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -29,7 +31,7 @@ beforeEach(async () => {
     credentials: device,
     locks,
   });
-  await vaultStore.create("correct horse battery staple");
+  await sealTestVault(vaultStore);
   const directory = await changeLocalDirectory(vaultStore.activeTomb(), 0, {
     action: "create",
     kind: "person",
@@ -149,8 +151,8 @@ it("wipes each borrowed PRF copy while preserving the offer for a real enrollmen
     expect(
       protection
         .listProtectors()
-        .some((record) => record.kind === "webauthn-prf"),
-    ).toBe(false);
+        .filter((record) => record.kind === "webauthn-prf"),
+    ).toHaveLength(1);
     await userEvent.click(
       screen.getByRole("button", { name: "Also unlock this vault" }),
     );
@@ -167,8 +169,8 @@ it("wipes each borrowed PRF copy while preserving the offer for a real enrollmen
     expect(
       protection
         .listProtectors()
-        .some((record) => record.kind === "webauthn-prf"),
-    ).toBe(true);
+        .filter((record) => record.kind === "webauthn-prf"),
+    ).toHaveLength(2);
   } finally {
     resume?.();
   }

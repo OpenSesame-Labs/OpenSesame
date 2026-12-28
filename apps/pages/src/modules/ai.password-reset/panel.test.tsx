@@ -11,6 +11,7 @@ import {
   isMailboxItem,
   resetMailboxes,
 } from "@opensesame/app-core/lib/password-reset-mail.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   BODY_PATH,
@@ -32,8 +33,6 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PasswordResetMailPanel } from "./panel.js";
-
-const PASSWORD = "correct horse battery staple";
 
 const mailboxes = () => resetMailboxes(vaultStore.getSnapshot().items);
 
@@ -60,7 +59,7 @@ afterEach(async () => {
   clearNotices();
 });
 
-const open = () => act(() => vaultStore.create(PASSWORD));
+const open = () => act(() => sealTestVault(vaultStore));
 
 const type = (
   name: string,
