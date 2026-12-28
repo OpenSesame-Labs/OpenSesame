@@ -3,7 +3,6 @@ import { deviceConnection } from "../device-connectors.js";
 import { vaultStore } from "../vault/store.js";
 import { createSecretBackend } from "./factory.js";
 import { secretBackendDraft } from "./presets.js";
-import { secretBackendVaultGuard } from "./runtime-guard.js";
 import {
   connectSecretBackend,
   probeSecretBackend,
@@ -14,8 +13,8 @@ import {
   deferred,
   remoteDraft,
   runtimeFixture,
-  runtimePassword,
 } from "./runtime.test-support.js";
+import { secretBackendVaultGuard } from "./runtime-guard.js";
 import { createSecretBackendSessions } from "./sessions.js";
 import { bindSecretBackendTransport } from "./transport.js";
 import type { SecretBackend, SecretBackendSession } from "./types.js";
@@ -304,7 +303,7 @@ it("an old cancelled owner's late cleanup cannot close a replacement vault sessi
   const oldOwner = factory.mock.calls[0]?.[2];
   vaultStore.lock();
   await cancelled;
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   const replacement = await connectSecretBackend(saved.connectionId);
   const newOwner = factory.mock.calls[1]?.[2];
   old.authenticated.resolve(old.session);
