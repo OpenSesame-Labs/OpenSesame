@@ -2,12 +2,12 @@
 // is scoped to a tab and cannot sync PRF state between disposable contexts.
 // Only the vault's single-credential PRF requests are modeled. IAM and SIOP
 // signing ceremonies still go through the browser's native virtual device.
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 
 export function syncedPasskey() {
   const id = Array.from(randomBytes(32));
   const material = Array.from(randomBytes(32));
-  return (context, origin) =>
+  const install = (context, origin) =>
     context.addInitScript(
       async ({ id, material, origin }) => {
         if (location.origin !== origin || window.top !== window) return;
@@ -70,4 +70,22 @@ export function syncedPasskey() {
       },
       { id, material, origin },
     );
+  /** This passkey's own answer for a sealed file, for a check outside the page. */
+  const prf = async (record) => {
+    const salt = Buffer.from(record.prfSaltB64, "base64");
+    const hmac = createHmac("sha256", Buffer.from(material)).update(salt);
+    return new Uint8Array(hmac.digest()).buffer;
+  };
+  return Object.assign(install, { prf });
+}
+
+/** The person dismisses the browser's next passkey sheet. */
+export async function dismissNextPasskey(page) {
+  await page.evaluate(() => {
+    const { get } = navigator.credentials;
+    navigator.credentials.get = async () => {
+      navigator.credentials.get = get;
+      throw new DOMException("Dismissed", "NotAllowedError");
+    };
+  });
 }

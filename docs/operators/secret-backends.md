@@ -218,8 +218,9 @@ This is an explicit snapshot; deleting a provider item does not remove other
 copies or a provider's history/recycle bin.
 
 To restore, unlock the destination real vault, connect the backend, enter the
-backup item's name or ID and the source backup's password/PIN, and choose
-**Restore encrypted vault backup**. Decryption and import happen locally. The
+backup item's name or ID and choose **Restore with passkey**. The browser asks
+for a passkey of the vault the backup was made from; a synced passkey or a
+security key works on another device. Decryption and import happen locally. The
 restore merges through the existing vault importer, preserving the destination
 vault's identity and existing items. Browser credentials, picked-export
 snapshots and the 1Password save handoff do not provide verified backup writes.

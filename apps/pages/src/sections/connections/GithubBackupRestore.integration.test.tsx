@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
+
+import { putBackupTarget } from "@opensesame/app-core/lib/backup.js";
 import {
   clearLocalBackupTarget,
   readLocalBackupTarget,
 } from "@opensesame/app-core/lib/backup-target-local.js";
-import { putBackupTarget } from "@opensesame/app-core/lib/backup.js";
 import { ensureDeviceIdentityKey } from "@opensesame/app-core/lib/device-identity-key.js";
-import { useGithubBackupProviderFixture } from "@opensesame/app-core/lib/github-app-backup-provider.test-support.js";
+import { useGithubBackupProviderFixture as githubBackupProviderFixture } from "@opensesame/app-core/lib/github-app-backup-provider.test-support.js";
 import { credentials } from "@opensesame/app-core/lib/github-app-direct.test-support.js";
 import {
   sealPendingGithubAppSecret,
@@ -15,10 +16,10 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import * as github from "@opensesame/app-core/lib/vault-backup-github.js";
 import { stopVaultBackupObserver } from "@opensesame/app-core/lib/vault-backup-observer.js";
 import { syncVaultBackup } from "@opensesame/app-core/lib/vault-backup-sync.js";
-import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";
 import {
@@ -31,15 +32,17 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BackupSyncControls } from "./BackupSyncControls.js";
+import { sealWithPasskey } from "./passkey-backup.test-support.js";
 
 afterEach(() => {
   cleanup();
   stopVaultBackupObserver();
 });
-const fixture = useGithubBackupProviderFixture();
+const fixture = githubBackupProviderFixture();
 const reference = "opensesame-vault.backup.json";
 async function destinationVault() {
   stopVaultBackupObserver();
+  const passkey = await sealWithPasskey();
   await syncVaultBackup("github");
   const ciphertext = fixture.contents?.toString();
   const sourceCommit = fixture.head;
@@ -51,7 +54,8 @@ async function destinationVault() {
   vaultStore.lock();
   await setActiveProject(project.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.createWithPin("68391527");
+  await vaultStore.createWithPasskey();
+  await vaultStore.enrollPin("68391527");
   const kept = createItem("note", "Destination-only mounted note");
   await vaultStore.saveItem(kept);
   const identity = await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb);
@@ -68,7 +72,7 @@ async function destinationVault() {
     branch: "backup/primary",
     enabled: true,
   });
-  return { kept, identity, ciphertext, sourceCommit };
+  return { kept, identity, ciphertext, sourceCommit, passkey };
 }
 async function readThroughMountedControls() {
   await waitFor(() =>
@@ -85,10 +89,7 @@ async function readThroughMountedControls() {
     ).toBeTruthy(),
   );
 }
-async function submitSourcePin(pin: string) {
-  fireEvent.change(screen.getByLabelText("Backup password or PIN"), {
-    target: { value: pin },
-  });
+function restoreWithPasskey() {
   fireEvent.submit(screen.getByRole("form", { name: "Restore vault backup" }));
 }
 async function explicitlyBackUpMergedVault() {
@@ -119,8 +120,9 @@ async function explicitlyBackUpMergedVault() {
     expect(readLocalBackupTarget("github")?.lastCommitSha).toBe(fixture.head),
   );
 }
-it("restores actual provider ciphertext through mounted shared controls into a distinct cold PIN vault", async () => {
-  const { kept, identity, ciphertext, sourceCommit } = await destinationVault();
+it("restores actual provider ciphertext through mounted shared controls into a distinct cold vault", async () => {
+  const { kept, identity, ciphertext, sourceCommit, passkey } =
+    await destinationVault();
   const readsBefore = fixture.requests.filter(
     (row) => row.method === "GET" && row.path.includes("/contents/"),
   ).length;
@@ -137,13 +139,16 @@ it("restores actual provider ciphertext through mounted shared controls into a d
   expect(
     screen.queryByRole("button", { name: "Back up encrypted vault" }),
   ).toBeNull();
-  await submitSourcePin("94720361");
+  passkey.mockRejectedValueOnce(
+    new DOMException("Cancelled", "NotAllowedError"),
+  );
+  restoreWithPasskey();
   await waitFor(() => {
     const form = screen.getByRole("form", { name: "Restore vault backup" });
     expect(form.querySelector(".status-mark--err")).toBeTruthy();
     expect(
       screen
-        .getByRole("button", { name: "Restore encrypted vault backup" })
+        .getByRole("button", { name: "Restore with passkey" })
         .getAttribute("aria-busy"),
     ).toBeNull();
   });
@@ -152,16 +157,12 @@ it("restores actual provider ciphertext through mounted shared controls into a d
       .getSnapshot()
       .items.some((item) => item.id === fixture.source.id),
   ).toBe(false);
-  expect(screen.getByLabelText("Backup password or PIN")).toHaveProperty(
-    "value",
-    "",
-  );
   expect(fixture.contents?.toString()).toBe(ciphertext);
   expect(fixture.head).toBe(sourceCommit);
   expect(fixture.requests.filter((row) => row.method === "PUT")).toHaveLength(
     1,
   );
-  await submitSourcePin("83619472");
+  restoreWithPasskey();
   await waitFor(() =>
     expect(
       screen.getByRole("img", { name: /items restored from encrypted backup/ }),
