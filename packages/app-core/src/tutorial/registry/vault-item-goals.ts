@@ -67,6 +67,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         phone
           ? 'focus "shell.command-bar" "Tap the bar. Type /? and a space, then the site name. For example, type /? bank." side=bottom'
           : 'focus "shell.command-bar" "Press / to start a search. Type the website name." side=bottom',
+        'wait target "shell.command-bar" event=ready timeout=60000',
         'success "Open the matching item. If it is missing, choose All items and try again."',
         "end",
       ].join("\n");
@@ -92,9 +93,7 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         narrow
           ? 'focus "vault.filter.logins" "Select Accounts. If the menu closes, open the filter again." side=right'
           : 'focus "vault.filter.logins" "Select Accounts to show only accounts." side=right',
-        ...(narrow
-          ? ['wait target "vault.filter.logins" event=activate timeout=30000']
-          : []),
+        'wait target "vault.filter.logins" event=activate timeout=30000',
         'success "Search within Accounts to find a specific account."',
         "end",
       ].join("\n");
@@ -114,18 +113,18 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'say "Mark items as favorites to find them under the Favorites filter."',
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
-        isTouchGuide()
-          ? 'focus "item.favorite" "Select the star to add or remove this item from Favorites." side=bottom'
-          : 'focus "item.favorite" "Select the star to add or remove this item from Favorites. Press . with a row selected to do the same." side=bottom',
+        'focus "item.favorite" "Select the star to add or remove this item from Favorites." side=bottom',
+        'wait target "item.favorite" event=activate timeout=60000',
         'navigate "/vault/list"',
         'wait route "/vault/list" timeout=15000',
         ...(narrow ? openFilters("vault.filter.favorites") : []),
         'focus "vault.filter.favorites" "Select Favorites to see your starred items." side=right',
-        ...(narrow
-          ? [
-              'wait target "vault.filter.favorites" event=activate timeout=30000',
-            ]
-          : []),
+        'wait target "vault.filter.favorites" event=activate timeout=30000',
+        ...(isTouchGuide()
+          ? []
+          : [
+              'success "Press . with a row selected to toggle its star next time."',
+            ]),
         "end",
       ].join("\n");
     },
@@ -144,7 +143,9 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
         'focus "item.edit" "Check that you have the right item, then select Edit." side=bottom',
-        'success "Update your saved details and select Save item. If you keep a secret ending, leave it out here."',
+        'wait target "item.edit" event=activate timeout=60000',
+        'focus "item.editor.save" "Update your saved details and select Save item. If you keep a secret ending, leave it out here." side=top',
+        'wait target "item.editor.save" event=activate timeout=60000',
         "end",
       ].join("\n");
     },
@@ -163,7 +164,9 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
         'focus "item.copy-username" "Copy the username. Paste it into the username field on the website." side=bottom',
+        'wait target "item.copy-username" event=activate timeout=60000',
         'focus "item.copy-password" "Copy the password and paste it on the site. For “saved part only”, add your secret. If Copy rest appears, paste that part too." side=bottom',
+        'wait target "item.copy-password" event=activate timeout=60000',
         'success "Sign in on the website. Complete any extra checks there yourself. Never share a verification code with an assistant."',
         "end",
       ].join("\n");

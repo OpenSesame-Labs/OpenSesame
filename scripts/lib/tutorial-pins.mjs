@@ -9,7 +9,7 @@ export const tutorialPins = Object.freeze({
   "capability-tutorials":
     "714555a12f22bfeeb12e59ef27d0356a6a336e157fdb85cf1c957d24d9a290c3",
   "connections-goals":
-    "89a9ce2c3364a9fe5eb948652a19821029365e27a795973eb6b79854c296ebc3",
+    "c5827a7dcbc08d35430ebeefa8978fdd3c954e2c776cf7aad82c9b5329216b32",
   "duress-goals":
     "18a04785c8dde1c3cfac5f8f668f669a45b7ae91cbdcec7f8147994d0ad33ab9",
   "environments-goal":
@@ -17,7 +17,7 @@ export const tutorialPins = Object.freeze({
   "feature-catalog":
     "8c64d108f44acb9b91219a455ac1d66872d624e70083c881692a11be8186d381",
   "feature-goals":
-    "e0f4d5d1124a47efe13a6a425ee9afe2094c08488e1714c244625f671dddac52",
+    "123dca6dd680ad9c5b02602559c3a36f89d341a3f7a9c69363f2ed4139f46b18",
   "health-goal":
     "cda23804bac56ca84c7cb5761355a62fa1471df9d2c140e8c89254003ca0fae7",
   "identity-goals":
@@ -25,15 +25,15 @@ export const tutorialPins = Object.freeze({
   "integration-catalog":
     "5fcf73f4a41454724d933db1ef0a0add81c6c47718d9e9bcdd63554ecc743b37",
   "integration-goals":
-    "cfb2cc4ecbf1ebc7ee8115948fb23a04d8e597cae8173818f955c55b1972f288",
+    "78b7a2c54620fb93acd990b4e3b591c5adedb0f317ae2a61d91938a7939517a7",
   "item-reference-help":
     "074e31f8b65ef89ccc1f5f306e51f72299bcebbc64d529f62e2f1dccbf0cba01",
   "keyboard-goals":
     "42b534b264e67fd2bead9d095101444c7f99b982f53cad53067941f8e722f90c",
   "section-nav-goals":
-    "73e84986d1f05a616c29f979ea741d2876b73caf39abaa64f847faccd6414b9b",
+    "52c5ce79b6c6865bfcf2353f2058a0dcf5220d58e26fb41738b855c0f35860d4",
   "settings-goals":
-    "ab7f9d92185e72ea42cc9b2d90b93d2046ae247db6023b89990f48694f1fa172",
+    "d790965db4df52c47428e620d42b075e78ca178cf5b88c6b77bbc839896884ab",
   "shell-catalog":
     "5cd00570720724e4150977a2ae437fe1da40bf665d68c8df52276b42bdb543b7",
   "vault-catalog":
