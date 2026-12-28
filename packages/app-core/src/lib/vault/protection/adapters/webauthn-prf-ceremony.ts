@@ -109,7 +109,7 @@ async function prfOutputForNewCredential(
   }
   throw new PrfCeremonyError(
     "prf_missing_output",
-    "This authenticator did not return a WebAuthn PRF result, so it cannot seal a vault. Windows Hello often does not support PRF — choose a security key, or seal with a PIN.",
+    "This authenticator did not return a WebAuthn PRF result, so it cannot seal a vault. Try another device or security key that supports PRF.",
   );
 }
 

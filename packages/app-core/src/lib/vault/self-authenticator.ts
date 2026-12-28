@@ -54,7 +54,7 @@ export type SelfAuthenticatorHeaderResult = {
 };
 
 const UNGUARDED =
-  "Seal this vault with a passkey, PIN or password before adding an authenticator code — a code can only guard a key.";
+  "Seal this vault with a passkey before adding an authenticator code — a code can only guard a key.";
 
 /** Thrown when a code is asked to guard a vault that has no key. */
 export class UnguardedTotpEnrollment extends Error {}
