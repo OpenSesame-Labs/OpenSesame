@@ -53,11 +53,11 @@ function DeadmanRow({
       sub={
         status
           ? status.damaged
-            ? "The signed record did not verify. Nothing can be released."
+            ? "We couldn’t verify your settings. Sharing is blocked."
             : status.triggered
-              ? "The deadline passed. The release screen is on the lock screen."
-              : `Releases after ${daysPhrase(status.timeoutDays)} without an unlock — ${remainingPhrase(status)}. This device only; the relay sees a schedule, a hash and a public key, never an item.`
-          : "Gives items you choose to people you choose, if this vault stays locked on this device for a number of days. The relay sees a schedule, a hash and a public key, never an item."
+              ? "Time’s up. Open the lock screen to release the items."
+              : `Releases after ${daysPhrase(status.timeoutDays)} without an unlock — ${remainingPhrase(status)}. Only unlocks on this device count. The service never sees your items.`
+          : "Share selected items if this vault stays locked on this device for too long. The service never sees your items."
       }
       action={
         <div className="deadman__actions">

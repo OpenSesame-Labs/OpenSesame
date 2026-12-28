@@ -29,7 +29,7 @@ export function DeadmanRelease() {
 
   useEffect(() => {
     if (guest) {
-      setError("A deadman switch is not available in a guest session.");
+      setError("Guests can’t use a deadman switch.");
       return;
     }
     let live = true;
