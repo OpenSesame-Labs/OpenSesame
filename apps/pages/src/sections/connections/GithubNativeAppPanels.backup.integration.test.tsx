@@ -21,6 +21,7 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { stopVaultBackupObserver } from "@opensesame/app-core/lib/vault-backup-observer.js";
 import { vercelCatalogSeams } from "@opensesame/app-core/lib/vercel-connect-catalog.js";
@@ -40,7 +41,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { identityHookSeams } from "../../bindings/identity.js";
 import { useOnlineSeams } from "../../lib/use-online.js";
 import { ConnectionsSection } from "../ConnectionsSection.js";
-import { sealWithPasskey } from "./passkey-backup.test-support.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 // App reads return GitHub's numeric ID; old backup-only fixture defaults remain unchanged.
@@ -111,7 +111,6 @@ async function waitForWrites(count: number) {
 }
 
 it("the full native parent composes the installed App summary once, selects a real repository, syncs ciphertext, and restores it into an independent cold passkey vault", async () => {
-  await sealWithPasskey();
   clearLocalBackupTarget("github");
   stopVaultBackupObserver();
   rememberLocalGithubApp({
@@ -189,7 +188,7 @@ it("the full native parent composes the installed App summary once, selects a re
   vaultStore.lock();
   await setActiveProject(destination.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.createWithPasskey();
+  await sealTestVault(vaultStore);
   await vaultStore.enrollPin("68391527");
   const kept = createItem("note", "Destination-only full-parent note");
   await vaultStore.saveItem(kept);
