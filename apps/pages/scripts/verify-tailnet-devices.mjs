@@ -160,7 +160,7 @@ try {
     .getByRole("button", { name: "Reload tailnet devices" })
     .click();
   await expect(phone.page.getByRole("alert")).toContainText(
-    "no longer knows this page's key",
+    "Pair this page with the device manager again.",
     { timeout: 20_000 },
   );
   console.log("TD-READ ok");
