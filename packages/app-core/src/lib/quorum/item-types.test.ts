@@ -5,6 +5,7 @@
  * an error a screen can show. The store, the sealed body and the registry are
  * the real ones; only the writes are counted.
  */
+
 import {
   installedDefinitions,
   itemTypeRegistry,
@@ -12,6 +13,7 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -27,7 +29,6 @@ import { QUORUM_TYPES } from "./item-types.generated.js";
 import { type QuorumTypeHost, ensureQuorumTypes } from "./item-types.js";
 import { GUARDIAN_SHARE_TYPE, TRUSTED_CIRCLE_TYPE } from "./records.js";
 
-const PASSWORD = "correct horse battery staple";
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
 
 function textOf(id: string): string {
@@ -79,7 +80,7 @@ beforeEach(async () => {
   syncInstalledTypes({});
   wipe();
   store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
 });
 
 afterEach(async () => {
@@ -120,7 +121,7 @@ describe("ensureQuorumTypes", () => {
     expect(versionOf(TRUSTED_CIRCLE_TYPE)).toBeNull();
 
     store = new VaultStore();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(versionOf(TRUSTED_CIRCLE_TYPE)).toBe("1.0.0");
     expect(await bodyWrites(() => ensureQuorumTypes(store))).toBe(0);
   });
