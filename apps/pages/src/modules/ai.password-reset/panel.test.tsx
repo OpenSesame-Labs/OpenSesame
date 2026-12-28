@@ -285,3 +285,39 @@ describe("PasswordResetMailPanel", () => {
     ).toBeTruthy();
   });
 });
+
+it("connects a Fastmail account through the capability only on explicit test", async () => {
+  await open();
+  const calls: string[] = [];
+  render(
+    <PasswordResetMailPanel
+      fetchMail={async (url, init) => {
+        calls.push(url);
+        expect(new Headers(init.headers).get("authorization")).toBe(
+          "Bearer example-only",
+        );
+        return Response.json(
+          calls.length === 1
+            ? {
+                apiUrl: "https://api.fastmail.com/jmap/api/",
+                primaryAccounts: { "urn:ietf:params:jmap:mail": "demo" },
+              }
+            : { methodResponses: [["Email/get", { list: [] }, "g"]] },
+        );
+      }}
+    />,
+  );
+  await press("Show mail server");
+  type("Reset email", "me@example.com");
+  await press("Use Fastmail settings");
+  type("Password", "example-only");
+  await press("Add reset email");
+  expect(calls).toEqual([]);
+  await press("Test connection for me@example.com");
+  await screen.findByText(/server accepted the mail request/);
+  expect(calls).toEqual([
+    "https://api.fastmail.com/jmap/session",
+    "https://api.fastmail.com/jmap/api/",
+  ]);
+  expect(document.body.textContent).not.toContain("example-only");
+});
