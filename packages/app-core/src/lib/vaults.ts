@@ -18,18 +18,12 @@
  *    The row says which it will be before the person commits.
  */
 
-import {
-  type OrgVaultRef,
-  formatOrgVaultRef,
-  parseOrgVaultRef,
-} from "@opensesame/os-domain";
-import type { VaultHeader } from "@opensesame/vault-core";
+import { formatOrgVaultRef } from "@opensesame/os-domain";
 import { deadmanBootKeys } from "./deadman/keys.js";
 import { guestsAllowed, subscribeGuestAccess } from "./guest-access.js";
 import { isGuestVaultId, newGuestVaultId } from "./guest-vault-id.js";
 import { kvHydrate } from "./kv.js";
 import { readLastVaultId, writeLastVaultId } from "./last-vault.js";
-import { guestVaultLabel } from "./local-guest.js";
 
 export { guestVaultLabel } from "./local-guest.js";
 
@@ -55,6 +49,7 @@ import {
   guestVault,
   protectedGuests,
 } from "./vaults-guest.js";
+import { publishedAddressOf, vaultLabel } from "./vaults-labels.js";
 import { listTombs, unregisterTomb } from "./vfs.js";
 
 export type {
@@ -63,68 +58,18 @@ export type {
   DeviceVaultState,
 } from "./vaults-guest.js";
 export { NEW_GUEST_ROAD, guestVault } from "./vaults-guest.js";
+export {
+  describeSealedAt,
+  openVaultLabel,
+  publishedAddressOf,
+  vaultAddressLabel,
+  vaultLabel,
+} from "./vaults-labels.js";
 
 import {
   migrateLegacyVaultStorage,
   tombStorageKeys,
 } from "./vault/tomb-migration.js";
-
-/**
- * What a vault is called on screen. Before unlock a project's name is sealed
- * inside it, so its label is the tomb kind and the tail of its id — enough to
- * tell two apart, and nothing that was ever typed as a name.
- */
-export function vaultLabel(project: Pick<PagesProject, "id" | "name">): string {
-  if (project.id === PERSONAL_PROJECT_ID) return "personal";
-  if (project.id === GUEST_TOMB) return guestVaultLabel();
-  if (project.name && project.name !== project.id) return project.name;
-  return `project · ${project.id.replace(/^prj_/, "").slice(-4)}`;
-}
-
-/**
- * What the open vault is called — the prompt's name for it, so the list's
- * status line and the prompt never disagree (`guest-2` above, `personal:/`
- * below was one vault under two names).
- */
-export function openVaultLabel(): string {
-  const snapshot = vaultStore.getSnapshot();
-  return (snapshot.guest || isGuestVaultId(snapshot.tomb)) && !snapshot.decoy
-    ? guestVaultLabel()
-    : vaultLabel(activeProject());
-}
-
-/**
- * The address a tomb header published, or null when it is missing or does
- * not parse. The header field is plaintext metadata; this re-checks it.
- */
-export function publishedAddressOf(
-  header: VaultHeader | null,
-): OrgVaultRef | null {
-  const raw = header?.publishedAddress;
-  if (!raw) return null;
-  if (raw.ownerKind !== "user" && raw.ownerKind !== "organization") return null;
-  const parsed = parseOrgVaultRef(`${raw.owner}/${raw.slug}`, raw.ownerKind);
-  return parsed.ok ? parsed.ref : null;
-}
-
-/** `owner/slug` for a row that carries an address, else nothing. */
-export function vaultAddressLabel(
-  vault: Pick<DeviceVault, "address">,
-): string | null {
-  return vault.address ? formatOrgVaultRef(vault.address) : null;
-}
-
-/** `sealed 14 Aug 2026`, or nothing for a tomb that was never sealed. */
-export function describeSealedAt(sealedAt: string | null): string | null {
-  if (!sealedAt) return null;
-  const date = new Date(sealedAt);
-  if (Number.isNaN(date.getTime())) return null;
-  return `sealed ${date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  })}`;
-}
 
 function describeVault(project: PagesProject): DeviceVault {
   const snapshot = vaultStore.getSnapshot();

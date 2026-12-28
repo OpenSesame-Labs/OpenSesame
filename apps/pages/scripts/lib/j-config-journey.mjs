@@ -3,15 +3,15 @@
  * clipboardClearSeconds 30 → the same values on settings/general/config.yaml's
  * page → lock → unlock → reload. The file is the page, so there is one place to
  * set a value and one to see it.
- * Uses a password-sealed vault so lock/unlock is the same tomb (guest
+ * Uses a passkey-sealed vault so lock/unlock is the same tomb (guest
  * isolation would open a different store).
  */
 import {
   lockVault,
   openConfigFile,
   openGeneral,
-  sealWithPin,
-  unlockWithPin,
+  sealLocalOnly,
+  unlockWithPasskey,
 } from "./pages-journey.mjs";
 
 async function assertValues(page, check, label) {
@@ -37,7 +37,7 @@ async function assertValues(page, check, label) {
 
 export async function walkJConfig({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openGeneral(page);
   await snap(page, "J-CONFIG-form");
   await page.getByRole("button", { name: "Night" }).click();
@@ -52,12 +52,11 @@ export async function walkJConfig({ page, origin, base, check, snap }) {
     "config.yaml's page shows clipboard 30",
   );
   await lockVault(page);
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await assertValues(page, check, "after unlock");
   await snap(page, "J-CONFIG-after-unlock");
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 15000 });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await assertValues(page, check, "after reload");
   await snap(page, "J-CONFIG-after-reload");
 }

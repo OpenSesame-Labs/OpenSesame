@@ -10,9 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
-  PIN,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
   waitOpen,
 } from "./pages-journey.mjs";
 
@@ -21,8 +20,9 @@ const panel = async (page) =>
 
 async function openPersonal(page) {
   await page.getByRole("button", { name: /^personal/ }).click();
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
   await waitOpen(page);
   await openSettingsCategory(page, "Vaults");
   await page.locator("#vaults").waitFor({ timeout: 15000 });
@@ -203,7 +203,7 @@ async function comeHome({ page, check, snap }, { bundle, code }) {
 export async function walkJTravel(context) {
   const { page, origin, base } = context;
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openSettingsCategory(page, "Vaults");
   await markSafe(context);
   const trip = await depart(context);

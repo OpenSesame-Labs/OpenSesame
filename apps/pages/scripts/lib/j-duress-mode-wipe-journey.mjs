@@ -18,8 +18,9 @@
  *     backup restore is proved in the unit suite, `wipe-recovery.test.ts`.)
  */
 import {
+  addBackupPin,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
   waitOpen,
 } from "./pages-journey.mjs";
 import { takeRefusal, waitForTray } from "./tray-contract.mjs";
@@ -95,11 +96,22 @@ async function sealNamed(page, name) {
   await dialog.locator("#vaults-new-name").fill(name);
   await dialog.getByRole("button", { name: "Seal vault" }).click();
   await dialog.waitFor({ state: "hidden", timeout: 20000 });
-  const personal = page.getByRole("button", { name: /^personal/ });
-  if ((await personal.count()) > 0) {
-    await personal.first().click();
-    await waitOpen(page);
-  }
+  await page
+    .locator(".vault-row__body[aria-current=true]")
+    .filter({ hasText: name, visible: true })
+    .first()
+    .waitFor();
+  await page.goto(
+    await page.evaluate(
+      () => performance.getEntriesByType("navigation")[0].name,
+    ),
+  );
+  await page
+    .getByRole("button", { name: /^personal/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Unlock with passkey" }).click();
+  await waitOpen(page);
 }
 
 /** Arm the wipe code in the sheet, with the word and the sentence as asked. */
@@ -139,12 +151,14 @@ async function armWipe({ page, check, snap }) {
  */
 async function reachPin(page) {
   const pin = page.getByLabel("PIN", { exact: true });
+  const tab = page.getByRole("tab", { name: "PIN", exact: true });
   const personal = page.getByRole("button", { name: /^personal/ });
   await Promise.race([
-    pin.waitFor({ timeout: 20000 }),
+    tab.waitFor({ timeout: 20000 }),
     personal.first().waitFor({ timeout: 20000 }),
   ]);
-  if ((await pin.count()) === 0) await personal.first().click();
+  if ((await tab.count()) === 0) await personal.first().click();
+  await tab.click();
   await pin.waitFor({ timeout: 20000 });
   return pin;
 }
@@ -170,23 +184,24 @@ async function typeAtUnlock(page, secret) {
   return { text: await takeRefusal(page), ms, guest, body };
 }
 
-async function reloadToUnlock(page) {
+async function reloadToUnlock(page, origin, base) {
   await page.waitForTimeout(1500);
-  await page.reload({ waitUntil: "networkidle" });
+  await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
 }
 
 /** Walk 1: the page dies mid-wipe, and the next boot finishes it. */
 async function interrupted({ page, context, check, snap, origin, base }) {
   await stallAfterHeaders(context);
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await addItem(page, "Border notes");
   await sealNamed(page, "Work");
+  await addBackupPin(page, PIN);
   const sealed = await vaultFiles(page);
   check(sealed.length > 0, `two vaults are on disk (${sealed.length} files)`);
   await armWipe({ page, check, snap });
   await page.waitForTimeout(1500);
-  await page.reload({ waitUntil: "networkidle" });
+  await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   check(
     (await originFiles(page)).includes(ENROLLMENT_FILE),
     "the armed code is on disk after the reload",
@@ -235,9 +250,10 @@ async function interrupted({ page, context, check, snap, origin, base }) {
 async function whole(context) {
   const { page, check, snap, origin, base } = context;
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await addItem(page, "Passport scan");
-  await reloadToUnlock(page);
+  await addBackupPin(page, PIN);
+  await reloadToUnlock(page, origin, base);
 
   const guestRoad = page.getByRole("button", {
     name: "Skip to the guest vault",
@@ -248,7 +264,7 @@ async function whole(context) {
     "the unlock screen offers the guest road, as it always does",
   );
   const ordinary = await typeAtUnlock(page, WRONG);
-  await reloadToUnlock(page);
+  await reloadToUnlock(page, origin, base);
   const wiped = await typeAtUnlock(page, CODE);
   check(
     wiped.text === ordinary.text,
@@ -268,7 +284,7 @@ async function whole(context) {
     "the vault's files are gone from the origin",
   );
 
-  await reloadToUnlock(page);
+  await reloadToUnlock(page, origin, base);
   await page.waitForTimeout(1500);
   check(
     (await page.getByLabel("PIN", { exact: true }).count()) === 0,
@@ -287,7 +303,7 @@ async function whole(context) {
 
   // The device is a device again: it seals a new vault as it would on a first
   // visit that has already answered setup.
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   check(true, "a new vault can be sealed where the wiped one was");
   await recover(context);
 }
