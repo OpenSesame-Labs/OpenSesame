@@ -35,3 +35,17 @@ export function planNpmCdRelease(input) {
     alsoGithubPackages: true,
   };
 }
+
+/** Both CD entry points use an empty registry snapshot for local proofs. */
+export function planCdPublication({ name, releaseName, sha, localProof }) {
+  return planNpmCdRelease({
+    npmPackageName: name,
+    sha,
+    tagPrefix: `${releaseName}-v`,
+    releaseName,
+    preid: localProof
+      ? CD_PREVIEW_DIST_TAG
+      : (process.env.NPM_PRERELEASE_ID ?? CD_PREVIEW_DIST_TAG),
+    npmVersions: localProof ? [] : undefined,
+  });
+}

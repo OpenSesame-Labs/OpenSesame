@@ -30,6 +30,12 @@ describe("ci gates", () => {
     }
   });
 
+  it("selects the budget gate for the network verifier", () => {
+    expect(gatesOf("apps/pages/scripts/verify-network.mjs")).toEqual([
+      "budgets",
+    ]);
+  });
+
   it("keeps the locally invoked startup verifier outside CI's shard map", () => {
     const manifest = JSON.parse(
       readFileSync(join(root, "apps/pages/package.json"), "utf8"),
