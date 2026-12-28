@@ -31,7 +31,7 @@ async function count(page, role, name, exact = false) {
 }
 
 /**
- * A. The first screen: one form that makes a vault from a password, and a link
+ * A. The first screen: one form that makes a vault with a passkey, and a link
  * for every other start (ADR 0232). No sign-in: a device with no vault has
  * nothing to sign in to, and no provider is set up until a person adds one.
  */
@@ -45,11 +45,10 @@ export async function checkFrontDoor(page, check, text) {
     "the first screen says no account or email is needed",
   );
   check(!/This device is empty/.test(text), "no setup wall");
-  for (const field of ["Password", "Type it again"])
-    check(
-      (await page.getByLabel(field, { exact: true }).count()) === 1,
-      `the create form asks for "${field}"`,
-    );
+  check(
+    (await page.locator(".door__form input").count()) === 0,
+    "no password or PIN inputs on the create page",
+  );
   for (const [name, label] of [
     ["Create my vault", "one main action on the door"],
     ["Try it without saving", "guest road on the door"],
@@ -61,7 +60,7 @@ export async function checkFrontDoor(page, check, text) {
       "Join a session",
       "join road on the door, even on the shared origin (ADR 0150)",
     ],
-    ["Use a passkey or PIN instead", "device-key road on the door"],
+    ["Choose a passkey device", "device-key road on the door"],
     ["Choose features first", "setup road on the door"],
   ]) {
     check((await count(page, "button", name)) === 1, label);
