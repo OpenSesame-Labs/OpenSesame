@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import {
   createCredential,
   createItem,
@@ -16,13 +17,13 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import {
   installPasswordDigestStore,
   resetPasswordHistoryForTest,
 } from "./password-history.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 
-const PASSWORD = "correct horse battery staple";
 let store: VaultStore;
 
 beforeEach(async () => {
@@ -39,7 +40,7 @@ beforeEach(async () => {
   writeLastVaultId(PERSONAL_TOMB);
   resetPasswordHistoryForTest();
   store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
 });
 
 afterEach(async () => {
@@ -104,7 +105,7 @@ it.each(["single", "batch"])(
     writeLastVaultId(PERSONAL_TOMB);
     const reopened = new VaultStore();
     reopened.rehydrate();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().items.map((item) => item.name)).toEqual([
       original.name,
     ]);
@@ -126,6 +127,6 @@ it("refuses a cancelled connection's staged tokens before the queued mutation", 
   expect(store.getSnapshot().items).toEqual([]);
   await store.flushPendingWrites();
   store.lock();
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   expect(store.getSnapshot().items).toEqual([]);
 });
