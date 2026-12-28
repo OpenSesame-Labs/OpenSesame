@@ -11,7 +11,8 @@ import {
   readDeadmanState,
   recordDeadmanAuthentication,
 } from "../deadman/state.js";
-import { PASSWORD, newStore } from "./store-ops.fixture.js";
+import { sealTestVault } from "./passkey.test-support.js";
+import { newStore } from "./store-ops.fixture.js";
 import {
   deferred,
   installUnlockRacesFixture,
@@ -21,7 +22,7 @@ installUnlockRacesFixture();
 
 async function armedStore() {
   const store = newStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   let now = 1_790_000_000_000;
   vi.spyOn(deadmanSeams, "now").mockImplementation(() => now);
   const fetch = vi.fn<typeof globalThis.fetch>(
@@ -73,12 +74,12 @@ it("an older completed unlock cannot overwrite the newer authenticated deadman t
   store.lock();
   const held = holdSignature();
   setTime(1_790_000_001_000);
-  const old = store.unlock(PASSWORD);
+  const old = store.unlockWithPasskey();
   await held.started;
   try {
     store.lock();
     setTime(1_790_000_002_000);
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     const current = readDeadmanState("personal");
     expect(current?.lastAuthenticatedAt).toBe(1_790_000_002_000);
     held.release();
