@@ -256,7 +256,7 @@ export function nativeBitwardenSecretsUi(): NativeKeyUi {
     name: "Bitwarden Secrets Manager",
     methodLabel: "Service account access token",
     instructions:
-      "In Bitwarden open Secrets Manager → Machine accounts, choose a machine account and create an access token. Paste it here. Bitwarden's servers answer no web page, so the calls are carried by the OpenSesame connector bridge; the token proves the account by a login only it can read, secret names and values are decrypted in this browser with Web Crypto, and a value is shown once and never kept.",
+      "Create a token in Bitwarden → Secrets Manager → Machine accounts. Requires the connector bridge. This browser decrypts secrets and shows each value once without saving it.",
     fields: [
       {
         id: "site",

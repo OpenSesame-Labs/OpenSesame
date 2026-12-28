@@ -110,6 +110,28 @@ decorative but the brand's own plates.
   alone sets in a bundled, self-hosted face (OS Logo: Geist Mono ExtraBold,
   subset to `0-9 A-Z space`, OFL)
 
+## Plain language
+
+Write for someone who has never seen the product. Name the task in the
+heading and the result on the button. If those are enough, stop. Otherwise
+give one short explanation. Count the whole screen, including text from
+child components. Save later steps for when the person reaches them.
+
+- Use words people see on their device, like “passkey”. Keep protocol names,
+  internal settings and diagnostics in developer tools or optional details.
+  Apply the same rule to labels read aloud, notices and walkthroughs.
+- Say what happened and what to do next. Replace “PRF missing” with
+  “This passkey can’t protect your vault. Try another device or security key.”
+- Keep data loss, cost, sharing and permission consequences next to the
+  decision. Show warnings only when relevant. Never bury them in Help.
+- Review the first phone screen, empty state and failed action. Cut prose
+  that repeats a control or explains a default. If the page still needs a
+  tutorial to operate, simplify the choices.
+
+`npm run lint:design` flags known passkey jargon and static paragraphs over 32
+words in Pages, including connector configuration. Review the assembled page for several short blocks that add up,
+and test the rendered copy whenever text comes from another module.
+
 ## Mark
 
 The mark is **the door ajar**: the vault slab slid aside with a slit of

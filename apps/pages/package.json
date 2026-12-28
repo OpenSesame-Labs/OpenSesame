@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "description": "GitHub Pages installable PWA — offline client shell for OpenSesame",
+  "exports": {
+    "./scripts/lib/always-on.mjs": "./scripts/lib/always-on.mjs",
+    "./scripts/lib/pages-journey.mjs": "./scripts/lib/pages-journey.mjs",
+    "./scripts/lib/verification-checklist-setup.mjs": "./scripts/lib/verification-checklist-setup.mjs",
+    "./scripts/lib/verification-checklist-shot.mjs": "./scripts/lib/verification-checklist-shot.mjs"
+  },
   "scripts": {
     "dev": "bash ../../scripts/dev/pages-dev.sh",
     "dev:web": "vite --port 5180 --strictPort --host localhost",

@@ -66,7 +66,7 @@ export function nativeAwsUi(providerId: string): NativeKeyUi {
     name: service.name,
     methodLabel: "AWS access key",
     instructions:
-      "Use an IAM access key limited to listing names, and to reading values only if you want to read them here. The request is signed in this browser with Signature Version 4 and sent only to the endpoint AWS publishes for the region. Verification lists the first names, which proves permission to list and nothing about who owns the account.",
+      "Use an IAM key with permission to list names. Grant read access only if needed. Verification lists names in your region without checking account ownership.",
     fields: FIELDS,
     links: [
       {
