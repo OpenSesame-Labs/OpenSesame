@@ -118,18 +118,19 @@ function useFactorList(offered: boolean, closed: number) {
     if (!offered) return;
     void closed;
     let live = true;
-    listAccountFactors().then(
-      (next) => {
+    async function refresh() {
+      try {
+        const next = await listAccountFactors();
         if (!live) return;
         setList(next);
         setRefusal(null);
-      },
-      (error: unknown) => {
+      } catch (error) {
         if (!live) return;
         setList(null);
         setRefusal(error instanceof Error ? error.message : String(error));
-      },
-    );
+      }
+    }
+    void refresh();
     return () => {
       live = false;
     };

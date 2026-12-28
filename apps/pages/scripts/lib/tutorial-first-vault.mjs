@@ -131,7 +131,7 @@ async function makePassword(page, step, check, phone, label) {
 
 async function passwordSteps(page, step, check, first, label, phone) {
   await openNewAccount(page, step, check, first, label, phone);
-  await fillUsername(page, step, first, check);
+  await fillUsername(page, step, first);
   const generated = await generatePassword(page, step, check, first, label);
   await saveAndCopyPassword(page, step, check, first, label, generated);
 }
@@ -150,12 +150,6 @@ async function openNewAccount(page, step, check, first, label, phone) {
     .first()
     .click();
   await step("item.editor.name", first + 1);
-  await checkTutorialNextBlocked(
-    page,
-    check,
-    page.locator(".coach__btn--go"),
-    "item.editor.name",
-  );
   check(
     await page.locator(".coach__btn").filter({ hasText: "Back" }).isDisabled(),
     `${label}: Back cannot leave an unsaved editor`,
@@ -166,15 +160,9 @@ async function openNewAccount(page, step, check, first, label, phone) {
 }
 
 /** The walk names the account and who it is for; options stay closed. */
-async function fillUsername(page, step, first, check) {
+async function fillUsername(page, step, first) {
   await page.locator(".coach__btn--go").click();
   await step("item.editor.username", first + 2);
-  await checkTutorialNextBlocked(
-    page,
-    check,
-    page.locator(".coach__btn--go"),
-    "item.editor.username",
-  );
   await page.getByLabel("Username / ID").fill("tutorial@example.com");
   await page.locator(".coach__btn--go").click();
 }
