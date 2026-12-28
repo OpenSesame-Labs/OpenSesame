@@ -68,6 +68,16 @@ export function writeManifestItems(
   return host.mutate((body) => applyManifestPlan(body, plan));
 }
 
+const saveListeners = new Set<(tomb: string) => void>();
+
+/** One notification per committed batch. No item data leaves the write path. */
+export function subscribeItemSaves(listener: (tomb: string) => void) {
+  saveListeners.add(listener);
+  return () => {
+    saveListeners.delete(listener);
+  };
+}
+
 export async function writeSavedItems(
   host: ItemWriteHost,
   items: readonly VaultItem[],
@@ -82,6 +92,7 @@ export async function writeSavedItems(
     for (const item of items) writeItem(body, item, folder);
   });
   noteSavedItems(priorIds, items);
+  for (const notify of saveListeners) notify(host.tomb);
   await rememberRetiredDigests(retired);
 }
 
