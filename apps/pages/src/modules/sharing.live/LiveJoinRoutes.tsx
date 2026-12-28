@@ -5,8 +5,10 @@
  * or pairs directly by hand; and, once asked, where each carrier stands.
  */
 
-import type { Rendezvous } from "@opensesame/app-core/lib/live/rendezvous.js";
-import type { CarrierState } from "@opensesame/app-core/lib/live/rendezvous.js";
+import type {
+  CarrierState,
+  Rendezvous,
+} from "@opensesame/app-core/lib/live/rendezvous.js";
 import {
   type LiveRoutes,
   hasRoutes,
