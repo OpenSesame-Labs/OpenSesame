@@ -1,3 +1,14 @@
+import { type VaultHeader, importVaultKey } from "@opensesame/vault-core";
+import { testVaultKey } from "../vault/passkey.test-support.js";
+export async function travelVaultKey(header: VaultHeader) {
+  const raw = await testVaultKey(header);
+  try {
+    return await importVaultKey(raw);
+  } finally {
+    raw.fill(0);
+  }
+}
+
 /**
  * Fixtures for the leak walk over hiding items (ADR 0171): a vault seeded with
  * one distinctive string per place an item keeps something, and a reader that
@@ -11,7 +22,6 @@ import {
   createItem,
   manualPassword,
   openJson,
-  unlockVaultKey,
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { plainAccount } from "../account.test-support.js";
@@ -23,6 +33,7 @@ import {
 import { resetHistoryBackupMemory } from "../history-backup-idb.js";
 import { kvDelete, kvGet } from "../kv.js";
 import { projectScopedKeys } from "../projects.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { resetPasswordHistoryForTest } from "../vault/password-history.js";
 import { vaultStore } from "../vault/store.js";
 import {
@@ -41,7 +52,6 @@ import {
 import { hideItemsForTravel, packTravelItemDeparture } from "./index.js";
 import { travelItemSeams } from "./items-deps.js";
 
-export const PASSWORD = "correct horse battery staple";
 export const ACK = { bundleSaved: true, codeRecorded: true };
 
 /** One distinctive string per place an item keeps something. */
@@ -95,7 +105,7 @@ export async function clearTomb(): Promise<void> {
 export async function ownerKey(): Promise<CryptoKey> {
   const header = vaultStore.getSnapshot().header;
   if (!header) throw new Error("no vault is open");
-  return unlockVaultKey(header, PASSWORD);
+  return travelVaultKey(header);
 }
 
 export function bodyOf(): VaultBody {
@@ -105,7 +115,7 @@ export function bodyOf(): VaultBody {
 
 /** An open vault holding everything the strings above stand for. */
 export async function seedVault(): Promise<Seeded> {
-  await vaultStore.create(PASSWORD);
+  await sealTestVault(vaultStore);
   const vault: Folder = await vaultStore.addFolder(S.folder);
   const bank = plainAccount(S.name, S.password, {
     username: S.username,
