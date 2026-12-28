@@ -13,9 +13,10 @@
  */
 import {
   PIN,
+  addBackupPin,
   lockVault,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
   waitOpen,
 } from "./pages-journey.mjs";
 import { takeRefusal } from "./tray-contract.mjs";
@@ -61,6 +62,7 @@ async function opened(page) {
 async function reloadToUnlock(page) {
   await page.waitForTimeout(1500);
   await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 15000 });
 }
 
@@ -113,11 +115,13 @@ export async function walkJDuressFreeze(context) {
   const { page, origin, base, check } = context;
   await page.context().addInitScript(installClockShim);
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
+  await addBackupPin(page, PIN);
 
   // What an ordinary wrong PIN says, before anything is armed: a well-formed
   // one, so the refusal is the vault's and not the field's format rule.
   await lockVault(page);
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   const ordinary = await attempt(page, "73920146");
   check(ordinary.length > 0, `an ordinary wrong PIN says: ${ordinary}`);
   await page.getByLabel("PIN", { exact: true }).fill(PIN);

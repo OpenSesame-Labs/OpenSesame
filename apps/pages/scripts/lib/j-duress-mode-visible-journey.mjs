@@ -15,9 +15,10 @@
 import { TELLS } from "./j-duress-journey.mjs";
 import {
   PIN,
+  addBackupPin,
   openNewSecret,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
   waitOpen,
 } from "./pages-journey.mjs";
 
@@ -144,6 +145,7 @@ async function turnOn({ page, check, snap }) {
 async function useCode({ page, base, check, snap }) {
   await page.waitForTimeout(1500);
   await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 15000 });
   check(
     (await page.getByText("Skip to the guest vault").count()) >= 1,
@@ -213,6 +215,7 @@ async function comeBack({ page, base, check, snap }) {
     .locator("visible=true")
     .first()
     .click();
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 15000 });
   await page.getByLabel("PIN", { exact: true }).fill(PIN);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
@@ -232,7 +235,8 @@ async function comeBack({ page, base, check, snap }) {
 export async function walkJDuressVisible(context) {
   const { page, origin, base } = context;
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
+  await addBackupPin(page, PIN);
   for (const item of ALL) await keepItem(page, item);
   await turnOn(context);
   await useCode(context);

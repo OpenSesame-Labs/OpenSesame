@@ -9,8 +9,9 @@
  */
 import {
   PIN,
+  addBackupPin,
   openSettingsCategory,
-  sealWithPin,
+  sealLocalOnly,
   waitOpen,
 } from "./pages-journey.mjs";
 
@@ -88,6 +89,7 @@ async function useCode({ page, check, snap }) {
   const real = await promptLabel(page);
   await page.waitForTimeout(1500);
   await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 15000 });
   await page.getByLabel("PIN", { exact: true }).fill(CODE);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
@@ -148,6 +150,7 @@ async function comeBack({ page, check, snap }) {
     .first()
     .click();
   // Locking the decoy lands where a real lock does: the vault's own password.
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 15000 });
   check(
     (await page.getByLabel("PIN", { exact: true }).count()) === 1,
@@ -180,7 +183,8 @@ async function comeBack({ page, check, snap }) {
 export async function walkJDuress(context) {
   const { page, origin, base } = context;
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
+  await addBackupPin(page, PIN);
   await turnOn(context);
   await useCode(context);
   await comeBack(context);
