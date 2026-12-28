@@ -215,7 +215,7 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
     renderSwitcher();
     openMenu();
 
-    const submit = screen.getByRole("button", { name: "Seal a new vault" });
+    const submit = screen.getByRole("button", { name: "Create a new vault" });
     expect(overlapCast(submit).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("New vault name"), {
       target: { value: "Side quest" },
@@ -244,7 +244,7 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
     fireEvent.change(screen.getByLabelText("New vault name"), {
       target: { value: "Side quest" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
     await waitFor(() =>
       expect(proj.afterProjectChange).toHaveBeenCalledWith(true),
     );
@@ -257,7 +257,7 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
     fireEvent.change(screen.getByLabelText("New vault name"), {
       target: { value: "Personal" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
     await expectInTray("name taken");
   });
 
@@ -302,7 +302,7 @@ describe("ProjectSwitcher — the @tomb prompt", () => {
     fireEvent.change(screen.getByLabelText("New vault name"), {
       target: { value: "X" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Seal a new vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a new vault" }));
     await expectInTray("create blew up");
   });
 });

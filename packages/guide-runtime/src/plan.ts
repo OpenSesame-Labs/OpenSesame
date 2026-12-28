@@ -38,13 +38,9 @@ import type {
 } from "@opensesame/guide-lang";
 
 type PointingInstruction =
-  | FocusInstruction
-  | HintInstruction
-  | AnnotateInstruction;
+  FocusInstruction | HintInstruction | AnnotateInstruction;
 type PresentingInstruction =
-  | PointingInstruction
-  | SayInstruction
-  | SuccessInstruction;
+  PointingInstruction | SayInstruction | SuccessInstruction;
 
 export type GuideBeatKind = "narrate" | "point" | "close";
 
@@ -65,7 +61,7 @@ export type GuideBeat = {
   /**
    * What the program waits for straight after presenting this beat. When it
    * is not already true as the beat is drawn, the person can satisfy the beat
-   * by making it so; Next still advances either way.
+   * by making it so. A ready marker enables Next instead of advancing.
    */
   readonly until: WaitInstruction | null;
   /** The last `navigate` at or before this beat, for Back to restore. */
