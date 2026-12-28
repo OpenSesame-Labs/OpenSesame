@@ -13,6 +13,7 @@ import {
  * approved (ADR 0130).
  */
 import {
+  Suspense,
   useCallback,
   useContext,
   useMemo,
@@ -21,12 +22,16 @@ import {
   useSyncExternalStore,
 } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
+import { useVaultDirectories } from "../bindings/contributions.js";
+import { lazy } from "../lib/stale-asset.js";
 import { useClaimedDrags } from "../lib/use-claimed-drags.js";
 import { useShowHidden } from "../lib/use-show-hidden.js";
-import { useVaultAllTo } from "../lib/vault-list-path.js";
 import { useVault, useVaultStore } from "../lib/vault/hooks.js";
+import { useVaultAllTo } from "../lib/vault-list-path.js";
 import { useSharedItems } from "../sections/vault/use-shared-items.js";
 import { SupportContext } from "../tutorial/support-context.js";
+import { openContextMenu } from "./context-menu/menu-model.js";
+import { railMenu, railRowAt } from "./context-menu/rail-menu.js";
 import { IconChevronLeft } from "./Icons.js";
 import { nextSectionOpen } from "./PageTreeBranch.js";
 import {
@@ -37,15 +42,26 @@ import {
   sectionForPath,
   useSections,
 } from "./RailRows.js";
-import { SettingsTree } from "./SettingsTree.js";
-import { type VaultCounts, VaultRail } from "./VaultRail.js";
-import { openContextMenu } from "./context-menu/menu-model.js";
-import { railMenu, railRowAt } from "./context-menu/rail-menu.js";
 import { useRailCursor, useRailCursorFollowsRoute } from "./rail-cursor.js";
 import { useSelectedRail } from "./use-selected-rail.js";
 import { useRailKeyboard } from "./useRailKeyboard.js";
+import { type VaultCounts, VaultRail } from "./VaultRail.js";
 
-import { useVaultDirectories } from "../bindings/contributions.js";
+const SettingsTree = lazy(() =>
+  import("./SettingsTree.js").then((m) => ({ default: m.SettingsTree })),
+);
+
+function BranchLoading() {
+  return (
+    <div className="railtree__kids" aria-busy="true">
+      <span
+        className="vault-skeleton__bar vault-skeleton__row"
+        aria-hidden="true"
+      />
+    </div>
+  );
+}
+
 type SectionExpand = {
   expanded: boolean;
   here: boolean;
@@ -197,7 +213,11 @@ function SectionBranch({
           branch={expanded}
           onToggle={onToggle}
         />
-        {expanded ? <SettingsTree current={selectedTo} /> : null}
+        {expanded ? (
+          <Suspense fallback={<BranchLoading />}>
+            <SettingsTree current={selectedTo} />
+          </Suspense>
+        ) : null}
       </>
     );
   }
@@ -212,7 +232,11 @@ function SectionBranch({
           branch={expanded}
           onToggle={onToggle}
         />
-        {expanded ? <Tree pathname={pathname} /> : null}
+        {expanded ? (
+          <Suspense fallback={<BranchLoading />}>
+            <Tree pathname={pathname} />
+          </Suspense>
+        ) : null}
       </>
     );
   }
@@ -271,7 +295,7 @@ export function NavTree() {
   const kinds = useVaultDirectories(items);
   const showHidden = useShowHidden();
   const allTo = useVaultAllTo();
-  const treeRef = useRef<HTMLElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   const currentToRef = useRef("");
@@ -307,12 +331,11 @@ export function NavTree() {
   const cursorId = useRailCursor();
 
   const tree = (
-    <nav
+    <div
       ref={treeRef}
       className="railtree"
       aria-label="Sections"
       role="tree"
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: role=tree with aria-activedescendant is the interactive element; the tab stop belongs on it
       tabIndex={0}
       aria-activedescendant={
         cursorId ?? railRowId(currentToRef.current, sectionOpen && !onReport)
@@ -344,7 +367,7 @@ export function NavTree() {
           sharedItems={sharedItems}
         />
       ))}
-    </nav>
+    </div>
   );
   return tree;
 }
