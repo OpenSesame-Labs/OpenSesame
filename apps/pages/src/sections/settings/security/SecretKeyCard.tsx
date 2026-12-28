@@ -1,7 +1,3 @@
-import {
-  MIN_MASTER_PASSWORD_LENGTH,
-  masterPasswordProblem,
-} from "@opensesame/app-core/lib/vault/prefs.js";
 import { pinPolicyProblems } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import { type FormEvent, useState } from "react";
 import { CeremonyShell } from "../../../components/CeremonyShell.js";
@@ -11,43 +7,31 @@ import { useVaultStore } from "../../../lib/vault/hooks.js";
 import { type KeyView, keyIcon } from "./key-kinds.js";
 import type { Run } from "./run.js";
 
-/** The two keys a person makes up and types: how each is said, checked and kept. */
-const TYPED = {
-  pin: {
-    name: "PIN · this device",
-    noun: "PIN",
-    again: { add: "Confirm PIN", change: "Confirm new PIN" },
-    problems: (value: string) => pinPolicyProblems(value)[0] ?? null,
-    done: {
-      add: "PIN added. You can unlock with it next time.",
-      change: "PIN changed. Use the new one next time you unlock.",
-    },
-  },
-  password: {
-    name: "Password · this vault",
-    noun: "password",
-    again: { add: "Type it again", change: "Type it again" },
-    problems: masterPasswordProblem,
-    done: {
-      add: "Password added. You can unlock with it next time.",
-      change: "Password changed. Use the new one next time you unlock.",
-    },
-  },
-} as const;
+function newLabel(change: boolean, confirm: boolean): string {
+  if (change) return confirm ? "Confirm new PIN" : "New PIN";
+  return confirm ? "Confirm PIN" : "PIN";
+}
 
-export type TypedKind = keyof typeof TYPED;
+function verbFor(change: boolean): string {
+  return change ? "Change PIN" : "Set PIN";
+}
 
-function useTypedForm(kind: TypedKind) {
+function doneMessage(change: boolean): string {
+  return change
+    ? "PIN changed. Use the new one next time you unlock."
+    : "PIN added. You can unlock with it next time.";
+}
+
+function usePinForm() {
   const store = useVaultStore();
   const [first, setFirst] = useState("");
   const [second, setSecond] = useState("");
-  const problem = first.length > 0 ? TYPED[kind].problems(first) : null;
+  const problem =
+    first.length > 0 ? (pinPolicyProblems(first)[0] ?? null) : null;
   const strongEnough = first.length > 0 && problem === null;
   const matches = second.length > 0 && first === second;
   async function save() {
-    await (kind === "pin"
-      ? store.enrollPin(first)
-      : store.enrollPassword(first));
+    await store.enrollPin(first);
     setFirst("");
     setSecond("");
   }
@@ -63,15 +47,13 @@ function useTypedForm(kind: TypedKind) {
   };
 }
 
-const capital = (text: string) => text[0]?.toUpperCase() + text.slice(1);
-
 function facts(authenticator: boolean) {
   return [
     {
       key: authenticator ? "Why" : "Guards",
       value: authenticator
         ? "a code guards a key, and this vault has none yet"
-        : "everything in this vault",
+        : "the vault key on this device",
     },
     {
       key: "Asked",
@@ -83,41 +65,34 @@ function facts(authenticator: boolean) {
 }
 
 /**
- * The one card a typed key is set or changed in: a PIN, or the vault's password
- * (ADR 0232). Changing one asks for no old value: the vault is already open,
- * and a person who came in by their recovery key does not know it.
+ * The PIN card — the one form a PIN is set or changed in (AGENTS.md: never a
+ * second PIN form). There is no password card: a master password is never
+ * enrolled or changed from here (ADR 0180), only removed, in KeyCeremony.
  */
 export function SecretKeyCard({
-  kind,
   view,
   busy,
   run,
   onDone,
   reason,
 }: {
-  kind: TypedKind;
   view: KeyView;
   busy: boolean;
   run: Run;
   onDone: () => void;
   reason?: "authenticator";
 }) {
-  const form = useTypedForm(kind);
-  const words = TYPED[kind];
+  const form = usePinForm();
   const change = view === "change";
-  const verb = `${change ? "Change" : "Set"} ${words.noun}`;
-  const label = change ? `New ${words.noun}` : words.noun;
+  const verb = verbFor(change);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!form.ready) return;
-    void run(
-      async () => {
-        await form.save();
-        onDone();
-      },
-      words.done[change ? "change" : "add"],
-    );
+    void run(async () => {
+      await form.save();
+      onDone();
+    }, doneMessage(change));
   }
 
   return (
@@ -125,7 +100,7 @@ export function SecretKeyCard({
       <CeremonyShell
         ok
         top={change ? "Enrolled" : undefined}
-        name={words.name}
+        name="PIN · this device"
         facts={facts(reason === "authenticator")}
         primary={{
           label: verb,
@@ -136,12 +111,12 @@ export function SecretKeyCard({
         }}
       >
         <FieldShell
-          label={capital(label)}
+          label={newLabel(change, false)}
           type="password"
           value={form.first}
           onValueChange={form.setFirst}
           autoComplete="new-password"
-          lead={keyIcon(kind)}
+          lead={keyIcon("pin")}
           mono
           disabled={busy}
           status={
@@ -149,12 +124,12 @@ export function SecretKeyCard({
           }
         />
         <FieldShell
-          label={words.again[change ? "change" : "add"]}
+          label={newLabel(change, true)}
           type="password"
           value={form.second}
           onValueChange={form.setSecond}
           autoComplete="new-password"
-          lead={keyIcon(kind)}
+          lead={keyIcon("pin")}
           mono
           disabled={busy}
           status={
@@ -165,12 +140,6 @@ export function SecretKeyCard({
             ) : null
           }
         />
-        {kind === "password" ? (
-          <p className="hint" aria-live="polite">
-            {form.problem ??
-              `${MIN_MASTER_PASSWORD_LENGTH} characters or more. Three or four words together work well.`}
-          </p>
-        ) : null}
       </CeremonyShell>
     </form>
   );
