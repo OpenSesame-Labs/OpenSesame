@@ -5,9 +5,9 @@ import { connectionRouteProvider } from "@opensesame/app-core/sections/connectio
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConnectorSettingsPage } from "./SettingsPage.js";
 import { API_FAMILIES, apiFamilyFor } from "./catalog-families.js";
 import { installConnectorIntegration } from "./connect/native-connector-integration.test-support.js";
+import { ConnectorSettingsPage } from "./SettingsPage.js";
 import { declareConnectionsTutorial } from "./tutorial.test-support.js";
 
 afterEach(cleanup);
@@ -107,5 +107,52 @@ describe("a family tile's provider page", () => {
         const row = connectionRouteProvider(providers, member);
         if (row) expect(apiFamilyFor(row.id)?.id, member).toBe(family.id);
       }
+  });
+});
+
+describe("a provider family's API select", () => {
+  it.each([
+    {
+      provider: "google",
+      name: "Google API",
+      expected: [
+        "Google",
+        "Google Drive",
+        "Google Gemini",
+        "Google Vertex AI",
+        "Google Wallet",
+      ],
+    },
+    {
+      provider: "microsoft",
+      name: "Microsoft API",
+      expected: ["Microsoft", "Microsoft 365", "Microsoft Teams"],
+    },
+  ])(
+    "shows the catalog labels for $provider",
+    ({ provider, name, expected }) => {
+      draw(provider);
+      const options = within(
+        screen.getByRole("combobox", { name }),
+      ).getAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual(expected);
+    },
+  );
+
+  it("is one control a screen reader can tell apart from a model form's on the same page", () => {
+    // Vercel AI Gateway is a model provider in the Vercel family: its page
+    // draws the family's select and the model connection form together.
+    draw("vercel-ai-gateway");
+    const labels = new Map(
+      [...document.querySelectorAll("label")].map((label) => [
+        label.htmlFor,
+        label.textContent,
+      ]),
+    );
+    const names = screen
+      .getAllByRole("combobox")
+      .map((box) => box.getAttribute("aria-label") ?? labels.get(box.id));
+    expect(names).toContain("Vercel API");
+    expect(new Set(names).size).toBe(names.length);
   });
 });
