@@ -66,8 +66,16 @@ describe("integration compiles only the impacted graph", () => {
     }
   });
 
-  it("limits trunk qualification to workflow inventory, PR admission and the Pages network gate", () => {
+  it("limits trunk qualification to workflow inventory, PR admission, passkey sealing and Pages network budgets", () => {
     const scope = "node scripts/quality/pr-scope-gate.mjs --pr";
+    const sealing =
+      "node --test apps/pages/server/test/passkey-sealing.test.mjs";
+    const sealSteps = jobs(source)
+      .changes.split(/\n {6}- /)
+      .filter((step) => step.includes(sealing));
+    expect(sealSteps).toHaveLength(1);
+    expect(sealSteps[0].split("\n")).toContain(`        run: ${sealing}`);
+    expect(sealSteps[0]).not.toMatch(/^ {8}(if|continue-on-error):/m);
     const admission = source
       .split(/\n {6}- /)
       .filter((step) => step.includes(scope));
@@ -87,6 +95,7 @@ describe("integration compiles only the impacted graph", () => {
       .join("\n")
       .replaceAll(trunkInventoryCommand, "")
       .replace(scope, "")
+      .replace(sealing, "")
       .replace("npm run verify:network:ci", "");
     expect(source).toContain(trunkInventoryCommand);
     expect(commands).not.toMatch(
