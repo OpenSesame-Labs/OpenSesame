@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 /** @vitest-environment-options {"url":"https://opensesame.example.test"} */
+
 import { NATIVE_PROVIDER_PURPOSE } from "@opensesame/app-core/lib/capabilities/catalog-always-on.js";
 import { connectPlan } from "@opensesame/app-core/lib/connect-plan.js";
 import { nativeDeviceViewSeams } from "@opensesame/app-core/lib/device-connector-view.js";
@@ -20,7 +21,7 @@ import {
   type ClientMethod,
   nativeOAuthClientFixture,
 } from "@opensesame/app-core/lib/native-oauth-client.test-support.js";
-import { runtimePassword } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   cleanup,
@@ -43,6 +44,7 @@ import {
   nativeCallbackUrl,
 } from "./native-oauth-runtime.js";
 import { bindNativeRuntime } from "./native-runtime.js";
+
 const closes: (() => void | Promise<void>)[] = [];
 const operations: Promise<unknown>[] = [];
 afterEach(async () => {
@@ -51,7 +53,7 @@ afterEach(async () => {
   await Promise.allSettled(operations.splice(0));
 });
 async function setup(id = "box", auth: ClientMethod = "client_secret_post") {
-  const f = await nativeOAuthClientFixture(auth);
+  const f = await nativeOAuthClientFixture(auth, sealRuntimeVault);
   closes.push(f.close);
   f.input.providerId = id;
   f.state.redirectUri = nativeCallbackUrl();
@@ -203,7 +205,7 @@ it("rejects a late real resource after lock and same-tomb unlock without adoptin
   operations.push(rejected);
   await f.entered.promise;
   vaultStore.lock();
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   f.release.resolve();
   await rejected;
   expect(f.controller.load()?.status).not.toBe("connected");
@@ -224,10 +226,8 @@ it("rotating the exact resource invalidates the saved grant before any request t
     }),
   ).rejects.toThrow();
   expect(f.requests).toHaveLength(count);
-  expect(
-    readNativeConnector(connected.connectionId)?.configuration.parameters
-      .resource,
-  ).toBe(f.state.resource);
+  const row = readNativeConnector(connected.connectionId);
+  expect(row?.configuration.parameters.resource).toBe(f.state.resource);
   f.activation.dispose();
   await expect(
     f.driver.invoke(connected.connectionId, "provider.resource.read", {}),

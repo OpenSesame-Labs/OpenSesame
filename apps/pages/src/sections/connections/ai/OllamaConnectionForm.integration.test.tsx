@@ -25,7 +25,10 @@ import {
   readDeviceSecrets,
 } from "@opensesame/app-core/lib/device-connector-records.js";
 import { loadNativeConnectorRecord } from "@opensesame/app-core/lib/native-connector-store.js";
-import { runtimeFixture } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import {
+  runtimeFixture,
+  sealRuntimeVault,
+} from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -39,7 +42,7 @@ afterEach(async () => {
 });
 async function setup(authenticated = false) {
   vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const http = await ollamaTlsFixture(authenticated);
   closes.push(vault.close, http.close);
   const release = bindAiConnectionTransport(http.port);
@@ -67,7 +70,7 @@ async function setup(authenticated = false) {
 
 it("offers the native Ollama form with official local defaults and no credential or network on mount", async () => {
   vi.stubGlobal("crypto", webcrypto);
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   closes.push(vault.close);
   const fetcher = vi.spyOn(globalThis, "fetch");
   ui.draw("ollama");
