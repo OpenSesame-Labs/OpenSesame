@@ -2,7 +2,6 @@ import { expect, it, vi } from "vitest";
 import { readFile } from "../vfs.js";
 import * as recovery from "./recovery-codes.js";
 import { PENDING_CHALLENGE_MS } from "./second-step-guard.js";
-import { PASSWORD } from "./store-ops.fixture.js";
 import {
   MARKER_PATH,
   deferred,
@@ -30,7 +29,7 @@ it("a stale verified remote response cannot replace a later valid session", asyn
   await started.promise;
   try {
     store.cancelTotpChallenge();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     await store.requestSecondStepCode("email");
     await store.confirmRemoteCode(code);
     gate.release();
@@ -145,7 +144,7 @@ it("a stale recovery mismatch cannot consume a newer session's attempt budget", 
   await started.promise;
   try {
     store.cancelTotpChallenge();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     await store.confirmTotp(await code());
     gate.release();
     await refused;
