@@ -3,7 +3,7 @@ import { captureBrowserApis } from "./network-probes.mjs";
 
 // HTTP transfers at the loopback server, including service worker traffic.
 export const transfers = {
-  boot: 415,
+  boot: 438,
   seal: 49,
   features: 0,
   "External connectors": 0,
@@ -24,28 +24,28 @@ export const transfers = {
 
 // Routed contexts disable the browser cache and block service workers.
 // Count all requests here, including scripts, stylesheets and font files.
-// Each entry is [maximum requests, expected local document loads].
+// Each entry is [maximum requests, expected local documents, maximum fetches].
 export const journeys = {
   static: {
-    sections: [561, 2],
+    sections: [572, 2, 48],
     // At each redirect Chromium cancels pending module loads. Count the
-    // complete legs (398 setup + 417 return + two broker navigations).
-    broker: [817, 2],
-    deepLink: [420, 2],
-    exportBackup: [304, 1],
-    restoreBackup: [285, 1],
-    importEnv: [284, 1],
-    cancelImport: [210, 1],
+    // complete setup and return legs plus both broker navigations.
+    broker: [863, 2, 63],
+    deepLink: [405, 2, 40],
+    exportBackup: [307, 1, 28],
+    restoreBackup: [288, 1, 27],
+    importEnv: [287, 1, 27],
+    cancelImport: [203, 1, 20],
   },
   auth: {
-    guestMfa: [450, 2],
-    passkeyMfa: [310, 1],
-    protector: [569, 2],
-    passkey: [282, 1],
-    ctap2: [210, 1],
-    ctap2_1: [210, 1],
+    guestMfa: [445, 2, 40],
+    passkeyMfa: [324, 1, 28],
+    protector: [589, 2, 55],
+    passkey: [288, 1, 27],
+    ctap2: [203, 1, 20],
+    ctap2_1: [203, 1, 20],
   },
-  reset: { passwordReset: [321, 1] },
+  reset: { passwordReset: [335, 1, 29] },
 };
 
 export function checkBudget(name, count, limit) {
@@ -87,7 +87,7 @@ export function routedBudgets(group, origin, base) {
       pending.delete(name),
       `Unknown or repeated network journey ${name}`,
     );
-    const [max, expected] = limits[name];
+    const [max, expected, maxFetches] = limits[name];
     const prior = phases.get(context);
     if (prior) context.off("request", prior.count);
     const transport = prior?.transport ?? (await monitorTransport(context));
@@ -144,7 +144,7 @@ export function routedBudgets(group, origin, base) {
       transport();
       checkBudget(name, total, max);
       // Script cancellation must never give API calls extra room.
-      if (name === "broker") checkBudget("broker fetches", fetches, 30 + 33);
+      checkBudget(`${name} fetches`, fetches, maxFetches);
       assert.equal(unexpected, 0, `${name} made an unapproved request`);
       assert.equal(docs, expected, `${name} document count`);
       assert.equal(

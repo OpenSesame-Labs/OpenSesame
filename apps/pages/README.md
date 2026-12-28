@@ -144,22 +144,24 @@ build runs this even on cache hits. Failure blocks TypeScript and Bundle budgets
 [Limits](scripts/lib/network-budgets.mjs) count server transfers during setup,
 seven sections, lock, unlock and idle. Expect one config read per document,
 one graph per release and zero warmed section, unlock or idle transfers.
-The 415-request boot limit includes the offline navigation snapshot, settings
-tree and shared vault chunks shipped with the installed shell.
+Cold boot includes the offline navigation snapshot, settings tree, shared
+vault chunks and the separate setup, sign-in and join assets.
 Isolation may reload the page and lock may check for worker updates.
 Native image and isolated SDK worker probes run after measurement.
 
 Routed static, auth, import and reset journeys count every request with caching
-disabled. Only the mocked broker may go off-origin. A missing journey, detected
+disabled. Each journey also caps fetches independently of scripts cancelled
+on navigation. Only the mocked broker may go off-origin. A missing journey, detected
 bypass or one excess request fails the run. Document intentional budget changes.
 
 ### Refresh behavior
 
 - Tailnet administration refreshes on pairing changes, local actions, manual
-  refresh, return to the tab and reconnect. A change made elsewhere may wait
-  for one of these events.
+  refresh, return to the tab and reconnect. While paired, visible and online,
+  it also checks for remote changes 60 seconds after a read finishes.
 - Pending CLI approvals, open takeover runs and installed surrogate-proxy
-  notices have visible, online fallback checks. Reset notices subscribe to
+  notices have visible, online fallback checks. A loopback CLI daemon remains
+  available offline. Reset notices subscribe to
   the local job tracker and check the host only while jobs are outstanding.
 - Consent uses the callback message and return to the tab. A missed callback
   has a bounded wait with increasing delays between reads.

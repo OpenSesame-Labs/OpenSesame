@@ -56,6 +56,7 @@ let graphs = 0;
 let configs = 0;
 let onActivity;
 const server = await serveLoopbackDist({
+  headers: { "Content-Security-Policy": "worker-src 'self'" },
   base,
   dist,
   assetCacheControl,
