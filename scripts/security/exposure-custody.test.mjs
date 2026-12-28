@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { coverageViolations, sha256 } from "../lib/exposure-coverage.mjs";
+import {
+  coverageViolations,
+  sha256,
+  sourceArea,
+} from "../lib/exposure-coverage.mjs";
 import {
   LOCAL_VAULT_CONTRACT,
   LOCAL_VAULT_CONTROLS,
@@ -16,7 +20,13 @@ import {
   parsePolicy,
   validatePolicy,
 } from "../lib/exposure-policy.mjs";
-import { POLICY } from "./exposure-gate-fixture.mjs";
+import {
+  POLICY,
+  assertBlocked,
+  assertCheckerDrift,
+  assertSourceDrift,
+  gateFixture,
+} from "./exposure-gate-fixture.mjs";
 
 const baseline = parsePolicy(
   readFileSync(new URL(`../../${POLICY}`, import.meta.url)),
@@ -53,6 +63,9 @@ const invalidFields = {
   enforcement: ["none", "authoritative"],
 };
 const lib = "packages/app-core/src/lib/";
+const vault = `${lib}vault/`;
+const localHelper = `${vault}store-unlock-contact.ts`;
+const nativeHelper = `${lib}native-key-result.ts`;
 const snapshot = (...paths) => ({
   paths: () => paths,
   mode: () => "100644",
@@ -147,10 +160,7 @@ for (const { id, contract, controls, rule, otherRule, other } of contracts) {
   });
   test(`${id} helpers cannot borrow an artifact classification`, () => {
     const { value, row } = fixture();
-    const path =
-      id === local
-        ? `${lib}vault/store-unlock-contact.ts`
-        : `${lib}native-key-result.ts`;
+    const path = id === local ? localHelper : nativeHelper;
     const flow =
       id === local ? "local-helper-bookkeeping" : "provider-result-bookkeeping";
     value.sources[path] = encodeSourceDigest(sha256(Buffer.alloc(0)));
@@ -199,4 +209,117 @@ test("local controls cannot substitute for the existing import controls", () => 
   const value = matrix();
   surface(value, imported).controls = [...LOCAL_VAULT_CONTROLS];
   assert.ok(rules(value).includes("EM-IMPORT-CUSTODY"));
+});
+
+function checkHelper(t, path, bytes) {
+  const f = gateFixture(t);
+  const rule = /EM-COVERAGE: unclassified protected source/u;
+  f.write(path, bytes);
+  assertBlocked(f.run(), rule);
+  f.git(["add", path]);
+  assertBlocked(f.run(["--staged"]), rule);
+  const value = matrix();
+  value.sources[path] = encodeSourceDigest(sha256(Buffer.from(f.read(path))));
+  assert.throws(() => validatePolicy(value), /unbound or invalid source/u);
+  return { f, value, rule };
+}
+
+test("new named helpers need classification even if somebody saves their hash", (t) => {
+  const { f, value } = checkHelper(
+    t,
+    localHelper,
+    "export const futureUnlock = () => {};\n",
+  );
+  f.write(POLICY, `${JSON.stringify(value, null, 2)}\n`);
+  assertBlocked(f.run(), /EM-SCHEMA/u);
+});
+test("the new contract helper participates in checker snapshot equality", (t) =>
+  assertCheckerDrift(t, "scripts/lib/exposure-local-vault.mjs"));
+const localSources = [
+  `${vault}store-unlock-contact.ts`,
+  `${vault}store-primary/new-entry.ts`,
+  `${vault}store-header-publication/write.ts`,
+  `${vault}vault-shared-locks/admit.ts`,
+  `${vault}unlock-factor-crypto/pin.ts`,
+  `${vault}protection/session-guard/check.ts`,
+  `${vault}authentication-storage/refresh.ts`,
+  `${lib}local-iam-access/read.ts`,
+  `${lib}local-passkey-authentication/verify.ts`,
+  `${lib}trusted-unlock-policy.ts`,
+  `${lib}vfs-operation-check/owner.ts`,
+  `${lib}kv-entry-lifecycle/publish.ts`,
+  `${lib}projects-session/cache.ts`,
+  `${lib}secret-fs/install/guarded-write.ts`,
+  `${lib}secret-fs/files-owner/commit.ts`,
+  `${lib}secret-fs/memory-owned.ts`,
+  `${lib}secret-fs/filesystem/rename.ts`,
+  `${lib}secret-fs/s3-write/dispatch.ts`,
+  `${lib}secret-fs/resilient/retry.ts`,
+  `${lib}secret-fs/vfs-files/publish.ts`,
+  "packages/app-core/src/node/secret-files-owner.ts",
+  `${lib}deadman/authentication/heartbeat.ts`,
+  `${lib}deadman/state-publish.ts`,
+  `${lib}deadman/fence/queue.ts`,
+  `${lib}deadman/arm/commit.ts`,
+  `${lib}vfs-sealed-index/revise.ts`,
+  "packages/auth-upstream/src/passkey-verification/assertion.ts",
+  "packages/sdk-browser/src/webauthn/assertion.ts",
+];
+
+test("bounded discovery follows named local entry, verification and persistence lanes", () => {
+  for (const path of localSources) assert.equal(sourceArea(path), local, path);
+  for (const path of [
+    `${vault}store-unlock-future.test.ts`,
+    `${lib}local-passkey-authentication/verify.spec.ts`,
+    `${lib}unrelated-panel.ts`,
+    "packages/auth-upstream/src/unrelated-verifier.ts",
+    `${lib}deadman/package-format.ts`,
+    `${lib}deadman/relay.ts`,
+    `${lib}secret-fs/config-docs.ts`,
+    `${lib}secret-fs/files-owner.test.ts`,
+  ])
+    assert.equal(sourceArea(path), undefined, path);
+});
+
+test("real local sources and regressions fail on source drift", (t) => {
+  assertSourceDrift(t, [
+    `${vault}store.ts`,
+    `${vault}store-unlock-session.ts`,
+    `${vault}store-operation-check.ts`,
+    `${vault}vault-shared-locks.ts`,
+    `${lib}local-iam-access.ts`,
+    `${lib}local-passkey-authentication.ts`,
+    `${lib}local-credentials.ts`,
+    `${lib}trusted-unlock.ts`,
+    `${lib}vfs.ts`,
+    `${lib}kv.ts`,
+    `${lib}projects-session.ts`,
+    `${lib}vfs-sealed-index.ts`,
+    `${lib}deadman/authentication.ts`,
+    `${lib}deadman/fence.ts`,
+    `${lib}deadman/state.ts`,
+    `${lib}deadman/arm.ts`,
+    "packages/auth-upstream/src/passkey-verification.ts",
+    `${vault}store-unlock-races.fixture.ts`,
+    `${lib}local-authenticator.fixture.ts`,
+    `${lib}secret-fs/install.ts`,
+    `${lib}secret-fs/files-owner.ts`,
+    `${lib}secret-fs/filesystem.ts`,
+    `${lib}secret-fs/s3-write.ts`,
+    `${lib}secret-fs/resilient.ts`,
+    `${lib}secret-fs/device-identity-carry.test.ts`,
+    `${lib}secret-fs/guarded-backends.test.ts`,
+    `${lib}secret-fs/owned-metadata.test.ts`,
+    `${lib}trusted-unlock-access-commit.test.ts`,
+    `${lib}trusted-unlock-access-legacy.test.ts`,
+    `${lib}vfs-guarded-commit.test.ts`,
+    `${vault}store-unlock-deadman-lifetime.test.ts`,
+    `${vault}store-unlock-registration-lifetime.test.ts`,
+    `${lib}tailnet-sync/devices.fixture.ts`,
+    `${lib}tailnet-sync/devices-lifecycle.test.ts`,
+    "packages/app-core/src/browser/oidc/oidc.test-support.ts",
+    "packages/app-core/src/browser/oidc/admission.test.ts",
+    `${vault}store-unlock-trusted-custody.test.ts`,
+    `${lib}trusted-unlock-access.test.ts`,
+  ]);
 });
