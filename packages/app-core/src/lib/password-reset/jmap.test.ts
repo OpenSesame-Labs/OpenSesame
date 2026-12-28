@@ -328,3 +328,25 @@ describe("when the server cannot be read", () => {
     expect(error.message).not.toContain("me@example.com");
   });
 });
+
+it("backs off repeated API throttles despite successful discovery", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+  try {
+    const origin = "https://throttle.test";
+    const send = vi.fn(async (url: string) =>
+      url.endsWith("/api")
+        ? json({}, 429)
+        : json({ ...SESSION, apiUrl: `${origin}/api` }),
+    );
+    for (const time of [0, 30000, 60000, 89999]) {
+      vi.setSystemTime(time);
+      await expect(
+        readRecentMessages({ ...CONNECTION, origin }, send, { since: SINCE }),
+      ).rejects.toThrow(JmapError);
+    }
+    expect(send).toHaveBeenCalledTimes(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});

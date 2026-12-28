@@ -75,7 +75,10 @@ async function request(
     const origin = new URL(url).origin;
     const limited = limits.get(origin) ?? requestLimit();
     limits.set(origin, limited);
-    return await limited(() => fetcher(url, { ...init, signal }));
+    return await limited(
+      () => fetcher(url, { ...init, signal }),
+      init.method === "POST",
+    );
   } catch {
     throw new JmapError("unreachable");
   }

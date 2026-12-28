@@ -2,7 +2,10 @@
 export function requestLimit() {
   let until = 0;
   let delay = 30_000;
-  return async (send: () => Promise<Response>): Promise<Response> => {
+  return async (
+    send: () => Promise<Response>,
+    completesOperation = true,
+  ): Promise<Response> => {
     if (Date.now() < until) throw new Error("Please wait before trying again.");
     const reply = await send();
     const header = reply.headers?.get("retry-after")?.trim();
@@ -20,7 +23,7 @@ export function requestLimit() {
       delay = Math.min(delay * 2, 300_000);
       throw new Error("The service asked us to wait. Try again later.");
     }
-    if (reply.ok) delay = 30_000;
+    if (reply.ok && completesOperation && Date.now() >= until) delay = 30_000;
     return reply;
   };
 }
