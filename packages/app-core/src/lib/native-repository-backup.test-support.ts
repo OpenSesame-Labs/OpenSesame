@@ -17,6 +17,7 @@ import {
   restoreVaultFromSecretBackend,
 } from "./secret-backends/backup-transfer.js";
 import type { SecretBackendItem } from "./secret-backends/types.js";
+
 import { sealTestVault, testVaultKey } from "./vault/passkey.test-support.js";
 import { VaultStore, vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
@@ -58,23 +59,14 @@ async function verifyRestore(
     expect(body).toContain(entry.value);
     const target = await destination();
     try {
-      await expect(
-        restoreVaultFromSecretBackend(
-          handle,
-          id,
-          "wrong source PIN",
-          target.vault,
-        ),
-      ).rejects.toThrow();
+      const restore = (key: string | typeof raw) =>
+        restoreVaultFromSecretBackend(handle, id, key, target.vault);
+      await expect(restore("wrong source PIN")).rejects.toThrow();
       expect(target.vault.getSnapshot().items).toEqual([
         expect.objectContaining({ id: target.kept.id }),
       ]);
-      await expect(
-        restoreVaultFromSecretBackend(handle, id, raw, target.vault),
-      ).resolves.toBe(1);
-      await expect(
-        restoreVaultFromSecretBackend(handle, id, raw, target.vault),
-      ).resolves.toBe(0);
+      await expect(restore(raw)).resolves.toBe(1);
+      await expect(restore(raw)).resolves.toBe(0);
       await target.vault.flushPendingWrites();
       await vfsFlush();
       target.vault.lock();
@@ -125,11 +117,7 @@ type Repository<F extends Fixture, T extends { branch: string }> = {
   edit: (fixture: F) => Promise<void>;
 };
 
-type Prepared = {
-  handle: SecretBackendBackupHandle;
-  backup: { id: string };
-  stored: SecretBackendItem;
-};
+type Version = "sha" | "last_commit_id" | "commit";
 export function repositoryBackup<
   F extends Fixture,
   T extends { branch: string },
@@ -195,7 +183,7 @@ export function repositoryBackup<
     open,
     prepared,
     restore,
-    conflict: (field: "sha" | "last_commit_id" | "commit") =>
+    conflict: (field: Version): Promise<string | undefined> =>
       exerciseConflict(fixture, prepared, field),
     invalidTarget,
     tasks,
@@ -205,17 +193,10 @@ export function repositoryBackup<
   testValidation(runtime);
   return runtime;
 }
-type Runtime = {
-  current: () => Fixture;
-  open: () => Promise<SecretBackendBackupHandle>;
-  prepared: () => Promise<{
-    handle: SecretBackendBackupHandle;
-    backup: { id: string };
-  }>;
-  invalidTarget: () => Promise<SecretBackendBackupHandle>;
-  tasks: Promise<unknown>[];
-  edit: () => Promise<void>;
-};
+type Runtime = ReturnType<typeof repositoryBackup>;
+const fileName = "opensesame-vault.backup.json";
+const read = ({ backend, session }: SecretBackendBackupHandle) =>
+  backend.getItem(fileName, session);
 function testFailures(
   { current, open, prepared, tasks, edit }: Runtime,
   corruptions: string[],
@@ -241,10 +222,7 @@ function testFailures(
       fixture.state.deny = status;
       let message = "";
       try {
-        await handle.backend.getItem(
-          "opensesame-vault.backup.json",
-          handle.session,
-        );
+        await read(handle);
       } catch (error) {
         message = String(error);
       }
@@ -261,10 +239,7 @@ function testFailures(
       const fixture = current();
       const handle = await open();
       fixture.state.hold = "GET";
-      const pending = handle.backend.getItem(
-        "opensesame-vault.backup.json",
-        handle.session,
-      );
+      const pending = read(handle);
       tasks.push(pending);
       const rejected = expect(pending).rejects.toThrow();
       await expect.poll(() => fixture.state.held).toBeDefined();
@@ -277,9 +252,7 @@ function testFailures(
       await rejected;
       await expect.poll(() => fixture.state.held?.premature).toBe(true);
       const count = fixture.state.requests.length;
-      await expect(
-        handle.backend.getItem("opensesame-vault.backup.json", handle.session),
-      ).rejects.toThrow();
+      await expect(read(handle)).rejects.toThrow();
       expect(fixture.state.requests).toHaveLength(count);
     },
   );
@@ -293,36 +266,31 @@ function testValidation({ current, open, invalidTarget }: Runtime) {
     await expect(invalidTarget()).rejects.toMatchObject({
       code: "configuration",
     });
-    const handle = await open();
+    const { backend, session } = await open();
     const count = fixture.state.requests.length;
-    await expect(
-      handle.backend.getItem("../foreign", handle.session),
-    ).rejects.toMatchObject({ code: "configuration" });
-    await expect(
-      handle.backend.getItem("opensesame-vault.backup.json", {
-        ...handle.session,
-      }),
-    ).rejects.toMatchObject({ code: "stale" });
-    const create = handle.backend.createItem;
-    const update = handle.backend.updateItem;
+    const { createItem: create, updateItem: update } = backend;
     if (!create || !update) throw new Error("Missing native backup methods");
-    await expect(
-      create(createInput("plaintext"), handle.session),
-    ).rejects.toMatchObject({ code: "response" });
-    await expect(
-      create(createInput("é".repeat(262145)), handle.session),
-    ).rejects.toMatchObject({ code: "unsupported" });
-    await expect(
-      update("opensesame-vault.backup.json", createInput("{}"), handle.session),
-    ).rejects.toMatchObject({ code: "configuration" });
+    const rejects = (operation: Promise<SecretBackendItem>, code: string) =>
+      expect(operation).rejects.toMatchObject({ code });
+    await rejects(backend.getItem("../foreign", session), "configuration");
+    await rejects(backend.getItem(fileName, { ...session }), "stale");
+    await rejects(create(createInput("plaintext"), session), "response");
+    await rejects(
+      create(createInput("é".repeat(262145)), session),
+      "unsupported",
+    );
+    await rejects(
+      update(fileName, createInput("{}"), session),
+      "configuration",
+    );
     expect(fixture.state.requests).toHaveLength(count);
   });
 }
 
 async function exerciseConflict(
   fixture: Fixture,
-  prepared: () => Promise<Prepared>,
-  field: "sha" | "last_commit_id" | "commit",
+  prepared: Runtime["prepared"],
+  field: Version,
 ) {
   const { handle, backup, stored } = await prepared();
   const { updateItem: update } = handle.backend;
