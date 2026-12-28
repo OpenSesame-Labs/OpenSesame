@@ -11,6 +11,7 @@ import {
   kvForgetFiles,
   kvHydrate,
 } from "@opensesame/app-core/lib/kv.js";
+import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import type { NativeProviderTransport } from "@opensesame/app-core/lib/native-connector-transport.js";
 import type { NativeConnectorView } from "@opensesame/app-core/lib/native-connector-view.js";
 import {
@@ -66,6 +67,27 @@ export function mountBackup(providerId: string, connectionId?: string) {
   };
 }
 
+export function newRows(id: string, saved: string) {
+  return readDeviceRows().filter(
+    (row) => row.providerId === id && row.connectionId !== saved,
+  );
+}
+export function configured(
+  id: string,
+  saved: string,
+  parameters: Record<string, string>,
+) {
+  const created = newRows(id, saved);
+  expect(created).toHaveLength(1);
+  const connectionId = created[0]?.connectionId;
+  if (!connectionId)
+    throw new Error(`Expected newly configured ${id} connection`);
+  expect(readNativeConnector(connectionId)?.configuration.parameters).toEqual(
+    parameters,
+  );
+  return connectionId;
+}
+
 type RoundTrip = {
   name: string;
   token: string;
@@ -99,17 +121,8 @@ async function coldReload(mount: () => void, pin?: string) {
 
 export function verifyRoundTrip(getOptions: () => RoundTrip) {
   it("configures, cold reloads, backs up and restores through shared forms into a different passkey vault", async () => {
-    const {
-      name,
-      token,
-      branchLabel,
-      sourcePin,
-      destinationPin,
-      mount,
-      configure,
-      fixture,
-      allowed,
-    } = getOptions();
+    const options = getOptions();
+    const { name, fixture, token, mount, sourcePin, destinationPin } = options;
     async function targetVault() {
       cleanup();
       await vaultStore.flushPendingWrites();
@@ -135,9 +148,9 @@ export function verifyRoundTrip(getOptions: () => RoundTrip) {
     const source = createItem("secret", `Mounted ${name} source`);
     source.value = `mounted-${name.toLowerCase()}-ciphertext-canary`;
     await vaultStore.saveItem(source);
-    await configure();
+    await options.configure();
     await coldReload(mount, sourcePin);
-    expect(screen.getByLabelText(branchLabel)).toHaveProperty(
+    expect(screen.getByLabelText(options.branchLabel)).toHaveProperty(
       "value",
       "backup/encrypted",
     );
@@ -187,7 +200,9 @@ export function verifyRoundTrip(getOptions: () => RoundTrip) {
     ).toBe(true);
     expect(JSON.stringify(readDeviceRows())).not.toContain(token);
     expect([...fixture.local.files.values()].join()).not.toContain(token);
-    expect(fixture.state.requests.every((row) => allowed(row.url))).toBe(true);
+    expect(
+      fixture.state.requests.every((row) => options.allowed(row.url)),
+    ).toBe(true);
   });
 }
 
