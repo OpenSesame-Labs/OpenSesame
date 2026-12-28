@@ -18,6 +18,7 @@ import { WAIT_MS, ctxOf } from "./context";
 import { driveChange } from "./model-port";
 import { withinOrigin } from "./origin";
 import type { StepPages } from "./ports";
+import type { StandardProfile } from "./standard-profile";
 import { verifyByFreshLogin } from "./verify";
 import {
   type RunnerStepOutcome,
@@ -101,6 +102,12 @@ async function assertPresent(
   return presence(names[state]);
 }
 
+/** The last check before a press: consent still stands, and the journal knows. */
+const submissionGate = (d: DriverDeps) => async () =>
+  !!d.recheckAfterReview &&
+  (await d.recheckAfterReview()) &&
+  (await d.vault.beginSubmission(ctxOf(d)));
+
 async function submit(
   selector: string,
   d: DriverDeps,
@@ -110,10 +117,7 @@ async function submit(
     selector,
     "save",
     undefined,
-    async () =>
-      !!d.recheckAfterReview &&
-      (await d.recheckAfterReview()) &&
-      (await d.vault.beginSubmission(ctxOf(d))),
+    submissionGate(d),
   );
   moved(d.epoch);
   return pressed ? done() : failed("no_such_element");
@@ -171,55 +175,79 @@ async function custody(
     : failed("transport");
 }
 
+type StandardAct = Extract<
+  RunnerStepRequest,
+  { step: "submit" | "fill_credential" | "assert_present" }
+>;
+const STANDARD_ACTS = {
+  submit: "click",
+  fill_credential: "fill",
+  assert_present: "check",
+} as const;
+
+/** Fill, check or press the locally approved form. */
+async function standardAct(
+  request: StandardAct,
+  url: string,
+  d: DriverDeps,
+): Promise<RunnerStepOutcome> {
+  const value = await d.vault.sealedForForm(
+    ctxOf(d),
+    request.step === "submit" ? undefined : request.reference,
+  );
+  if (!value) return failed("transport");
+  const action = STANDARD_ACTS[request.step];
+  const ok = await standardChange(
+    d.pages,
+    url,
+    action,
+    value,
+    submissionGate(d),
+  );
+  if (action === "check") return presence(ok ? "Present" : "Mismatch");
+  moved(d.epoch);
+  if (action === "fill") return filled(ok);
+  return ok ? done() : failed("no_such_element");
+}
+
+/** A step on an origin with a standard profile names the form, not a selector. */
+async function standardStep(
+  request: Extract<RunnerStepRequest, { selector: string }>,
+  standard: StandardProfile | undefined,
+  d: DriverDeps,
+): Promise<RunnerStepOutcome> {
+  if (!standard || request.selector !== STANDARD)
+    return failed("no_such_element");
+  switch (request.step) {
+    case "wait_for":
+      return (await observeForm(d.pages, standard.change, "change"))
+        ? done()
+        : failed("timeout");
+    case "submit":
+    case "fill_credential":
+    case "assert_present":
+      return standardAct(request, standard.change, d);
+    default:
+      return failed("transport");
+  }
+}
+
 async function execute(
   request: RunnerStepRequest,
   d: DriverDeps,
 ): Promise<RunnerStepOutcome> {
   if ("selector" in request) {
     const standard = (await d.vault.getEntry(d.run.origin))?.standard;
-    if (standard || request.selector === STANDARD) {
-      if (!standard || request.selector !== STANDARD)
-        return failed("no_such_element");
-      if (request.step === "wait_for")
-        return (await observeForm(d.pages, standard.change, "change"))
-          ? done()
-          : failed("timeout");
-      if (
-        request.step !== "submit" &&
-        request.step !== "fill_credential" &&
-        request.step !== "assert_present"
-      )
-        return failed("transport");
-      const value = await d.vault.sealedForForm(
-        ctxOf(d),
-        request.step === "submit" ? undefined : request.reference,
-      );
-      if (!value) return failed("transport");
-      const action =
-        request.step === "submit"
-          ? "click"
-          : request.step === "assert_present"
-            ? "check"
-            : "fill";
-      const ok = await standardChange(
-        d.pages,
-        standard.change,
-        action,
-        value,
-        async () =>
-          !!d.recheckAfterReview &&
-          (await d.recheckAfterReview()) &&
-          (await d.vault.beginSubmission(ctxOf(d))),
-      );
-      if (action === "check") return presence(ok ? "Present" : "Mismatch");
-      moved(d.epoch);
-      return action === "fill"
-        ? filled(ok)
-        : ok
-          ? done()
-          : failed("no_such_element");
-    }
+    if (standard || request.selector === STANDARD)
+      return standardStep(request, standard, d);
   }
+  return carryOut(request, d);
+}
+
+async function carryOut(
+  request: RunnerStepRequest,
+  d: DriverDeps,
+): Promise<RunnerStepOutcome> {
   switch (request.step) {
     case "navigate":
       return navigate(request.url, d);
