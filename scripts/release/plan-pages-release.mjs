@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CD_PREVIEW_DIST_TAG } from "./npm-prerelease-version.mjs";
 import { NPM_PUBLISH } from "./npm-publish-names.mjs";
 import { formatPlan } from "./plan-cli-release.mjs";
-import { planNpmCdRelease } from "./plan-npm-cd-release.mjs";
+import { planCdPublication } from "./plan-npm-cd-release.mjs";
 
 function parseArgs(argv) {
   let sha = "";
@@ -30,15 +29,11 @@ function parseArgs(argv) {
 function main() {
   const parsed = parseArgs(process.argv.slice(2));
   const sha = parsed.sha !== "" ? parsed.sha : (process.env.GITHUB_SHA ?? "");
-  const plan = planNpmCdRelease({
-    npmPackageName: NPM_PUBLISH.webPwa.name,
-    sha,
-    tagPrefix: "web-pwa-v",
+  const plan = planCdPublication({
+    name: NPM_PUBLISH.webPwa.name,
     releaseName: "web-pwa",
-    preid: parsed.localProof
-      ? CD_PREVIEW_DIST_TAG
-      : (process.env.NPM_PRERELEASE_ID ?? CD_PREVIEW_DIST_TAG),
-    npmVersions: parsed.localProof ? [] : undefined,
+    sha,
+    localProof: parsed.localProof,
   });
   process.stdout.write(`${formatPlan(plan)}\n`);
 }
