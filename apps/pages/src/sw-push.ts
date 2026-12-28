@@ -12,6 +12,7 @@
  * script update check sees the same bytes.
  */
 
+import "@opensesame/app-core/lib/network-boot.js";
 import { overlapCast } from "@opensesame/os-domain";
 import { installPushHandlers } from "./sw/push-handlers.js";
 

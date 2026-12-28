@@ -9,6 +9,7 @@
  * the ones the core reads.
  */
 import "@opensesame/app-core/lib/zod-jitless.js";
+import "@opensesame/app-core/lib/network-boot.js";
 import { browserPorts } from "@opensesame/app-core/browser/host.js";
 import { composeHost, configureHost } from "@opensesame/app-core/host.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
