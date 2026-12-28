@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { vaultHooksSeams } from "../lib/vault/hooks.js";
 import { type SettingsPanels, SettingsSection } from "./SettingsSection.js";
 import { VEHICLE_TYPE } from "./settings/vehicle-type.test-support.js";
+import { PURGE_CONFIRM } from "./vault/vault-menu.js";
 
 const stubPanels: SettingsPanels = {
   UnlockMethodsPanel: () => <div data-testid="unlock-methods-panel" />,
@@ -44,10 +45,12 @@ beforeEach(() => {
   };
 });
 
-function renderSettings(entry = "") {
+type TestItem = { id: string; name?: string; deletedAt?: string };
+
+function renderSettings(entry = "", items: TestItem[] = []) {
   const vault = {
     prefs: { ...defaultPrefs },
-    items: [],
+    items,
     folders: [],
     header: { wrap: {}, kdf: { iterations: 600_000 } },
   };
@@ -56,6 +59,10 @@ function renderSettings(entry = "") {
     writePrefsSource: vi.fn(async () => undefined),
     readPrefsSource: vi.fn(async () => null),
     activeTomb: () => "personal",
+    destroy: vi.fn(),
+    emptyTrash: vi.fn(),
+    purgeItem: vi.fn(),
+    restoreItem: vi.fn(),
   };
   Object.assign(vaultHooksSeams, {
     useVault: () => vault,
@@ -83,8 +90,10 @@ const sections = () =>
   within(screen.getByRole("navigation", { name: "Settings sections" }));
 const heading = (name: string) =>
   expect(screen.getByRole("heading", { name })).toBeTruthy();
-const clickButton = (name: string | RegExp) =>
-  userEvent.click(screen.getByRole("button", { name }));
+function clickButton(name: string | RegExp, container?: HTMLElement) {
+  const scope = container ? within(container) : screen;
+  return userEvent.click(scope.getByRole("button", { name }));
+}
 
 describe("SettingsSection", () => {
   it("opens on General with appearance and locking controls", () => {
@@ -100,20 +109,14 @@ describe("SettingsSection", () => {
     const store = renderSettings();
     await clickButton(/Night/i);
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    await userEvent.selectOptions(
-      screen.getByLabelText(/Lock after inactivity/i),
-      "60",
-    );
-    await userEvent.selectOptions(
-      screen.getByLabelText(/Clear copied secrets after/i),
-      "0",
-    );
-    await userEvent.click(
-      screen.getByLabelText(/Lock when this tab goes to the background/i),
-    );
-    await userEvent.click(
-      screen.getByLabelText(/Also sign out of Identity when the vault locks/i),
-    );
+    const choose = (label: RegExp, value: string) =>
+      userEvent.selectOptions(screen.getByLabelText(label), value);
+    const toggle = (label: RegExp) =>
+      userEvent.click(screen.getByLabelText(label));
+    await choose(/Lock after inactivity/i, "60");
+    await choose(/Clear copied secrets after/i, "0");
+    await toggle(/Lock when this tab goes to the background/i);
+    await toggle(/Also sign out of Identity when the vault locks/i);
     for (const change of [
       { theme: "dark" },
       { autoLockMinutes: 60 },
@@ -253,5 +256,80 @@ describe("SettingsSection", () => {
       expect(scrollBy).toHaveBeenCalledTimes(index + 1);
       cleanup();
     }
+  });
+
+  it.each([
+    ["destroys the vault only after confirmation", 2],
+    ["confirms an empty vault in the same sheet, not an in-place arm", 0],
+  ] as const)("%s", async (_, count) => {
+    const items = Array.from({ length: count }, (_, i) => ({
+      id: `itm_${i + 1}`,
+    }));
+    const { destroy } = renderSettings("#danger", items);
+    const open = async () => {
+      await clickButton(/Delete this vault/i);
+      return screen.getByRole("dialog", { name: "Delete a vault" });
+    };
+    let sheet = await open();
+    expect(sheet.textContent).toContain(
+      `${count} sealed items in this browser`,
+    );
+    expect(destroy).not.toHaveBeenCalled();
+    if (count) {
+      await clickButton(/Close/i, sheet);
+      expect(destroy).not.toHaveBeenCalled();
+      sheet = await open();
+    } else {
+      expect(
+        screen.queryByRole("button", { name: /Delete permanently/i }),
+      ).toBeNull();
+    }
+    await clickButton(/Delete vault/i, sheet);
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  const trashed = () => ({
+    id: "itm_1",
+    name: "Alpha",
+    deletedAt: "2026-09-01",
+  });
+
+  it("lists the trash and empties it only after arming", async () => {
+    const { emptyTrash } = renderSettings("#danger", [
+      trashed(),
+      { id: "itm_2", name: "Beta", deletedAt: "2026-09-02" },
+    ]);
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    expect(screen.getByText("Beta")).toBeTruthy();
+    expect(screen.getByText(/2 items in the trash/)).toBeTruthy();
+    await clickButton(/Empty the trash/i);
+    expect(screen.getByText(/emptying is unrecoverable/)).toBeTruthy();
+    await clickButton(/Cancel/i);
+    expect(emptyTrash).not.toHaveBeenCalled();
+    await clickButton(/Empty the trash/i);
+    await clickButton(/Empty the trash/i);
+    expect(emptyTrash).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores a single trashed item", async () => {
+    const { restoreItem } = renderSettings("#danger", [trashed()]);
+    await clickButton("Restore Alpha");
+    expect(restoreItem).toHaveBeenCalledWith("itm_1");
+  });
+
+  it("purges a single trashed item only after arming", async () => {
+    const { purgeItem } = renderSettings("#danger", [trashed()]);
+    await clickButton("Delete Alpha permanently");
+    expect(purgeItem).not.toHaveBeenCalled();
+    await clickButton(PURGE_CONFIRM);
+    expect(purgeItem).toHaveBeenCalledWith("itm_1");
+  });
+
+  it("draws no trash keys when the trash is empty", () => {
+    renderSettings("#danger", [{ id: "itm_1", name: "Alpha" }]);
+    expect(screen.getByText("Trash is empty.")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /Empty the trash/i }),
+    ).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-s
 import { tailscaleBrowserNode } from "@opensesame/app-core/lib/tailscale/browser-node-port.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { isJsonObject } from "@opensesame/os-domain";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
@@ -23,6 +23,8 @@ import { ciCloudContracts } from "./native-api-ci-cloud.test-support.js";
 import { dataWorkspaceContracts } from "./native-api-data-workspace.test-support.js";
 import {
   catalogResources,
+  expectSummary,
+  fill,
   messagingInventories,
   remountedResources,
   serviceInventories,
@@ -52,37 +54,6 @@ async function oracle(contract: PrimaryContract) {
   const result = await primaryOracle(contract);
   fixtures.push(result);
   return result;
-}
-async function fill(contract: PrimaryContract) {
-  const method = screen.queryByRole("radio", { name: "API Key" });
-  if (method) await userEvent.click(method);
-  const company = screen.queryByLabelText("Company subdomain");
-  if (company)
-    await userEvent.type(company, contract.parameters.company_domain);
-  await userEvent.type(screen.getByLabelText(/API key$/), primaryKey);
-  const connect = screen.getByRole("button", { name: /^Verify and connect / });
-  if (ciCloudContracts.includes(contract))
-    expect(connect).toHaveProperty("disabled", false);
-  const labels = new Map([
-    ["organization_slug", "Buildkite organization slug"],
-    ["project_slug", "CircleCI project slug"],
-    ["org_id", "Neon organization ID"],
-    ["instance", "Instance"],
-    ["api_host", "Mailgun region"],
-  ]);
-  for (const [key, value] of Object.entries(contract.parameters)) {
-    if (key === "company_domain") continue;
-    const field = screen.getByLabelText(labels.get(key) ?? key);
-    if (field.tagName === "SELECT") await userEvent.selectOptions(field, value);
-    else await userEvent.type(field, value);
-  }
-  if (contract.id === "digitalocean")
-    expect(document.body.textContent).toMatch(
-      /account:read[\s\S]*droplet:read/,
-    );
-  expect(connect).toHaveProperty("disabled", false);
-  await userEvent.click(connect);
-  return screen.findByRole("button", { name: contract.action });
 }
 async function saved(contract: PrimaryContract) {
   const view = await configureNativeApiConnector({
@@ -125,39 +96,7 @@ it.each(catalogContracts)(
     const region = await screen.findByRole("region", {
       name: contract.resultLabel,
     });
-    expect(within(region).getAllByRole("listitem")).toHaveLength(1);
-    expect(region.querySelector("img, a")).toBeNull();
-    for (const hidden of [
-      primaryKey,
-      "private-contact",
-      "private-webhook",
-      "private-sdk-key",
-      "private-body",
-      "private-phone",
-      "private-person",
-      "private-deleted",
-      "private.example",
-      "untrusted.example",
-      "private-password",
-      "private-env",
-      "private@example.test",
-      "private-cursor",
-      "private-description",
-      "private-ci",
-      "1234567890",
-      "private-street",
-      "private-balance",
-      "professional_llc",
-      "private-error",
-      "private-key",
-      "10.0.0.1",
-      "private-smtp",
-      "private-pinned",
-      "private-connection",
-      "private-alias",
-      "private-org",
-    ])
-      expect(region.textContent).not.toContain(hidden);
+    expectSummary(region, contract);
     expect([...o.storage.files.values()].join()).not.toContain(primaryKey);
     expect(JSON.stringify(readDeviceRows())).not.toContain(primaryKey);
     await kvFlush();
