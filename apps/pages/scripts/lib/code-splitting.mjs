@@ -160,7 +160,7 @@ export function gateGroup(root, entries, eligible) {
 export function chunkFileName({ name }) {
   const shown =
     [FIRST_LOAD, "gate"].find((prefix) => name.startsWith(`${prefix}~`)) ??
-    "[name]";
+    (name.includes("~") ? "shared" : "[name]");
   return `assets/${shown}-[hash].js`;
 }
 

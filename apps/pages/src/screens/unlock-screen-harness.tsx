@@ -272,10 +272,10 @@ export function chooseSealMethod(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** First run lands on the create page; a passkey or a PIN is a link on it. */
+/** First run lands on the create page; the device chooser is a link on it. */
 export function goLocalOnly(): void {
   fireEvent.click(
-    screen.getByRole("button", { name: "Use a passkey or PIN instead" }),
+    screen.getByRole("button", { name: "Choose a passkey device" }),
   );
 }
 

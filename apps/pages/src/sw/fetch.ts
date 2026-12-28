@@ -3,10 +3,9 @@
  *
  * Three roads, none of which reaches for another cache:
  *
- * - a navigation is network-first, because GitHub Pages has no SPA rewrite
- *   (deep links 404) and a cached shell points at hashed assets the last
- *   deploy deleted; the shell saved under *this* release is the offline
- *   fallback;
+ * - an app reload can use the installed shell immediately. Fresh root
+ *   visits and other documents stay network-first. On static hosts a
+ *   route has no document of its own, so skip the guaranteed 404;
  * - `os-runtime-config.json` is network-first too — the deploy writes it
  *   after the build, so the first copy the worker sees may be a placeholder
  *   and cache-first would pin an installed client to it;
@@ -15,6 +14,7 @@
  *   ever written to a cache from here.
  */
 
+import { appPath } from "../lib/app-path.js";
 import type { WorkerContext } from "./context.js";
 import { isolated, isolatedWorkerScript } from "./isolation.js";
 
@@ -188,7 +188,88 @@ export function respondTo(
   return asset(ctx, request);
 }
 
+// The browser assigns a fresh resultingClientId to each navigation. Only
+// that document may consume its own network check, and only once.
+const checks = new Map<string, Promise<Response | null>>();
+
+async function appNavigation(
+  ctx: WorkerContext,
+  request: Request,
+  client: string,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const shell = await releaseCache(ctx)
+    .then(async (cache) => {
+      const page = await cache.match(ctx.shellUrl);
+      if (!page?.ok) return null;
+      // A shell-only install or eviction can leave HTML pointing at scripts
+      // removed by the host. Check the entry and its static Vite preloads.
+      const html = await page.clone().text();
+      const scripts = html.matchAll(
+        /(?:src|href)=["']([^"']*assets\/[^"']+\.js)["']/g,
+      );
+      const ready = await Promise.all(
+        Array.from(scripts, async ([, path]) => {
+          const asset = new URL(path, ctx.shellUrl);
+          return (await cache.match(asset.href))?.ok;
+        }),
+      );
+      return ready.every(Boolean) ? page : null;
+    })
+    .catch(() => null);
+  if (!shell?.ok || !isShellResponse(ctx, shell, new URL(ctx.shellUrl))) {
+    return navigation(ctx, request);
+  }
+  // Check the deployment in parallel with parsing and device hydration.
+  // Do not send the arriving URL, cookies, or a vault identifier.
+  const config = new Request(new URL("os-runtime-config.json", ctx.scopeUrl), {
+    credentials: "omit",
+    cache: "no-cache",
+    referrerPolicy: "no-referrer",
+  });
+  const check = runtimeConfig(ctx, config).catch(() => null);
+  checks.set(client, check);
+  setTimeout(() => checks.delete(client), 3000);
+  return isolated(shell, url, ctx.scopePath);
+}
+
+function usesInstalledShell(ctx: WorkerContext, request: Request): boolean {
+  const url = new URL(request.url);
+  const path = `/${url.pathname.slice(ctx.scopePath.length)}`;
+  return (
+    request.mode === "navigate" &&
+    appPath(path) !== null &&
+    request.cache !== "reload" &&
+    request.cache !== "no-store" &&
+    (!isShellPath(ctx, url) ||
+      request.cache === "no-cache" ||
+      request.headers.get("cache-control") === "max-age=0")
+  );
+}
+
 export function handleFetch(ctx: WorkerContext, event: FetchEvent): void {
+  const { request, clientId, resultingClientId } = event;
+  if (request.method === "GET" && request.url.startsWith(ctx.scopeUrl)) {
+    if (resultingClientId && usesInstalledShell(ctx, request)) {
+      event.respondWith(appNavigation(ctx, request, resultingClientId));
+      return;
+    }
+    if (
+      clientId &&
+      request.url === new URL("os-runtime-config.json", ctx.scopeUrl).href &&
+      request.credentials === "omit" &&
+      request.cache === "no-cache"
+    ) {
+      const check = checks.get(clientId);
+      if (check) {
+        checks.delete(clientId);
+        event.respondWith(
+          check.then((response) => response ?? runtimeConfig(ctx, request)),
+        );
+        return;
+      }
+    }
+  }
   const response = respondTo(ctx, event.request);
   if (response) event.respondWith(response);
 }

@@ -28,7 +28,7 @@ type UnlockStore = Readonly<{
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
   ) => Promise<void>;
-  createWithPin: (pin: string) => Promise<void>;
+
   createGuest: (options?: { resume?: boolean }) => Promise<void>;
   cancelTotpChallenge: () => void;
   redeemRecoveryCode: (code: string) => Promise<void>;
@@ -69,13 +69,13 @@ export async function submitUnlockForm(input: {
   attachment: PasskeyAttachment;
   onSealUnsupported: (kind: PasskeyAttachment) => void;
   pin: string;
-  confirm: string;
+
   password: string;
   protectorSecret: string;
   recovery: string;
   totp: string;
   setPin: (value: string) => void;
-  setConfirm: (value: string) => void;
+
   setPassword: (value: string) => void;
   setProtectorSecret: (value: string) => void;
   setRecovery: (value: string) => void;
@@ -115,7 +115,6 @@ export async function submitUnlockForm(input: {
         return;
       }
     }
-    input.setConfirm("");
   } catch (caught) {
     if (stepPastUnsupported(input, caught)) return;
     applyUnlockSubmitFailure({

@@ -33,7 +33,7 @@ type UnlockStore = Readonly<{
     signal?: AbortSignal,
     options?: PasskeyCreateOptions,
   ) => Promise<void>;
-  createWithPin: (pin: string) => Promise<void>;
+
   createGuest: (options?: { resume?: boolean }) => Promise<void>;
   cancelTotpChallenge: () => void;
   redeemRecoveryCode: (code: string) => Promise<void>;
@@ -59,9 +59,6 @@ export async function submitFirstRunUnlock(input: {
   store: UnlockStore;
   passkeyAbort: MutableRefObject<AbortController | null>;
   attachment?: PasskeyCreateOptions["attachment"];
-  pin: string;
-  confirm: string;
-  setPin: (value: string) => void;
 }): Promise<void> {
   if (input.activeMethod === "passkey") {
     const controller = new AbortController();
@@ -76,16 +73,7 @@ export async function submitFirstRunUnlock(input: {
     }
     return;
   }
-  // A password is the create page's (ADR 0232); this form seals with a key
-  // that belongs to the device.
-  if (input.activeMethod !== "pin") {
-    throw new Error("Choose a passkey or a PIN for this vault.");
-  }
-  if (input.pin !== input.confirm) {
-    throw new Error("The two entries do not match.");
-  }
-  await input.store.createWithPin(input.pin);
-  input.setPin("");
+  throw new Error("A passkey is required to create a vault.");
 }
 
 /**
@@ -180,7 +168,7 @@ export async function submitPrimaryMethodUnlock(input: {
   password: string;
   protectorSecret: string;
   setPin: (value: string) => void;
-  setConfirm: (value: string) => void;
+
   setPassword: (value: string) => void;
   setProtectorSecret: (value: string) => void;
 }): Promise<"duress_stop" | "needs_duress_code" | "done"> {
@@ -213,7 +201,7 @@ export async function submitPrimaryMethodUnlock(input: {
       unlockWithPinAfterDuressGate(input.store, input.pin),
     );
     input.setPin("");
-    input.setConfirm("");
+
     if (pinOutcome === "duress_session") {
       cancelUnlockCeremony();
       return "duress_stop";

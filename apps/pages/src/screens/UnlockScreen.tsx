@@ -16,12 +16,9 @@ import { loadSetup } from "@opensesame/app-core/lib/setup.js";
 import type { UnlockTabId } from "@opensesame/app-core/lib/vault/protection/unlock-protector-methods.js";
 import type { SentCode } from "@opensesame/app-core/lib/vault/remote-code.js";
 import {
-  MAX_PIN_LENGTH,
-  MIN_PIN_LENGTH,
   type SecondStepId,
   checkWebauthnHost,
   listSecondSteps,
-  pinPolicyProblems,
 } from "@opensesame/app-core/lib/vault/unlock-methods.js";
 import {
   type DeviceVault,
@@ -51,7 +48,6 @@ import {
 import {
   MethodTabs,
   NoPrimaryNote,
-  PinConfirmation,
   SealActions,
   SignInConfigurationNote,
   UnlockSteps,
@@ -195,10 +191,6 @@ function UnlockForm({
     passkeyRef,
     setupRef,
     methodsRef,
-    sealRef,
-    sealPinRef,
-    sealPinEntryRef,
-    sealPinConfirmRef,
     sealActionsRef,
   } = useUnlockTargets();
   const {
@@ -291,7 +283,6 @@ function UnlockForm({
   const requestedFor = useRef<SecondStepId | null>(null);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recovery, setRecovery] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useUnlockBusy();
   const [error, setError] = useState<string | null>(null);
@@ -301,6 +292,7 @@ function UnlockForm({
   const protectorRef = useRef<HTMLInputElement>(null);
   const totpRef = useRef<HTMLInputElement>(null);
   const goRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const { stage: lockStage } = useUnlockLockV5(status);
 
@@ -309,12 +301,12 @@ function UnlockForm({
     setAwaitingPasskeyDuressCode,
     setBusy,
     setError,
-    setMethod,
   );
   const { passkeyAbort, cancelPasskeyCeremony, attachment } = ceremony;
 
   const formGated = lockedFor > 0;
   const pendingFocus = useUnlockFormFocus({
+    backRef: firstRun && !passkeyOk ? backRef : undefined,
     busy,
     signInStage,
     showSignIn,
@@ -390,13 +382,11 @@ function UnlockForm({
       attachment,
       onSealUnsupported: ceremony.sealUnsupported,
       pin,
-      confirm,
       password,
       protectorSecret,
       recovery,
       totp,
       setPin,
-      setConfirm,
       setPassword,
       setProtectorSecret,
       setRecovery,
@@ -415,18 +405,11 @@ function UnlockForm({
     dismissNotice("unlock:authenticator");
     setMethod(id);
     setError(null);
-    setConfirm("");
     setProtectorSecret("");
     setReveal(false); // one toggle serves every field
   }
 
-  const pinProblems =
-    firstRun && activeMethod === "pin" ? pinPolicyProblems(pin) : [];
-  const pinProblem =
-    activeMethod === "pin" && pin.length > 0 ? (pinProblems[0] ?? null) : null;
-  const createBlocked = isCeremonyMethod(activeMethod)
-    ? !passkeyHost.ok
-    : activeMethod !== "pin" || pinProblems.length > 0 || pin !== confirm;
+  const createBlocked = activeMethod !== "passkey" || !passkeyOk;
 
   let unlockBlocked = true;
   if (guestKeyless) unlockBlocked = false;
@@ -568,13 +551,7 @@ function UnlockForm({
               methods={methods}
               active={activeMethod}
               disabled={lockedFor > 0}
-              tabRef={(id) =>
-                id === "passkey"
-                  ? passkeyRef
-                  : firstRun && id === "pin"
-                    ? sealPinRef
-                    : undefined
-              }
+              tabRef={(id) => (id === "passkey" ? passkeyRef : undefined)}
               onPick={pickMethod}
             />
           ) : null}
@@ -630,54 +607,35 @@ function UnlockForm({
           isCeremonyMethod(activeMethod) ? (
             <PasskeyChoice
               host={passkeyHost}
-              seals={firstRun && activeMethod === "passkey"}
+              seals={firstRun && passkeyOk && activeMethod === "passkey"}
               value={attachment}
               onPick={ceremony.pickAttachment}
             />
           ) : null}
 
+          {firstRun && passkeyHost.ok && !passkeyOk ? (
+            <p role="status">
+              Creating a vault requires a browser and passkey that support PRF.
+            </p>
+          ) : null}
           {showsPinField ? (
             <div className="field">
               <label htmlFor="unlock-pin">
-                {awaitingPasskeyDuressCode
-                  ? "Code"
-                  : firstRun
-                    ? "Device PIN"
-                    : "PIN"}
+                {awaitingPasskeyDuressCode ? "Code" : "PIN"}
               </label>
               <input
                 id="unlock-pin"
                 ref={(element) => {
                   pinRef.current = element;
                   secretRef(element);
-                  sealPinEntryRef(
-                    firstRun && activeMethod === "pin" ? element : null,
-                  );
                 }}
                 type={reveal ? "text" : "password"}
                 inputMode="numeric"
-                autoComplete={firstRun ? "new-password" : "one-time-code"}
+                autoComplete="one-time-code"
                 value={pin}
-                title={
-                  firstRun
-                    ? `${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} characters, no spaces. Do not use the same character throughout or a sequence of digits.`
-                    : undefined
-                }
-                aria-invalid={pinProblem ? true : undefined}
-                aria-describedby={pinProblem ? "unlock-pin-hint" : undefined}
-                data-guide-pin-ready={
-                  firstRun && activeMethod === "pin"
-                    ? pinProblems.length === 0
-                    : undefined
-                }
                 disabled={busy || lockedFor > 0}
                 onChange={(e) => setPin(e.target.value)}
               />
-              {pinProblem ? (
-                <p id="unlock-pin-hint" className="hint" aria-live="polite">
-                  {pinProblem}
-                </p>
-              ) : null}
             </div>
           ) : null}
 
@@ -725,24 +683,11 @@ function UnlockForm({
             </div>
           )}
 
-          {firstRun && activeMethod === "pin" ? (
-            <PinConfirmation
-              value={confirm}
-              onChange={setConfirm}
-              inputRef={sealPinConfirmRef}
-              reveal={reveal}
-              disabled={busy}
-              mismatch={confirm.length > 0 && pin !== confirm}
-              ready={pinProblems.length === 0 && pin === confirm}
-            />
-          ) : null}
-
           <SealActions
             guideRef={firstRun ? sealActionsRef : undefined}
             buttonRef={(element) => {
               goRef.current = element;
               submitRef(element);
-              sealRef(firstRun ? element : null);
             }}
             firstRun={firstRun}
             activeMethod={activeMethod}
@@ -767,14 +712,15 @@ function UnlockForm({
       )}
 
       <UnlockFoot
+        backRef={backRef}
         firstRun={firstRun}
-        offerPassword={firstRun && !signInStage}
+        offerBack={firstRun && !signInStage}
         showSignIn={showSignIn}
         showReset={showReset}
         guestKeyless={guestKeyless}
         busy={busy}
         setError={setError}
-        onUsePassword={onCreate}
+        onBackToDoor={onCreate}
         onShowReset={setShowReset}
         canRecover={methods.includes("recovery") && showMethodTabs}
         onUseRecovery={() => pickMethod("recovery")}
