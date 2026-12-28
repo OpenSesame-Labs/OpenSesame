@@ -8,6 +8,7 @@
  * step that needs it.
  */
 import { drivable, withinOrigin } from "./origin";
+import { validStandard } from "./standard-profile";
 import type { LoginProfile, VaultEntry } from "./vault";
 
 export interface CredentialForm {
@@ -15,6 +16,8 @@ export interface CredentialForm {
   username: string;
   password: string;
   loginUrl: string;
+  changeUrl?: string;
+  accountUrl?: string;
   usernameSelector: string;
   passwordSelector: string;
   submitSelector: string;
@@ -23,7 +26,12 @@ export interface CredentialForm {
 }
 
 export type FormError =
-  "origin" | "password" | "login_url" | "login_selector" | "login_incomplete";
+  | "origin"
+  | "password"
+  | "login_url"
+  | "standard_urls"
+  | "login_selector"
+  | "login_incomplete";
 
 export type FormResult =
   | { ok: true; entry: Omit<VaultEntry, "updatedAt"> }
@@ -57,6 +65,20 @@ export function entryFromForm(
     "rejectedSelector",
   ] as const;
   const base = { origin, username: form.username, password: form.password };
+  if (form.changeUrl?.trim() || form.accountUrl?.trim()) {
+    const standard = {
+      change: form.changeUrl?.trim() ?? "",
+      login: form.loginUrl.trim(),
+      account: form.accountUrl?.trim() ?? "",
+    };
+    if (
+      !validStandard(standard, origin) ||
+      !form.username.trim() ||
+      selectors.some((field) => form[field].trim())
+    )
+      return { ok: false, error: "standard_urls", field: "changeUrl" };
+    return { ok: true, entry: { ...base, standard } };
+  }
   if (!form.loginUrl.trim() && !selectors.some((field) => form[field].trim())) {
     return { ok: true, entry: base };
   }

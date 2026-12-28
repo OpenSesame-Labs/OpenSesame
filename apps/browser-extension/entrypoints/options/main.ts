@@ -203,6 +203,8 @@ function describe(error: FormError): string {
       return "A password is required.";
     case "login_url":
       return "The login URL must be on the same origin.";
+    case "standard_urls":
+      return "Use a username and three different URLs on the saved origin, without query strings, fragments or selectors.";
     case "login_selector":
       return "A selector does not parse.";
     case "login_incomplete":
