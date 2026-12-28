@@ -1,13 +1,5 @@
 /** @vitest-environment jsdom */
-import {
-  DEVICE_CONNECTOR_KEYS,
-  readDeviceRows,
-} from "@opensesame/app-core/lib/device-connector-records.js";
-import {
-  kvFlush,
-  kvForgetAll,
-  kvHydrate,
-} from "@opensesame/app-core/lib/kv.js";
+import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import {
   type NativeApiConfigureInput,
   configureNativeApiConnector,
@@ -15,16 +7,16 @@ import {
 import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 import { connectorMount } from "./connector-mount.test-support.js";
+import { inventories } from "./native-inventory.test-support.js";
 import { stripeOracle } from "./native-stripe.test-support.js";
 
 const key = "marqeta-owned-application";
 const admin = "marqeta-owned:separate~admin";
-const encoded = btoa(`${key}:${admin}`);
 const user = { token: "owned-user", active: true };
 const users = {
   count: 1,
@@ -36,12 +28,7 @@ const users = {
 function publicParameters(
   environment: string,
 ): NativeApiConfigureInput["parameters"] {
-  if (environment === "program")
-    return {
-      credential_variant: environment,
-      program_host: "program-api.example.test",
-    };
-  return { credential_variant: environment };
+  return inventories[0].scenarios[environment === "program" ? 1 : 0].parameters;
 }
 function draft(environment = "sandbox") {
   return {
@@ -57,16 +44,10 @@ afterEach(async () => {
   cleanup();
   for (const fixture of fixtures.splice(0).reverse()) await fixture.close();
 });
-async function oracle(environment = "sandbox") {
+async function oracle() {
   const o = await stripeOracle(
-    "/v3/users?count=10&start_index=0&fields=token%2Cactive",
-    {
-      origin: `https://${environment === "sandbox" ? "sandbox-api.marqeta.com" : "program-api.example.test"}`,
-      authorization: `Basic ${encoded}`,
-      headers: {},
-      absentHeaders: ["api-version", "x-marqeta-account"],
-      reply: users,
-    },
+    inventories[0].path,
+    inventories[0].scenarios[0].tls,
   );
   fixtures.push(o);
   return o;
@@ -77,11 +58,6 @@ async function fill(environment = "sandbox") {
     screen.getByLabelText("Credential type"),
     environment,
   );
-  if (environment === "program")
-    await userEvent.type(
-      screen.getByLabelText("Program API host (from dashboard)"),
-      "program-api.example.test",
-    );
   await userEvent.type(
     screen.getByLabelText(
       `Marqeta ${environment === "sandbox" ? "Public sandbox" : "Program API"}`,
@@ -107,96 +83,6 @@ async function saved() {
       driver.invoke(view.connectionId, "provider.users.read", {}, signal),
   };
 }
-it.each(["sandbox", "program"])(
-  "saves through the common %s form, cold-reloads sealed credentials and consumes safe TLS inventory",
-  async (environment) => {
-    const o = await oracle(environment);
-    mount();
-    expect(screen.getByLabelText("Credential type")).toHaveProperty(
-      "value",
-      "sandbox",
-    );
-    expect(
-      screen.queryByRole("img", { name: "Not available here" }),
-    ).toBeNull();
-    expect(screen.queryByText("Managed MCP")).toBeNull();
-    await fill(environment);
-    await screen.findByRole("button", { name: "List users" });
-    expect(screen.getByLabelText("Admin access token")).toHaveProperty(
-      "value",
-      "",
-    );
-    expect(
-      screen.getByLabelText(
-        `Marqeta ${environment === "sandbox" ? "Public sandbox" : "Program API"}`,
-      ),
-    ).toHaveProperty("value", "");
-    o.reply({
-      ...users,
-      data: [
-        {
-          ...user,
-          first_name: "private-name",
-          address1: "private-address",
-          birth_date: "private-birth-date",
-          identifications: [{ value: "private-id" }],
-          balances: "private-balances",
-        },
-      ],
-    });
-    await userEvent.click(screen.getByRole("button", { name: "List users" }));
-    const region = await screen.findByRole("region", {
-      name: "Showing 1 users from first page",
-    });
-    expect(
-      within(region)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual(["owned-user — active"]);
-    for (const secret of [
-      key,
-      admin,
-      encoded,
-      "private-name",
-      "private-address",
-      "private-birth-date",
-      "private-id",
-      "private-balances",
-    ])
-      expect(region.textContent).not.toContain(secret);
-    for (const secret of [key, admin, encoded]) {
-      expect([...o.storage.files.values()].join()).not.toContain(secret);
-      expect(JSON.stringify(readDeviceRows())).not.toContain(secret);
-    }
-    await kvFlush();
-    kvForgetAll();
-    await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-    const row = readDeviceRows().find(
-      (entry) => entry.providerId === "marqeta",
-    );
-    if (!row) throw new Error("Missing sealed Marqeta connection");
-    const record = readNativeConnector(row.connectionId);
-    expect(record?.configuration.parameters).toMatchObject({
-      credential_variant: environment,
-    });
-    const driver = nativeConnectorDriver("api-key", "marqeta");
-    await driver.verify(row.connectionId);
-    expect(
-      await driver.invoke(row.connectionId, "provider.users.read", {}),
-    ).toMatchObject({ items: [{ id: "owned-user" }] });
-    expect(
-      o.requests.every(
-        (request) =>
-          request.authorized &&
-          request.emptyBody &&
-          request.path ===
-            "/v3/users?count=10&start_index=0&fields=token%2Cactive",
-      ),
-    ).toBe(true);
-    expect(o.context.egressCalls).toEqual([]);
-    expect(o.browser).not.toHaveBeenCalled();
-  },
-);
 it.each([401, 403])(
   "shows an accurate HTTP%s refusal without saving or reflecting keys",
   async (status) => {
