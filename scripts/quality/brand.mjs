@@ -79,19 +79,19 @@ const descriptions = [
   'meta[name="description"]',
   'meta[property="og:description"]',
 ];
-
-/** Check the page's introduction and return the element that holds it. */
 function checkIntroduction(doc, file, expected, issues) {
-  const isStartup = file === startup;
-  const intro = isStartup
-    ? doc.querySelector("main.boot .boot__lede")
-    : expected && doc.querySelector("main > h1 + p");
-  for (const selector of isStartup ? descriptions : []) {
-    if (doc.querySelector(selector)?.content !== slogan)
-      issues.push(`Restore the exact slogan in ${selector}.`);
+  const intro =
+    file === startup
+      ? doc.querySelector("main.boot .boot__lede")
+      : expected && doc.querySelector("main > h1 + p");
+  if (file === startup) {
+    for (const selector of descriptions) {
+      if (doc.querySelector(selector)?.content !== slogan)
+        issues.push(`Restore the exact slogan in ${selector}.`);
+    }
   }
   if (
-    (expected || isStartup) &&
+    (expected || file === startup) &&
     (intro?.textContent !== slogan ||
       intro.closest("[hidden],[aria-hidden=true]"))
   )
@@ -104,16 +104,19 @@ function checkHtml(file, source, expected, issues, report) {
   try {
     const doc = dom.window.document;
     const intro = checkIntroduction(doc, file, expected, issues);
-    const holdsSlogan = (node) =>
-      node === intro ||
-      (file === startup && node.matches(descriptions.join(",")));
     for (const node of doc.querySelectorAll(
       'p, title, label, button, h1, h2, meta[name="description"], meta[property="og:description"], [aria-label]',
     )) {
       const line = dom.nodeLocation(node)?.startLine ?? 1;
       const copy = node.getAttribute("content") ?? node.textContent;
       for (const words of [copy, node.getAttribute("aria-label")]) {
-        if (!words || (words === slogan && holdsSlogan(node))) continue;
+        if (
+          !words ||
+          (words === slogan &&
+            (node === intro ||
+              (file === startup && node.matches(descriptions.join(",")))))
+        )
+          continue;
         checkPlainLanguage(
           "static.tsx",
           `<p>{${JSON.stringify(words)}}</p>`,
