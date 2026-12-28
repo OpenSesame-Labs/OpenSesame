@@ -5,8 +5,7 @@
  * at its own address. Verification is a real call, so it proves the key signs
  * and, for Secret Manager, may list names. Nothing Google says back is shown.
  */
-import { canonicalize } from "@opensesame/os-domain";
-import { isJsonObject, isString } from "@opensesame/os-domain";
+import { canonicalize, isJsonObject, isString } from "@opensesame/os-domain";
 import { canonicalProviderId } from "./connector-catalog.js";
 import type { NativeApiConfigureInput } from "./native-api-connectors.js";
 import { NativeApiError } from "./native-api-http.js";
@@ -178,7 +177,7 @@ export function nativeGcpUi(): NativeKeyUi {
     name: "Google Cloud Secret Manager",
     methodLabel: "Service account key",
     instructions:
-      "Create a service account with the Secret Manager Secret Accessor role (and Viewer to list names), add a JSON key and paste it. The key signs a short-lived token in this browser and is sent only to Google's own token and API addresses. Verification lists the first secret names.",
+      "Paste a service account JSON key. Grant Viewer to list names during verification and Secret Accessor to read values. This browser signs requests to Google.",
     fields: [
       {
         id: "project",
@@ -321,7 +320,7 @@ export function nativeGcpIamUi(): NativeKeyUi {
     name: "Google Cloud IAM Credentials",
     methodLabel: "Service account key",
     instructions:
-      "Paste a service account JSON key. It signs a short-lived token in this browser, and Google's IAM Credentials API can then issue an access token for a service account the key may impersonate (the Service Account Token Creator role). Verification checks that Google accepts the key.",
+      "Paste a service account JSON key for Google to verify. To request tokens for another account, grant the Service Account Token Creator role.",
     fields: [KEY_FIELD_UI],
     links: [
       KEY_LINK,
