@@ -43,6 +43,18 @@ async function outcomeOf(
   return "Indeterminate";
 }
 
+/** A candidate that signs in counts only once the journal accepts it. */
+async function confirmed(
+  outcome: "Works" | "Rejected" | "Indeterminate",
+  reference: string,
+  d: DriverDeps,
+) {
+  if (outcome !== "Works" || reference === "current_password") return outcome;
+  return (await d.vault.confirmForm(ctxOf(d), reference))
+    ? outcome
+    : "Indeterminate";
+}
+
 async function verifyStandard(
   reference: string,
   standard: StandardProfile,
@@ -108,13 +120,7 @@ export async function verifyByFreshLogin(
       profile.rejectedSelector,
       d.loginWindowMs ?? LOGIN_WINDOW_MS,
     );
-    if (
-      outcome === "Works" &&
-      reference !== "current_password" &&
-      !(await d.vault.confirmForm(ctx, reference))
-    )
-      return verified("Indeterminate");
-    return verified(outcome);
+    return verified(await confirmed(outcome, reference, d));
   } finally {
     await clean.close().catch(() => undefined);
   }
