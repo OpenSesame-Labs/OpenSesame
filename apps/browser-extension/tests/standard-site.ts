@@ -1,4 +1,5 @@
 import { type ServerResponse, createServer } from "node:http";
+import { architecture } from "./architecture";
 import { listen } from "./reset-site";
 import { designFor } from "./standard-designs";
 
@@ -14,7 +15,13 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     login: `/${random()}`,
     account: `/${random()}`,
   };
-  const design = designFor(id);
+  const variant = id >= 136 ? architecture(id) : null;
+  const design = variant ?? designFor(id);
+  let approval = false;
+  let exchanged = false;
+  let pending = false;
+  const bridge = `/${random()}`;
+  const verify = `/${random()}`;
   const names = {
     primary: random(),
     confirmation: random(),
@@ -35,6 +42,8 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
  <header>${design.name}</header><main>${html}</main></html>`;
   const deny = (res: ServerResponse) =>
     res.writeHead(403).end(doc("Unable to complete request"));
+  const redirect = (location: string, res: ServerResponse) =>
+    res.writeHead(303, { location }).end();
   const barred = (login: boolean, cookie: string) =>
     login ? !!cookie : cookie !== `proof=${proof}` || current !== initial;
   // Answers the request, inbox and one-use link pages; false for any other.
@@ -85,7 +94,8 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     mark?.("account");
     return res.end(
       doc(
-        "<h1>Account overview</h1><p>person@example.test</p><a href='/logout'>Sign out</a>",
+        variant?.account() ??
+          "<h1>Account overview</h1><p>person@example.test</p><a href='/logout'>Sign out</a>",
       ),
     );
   }
@@ -96,12 +106,69 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
       !candidate ||
       candidate.length < 12 ||
       candidate === initial ||
-      candidate !== data.get(names.confirmation)
+      (!variant?.single && candidate !== data.get(names.confirmation))
     )
       return deny(res);
     current = candidate;
     res.setHeader("Set-Cookie", "proof=; HttpOnly; Path=/; Max-Age=0");
-    return res.end(doc("Password changed"));
+    return res.end(
+      variant?.ajax
+        ? JSON.stringify({ updated: true })
+        : doc("Password changed"),
+    );
+  }
+  const member = `member=${auth}; HttpOnly; Path=/; SameSite=Lax`;
+  const spent = (name: string) => `${name}=; HttpOnly; Path=/; Max-Age=0`;
+  function issue(res: ServerResponse) {
+    logins++;
+    res.setHeader(
+      "Set-Cookie",
+      variant?.push ? [spent("second"), member] : member,
+    );
+    return variant?.ajax
+      ? res.end(JSON.stringify({ next: routes.account }))
+      : redirect(routes.account, res);
+  }
+  function complete(res: ServerResponse) {
+    if (!variant?.exchange) return issue(res);
+    pending = true;
+    res.setHeader("Set-Cookie", [
+      spent("second"),
+      `exchange=${nonce}; HttpOnly; Path=/; SameSite=Strict`,
+    ]);
+    return redirect(bridge, res);
+  }
+  function exchange(cookie: string, res: ServerResponse) {
+    if (!pending || exchanged || cookie !== `exchange=${nonce}`)
+      return deny(res);
+    exchanged = true;
+    mark?.("exchange");
+    logins++;
+    res.setHeader("Set-Cookie", [spent("exchange"), member]);
+    return redirect(routes.account, res);
+  }
+  function approved(cookie: string, res: ServerResponse) {
+    if (!approval || logins || cookie !== `second=${nonce}`) return deny(res);
+    mark?.("approval");
+    res.setHeader("Set-Cookie", spent("second"));
+    return complete(res);
+  }
+  function challenge(res: ServerResponse) {
+    mark?.("challenge");
+    // The simulated second device approves independently. No extension
+    // code can access this flag or an authenticator secret.
+    setTimeout(() => {
+      approval = true;
+    }, 850);
+    res.setHeader(
+      "Set-Cookie",
+      `second=${nonce}; HttpOnly; Path=/; SameSite=Strict`,
+    );
+    return res.end(
+      doc(
+        `<h1>Approve this sign-in</h1><p>Check your phone</p><script>setTimeout(()=>location.replace("${verify}"),1000)</script>`,
+      ),
+    );
   }
   function signIn(data: URLSearchParams, res: ServerResponse) {
     attempts++;
@@ -111,12 +178,7 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
       data.get(names.secret) !== current
     )
       return deny(res);
-    logins++;
-    res.setHeader(
-      "Set-Cookie",
-      `member=${auth}; HttpOnly; Path=/; SameSite=Lax`,
-    );
-    return res.writeHead(303, { location: routes.account }).end();
+    return variant?.push ? challenge(res) : complete(res);
   }
   const server = createServer(async (req, res) => {
     const url = req.url;
@@ -129,6 +191,8 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     res.setHeader("Cache-Control", "no-store");
     if (recover(url, post, data, res)) return;
     if (url === routes.account) return account(cookie, res);
+    if (url === bridge) return exchange(cookie, res);
+    if (url === verify) return approved(cookie, res);
     const login = url === routes.login;
     if (!login && url !== routes.change) return res.writeHead(404).end();
     mark?.((post ? "POST" : "GET") + (login ? "/login" : "/change"));
@@ -147,7 +211,7 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
       account: origin + routes.account,
     },
     needCurrent: false,
-    needConfirm: true,
+    needConfirm: !variant?.single,
     close: () => server.close(),
     metrics: () => ({
       changed: current !== initial,

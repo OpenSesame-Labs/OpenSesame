@@ -72,7 +72,13 @@ test("native controls reject stale fields, unsafe forms and false success pages"
       return window.standardCheck(url, "change");
     }, url);
     expect(unread).toBe("wait");
+    const account = "<p>person@example.test</p><button>Sign out</button>";
     for (const [html, ok] of [
+      [account + "<div role=alert>  </div>", true],
+      [account + "<div role=alert hidden>Failed</div>", true],
+      [account + "<div role=alert>Login failed</div>", false],
+      [account + '<div role=alert aria-label="Login failed"></div>', false],
+      [account + "<div role=alert></div><p>Verification code</p>", false],
       ["<p>person@example.test</p><button>Sign out</button>", true],
       ["<p>other@example.test</p><button>Sign out</button>", false],
       ["<p>person@example.test</p><button hidden>Sign out</button>", false],
