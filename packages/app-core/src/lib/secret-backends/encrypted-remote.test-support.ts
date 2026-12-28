@@ -16,6 +16,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { kvFlush, kvForgetAll } from "../kv.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { vfsFlush } from "../vfs.js";
 import {
@@ -360,5 +361,6 @@ export async function freshLocalVault(files: Map<string, string>, pin: string) {
   kvForgetAll();
   files.clear();
   vaultStore.rehydrate();
-  await vaultStore.createWithPin(pin);
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin(pin);
 }
