@@ -105,12 +105,36 @@ The eight supported cases are from their first visit. The test sites were
 authored in the same project and share templates and server code.
 
 ## Local authentication services
-With Chrome and the Rust example built as above, install Mailpit 1.35.1 on PATH or set MAILPIT to its binary. From apps/browser-extension run
+
+From apps/browser-extension, after installing workspace dependencies, run
 
 ```sh
-python3 -m venv /tmp/auth-services
-/tmp/auth-services/bin/pip install Django==5.2.20 django-allauth==65.23.4
-AUTH_PYTHON=/tmp/auth-services/bin/python RECOVERY_BENCH=services npx playwright test reset-benchmark.spec.ts --workers=1 --reporter=line
+npm run test:services -- /tmp/service-results.json
+```
+
+Use Chrome for Testing via PLAYWRIGHT_CHROMIUM, Mailpit 1.35.1 on PATH or
+via MAILPIT, Python 3 with venv, and the repository Rust toolchain. This
+builds the Rust example and extension, provisions the Python dependencies
+in a disposable environment, and runs 28 cases followed by four additional
+one-second write delays across the three frameworks. The process fails on
+missing verdicts, a failed Playwright check, repeated writes or logins,
+out-of-order verification, token reuse or incomplete promotion.
+It removes temporary mailboxes, profiles, databases and diagnostic logs.
+The JSON retains timings and case outcomes. PREBUILT_ROTATION=1 reuses an
+already built debug example. Set AUTH_PYTHON to reuse an environment
+containing the pinned dependencies from tests/service-benchmark.mjs.
+
+Half the normal runs select **Save and allow this site for 30 minutes** after
+opening the link. The login URL supplies the site unless it was filled
+explicitly. The other half save first, then select **Allow this site**.
+Chrome's native scripting permission is granted in the disposable manifest.
+The harness toggles private-window access for its temporary profile. Both
+actions still require consent in a normal installation.
+
+For a focused replay with a prepared environment and build, run
+
+```sh
+RECOVERY_BENCH=services npx playwright test reset-benchmark.spec.ts --workers=1 --reporter=line
 ```
 
 Each run creates a temporary SQLite database and loopback SMTP inbox. Django uses its built-in auth views with application templates and a username autocomplete hint. Allauth uses its own views and templates. Cases 200–205 open the message via Mailpit's API. Cases 206–211 read its rendered text in Chrome. Both check delivery and recipient via the API. The simulated user requests and opens the link. The installed extension performs the change and fresh login under the Rust executor. The test checks the stored hash changed, a login signal fired for the seeded account, its protected view loaded and the original link became invalid. Run times exclude provisioning and the final link reuse check. The Host HTTP and backup adapters remain local doubles.
@@ -134,12 +158,6 @@ The reported hash observation follows the view returning and is not an
 exact timestamp of the database commit.
 
 ### Additional services and mail formats
-
-Install the following in the same fixture environment for the expanded suite.
-
-```sh
-/tmp/auth-services/bin/pip install 'Flask-Security-Too[common,fsqla]==5.9.4' Flask==3.1.3 Flask-Mail==0.10.0 Flask-SQLAlchemy==3.1.1
-```
 
 Cases 212–219 use Flask-Security-Too, Flask-Login, SQLAlchemy and SQLite.
 Flask-Security sends multipart mail and validates the token. An application
