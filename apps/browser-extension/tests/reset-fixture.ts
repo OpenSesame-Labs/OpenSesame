@@ -29,8 +29,8 @@ export async function resetFixture(
   const executor =
     standard && ("recover" in site || process.env.ROTATION_HOST === "rust")
       ? await rotationHost(standard.change, site.needConfirm, handle).catch(
-          (error) => {
-            site.close();
+          async (error) => {
+            await site.close();
             throw error;
           },
         )
@@ -165,8 +165,8 @@ export async function resetFixture(
     }),
     close() {
       executor?.close();
-      site.close();
       host.close();
+      return site.close();
     },
   };
 }

@@ -18,7 +18,12 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     ["tests/auth_service.py", String(id - 200)],
     {
       stdio: ["pipe", "pipe", "inherit"],
-      env: { ...process.env, NO_PROXY: "127.0.0.1" },
+      env: {
+        PATH: process.env.PATH,
+        MAILPIT: process.env.MAILPIT,
+        AUTH_COMMIT_DELAY_MS: process.env.AUTH_COMMIT_DELAY_MS,
+        NO_PROXY: "127.0.0.1",
+      },
     },
   );
   const initial = crypto.randomUUID();
@@ -133,8 +138,11 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
       site,
       mail: webmail ? "web" : "api",
     }),
-    close: () => {
+    close: async () => {
+      if (child.exitCode !== null || child.signalCode) return;
+      const exited = once(child, "exit");
       child.stdin.end();
+      await exited;
     },
   };
 }
