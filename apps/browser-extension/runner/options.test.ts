@@ -125,10 +125,10 @@ describe("the options page", () => {
       "Save a credential first",
     );
     expect(ready).toEqual([
-      { text: "Host session", ok: "false" },
+      { text: "Server connection", ok: "false" },
       { text: "Private window allowed (to prove a login)", ok: "true" },
-      { text: "Recovery key pinned (to back a candidate up)", ok: "false" },
-      { text: "Credentials held: 0", ok: "false" },
+      { text: "Recovery key for backups", ok: "false" },
+      { text: "Saved logins: 0", ok: "false" },
     ]);
   });
 
@@ -164,7 +164,9 @@ describe("the options page", () => {
       .querySelector("#credential")
       ?.dispatchEvent(new Event("submit", { cancelable: true }));
     await settle();
-    expect(document.querySelector("#hint")?.textContent).toContain("origin");
+    expect(document.querySelector("#hint")?.textContent).toContain(
+      "site address",
+    );
     expect(document.activeElement).toBe(input);
     expect(wired.store.rows.size).toBe(0);
   });
