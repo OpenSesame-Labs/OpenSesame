@@ -1,5 +1,7 @@
 # Agent routines — standing automation outside CI
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 Fast CI remains the up-to-date PR merge gate: TypeScript, Bundle budgets and
 Rust. Nightly dev qualification and the weekly prerelease → mutation/security →
 publication graph now run in Actions against immutable candidate identities.
