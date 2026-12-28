@@ -72,35 +72,43 @@ it("stops on conflicting or unknown targets", () => {
   ])
     expect(decide("change", page)).toBeNull();
 });
-it("re-observes a changed form and refuses a now ambiguous action without any network", async () => {
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  try {
-    let changed = false;
-    const press = vi.fn(async () => true);
-    const submit = {
-      observe: async () => (changed ? button("Delete account") : save),
-      press,
-      fill: vi.fn(),
-    };
-    const input = {
-      observe: async () => next,
-      fill: async () => {
-        changed = true;
-        return true;
-      },
-      press,
-    };
-    expect(
-      await runForm("change", [
-        { port: submit, permit: "save" },
-        { port: input, permit: "new" },
-      ]),
-    ).toBe(false);
-    expect(changed).toBe(true);
-    expect(press).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
+it.each(["changed", "cleared", "prefilled"])(
+  "stops on a %s form without any network",
+  async (scenario) => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    try {
+      let changed = false;
+      const press = vi.fn(async () => true);
+      const submit = {
+        observe: async () =>
+          changed && scenario === "changed" ? button("Delete account") : save,
+        press,
+        fill: vi.fn(),
+      };
+      const input = {
+        observe: async () => ({
+          ...next,
+          filled:
+            scenario === "prefilled" || (changed && scenario !== "cleared"),
+        }),
+        fill: async () => {
+          changed = true;
+          return true;
+        },
+        press,
+      };
+      expect(
+        await runForm("change", [
+          { port: submit, permit: "save" },
+          { port: input, permit: "new" },
+        ]),
+      ).toBe(false);
+      expect(changed).toBe(scenario !== "prefilled");
+      expect(press).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);

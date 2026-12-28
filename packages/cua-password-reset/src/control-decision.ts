@@ -157,7 +157,10 @@ export async function runForm(task: Task, ports: PermittedControl[]) {
     const page: Control[] = [];
     for (const [i, c] of observed.entries()) {
       if (!c) return false;
-      page.push({ ...c, filled: used.has(i) || c.filled === true });
+      // A prefilled value has no proof of ownership. A cleared field
+      // invalidates our earlier action. Defer both cases to the person.
+      if (c.filled !== undefined && c.filled !== used.has(i)) return false;
+      page.push({ ...c, filled: used.has(i) });
     }
     const next = decide(task, page);
     if (!next) return false;
