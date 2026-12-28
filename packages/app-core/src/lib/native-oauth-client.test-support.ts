@@ -20,9 +20,7 @@ import { vaultStore } from "./vault/store.js";
 export const CLIENT_ID = "operator: café+client";
 export const CLIENT_SECRET = "vault:密碼 + client secret";
 export type ClientMethod =
-  | "none"
-  | "client_secret_basic"
-  | "client_secret_post";
+  "none" | "client_secret_basic" | "client_secret_post";
 function certificate() {
   const directory = mkdtempSync(join(tmpdir(), "native-oauth-client-"));
   execFileSync(
@@ -235,8 +233,11 @@ function tokenServer(
   });
   return server;
 }
-export async function nativeOAuthClientFixture(method: ClientMethod = "none") {
-  const local = await runtimeFixture();
+export async function nativeOAuthClientFixture(
+  method: ClientMethod = "none",
+  seal?: () => Promise<void>,
+) {
+  const local = await runtimeFixture(seal);
   const { directory, tls } = certificate();
   const requests: { path: string; authorization: string; body: string }[] = [];
   const entered = deferred<void>();
