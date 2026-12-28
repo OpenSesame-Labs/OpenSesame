@@ -1,37 +1,151 @@
-/**
- * `telemetry.external` — anonymous usage and error telemetry to an
- * operator-configured collector.
- *
- * This module registers nothing, and there is no Pages implementation
- * behind it: no collector client, no sampler, no queue, no error hook.
- * `lib/capabilities/ownership.ts` says the same thing ("`telemetry.external`
- * has no Pages code today at all — the module is the only thing that will
- * ever carry it"), and the classification map lists no source file for it.
- *
- * The id exists so an operator can *prohibit* it: a managed instance policy
- * that names `telemetry.external` as prohibited is meaningful only if the
- * id resolves, and a hardened distribution can then assert that nothing in
- * the build reaches a collector. Keeping the module empty is the strongest
- * form of that promise — a deployment that asks for no telemetry ships no
- * telemetry code.
- *
- * Any future collector belongs here and nowhere else: it must go through
- * `ctx.egress` with this capability's declared `external-service` class,
- * start from a `background-job` under the lease, and stop the moment the
- * lease aborts. Nothing may send before the capability is approved, and
- * nothing may queue while offline (the descriptor's offline limit).
- *
- * Egress: none. Side effects: none at import.
- */
-
-import type { CapabilityRuntime } from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
+/** No registration until a relay is configured and the loader approves the lease. */
+import type {
+  ApprovedCapabilityContext,
+  CapabilityRuntime,
+} from "@opensesame/app-core/lib/capabilities/runtime-contract.js";
+import { telemetryRelay } from "../../host/capability-artifacts.js";
 import { createActivation } from "../activation.js";
 
 export const CAPABILITY = "telemetry.external";
+type Action =
+  | "start"
+  | "navigate"
+  | "click"
+  | "error"
+  | "rejection"
+  | "hidden"
+  | "visible"
+  | "slow";
+
+function screenCategory() {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const path = location.pathname.slice(base.length);
+  if (path === "/vault") return "vault";
+  if (path.startsWith("/vault/")) return "item";
+  if (/^\/settings(?:\/|$)/.test(path)) return "settings";
+  return "other";
+}
+
+function domReady(start: number) {
+  const navigation = performance.getEntriesByType?.("navigation")[0];
+  const loaded =
+    navigation && "domContentLoadedEventEnd" in navigation
+      ? Number(navigation.domContentLoadedEventEnd)
+      : 0;
+  return Math.min(60000, Math.round((loaded || start) / 100) * 100);
+}
+
+function monitor(
+  ctx: ApprovedCapabilityContext,
+  origin: string,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return;
+  let session = crypto.randomUUID();
+  let start = performance.now();
+  let screen = screenCategory();
+  let sequence = 0;
+  let pending = 0;
+  const lastSent = new Map<Action, number>();
+  const ready = domReady(start);
+
+  function send(action: Action) {
+    const now = performance.now();
+    if (signal.aborted || !navigator.onLine || pending >= 6) return;
+    if (now - start >= 30 * 60_000 || sequence >= 500) {
+      session = crypto.randomUUID();
+      start = now;
+      sequence = 0;
+    }
+    // Bound repeated errors without losing a different action immediately after navigation.
+    if (now - (lastSent.get(action) ?? -Infinity) < 200) return;
+    lastSent.set(action, now);
+    const event = {
+      session,
+      sequence: sequence++,
+      action,
+      screen,
+      elapsed: Math.floor((now - start) / 100) * 100,
+      ready: action === "start" ? ready : undefined,
+    };
+    pending++;
+    void ctx.egress
+      .fetch(
+        `${origin}/events`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          cache: "no-store",
+          body: JSON.stringify(event),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        },
+        {
+          capability: CAPABILITY,
+          purpose: "an operator-configured telemetry collector",
+        },
+      )
+      .catch(() => undefined)
+      .finally(() => {
+        pending--;
+      });
+  }
+
+  function emit(action?: Action) {
+    const next = screenCategory();
+    if (screen !== next) {
+      screen = next;
+      send("navigate");
+    }
+    if (action) send(action);
+  }
+  emit("start");
+  const timer = window.setInterval(emit, 500);
+  signal.addEventListener("abort", () => window.clearInterval(timer), {
+    once: true,
+  });
+  window.addEventListener("click", () => emit("click"), {
+    capture: true,
+    signal,
+  });
+  window.addEventListener("error", () => emit("error"), { signal });
+  window.addEventListener("unhandledrejection", () => emit("rejection"), {
+    signal,
+  });
+  document.addEventListener(
+    "visibilitychange",
+    () => emit(document.hidden ? "hidden" : "visible"),
+    { signal },
+  );
+  if (
+    globalThis.PerformanceObserver?.supportedEntryTypes?.includes("longtask")
+  ) {
+    const observer = new PerformanceObserver((list) => {
+      if (list.getEntries().some((entry) => entry.duration >= 200))
+        emit("slow");
+    });
+    observer.observe({ type: "longtask" });
+    signal.addEventListener("abort", () => observer.disconnect(), {
+      once: true,
+    });
+  }
+}
 
 export const capabilityRuntime: CapabilityRuntime = {
   capability: CAPABILITY,
   async activate(ctx) {
-    return createActivation(ctx, CAPABILITY).handle();
+    const activation = createActivation(ctx, CAPABILITY);
+    const origin = telemetryRelay();
+    if (origin && !activation.disposed()) {
+      const lifetime = new AbortController();
+      activation.onDispose(() => lifetime.abort());
+      activation.register("background-job", {
+        id: "telemetry.external",
+        start: (signal) =>
+          monitor(ctx, origin, AbortSignal.any([signal, lifetime.signal])),
+      });
+    }
+    return activation.handle();
   },
 };

@@ -32,6 +32,7 @@ import { Link, useLocation } from "react-router";
 import { useComposition } from "../../bindings/capabilities.js";
 import { IconChevronRight } from "../../components/Icons.js";
 import { StatusMark } from "../../components/StatusMark.js";
+import { featureEnv, telemetryRelay } from "../../host/capability-artifacts.js";
 import { useIdentityConfigured } from "../../lib/use-configured.js";
 import { capabilityStatus } from "../../screens/capabilities/status.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
@@ -255,7 +256,7 @@ function CapabilitySection({
   const several = feature.capabilities.length > 1;
   const id = `feature-${feature.id}`;
   // A subheader over nothing is not drawn: no switch on this device (ADR 0158).
-  if (!isSwitchable(feature, plan, { identityApi })) return null;
+  if (!isSwitchable(feature, plan, featureEnv(identityApi))) return null;
   return (
     <section className="capsection" id={id} aria-labelledby={`${id}-title`}>
       <SectionHead
@@ -271,6 +272,13 @@ function CapabilitySection({
           onPropose={onPropose}
         />
       </SectionHead>
+      {feature.id === "telemetry" && telemetryRelay() ? (
+        <p>
+          Share a replayable timeline of screen categories, clicks, load time
+          and errors with {telemetryRelay()}. Page contents and input values
+          stay private.
+        </p>
+      ) : null}
       {several ? (
         <ul
           className="capsection__caps"
@@ -300,7 +308,7 @@ export function FeatureSections({
 }) {
   const { plan } = useComposition();
   const identityApi = useIdentityConfigured();
-  const context = { identityApi };
+  const context = featureEnv(identityApi);
   const features = FEATURES.map((feature) => shown(feature, plan, context));
   const first = features.find((feature) =>
     isSwitchable(feature, plan, context),

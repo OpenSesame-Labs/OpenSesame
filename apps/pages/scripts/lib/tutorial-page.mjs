@@ -79,36 +79,13 @@ export async function captureZoomedInstruction(
   target,
   keyboardHeight,
 ) {
-  const overflowCase =
-    target === "unlock.create-password" && keyboardHeight === 240;
+  const overflowCase = await page.locator(".coach__text.is-scrollable").count();
   const shots =
     process.env.TUTORIALS_SHOTS === "1" && process.env.TUTORIALS_OUT;
-  if (overflowCase)
-    await page.waitForFunction(() =>
-      document
-        .querySelector(".coach__text")
-        ?.classList.contains("is-scrollable"),
-    );
   if (shots)
     await page.screenshot({
       path: `${process.env.TUTORIALS_OUT}/${width}-${target}-${keyboardHeight}-zoomed-instruction.png`,
     });
-  if (target === "unlock.create-confirm" && keyboardHeight === 190) {
-    const cueStable = await page.evaluate(async () => {
-      const text = document.querySelector(".coach__text");
-      if (!text) return false;
-      let previous = text.classList.contains("is-scrollable");
-      let changes = 0;
-      for (let i = 0; i < 10; i += 1) {
-        await new Promise(requestAnimationFrame);
-        const current = text.classList.contains("is-scrollable");
-        if (current !== previous) changes += 1;
-        previous = current;
-      }
-      return changes < 2;
-    });
-    check(cueStable, "first vault: the scroll cue remains stable");
-  }
   if (!overflowCase) return;
   await checkInstructionTouchScroll(page, session, check);
   if (shots)

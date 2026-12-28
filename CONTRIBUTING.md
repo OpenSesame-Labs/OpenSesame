@@ -1,5 +1,7 @@
 # Contributing to OpenSesame
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and existing vault unlock.
+
 Thanks for helping. This page is the checklist; the reasoning behind each item
 is in [docs/contributing](docs/contributing/README.md), and the rules that gate
 a merge are in [`AGENTS.md`](AGENTS.md) — read §5 before your first change.

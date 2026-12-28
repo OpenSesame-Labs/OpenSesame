@@ -1,11 +1,6 @@
 import { bytesToB64url } from "@opensesame/sdk-browser";
 /** Genuine sealed stores and controlled completion boundaries for unlock lifetime tests. */
-import {
-  createItem,
-  parseTotp,
-  totpCode,
-  unwrapRawVaultKeyFromPassword,
-} from "@opensesame/vault-core";
+import { createItem, parseTotp, totpCode } from "@opensesame/vault-core";
 import { afterEach, beforeEach, vi } from "vitest";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { kvForgetAll, kvGet, kvSet } from "../kv.js";
@@ -20,11 +15,11 @@ import {
   vfsFlush,
   writeFile,
 } from "../vfs.js";
+import { sealTestVault, testVaultKey } from "./passkey.test-support.js";
 import { sealAuthenticatedManifest } from "./protection/manifest-auth.js";
 import { remoteCodeSeams } from "./remote-code.js";
 import type { VaultStore } from "./store.js";
 import {
-  PASSWORD,
   installStoreOperationsFixture,
   newStore,
 } from "./store-ops.fixture.js";
@@ -58,7 +53,7 @@ export function deferred() {
 
 async function populatedStore() {
   const store = newStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.saveItem(createItem("note", "Protected fixture item"));
   await writeFile("personal", MARKER_PATH, new TextEncoder().encode(MARKER));
   return store;
@@ -75,7 +70,7 @@ export async function pendingTotp(recovery = false) {
   );
   source.lock();
   const store = newStore();
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   return { store, code: () => totpCode(parseTotp(secret)), codes };
 }
 
@@ -86,7 +81,7 @@ export async function pendingLegacyTotp() {
   const key = tombFileKey("personal", HEADER_PATH);
   const header = JSON.parse(kvGet(key) ?? "null");
   header.unlocks.totp.selfItemId = undefined;
-  const root = await unwrapRawVaultKeyFromPassword(header, PASSWORD);
+  const root = await testVaultKey(header);
   try {
     const { factorConfiguration: _binding, ...legacy } = header.protection;
     header.protection = await sealAuthenticatedManifest(root, legacy);
@@ -95,7 +90,7 @@ export async function pendingLegacyTotp() {
   }
   kvSet(key, JSON.stringify(header));
   const store = newStore();
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   return { store, code };
 }
 
@@ -220,7 +215,7 @@ export async function trustedContacts(
     memberIds: people,
   });
   store.lock();
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   await store.confirmTotp(await code());
   return people;
 }
@@ -245,7 +240,7 @@ export async function pendingRemote() {
   await source.confirmCodeEnrollment("812457");
   source.lock();
   const store = newStore();
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   await store.requestSecondStepCode("email");
   return { store, verification, verify, code: "812457" };
 }
