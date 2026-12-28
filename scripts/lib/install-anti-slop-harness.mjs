@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const skill = join(root, "skills", "install-anti-slop");
-export const asset = join(skill, "assets", "anti-slop");
+export const plugin = join(root, "tools", "oxlint", "anti-slop");
 export const installer = join(skill, "scripts", "install.mjs");
 export const generator = join(skill, "scripts", "manifest.mjs");
 
@@ -53,6 +53,8 @@ export function install(args = []) {
   const result = run(installer, ["plugin", ...args], cwd);
   return { ...result, cwd, target: join(cwd, "plugin") };
 }
+
+export const asset = install().target;
 
 export const verify = (target, args = []) =>
   run(join(target, "verify.mjs"), args, target);

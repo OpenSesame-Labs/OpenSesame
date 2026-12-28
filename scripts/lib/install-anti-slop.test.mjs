@@ -7,7 +7,7 @@ import {
   fresh,
   install,
   installer,
-  root,
+  plugin,
   run,
   tree,
   verify,
@@ -109,21 +109,20 @@ describe("the installer refuses what it does not understand", () => {
 });
 
 describe("the license", () => {
-  const twin = join(root, "tools", "oxlint", "anti-slop");
   const text = (dir) => readFileSync(join(dir, "LICENSE"), "utf8");
 
   it("is the in-repo copy's text, byte for byte", () => {
-    expect(text(asset)).toBe(text(twin));
+    expect(text(asset)).toBe(text(plugin));
     expect(text(asset)).toContain("MIT License");
   });
 
-  it("makes a full install the in-repo plugin plus the three files only the asset carries", () => {
+  it("makes a full install the in-repo plugin plus the two files only an install carries", () => {
     const onlyHere = (file) =>
       file === "package.json" || file === "vitest.config.ts";
     const built = (file) =>
       file.startsWith("node_modules/") || file.startsWith(".turbo/");
     const expected = [
-      ...tree(twin).filter((file) => !onlyHere(file) && !built(file)),
+      ...tree(plugin).filter((file) => !onlyHere(file) && !built(file)),
       "MANIFEST.sha256",
       "verify.mjs",
     ].sort();
