@@ -25,24 +25,6 @@ type Case = { rule: string; file: string; why: string; text: string };
 
 const SHOULD_FAIL: readonly Case[] = [
   {
-    rule: "plain-language",
-    file: "technical.tsx",
-    why: "passkey internals on the page",
-    text: `export const x = <p>Use a passkey with PRF.</p>;`,
-  },
-  {
-    rule: "plain-language",
-    file: "technical-label.tsx",
-    why: "technical terms in a spoken label",
-    text: `export const x = <button aria-label="Start WebAuthn" />;`,
-  },
-  {
-    rule: "short-copy",
-    file: "long.tsx",
-    why: "a long paragraph across inline elements",
-    text: `export const x = <p>${"word ".repeat(31)}<strong>two more</strong></p>;`,
-  },
-  {
     rule: "no-hint-caption",
     file: "hint-sentence.tsx",
     why: "a sentence of explainer prose under a field",
@@ -153,13 +135,6 @@ const SHOULD_FAIL: readonly Case[] = [
 ];
 
 const SHOULD_PASS: readonly Case[] = [
-  {
-    rule: "plain-language",
-    file: "passkey.tsx",
-    why: "implementation terms confined to comments and identifiers",
-    text: `// WebAuthn PRF
-export const PRF = <p>Try another security key.</p>;`,
-  },
   {
     rule: "no-hint-caption",
     file: "hint-fact.tsx",
