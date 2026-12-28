@@ -3,8 +3,9 @@ import { readDeviceRows } from "../device-connector-records.js";
 import { createProject, setActiveProject } from "../projects.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { vfsFlush } from "../vfs.js";
 import {
@@ -22,7 +23,7 @@ import {
 
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 beforeEach(async () => {
-  fixture = await runtimeFixture();
+  fixture = await runtimeFixture(sealRuntimeVault);
 });
 afterEach(async () => {
   await fixture.close();
@@ -123,7 +124,7 @@ for (const kind of ["app", "node"] as const) {
       vaultStore.lock();
     });
     await expect(connection.forget()).rejects.toThrow();
-    await vaultStore.unlock(runtimePassword);
+    await vaultStore.unlockWithPasskey();
     expect(connection.metadata()).not.toBeNull();
     expect(readDeviceRows()).toHaveLength(1);
   });
@@ -138,7 +139,7 @@ for (const kind of ["app", "node"] as const) {
     );
     await setActiveProject(project.id);
     vaultStore.loadActiveProjectScope();
-    await vaultStore.create("different actual vault fixture password");
+    await sealTestVault(vaultStore);
     await expect(connection.forget()).rejects.toThrow(/vault/);
     expect(readDeviceRows()).toHaveLength(1);
     await setActiveProject("personal");

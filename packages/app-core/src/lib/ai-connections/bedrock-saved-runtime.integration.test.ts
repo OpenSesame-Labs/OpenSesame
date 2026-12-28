@@ -14,10 +14,10 @@ import {
 import { nativeOAuthGuard } from "../native-oauth-session.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vaultStore } from "../vault/store.js";
+import { initializeVaultCredentialCustody } from "../vault-credential-custody.js";
 import { vfsFlush } from "../vfs.js";
 import {
   BEDROCK_CREDENTIAL,
@@ -37,6 +37,7 @@ import {
 } from "./runtime.js";
 import { AI_CONNECTION_CLASSIFICATION, readAiConnection } from "./store.js";
 import { bindAiConnectionTransport } from "./transport.js";
+
 const closes: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of closes.splice(0).reverse()) await close();
@@ -56,7 +57,7 @@ function selected(id: string) {
     : null;
 }
 async function setup(withSession = true) {
-  const vault = await runtimeFixture();
+  const vault = await runtimeFixture(sealRuntimeVault);
   const http = await bedrockFixture(withSession, true);
   closes.push(vault.close, http.close);
   const capture = vi.fn(() => http.port);
@@ -121,7 +122,7 @@ async function coldReload() {
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 it.each([
