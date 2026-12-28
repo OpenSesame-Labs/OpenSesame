@@ -302,3 +302,35 @@ describe("reset run notice bridge", () => {
     expect(vaultResetRunFor("personal", "item-1")?.phase).toBe("in-progress");
   });
 });
+
+it("keeps the reset start through handoff and parking but not a replacement job", () => {
+  clearVaultResetRunsForTest();
+  const start = new Date("2026-01-01T00:00:00Z");
+  const later = new Date(start.getTime() + 45000);
+  setVaultResetRunPhase("personal", "mail", "queued", null, start, null);
+  setVaultResetRunPhase(
+    "personal",
+    "mail",
+    "in-progress",
+    null,
+    later,
+    "job-1",
+  );
+  setVaultResetRunPhase("personal", "mail", "needs-you", null, later);
+  expect(vaultResetRunFor("personal", "mail")).toMatchObject({
+    startedAt: start.toISOString(),
+    updatedAt: later.toISOString(),
+  });
+  setVaultResetRunPhase(
+    "personal",
+    "mail",
+    "in-progress",
+    null,
+    later,
+    "job-2",
+  );
+  expect(vaultResetRunFor("personal", "mail")?.startedAt).toBe(
+    later.toISOString(),
+  );
+  clearVaultResetRunsForTest();
+});
