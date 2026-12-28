@@ -38,12 +38,6 @@ export function newStore(): VaultStore {
   return store;
 }
 
-export async function unlockedStore(): Promise<VaultStore> {
-  const store = newStore();
-  await store.create(PASSWORD);
-  return store;
-}
-
 export async function passkeyStore(): Promise<VaultStore> {
   const store = newStore();
   await sealTestVault(store);
