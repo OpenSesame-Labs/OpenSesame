@@ -39,6 +39,7 @@ import {
 } from "./github-app-secret.js";
 import { startGithubRegistration } from "./github-app-vault-transport.js";
 import { listNotices } from "./notices.js";
+import { installTestPasskeys } from "./vault/passkey.test-support.js";
 import { type VaultState, vaultStore } from "./vault/store.js";
 import { vfsFlush, vfsSeams } from "./vfs.js";
 
@@ -208,7 +209,8 @@ describe("github app secret never rests in web storage", () => {
       }),
     );
     await atRestReady();
-    await vaultStore.enrollPin("48291037");
+    installTestPasskeys();
+    await vaultStore.enrollPasskey();
     await nativeApi();
     const guarded = vfsSeams.writeRawGuarded;
     if (!guarded) throw new Error("Missing guarded VFS write");
@@ -250,7 +252,7 @@ describe("github app secret never rests in web storage", () => {
     vaultStore.lock();
     await vfsFlush();
     vaultStore.prepareGuestUnlock(tomb);
-    await vaultStore.unlockWithPin("48291037");
+    await vaultStore.unlockWithPasskey();
     const refresh = vfsSeams.refreshRaw;
     let fail = true;
     if (!refresh) throw new Error("Missing VFS refresh");
@@ -302,7 +304,8 @@ describe("github app secret never rests in web storage", () => {
       }),
     );
     await atRestReady();
-    await vaultStore.enrollPin("48291037");
+    installTestPasskeys();
+    await vaultStore.enrollPasskey();
     await nativeApi();
     const save = vaultStore.saveItems.bind(vaultStore);
     let fail = true;

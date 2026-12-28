@@ -1,3 +1,4 @@
+import { installTestPasskeys } from "../../vault/passkey.test-support.js";
 /**
  * A duress decoy never destroys a sealed vault: a guest who enrolled a PIN
  * keeps their tomb whole when a trigger fires on the guest's unlock screen or
@@ -62,6 +63,8 @@ async function armDecoyTrigger(): Promise<void> {
 async function sealedGuest(store: VaultStore): Promise<string> {
   await store.createGuest();
   const tomb = store.activeTomb();
+  installTestPasskeys();
+  await store.enrollPasskey();
   await store.enrollPin(GUEST_PIN);
   await store.saveItem(createItem("account", "Guest keeps this"));
   await store.flushPendingWrites();
