@@ -5,6 +5,7 @@
  * stays in the item and out of every list, and a login keeps its binding when
  * its mailbox is changed.
  */
+
 import { createItem, syncInstalledTypes } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { kvDelete, kvGet, kvSet } from "../kv.js";
@@ -14,6 +15,7 @@ import {
   isMailboxItem,
   resetMailboxes,
 } from "../password-reset-mail.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -38,8 +40,6 @@ import {
   removeMailbox,
   updateMailbox,
 } from "./mailbox-store.js";
-
-const PASSWORD = "correct horse battery staple";
 
 const SERVER: MailboxDraft["server"] = {
   host: "mail.example.com",
@@ -69,7 +69,7 @@ beforeEach(async () => {
   wipe();
   kvDelete(LEGACY_RESET_EMAILS_KEY);
   store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
 });
 
 afterEach(async () => {
