@@ -1,6 +1,8 @@
 /**
- * Seed a legacy vault in a disposable page on the device's own origin.
- * The app opens the same encrypted storage and finds the vault locked.
+ * A vault sealed under a master password by the store, not by a screen (ADR
+ * 0180): the way a walk gets a wrap that travels to a second device. The
+ * fixture runs in a disposable page of the device's own origin, so the vault
+ * lands in that device's real encrypted storage and the app finds it locked.
  */
 import { fileURLToPath } from "node:url";
 import { bundle } from "./local-iam-rig.mjs";
@@ -12,15 +14,6 @@ let fixture = null;
 
 /** Seal a password vault on the device `context` belongs to, then close the page. */
 export async function seedPasswordVault(context, origin) {
-  return seedVault(context, origin, "password", SEEDED_PASSWORD);
-}
-
-/** Reproduce a PIN vault created before passkey-only setup. */
-export function seedPinVault(context, origin, pin) {
-  return seedVault(context, origin, "pin", pin);
-}
-
-async function seedVault(context, origin, kind, credential) {
   fixture ??= await bundle(
     fileURLToPath(new URL("../fixtures/vault-seed.ts", import.meta.url)),
     "VaultSeedFixture",
@@ -35,8 +28,8 @@ async function seedVault(context, origin, kind, credential) {
   await page.goto(`${origin}/fixture`);
   await page.addScriptTag({ content: fixture });
   await page.evaluate(
-    ([value, method]) => VaultSeedFixture.seed(value, method),
-    [credential, kind],
+    (password) => VaultSeedFixture.seed(password),
+    SEEDED_PASSWORD,
   );
   await page.close();
 }

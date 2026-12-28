@@ -1,5 +1,8 @@
-// Restore encrypted files with their original PIN or WebAuthn credential.
-// The .env and encrypted backup journeys both start before vault creation.
+// A vault that begins from a file (ADR 0188), on the production origin: the
+// front door's third road holds a backup or a `.env` file while the vault is
+// sealed, and the Import sheet opens on it by itself once the vault is open.
+// Real file chooser, real seal, real WebCrypto — and the proof that matters:
+// restoring a backup with its original passkey.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -15,32 +18,29 @@ import {
 import { createPage, equipPasskey, remindMeLater } from "./front-door.mjs";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
 import {
-  PIN,
   lockVault,
   openNewSecret,
   sealLocalOnly,
   unlockWithPasskey,
-  unlockWithPin,
   waitOpen,
 } from "./pages-journey.mjs";
 import { expect } from "./patient-expect.mjs";
 import { toTheList } from "./phone-vault.mjs";
-import { seedPinVault } from "./seeded-vault.mjs";
 
-/** A second PIN, so a restore that "worked" could not be the same key twice. */
-const TARGET_PIN = "13579246";
 const CANARY = { name: "Backup canary", secret: "s3cr3t-canary-value" };
 const ENV = { API_KEY: "sk-first-run-123", OTHER_TOKEN: "abc-first-run-456" };
-const WRONG_PIN_MESSAGE = "That credential did not unlock the vault.";
 
-/** A backup the Export key writes, from a vault sealed with `PIN`. */
-async function exportBackup(h, browser, ORIGIN, BASE, out) {
-  const { page, context } = await h.newPage(browser);
-  await seedPinVault(context, ORIGIN, PIN);
-  await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  await unlockWithPin(page);
+async function addSecret(page, { name, secret }) {
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Secret value", { exact: true }).fill(secret);
+  await page.getByRole("button", { name: "Save item", exact: true }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+}
+
+async function exportBackup(page, out) {
+  await sealLocalOnly(page);
   await openNewSecret(page);
-  await save(page, CANARY.name, CANARY.secret);
+  await addSecret(page, CANARY);
   await page.getByRole("button", { name: "Export" }).first().click();
   const sheet = page.getByRole("dialog", {
     name: "Export encrypted vault",
@@ -59,8 +59,7 @@ async function exportBackup(h, browser, ORIGIN, BASE, out) {
   ]);
   const file = path.join(out, "first-run-backup.json");
   await download.saveAs(file);
-  await context.close();
-  return { name: download.suggestedFilename(), text: fs.readFileSync(file) };
+  return { name: download.suggestedFilename(), file };
 }
 
 /** On the door: choose `file`, which then waits on the create page. */
@@ -111,55 +110,36 @@ async function openDoor(ctx) {
   return { page, context };
 }
 
-/** The backup's own PIN opens it; a well-formed PIN that is not its own opens nothing. */
-async function restoreWithPins(page, check, snap, step) {
-  const sheet = importSheet(page);
-  await sheet.getByText("the PIN", { exact: true }).waitFor();
-  check(true, "backup: the sheet says the backup opens with its PIN");
-  await snap(page, `${step}-restore-card`);
-
-  await sheet.getByLabel("PIN", { exact: true }).fill(TARGET_PIN);
-  await sheet.getByRole("button", { name: "Restore items" }).click();
-  await sheet
-    .getByRole("img", { name: WRONG_PIN_MESSAGE })
-    .waitFor({ timeout: 15000 });
-  check(true, "backup: a PIN that is not the backup's is refused");
-  check(
-    (await sheet.getByLabel("PIN", { exact: true }).inputValue()) === "",
-    "backup: the refused PIN is emptied from the field",
-  );
-
-  await sheet.getByLabel("PIN", { exact: true }).fill(PIN);
-  await sheet.getByRole("button", { name: "Restore items" }).click();
-  await sheet
-    .getByText("Restored", { exact: true })
-    .waitFor({ timeout: 20000 });
-  await snap(page, `${step}-restored`);
-  return closeAndRead(page, sheet);
-}
-
-/** F1: an OpenSesame backup, opened by its own PIN in a new vault. */
 async function walkBackup(ctx) {
-  const { h, browser, ORIGIN, BASE, OUT } = ctx;
+  const { h, ORIGIN, BASE, OUT } = ctx;
   h.setStep("F1-backup");
-  const backup = await exportBackup(h, browser, ORIGIN, BASE, OUT);
-  await restoreBackup(ctx, backup, "F1");
+  const { page, context } = await openDoor(ctx);
+  try {
+    const { name, file } = await exportBackup(page, OUT);
+    const { cdp } = await equipPasskey(page);
+    await cdp.send("Storage.clearDataForOrigin", {
+      origin: ORIGIN,
+      storageTypes: "all",
+    });
+    await page.goto(ORIGIN + BASE, { waitUntil: "networkidle" });
+    await createPage(page).waitFor();
+    await restoreBackup(ctx, { name, text: fs.readFileSync(file) }, "F1", page);
+  } finally {
+    await context.close();
+  }
 }
 
-async function restoreBackup(ctx, backup, step, resetPage) {
+async function restoreBackup(ctx, backup, step, page) {
   const { check, setStep, snap } = ctx.h;
   check(
     !backup.text.includes(CANARY.secret) && !backup.text.includes(CANARY.name),
     "the backup holds ciphertext only",
   );
-  const page = resetPage ?? (await openDoor(ctx)).page;
   await chooseFile(page, check, backup, "backup");
   await snap(page, `${step}-seal-holding-backup`);
   await sealLocalOnly(page);
   await sheetOpensByItself(page, check, "backup");
-  const vault = resetPage
-    ? await restorePasskey(page)
-    : await restoreWithPins(page, check, snap, step);
+  const vault = await restorePasskey(page);
   check(
     vault.includes(`${CANARY.name}.secret`),
     "backup: the item sealed in the other vault is here, opened by its original credential",
@@ -184,7 +164,6 @@ async function restoreBackup(ctx, backup, step, resetPage) {
   }
   setStep(`${step}-at-rest`);
   await checkNothingInTheClear(page, check, [CANARY.secret, CANARY.name]);
-  if (!resetPage) await page.context().close();
 }
 
 async function restorePasskey(page) {
@@ -278,13 +257,6 @@ async function connect(page) {
   await expect(sheet).toBeHidden();
 }
 
-async function save(page, name, secret) {
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Secret value", { exact: true }).fill(secret);
-  await page.getByRole("button", { name: "Save item", exact: true }).click();
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-}
-
 async function reopenFileSync(page, origin, base) {
   await lockVault(page);
   await page.goto(origin + base, { waitUntil: "networkidle" });
@@ -312,7 +284,7 @@ export async function walkSyncedBackup(ctx) {
     await createSynced(page);
     const initial = await read(page);
     await nativeVisit(page, BASE, "vault/new/secret");
-    await save(page, OLD, FIRST);
+    await addSecret(page, { name: OLD, secret: FIRST });
     const itemPath = new URL(page.url()).pathname.slice(BASE.length);
     await expect
       .poll(async () => changedBody(await read(page), initial))
@@ -322,7 +294,7 @@ export async function walkSyncedBackup(ctx) {
     await reopenFileSync(page, ORIGIN, BASE);
     await nativeVisit(page, BASE, itemPath);
     await page.getByRole("link", { name: "Edit", exact: true }).click();
-    await save(page, CANARY.name, CANARY.secret);
+    await addSecret(page, CANARY);
     await expect
       .poll(async () => changedBody(await read(page), created))
       .toBe(true);
@@ -337,7 +309,7 @@ export async function walkSyncedBackup(ctx) {
       page.getByRole("button", { name: "Sync to file", exact: true }),
     ).toBeFocused();
     await nativeVisit(page, BASE, "vault/new/secret");
-    await save(page, "After disconnect", "fixture-new-secret");
+    await addSecret(page, { name: "After disconnect", secret: "new-value" });
     await expect(page.getByLabel("Vault backup")).toBeVisible();
     h.check((await read(page)) === edited, "Stop sync preserves the last file");
     await reconnectFromReminder(page);
