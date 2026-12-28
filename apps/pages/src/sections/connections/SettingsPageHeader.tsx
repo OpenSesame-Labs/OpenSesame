@@ -86,6 +86,11 @@ export function SettingsPageHeader({
               providerId={provider.id}
               displayName={provider.displayName}
               showSetupHint={provider.id === "github"}
+              guideTarget={
+                provider.id === "github"
+                  ? "connections.github.backup"
+                  : undefined
+              }
             />
           ) : null}
           {canForgetApp ? <GithubAppForgetButton /> : null}

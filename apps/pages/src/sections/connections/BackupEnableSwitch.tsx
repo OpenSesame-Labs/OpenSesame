@@ -32,10 +32,12 @@ export function BackupEnableSwitch({
   providerId,
   displayName,
   showSetupHint = false,
+  guideTarget,
 }: {
   providerId: string;
   displayName: string;
   showSetupHint?: boolean;
+  guideTarget?: "connections.github.backup" | undefined;
 }) {
   useSettingsEpoch();
   const [target, setTarget] = useState<BackupTargetView | null>(null);
@@ -73,10 +75,9 @@ export function BackupEnableSwitch({
   const enabled = bound
     ? target.enabled
     : !needsGithubTarget && isHistorySelected(providerId);
-  const guideRef = useOptionalGuideTarget<HTMLButtonElement>(
-    providerId === "github" ? "connections.github.backup" : undefined,
-    { ready: enabled && !busy },
-  );
+  const guideRef = useOptionalGuideTarget<HTMLButtonElement>(guideTarget, {
+    ready: enabled && !busy,
+  });
   if (!historyToggleable(providerId)) return null;
   const label =
     bound || providerId === "github"
