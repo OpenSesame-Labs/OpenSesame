@@ -1,17 +1,11 @@
-import {
-  resolveGuideTargetElement,
-  subscribeToGuideTargets,
-} from "@opensesame/app-core/tutorial/registry/targets.js";
+import { resolveGuideTargetElement } from "@opensesame/app-core/tutorial/registry/targets.js";
 import { isPointable } from "@opensesame/app-core/tutorial/registry/visible-target.js";
-import type { GuideTourView } from "@opensesame/guide-runtime";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
-  useCallback,
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { contextMenuOpen, statusBubbleOpen } from "../../lib/keymap-targets.js";
 import type { SupportController } from "../session.js";
@@ -20,73 +14,6 @@ import { focusIsElsewhere, inView } from "./scroll-renderer.js";
 
 /** How long a step change glides, matching `--coach-glide` in the stylesheet. */
 const GLIDE_MS = 300;
-
-/** The validation hint associated with a first-vault PIN field, if any. */
-export function firstVaultPinFeedback(target: GuideTourView["target"]): string {
-  if (
-    target !== "unlock.seal-pin-entry" &&
-    target !== "unlock.seal-pin-confirm"
-  )
-    return "";
-  const node = resolveGuideTargetElement(target);
-  const id = node?.getAttribute("aria-describedby");
-  return id
-    ? (node?.ownerDocument.getElementById(id)?.textContent?.trim() ?? "")
-    : "";
-}
-
-/** A PIN step advances only when the unlock form says the field is ready. */
-export function useFirstVaultPinStep(
-  tour: GuideTourView,
-  firstVault: boolean,
-): GuideTourView {
-  const target =
-    firstVault &&
-    (tour.target === "unlock.seal-pin-entry" ||
-      tour.target === "unlock.seal-pin-confirm")
-      ? tour.target
-      : null;
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      if (target === null) return () => {};
-      const observer = new MutationObserver(listener);
-      const refresh = () => {
-        observer.disconnect();
-        const node = resolveGuideTargetElement(target);
-        if (node)
-          observer.observe(node.parentElement ?? node, {
-            attributes: true,
-            attributeFilter: ["data-guide-pin-ready", "aria-describedby"],
-            childList: true,
-            characterData: true,
-            subtree: true,
-          });
-        listener();
-      };
-      const unsubscribe = subscribeToGuideTargets(refresh);
-      refresh();
-      return () => {
-        unsubscribe();
-        observer.disconnect();
-      };
-    },
-    [target],
-  );
-  const snapshot = useCallback(() => {
-    if (
-      target === null ||
-      resolveGuideTargetElement(target)?.getAttribute(
-        "data-guide-pin-ready",
-      ) === "true"
-    )
-      return null;
-    return firstVaultPinFeedback(target);
-  }, [target]);
-  const blocked = useSyncExternalStore(subscribe, snapshot, () => null);
-  return blocked !== null
-    ? { ...tour, action: true, message: blocked || tour.message }
-    : tour;
-}
 
 /** A text field's Escape is the field's own way out; anything else is ours. */
 function editable(target: EventTarget | null): boolean {
