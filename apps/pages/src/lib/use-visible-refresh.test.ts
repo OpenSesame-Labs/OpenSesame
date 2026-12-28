@@ -59,3 +59,24 @@ it("waits for a live read to finish and suspends the fallback while hidden", asy
   await vi.advanceTimersByTimeAsync(9000);
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+it("keeps local refreshes active offline while remote reads wait for reconnect", async () => {
+  vi.useFakeTimers();
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const local = vi.fn();
+  const remote = vi.fn();
+  renderHook(() =>
+    useVisibleRefresh(local, { fallbackMs: 5000, allowOffline: true }),
+  );
+  renderHook(() => useVisibleRefresh(remote, { fallbackMs: 5000 }));
+  expect(local).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  window.dispatchEvent(new Event("offline"));
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(local).toHaveBeenCalledTimes(2);
+  expect(remote).not.toHaveBeenCalled();
+  online.mockReturnValue(true);
+  window.dispatchEvent(new Event("online"));
+  expect(local).toHaveBeenCalledTimes(2);
+  expect(remote).toHaveBeenCalledTimes(1);
+});

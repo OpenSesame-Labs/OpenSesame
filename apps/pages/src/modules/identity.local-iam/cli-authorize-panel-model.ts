@@ -2,6 +2,7 @@ import { readCliAppIntegrationBearer } from "@opensesame/app-core/lib/cli-app-in
 import type { CliAppPasskeyReady } from "@opensesame/app-core/lib/cli-app-integration/webauthn-credential.js";
 import { localNetworkFetch } from "@opensesame/app-core/lib/local-network-fetch.js";
 import { loadSettings } from "@opensesame/app-core/lib/settings.js";
+import { isLoopbackUrl } from "@opensesame/app-core/lib/urls.js";
 import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { useVisibleRefresh } from "../../lib/use-visible-refresh.js";
@@ -152,7 +153,11 @@ export function useCliAuthorizePanel() {
     setLoadError(pending.loadError);
     setRow(pending.row);
   }, []);
-  useVisibleRefresh(refresh, { enabled: !busy, fallbackMs: PENDING_POLL_MS });
+  useVisibleRefresh(refresh, {
+    enabled: !busy,
+    fallbackMs: PENDING_POLL_MS,
+    allowOffline: isLoopbackUrl(daemonOrigin() ?? ""),
+  });
 
   async function finish(decision: "approve" | "deny", humanProof?: string) {
     if (!row || busy) return;

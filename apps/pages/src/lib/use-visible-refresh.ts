@@ -10,10 +10,12 @@ export function useVisibleRefresh(
     initial = true,
     fallbackMs,
     enabled = true,
+    allowOffline = false,
   }: {
     initial?: boolean;
     fallbackMs?: number | undefined;
     enabled?: boolean;
+    allowOffline?: boolean;
   } = {},
 ): void {
   useEffect(() => {
@@ -23,7 +25,8 @@ export function useVisibleRefresh(
     let timer: number | undefined;
     let running = false;
     const visible = () =>
-      document.visibilityState !== "hidden" && navigator.onLine !== false;
+      document.visibilityState !== "hidden" &&
+      (allowOffline || navigator.onLine !== false);
     const pause = () => window.clearTimeout(timer);
     const schedule = () => {
       if (fallbackMs && !signal.aborted && visible())
@@ -41,8 +44,8 @@ export function useVisibleRefresh(
       }
     }
     document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", refresh);
-    window.addEventListener("offline", pause);
+    if (!allowOffline) window.addEventListener("online", refresh);
+    if (!allowOffline) window.addEventListener("offline", pause);
     if (initial) void refresh();
     else schedule();
     return () => {
@@ -52,5 +55,5 @@ export function useVisibleRefresh(
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", pause);
     };
-  }, [read, initial, fallbackMs, enabled]);
+  }, [read, initial, fallbackMs, enabled, allowOffline]);
 }
