@@ -299,7 +299,7 @@ export const IDENTITY_HELP: readonly HelpTopic[] = [
     id: "help.identity.account.add",
     title: "How do I let someone sign in?",
     answer:
-      "In Identity → Providers, select Add a sign-in provider. Choose a service or enter your own provider’s details.",
+      "Add a sign-in provider with the + button in Identity → Providers. Choose a service or enter your own provider’s details.",
     routes: [],
     goal: "identity.account.add",
     keywords: [
@@ -329,7 +329,7 @@ export const IDENTITY_HELP: readonly HelpTopic[] = [
     id: "help.account.register",
     title: "How do I register a new account?",
     answer:
-      "Open Identity → Providers → Add a sign-in provider. You can also choose a provider during setup.",
+      "Add a sign-in provider with the + button in Identity → Providers. You can also choose a provider during setup.",
     routes: [],
     goal: "identity.account.add",
     keywords: [
