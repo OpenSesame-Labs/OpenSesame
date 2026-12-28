@@ -3,11 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readVaultFile } from "@opensesame/vault-core";
 import { expect, it, vi } from "vitest";
+import { seedPasskeyVault } from "./passkey-vault.test-support.js";
 import { runCli } from "./run.js";
 import { releaseVaultKv } from "./vault-kv.js";
 import { readVaultTree } from "./vault-tree.test-support.js";
-
-const PASSWORD = "shared operator password for customer vault test";
 
 async function run(argv: string[], stateDir: string, answers: string[]) {
   let out = "";
@@ -41,7 +40,7 @@ async function run(argv: string[], stateDir: string, answers: string[]) {
   }
 }
 
-it("keeps two CLI vault roots separate even under the same master password", async () => {
+it("keeps two CLI vault roots separate with the same authenticator", async () => {
   const directory = await mkdtemp(join(tmpdir(), "os-cli-customer-vault-"));
   const customerA = join(directory, "customer-a");
   const customerB = join(directory, "customer-b");
@@ -50,17 +49,18 @@ it("keeps two CLI vault roots separate even under the same master password", asy
       [customerA, "Customer A", "customer-a-private-value"],
       [customerB, "Customer B", "customer-b-private-value"],
     ]) {
+      await seedPasskeyVault(stateDir ?? "");
       const created = await run(
         ["vault", "new", "secret", "--name", name ?? ""],
         stateDir ?? "",
-        [PASSWORD, PASSWORD, secret ?? ""],
+        [secret ?? ""],
       );
       expect(created.code).toBe(0);
       expect(created.out + created.err).not.toContain(secret);
       const exported = await run(
         ["vault", "export", "--out", join(stateDir ?? "", "export.json")],
         stateDir ?? "",
-        [PASSWORD],
+        [],
       );
       expect(exported.code).toBe(0);
       expect(await readVaultTree(stateDir ?? "")).not.toContain(secret);
@@ -72,9 +72,7 @@ it("keeps two CLI vault roots separate even under the same master password", asy
     expect(partsA.header).not.toEqual(partsB.header);
     const swapped = join(directory, "swapped.json");
     await writeFile(swapped, JSON.stringify({ ...partsA, body: partsB.body }));
-    const refused = await run(["vault", "verify", swapped], customerA, [
-      PASSWORD,
-    ]);
+    const refused = await run(["vault", "verify", swapped], customerA, []);
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("Not a readable vault file");
     expect(refused.out + refused.err).not.toContain("customer-a-private-value");
@@ -82,12 +80,12 @@ it("keeps two CLI vault roots separate even under the same master password", asy
     const ownA = await run(
       ["vault", "ls", join(customerA, "export.json")],
       customerA,
-      [PASSWORD],
+      [],
     );
     const ownB = await run(
       ["vault", "ls", join(customerB, "export.json")],
       customerB,
-      [PASSWORD],
+      [],
     );
     expect(ownA.code).toBe(0);
     expect(ownB.code).toBe(0);

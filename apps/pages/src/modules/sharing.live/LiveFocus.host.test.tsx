@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useLandWhenSettled } from "./live-focus.js";
 import {
   asked,
   enter,
@@ -15,6 +16,28 @@ import {
 
 installLiveFocusTests();
 
+/** A 640px pane that scrolls, under a 52px sticky strip, holding one control. */
+function phonePane(controlTop: number, scrolled: number): HTMLElement {
+  const pane = document.body.firstElementChild;
+  if (!(pane instanceof HTMLElement)) throw new Error("no pane to scroll");
+  const strip = pane.appendChild(document.createElement("nav"));
+  strip.className = "page-index";
+  strip.style.position = "sticky";
+  pane.style.overflowY = "auto";
+  Object.defineProperty(pane, "scrollHeight", { value: 2000 });
+  Object.defineProperty(pane, "clientHeight", { value: 640 });
+  pane.scrollTop = scrolled;
+  const rect = (top: number, height: number) => new DOMRect(0, top, 0, height);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      if (this === pane) return rect(0, 640);
+      if (this === strip) return rect(0, 52);
+      return rect(controlTop - pane.scrollTop, 44);
+    },
+  );
+  return pane;
+}
+
 describe("the keyboard after the host's swaps", () => {
   it("lands on the copy key when Start opens the session, and on the form when End closes it", async () => {
     const panel = await host();
@@ -28,24 +51,7 @@ describe("the keyboard after the host's swaps", () => {
 
   it("brings the copy key out from under the phone's sticky strip when Start shortens the page", async () => {
     const panel = await host();
-    const pane = document.body.firstElementChild;
-    if (!(pane instanceof HTMLElement)) throw new Error("no pane to scroll");
-    const strip = pane.appendChild(document.createElement("nav"));
-    strip.className = "page-index";
-    strip.style.position = "sticky";
-    pane.style.overflowY = "auto";
-    Object.defineProperty(pane, "scrollHeight", { value: 2000 });
-    Object.defineProperty(pane, "clientHeight", { value: 640 });
-    pane.scrollTop = 100;
-    const rect = (top: number, height: number) =>
-      new DOMRect(0, top, 0, height);
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        if (this === pane) return rect(0, 640);
-        if (this === strip) return rect(0, 52);
-        return rect(98 - pane.scrollTop, 44);
-      },
-    );
+    const pane = phonePane(98, 100);
     press(panel.getByRole("button", { name: "Share this vault" }));
     await landsOn(await panel.findByRole("button", { name: "Copy the link" }));
     expect(pane.scrollTop).toBe(38);
@@ -76,6 +82,21 @@ describe("the keyboard after the host's swaps", () => {
       name: "Copy the reply code for Ada",
     });
     await landsOn(reply);
+  });
+
+  it("lifts a field that kept the keyboard off the phone's bottom edge when its form settles", async () => {
+    await host();
+    const pane = phonePane(604, 0);
+    const field = pane.appendChild(document.createElement("input"));
+    act(() => field.focus());
+    const { rerender } = renderHook(
+      ({ busy }) => useLandWhenSettled(busy, () => field),
+      { initialProps: { busy: true } },
+    );
+    expect(pane.scrollTop).toBe(0);
+    rerender({ busy: false });
+    await landsOn(field);
+    expect(pane.scrollTop).toBe(16);
   });
 
   it("returns to the request field after Turn away, and after a code it cannot read", async () => {
