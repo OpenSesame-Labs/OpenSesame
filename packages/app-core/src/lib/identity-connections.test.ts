@@ -2,7 +2,7 @@ import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import type { PagePort } from "../ports.js";
-import { createTestHost } from "../test-host.js";
+import { createTestHost, memoryStorage } from "../test-host.js";
 import {
   readDeviceRows,
   readDeviceSecrets,
@@ -16,11 +16,6 @@ import {
   operatorUpstream,
 } from "./federation.js";
 import {
-  getIdentityConnectionRuntime,
-  writeIdentityConnection,
-} from "./identity-connections-store.js";
-import { projectIdentityTrust } from "./identity-connections-trust.js";
-import {
   beginIdentityConnectionSignIn,
   identityConnectionDraft,
   identityConnectionProblems,
@@ -30,6 +25,11 @@ import {
   saveIdentityConnection,
   testIdentityConnection,
 } from "./identity-connections.js";
+import {
+  getIdentityConnectionRuntime,
+  writeIdentityConnection,
+} from "./identity-connections-store.js";
+import { projectIdentityTrust } from "./identity-connections-trust.js";
 import * as enterprise from "./identity-enterprise.js";
 import { kvForgetAll, kvSeams } from "./kv.js";
 import { signInMethods } from "./settings.js";
@@ -56,25 +56,6 @@ function discovery() {
 const navigation: string[] = [];
 const disk = new Map<string, string>();
 const memory = new Map<string, string>();
-function memoryStorage(): Storage {
-  const values = new Map<string, string>();
-  return {
-    get length() {
-      return values.size;
-    },
-    key: (i) => [...values.keys()][i] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
-      values.set(key, value);
-    },
-    removeItem: (key) => {
-      values.delete(key);
-    },
-    clear: () => {
-      values.clear();
-    },
-  };
-}
 function testPage(search = ""): PagePort {
   return {
     location: {

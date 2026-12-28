@@ -2,9 +2,9 @@ import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureHost } from "../host.js";
 import type { PagePort } from "../ports.js";
-import { createTestHost } from "../test-host.js";
-import { readFederationSessionJson } from "./federation-session-store.js";
+import { createTestHost, memoryStorage } from "../test-host.js";
 import { completeSignIn, loadSession, saveSession } from "./federation.js";
+import { readFederationSessionJson } from "./federation-session-store.js";
 import {
   beginIdentityConnectionSignIn,
   listIdentityConnections,
@@ -34,25 +34,6 @@ const workos = {
 const disk = new Map<string, string>();
 const navigations: string[] = [];
 
-function storage(): Storage {
-  const values = new Map<string, string>();
-  return {
-    get length() {
-      return values.size;
-    },
-    key: (index) => [...values.keys()][index] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
-      values.set(key, value);
-    },
-    removeItem: (key) => {
-      values.delete(key);
-    },
-    clear: () => {
-      values.clear();
-    },
-  };
-}
 function page(search = ""): PagePort {
   const port: PagePort = {
     location: {
@@ -113,8 +94,8 @@ beforeEach(async () => {
   disk.clear();
   navigations.length = 0;
   kvForgetAll();
-  vi.stubGlobal("localStorage", storage());
-  vi.stubGlobal("sessionStorage", storage());
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("sessionStorage", memoryStorage());
   configureHost(createTestHost({ page: page() }));
   vi.spyOn(kvSeams, "kvGet").mockImplementation((key) => disk.get(key) ?? null);
   vi.spyOn(kvSeams, "kvSetDurable").mockImplementation(async (key, value) => {
