@@ -100,6 +100,7 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
     id: "connection.repair",
     title: "Repair a broken connection",
     routes: [],
+    requires: ["connections.any"],
     guide: [
       "guide/1",
       'goal "connection.repair"',

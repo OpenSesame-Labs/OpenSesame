@@ -114,15 +114,23 @@ describe("the Access, Connections and Identity tours", () => {
     expect(ids(true)).toContain("connection.revoke.confirm");
   });
 
-  it("offer the revoke tour only while a connection is on the page", () => {
+  it("offer the revoke and repair tours only while a connection is on the page", () => {
     const ids = (holds: (predicate: string) => boolean) =>
       tutorialLibrary("/connections", { holds }).flatMap((group) =>
         group.tutorials.map((entry) => entry.goal.id),
       );
-    expect(ids((p) => p !== "connections.any")).not.toContain(
-      "connection.revoke",
-    );
-    expect(ids(() => true)).toContain("connection.revoke");
+    for (const tour of ["connection.revoke", "connection.repair"]) {
+      expect(ids((p) => p !== "connections.any")).not.toContain(tour);
+      expect(ids(() => true)).toContain(tour);
+    }
+  });
+
+  it("asks for the bell in the bottom bar tour, which every vault has", () => {
+    const waits =
+      guideGoal("shell.statusline")?.guide.match(/^wait target .*/gm);
+    expect(waits).toEqual([
+      'wait target "shell.notifications" event=activate timeout=60000',
+    ]);
   });
 
   it("offers the attention tour only when its panel is present", () => {
