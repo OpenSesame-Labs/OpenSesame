@@ -29,7 +29,12 @@ import {
 } from "./page-fns";
 import type { Grants, Landed, PagesFactory, StepPages } from "./ports";
 import type { RunnerSettings } from "./settings";
-import { pfAccount, pfChangeFinished, pfStandard } from "./standard-page";
+import {
+  pfAccount,
+  pfChangeFinished,
+  pfFormReader,
+  pfStandard,
+} from "./standard-page";
 import { type Tab, delay, injectorFor, loaded, press, stillOf } from "./tab";
 
 const LOAD_MS = 30_000;
@@ -103,6 +108,7 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
   return {
     captureSupported: false,
     async standard(url, task, action) {
+      await inject(pfFormReader, [], 0);
       const result = action
         ? await inject(pfStandard, [url, task, action], 0)
         : await inject(pfStandard, [url, task], 0);

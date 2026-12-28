@@ -40,6 +40,7 @@ import {
   resetSupport,
   showQuestions,
   supportLifecycleSeams,
+  waitForPanelToClose,
 } from "./support-test-harness.js";
 
 afterEach(() => {
@@ -54,9 +55,7 @@ describe("support panel", () => {
     const { affordance, panel } = await openPanel(user);
 
     await user.click(within(panel).getByRole("button", { name: "Close" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
-    );
+    await waitForPanelToClose();
     expect(document.activeElement).toBe(affordance);
   });
 
@@ -91,12 +90,9 @@ describe("support panel", () => {
     try {
       mount(fakeAgentAnswering("Anything."));
       await openPanel(user);
-      fireEvent.keyDown(document.activeElement ?? document.body, {
-        key: "Escape",
-      });
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
-      );
+      const focused = document.activeElement ?? document.body;
+      fireEvent.keyDown(focused, { key: "Escape" });
+      await waitForPanelToClose();
       // The keymap bails while a modal dialog is up, so Escape never reached
       // the vault — no search closed, and nothing locked.
       expect(acted).toEqual([]);
@@ -430,9 +426,7 @@ describe("support panel", () => {
 
     lockTheVault();
 
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Support" })).toBeNull(),
-    );
+    await waitForPanelToClose();
     expect(built.destroyed()).toBe(true);
     // The agent session went with it, and so did every overlay it drew.
     expect(built.agent.destroyed()).toBe(true);
