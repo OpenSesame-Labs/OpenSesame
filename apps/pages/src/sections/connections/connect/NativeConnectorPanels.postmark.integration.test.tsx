@@ -1,24 +1,15 @@
 /** @vitest-environment jsdom */
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import type { ServerResponse } from "node:http";
-import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
 import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
-import { nativeConnectorDriver } from "@opensesame/app-core/lib/native-connector-drivers.js";
 import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
-import { tlsFetch } from "@opensesame/app-core/lib/native-s3-backup.test-support.js";
-import type { BoundaryValue } from "@opensesame/os-domain";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NativeConnectorPanels } from "./NativeConnectorPanels.js";
+import { oracle, saved } from "./native-collection.test-support.js";
 import {
-  connectorIntegration,
   installConnectorIntegration,
   integrationProvider,
 } from "./native-connector-integration.test-support.js";
@@ -40,128 +31,27 @@ const second = {
 };
 const body = { TotalCount: 194, Messages: [first, second] };
 
-const closed: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const close of closed.splice(0)) await close();
-});
-function certificate() {
-  const directory = mkdtempSync(join(tmpdir(), "postmark-resource-"));
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      join(directory, "key.pem"),
-      "-out",
-      join(directory, "cert.pem"),
-    ],
-    { stdio: "ignore" },
-  );
-  return {
-    directory,
-    key: readFileSync(join(directory, "key.pem")),
-    cert: readFileSync(join(directory, "cert.pem")),
-  };
-}
-function deferred() {
-  let resolve: () => void = () => {};
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-/** Independent fixed-route/auth oracle with real pinned HTTPS streamed bodies. */
-async function oracle() {
-  const tls = certificate();
-  const fixture = connectorIntegration();
-  const requests: { path: string; authorized: boolean; emptyBody: boolean }[] =
-    [];
-  let write = (response: ServerResponse) => response.end(JSON.stringify(body));
-  const server = createServer(tls, async (request, response) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(Buffer.from(chunk));
-    const authorized =
-      request.method === "GET" &&
-      request.headers["x-postmark-server-token"] === apiKey &&
-      request.headers.accept === "application/json" &&
-      request.headers.authorization === undefined &&
-      request.headers.cookie === undefined &&
-      [
-        "/server",
-        "/messages/outbound?count=20&offset=0&messagestream=outbound",
-      ].includes(request.url ?? "");
-    const emptyBody = Buffer.concat(chunks).length === 0;
-    requests.push({ path: request.url ?? "", authorized, emptyBody });
-    response.setHeader("content-type", "application/json");
-    if (!authorized || !emptyBody) {
-      response.writeHead(403);
-      response.end("{}");
-      return;
-    }
-    if (request.url === "/server")
-      response.end(JSON.stringify({ ID: 1, Name: "Owned Postmark server" }));
-    else write(response);
-  });
-  closed.push(async () => {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    rmSync(tls.directory, { recursive: true, force: true });
-  });
-  await once(server.listen(0, "127.0.0.1"), "listening");
-  const address = server.address();
-  if (!address || !(address instanceof Object))
-    throw new Error("Missing TCP oracle address");
-  const fetcher = tlsFetch(tls.cert);
-  fixture.route.respond = async (request) => {
-    const url = new URL(request.url);
-    if (url.origin !== "https://api.postmarkapp.com")
-      throw new Error("Unexpected original provider origin");
-    return fetcher(
-      new URL(url.pathname + url.search, `https://127.0.0.1:${address.port}`),
-      request,
-    );
-  };
-  return {
-    fixture,
-    requests,
-    reply: (value: BoundaryValue, status = 200) => {
-      write = (response) => {
-        response.writeHead(status);
-        return response.end(JSON.stringify(value));
-      };
-    },
-    hold: (respond: (response: ServerResponse) => void) => {
-      write = (response) => {
-        respond(response);
-        return response;
-      };
-    },
-  };
-}
-async function saved() {
-  const view = await configureNativeApiConnector({
-    providerId: "postmark",
-    displayName: "Outbound mail",
-    parameters: {},
-    credentials: { api_key: apiKey },
-  });
-  const driver = nativeConnectorDriver("api-key", "postmark");
-  return {
-    view,
-    driver,
-    read: () => driver.invoke(view.connectionId, "provider.messages.read", {}),
-  };
-}
+const draft = {
+  providerId: "postmark",
+  displayName: "Outbound mail",
+  parameters: {},
+  credentials: { api_key: apiKey },
+};
+const c = {
+  draft,
+  resource: "messages",
+  origin: "https://api.postmarkapp.com",
+  headers: {
+    "x-postmark-server-token": apiKey,
+    accept: "application/json",
+    authorization: undefined,
+  },
+  verify: { path: "/server", reply: { ID: 1, Name: "Owned Postmark server" } },
+  path: "/messages/outbound?count=20&offset=0&messagestream=outbound",
+  body,
+  streamStart: '{"TotalCount":1,"Messages":[',
+  streamField: "MessageID",
+};
 function mount(onFlash = vi.fn()) {
   render(
     <MemoryRouter>
@@ -176,7 +66,7 @@ function mount(onFlash = vi.fn()) {
   return onFlash;
 }
 it("reads actual native outbound records from saved shared form and cold sealed reload", async () => {
-  const o = await oracle();
+  const o = await oracle(c);
   mount();
   await userEvent.type(screen.getByLabelText("Postmark API key"), apiKey);
   await userEvent.click(
@@ -222,9 +112,8 @@ it("reads actual native outbound records from saved shared form and cold sealed 
   ).toContain("Followup — Queued");
 });
 it("returns an actual empty collection as zero resources, not fabricated items", async () => {
-  const o = await oracle();
-  const s = await saved();
-  o.reply({ TotalCount: 0, Messages: [] });
+  const s = await saved(c);
+  s.reply({ TotalCount: 0, Messages: [] });
   expect(await s.read()).toEqual({
     label: "Showing 0 of 0 messages in outbound stream",
     items: [],
@@ -248,9 +137,8 @@ it.each([
 ])(
   "refuses malformed, oversized, duplicate or credential-reflecting typed results %#",
   async (invalid) => {
-    const o = await oracle();
-    const s = await saved();
-    o.reply(invalid);
+    const s = await saved(c);
+    s.reply(invalid);
     await expect(s.read()).rejects.toMatchObject({
       code: "response",
       message: "Provider did not return the expected response",
@@ -258,8 +146,7 @@ it.each([
   },
 );
 it("refuses arbitrary UI request input and unknown actions before network dispatch", async () => {
-  const o = await oracle();
-  const s = await saved();
+  const s = await saved(c);
   const invalidInputs = [
     ["url", "https://other.example"],
     ["limit", "10000"],
@@ -275,7 +162,7 @@ it("refuses arbitrary UI request input and unknown actions before network dispat
   await expect(
     s.driver.invoke(s.view.connectionId, "provider.messages.delete", {}),
   ).rejects.toThrow("Unsupported provider API operation");
-  expect(o.requests).toHaveLength(1);
+  expect(s.requests).toHaveLength(1);
 });
 it.each([
   [401, "authorization"],
@@ -285,70 +172,55 @@ it.each([
 ] as const)(
   "preserves actual HTTP %s and redacts upstream errors",
   async (status, code) => {
-    const o = await oracle();
-    const s = await saved();
-    o.reply({ error: apiKey }, status);
+    const s = await saved(c);
+    s.reply({ error: apiKey }, status);
     await expect(s.read()).rejects.toMatchObject({ code, status });
     expect(readNativeConnector(s.view.connectionId)?.status).toBe(
       status === 401 ? "reauthorize" : "connected",
     );
   },
 );
-it("bounds the actual streamed TLS body at256KiB and closes the original socket", async () => {
-  const o = await oracle();
-  const s = await saved();
-  const drained = deferred();
-  o.hold((response) => {
-    response.once("close", drained.resolve);
-    response.write(
-      `{"TotalCount":1,"Messages":[{"MessageID":"${"x".repeat(256 * 1024)}`,
-    );
+
+it("bounds the streamed TLS body at 256 KiB and closes the original socket", async () => {
+  const s = await saved(c);
+  const held = s.hold();
+  const rejected = expect(s.read()).rejects.toMatchObject({
+    code: "response",
   });
-  await expect(s.read()).rejects.toMatchObject({ code: "response" });
-  await drained.promise;
-});
-it("physically drains an original held read on owner withdrawal and refuses the retained old driver", async () => {
-  const o = await oracle();
-  const s = await saved();
-  const arrived = deferred();
-  const drained = deferred();
-  o.hold((response) => {
-    response.once("close", drained.resolve);
-    response.write('{"TotalCount":1,"Messages":[');
-    arrived.resolve();
-  });
-  const pending = s.read();
-  const rejected = expect(pending).rejects.toThrow();
-  await arrived.promise;
-  o.fixture.activation.dispose();
+  const response = await held;
+  const closed = once(response, "close");
+  response.write(
+    `${c.streamStart}{"${c.streamField}":"${"x".repeat(256 * 1024)}`,
+  );
   await rejected;
-  await drained.promise;
-  await expect(s.read()).rejects.toThrow();
-  expect(o.requests).toHaveLength(2);
+  await closed;
 });
-it("rejects a late outbound result after the saved connection revision changes", async () => {
-  const o = await oracle();
-  const s = await saved();
-  const arrived = deferred();
-  let finish = () => {};
-  o.hold((response) => {
-    finish = () => {
-      response.end(JSON.stringify(body));
-    };
-    arrived.resolve();
-  });
-  const pending = s.read();
-  const rejected = expect(pending).rejects.toThrow("changed");
-  await arrived.promise;
+it("drains the held read on owner withdrawal and refuses the retained driver", async () => {
+  const s = await saved(c);
+  const held = s.hold();
+  const rejected = expect(s.read()).rejects.toThrow();
+  const response = await held;
+  const closed = once(response, "close");
+  response.write(c.streamStart);
+  s.fixture.activation.dispose();
+  await rejected;
+  await closed;
+  await expect(s.read()).rejects.toThrow();
+  expect(s.requests).toHaveLength(2);
+});
+it("rejects a late result after the saved connection revision changes", async () => {
+  const s = await saved(c);
+  const held = s.hold();
+  const rejected = expect(s.read()).rejects.toThrow("changed");
+  const response = await held;
   await configureNativeApiConnector({
-    providerId: "postmark",
+    ...c.draft,
     displayName: "Renamed",
-    parameters: {},
     credentials: {},
     connectionId: s.view.connectionId,
     revision: s.view.revision,
   });
-  finish();
+  response.end(JSON.stringify(c.body));
   await rejected;
-  expect(o.requests).toHaveLength(3);
+  expect(s.requests).toHaveLength(3);
 });
