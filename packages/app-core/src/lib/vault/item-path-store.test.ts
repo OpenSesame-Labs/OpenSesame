@@ -2,12 +2,12 @@ import { createItem } from "@opensesame/vault-core";
 import { expect, it } from "vitest";
 import { kvSeams } from "../kv.js";
 import { resolveItemPath } from "./item-path.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { VaultStore } from "./store.js";
 
 it("rolls back a staged folder on write failure and persists it with the item on retry", async () => {
   const store = new VaultStore();
-  const password = "test-only correct horse battery staple";
-  await store.create(password);
+  await sealTestVault(store);
   const resolved = resolveItemPath("./test/login", null, []);
   const item = {
     ...createItem("note", resolved.name),
@@ -29,7 +29,7 @@ it("rolls back a staged folder on write failure and persists it with the item on
   await store.saveItem(item, resolved.folder);
   store.lock();
   const reopened = new VaultStore();
-  await reopened.unlock(password);
+  await reopened.unlockWithPasskey();
   expect(reopened.getSnapshot().folders).toEqual([resolved.folder]);
   expect(reopened.getSnapshot().items[0]).toMatchObject({
     name: "login",
