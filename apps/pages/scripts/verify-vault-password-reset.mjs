@@ -19,6 +19,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { routedBudgets } from "./lib/network-budgets.mjs";
 import {
   accountTypeOn,
   activateCapabilitySwitch,
@@ -70,6 +71,8 @@ try {
   const { page, context } = await harness.newPage(browser, {
     device: { viewport: { width: 1280, height: 900 } },
   });
+  const budgets = routedBudgets("reset", origin, base);
+  await budgets.watch("passwordReset", context);
   await page.goto(`${origin}${base}`);
   await sealWithPin(page);
 
@@ -166,6 +169,7 @@ try {
 
   assert.deepEqual(harness.failures, []);
   await context.close();
+  budgets.finish();
   console.log(
     "Vault password-reset setup, browser approval fallback, and local generation passed.",
   );

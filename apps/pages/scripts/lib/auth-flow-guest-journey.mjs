@@ -13,7 +13,7 @@ export async function guestMfaJourney({
   BASE,
   text,
 }) {
-  const { page, context } = await newPage(browser);
+  const { page, context } = await newPage(browser, "guestMfa");
   setStep("1-guest");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await doorGuest(page).click();

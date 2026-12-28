@@ -79,13 +79,16 @@ export function routedBudgets(group, origin, base) {
   const limits = journeys[group];
   const pending = new Set(Object.keys(limits));
   const checks = [];
+  const phases = new WeakMap();
   async function watch(name, context) {
     assert.ok(
       pending.delete(name),
       `Unknown or repeated network journey ${name}`,
     );
     const [max, expected] = limits[name];
-    const transport = await monitorTransport(context);
+    const prior = phases.get(context);
+    if (prior) context.off("request", prior.count);
+    const transport = prior?.transport ?? (await monitorTransport(context));
     const broker = new Map(
       name === "broker"
         ? [
@@ -100,7 +103,7 @@ export function routedBudgets(group, origin, base) {
     let docs = 0;
     let configs = 0;
     let unexpected = 0;
-    context.on("request", (request) => {
+    const count = (request) => {
       const url = new URL(request.url());
       if (url.protocol === "blob:" || url.protocol === "data:") return;
       total++;
@@ -130,7 +133,9 @@ export function routedBudgets(group, origin, base) {
         !["script", "stylesheet", "font", "image", "manifest"].includes(type)
       )
         unexpected++;
-    });
+    };
+    phases.set(context, { count, transport });
+    context.on("request", count);
     checks.push(() => {
       transport();
       checkBudget(name, total, max);
