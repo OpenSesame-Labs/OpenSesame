@@ -74,7 +74,7 @@ export function configuredMcpDescriptor(
     label: "MCP",
     authorizeFirst: true,
     instructions:
-      "Choose the MCP authentication contract documented by your server. Operator-supplied credentials are sealed as Token items in the open vault. Anonymous sends no credential. A connection is verified only after actual MCP initialization and tool discovery; this choice does not change the server's authentication requirements.",
+      "Choose the sign-in method your server requires. Your vault encrypts saved tokens. Anonymous sends no token. OpenSesame checks the server’s tools before connecting.",
     fields: [
       authentication(publicAvailable),
       ...publicMethod.fields.map((field) => ({
@@ -111,7 +111,7 @@ export function configuredMcpDescriptor(
         secret: true,
         required: true,
         when: { fieldId: "mcp_authentication", value },
-        help: "Stored only in the original vault. Leave blank to retain the same saved destination and authentication binding.",
+        help: "Leave blank to keep the saved address and sign-in details in the original vault.",
       })),
     ],
   };
@@ -145,7 +145,7 @@ function mcpUnavailableAdvice(
     unavailableKind: "no-public-contract",
     unavailableReason:
       reason ??
-      "The provider has not advertised a public browser authorization contract for its MCP server.",
+      "This provider doesn’t offer browser sign-in for its MCP server.",
   };
 }
 
