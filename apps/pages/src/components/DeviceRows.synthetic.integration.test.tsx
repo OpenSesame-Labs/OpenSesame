@@ -10,12 +10,13 @@ import { deviceConnectorDisplayName } from "@opensesame/app-core/lib/device-conn
 import { kvFlush } from "@opensesame/app-core/lib/kv.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, expect, it } from "vitest";
+
 const id = "conn_local_synthetic-view";
 function Heading() {
   const name = useSyncExternalStore(
@@ -29,7 +30,8 @@ afterEach(() => {
   vaultStore.lock();
 });
 it("invalidates an already mounted device heading across real synthetic entry and exit without deleting owner records", async () => {
-  await runtimeFixture();
+  await runtimeFixture(sealRuntimeVault);
+  await vaultStore.enrollPin("48291037");
   await kvFlush();
   await vaultStore.flushPendingWrites();
   writeDeviceRows([
@@ -50,7 +52,7 @@ it("invalidates an already mounted device heading across real synthetic entry an
   await vaultStore.flushPendingWrites();
   await new Promise((resolve) => setTimeout(resolve, 50));
   await vaultStore.beginRetired(
-    { kind: "password", secret: runtimePassword },
+    { kind: "pin", secret: "48291037" },
     {
       kind: "change",
       change: {
