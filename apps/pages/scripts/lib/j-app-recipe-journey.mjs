@@ -2,13 +2,13 @@
  * J-APP / J-RECIPE (local plane): register an application, inspect setup
  * copy, export a recipe without secrets, bind an organization, apply twice.
  */
-import { addCapabilities, sealWithPin } from "./pages-journey.mjs";
 
 import { createApplication, openApplications } from "./j-local-application.mjs";
+import { addCapabilities, sealLocalOnly } from "./pages-journey.mjs";
 
 export async function walkJAppRecipe({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   // Identity belongs to a capability: choose it before its rail row exists.
   await addCapabilities(page, [
     "External connectors",

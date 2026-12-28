@@ -7,7 +7,7 @@ import { openDeviceKeyForm } from "./front-door.mjs";
  */
 export function vaultSteps({ press, visit }) {
   return {
-    /** The form that seals a first vault with a passkey or a PIN. */
+    /** The form that seals a first vault with a passkey. */
     async localSeal(page) {
       await openDeviceKeyForm(page);
       await page.waitForTimeout(800);
