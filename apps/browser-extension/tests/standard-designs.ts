@@ -135,20 +135,23 @@ export function designFor(id: number) {
             return `<p><input ${attrs} placeholder="${label}"></p>`;
         }
       };
-      const fields = login
-        ? [
-            input(n.identifier, username, "username", 0),
-            input(n.secret, "Account password", "current-password", 1),
-          ]
-        : [
-            input(n.primary, first, "new-password", 0),
-            input(n.confirmation, repeat, "new-password", 1),
-          ];
-      if (alternate && theme % 2 === 0) fields.reverse();
+      const controls = () => {
+        const fields = login
+          ? [
+              input(n.identifier, username, "username", 0),
+              input(n.secret, "Account password", "current-password", 1),
+            ]
+          : [
+              input(n.primary, first, "new-password", 0),
+              input(n.confirmation, repeat, "new-password", 1),
+            ];
+        if (alternate && theme % 2 === 0) fields.reverse();
+        return fields.join("");
+      };
       const button = `<button type="submit" ${alternate ? "disabled" : ""}><span>${login ? enter : save}</span></button>`;
       const helper = `<button type="button">${theme % 2 ? "Show password" : "Help"}</button>`;
       const inner = `<input type=hidden name=nonce value="${nonce}">${theme % 3 === 0 ? helper : ""}
-  ${theme % 3 === 1 ? button : ""}<fieldset><legend>${login ? "Member sign in" : "Choose a replacement"}</legend>${fields.join("")}</fieldset>
+  ${theme % 3 === 1 ? button : ""}<fieldset><legend>${login ? "Member sign in" : "Choose a replacement"}</legend>${controls()}</fieldset>
   ${theme % 3 === 1 ? helper : ""}${theme % 3 !== 1 ? button : ""}`;
       const card = `<form method=post>${inner}</form>`;
       return `<section><h1>${login ? "Member access" : "Account recovery"}</h1>

@@ -1,4 +1,4 @@
-import { createServer } from "node:http";
+import { type ServerResponse, createServer } from "node:http";
 import { listen } from "./reset-site";
 import { designFor } from "./standard-designs";
 
@@ -33,6 +33,91 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
   ) => `<!doctype html><html lang=en><meta charset=utf-8><title>${design.name}</title>
  <style>body{font:17px system-ui;margin:auto;background:#eef2f4;color:#203247;max-width:760px}header,main{padding:28px;background:white}header{background:#1d4166;color:white}input,button{display:block;padding:10px;margin:10px 0}fieldset{border:none}button{background:#0a4c46;color:white}button:disabled{opacity:.55}</style>
  <header>${design.name}</header><main>${html}</main></html>`;
+  const deny = (res: ServerResponse) =>
+    res.writeHead(403).end(doc("Unable to complete request"));
+  const barred = (login: boolean, cookie: string) =>
+    login ? !!cookie : cookie !== `proof=${proof}` || current !== initial;
+  // Answers the request, inbox and one-use link pages; false for any other.
+  function recover(
+    url: string | undefined,
+    post: boolean,
+    data: URLSearchParams,
+    res: ServerResponse,
+  ) {
+    if (url === "/forgot") {
+      if (!post)
+        res.end(
+          doc(
+            `<h1>Recover access</h1><form method=post><label>Registered email<input name="${names.identifier}" type=email required></label><button>Request recovery</button></form>`,
+          ),
+        );
+      else if (requests || data.get(names.identifier) !== "person@example.test")
+        deny(res);
+      else {
+        requests++;
+        mark?.("request");
+        res.end(doc("Check your inbox"));
+      }
+      return true;
+    }
+    if (requests !== 1 || redemptions) return false;
+    if (url === "/mailbox") {
+      res.end(
+        doc(
+          `<article>Requested a password reset? <a href="/redeem/${ticket}">Restore access</a></article>`,
+        ),
+      );
+      return true;
+    }
+    if (url !== `/redeem/${ticket}`) return false;
+    redemptions++;
+    mark?.("redemption");
+    res.setHeader(
+      "Set-Cookie",
+      `proof=${proof}; HttpOnly; Path=/; SameSite=Lax`,
+    );
+    res.end(doc("Recovery approved"));
+    return true;
+  }
+  function account(cookie: string, res: ServerResponse) {
+    if (!logins || cookie !== `member=${auth}`) return deny(res);
+    accountViews++;
+    mark?.("account");
+    return res.end(
+      doc(
+        "<h1>Account overview</h1><p>person@example.test</p><a href='/logout'>Sign out</a>",
+      ),
+    );
+  }
+  function change(data: URLSearchParams, res: ServerResponse) {
+    submissions++;
+    const candidate = data.get(names.primary);
+    if (
+      !candidate ||
+      candidate.length < 12 ||
+      candidate === initial ||
+      candidate !== data.get(names.confirmation)
+    )
+      return deny(res);
+    current = candidate;
+    res.setHeader("Set-Cookie", "proof=; HttpOnly; Path=/; Max-Age=0");
+    return res.end(doc("Password changed"));
+  }
+  function signIn(data: URLSearchParams, res: ServerResponse) {
+    attempts++;
+    if (
+      current === initial ||
+      data.get(names.identifier) !== "person@example.test" ||
+      data.get(names.secret) !== current
+    )
+      return deny(res);
+    logins++;
+    res.setHeader(
+      "Set-Cookie",
+      `member=${auth}; HttpOnly; Path=/; SameSite=Lax`,
+    );
+    return res.writeHead(303, { location: routes.account }).end();
+  }
   const server = createServer(async (req, res) => {
     const url = req.url;
     const post = req.method === "POST";
@@ -42,83 +127,15 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     const cookie = req.headers.cookie ?? "";
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
-    const deny = () =>
-      res.writeHead(403).end(doc("Unable to complete request"));
-    const redirect = (location: string) =>
-      res.writeHead(303, { location }).end();
-    if (url === "/forgot") {
-      if (!post)
-        return res.end(
-          doc(
-            `<h1>Recover access</h1><form method=post><label>Registered email<input name="${names.identifier}" type=email required></label><button>Request recovery</button></form>`,
-          ),
-        );
-      if (requests || data.get(names.identifier) !== "person@example.test")
-        return deny();
-      requests++;
-      mark?.("request");
-      return res.end(doc("Check your inbox"));
-    }
-    if (url === "/mailbox" && requests === 1 && !redemptions) {
-      return res.end(
-        doc(
-          `<article>Requested a password reset? <a href="/redeem/${ticket}">Restore access</a></article>`,
-        ),
-      );
-    }
-    if (url === `/redeem/${ticket}` && requests === 1 && !redemptions) {
-      redemptions++;
-      mark?.("redemption");
-      res.setHeader(
-        "Set-Cookie",
-        `proof=${proof}; HttpOnly; Path=/; SameSite=Lax`,
-      );
-      return res.end(doc("Recovery approved"));
-    }
-    if (url === routes.account) {
-      if (!logins || cookie !== `member=${auth}`) return deny();
-      accountViews++;
-      mark?.("account");
-      return res.end(
-        doc(
-          "<h1>Account overview</h1><p>person@example.test</p><a href='/logout'>Sign out</a>",
-        ),
-      );
-    }
+    if (recover(url, post, data, res)) return;
+    if (url === routes.account) return account(cookie, res);
     const login = url === routes.login;
     if (!login && url !== routes.change) return res.writeHead(404).end();
     mark?.((post ? "POST" : "GET") + (login ? "/login" : "/change"));
-    if (login ? !!cookie : cookie !== `proof=${proof}` || current !== initial)
-      return deny();
+    if (barred(login, cookie)) return deny(res);
     if (!post) return res.end(doc(design.form(login, names, nonce)));
-    if (data.get("nonce") !== nonce) return deny();
-    if (!login) {
-      submissions++;
-      const candidate = data.get(names.primary);
-      if (
-        !candidate ||
-        candidate.length < 12 ||
-        candidate === initial ||
-        candidate !== data.get(names.confirmation)
-      )
-        return deny();
-      current = candidate;
-      res.setHeader("Set-Cookie", "proof=; HttpOnly; Path=/; Max-Age=0");
-      return res.end(doc("Password changed"));
-    }
-    attempts++;
-    if (
-      current === initial ||
-      data.get(names.identifier) !== "person@example.test" ||
-      data.get(names.secret) !== current
-    )
-      return deny();
-    logins++;
-    res.setHeader(
-      "Set-Cookie",
-      `member=${auth}; HttpOnly; Path=/; SameSite=Lax`,
-    );
-    return redirect(routes.account);
+    if (data.get("nonce") !== nonce) return deny(res);
+    return login ? signIn(data, res) : change(data, res);
   });
   const origin = await listen(server);
   return {
