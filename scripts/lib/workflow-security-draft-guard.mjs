@@ -242,6 +242,17 @@ function triggerMap(doc) {
   return on ?? {};
 }
 
+// Only the PR admission job needs to recheck the description after edits.
+function checksPullRequestBody(doc, name) {
+  return (
+    name === "pull_request" &&
+    doc.name === "CI" &&
+    doc.jobs?.changes?.steps?.some(
+      (step) => step.run === "node scripts/quality/pr-scope-gate.mjs --pr",
+    )
+  );
+}
+
 /**
  * Draft pull requests must not run CI suites. Workflows list the enforced pull
  * request activity types. Jobs either skip on drafts or are reporters that fail.
@@ -256,13 +267,7 @@ export function pullRequestDraftGuardFindings(doc) {
   for (const name of events) {
     const config = triggers[name];
     const types = isJsonObject(config) ? config.types : undefined;
-    // Only the PR admission job needs to recheck the description after edits.
-    const checksBody =
-      name === "pull_request" &&
-      doc.name === "CI" &&
-      doc.jobs?.changes?.steps?.some(
-        (step) => step.run === "node scripts/quality/pr-scope-gate.mjs --pr",
-      );
+    const checksBody = checksPullRequestBody(doc, name);
     const expected = checksBody
       ? [...PULL_REQUEST_CI_TYPES, "edited"]
       : PULL_REQUEST_CI_TYPES;
