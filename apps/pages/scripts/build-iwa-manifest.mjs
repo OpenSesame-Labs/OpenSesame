@@ -30,8 +30,7 @@ if (update !== undefined) {
 const manifest = {
   name: "OpenSesame",
   short_name: "OpenSesame",
-  description:
-    "Keep passwords on your device. Choose what apps and agents can do without giving them your password.",
+  description: "A secure vault for you and your agents",
   version,
   id: "/",
   start_url: "/",

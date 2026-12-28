@@ -19,6 +19,8 @@ import { relative } from "node:path";
 import ts from "@typescript/typescript6";
 import { checkHintCaptions } from "./design-lint-hints.mjs";
 
+export const slogan = "A secure vault for you and your agents";
+
 /** Captions that narrate a connector panel instead of showing the row. */
 const EXPLAINER =
   /this app is installed|permissions it was granted|repositories it can reach|saved in this app|already saved in this app|no permissions recorded|no repositories returned|no github user or organization|loading github app access|mirrored as a revocable/i;
@@ -75,7 +77,8 @@ export function checkPlainLanguage(file, source, report, lineOf) {
     return;
   const jargon =
     /\b(?:PRF|WebAuthn|CTAP2?|FIDO2|IndexedDB|auth broker|authorization fabric|agentic era|military.grade|unhackable|100% secure|invalid credentials|an unexpected error occurred)\b/i;
-  if (!jargon.test(source) && !/<p\b/.test(source)) return;
+  if (!jargon.test(source) && !source.includes(slogan) && !/<p\b/.test(source))
+    return;
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
 
   function visit(node) {
@@ -85,7 +88,7 @@ export function checkPlainLanguage(file, source, report, lineOf) {
       ts.isTemplateLiteralToken(node)
     ) {
       if (
-        jargon.test(node.text) &&
+        (jargon.test(node.text) || node.text.includes(slogan)) &&
         !/^[a-z]+(?:-[a-z]+)+$/.test(node.text) &&
         !node.text.startsWith("@opensesame/")
       ) {
