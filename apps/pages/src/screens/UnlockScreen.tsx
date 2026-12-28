@@ -182,14 +182,6 @@ function UnlockForm({
   onCreate: () => void;
 }) {
   const {
-    submitRef,
-    secretRef,
-    passkeyRef,
-    setupRef,
-    methodsRef,
-    sealActionsRef,
-  } = useUnlockTargets();
-  const {
     status,
     tomb,
     header,
@@ -423,6 +415,14 @@ function UnlockForm({
 
   const disabled =
     busy || lockedFor > 0 || (firstRun ? createBlocked : unlockBlocked);
+  const {
+    submitRef,
+    secretRef,
+    passkeyRef,
+    setupRef,
+    methodsRef,
+    sealActionsRef,
+  } = useUnlockTargets(!disabled);
   const goVerb = unlockGoVerb({
     busy,
     firstRun,

@@ -1,0 +1,215 @@
+/** @vitest-environment jsdom */
+
+import { readDeviceRows } from "@opensesame/app-core/lib/device-connector-records.js";
+import { configureNativeApiConnector } from "@opensesame/app-core/lib/native-api-connectors.js";
+import { readNativeConnector } from "@opensesame/app-core/lib/native-connector-store.js";
+import {
+  gitlabBackupToken,
+  nativeGitlabBackupFixture,
+} from "@opensesame/app-core/lib/native-gitlab-backup.test-support.js";
+import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { createItem } from "@opensesame/vault-core";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { declareConnectionsTutorial } from "../tutorial.test-support.js";
+
+import {
+  bindBackupFixture,
+  heldWithdrawal,
+  mountBackup,
+  verifyRoundTrip,
+} from "./forge-backup.test-support.js";
+
+declareConnectionsTutorial();
+
+type ApiFixture = Awaited<ReturnType<typeof nativeGitlabBackupFixture>>;
+type ApiBackup = {
+  id: string;
+  name: string;
+  token: string;
+  start: () => Promise<ApiFixture>;
+  parameters: Record<string, string>;
+  fields: Record<string, string>;
+  filePath: string;
+  userUrl: string;
+  prefix: string;
+};
+
+const branch = "backup/encrypted";
+const optionalBranch = "Backup branch (optional)";
+const gitlab: ApiBackup = {
+  id: "gitlab",
+  name: "GitLab",
+  token: gitlabBackupToken,
+  start: () => nativeGitlabBackupFixture(sealRuntimeVault),
+  parameters: {
+    backup_project: "owned-group/sealed-vault",
+    backup_branch: branch,
+  },
+  fields: {
+    "Backup project (optional)": "owned-group/sealed-vault",
+    [optionalBranch]: branch,
+  },
+  filePath: "/repository/files/",
+  userUrl: "/api/v4/user",
+  prefix: "/api/v4/projects/owned-group%2Fsealed-vault",
+};
+
+function enter(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+function signIn(api: ApiBackup, fixture: ApiFixture, withBackup: boolean) {
+  const key = `${api.name} API key`;
+  fireEvent.click(screen.getByRole("radio", { name: "API Key" }));
+  if (withBackup)
+    expect(screen.getByLabelText(key)).toHaveProperty("value", "");
+  fireEvent.click(screen.getByText("Sign-in options", { selector: "summary" }));
+  if (withBackup) {
+    enter(key, api.token);
+    for (const [label, value] of Object.entries(api.fields))
+      enter(label, value);
+  } else {
+    for (const label of Object.keys(api.fields)) {
+      expect(screen.getByLabelText(label)).toHaveProperty("required", false);
+      expect(screen.getByLabelText(label)).toHaveProperty("value", "");
+    }
+    enter(key, api.token);
+  }
+  const start = fixture.state.requests.length;
+  fireEvent.click(
+    screen.getByRole("button", { name: `Verify and connect ${api.name}` }),
+  );
+  return start;
+}
+
+function newRows(id: string, saved: string) {
+  return readDeviceRows().filter(
+    (row) => row.providerId === id && row.connectionId !== saved,
+  );
+}
+function configured(
+  id: string,
+  saved: string,
+  parameters: Record<string, string>,
+) {
+  const created = newRows(id, saved);
+  expect(created).toHaveLength(1);
+  const connectionId = created[0]?.connectionId;
+  if (!connectionId)
+    throw new Error(`Expected newly configured ${id} connection`);
+  expect(readNativeConnector(connectionId)?.configuration.parameters).toEqual(
+    parameters,
+  );
+  return connectionId;
+}
+
+function apiBackup(api: ApiBackup) {
+  const { id, name, token, parameters, filePath, userUrl, prefix } = api;
+  let fixture: ApiFixture;
+  let dispose: () => Promise<void>;
+  let connectionId: string | undefined;
+  // Exercise real PIN custody at the production KDF floor. Short-PIN work-factor
+  // scaling is covered by pin-kdf and unlock-factor-pin-crypto tests.
+  const sourcePin = "8361947250816394";
+  const destinationPin = "6839152740968253";
+  beforeEach(async () => {
+    connectionId = undefined;
+    fixture = await api.start();
+    dispose = bindBackupFixture(fixture);
+  });
+  afterEach(() => dispose());
+  function mount() {
+    return mountBackup(id, connectionId);
+  }
+  async function configureTarget() {
+    const mounted = mount();
+    expect(screen.queryByTestId("forge-backup-sync")).toBeNull();
+
+    const start = signIn(api, fixture, true);
+    await screen
+      .findByRole("form", { name: "Back up vault" })
+      .catch((error) => {
+        expect(mounted.onFlash).not.toHaveBeenCalledWith(
+          expect.objectContaining({ tone: "err" }),
+        );
+        throw error;
+      });
+    expect(
+      fixture.state.requests.slice(start).some((row) => row.url === userUrl),
+    ).toBe(true);
+
+    connectionId = configured(id, fixture.saved.connectionId, parameters);
+    return mounted;
+  }
+  verifyRoundTrip(() => ({
+    name,
+    token,
+    branchLabel: optionalBranch,
+    sourcePin,
+    destinationPin,
+    mount,
+    configure: configureTarget,
+    fixture,
+    allowed: (url) => url === userUrl || url.startsWith(prefix),
+  }));
+  function heldBackup() {
+    return {
+      state: fixture.state,
+      provider: fixture.provider,
+      filePath,
+      mountHeld: async () => {
+        await vaultStore.saveItem(createItem("note", `Held ${name} source`));
+        return configureTarget();
+      },
+      replace: () =>
+        configureNativeApiConnector(
+          {
+            ...fixture.draft,
+            parameters,
+            connectionId,
+            revision: readNativeConnector(connectionId ?? "")?.revision,
+            displayName: "Changed mounted backup",
+          },
+          fixture.transport,
+        ),
+    };
+  }
+  it.each(["unmount", "provider", "vault", "replacement"] as const)(
+    "withdraws held actual POST201 on %s without readback or late success",
+    async (withdrawal) => {
+      await heldWithdrawal(heldBackup(), "POST", withdrawal);
+    },
+  );
+  it.each(["unmount", "provider", "vault", "replacement"] as const)(
+    "withdraws held actual GET200 restore on %s without late success",
+    async (withdrawal) => {
+      await heldWithdrawal(heldBackup(), "GET", withdrawal);
+    },
+  );
+
+  return () => {
+    mount();
+    const start = signIn(api, fixture, false);
+    return { fixture, start };
+  };
+}
+describe("GitLab", () => {
+  const accountOnly = apiBackup(gitlab);
+  it("preserves fresh account-only connection, optional blank fields and actual membership-project action", async () => {
+    const { fixture, start } = accountOnly();
+    await screen.findByRole("button", { name: "List membership projects" });
+    expect(screen.queryByRole("form", { name: "Back up vault" })).toBeNull();
+    expect(fixture.state.requests.slice(start).map((row) => row.url)).toEqual([
+      "/api/v4/user",
+    ]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "List membership projects" }),
+    );
+    await screen.findByText("Showing 1 membership projects from first page");
+    expect(fixture.state.requests.at(-1)?.url).toBe(
+      "/api/v4/projects?membership=true&simple=true&per_page=20&page=1",
+    );
+  });
+});

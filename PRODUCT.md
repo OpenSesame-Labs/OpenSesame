@@ -19,7 +19,11 @@ delegated: Vite + TypeScript SPA with vite-plugin-pwa, built to static assets fo
 
 ## Product Purpose
 
-OpenSesame is a private authorization fabric for the agentic era. This surface is its **Pages client**: an authority console on static hosting, plus a sealed human store on the same device. Two stores. Host connectors never appear as plaintext here. GitHub Pages cannot host the Host or Identity APIs.
+An all-in-one authorization fabric for the agentic era.
+
+Follow the [brand voice](DESIGN.md#brand-voice) for product descriptions and interface copy.
+
+This surface is its **Pages client**: an authority console on static hosting, plus a sealed human store on the same device. Two stores. Host connectors never appear as plaintext here. GitHub Pages cannot host the Host or Identity APIs.
 
 ## Positioning
 

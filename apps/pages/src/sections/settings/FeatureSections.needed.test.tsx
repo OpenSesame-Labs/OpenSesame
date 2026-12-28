@@ -1,3 +1,4 @@
+import { featureOf } from "@opensesame/app-core/lib/capabilities/features.js";
 /** @vitest-environment jsdom */
 import {
   double,
@@ -16,6 +17,9 @@ import {
 
 installDoublePorts();
 installPanelFixture();
+
+const usageTitle = featureOf("telemetry.external")?.title;
+if (!usageTitle) throw new Error("Missing usage report label");
 
 afterEach(cleanup);
 afterEach(() => {
@@ -50,7 +54,9 @@ describe("a switch that could not take is not drawn (ADR 0158)", () => {
   it("keeps the switch of a capability with no surface while a persisted selection runs it, so it can always be turned off", () => {
     selecting(["telemetry.external"]);
     renderPanel();
-    const telemetry = screen.getByRole("switch", { name: "Telemetry" });
+    const telemetry = screen.getByRole("switch", {
+      name: usageTitle,
+    });
     expect(telemetry.getAttribute("aria-checked")).toBe("true");
     expect(document.getElementById("feature-telemetry")).not.toBeNull();
   });
@@ -58,7 +64,11 @@ describe("a switch that could not take is not drawn (ADR 0158)", () => {
   it("draws no switch for it once nothing selects it", () => {
     selecting(["agents.webmcp"]);
     renderPanel();
-    expect(screen.queryByRole("switch", { name: "Telemetry" })).toBeNull();
+    expect(
+      screen.queryByRole("switch", {
+        name: usageTitle,
+      }),
+    ).toBeNull();
     expect(document.getElementById("feature-telemetry")).toBeNull();
   });
 
@@ -74,6 +84,12 @@ it("offers the telemetry switch again after opt-out with a configured relay", ()
   vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
   selecting([]);
   renderPanel();
-  const toggle = screen.getByRole("switch", { name: "Telemetry" });
+  const toggle = screen.getByRole("switch", {
+    name: usageTitle,
+  });
   expect(toggle.getAttribute("aria-checked")).toBe("false");
+  const notice = document.getElementById("feature-telemetry")?.textContent;
+  expect(notice).toContain("https://relay.example");
+  expect(notice).toContain("IP address");
+  expect(notice).toContain("what you type stay private");
 });

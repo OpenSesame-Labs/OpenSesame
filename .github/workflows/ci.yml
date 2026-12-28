@@ -380,6 +380,10 @@ jobs:
           CACHE_PRIMARY_KEY: ${{ steps.npm-cache.outputs.cache-primary-key }}
           MAIN_SEED_PREFIX: npm-download-v2-${{ runner.os }}-seed-main-
         run: node scripts/lib/ci-cache-seed.mjs
+      - name: Check brand voice and protected introductions
+        run: |
+          node --test scripts/quality/brand.test.mjs
+          node scripts/quality/brand.mjs --ci
       - name: Check public workspace imports
         if: github.event_name == 'pull_request'
         env:
