@@ -2,8 +2,10 @@
  * The plugin-daemon pairing follows the open vault: sealed in its tomb,
  * gone the moment it locks, back once it opens again, never for a guest.
  */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -28,7 +30,6 @@ import {
   readPluginDaemonConfig,
 } from "./plugin-pairing.js";
 
-const PASSWORD = "correct horse battery staple";
 const PAIRED: PluginDaemonPairing = {
   url: "https://desk.tail4c2e.ts.net",
   token: "UGx1Z2luLWRhZW1vbi1rZXktbm90LWEtcmVhbC0wMSE",
@@ -79,7 +80,7 @@ describe("the plugin-daemon pairing", () => {
   });
 
   it("is sealed in the open vault, gone when it locks, and back when it opens", async () => {
-    await vaultStore.create(PASSWORD);
+    await sealTestVault(vaultStore);
     const told = vi.fn();
     stop = subscribePluginPairing(told);
     expect(pluginPairingPossible()).toBe(true);
@@ -92,13 +93,13 @@ describe("the plugin-daemon pairing", () => {
     vaultStore.lock();
     expect(currentPluginPairing()).toBeNull();
     const reopened = nextChange();
-    await vaultStore.unlock(PASSWORD);
+    await vaultStore.unlockWithPasskey();
     await reopened;
     expect(currentPluginPairing()).toEqual(PAIRED);
   });
 
   it("forgets the pairing in the vault as well as in memory", async () => {
-    await vaultStore.create(PASSWORD);
+    await sealTestVault(vaultStore);
     stop = subscribePluginPairing(() => {});
     await keepPluginPairing(PAIRED);
     await dropPluginPairing(pluginPairingRevision());
@@ -107,7 +108,7 @@ describe("the plugin-daemon pairing", () => {
   });
 
   it("moves its revision whenever the pairing does, and keeps no key in it", async () => {
-    await vaultStore.create(PASSWORD);
+    await sealTestVault(vaultStore);
     stop = subscribePluginPairing(() => {});
     const seen = [pluginPairingRevision()];
     await keepPluginPairing(PAIRED);
@@ -122,7 +123,7 @@ describe("the plugin-daemon pairing", () => {
   });
 
   it("drops only the pairing it was told about, and keeps only where the call began", async () => {
-    await vaultStore.create(PASSWORD);
+    await sealTestVault(vaultStore);
     stop = subscribePluginPairing(() => {});
     const began = bindPluginPairing();
     await keepPluginPairing(PAIRED, began);
