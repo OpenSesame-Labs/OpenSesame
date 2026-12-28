@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { secretHttpFixture } from "./onepassword-http.test-support.js";
+import { installTestPasskeys } from "../vault/passkey.test-support.js";
+import { vaultStore } from "../vault/store.js";
 import { createOnePasswordConnectBackend } from "./onepassword.js";
+import { secretHttpFixture } from "./onepassword-http.test-support.js";
 import {
   deferred,
   remoteDraft,
@@ -23,7 +25,8 @@ const WriteSchema = z.object({
 });
 type RemoteItem = z.infer<typeof WriteSchema> & { id: string; version: number };
 export async function backupFixture() {
-  const local = await runtimeFixture();
+  const get = installTestPasskeys();
+  const local = await runtimeFixture(() => vaultStore.createWithPasskey());
   const records = new Map<string, RemoteItem>();
   let truncate = false;
   let pauseWrite = false;
@@ -63,6 +66,7 @@ export async function backupFixture() {
   });
   return {
     local,
+    get,
     server,
     open: { backend, session },
     records,

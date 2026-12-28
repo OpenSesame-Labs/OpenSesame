@@ -24,7 +24,9 @@ export function deferred<T>() {
   });
   return { promise, resolve };
 }
-export async function runtimeFixture() {
+export async function runtimeFixture(
+  seal = () => vaultStore.create(runtimePassword),
+) {
   await vaultStore.flushPendingWrites();
   await vfsFlush();
   await kvFlush();
@@ -90,7 +92,7 @@ export async function runtimeFixture() {
   configureHost(createTestHost());
   await atRestReady();
   vaultStore.loadActiveProjectScope();
-  await vaultStore.create(runtimePassword);
+  await seal();
   const fetcher = vi.fn<SecretBackendFetch>(async (input) => {
     const url = String(input);
     if (url.endsWith("/v1/vaults/vault"))
