@@ -7,7 +7,6 @@ import {
   canSyncFile,
   fileScope,
   observeBackupFile,
-  rememberFile,
 } from "../lib/backup-file-sync.js";
 import { keyboardIsIdle, landFocus } from "../lib/focus.js";
 import { useModalFocus } from "../lib/modal-focus.js";
@@ -45,7 +44,7 @@ function FileStatus({
   const supported = canSyncFile();
   return (
     <>
-      {supported && !rememberFile() && <p>{sessionNotice}</p>}
+      {supported && <p>{sessionNotice}</p>}
       {failed && (
         <p>
           {state === "changed"
@@ -206,7 +205,6 @@ function Reminder({ scope, tomb }: { scope: string; tomb: string }) {
     () =>
       subscribeItemSaves((savedTomb) => {
         if (tomb !== savedTomb) return;
-        // The queued refresh may still discover a disconnect from another tab.
         setSaved(!persistenceProvided());
         setHidden(false);
       }),
@@ -346,7 +344,7 @@ export function BackupSetup({ done }: { done: () => void }) {
                     ? "This browser doesn’t support automatic file updates."
                     : "Choose a dedicated file and allow OpenSesame to update it after each change.")}
           </output>
-          {supported && !rememberFile() && <p>{sessionNotice}</p>}
+          {supported && <p>{sessionNotice}</p>}
           <fieldset
             className="capset__roads"
             aria-label="Backup options"

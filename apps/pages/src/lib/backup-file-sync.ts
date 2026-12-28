@@ -1,19 +1,8 @@
 import {
-  atRestBinding,
-  openAtRest,
-  sealAtRest,
-} from "@opensesame/app-core/lib/at-rest/cipher.js";
-import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
-import {
-  compiledSecurityProfile,
-  resolveDeploymentProfile,
-} from "@opensesame/app-core/lib/deployment-profile.js";
-import {
   browserResetting,
   haltedWriteError,
   onBrowserResetting,
 } from "@opensesame/app-core/lib/storage-halt.js";
-import { BACKUP_FILE_DATABASE } from "@opensesame/app-core/lib/storage-ownership.js";
 import {
   type BackupSource,
   exportRefusal,
@@ -23,9 +12,7 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { sealMark } from "@opensesame/app-core/lib/vault/store-fresh.js";
 import { readTombHeader } from "@opensesame/app-core/lib/vault/store-header.js";
 import { withBodyWriteLockOrBare } from "@opensesame/app-core/lib/vault/vault-shared-locks.js";
-import { openOwnedDatabase } from "@opensesame/app-core/ports.js";
 import { isFunction } from "@opensesame/os-domain";
-import { z } from "zod";
 import { downloadBlob } from "./file-system.js";
 
 type PermissionCheck = (options: {
@@ -54,106 +41,26 @@ export async function fingerprint(value: string) {
   ).join("");
 }
 
-function connect(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (browserResetting()) throw haltedWriteError();
-    const request = openOwnedDatabase(BACKUP_FILE_DATABASE, 1);
-    request.onupgradeneeded = () =>
-      request.result.createObjectStore("bindings");
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-  });
-}
-
-async function transact<T>(
-  mode: IDBTransactionMode,
-  operation: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  const db = await connect();
-  try {
-    if (browserResetting()) throw haltedWriteError();
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction("bindings", mode);
-      const request = operation(tx.objectStore("bindings"));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-
-// IndexedDB structured-clones the native handle. Seal the serializable
-// metadata under the device key and bind it to this vault's record.
-const metadata = z.object({
-  digest: z.string().regex(/^[a-f0-9]{64}$/),
-  mark: z.string().regex(/^[a-f0-9]{64}$/),
-  revision: z.number().int().nonnegative(),
-});
-
-type StoredBinding = { handle: FileSystemFileHandle; sealed: string };
-
-function rowBinding(key: string) {
-  return atRestBinding(`idb.${BACKUP_FILE_DATABASE}.bindings`, key);
-}
-
-// IndexedDB is shared by every project on an origin. Only remember a
-// writable capability when the stamped profile matches the running origin.
-export function rememberFile() {
-  const profile = resolveDeploymentProfile(
-    globalThis.location.origin,
-    compiledSecurityProfile(),
-  );
-  return profile === "dedicated_origin" || profile === "isolated_web_app";
-}
-
+// A writable file handle belongs to this tab. Never put it in origin storage.
 const session = new Map<string, Binding>();
 onBrowserResetting(() => session.clear());
 
 export const fileBindings = {
-  async read(key: string): Promise<Binding | undefined> {
-    if (!rememberFile()) return session.get(key);
-    const device = await atRestReady();
-    if (!device.durable) return undefined;
-    const row = await transact<StoredBinding | undefined>("readonly", (store) =>
-      store.get(key),
-    );
-    if (!row) return undefined;
-    const text = openAtRest(device.key, rowBinding(key), row.sealed);
-    if (!text || row.handle?.kind !== "file")
-      throw new Error("Reconnect the backup file.");
-    return { handle: row.handle, ...metadata.parse(JSON.parse(text)) };
+  async read(key: string) {
+    return session.get(key);
   },
   async save(key: string, binding: Binding) {
-    if (!rememberFile()) {
-      session.set(key, binding);
-      return key;
-    }
-    const { handle, ...data } = binding;
-    const device = await atRestReady();
-    if (!device.durable) throw new Error("File access cannot be remembered.");
-    const sealed = sealAtRest(
-      device.key,
-      rowBinding(key),
-      JSON.stringify(data),
-    );
-    return transact("readwrite", (store) => store.put({ handle, sealed }, key));
+    if (browserResetting()) throw haltedWriteError();
+    session.set(key, binding);
+    return key;
   },
   async remove(key: string) {
-    if (!rememberFile()) {
-      session.delete(key);
-      return;
-    }
-    await transact("readwrite", (store) => store.delete(key));
+    session.delete(key);
   },
 };
 
 export function canSyncFile() {
-  return (
-    isFunction(globalThis.showSaveFilePicker) &&
-    !!globalThis.indexedDB &&
-    !!navigator.locks
-  );
+  return isFunction(globalThis.showSaveFilePicker) && !!navigator.locks;
 }
 
 export function fileScope(vault: BackupSource) {
@@ -224,12 +131,14 @@ async function update(
   const digest = await fingerprint(text);
   current(scope);
   await write(handle, text);
-  current(scope);
+  // A lock during close cannot undo a committed write. Reconcile an existing
+  // binding before checking the active vault, but never enroll after lock.
+  if (!previous) current(scope);
   await fileBindings.save(key, { handle, mark, revision, digest });
+  current(scope);
   return "synced";
 }
 
-let changes: BroadcastChannel | undefined;
 const listeners = new Set<() => void>();
 let active: string | null = null;
 let state: State = "off";
@@ -252,11 +161,6 @@ export const backupFile = {
       return await navigator.locks.request("vault-backup-file", async () => {
         const result = await update(scope, key, operation);
         if (scope === active) publish(result);
-        if (
-          operation !== "refresh" &&
-          (result === "off" || result === "synced")
-        )
-          changes?.postMessage("changed");
         return result;
       });
     } catch {
@@ -315,26 +219,10 @@ export function observeBackupFile(scope: string) {
     last = next;
     void backupFile.run(scope, "refresh");
   }
-  // Only persistent bindings are shared. No handle or vault identifier
-  // crosses the channel. Re-read under the same lock as a local change.
-  function recheck() {
-    last = "";
-    refresh();
-  }
-  if (canSyncFile() && rememberFile()) {
-    window.addEventListener("focus", recheck);
-    if ("BroadcastChannel" in globalThis) {
-      changes = new BroadcastChannel(BACKUP_FILE_DATABASE);
-      changes.onmessage = recheck;
-    }
-  }
   refresh();
   const stop = vaultStore.subscribe(refresh);
   return () => {
     stop();
-    window.removeEventListener("focus", recheck);
-    changes?.close();
-    changes = undefined;
     active = null;
     last = "";
   };
