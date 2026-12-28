@@ -5,6 +5,7 @@ import {
   readString,
 } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../test-host.js";
 import { b64urlDecode, b64urlEncode } from "./device-crypto.js";
 import {
   assertStoredCliAppPasskey,
@@ -27,30 +28,6 @@ function same(left: Uint8Array, right: Uint8Array): boolean {
     if (left[i] !== right[i]) return false;
   }
   return true;
-}
-
-function memoryStorage(): Storage {
-  const items = new Map<string, string>();
-  return {
-    get length() {
-      return items.size;
-    },
-    clear() {
-      items.clear();
-    },
-    getItem(key: string) {
-      return items.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...items.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      items.delete(key);
-    },
-    setItem(key: string, value: string) {
-      items.set(key, value);
-    },
-  };
 }
 
 beforeEach(() => {

@@ -1,14 +1,16 @@
 /** @vitest-environment jsdom */
+
 import type { JsonObject } from "@opensesame/os-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  ambientAuthSeams,
-  resetAmbientAuthSeams,
-} from "./ambient-auth-seam.js";
+import { memoryStorage } from "../test-host.js";
 import {
   fenceLocalSignOut,
   isAutoAuthSuppressed,
 } from "./ambient-auth/generation.js";
+import {
+  ambientAuthSeams,
+  resetAmbientAuthSeams,
+} from "./ambient-auth-seam.js";
 import {
   readStoredSessionSync,
   restoreAuthenticatedSession,
@@ -23,16 +25,7 @@ beforeEach(() => {
 afterEach(resetAmbientAuthSeams);
 
 beforeEach(() => {
-  const memory = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      memory.set(key, value);
-    },
-    removeItem: (key: string) => {
-      memory.delete(key);
-    },
-  });
+  vi.stubGlobal("localStorage", memoryStorage());
 });
 
 describe("authenticated restoration", () => {
