@@ -1,13 +1,5 @@
 import { clearNotices, listNotices } from "@opensesame/app-core/lib/notices.js";
-import {
-  installAutonomousResetReady,
-  resetPasswordResetMailForTest,
-} from "@opensesame/app-core/lib/password-reset-mail.js";
 import { clearHandledForTest } from "@opensesame/app-core/lib/password-reset/handled.js";
-import {
-  authorizeResetHandoff,
-  resetResetHandoffAuthorizationsForTest,
-} from "@opensesame/app-core/lib/password-reset/handoff-authorization.js";
 import type { MailFetch } from "@opensesame/app-core/lib/password-reset/jmap.js";
 import {
   JMAP_MAILBOX,
@@ -78,31 +70,24 @@ const RESET_MAIL = {
   ],
 };
 
-function scanOf(
-  items: VaultItem[],
-  fetcher: MailFetch,
-  handOff: (origin: string) => Promise<boolean>,
-) {
+function scanOf(items: VaultItem[], fetcher: MailFetch, active = () => true) {
   return createPasswordResetScan({
     fetch: fetcher,
     now: () => NOW,
     items: () => items,
     unlocked: () => true,
-    handOff,
+    active,
   });
 }
 
 beforeEach(() => {
   clearNotices();
   clearHandledForTest();
-  resetResetHandoffAuthorizationsForTest();
 });
 
 afterEach(() => {
-  resetPasswordResetMailForTest();
   clearNotices();
   clearHandledForTest();
-  resetResetHandoffAuthorizationsForTest();
 });
 
 describe("password reset scan", () => {
@@ -115,15 +100,12 @@ describe("password reset scan", () => {
   it("announces a reset message once and does not hand off while the ceremony is off", async () => {
     const home = mailboxItem(JMAP_MAILBOX, "Home");
     const items = [home, login(home.id)];
-    const posted: string[] = [];
     const { fetcher } = server(() => RESET_MAIL);
-    const scan = scanOf(items, fetcher, async (origin) => {
-      posted.push(origin);
-      return true;
-    });
+    const scan = scanOf(items, fetcher);
     await scan.scan();
     await scan.scan();
-    expect(posted).toEqual([]);
+    expect(JSON.stringify(listNotices())).not.toContain("SECRET-TOKEN");
+    expect(listNotices()[0]?.act).toBeUndefined();
     const notices = listNotices();
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
@@ -131,97 +113,6 @@ describe("password reset scan", () => {
       body: "A reset message for Example arrived.",
       tone: "info",
     });
-  });
-
-  it("does not hand off an untrusted reset message without the person's approval", async () => {
-    const uninstall = installAutonomousResetReady(() => true);
-    const home = mailboxItem(JMAP_MAILBOX, "Home");
-    const items = [home, login(home.id)];
-    const posted: string[] = [];
-    const { fetcher } = server(() => RESET_MAIL);
-    const scan = scanOf(items, fetcher, async (origin) => {
-      posted.push(origin);
-      return true;
-    });
-    await scan.scan();
-    await scan.scan();
-    expect(posted).toEqual([]);
-    // The notice offers the act, but the mail alone never performs it.
-    expect(listNotices()[0]?.act?.label).toBe("Reset this password");
-    uninstall();
-  });
-
-  it("hands the origin over once after approval, retries one that did not land, and never sends the link", async () => {
-    const uninstall = installAutonomousResetReady(() => true);
-    const home = mailboxItem(JMAP_MAILBOX, "Home");
-    const items = [home, login(home.id)];
-    const posted: string[] = [];
-    let ok = false;
-    const { fetcher } = server(() => RESET_MAIL);
-    const scan = scanOf(items, fetcher, async (origin) => {
-      posted.push(origin);
-      return ok;
-    });
-    await scan.scan();
-    expect(posted).toEqual([]);
-    authorizeResetHandoff({
-      itemId: items[1]?.id ?? "",
-      origin: "https://example.com",
-      messageId: "m1",
-    });
-    await scan.scan();
-    expect(posted).toEqual(["https://example.com"]);
-    ok = true;
-    authorizeResetHandoff({
-      itemId: items[1]?.id ?? "",
-      origin: "https://example.com",
-      messageId: "m1",
-    });
-    await scan.scan();
-    expect(posted).toEqual(["https://example.com", "https://example.com"]);
-    await scan.scan();
-    expect(posted).toHaveLength(2);
-    // Announced the first time only, and no notice carries the token.
-    expect(listNotices()).toHaveLength(1);
-    expect(JSON.stringify(listNotices())).not.toContain("SECRET-TOKEN");
-    uninstall();
-  });
-
-  it("acts again on a new message for the same login and site", async () => {
-    const uninstall = installAutonomousResetReady(() => true);
-    const home = mailboxItem(JMAP_MAILBOX, "Home");
-    const items = [home, login(home.id)];
-    const posted: string[] = [];
-    let mail = RESET_MAIL;
-    const { fetcher } = server(() => mail);
-    const scan = scanOf(items, fetcher, async (origin) => {
-      posted.push(origin);
-      return true;
-    });
-    authorizeResetHandoff({
-      itemId: items[1]?.id ?? "",
-      origin: "https://example.com",
-      messageId: "m1",
-    });
-    await scan.scan();
-    mail = {
-      messages: [
-        {
-          id: "m2",
-          subject: "Reset your password",
-          text: "https://example.com/reset/def",
-        },
-      ],
-    };
-    authorizeResetHandoff({
-      itemId: items[1]?.id ?? "",
-      origin: "https://example.com",
-      messageId: "m2",
-    });
-    await scan.scan();
-    expect(posted).toHaveLength(2);
-    expect(listNotices()).toHaveLength(2);
-    uninstall();
   });
 
   it("reads only a readable mailbox that a login names", async () => {
@@ -233,7 +124,7 @@ describe("password reset scan", () => {
     const home = mailboxItem(JMAP_MAILBOX, "Home");
     const items = [unbound, addressOnly, home, login(addressOnly.id, "Plain")];
     const { fetcher, calls } = server(() => RESET_MAIL);
-    await scanOf(items, fetcher, async () => true).scan();
+    await scanOf(items, fetcher).scan();
     expect(calls).toEqual([]);
     expect(listNotices()).toEqual([]);
   });
@@ -243,7 +134,7 @@ describe("password reset scan", () => {
     const other = mailboxItem({ address: "other@example.com" });
     const items = [home, other, login(other.id)];
     const { fetcher } = server(() => RESET_MAIL);
-    await scanOf(items, fetcher, async () => true).scan();
+    await scanOf(items, fetcher).scan();
     expect(listNotices()).toEqual([]);
   });
 
@@ -252,7 +143,7 @@ describe("password reset scan", () => {
     const items = [home, login(home.id)];
     let reply: () => Reply = () => ({ status: 401 });
     const { fetcher } = server(() => reply());
-    const scan = scanOf(items, fetcher, async () => true);
+    const scan = scanOf(items, fetcher);
     await scan.scan();
     await scan.scan();
     const failed = listNotices();
@@ -278,7 +169,7 @@ describe("password reset scan", () => {
       "Home",
     );
     const { fetcher, calls } = server(() => RESET_MAIL);
-    await scanOf([home, login(home.id)], fetcher, async () => true).scan();
+    await scanOf([home, login(home.id)], fetcher).scan();
     expect(calls).toEqual([]);
     expect(listNotices()).toEqual([
       expect.objectContaining({
@@ -297,45 +188,20 @@ describe("password reset scan", () => {
       now: () => NOW,
       items: () => [home, login(home.id)],
       unlocked: () => false,
+      active: () => true,
     });
     await scan.scan();
     expect(calls).toEqual([]);
   });
 
-  it("checks every minute while the lease lasts, and stops with it", async () => {
+  it("makes zero requests while idle or without an active reset", async () => {
     vi.useFakeTimers();
     try {
-      const home = mailboxItem(JMAP_MAILBOX, "Home");
-      const { fetcher, calls } = server(() => ({ messages: [] }));
-      const scan = scanOf([home, login(home.id)], fetcher, async () => true);
-      const lease = new AbortController();
-      scan.start(lease.signal);
-      await vi.advanceTimersByTimeAsync(0);
-      const afterStart = calls.length;
-      expect(afterStart).toBeGreaterThan(0);
-
-      await vi.advanceTimersByTimeAsync(60_000);
-      const afterMinute = calls.length;
-      expect(afterMinute).toBeGreaterThan(afterStart);
-
-      lease.abort();
-      await vi.advanceTimersByTimeAsync(300_000);
-      expect(calls.length).toBe(afterMinute);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("does not start a check under a lease that is already over", async () => {
-    vi.useFakeTimers();
-    try {
-      const home = mailboxItem(JMAP_MAILBOX, "Home");
-      const { fetcher, calls } = server(() => ({ messages: [] }));
-      const scan = scanOf([home, login(home.id)], fetcher, async () => true);
-      const lease = new AbortController();
-      lease.abort();
-      scan.start(lease.signal);
-      await vi.advanceTimersByTimeAsync(300_000);
+      const home = mailboxItem(JMAP_MAILBOX);
+      const { fetcher, calls } = server(() => RESET_MAIL);
+      const check = scanOf([home, login(home.id)], fetcher, () => false);
+      await vi.advanceTimersByTimeAsync(600_000);
+      await check.scan();
       expect(calls).toEqual([]);
     } finally {
       vi.useRealTimers();
