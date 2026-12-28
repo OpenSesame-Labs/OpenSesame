@@ -1,6 +1,4 @@
-import { expect, it, vi } from "vitest";
-import { readDeviceRows } from "./device-connector-records.js";
-import { kvFlush } from "./kv.js";
+import { expect, it } from "vitest";
 import { configureNativeApiConnector } from "./native-api-connectors.js";
 import { openNativeBitbucketBackup } from "./native-bitbucket-backup.js";
 import {
@@ -12,14 +10,10 @@ import {
   loadNativeConnectorRecord,
   readNativeConnector,
 } from "./native-connector-store.js";
-import {
-  repositoryBackup,
-  verifyRestore,
-} from "./native-repository-backup.test-support.js";
+import { repositoryBackup } from "./native-repository-backup.test-support.js";
 import { backUpVaultToSecretBackend } from "./secret-backends/backup-transfer.js";
-import { vaultStore } from "./vault/store.js";
 
-const { current, open, prepared } = repositoryBackup({
+const { current, open, restore, conflict } = repositoryBackup({
   name: "Bitbucket",
   fixture: nativeBitbucketBackupFixture,
   connect: openNativeBitbucketBackup,
@@ -40,24 +34,11 @@ const { current, open, prepared } = repositoryBackup({
     );
   },
 });
-function createInput(notes: string) {
-  return { name: "Encrypted vault", kind: "note" as const, notes, secret: "" };
-}
 it("uses actual Contents/ref TLS requests and independently decrypts ciphertext, then restores into a separate passkey vault", async () => {
   const fixture = current();
-  await vaultStore.enrollPin("83619472");
-  const { entry, handle, backup, stored } = await prepared();
-  const blob = fixture.state.files.get(backup.id);
-  expect(blob).toBeDefined();
+  const id = await restore();
+  const blob = fixture.state.files.get(id);
   expect(blob?.lastCommit).toMatch(/^[a-f0-9]{40}$/);
-  expect(blob?.bytes.toString()).not.toContain(entry.value);
-  expect(blob?.bytes.toString()).not.toContain(bitbucketBackupToken);
-  expect(JSON.stringify(readDeviceRows())).not.toContain(bitbucketBackupToken);
-  await kvFlush();
-  expect([...fixture.local.files.values()].join()).not.toContain(
-    bitbucketBackupToken,
-  );
-  await verifyRestore(handle, backup.id, stored.notes, entry);
   const paths = fixture.state.requests.map((row) => row.url);
   expect(
     paths.some((path) => path.includes("/refs/branches/backup%2Fencrypted")),
@@ -69,7 +50,7 @@ it("uses actual Contents/ref TLS requests and independently decrypts ciphertext,
   expect(url.searchParams.get("branch")).toBe(bitbucketBackupTarget.branch);
   expect(
     [...new URLSearchParams(creates[0]?.body)].map(([name]) => name),
-  ).toEqual([`/${backup.id}`]);
+  ).toEqual([`/${id}`]);
   expect(paths.some((path) => path === "/2.0/user")).toBe(true);
   expect(
     readNativeConnector(fixture.saved.connectionId)?.configuration.method,
@@ -77,44 +58,14 @@ it("uses actual Contents/ref TLS requests and independently decrypts ciphertext,
 });
 it("performs documented branch-parent CAS updates and rejects stale heads, concurrent409 and create collisions", async () => {
   const fixture = current();
-  const { handle, backup, stored } = await prepared();
-  const update = handle.backend.updateItem;
-  if (!update) throw new Error("Missing native CAS update");
-  const input = {
-    ...createInput(stored.notes),
-    fields: { commit: stored.fields?.commit ?? "" },
-  };
-  const updated = await update(backup.id, input, handle.session);
-  expect(updated.fields?.commit).not.toBe(stored.fields?.commit);
-  await expect(update(backup.id, input, handle.session)).rejects.toMatchObject({
-    code: "configuration",
-  });
-  fixture.state.race = true;
-  await expect(
-    update(
-      backup.id,
-      { ...input, fields: { commit: updated.fields?.commit ?? "" } },
-      handle.session,
-    ),
-  ).rejects.toMatchObject({ code: "configuration" });
-  expect(fixture.state.received.some((row) => row.status === 409)).toBe(true);
-  expect((await handle.backend.getItem(backup.id, handle.session)).notes).toBe(
-    updated.notes,
-  );
-  const parts = backup.id.slice("backups/".length, -".json".length).split("-");
-  vi.spyOn(crypto, "randomUUID").mockImplementation(
-    () => `${parts[0]}-${parts[1]}-${parts[2]}-${parts[3]}-${parts[4]}`,
-  );
-  await expect(
-    backUpVaultToSecretBackend(handle, "Collision"),
-  ).rejects.toMatchObject({ code: "configuration" });
+  const previous = await conflict("commit");
   const writes = fixture.state.requests.filter((row) => row.method === "POST");
   expect(writes).toHaveLength(3);
   expect(
     new URL(writes[1]?.url ?? "", "https://api.bitbucket.org").searchParams.get(
       "parents",
     ),
-  ).toBe(stored.fields?.commit);
+  ).toBe(previous);
 });
 it("rejects an invalid Source API201 commit reply", async () => {
   const fixture = current();
