@@ -8,6 +8,7 @@ import {
 import { journalSeams } from "@opensesame/app-core/lib/duress/store/journal.js";
 import { kvFlush } from "@opensesame/app-core/lib/kv.js";
 import { listNotices } from "@opensesame/app-core/lib/notices.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -29,7 +30,8 @@ vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
 describe("DuressPanel", () => {
   beforeEach(async () => {
     await resetDevice();
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
   afterEach(async () => {
     cleanup();
@@ -169,7 +171,8 @@ const collides: typeof enableDuressCode = async () => ({
 
 describe("DuressPanel, a code that opens a vault", () => {
   beforeEach(async () => {
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
 
   afterEach(async () => {
