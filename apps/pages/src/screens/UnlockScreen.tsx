@@ -27,6 +27,11 @@ import {
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  SetupScreen,
+  type SetupStep,
+  SignInPanel,
+} from "../bindings/gate-activation.js";
 import { useFileWaitingForVault } from "../bindings/pending-import.js";
 import { IconEye, IconEyeOff } from "../components/Icons.js";
 import { checkForAppUpdate } from "../lib/pwa-update.js";
@@ -35,7 +40,6 @@ import { GuideTarget } from "../tutorial/registry/react.jsx";
 import { RequirementsGate } from "./capabilities/RequirementsGate.js";
 import { FrontDoor } from "./FrontDoor.js";
 import { useJoinRoad } from "./join/JoinRoad.js";
-import { SetupScreen, type SetupStep } from "./SetupScreen.js";
 import { useUnlockBusy } from "./unlock/GuestRoad.js";
 import { PendingImportNote } from "./unlock/ImportRoad.js";
 import {
@@ -55,7 +59,6 @@ import {
 import { PasskeyChoice } from "./unlock/PasskeyChoice.js";
 import { ProtectorField } from "./unlock/ProtectorField.js";
 import { SecondStepFields } from "./unlock/SecondStepFields.js";
-import { SignInPanel } from "./unlock/SignInPanel.js";
 import { TrustedUnlockGate } from "./unlock/TrustedUnlockGate.js";
 import { UnlockFoot } from "./unlock/UnlockFoot.js";
 import { UnlockStage } from "./unlock/UnlockStage.js";
@@ -128,13 +131,7 @@ export function UnlockScreen() {
   // Once unlocked, only the reveal holds the gate, and UnlockForm ends it.
   if (join.screen && status !== "unlocked") return join.screen;
   if (ceremony && status !== "unlocked") {
-    return (
-      <SetupScreen
-        step={ceremony.step}
-        join={ceremony.join}
-        onDone={() => setCeremony(null)}
-      />
-    );
+    return <SetupScreen {...ceremony} onDone={() => setCeremony(null)} />;
   }
   if (vaultsOpen && status !== "unlocked") {
     return (

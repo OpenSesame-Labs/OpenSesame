@@ -6,19 +6,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { build } from "vite";
-import { afterAll, beforeAll, it } from "vitest";
+import { createBitwardenSecretsBackend } from "@opensesame/app-core/lib/secret-backends/bitwarden-secrets.js";
 import {
   accessToken,
   organizationId,
   projectId,
   secretsManagerFixture,
-} from "../../../packages/app-core/src/lib/secret-backends/bitwarden-secrets.test-support.ts";
-import { createBitwardenSecretsBackend } from "../../../packages/app-core/src/lib/secret-backends/bitwarden-secrets.ts";
-import artifact from "../../../packages/app-core/src/lib/secret-backends/bitwarden-wasm-artifact.json" with {
+} from "@opensesame/app-core/lib/secret-backends/bitwarden-secrets.test-support.js";
+import artifact from "@opensesame/app-core/lib/secret-backends/bitwarden-wasm-artifact.json" with {
   type: "json",
 };
-import { createBitwardenWorkerHttp } from "../../../packages/app-core/src/lib/secret-backends/bitwarden-worker-http.ts";
+import { createBitwardenWorkerHttp } from "@opensesame/app-core/lib/secret-backends/bitwarden-worker-http.js";
+import { build } from "vite";
+import { afterAll, beforeAll, it } from "vitest";
+import { workerRealmSource } from "./lib/capability-graph.mjs";
 import { sharedWorkerGraph } from "./shared-worker-graph.mjs";
 
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
@@ -50,6 +51,13 @@ beforeAll(async () => {
       workerPlugin,
       {
         name: "capture-compiled-bws-gzip",
+        transform(code, id) {
+          if (!workerRealmSource(id)?.endsWith("/network-boot.ts")) return;
+          // Observe the actual private transport without changing the loader.
+          return `${code}
+import {subscribeNetwork} from "./network-transport.js";
+            subscribeNetwork(() => self.postMessage({type:"asset-transport"}));`;
+        },
         generateBundle(_options, output) {
           bundle = output;
         },
@@ -160,7 +168,7 @@ const context=createContext({
   return(...args)=>{parentPort.postMessage({type:"instantiated"});return WebAssembly.instantiate(...args);};
  }})
 },{codeGeneration:{strings:false,wasm:true}});
-context.self=context;
+context.self=context;context.importScripts=()=>{};context.performance=performance;
 context.postMessage=message=>parentPort.postMessage(message);
 context.close=()=>parentPort.close();
 const modules=new Map();
@@ -187,6 +195,7 @@ async function compiledWorker(http, settings) {
   const forward = createBitwardenWorkerHttp(settings, fetch);
   let sequence = 0;
   let instantiations = 0;
+  let assetAttempts = 0;
   let freed;
   const worker = new Worker(runner, {
     eval: true,
@@ -199,6 +208,10 @@ async function compiledWorker(http, settings) {
     worker.on("message", (message) => {
       if (message.type === "ready") {
         resolve();
+        return;
+      }
+      if (message.type === "asset-transport") {
+        assetAttempts++;
         return;
       }
       if (message.type === "instantiated") {
@@ -231,6 +244,7 @@ async function compiledWorker(http, settings) {
   return {
     initialize: () => send({ type: "initialize", settings }),
     instantiations: () => instantiations,
+    assetAttempts: () => assetAttempts,
     client: {
       async run_command(command) {
         const reply = await send({ type: "command", command });
@@ -322,6 +336,7 @@ it("initializes real compiled BWS glue/WASM, authenticates, reads encrypted cont
       request.path.endsWith(".gz"),
     );
     assert.equal(assets.length, 1);
+    assert.equal(worker.assetAttempts(), assets.length);
     assert.deepEqual(assets[0], {
       path: assets[0].path,
       authorization: undefined,

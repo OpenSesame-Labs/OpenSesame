@@ -19,7 +19,9 @@ export function useIntegrationsDrawn(): readonly DrawnIntegration[] {
   const roads = useConnectorRoads();
   const visibleIds = INTEGRATIONS.filter(
     (integration) =>
-      integration.id === "ai" || integrationDraws(integration, roads.tile),
+      integration.id === "ai" ||
+      integration.id === "backups" ||
+      integrationDraws(integration, roads.tile),
   )
     .map((integration) => integration.id)
     .join("|");

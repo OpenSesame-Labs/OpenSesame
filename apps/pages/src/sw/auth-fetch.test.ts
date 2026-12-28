@@ -43,7 +43,9 @@ describe.each(pages)("network-only auth page %s", (page) => {
       page === "redirect.html" ? null : "same-origin",
     );
     expect(cache.urls()).toEqual([shellUrl]);
-    expect(requests[0]?.cache).toBe("no-store");
+    expect(requests.map((request) => request.url)).toEqual([shellUrl, url]);
+    expect(requests[0]?.redirect).toBe("error");
+    expect(requests[1]?.cache).toBe("no-store");
     env.offline("vault");
     expect(
       await (

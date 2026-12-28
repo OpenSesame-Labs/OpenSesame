@@ -1,7 +1,9 @@
 /** Fresh vault through connector setup, with only the remote provider simulated. */
+
 import assert from "node:assert/strict";
 import path from "node:path";
 import { expect } from "@playwright/test";
+import { continueWithoutBackup } from "./lib/front-door.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
 import { routeNativeApiAuthority } from "./lib/native-browser-api-authority.mjs";
 import { fillNativeApiFixture } from "./lib/native-browser-api-journey.mjs";
@@ -75,6 +77,7 @@ async function createVault(page) {
   await page.getByRole("button", { name: "Create my vault" }).click();
   const sheet = page.getByRole("dialog", { name: "Save your recovery key" });
   await sheet.getByRole("button", { name: "I’ve saved it" }).click();
+  await continueWithoutBackup(page);
   await waitOpen(page);
   console.log("Created vault and acknowledged recovery key");
 }

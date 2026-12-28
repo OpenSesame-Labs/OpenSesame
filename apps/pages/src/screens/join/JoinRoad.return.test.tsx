@@ -40,10 +40,10 @@ function setStatus(next: typeof status) {
     for (const watcher of [...watchers]) watcher();
   });
 }
-const close = () =>
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-const shown = () =>
-  screen.getByLabelText<HTMLInputElement>("Invite link").value;
+const close = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+const shown = async () =>
+  (await screen.findByLabelText<HTMLInputElement>("Invite link")).value;
 
 function Lock() {
   const join = useJoinRoad();
@@ -96,7 +96,7 @@ it("waits while the vault is open, and opens if it locks before the reveal ends"
   expect(screen.getByText("the lock screen")).toBeTruthy();
   expect(waiting()).toBe(true);
   setStatus("locked");
-  expect(shown()).toBe(invite("a").invite.token);
+  expect(await shown()).toBe(invite("a").invite.token);
   expect(waiting()).toBe(false);
 });
 
@@ -108,16 +108,16 @@ it("keeps two that come back before the screen has drawn the first", async () =>
       returnCapturedInvite(invite("b"), Promise.resolve(true)),
     ]);
   });
-  expect(shown()).toBe(invite("a").invite.token);
-  close();
-  expect(shown()).toBe(invite("b").invite.token);
+  expect(await shown()).toBe(invite("a").invite.token);
+  await close();
+  expect(await shown()).toBe(invite("b").invite.token);
 });
 
 it("does not reopen the invite just closed when a copy of it came back", async () => {
   show();
   await comesBack("a");
   await comesBack("a");
-  close();
+  await close();
   expect(screen.getByText("the lock screen")).toBeTruthy();
   expect(waiting()).toBe(false);
 });
@@ -138,21 +138,21 @@ it("opens a pasted Host invite after a live link was closed", async () => {
   show();
   await paste(`#live=${liveValue(link)}`);
   expect(screen.queryByText("the lock screen")).toBeNull();
-  close();
+  await close();
   await paste(`#token=${invite("a").invite.token}`);
-  expect(shown()).toBe(invite("a").invite.token);
+  expect(await shown()).toBe(invite("a").invite.token);
 });
 
 it("does not replace a join already on screen, and opens when that one closes", async () => {
   show();
   await comesBack("b");
   await comesBack("a");
-  expect(shown()).toBe(invite("b").invite.token);
+  expect(await shown()).toBe(invite("b").invite.token);
   expect(waiting()).toBe(true);
-  close();
-  expect(shown()).toBe(invite("a").invite.token);
+  await close();
+  expect(await shown()).toBe(invite("a").invite.token);
   expect(waiting()).toBe(false);
-  close();
+  await close();
   expect(screen.getByText("the lock screen")).toBeTruthy();
 });
 
@@ -161,7 +161,7 @@ it("hands back the invite typed over a leaked link, and says nothing false", asy
   window.history.replaceState(null, "", `/?token=${invite("b").invite.token}`);
   captureInviteFromPage();
   show();
-  fireEvent.change(screen.getByLabelText("Invite link"), {
+  fireEvent.change(await screen.findByLabelText("Invite link"), {
     target: { value: invite("a").invite.token },
   });
   setStatus("unlocked");
@@ -169,7 +169,7 @@ it("hands back the invite typed over a leaked link, and says nothing false", asy
   await waitFor(() => expect(waiting()).toBe(true));
   expect(listNotices()).toHaveLength(1);
   setStatus("locked");
-  expect(shown()).toBe(invite("a").invite.token);
+  expect(await shown()).toBe(invite("a").invite.token);
 });
 
 it("closes an invite typed over the one that opened, its late copy included", async () => {
@@ -182,10 +182,10 @@ it("closes an invite typed over the one that opened, its late copy included", as
     }),
   );
   await comesBack("b");
-  fireEvent.change(screen.getByLabelText("Invite link"), {
+  fireEvent.change(await screen.findByLabelText("Invite link"), {
     target: { value: invite("a").invite.token },
   });
-  close();
+  await close();
   answer(true);
   await act(() => late);
   expect(screen.getByText("the lock screen")).toBeTruthy();

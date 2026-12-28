@@ -24,6 +24,17 @@ it("authorizes every HTTP request, refuses redirect following and omits ambient 
   });
   await expect(fetch("data:text/plain,unexpected")).rejects.toThrow("denied");
 });
+it("keeps the decision ahead of an injected network adapter", async () => {
+  vi.stubGlobal("fetch", native);
+  const adapter = vi.fn(async () => new Response("adapter"));
+  const decide = vi.fn(async () => false);
+  installWorkerEgress(decide, [], { fetch: adapter, WebSocket });
+  await expect(fetch("https://example.test/")).rejects.toThrow("denied");
+  expect(adapter).not.toHaveBeenCalled();
+  decide.mockResolvedValue(true);
+  expect(await (await fetch("https://example.test/")).text()).toBe("adapter");
+  expect(native).not.toHaveBeenCalled();
+});
 it("never constructs a native WebSocket until its exact URL is approved", async () => {
   const constructed = vi.fn();
   class Native extends EventTarget {
