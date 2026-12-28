@@ -2,6 +2,10 @@ import { createVault } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { onCompleteUnlockCodeSubmission } from "../../../sections/settings/security/duress-unlock-bridge.js";
 import { kvDelete, kvSet } from "../../kv.js";
+import {
+  installTestPasskeys,
+  sealTestVault,
+} from "../../vault/passkey.test-support.js";
 import { VaultStore } from "../../vault/store.js";
 import {
   GUEST_TOMB,
@@ -37,7 +41,8 @@ describe("production unlock arming path", () => {
 
   it("refuses a trigger equal to the vault's own PIN (ambiguous_trigger)", async () => {
     const store = new VaultStore();
-    await store.createWithPin("48291037");
+    await sealTestVault(store);
+    await store.enrollPin("48291037");
     store.lock();
     const seal = (code: string) =>
       sealUnlockTriggerFromCeremony({
@@ -57,6 +62,8 @@ describe("production unlock arming path", () => {
   it("refuses a trigger equal to a guest vault's PIN or any vault's password", async () => {
     const store = new VaultStore();
     await store.createGuest();
+    installTestPasskeys();
+    await store.enrollPasskey();
     await store.enrollPin("55443322");
     store.lock();
     const { header } = await createVault("86420135");

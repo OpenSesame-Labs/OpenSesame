@@ -16,10 +16,10 @@ import {
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { duressContinueSeams } from "../../../screens/unlock/unlock-duress-continue.js";
-import { plainAccount } from "../../account.test-support.js";
-import { producedPassword } from "../../account.test-support.js";
+import { plainAccount, producedPassword } from "../../account.test-support.js";
 import { forgetDeviceIdentityKeyInFlightForTests } from "../../device-identity-key.js";
 import { kvDelete, kvGet } from "../../kv.js";
+import { sealTestVault } from "../../vault/passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import { tombFileKey, vfsFlush } from "../../vfs.js";
 import { clearActivePresentation } from "../compartment/presentation-runtime.js";
@@ -30,7 +30,6 @@ import {
   CODE,
   HIDDEN,
   HIDDEN_NOTE,
-  PASSWORD,
   SEED,
   TOMB_PATHS,
   arm,
@@ -166,7 +165,7 @@ describe("visible items, through unlock", () => {
 
     clearEnrollmentStateForUnlock();
     seeded.store.loadActiveProjectScope();
-    await seeded.store.unlock(PASSWORD);
+    await seeded.store.unlockWithPasskey();
     const names = outsideAccounts(seeded.store.getSnapshot().items).map(
       (item) => item.name,
     );
@@ -241,7 +240,7 @@ describe("visible items, through unlock", () => {
 
   it("says the picked items are too large rather than arming a code that would show nothing", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const heavy: AccountItem[] = Array.from({ length: 12 }, (_, i) => ({
       ...createItem("account", `Heavy ${i}`),
       notes: "€".repeat(4000),

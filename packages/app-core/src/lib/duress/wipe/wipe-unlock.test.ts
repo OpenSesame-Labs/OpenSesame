@@ -18,6 +18,7 @@ import {
   kvHydrate,
   kvSetDurable,
 } from "../../kv.js";
+import { sealTestVault } from "../../vault/passkey.test-support.js";
 import { vaultStore } from "../../vault/store.js";
 import { listDeviceVaults } from "../../vaults.js";
 import {
@@ -54,7 +55,8 @@ async function freshDevice(): Promise<void> {
   clearEnrollmentStateForUnlock();
   await kvHydrate([]);
   vaultStore.rehydrate();
-  await vaultStore.createWithPin(PIN);
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin(PIN);
   await vaultStore.addFolder("Trips");
   await vaultStore.flushPendingWrites();
   vaultStore.lock();

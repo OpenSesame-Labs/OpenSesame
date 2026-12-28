@@ -1,6 +1,7 @@
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvDelete, kvForgetAll, kvSet } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import { lockAllTombs } from "../vfs.js";
 import {
@@ -18,7 +19,6 @@ import {
   signDeadmanState,
 } from "./index.js";
 
-const PASSWORD = "correct horse battery staple";
 const DAY = 86_400_000;
 const T0 = 1_790_000_000_000;
 
@@ -35,7 +35,7 @@ beforeEach(async () => {
     vi.fn(async () => new Response(null, { status: 200 })),
   );
   store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   tomb = store.getSnapshot().tomb;
 });
 
