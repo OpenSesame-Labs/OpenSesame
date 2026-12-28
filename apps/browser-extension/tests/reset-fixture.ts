@@ -10,6 +10,60 @@ function succeeded(o: RunnerStepOutcome) {
   if (o.outcome === "presence") return o.presence === "Present";
   return o.outcome !== "verified" || o.verified === "Works";
 }
+function fixtureSteps(
+  site: Pick<
+    Awaited<ReturnType<typeof resetSite>>,
+    "origin" | "needCurrent" | "needConfirm"
+  >,
+  handle: string,
+  change?: string,
+) {
+  const { origin } = site;
+  const requests = [
+    { step: "navigate", url: `${origin}/change` },
+    { step: "wait_for", selector: "[name=new]" },
+    { step: "generate_candidate", handle },
+    { step: "seal_candidate", handle },
+    {
+      step: "fill_credential",
+      selector: "[name=current]",
+      reference: "current_password",
+    },
+    { step: "fill_credential", selector: "[name=new]", reference: handle },
+    { step: "fill_credential", selector: "[name=confirm]", reference: handle },
+    { step: "assert_present", selector: "[name=new]", reference: handle },
+    { step: "submit", selector: "#save" },
+    { step: "verify_login", reference: handle },
+    { step: "promote_candidate", handle },
+  ];
+  if (change !== undefined) {
+    for (const request of requests) {
+      if (request.url) request.url = change;
+      if (request.selector) request.selector = "@standard-form";
+    }
+  }
+  const expected = [
+    "done",
+    "done",
+    "done",
+    "sealed",
+    "filled",
+    "filled",
+    "filled",
+    "presence",
+    "done",
+    "verified",
+    "done",
+  ];
+  for (const i of [6, 4]) {
+    if (i === 6 ? !site.needConfirm : !site.needCurrent) {
+      expected.splice(i, 1);
+      requests.splice(i, 1);
+    }
+  }
+  return { requests, expected };
+}
+
 export async function resetFixture(
   id = 0,
   makeSite: typeof resetSite = resetSite,
@@ -35,48 +89,7 @@ export async function resetFixture(
           },
         )
       : null;
-  const requests = [
-    { step: "navigate", url: `${origin}/change` },
-    { step: "wait_for", selector: "[name=new]" },
-    { step: "generate_candidate", handle },
-    { step: "seal_candidate", handle },
-    {
-      step: "fill_credential",
-      selector: "[name=current]",
-      reference: "current_password",
-    },
-    { step: "fill_credential", selector: "[name=new]", reference: handle },
-    { step: "fill_credential", selector: "[name=confirm]", reference: handle },
-    { step: "assert_present", selector: "[name=new]", reference: handle },
-    { step: "submit", selector: "#save" },
-    { step: "verify_login", reference: handle },
-    { step: "promote_candidate", handle },
-  ];
-  if (standard) {
-    for (const request of requests) {
-      if (request.url) request.url = standard.change;
-      if (request.selector) request.selector = "@standard-form";
-    }
-  }
-  const expected = [
-    "done",
-    "done",
-    "done",
-    "sealed",
-    "filled",
-    "filled",
-    "filled",
-    "presence",
-    "done",
-    "verified",
-    "done",
-  ];
-  for (const i of [6, 4]) {
-    if (i === 6 ? !site.needConfirm : !site.needCurrent) {
-      expected.splice(i, 1);
-      requests.splice(i, 1);
-    }
-  }
+  const { requests, expected } = fixtureSteps(site, handle, standard?.change);
   let seq = 0;
   let failure = "";
   let blob: { id: string; ciphertext_b64: string } | undefined;

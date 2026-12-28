@@ -55,6 +55,13 @@ export function pageControl(
   };
 }
 
+/** A field that names its password purpose may only be used for that one. */
+function purposeAllows(purpose: string | undefined, permit: Goal) {
+  if (purpose === "new-password") return permit === "new";
+  if (purpose === "current-password") return permit === "current";
+  return true;
+}
+
 export async function driveChange(
   pages: StepPages,
   selector: string,
@@ -74,12 +81,7 @@ export async function driveChange(
   if (!move || move.index !== board.approved || move.action !== permit)
     return false;
   const target = board.fields[move.index];
-  if (!target) return false;
-  if (
-    (target.autocomplete === "new-password" && permit !== "new") ||
-    (target.autocomplete === "current-password" && permit !== "current")
-  )
-    return false;
+  if (!target || !purposeAllows(target.autocomplete, permit)) return false;
   if (move.action === "save") {
     if (recheck && (!(await recheck()) || !unchanged(board, await read())))
       return false;
