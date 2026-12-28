@@ -233,6 +233,44 @@ describe("tour mode edges", () => {
     h.runtime.cancel("user");
   });
 
+  it("keeps a completed state wait navigable after its control disappears", async () => {
+    const h = harness();
+    void h.runtime.start(
+      program([
+        {
+          kind: "focus",
+          target: "vault.create",
+          message: "Unlock.",
+          side: null,
+        },
+        {
+          kind: "wait",
+          subject: "state",
+          predicate: "vault.unlocked",
+          expected: true,
+          timeoutMs: 30000,
+        },
+        { kind: "success", message: "Done." },
+      ]),
+      { mode: "tour" },
+    );
+    await h.settle();
+    h.runtime.next();
+    await h.settle();
+    h.targets.disappear("vault.create");
+    h.runtime.back();
+    await h.settle();
+    await h.clock.advance(TOUR_APPEAR_GRACE_MS);
+    expect(h.runtime.snapshot().tour).toMatchObject({
+      step: 1,
+      degraded: true,
+      action: false,
+    });
+    h.runtime.next();
+    await h.settle();
+    expect(h.runtime.snapshot().tour?.kind).toBe("close");
+  });
+
   it("relights a missing control and waits for its required action", async () => {
     const h = harness([]);
     void h.runtime.start(

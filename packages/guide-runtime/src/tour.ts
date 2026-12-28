@@ -316,7 +316,7 @@ async function holdBeat(
       viewOf(plan, beat, missing, holds),
       beat.present < 0 ? beat.start : beat.present,
     );
-    const target = missing ? beat.target : null;
+    const target = missing && !holds ? beat.target : null;
     const observe = watchStep(ports, until, target, holds, nextTarget);
     const raced = await raceWith(host, run, observe, null);
     if (target === null) {

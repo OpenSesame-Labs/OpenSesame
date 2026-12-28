@@ -15,7 +15,7 @@ export function viewOf(
     message: beat.message,
     target: beat.target,
     side: beat.side,
-    action: beat.until !== null && (degraded || !satisfied),
+    action: beat.until !== null && !satisfied,
     degraded,
     canBack: beat.ordinal > 0,
   };
