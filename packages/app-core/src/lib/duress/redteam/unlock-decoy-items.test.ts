@@ -17,6 +17,10 @@ import { unlockWithPasswordAfterDuressGate } from "../../../screens/unlock/unloc
 import { visiblePassword } from "../../account.test-support.js";
 import { forgetDeviceIdentityKeyInFlightForTests } from "../../device-identity-key.js";
 import { kvDelete, kvGet } from "../../kv.js";
+import {
+  installTestPasskeys,
+  sealTestVault,
+} from "../../vault/passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import {
   BODY_PATH,
@@ -38,7 +42,6 @@ import { clearEnrollmentStateForUnlock } from "../store/unlock-enrollment.js";
 /** The shipped effects seam; a test that takes the runners away puts it back. */
 const shipped = duressContinueSeams.runEffects;
 
-const PASSWORD = "correct horse battery staple";
 const CODE = "739104628";
 const OWN = "Real bank login";
 // Spaces distinguish full plaintext labels from chance Base64 substrings.
@@ -65,7 +68,7 @@ function raw(tomb: string): readonly [string | null, string | null] {
 /** A real personal vault with a real item, locked, with the decoy armed. */
 async function armedVault(items: string): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.saveItem(createItem("account", OWN));
   await store.flushPendingWrites();
   store.lock();
@@ -228,7 +231,7 @@ describe("decoy with everyday items, through unlock", () => {
 
     clearEnrollmentStateForUnlock();
     store.loadActiveProjectScope();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(store.getSnapshot().guest).toBe(false);
     expect(
       outsideAccounts(store.getSnapshot().items).map((item) => item.name),
@@ -240,6 +243,8 @@ describe("decoy with everyday items, through unlock", () => {
     const store = new VaultStore();
     await store.createGuest();
     const guestTomb = store.activeTomb();
+    installTestPasskeys();
+    await store.enrollPasskey();
     await store.enrollPin("48291037");
     await store.saveItem(createItem("account", "Guest keeps this"));
     await store.flushPendingWrites();
