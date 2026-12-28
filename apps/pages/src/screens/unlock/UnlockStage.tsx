@@ -9,6 +9,7 @@ import { IconCheck } from "../../components/Icons.js";
 import { InstallMark } from "../../components/InstallMark.js";
 import { GateNoticeSeat } from "../../components/Notices.js";
 import type { WordmarkHandle } from "../../components/Wordmark.js";
+import { useNarrow } from "../../lib/use-narrow.js";
 import { PendingLinkBanner } from "./PendingLinkBanner.js";
 import { ReleaseNotes } from "./ReleaseNotes.js";
 import { UnlockLockV5 } from "./UnlockLockV5.js";
@@ -34,6 +35,7 @@ export function UnlockStage({
   vaultUnlocked,
   children,
 }: UnlockStageProps) {
+  const narrow = useNarrow();
   const hero = useUnlockHeroLayout(paneRef, cardRef, notesRef);
   const cipherHeroRef = useRef<CipherWordmarkHandle>(null);
   useImperativeHandle(
@@ -69,6 +71,7 @@ export function UnlockStage({
         }}
       >
         <CipherWordmark
+          lightweight={narrow}
           ref={cipherHeroRef}
           includeMark
           className="unlock__hero-wordmark"
