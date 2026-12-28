@@ -116,7 +116,7 @@ function CredentialFields({
           rows={4}
           placeholder={
             configured
-              ? "Leave blank to keep sealed credential"
+              ? "Leave blank to keep saved credential"
               : secretHelp.placeholder
           }
           title={secretHelp.help}

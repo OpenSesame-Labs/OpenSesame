@@ -130,7 +130,7 @@ it("mounts only the browser peering panel at the actual settings entry without O
   ).toBeNull();
   expect(
     screen.queryByText(
-      /currently restricts direct browser CORS|completed by that device's Tailscale client/,
+      /Direct registration only works|On the device you’re adding/,
     ),
   ).toBeNull();
   for (const spy of spies) expect(spy).not.toHaveBeenCalled();
