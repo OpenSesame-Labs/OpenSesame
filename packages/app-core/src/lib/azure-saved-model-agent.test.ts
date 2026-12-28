@@ -33,10 +33,10 @@ import { createSavedModelSupportAgent } from "./saved-model-agent.js";
 import {
   deferred,
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "./secret-backends/runtime.test-support.js";
-import { initializeVaultCredentialCustody } from "./vault-credential-custody.js";
 import { vaultStore } from "./vault/store.js";
+import { initializeVaultCredentialCustody } from "./vault-credential-custody.js";
 import { vfsFlush } from "./vfs.js";
 
 const request = {
@@ -117,7 +117,7 @@ function reply(captured: CapturedAiRequest, response: ServerResponse) {
 beforeEach(async () => {
   targets.clear();
   hold = undefined;
-  vault = await runtimeFixture();
+  vault = await runtimeFixture(sealRuntimeVault);
   http = await aiHttpFixture(reply);
   releases.push(bindAiConnectionTransport(http.transport));
   releases.push(
@@ -194,7 +194,7 @@ async function restore() {
   expect(readDeviceRows()).toHaveLength(0);
   expect(loadModelProvider()).toEqual(NO_MODEL_PROVIDER);
   await kvHydrate([MODEL_PROVIDER_KEY, ...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   await initializeVaultCredentialCustody();
 }
 function supportTransport() {
