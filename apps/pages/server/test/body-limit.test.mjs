@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { PassThrough, Readable } from "node:stream";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { githubAppRelayPlugin } from "../../scripts/github-app-relay-plugin.mjs";
 import {
   MAX_INBOUND_BODY_BYTES,
@@ -286,3 +287,109 @@ it("HTTP ingestion is write-only and local playback orders out-of-order events",
     "+4000ms  vault  error",
   ]);
 });
+
+// Build with the reserved example origin before running the browser check.
+if (process.argv.includes("--browser")) {
+  for (const choice of ["dismiss", "uncheck", "apply", "recovery"]) {
+    it(`Pages telemetry respects first-run choice: ${choice}`, async () => {
+      const { expect } = await import("../../scripts/lib/patient-expect.mjs");
+      const { createHarness } = await import(
+        "../../scripts/lib/static-origin-harness.mjs"
+      );
+      const origin = "https://opensesame-labs.github.io";
+      const base = process.env.VITE_BASE ?? "/OpenSesame/";
+      const harness = createHarness({
+        origin,
+        base,
+        dist: fileURLToPath(new URL("../../dist", import.meta.url)),
+      });
+      const browser = await harness.launch();
+      const store = timelines();
+      try {
+        const { page } = await harness.newPage(browser);
+        await page.route("https://relay.example/events", (route) => {
+          const request = route.request();
+          if (request.method() === "POST")
+            assert.ok(store.record(request.postDataJSON()));
+          return route.fulfill({
+            status: 204,
+            headers: {
+              "Access-Control-Allow-Origin": origin,
+              "Access-Control-Allow-Headers": "Content-Type",
+            },
+          });
+        });
+        await page.goto(origin + base, { waitUntil: "networkidle" });
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        if (choice === "recovery") {
+          const { sealLocalOnly } = await import(
+            "../../scripts/lib/pages-journey.mjs"
+          );
+          await sealLocalOnly(page);
+        } else {
+          await page
+            .getByRole("button", { name: "Try it without saving", exact: true })
+            .click();
+          await page.locator(".vault").waitFor();
+        }
+        const share = page.getByRole("checkbox", {
+          name: "Share diagnostic timelines",
+        });
+        await expect(share).toBeChecked();
+        await expect(page.getByRole("dialog")).toContainText(
+          "https://relay.example",
+        );
+        assert.deepEqual(store.list(), []);
+        if (choice === "recovery") {
+          await share.press("Tab");
+          await expect(
+            page.getByRole("button", { name: "Apply choice" }),
+          ).toBeFocused();
+          await page.keyboard.press("Escape");
+          await expect(share).not.toBeVisible();
+          assert.deepEqual(store.list(), []);
+          return;
+        }
+        if (choice === "uncheck") await share.press("Space");
+        if (choice === "dismiss") await share.press("Escape");
+        else
+          await page
+            .getByRole("button", { name: "Apply choice" })
+            .press("Enter");
+        await expect(share).not.toBeVisible();
+        if (choice === "apply")
+          await expect.poll(() => store.list().length).toBeGreaterThan(0);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("g");
+        await page.keyboard.press("s");
+        await page.getByRole("link", { name: "Features", exact: true }).click();
+        const toggle = page.getByRole("switch", {
+          name: "Telemetry",
+          exact: true,
+        });
+        if (choice !== "apply") {
+          await expect(toggle).toHaveAttribute("aria-checked", "false");
+          assert.deepEqual(store.list(), []);
+          return;
+        }
+        await expect(toggle).toHaveAttribute("aria-checked", "true");
+        assert.ok(store.list().length);
+        await toggle.press("Enter");
+        await expect(toggle).toHaveAttribute("aria-checked", "false");
+        await page.waitForLoadState("networkidle");
+        const before = store.list();
+        await page.evaluate(() => window.dispatchEvent(new Event("error")));
+        await page.waitForLoadState("networkidle");
+        assert.deepEqual(store.list(), before);
+        await toggle.press("Enter");
+        await expect(toggle).toHaveAttribute("aria-checked", "true");
+        await expect
+          .poll(() => store.list().length)
+          .toBeGreaterThan(before.length);
+        assert.ok(store.list().every((row) => row.errors === 0));
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+}
