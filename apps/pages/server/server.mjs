@@ -1,15 +1,11 @@
 import { createServer } from "node:http";
-import { pathToFileURL } from "node:url";
+import { createInterface } from "node:readline";
+import { setTimeout as pause } from "node:timers/promises";
 import { handleCallback } from "./callback.mjs";
 import {
   handleGitBackupPut,
   handleGitBackupPutOptions,
 } from "./git-backup-put.mjs";
-import {
-  handleGithubAppPutContents,
-  handleGithubAppWebhook,
-  handleGithubAppWebhookPending,
-} from "./github-app-contents.mjs";
 import {
   handleGithubAppCallback,
   handleGithubAppConvert,
@@ -17,7 +13,12 @@ import {
   handleGithubAppInstallations,
   handleGithubAppLookup,
 } from "./github-app.mjs";
-import { isString } from "./json-boundary.mjs";
+import {
+  handleGithubAppPutContents,
+  handleGithubAppWebhook,
+  handleGithubAppWebhookPending,
+} from "./github-app-contents.mjs";
+import { timelineLifetime, validTimelineEvent } from "./json-boundary.mjs";
 import { handleManage, readJsonBody, readRawBody } from "./manage.mjs";
 import { isPayloadTooLarge } from "./read-body.mjs";
 
@@ -244,13 +245,157 @@ export function handleRelayRequest(req, res) {
   });
 }
 
-const server = createServer(handleRelayRequest);
+/** Write-only diagnostic intake. Only the process console can read events. */
+export function timelines(now = Date.now) {
+  const sessions = new Map();
+  function prune() {
+    const cutoff = now() - timelineLifetime;
+    for (const [id, session] of sessions)
+      if (session.created <= cutoff) sessions.delete(id);
+  }
+  function record(event) {
+    if (!validTimelineEvent(event)) return false;
+    prune();
+    const { session: id, sequence } = event;
+    if (!sessions.has(id)) {
+      if (sessions.size >= 200) sessions.delete(sessions.keys().next().value);
+      sessions.set(id, { created: now(), events: new Map() });
+    }
+    const { events } = sessions.get(id);
+    if (events.has(sequence)) return false;
+    events.set(sequence, event);
+    return true;
+  }
+  function list() {
+    prune();
+    return Array.from(sessions, ([id, { events, created }]) => {
+      const rows = [...events.values()];
+      return {
+        id,
+        started: new Date(created).toISOString(),
+        events: rows.length,
+        errors: rows.filter(
+          (e) => e.action === "error" || e.action === "rejection",
+        ).length,
+        slow: rows.filter((e) => e.action === "slow").length,
+        readyMs: events.get(0)?.ready,
+      };
+    });
+  }
+  function timeline(id) {
+    prune();
+    return Array.from(sessions.get(id)?.events.values() ?? []).sort(
+      (a, b) => a.elapsed - b.elapsed || a.sequence - b.sequence,
+    );
+  }
+  return { record, list, timeline, prune, clear: () => sessions.clear() };
+}
 
-if (
-  isString(process.argv[1]) &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
-  server.listen(port, host, () => {
-    console.log(`relay on http://${host}:${port}`);
-  });
+export function intake(origin, store) {
+  const app = new URL(origin);
+  if (app.protocol !== "https:" || app.origin !== origin)
+    throw new Error("Expected an HTTPS Pages origin");
+  const server = createServer(
+    { requestTimeout: 5000, headersTimeout: 5000 },
+    async (req, res) => {
+      function finish(status) {
+        res.writeHead(status);
+        res.end();
+      }
+      if (req.url !== "/events" || req.headers.origin !== origin)
+        return finish(403);
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Cache-Control", "no-store");
+      if (req.method === "OPTIONS") {
+        res.setHeader("Access-Control-Allow-Methods", "POST");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        res.setHeader("Access-Control-Max-Age", "600");
+        return finish(204);
+      }
+      if (req.method !== "POST") return finish(405);
+      if (req.headers["content-type"] !== "application/json")
+        return finish(415);
+      const size = Number(req.headers["content-length"]);
+      if (!Number.isInteger(size) || size < 1 || size > 512) return finish(413);
+      try {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const event = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        return finish(store.record(event) ? 204 : 400);
+      } catch {
+        return finish(400);
+      }
+    },
+  );
+  server.maxConnections = 64;
+  return server;
+}
+
+export async function replay(events, write, sleep = pause, signal) {
+  let previous = 0;
+  for (const event of events) {
+    await sleep(Math.min(event.elapsed - previous, 2000), undefined, {
+      signal,
+    });
+    if (signal?.aborted) return;
+    previous = event.elapsed;
+    write(
+      `+${event.elapsed}ms  ${event.screen}  ${event.action}${event.ready === undefined ? "" : `  ready ${event.ready}ms`}`,
+    );
+  }
+}
+
+async function runTelemetryRelay(origin) {
+  const store = timelines();
+  const server = intake(origin, store);
+  server.listen(8790, "127.0.0.1", () =>
+    console.log(
+      "Telemetry relay on 127.0.0.1:8790. Commands: list, replay <id>, quit",
+    ),
+  );
+  const timer = setInterval(store.prune, 30000).unref();
+  try {
+    await relayCommands(process.stdin, store, console);
+  } finally {
+    clearInterval(timer);
+    server.close();
+    server.closeAllConnections();
+    store.clear();
+  }
+}
+
+export async function relayCommands(stream, store, output) {
+  const input = createInterface({ input: stream });
+  try {
+    await readCommands(input, store, output);
+  } finally {
+    input.close();
+    stream.pause();
+  }
+}
+
+async function readCommands(input, store, output) {
+  let playback;
+  for await (const line of input) {
+    const [command, id] = line.trim().split(/\s+/);
+    if (command === "quit") break;
+    if (command === "list") output.table(store.list());
+    else if (command === "replay" && store.timeline(id).length) {
+      playback?.abort();
+      playback = new AbortController();
+      const { signal } = playback;
+      void replay(store.timeline(id), output.log, pause, signal).catch(() => {
+        if (!signal.aborted) output.log("Playback interrupted");
+      });
+    } else output.log("Use list, replay <id>, or quit");
+  }
+  playback?.abort();
+}
+
+if (import.meta.main) {
+  if (process.argv[2] === "telemetry") await runTelemetryRelay(process.argv[3]);
+  else
+    createServer(handleRelayRequest).listen(port, host, () => {
+      console.log(`relay on http://${host}:${port}`);
+    });
 }
