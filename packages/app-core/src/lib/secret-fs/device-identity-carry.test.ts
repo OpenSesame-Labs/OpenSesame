@@ -10,8 +10,9 @@ import {
   readStoredDeviceIdentityKey,
   writeStoredDeviceIdentityKey,
 } from "../device-identity-key.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { bodyPortOf } from "../vault/store-device-key.js";
-import { PASSWORD, newStore } from "../vault/store-ops.fixture.js";
+import { newStore } from "../vault/store-ops.fixture.js";
 import { installUnlockRacesFixture } from "../vault/store-unlock-races.fixture.js";
 import { installFileBackedVfs } from "./install.js";
 import { makeMemorySecretFiles } from "./memory.js";
@@ -74,7 +75,7 @@ for (const [name, make] of backends) {
       const source = newStore();
       const reopened = newStore();
       try {
-        await source.create(PASSWORD);
+        await sealTestVault(source);
         const carried = await genuineRecord(Date.now() - 1_000);
         await bodyPortOf(source).mutate((body) => {
           body.deviceIdentityKey = deviceKeyField(carried);
@@ -86,7 +87,7 @@ for (const [name, make] of backends) {
           );
         source.lock();
         reopened.rehydrate();
-        await reopened.unlock(PASSWORD);
+        await reopened.unlockWithPasskey();
         expect(reopened.isUnlocked()).toBe(true);
         expect((await readStoredDeviceIdentityKey("personal"))?.keyId).toBe(
           carried.keyId,

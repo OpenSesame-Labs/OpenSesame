@@ -16,9 +16,8 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
-
-const PASSWORD = "correct horse battery staple";
 
 const RESIDENT_ID = JSON.stringify({
   apiVersion: "opensesame.dev/v1alpha1",
@@ -71,7 +70,7 @@ describe("vault session boundary", () => {
 
   it("installs item types only after the second step, and clears them on lock", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const installed = await store.installItemTypeDefinition(RESIDENT_ID);
     expect(installed.ok).toBe(true);
     expect(itemTypeRegistry().has("resident-id")).toBe(true);
@@ -84,7 +83,7 @@ describe("vault session boundary", () => {
     expect(itemTypeRegistry().has("resident-id")).toBe(false);
 
     const reopened = new VaultStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     expect(itemTypeRegistry().has("resident-id")).toBe(false);
     await expect(reopened.confirmTotp("000000")).rejects.toBeInstanceOf(
