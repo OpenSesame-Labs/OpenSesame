@@ -1,4 +1,6 @@
+import * as passkeys from "../passkey-unlock-session.js";
 /** Real owner cryptography with completion/fault holds; no admission stub. */
+
 import * as vaultCore from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../../kv.js";
@@ -13,10 +15,10 @@ import {
   vfsFlush,
   vfsSeams,
 } from "../../vfs.js";
+import { sealTestVault } from "../passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
 import { LEGACY_PREFS_KEY } from "../tomb-migration.js";
-const PASSWORD = "correct horse battery staple";
-const NEXT_PASSWORD = "a new actual owner password for the control";
+
 const HEADER_KEY = tombFileKey(PERSONAL_TOMB, HEADER_PATH);
 const BODY_KEY = tombFileKey(PERSONAL_TOMB, BODY_PATH);
 const stores: VaultStore[] = [];
@@ -34,7 +36,7 @@ function gate() {
 async function owner() {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   await store.protection.ensureProtectionProjected();
   const item = vaultCore.createItem("note", "same-generation control");
   item.notes = "the actual owner payload";
@@ -65,7 +67,7 @@ it("does not restore an older in-memory header over a concurrent committed prote
   await store.enrollPin("83619472");
   await store.protection.ensureProtectionProjected();
   const records = store.protection.listProtectors();
-  const password = records.find((record) => record.kind === "password");
+  const password = records.find((record) => record.kind === "webauthn-prf");
   const pin = records.find((record) => record.kind === "pin");
   if (!password || !pin)
     throw new Error("The real owner did not enroll both methods.");
@@ -100,7 +102,7 @@ it("does not restore an older in-memory header over a concurrent committed prote
       pin.protectorId,
     );
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(store.getSnapshot().header?.protection?.preferredProtectorId).toBe(
       pin.protectorId,
     );
@@ -113,13 +115,13 @@ it("does not restore an older in-memory header over a concurrent committed prote
     observe.mockRestore();
   }
 });
-it("refuses a rotation whose actual old-password wrap completes after the owner changed that password in the same generation", async () => {
+it("refuses a rotation whose actual passkey wrap completes after the owner changed the passkey in the same generation", async () => {
   const { store, item } = await owner();
   const delivery = gate();
-  const actualWrap = vaultCore.wrapVaultKeyWithPassword;
+  const actualWrap = passkeys.wrapVaultKeyWithCeremony;
   let once = true;
   const observe = vi
-    .spyOn(vaultCore, "wrapVaultKeyWithPassword")
+    .spyOn(passkeys, "wrapVaultKeyWithCeremony")
     .mockImplementation(async (...args) => {
       const pause = once;
       once = false;
@@ -131,14 +133,14 @@ it("refuses a rotation whose actual old-password wrap completes after the owner 
       return wrapped;
     });
   const pending = store.protection.rotateCompromisedRoot({
-    password: PASSWORD,
+    passkey: true,
   });
   const refusal = expect(pending).rejects.toMatchObject({
     code: "stale_operation",
   });
   try {
     await delivery.entered;
-    await store.changeMasterPassword(PASSWORD, NEXT_PASSWORD);
+    await store.enrollPasskey();
     const header = kvGet(HEADER_KEY);
     const body = kvGet(BODY_KEY);
     delivery.release();
@@ -147,10 +149,8 @@ it("refuses a rotation whose actual old-password wrap completes after the owner 
     expect(kvGet(HEADER_KEY)).toBe(header);
     expect(kvGet(BODY_KEY)).toBe(body);
     store.lock();
-    await expect(store.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      vaultCore.WrongPasswordError,
-    );
-    await store.unlock(NEXT_PASSWORD);
+    expect(store.getSnapshot().header?.unlocks?.passkey).toBeDefined();
+    await store.unlockWithPasskey();
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe(item.notes);
