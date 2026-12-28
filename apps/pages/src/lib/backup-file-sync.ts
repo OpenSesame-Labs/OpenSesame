@@ -8,6 +8,7 @@ import {
   compiledSecurityProfile,
   resolveDeploymentProfile,
 } from "@opensesame/app-core/lib/deployment-profile.js";
+import { kvDurability } from "@opensesame/app-core/lib/kv.js";
 import {
   browserResetting,
   haltedWriteError,
@@ -18,6 +19,7 @@ import {
   type BackupSource,
   exportRefusal,
   offlineBackupFile,
+  syncLocalCopy,
 } from "@opensesame/app-core/lib/vault/offline-backup-file.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { sealMark } from "@opensesame/app-core/lib/vault/store-fresh.js";
@@ -30,6 +32,7 @@ import {
 import { isFunction } from "@opensesame/os-domain";
 import { z } from "zod";
 import { downloadBlob } from "./file-system.js";
+import { protectVaultFiles } from "./install.js";
 
 type PermissionCheck = (options: {
   mode: "readwrite";
@@ -259,6 +262,33 @@ async function update(
 const listeners = new Set<() => void>();
 let active: string | null = null;
 let state: State = "off";
+type LocalState = "saving" | "saved" | "session" | "unavailable";
+let local: LocalState = "saving";
+let generation = 0;
+
+function refreshLocal(scope: string) {
+  const turn = ++generation;
+  function report(result: LocalState) {
+    if (turn !== generation || active !== scope) return;
+    local = result;
+    for (const notify of listeners) notify();
+  }
+  if (kvDurability() === "memory") return report("session");
+  if (!navigator.locks) return report("unavailable");
+  report("saving");
+  void withBodyWriteLockOrBare(current(scope).tomb, async () => {
+    const vault = current(scope);
+    const header = readTombHeader(vault.tomb);
+    if (!header || fileScope({ ...vault, header }) !== scope)
+      throw new Error("Vault changed");
+    return syncLocalCopy({ ...vault, header }, () => current(scope));
+  })
+    .then((saved) => {
+      report(saved ? "saved" : "session");
+      if (saved) void protectVaultFiles();
+    })
+    .catch(() => report("unavailable"));
+}
 function publish(next: State) {
   state = next;
   for (const notify of listeners) notify();
@@ -267,10 +297,9 @@ function publish(next: State) {
 export const backupFile = {
   subscribe(notify: () => void) {
     listeners.add(notify);
-    return () => {
-      listeners.delete(notify);
-    };
+    return () => void listeners.delete(notify);
   },
+  local: (scope: string) => (active === scope ? local : "saving"),
   state: (scope: string) => (active === scope ? state : "checking"),
   async run(scope: string, operation: Operation) {
     try {
@@ -330,11 +359,12 @@ export function observeBackupFile(scope: string) {
   let last = "";
   function refresh() {
     const vault = vaultStore.getSnapshot();
-    if (fileScope(vault) !== scope || !canSyncFile()) return;
+    if (fileScope(vault) !== scope || browserResetting()) return;
     const next = JSON.stringify([sealMark(vault.tomb), vault.header]);
     if (last === next) return;
     last = next;
-    void backupFile.run(scope, "refresh");
+    refreshLocal(scope);
+    if (canSyncFile()) void backupFile.run(scope, "refresh");
   }
   refresh();
   const stop = vaultStore.subscribe(refresh);
@@ -348,7 +378,6 @@ export function observeBackupFile(scope: string) {
     window.removeEventListener("focus", recheck);
     stop();
     active = null;
-    last = "";
   };
 }
 

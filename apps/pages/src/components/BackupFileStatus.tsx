@@ -1,0 +1,69 @@
+import { useSyncExternalStore } from "react";
+import {
+  backupFile,
+  canSyncFile,
+  pauseReason,
+  rememberFile,
+  syncPaused,
+} from "../lib/backup-file-sync.js";
+import { installPersisted, subscribeInstall } from "../lib/install.js";
+export const accessNotice = () =>
+  rememberFile()
+    ? "Sync resumes on unlock if your browser remembers file access."
+    : "Reconnect the file after reloading or closing this tab.";
+
+export function FileStatus({
+  state,
+  reminder,
+}: {
+  state: ReturnType<typeof backupFile.state>;
+  reminder: boolean;
+}) {
+  const synced = state === "synced";
+  const failed = syncPaused(state);
+  const supported = canSyncFile();
+  return (
+    <>
+      {supported && <p>{accessNotice()}</p>}
+      {failed && <p>{pauseReason(state)}</p>}
+      {!synced && !failed && reminder && (
+        <p>Clearing browser data can erase this vault.</p>
+      )}
+      {supported && !reminder && (
+        <p>
+          {synced
+            ? "Stopping sync leaves the encrypted file on your device."
+            : "Choose a file for automatic encrypted backups."}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function LocalStatus({ scope }: { scope: string }) {
+  const status = useSyncExternalStore(backupFile.subscribe, () =>
+    backupFile.local(scope),
+  );
+  const protectedFiles = useSyncExternalStore(
+    subscribeInstall,
+    installPersisted,
+  );
+  if (status === "session")
+    return (
+      <p>
+        This vault may only last until you close this tab. Download a copy now.
+      </p>
+    );
+  if (status === "unavailable")
+    return (
+      <p>Couldn’t sync a local copy. Download a copy to keep your changes.</p>
+    );
+  if (status === "saving")
+    return <p>Saving an encrypted copy in this browser…</p>;
+  return (
+    <p aria-live="polite">
+      Encrypted copy saved in this browser. Edits sync automatically.{" "}
+      {!protectedFiles && "Low storage may erase it."}
+    </p>
+  );
+}
