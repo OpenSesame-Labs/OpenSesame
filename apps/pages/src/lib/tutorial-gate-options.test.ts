@@ -12,6 +12,7 @@ import { buildTutorialGateOptions } from "./tutorial-gate-options.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   provideGuideInstallOffer(() => false);
   provideGuideDeviceForm(() => ({ narrow: false, keys: true }));
   provideGuideSupportModelPicks(() => false);
@@ -33,7 +34,10 @@ describe("buildTutorialGateOptions", () => {
       guest: false,
       tomb: "personal",
     } as ReturnType<typeof vaultStore.getSnapshot>);
-    buildTutorialGateOptions();
+    vi.stubEnv("VITE_OPENSESAME_TELEMETRY_RELAY", "https://relay.example");
+    expect(buildTutorialGateOptions().sectionDrawn?.("feature.telemetry")).toBe(
+      true,
+    );
     expect(identitySpy).toHaveBeenCalled();
   });
 });

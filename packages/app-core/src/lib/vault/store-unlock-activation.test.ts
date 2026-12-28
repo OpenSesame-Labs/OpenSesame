@@ -1,9 +1,9 @@
-import { createItem } from "@opensesame/vault-core";
 import * as vaultCore from "@opensesame/vault-core";
+import { createItem } from "@opensesame/vault-core";
 import { expect, it, vi } from "vitest";
 import * as trustedUnlock from "../trusted-unlock.js";
 import { readFile } from "../vfs.js";
-import { PASSWORD, newStore } from "./store-ops.fixture.js";
+import { newStore } from "./store-ops.fixture.js";
 import {
   MARKER,
   MARKER_PATH,
@@ -48,7 +48,7 @@ it.each(["lease", "projection"] as const)(
     await held.started;
     try {
       store.cancelTotpChallenge();
-      await store.unlock(PASSWORD);
+      await store.unlockWithPasskey();
       await store.confirmTotp(await code());
       held.release();
       await refused;
@@ -234,7 +234,7 @@ it("cancel still wipes the retained primary root before key import returns", asy
     await gate.promise;
     return key;
   });
-  const refused = expect(store.unlock(PASSWORD)).rejects.toThrow(
+  const refused = expect(store.unlockWithPasskey()).rejects.toThrow(
     /no longer pending/,
   );
   await started.promise;

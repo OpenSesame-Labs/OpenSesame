@@ -13,8 +13,7 @@ it no longer speaks Host, bar the bounded exceptions that amend
 It is a sealed **Vault** for human items plus the sections below, most of them optional.
 Agents never call `getSecret()`.
 
-The vault key for items on this device can be unwrapped with a **password** (how a new
-vault starts, ADR 0232), a **passkey** (WebAuthn PRF), a **PIN** or a **recovery key**, with optional authenticator MFA after primary unlock. Credentials are not stored. A reload or a cold link asks again.
+A new vault requires a **passkey** (WebAuthn PRF, ADR 0235). Existing vaults can still open with an enrolled password, PIN or recovery key, with optional authenticator MFA after primary unlock. Credentials are not stored. A reload or a cold link asks again.
 
 ## Rails
 
@@ -107,6 +106,70 @@ This checks the handoff to the installation guide and plugin pairing field.
 The [extension tests](../browser-extension-autofill/README.md) exercise
 authorizing a site, pairing Chrome and filling a field.
 
+## Browser network transport
+
+[Network boot](../../packages/app-core/src/lib/network-boot.ts) installs the
+[transport](../../packages/app-core/src/lib/network-transport.ts) before app
+and worker code captures browser APIs. Each realm has its own policy.
+The default sends requests directly and exports no telemetry.
+
+- Set `transport` in trusted build code for a proxy or test adapter. Preserve
+  destination, local address space, redirect, abort and credential rules.
+- HTTP middleware runs outermost first. Call `next` to avoid recursion.
+  `retryTransientRead` can retry selected anonymous GET/HEAD reads once on
+  502, 503 or 504 without request headers, body or Retry-After response.
+  Leave writes and authentication ceremonies single-shot.
+- `subscribeNetwork(listener)` reports status, outcome and time to headers.
+  `subscribeNativeNetwork(listener)` reports invocations. Both return cleanup
+  functions. A page and worker may report the same logical read.
+- Supply `constructors` for workers, sockets, WebRTC, EventSource, WebTransport
+  and XHR. Other adapters include `sendBeacon`, `open`, `registerServiceWorker`
+  and `updateServiceWorker`.
+- Each isolated SDK worker installs a private transport before loading the SDK.
+  This covers pinned WASM. Password managers keep their owner channels and
+  the tailnet worker checks destinations before HTTP or socket dispatch.
+- The controlling service worker routes native subresources and local form
+  navigations after SAML and share-target handling. Foreign resources and form
+  bodies stay out of the release cache. First navigation, pre-control loads,
+  cross-origin navigations, redirects, protocol internals and automatic worker
+  updates remain under browser control.
+
+### Required network checks
+
+Build with `VITE_BASE=/OpenSesame/`, set `PLAYWRIGHT_CHROMIUM` to Chrome or
+Chromium and run `npm run verify:network:ci` at the root. The affected Pages
+build runs this even on cache hits. Failure blocks TypeScript and Bundle budgets.
+
+[Limits](scripts/lib/network-budgets.mjs) count server transfers during setup,
+seven sections, lock, unlock and idle. Expect one config read per document,
+one graph per release and zero warmed section, unlock or idle transfers.
+Cold boot includes the offline navigation snapshot, settings tree, shared
+vault chunks and the separate setup, sign-in and join assets.
+Isolation may reload the page and lock may check for worker updates.
+Native image and isolated SDK worker probes run after measurement.
+
+Routed static, auth, import and reset journeys count every request with caching
+disabled. Each journey also caps fetches independently of scripts cancelled
+on navigation. Only the mocked broker may go off-origin. A missing journey, detected
+bypass or one excess request fails the run. Document intentional budget changes.
+
+### Refresh behavior
+
+- Tailnet administration refreshes on pairing changes, local actions, manual
+  refresh, return to the tab and reconnect. While paired, visible and online,
+  it also checks for remote changes 60 seconds after a read finishes.
+- Pending CLI approvals, open takeover runs and installed surrogate-proxy
+  notices have visible, online fallback checks. A loopback CLI daemon remains
+  available offline. Reset notices subscribe to
+  the local job tracker and check the host only while jobs are outstanding.
+- Consent uses the callback message and return to the tab. A missed callback
+  has a bounded wait with increasing delays between reads.
+- Configured background features such as mailbox scanning, GitHub backup
+  checks and paired drive sync have their own schedules. The local vault
+  test does not enable these providers.
+- In development the page snapshot probe runs on the
+  `opensesame:agent-page` window event.
+
 ## Cryptography
 
 - Primary unlock peers: master password → PBKDF2-SHA256 (600,000 iterations, OWASP
@@ -195,6 +258,32 @@ password — whichever the new vault was sealed with.
 Detection is structural, by header set or JSON shape, and can be overridden by hand. Before
 anything is written the preview states what was found, what the format cannot carry, which
 items the vault already has, and where each item will land.
+
+## Backing up to a local file
+
+After sealing a new vault, choose how to back it up. In supported browsers,
+**Sync to file** is the default. Pick a dedicated file and grant write access.
+If you cancel, deny access, or cannot use file sync, you can download a snapshot,
+open provider settings, or explicitly continue without a backup. You can revisit
+the choice in **Settings › Integrations › Backups** or from the reminder after
+saving an item without a backup.
+
+OpenSesame writes an encrypted snapshot now and updates it when the vault
+changes. On dedicated, isolated and loopback deployments, the browser saves
+the file handle in IndexedDB for this vault.
+After a reload or restart, unlock the vault to resume sync automatically if
+the browser still grants write access. On the shared GitHub Pages demo or
+without durable browser storage, the selection lasts for this tab only. **Stop sync** forgets the handle and leaves
+the last copy on disk.
+
+If the browser asks for permission again, select **Resume sync** to authorize
+the saved file. Automatic checks never prompt. If another app changes the file,
+sync pauses. Choose a new file to preserve the old copy. Clearing site data removes the browser’s link
+to the file. Use **Import** with the original unlock to restore the vault,
+then set up sync again. Keep that unlock available separately.
+
+**Download encrypted copy** saves a single snapshot, including in browsers
+without file sync. Make a new copy after changes you want to keep.
 
 ## Exporting
 

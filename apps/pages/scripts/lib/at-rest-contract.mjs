@@ -258,7 +258,8 @@ function indexedDbValues(page) {
     const values = [];
     let keyExtractable = null;
     for (const { name } of await indexedDB.databases()) {
-      if (!name?.startsWith("opensesame-")) continue;
+      const backup = name === "opensesame.backup-files";
+      if (!backup && !name?.startsWith("opensesame-")) continue;
       const db = await settle(indexedDB.open(name));
       for (const store of db.objectStoreNames) {
         const rows = await settle(
@@ -269,8 +270,15 @@ function indexedDbValues(page) {
             keyExtractable = row.wrappingKey?.extractable ?? null;
             continue;
           }
+          if (
+            backup &&
+            (!(row.handle instanceof FileSystemFileHandle) ||
+              Object.keys(row).sort().join() !== "handle,sealed")
+          )
+            throw new Error("Unexpected backup file record");
           const text = String(row.sealed ?? JSON.stringify(row));
-          values.push({ where: `idb:${name}/${store}/${row.id}`, text });
+          const id = row.id ?? "binding";
+          values.push({ where: `idb:${name}/${store}/${id}`, text });
         }
       }
       db.close();
@@ -327,4 +335,64 @@ export async function checkNothingInTheClear(
     idb.keyExtractable === false,
     "the at-rest key is kept and cannot be exported",
   );
+}
+
+export async function hasBackupDatabase(page) {
+  const dbs = await page.evaluate(() => indexedDB.databases());
+  return dbs.some((db) => db.name === "opensesame.backup-files");
+}
+
+export async function checkBackupStorage(
+  page,
+  check,
+  forbidden,
+  snapshots = [],
+) {
+  for (const snapshot of snapshots)
+    check(
+      !forbidden.some((value) => snapshot.includes(value)),
+      "file sync keeps names and values encrypted",
+    );
+  const stored = "idb:opensesame.backup-files/bindings/binding";
+  const rows = (await hasBackupDatabase(page)) ? [stored] : [];
+  await checkNothingInTheClear(page, check, forbidden, rows);
+}
+
+export const BACKUP_FIXTURE = "fixture-vault.backup.json";
+
+export async function readBackupFixture(page) {
+  return page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle(name);
+    try {
+      return await (await handle.getFile()).text();
+    } catch (error) {
+      // Chromium invalidates the old File if close commits while text reads.
+      // Take one fresh snapshot. A persistent read failure still fails the test.
+      if (error.name !== "NotReadableError") throw error;
+      return (await handle.getFile()).text();
+    }
+  }, BACKUP_FIXTURE);
+}
+
+// Reconnecting changes exportedAt even before an edit changes the sealed body.
+export function changedBody(a, b) {
+  return JSON.parse(a).vault.body.ctB64 !== JSON.parse(b).vault.body.ctB64;
+}
+
+export async function installBackupPicker(page) {
+  await page.addInitScript((name) => {
+    let first = !sessionStorage.getItem("fixture-denied");
+    window.backupPickerCalls = 0;
+    window.showSaveFilePicker = async () => {
+      window.backupPickerCalls++;
+      if (first) {
+        first = false;
+        sessionStorage.setItem("fixture-denied", "1");
+        throw new DOMException("Permission denied", "NotAllowedError");
+      }
+      const root = await navigator.storage.getDirectory();
+      return root.getFileHandle(name, { create: true });
+    };
+  }, BACKUP_FIXTURE);
 }

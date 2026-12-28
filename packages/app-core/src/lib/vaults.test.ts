@@ -12,6 +12,10 @@ import {
   type ProjectsState,
   projectSeams,
 } from "./projects.js";
+import {
+  installTestPasskeys,
+  sealTestVault,
+} from "./vault/passkey.test-support.js";
 import { GUEST_TOMB, vaultStore } from "./vault/store.js";
 import {
   describeSealedAt,
@@ -295,6 +299,8 @@ describe("switchVault", () => {
   it("returns to an existing guest vault using its enrolled PIN", async () => {
     await vaultStore.createGuest();
     const id = vaultStore.activeTomb();
+    installTestPasskeys();
+    await vaultStore.enrollPasskey();
     await vaultStore.enrollPin("24681357");
     expect(listDeviceVaults().filter((vault) => vault.id === id)).toMatchObject(
       [{ state: "open" }],
@@ -316,7 +322,8 @@ describe("switchVault", () => {
   });
 
   it("the guest road locks the open vault and lands on guest Unlock", async () => {
-    await vaultStore.createWithPin("24681357");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("24681357");
     expect(vaultStore.isUnlocked()).toBe(true);
     await expect(switchVault(GUEST_TOMB)).resolves.toBe("locked");
     const snap = vaultStore.getSnapshot();

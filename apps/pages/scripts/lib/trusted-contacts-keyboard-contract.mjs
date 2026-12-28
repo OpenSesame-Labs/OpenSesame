@@ -2,7 +2,7 @@
 // keyboard contract in AGENTS.md §5).
 //
 // Guest, decoy and locked vaults draw no panel, so the walk starts from the
-// door the way a person does — Enter on Set up, Skip all, the local seal, a PIN
+// door the way a person does — Enter on Create my vault, approve the passkey
 // — and switches the capability on from Settings › Features. After that
 // every claim is about where the keyboard is:
 //   - the tab is reached by `g s` and Tab, and it leaves the key in reading
@@ -24,13 +24,11 @@ import { approveByKeyboard } from "./capability-keyboard-contract.mjs";
 import { sealByKeyboard } from "./front-door.mjs";
 import { focusIn } from "./live-keyboard-entry.mjs";
 
-const PIN = "48291037";
-
 const KEYS = ["Start a circle"];
 
-/** A vault sealed with a PIN, typed; a phone then opens its list on Enter. */
+/** A vault sealed with a passkey; a phone then opens its list on Enter. */
 async function sealAndList(page, tabTo, width) {
-  await sealByKeyboard(page, tabTo, PIN);
+  await sealByKeyboard(page, tabTo);
   await expect(page.locator(".vault")).toBeVisible({ timeout: 30_000 });
   if (width !== 1280) {
     await expect(page.locator(".railtree")).toBeFocused();

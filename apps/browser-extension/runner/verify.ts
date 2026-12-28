@@ -13,9 +13,12 @@
  * (a second step, a challenge). Indeterminate is never read as either of the
  * others; the executor parks it for a person.
  */
+import { driveLogin } from "@opensesame/cua-password-reset/control-decision";
 import { type DriverDeps, ctxOf } from "./context";
+import { pageControl } from "./model-port";
 import { withinOrigin } from "./origin";
 import type { StepPages } from "./ports";
+import { standardLogin } from "./standard";
 import { type RunnerStepOutcome, failed, verified } from "./wire";
 
 export const LOGIN_WINDOW_MS = 20_000;
@@ -47,37 +50,68 @@ export async function verifyByFreshLogin(
   const entry = await d.vault.getEntry(d.run.origin);
   const password = await d.vault.resolve(reference, ctx);
   if (password === null) return failed("transport");
+  if (entry?.standard) {
+    const sealed = await d.vault.sealedForForm(ctx, reference);
+    if (!sealed || !withinOrigin(entry.standard.login, d.run.origin))
+      return verified("Indeterminate");
+    const clean = await d.pages.fresh(entry.standard.login);
+    if (!clean) return verified("Indeterminate");
+    try {
+      const ok = await standardLogin(
+        clean,
+        entry.standard,
+        entry.username,
+        sealed,
+        d.recheckAfterReview ?? (async () => false),
+      );
+      return verified(
+        ok && (await d.vault.confirmForm(ctx, reference))
+          ? "Works"
+          : "Indeterminate",
+      );
+    } finally {
+      await clean.close().catch(() => undefined);
+    }
+  }
   const profile = entry?.login;
   if (!entry || !profile || !withinOrigin(profile.url, d.run.origin)) {
     return verified("Indeterminate");
   }
-  const clean = await d.pages.fresh();
+  const clean = await d.pages.fresh(profile.url);
   if (clean === null) return verified("Indeterminate");
   try {
-    if ((await clean.navigate(profile.url)) !== "ok") {
-      return verified("Indeterminate");
-    }
     if ((await clean.waitFor(profile.passwordSelector)) !== "ok") {
       return verified("Indeterminate");
     }
-    if (profile.usernameSelector) {
-      const typed = await clean.fill(profile.usernameSelector, entry.username);
-      if (typed !== "ok") return verified("Indeterminate");
-    }
-    if ((await clean.fill(profile.passwordSelector, password)) !== "ok") {
-      return verified("Indeterminate");
-    }
-    if ((await clean.submit(profile.submitSelector)) !== "ok") {
-      return verified("Indeterminate");
-    }
-    return verified(
-      await outcomeOf(
+    const pressed = await driveLogin(
+      profile.usernameSelector
+        ? pageControl(clean, profile.usernameSelector, entry.username)
+        : null,
+      pageControl(clean, profile.passwordSelector, password),
+      pageControl(
         clean,
-        profile.signedInSelector,
-        profile.rejectedSelector,
-        d.loginWindowMs ?? LOGIN_WINDOW_MS,
+        profile.submitSelector,
+        undefined,
+        undefined,
+        profile.usernameSelector
+          ? [profile.usernameSelector, profile.passwordSelector]
+          : undefined,
       ),
     );
+    if (!pressed) return verified("Indeterminate");
+    const outcome = await outcomeOf(
+      clean,
+      profile.signedInSelector,
+      profile.rejectedSelector,
+      d.loginWindowMs ?? LOGIN_WINDOW_MS,
+    );
+    if (
+      outcome === "Works" &&
+      reference !== "current_password" &&
+      !(await d.vault.confirmForm(ctx, reference))
+    )
+      return verified("Indeterminate");
+    return verified(outcome);
   } finally {
     await clean.close().catch(() => undefined);
   }

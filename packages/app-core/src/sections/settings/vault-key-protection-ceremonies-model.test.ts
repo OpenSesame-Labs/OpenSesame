@@ -6,11 +6,11 @@ import {
 } from "./vault-key-protection-ceremonies-model.js";
 
 describe("which key a rotation ends on (ADR 0180)", () => {
-  it("keeps a master password the vault holds, whatever the browser can do", () => {
-    expect(rotationKeeps(header({ password: true }), true)).toBe("password");
+  it("blocks rotation until a legacy password wrap is removed", () => {
+    expect(rotationKeeps(header({ password: true }), true)).toBeNull();
     expect(
       rotationKeeps(header({ password: true, passkey: true }), false),
-    ).toBe("password");
+    ).toBeNull();
   });
 
   it("re-keys a vault with no password under a new passkey where the browser can make one", () => {
@@ -19,9 +19,9 @@ describe("which key a rotation ends on (ADR 0180)", () => {
     expect(rotationKeeps(null, true)).toBe("passkey");
   });
 
-  it("falls back to a PIN where it cannot, and never to a password", () => {
-    expect(rotationKeeps(header({ passkey: true }), false)).toBe("pin");
-    expect(rotationKeeps(null, false)).toBe("pin");
+  it("blocks rotation without passkey support", () => {
+    expect(rotationKeeps(header({ passkey: true }), false)).toBeNull();
+    expect(rotationKeeps(null, false)).toBeNull();
   });
 });
 
@@ -29,15 +29,7 @@ describe("what a rotation takes with it", () => {
   const all = header({ password: true, pin: true, passkey: true });
 
   it("names every wrap but the one it keeps", () => {
-    const keepsPassword = rotationLosses(all, "password");
-    const keepsPasskey = rotationLosses(all, "passkey");
-    const keepsPin = rotationLosses(all, "pin");
-    expect(keepsPassword).toHaveLength(2);
-    expect(keepsPasskey).toHaveLength(2);
-    expect(keepsPin).toHaveLength(2);
-    expect(new Set([...keepsPassword, ...keepsPasskey, ...keepsPin]).size).toBe(
-      3,
-    );
+    expect(rotationLosses(all)).toHaveLength(2);
   });
 
   it("does not call the replaced passkey lost when a new passkey takes its place", () => {
@@ -49,11 +41,7 @@ describe("what a rotation takes with it", () => {
   });
 
   it("counts second steps and recovery codes as lost with the old key", () => {
-    const withGate = header({ password: true, totp: true });
-    expect(rotationLosses(withGate, "password")).toContain("Authenticator app");
-  });
-
-  it("defaults to keeping the password, as the sheet did before", () => {
-    expect(rotationLosses(all)).toEqual(rotationLosses(all, "password"));
+    const withGate = header({ passkey: true, totp: true });
+    expect(rotationLosses(withGate)).toContain("Authenticator app");
   });
 });

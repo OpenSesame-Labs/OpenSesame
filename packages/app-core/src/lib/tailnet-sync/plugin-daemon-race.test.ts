@@ -3,10 +3,12 @@
  * reach past it: a held DELETE never drops a newer pairing, and a held code
  * exchange never seals its key into another vault's tomb.
  */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EgressPort } from "../capabilities/runtime-contract.js";
 import { kvDelete } from "../kv.js";
 import { localNetworkFetchSeams } from "../local-network-fetch.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -19,19 +21,18 @@ import {
   unlockTomb,
   vfsFlush,
 } from "../vfs.js";
+import { pluginDaemonSeams, tailnetPluginDaemon } from "./plugin-daemon.js";
 import {
   currentPluginPairing,
   keepPluginPairing,
   subscribePluginPairing,
 } from "./plugin-daemon-store.js";
-import { pluginDaemonSeams, tailnetPluginDaemon } from "./plugin-daemon.js";
 import {
   type PluginDaemonPairing,
   formatPluginPairingCode,
   readPluginDaemonConfig,
 } from "./plugin-pairing.js";
 
-const PASSWORD = "correct horse battery staple";
 const PAGES = "https://opensesame-labs.github.io";
 const KEY_X = "UGx1Z2luLWRhZW1vbi1rZXktbm90LWEtcmVhbC0wMSE";
 const KEY_Y = "UGx1Z2luLWRhZW1vbi1rZXktbm90LWEtcmVhbC0wMiE";
@@ -84,7 +85,7 @@ beforeEach(async () => {
   vaultStore.loadActiveProjectScope();
   vi.spyOn(localNetworkFetchSeams, "eligible").mockReturnValue(true);
   vi.spyOn(pluginDaemonSeams, "pageOrigin").mockReturnValue(PAGES);
-  await vaultStore.create(PASSWORD);
+  await sealTestVault(vaultStore);
   stop = subscribePluginPairing(() => {});
 });
 

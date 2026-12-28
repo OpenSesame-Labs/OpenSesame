@@ -1,23 +1,10 @@
-// Prove the built Pages bundle works as a static front end with NO backend,
-// under the real production origin (ADR 0090).
-//   npm run build -w @opensesame/pages   (VITE_BASE=/OpenSesame/)
-//   node apps/pages/scripts/verify-static-origin.mjs
-// Every request to the production origin is served from `dist/` (unknown
-// paths fall back to 404.html with a 404 status, exactly as GitHub Pages
-// does); every other origin is refused — except a mocked shoo.dev for the
-// Google return leg. The run fails on any page error, any console error
-// other than the SPA-fallback 404, any request to a loopback address, any
-// missing asset, or any failed check below.
-//   A. first screen: the front door — the three roads, the compiled broker +
-//      guest, no setup wall (ADR 0115)
-//   B. guest → inside the app → every section, and every subtree within Access,
-//      by in-app navigation
-//   C. Google via Shoo: the authorize request, then the return leg against a
-//      mocked /token + /session/check, landing unlocked with the person named
-//   D. deep link: the icon resolves under the base, not under the route
-//   F. a vault that begins from a file: a backup opened by its own PIN, a
-//      .env file, and changing one's mind (ADR 0188)
-// After B and C, nothing the app stored may rest in the clear (ADR 0149).
+// Verify the production Pages build with no backend (ADR 0090). Serve dist
+// with GitHub Pages 404 behavior and mock only the Shoo return leg.
+// Walk setup, all sections, sign-in, deep links and first-run file imports.
+// Check storage after local and broker sign-in (ADR 0149).
+// VITE_BASE=/OpenSesame/ npm run build -w @opensesame/pages
+// node apps/pages/scripts/verify-static-origin.mjs
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +25,7 @@ import {
 } from "./lib/front-door-contract.mjs";
 import { tabToAccessControl } from "./lib/local-access-journey.mjs";
 import { openIdentityView } from "./lib/local-directory-navigation.mjs";
+import { routedBudgets } from "./lib/network-budgets.mjs";
 import { openSection, sealLocalOnly } from "./lib/pages-journey.mjs";
 import { checkStaticAccess } from "./lib/static-access-contract.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -68,12 +56,18 @@ const h = createHarness({
   base: BASE,
   out: OUT,
 });
-const { log, failures, check, setStep, launch, newPage, snap } = h;
+const budgets = routedBudgets("static", ORIGIN, BASE);
+const { log, failures, check, setStep, launch, snap } = h;
+async function newPage(browser, name, options) {
+  const result = await h.newPage(browser, options);
+  await budgets.watch(name, result.context);
+  return result;
+}
 
 const browser = await launch();
 // ---- A + B: first screen, then guest through every section
 {
-  const { page, context } = await newPage(browser);
+  const { page, context } = await newPage(browser, "sections");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   // Network idle does not include asynchronous local-store initialization.
   // Wait for the front door to render before capturing its first-screen contract.
@@ -205,7 +199,9 @@ const browser = await launch();
 
 // ---- C: Google via Shoo, there and back
 {
-  const { page, context, shooCalls } = await newPage(browser, { shoo: true });
+  const { page, context, shooCalls } = await newPage(browser, "broker", {
+    shoo: true,
+  });
   setStep("C-google");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   // No provider is set up until a person adds one (ADR 0232), so nothing on
@@ -305,7 +301,7 @@ const browser = await launch();
 // ---- D: deep link asset resolution
 {
   const deepLink = `${ORIGIN}${BASE}vault/health`;
-  const { page, context } = await newPage(browser, {
+  const { page, context } = await newPage(browser, "deepLink", {
     expectedFallbackUrl: deepLink,
     expectedFallbackCount: 2,
   });
@@ -345,9 +341,11 @@ const browser = await launch();
 }
 
 // ---- F: a vault that begins from a file (ADR 0188)
-await walkFirstRunImport({ h, browser, ORIGIN, BASE, OUT });
+const imports = { ...h, newPage, watch: budgets.watch };
+await walkFirstRunImport({ h: imports, browser, ORIGIN, BASE, OUT });
 
 await browser.close();
+budgets.finish();
 fs.writeFileSync(path.join(OUT, "log.json"), JSON.stringify(log, null, 2));
 
 const loopback = log.filter((entry) => entry.kind === "LOOPBACK-REQUEST");

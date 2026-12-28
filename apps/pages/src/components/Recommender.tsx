@@ -1,3 +1,4 @@
+import { featureEnv } from "../host/capability-artifacts.js";
 /**
  * The shell's recommender (ADR 0221): it listens for what a person just did
  * and makes the one recommendation that act brings up, once.
@@ -53,6 +54,7 @@ import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useContext, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useComposition } from "../bindings/capabilities.js";
+import { backupFile, fileScope } from "../lib/backup-file-sync.js";
 import { hasBackup } from "../lib/setup-suggestions.js";
 import { useIdentityConfigured } from "../lib/use-configured.js";
 import { useVault } from "../lib/vault/hooks.js";
@@ -64,6 +66,7 @@ import {
 import { guideSnapshotActive } from "../tutorial/guide-snapshot-active.js";
 import { SupportContext } from "../tutorial/support-context.js";
 import { SetupSession } from "./SetupTipSession.js";
+import { offerTelemetry } from "./telemetry-offer.js";
 
 /**
  * What the recommender needs to know about this device, read at the moment a
@@ -88,7 +91,7 @@ function useDevice(): RecommenderDevice {
     featureAvailable: (id) => {
       const feature = featureById(id);
       return (
-        isSwitchable(feature, plan, { identityApi }) &&
+        isSwitchable(feature, plan, featureEnv(identityApi)) &&
         featureState(feature, plan).available.length > 0
       );
     },
@@ -255,6 +258,7 @@ function make(entry: Recommendation, navigate: (to: string) => void): void {
 }
 
 export function Recommender(): null {
+  useEffect(() => offerTelemetry(() => refusal("telemetry")), []);
   const navigate = useNavigate();
   const device = recommenderSeams.useDevice();
   const support = useContext(SupportContext);
@@ -314,7 +318,7 @@ export function Recommender(): null {
         integrationDrawn: (id) =>
           (id !== "backups" || !recommenderSeams.guest()) &&
           now.device.integrationDrawn(id),
-        backupSaved: recommenderSeams.backupSaved(),
+        backupSaved: backupCovered(trigger),
         recoveryKeySaved: recommenderSeams.recoveryKeySaved(),
         passwordResetBlocker,
       };
@@ -372,4 +376,14 @@ export function VaultOpenedSignal(): null {
     if (kept && !vaultJustCreated()) signalRecommendation("vault.opened");
   }, [kept]);
   return null;
+}
+
+// Post-save file choices already cover this recommendation.
+function backupCovered(trigger: RecommendationTrigger) {
+  const scope = fileScope(vaultStore.getSnapshot());
+  return (
+    (scope !== null &&
+      (trigger === "item.saved" || backupFile.state(scope) === "synced")) ||
+    recommenderSeams.backupSaved()
+  );
 }

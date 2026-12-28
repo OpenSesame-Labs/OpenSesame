@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { nativeVerifiedCapture } from "./native-browser-api-lifecycle.mjs";
 import { createAzureBackupAuthority } from "./native-browser-azure-backup-authority.mjs";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 // https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secrets/get-secrets
 // https://learn.microsoft.com/en-us/rest/api/keyvault/secrets/get-secret/get-secret
@@ -184,7 +184,7 @@ async function azureRemoveAndReload(page, harness, authority) {
   ).toHaveCount(0);
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await expect(
     page.getByLabel("Key Vault access token", { exact: true }),
   ).toHaveValue("");
@@ -252,7 +252,7 @@ export async function nativeAzureSecretsJourney(
   );
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await expect(token).toHaveValue("");
   await expect(vault).toHaveValue(f.vaultURL);
   harness.check(

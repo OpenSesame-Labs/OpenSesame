@@ -12,7 +12,6 @@ import {
   type VaultItem,
   openJson,
   outsideAccounts,
-  unlockVaultKey,
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -30,7 +29,6 @@ import {
 import { DRIVE_PAIRING_PATH, travelItemSeams } from "./items-deps.js";
 import {
   KEEP,
-  PASSWORD,
   S,
   clearTomb,
   hideThem,
@@ -39,6 +37,7 @@ import {
   ownerKey,
   readableSurfaces,
   seedVault,
+  travelVaultKey,
   useDurableStorage,
 } from "./travel-items-leak.fixture.js";
 
@@ -107,10 +106,10 @@ describe("hiding items leaves nothing of them behind", () => {
     const tomb = vaultStore.getSnapshot().tomb;
     await hideThem(s.hide);
     vaultStore.lock();
-    await vaultStore.unlock(PASSWORD);
+    await vaultStore.unlockWithPasskey();
     const header = vaultStore.getSnapshot().header;
     if (!header) throw new Error("no header");
-    const key = await unlockVaultKey(header, PASSWORD);
+    const key = await travelVaultKey(header);
     const { surfaces } = await readableSurfaces(tomb, key);
     expect(leaks(surfaces, needlesOf(s))).toEqual([]);
     expect(outsideAccounts(vaultStore.getSnapshot().items)).toHaveLength(2);
@@ -243,7 +242,7 @@ describe("the same walk with the purge steps off must find them", () => {
     await vaultStore.purgeItem(first);
     const header = vaultStore.getSnapshot().header;
     if (!header) throw new Error("no header");
-    const key = await unlockVaultKey(header, PASSWORD);
+    const key = await travelVaultKey(header);
     const { plain } = await readableSurfaces(
       vaultStore.getSnapshot().tomb,
       key,

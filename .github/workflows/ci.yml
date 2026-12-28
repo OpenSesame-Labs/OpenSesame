@@ -1,5 +1,5 @@
 # Trunk admission compiles only the affected dependency graph.
-# Tests and artifact qualification belong to environment delivery workflows.
+# Pages builds must pass the transport and per-journey network budgets.
 name: CI
 
 on:
@@ -181,6 +181,23 @@ jobs:
             /tsconfig.base.json
             /.env.schema
             /.dockerignore
+            /AGENTS.md
+            /CLAUDE.md
+            /docs/adr/0180-vaults-are-sealed-by-passkey-not-password.md
+            /docs/adr/0232-a-new-vault-is-one-page-and-a-password.md
+            /docs/adr/0235-passkey-only-vault-sealing.md
+            /docs/adr/README.md
+            /docs/contributing/agent-routines.md
+            /docs/contributing/agent-setup.md
+            /docs/contributing/cloud-agents.md
+            /docs/contributing/design-rules.md
+            /skills/README.md
+            /skills/local-debug-session/SKILL.md
+            /skills/opensesame-clis/SKILL.md
+            /skills/security-review/SKILL.md
+            /skills/verify-formal-onboarding-recovery/SKILL.md
+            /skills/verify-formal-vault/SKILL.md
+            /skills/visual-evidence/SKILL.md
       - name: Enforce PR scope, native stacks and rollback plans
         if: github.event_name == 'pull_request'
         env:
@@ -193,6 +210,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: node scripts/lib/ci-main-baseline.mjs
+      - name: Enforce passkey-only vault sealing and standing instructions
+        run: node --test apps/pages/server/test/passkey-sealing.test.mjs
       - name: Enforce reviewed exposure combinations
         # Core Node only: this policy runs even when no affected build is selected.
         run: node scripts/security/exposure-matrix-gate.mjs --ref HEAD
@@ -420,6 +439,20 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.turbo_local_meta.outputs.turbo_local_cache_key }}
 
+      - name: Enforce Pages network budgets and transport boundaries
+        if: steps.affected.outputs.scope == 'all' || contains(steps.affected.outputs.packages, '@opensesame/pages')
+        env:
+          PLAYWRIGHT_CHROMIUM: /usr/bin/google-chrome
+          VITE_BASE: /OpenSesame/
+        # Turbo may narrow the graph further for shared inputs. Always verify
+        # a real production payload, including after a build cache hit.
+        shell: bash
+        run: |
+          if [[ ! -s apps/pages/dist/index.html ]]; then
+            npm exec -- turbo run build --filter=@opensesame/pages
+          fi
+          npm run verify:network:ci
+
   rust-build:
     # After `changes` only. No edge to typescript-build and no concurrency key.
     # Package shards stay disjoint. Workspace feature edges share a shard.
@@ -610,7 +643,7 @@ jobs:
         run: node scripts/lib/ci-required-result.mjs
 
   bundle-check:
-    # Legacy name: reports the TS build; actual budget checks qualify delivery.
+    # Includes the network budgets whenever Pages is built.
     # Preserve the existing protected-check names and candidate admission API.
     name: Bundle budgets
     needs: [changes, typescript-build]

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { onCompleteUnlockCodeSubmission } from "../../../sections/settings/security/duress-unlock-bridge.js";
 import { kvDelete } from "../../kv.js";
+import { sealTestVault } from "../../vault/passkey.test-support.js";
 import { VaultStore } from "../../vault/store.js";
 import {
   GUEST_TOMB,
@@ -167,7 +168,8 @@ describe("this device's duress code (ADR 0155)", () => {
 
   it("refuses the PIN that opens a vault here", async () => {
     const store = new VaultStore();
-    await store.createWithPin("48291037");
+    await sealTestVault(store);
+    await store.enrollPin("48291037");
     store.lock();
     expect(
       await enableDuressCode({

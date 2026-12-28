@@ -5,10 +5,12 @@
 //   VITE_BASE=/OpenSesame/ npm run build -w @opensesame/pages
 //   PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium \
 //     npm run verify:auth -w @opensesame/pages
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { routedBudgets } from "./lib/network-budgets.mjs";
 import "./lib/expect-timeout.mjs";
 import { guestMfaJourney } from "./lib/auth-flow-guest-journey.mjs";
 import { createAuthFlowHarness } from "./lib/auth-flow-harness.mjs";
@@ -46,7 +48,7 @@ function check(condition, what) {
 }
 
 const {
-  newPage,
+  newPage: openPage,
   snap: snapRaw,
   text,
 } = createAuthFlowHarness({
@@ -56,6 +58,12 @@ const {
   OUT,
   record,
 });
+const budgets = routedBudgets("auth", ORIGIN, BASE);
+async function newPage(browser, name) {
+  const result = await openPage(browser);
+  await budgets.watch(name, result.context);
+  return result;
+}
 const snap = (page, name) => {
   step = name;
   stepRef.current = name;
@@ -108,7 +116,7 @@ await pinMfaJourney({
 
 await protectorJourney({
   browser,
-  newPage,
+  newPage: (browser) => newPage(browser, "protector"),
   check,
   snap,
   setStep,
@@ -132,6 +140,7 @@ await passkeyJourneys({
 });
 
 await browser.close();
+budgets.finish();
 fs.writeFileSync(path.join(OUT, "log.json"), JSON.stringify(log, null, 2));
 
 const loopback = log.filter((entry) => entry.kind === "LOOPBACK-REQUEST");

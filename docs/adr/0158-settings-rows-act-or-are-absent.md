@@ -172,3 +172,24 @@ was fixed at its root:
   (`modules/sharing.household/runtime.ts`). Its switch is not drawn
   (`NO_SURFACE`) unless a plan already approves it, so a persisted selection
   can still be turned off. Live sessions keep the Sharing section.
+
+## Proposed amendment — Pages diagnostic timelines
+
+On a fresh personal-local installation with a configured HTTPS relay and
+an eligible plan, offer telemetry checked by default after unlock. Only include it in
+the receipt after the user applies the checked choice. Dismissal declines.
+Existing choices and managed policies stand.
+
+The optional module observes only coarse categories under a revocable lease.
+It sends no DOM, field values, routes, user identifiers, error strings, stack
+traces, or authorization material. A random identifier groups one short
+timeline. The receiver enforces the vocabulary independently. Playback prints
+events and never executes actions. The relay holds events only in memory and
+offers no network read path. See the [operator guide](../../apps/pages/server/README.md#telemetry-relay).
+
+### Consequences
+
+Operators can correlate navigation, errors and slow tasks without seeing what
+a person entered. Timelines are incomplete during offline use or overload.
+Even coarse activity and arrival times can be sensitive. Limit console access,
+disable request logging and disclose the collection and opt-out before use.

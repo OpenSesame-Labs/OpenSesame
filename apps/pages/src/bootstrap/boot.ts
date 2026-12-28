@@ -19,7 +19,10 @@ import {
 } from "@opensesame/app-core/lib/capabilities/invalidation.js";
 import { vaultSelectionKey } from "@opensesame/app-core/lib/capabilities/keys.js";
 import { compositionStore } from "@opensesame/app-core/lib/capabilities/store.js";
-import { applyPersonalLocalPwaDefaults } from "@opensesame/app-core/lib/capabilities/store-pwa-defaults.js";
+import {
+  applyPersonalLocalPwaDefaults,
+  needsPersonalLocalPwaDefaults,
+} from "@opensesame/app-core/lib/capabilities/store-pwa-defaults.js";
 import { captureAliasArrivalFromPage } from "@opensesame/app-core/lib/ceremony-aliases.js";
 import {
   bindClaimLockReset,
@@ -62,8 +65,9 @@ import {
   listTombs,
   tombFileKey,
 } from "@opensesame/app-core/lib/vfs.js";
+import { telemetryRelay } from "../host/capability-artifacts.js";
 import { bootstrapTheme } from "../lib/theme.js";
-import { bootBucket } from "./bucket.js";
+import { bootBucket, hasBootBucket } from "./bucket.js";
 import { CORE_BOOT_KEYS } from "./core-keys.js";
 
 export type CoreBoot = Readonly<{
@@ -77,16 +81,17 @@ export const bootSeams = {
 };
 
 async function hydrateBootConfiguration(): Promise<ParsedRuntimeConfig> {
-  const runtimeConfig = await loadRuntimeConfig();
-  await kvHydrate([...CORE_BOOT_KEYS]);
-  const { rehydrateTutorialQueueNotices } = await import(
-    "@opensesame/app-core/lib/tutorial-queue-present.js"
-  );
-  rehydrateTutorialQueueNotices();
+  // Read independent device records alongside deployment config. Only
+  // install a file store once settings are ready, before reading headers.
+  const [runtimeConfig, bucket] = await Promise.all([
+    loadRuntimeConfig(),
+    hasBootBucket(),
+    kvHydrate([...CORE_BOOT_KEYS]),
+  ]);
   // A configured provider revalidates its assertion while the local vault
   // opens. Unconfigured installations make no identity request.
   restoreConfiguredIdentityAtBootIfPresent();
-  await bootBucket();
+  if (bucket) await bootBucket();
   return runtimeConfig;
 }
 
@@ -193,6 +198,7 @@ export async function bootCore(): Promise<CoreBoot> {
       now: bootSeams.now(),
     }),
   });
+  prepareTelemetryOffer();
   await applyPersonalLocalPwaDefaults(compositionStore);
   const stopInvalidation = startInvalidationWatch(compositionStore);
   const stopWatching = () => {
@@ -200,4 +206,23 @@ export async function bootCore(): Promise<CoreBoot> {
     stopInvalidation();
   };
   return { runtimeConfig, stopWatching };
+}
+
+function prepareTelemetryOffer() {
+  const relay = telemetryRelay();
+  const snapshot = compositionStore.getSnapshot();
+  const plan = snapshot.plan;
+  const capability = plan?.capabilities["telemetry.external"];
+  if (
+    !relay ||
+    !needsPersonalLocalPwaDefaults(snapshot) ||
+    !capability?.distributed ||
+    !capability.permitted ||
+    !capability.runtimeSupported ||
+    plan?.network.externalServices !== "allow"
+  )
+    return;
+
+  const destination = document.querySelector(".boot-choice strong");
+  if (destination) destination.textContent = relay;
 }

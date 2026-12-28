@@ -68,6 +68,26 @@ describe("install", () => {
     expect(env.skipWaitingCalls).toBe(1);
   });
 
+  it("uses the injected transport for the install read as well as runtime reads", async () => {
+    const env = new FakeWorkerEnv();
+    const requests: string[] = [];
+    installCoreWorker(env.sw, {
+      variant: "core-only",
+      manifest: RELEASE_MANIFEST,
+      caches: env.caches,
+      fetch: async (request) => {
+        requests.push(request instanceof Request ? request.url : request);
+        return new Response("adapter");
+      },
+    });
+    await env.install();
+    const url = new URL("index.html", env.scope).href;
+    const cached = await (await env.cacheStorage.open(CURRENT)).match(url);
+    expect(await cached?.text()).toBe("adapter");
+    expect(requests).toEqual([url]);
+    expect(env.fetched).toEqual([]);
+  });
+
   it("does not fail install when the shell cannot be saved", async () => {
     const env = new FakeWorkerEnv();
     env.offline("index.html");
@@ -244,6 +264,33 @@ describe("fetch routing (PWA-08)", () => {
     expect(own.urls()).toEqual([]);
   });
 
+  it("returns the original config failure without retrying a cold cache", async () => {
+    const env = new FakeWorkerEnv();
+    coreWorker(env);
+    const url = env.serve("os-runtime-config.json", "unavailable", {
+      status: 503,
+    });
+    const response = await env.fetchEvent(new Request(url));
+    expect(response?.status).toBe(503);
+    expect(await response?.text()).toBe("unavailable");
+    expect(env.fetched).toEqual([url]);
+    env.offline("os-runtime-config.json");
+    await expect(env.fetchEvent(new Request(url))).rejects.toThrow(
+      "Failed to fetch",
+    );
+    expect(env.fetched).toEqual([url, url]);
+  });
+
+  it("does not fetch a failing index.html again for its own fallback", async () => {
+    const env = new FakeWorkerEnv();
+    const url = env.serve("index.html", "SHELL");
+    coreWorker(env);
+    await env.fetchEvent(navigateTo(url));
+    env.serve("index.html", "unavailable", { status: 503 });
+    expect(await (await env.fetchEvent(navigateTo(url)))?.text()).toBe("SHELL");
+    expect(env.fetched).toEqual([url, url]);
+  });
+
   it("answers os-runtime-config.json network-first and from its cache offline", async () => {
     const env = new FakeWorkerEnv();
     const url = env.serve("os-runtime-config.json", '{"a":1}');
@@ -265,7 +312,43 @@ describe("fetch routing (PWA-08)", () => {
     expect(own.urls()).toEqual([]);
   });
 
-  it("leaves cross-origin and non-GET requests alone", async () => {
+  it.each(["image", "script", "font", "style", "worker"])(
+    "passes a native foreign %s through the injected transport exactly once without caching",
+    async (destination) => {
+      const env = new FakeWorkerEnv();
+      const request = new Request("https://cdn.test/resource", {
+        mode: "no-cors",
+      });
+      Object.defineProperty(request, "destination", { value: destination });
+      const calls: (string | Request)[] = [];
+      const response = new Response("adapter");
+      installCoreWorker(env.sw, {
+        variant: "core-only",
+        manifest: RELEASE_MANIFEST,
+        caches: env.caches,
+        fetch: async (input) => {
+          calls.push(input);
+          return response;
+        },
+      });
+      expect(await env.fetchEvent(request)).toBe(response);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toBe(request);
+      expect((await env.cacheStorage.open(CURRENT)).urls()).toEqual([]);
+    },
+  );
+
+  it("forwards native form navigation without replaying or caching the body", async () => {
+    const env = new FakeWorkerEnv();
+    coreWorker(env);
+    const request = new Request(env.scope, { method: "POST", body: "value" });
+    Object.defineProperty(request, "mode", { value: "navigate" });
+    expect((await env.fetchEvent(request))?.status).toBe(404);
+    expect(env.fetched).toEqual([env.scope]);
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("leaves scripted foreign reads and ordinary POST requests alone", async () => {
     const env = new FakeWorkerEnv();
     coreWorker(env);
     expect(await env.fetchEvent(new Request("https://cdn.test/x.js"))).toBe(

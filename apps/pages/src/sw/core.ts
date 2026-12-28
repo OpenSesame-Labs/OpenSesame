@@ -158,7 +158,9 @@ async function precacheShell(
   if (!shell) return;
   try {
     const cache = await ctx.caches.open(ctx.releaseCacheName);
-    await cache.add(new URL(shell, ctx.scopeUrl).href);
+    const url = new URL(shell, ctx.scopeUrl).href;
+    const response = await ctx.fetch(new Request(url, { redirect: "error" }));
+    if (response.ok) await cache.put(url, response);
   } catch {
     // Quota, or offline at install: the first navigation saves the shell.
   }

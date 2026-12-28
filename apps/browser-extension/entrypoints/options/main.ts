@@ -24,6 +24,8 @@ import type { RunnerStatus } from "../../runner/service";
 import { RunnerSettings } from "../../runner/settings";
 import { SealedKv, browserStore } from "../../runner/store";
 import { RunnerVault } from "../../runner/vault";
+import { bindProvider } from "./provider";
+import { type Row, rows } from "./rows";
 import { bindVaultAppNavigation } from "./vault-app";
 
 const kv = new SealedKv(browserStore());
@@ -40,34 +42,6 @@ function say(text: string) {
   const hint = el("hint");
   hint.hidden = text === "";
   hint.textContent = text;
-}
-
-interface Row {
-  text: string;
-  ok?: boolean;
-  /** A secondary action on the row: its label and what it does. */
-  action?: [string, () => void];
-}
-
-function rows(list: HTMLElement, items: Row[]) {
-  list.replaceChildren(
-    ...items.map((item) => {
-      const li = document.createElement("li");
-      if (item.ok !== undefined) li.dataset.ok = String(item.ok);
-      const span = document.createElement("span");
-      span.textContent = item.text;
-      li.append(span);
-      if (item.action) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "secondary";
-        button.textContent = item.action[0];
-        button.addEventListener("click", item.action[1]);
-        li.append(button);
-      }
-      return li;
-    }),
-  );
 }
 
 async function status(): Promise<RunnerStatus | null> {
@@ -100,11 +74,18 @@ async function disarm(origin: string) {
   await render();
 }
 
+let update: ReturnType<typeof setTimeout> | undefined;
 async function render() {
+  clearTimeout(update);
   const now = await status().catch(() => null);
   if (!now) {
     say("The background worker did not answer.");
     return;
+  }
+  if (now.active.length || now.armed.length) {
+    update = setTimeout(() => {
+      if (!document.hidden) void render();
+    }, 2000);
   }
   rows(el("ready"), [
     { text: "Host session", ok: now.session },
@@ -149,6 +130,7 @@ async function render() {
   rows(
     el("armed"),
     now.armed.map((row) => ({
+      key: row.origin,
       text: `${row.origin} until ${new Date(row.expiresAt).toLocaleTimeString()}${row.granted ? "" : " (browser grant removed)"}`,
       ok: row.granted,
       action: ["Stop", () => void disarm(row.origin)],
@@ -156,10 +138,31 @@ async function render() {
   );
   rows(
     el("held"),
-    now.candidates.map((candidate) => ({
-      text: `${candidate.origin} · ${candidate.state} · ${candidate.handle}`,
-      action: ["Recover", () => void recover(candidate.handle)],
-    })),
+    now.candidates.map((candidate) => {
+      const row: Row = {
+        key: candidate.handle,
+        text: candidate.review
+          ? `${candidate.origin} · ${candidate.review === "verified" ? "Sign-in succeeded but saving is incomplete." : "Password may have changed."} Recover the backup and check access before another reset.`
+          : `${candidate.origin} · ${candidate.state} · ${candidate.handle}`,
+
+        action: ["Recover", () => void recover(candidate.handle)],
+      };
+      if (
+        candidate.review &&
+        !now.active.length &&
+        !now.armed.some((a) => a.origin === candidate.origin)
+      ) {
+        row.resolve = () => {
+          if (
+            window.confirm(
+              "Have you signed in independently and saved the working password? This clears the warning and keeps the backup.",
+            )
+          )
+            void vault.retireAfterRecovery(candidate.handle).then(render);
+        };
+      }
+      return row;
+    }),
   );
 }
 
@@ -203,6 +206,8 @@ function describe(error: FormError): string {
       return "A password is required.";
     case "login_url":
       return "The login URL must be on the same origin.";
+    case "standard_urls":
+      return "Use a username and three different URLs on the saved origin, without query strings, fragments or selectors.";
     case "login_selector":
       return "A selector does not parse.";
     case "login_incomplete":
@@ -218,6 +223,8 @@ function readForm(form: HTMLFormElement): CredentialForm {
     username: field("username"),
     password: field("password"),
     loginUrl: field("loginUrl"),
+    changeUrl: field("changeUrl"),
+    accountUrl: field("accountUrl"),
     usernameSelector: field("usernameSelector"),
     passwordSelector: field("passwordSelector"),
     submitSelector: field("submitSelector"),
@@ -326,6 +333,10 @@ el("drive-arm").addEventListener("click", () => {
     .catch(() => say("Could not confirm site access. Reload to check."));
 });
 
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void render();
+});
+bindProvider();
 bindVaultAppNavigation(kv, say);
 
 void render();

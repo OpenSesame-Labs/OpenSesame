@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -42,7 +43,8 @@ async function openWipeSheet(arm = vi.fn(async () => ({ ok: true as const }))) {
 describe("DuressPanel wipe mode", () => {
   beforeEach(async () => {
     await resetDevice();
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
   afterEach(async () => {
     cleanup();

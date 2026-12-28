@@ -7,7 +7,7 @@ import {
 import { kvFlush, kvForgetAll, kvHydrate } from "../kv.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { TailscalePeerHTTPConfiguration } from "./browser-node-peer-http.js";
@@ -28,7 +28,7 @@ import {
 
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 beforeEach(async () => {
-  fixture = await runtimeFixture();
+  fixture = await runtimeFixture(sealRuntimeVault);
 });
 afterEach(async () => {
   await fixture.close();
@@ -104,7 +104,7 @@ it("saves explicit native options, reloads after vault lock and preserves the or
     ...identity,
     nativeHTTP: route,
   });
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   const reopened = await openBrowserNodeState(identity, tomb, check);
   expect(reopened.record.reference).toBe(record.reference);
   expect(readBrowserNodeState(reopened.record)).toEqual({
@@ -218,7 +218,7 @@ it("cold-reloads explicit peer authority and rejects the old peer record after r
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
   expect(savedBrowserNodeConfiguration()?.nativeHTTP).toEqual(peer);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   const reopened = await openBrowserNodeState(
     { ...identity, nativeHTTP: peer },
     tomb,
@@ -273,7 +273,7 @@ it("captures independent peer trust, restores it cold and retains keys across tr
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
   expect(savedBrowserNodeConfiguration()?.peerTLS).toEqual(expected);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   const reopened = await openBrowserNodeState(identity, tomb, check);
   expect(reopened.record.reference).toBe(initial.record.reference);
   expect(browserNodeCredentialFingerprint(reopened.record)).toBe(credential);

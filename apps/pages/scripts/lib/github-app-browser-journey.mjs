@@ -170,6 +170,7 @@ async function coldDestination(page, options) {
   const { base, fixture, record } = options;
   const previous = fixture.summary().validAppJwtChecks;
   await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
   await page.getByLabel("PIN", { exact: true }).fill(SOURCE_PIN);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   // The wrong source PIN must not open the independently enrolled destination.
@@ -352,7 +353,7 @@ export async function destinationJourney(owner, source, options) {
     "Wrong PIN changes no destination identity",
   );
   await githubPage(page, base);
-  await restoreAt(page, SOURCE_PIN);
+  await restoreAt(page, "");
   unchangedRemote(
     fixture,
     repo,

@@ -6,7 +6,6 @@ import {
   openJson,
   passwordMethod,
   produceAccountPassword,
-  unwrapRawVaultKeyFromPassword,
   vaultSealBinding,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,9 +22,9 @@ import {
   vfsFlush,
 } from "../vfs.js";
 import { newItemDraft } from "./new-draft.js";
+import { sealTestVault, testVaultKey } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 
-const PASSWORD = "correct horse battery staple";
 const stores: VaultStore[] = [];
 
 beforeEach(async () => {
@@ -53,7 +52,7 @@ afterEach(async () => {
 async function openStore(): Promise<VaultStore> {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   return store;
 }
 
@@ -69,9 +68,7 @@ async function sealedBody(store: VaultStore): Promise<VaultBody> {
   const header = store.getSnapshot().header;
   const sealed = readSealedFile(PERSONAL_TOMB, BODY_PATH);
   if (!header || !sealed) throw new Error("No sealed vault body");
-  const key = await importVaultKey(
-    await unwrapRawVaultKeyFromPassword(header, PASSWORD),
-  );
+  const key = await importVaultKey(await testVaultKey(header));
   return openJson<VaultBody>(
     key,
     sealed,
@@ -115,7 +112,7 @@ describe("creating an account through the application draft", () => {
 
       store.lock();
       expect(store.getSnapshot().items).toEqual([]);
-      await store.unlock(PASSWORD);
+      await store.unlockWithPasskey();
       expect(store.getSnapshot().rawItems).toEqual(raw);
       const reopened = store
         .getSnapshot()
@@ -136,7 +133,7 @@ describe("creating an account through the application draft", () => {
       expect.objectContaining({ id: account.id, kind: "account", methods: [] }),
     ]);
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(store.getSnapshot().items).toHaveLength(1);
     expect(store.getSnapshot().items[0]).toMatchObject({
       id: account.id,
@@ -163,7 +160,7 @@ describe("creating an account through the application draft", () => {
     expect(store.getSnapshot().rawItems).toEqual(previous);
     expect((await sealedBody(store)).items).toEqual(before.items);
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(store.getSnapshot().rawItems).toEqual(previous);
 
     // Retrying creates both entries once, rather than leaving a stray credential.

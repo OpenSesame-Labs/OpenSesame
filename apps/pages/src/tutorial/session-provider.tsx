@@ -7,7 +7,6 @@ import { webmcpSupportSeam } from "@opensesame/app-core/webmcp/tool-shared.js";
 import {
   type ReactElement,
   type ReactNode,
-  createContext,
   createElement,
   useCallback,
   useContext,
@@ -22,26 +21,16 @@ import {
   createSupportController,
   supportSessionSeams,
 } from "./session-controller.js";
-import { SupportContext } from "./support-context.js";
+import {
+  SupportContext,
+  SupportRouteOverrideContext,
+} from "./support-context.js";
 import { useSupportRouteSync } from "./use-support-route.js";
 
-export const SupportRouteOverrideContext = createContext<
-  (route: GuideRouteId | null) => void
->(() => {});
-
-/**
- * Screens that are not a URL — unlock, setup, the broker popup — declare
- * themselves so page context names the ceremony the person is actually in,
- * not the path the router still holds.
- */
-export function useSupportRoute(route: GuideRouteId): void {
-  const setOverride = useContext(SupportRouteOverrideContext);
-  useEffect(() => {
-    setOverride(route);
-    return () => setOverride(null);
-  }, [route, setOverride]);
-}
-
+export {
+  SupportRouteOverrideContext,
+  useSupportRoute,
+} from "./support-context.js";
 /**
  * Written with `createElement` rather than JSX so the composition root stays a
  * `.ts` file: it wires the feature together, it does not draw anything.

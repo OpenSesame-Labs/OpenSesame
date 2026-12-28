@@ -4,11 +4,13 @@ import { configureHost, host } from "../../host.js";
 import { kvFlush, kvForgetAll } from "../kv.js";
 import { vfsFlush } from "../vfs.js";
 import { withNewVaultScopeGuard } from "./new-vault-scope-guard.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import {
   OWNER_PASSWORD,
   retiredOwnerFixture,
 } from "./retired-owner.fixture.js";
 import { VaultStore } from "./store.js";
+
 beforeEach(async () => {
   await vfsFlush();
   await kvFlush();
@@ -44,10 +46,7 @@ test("new creation cannot replace an existing locked owner vault", async () => {
   const f = await fixture();
   try {
     const before = f.store.getSnapshot();
-    await expect(f.store.create(retired)).rejects.toThrow("already exists");
-    await expect(f.store.createWithPin(retired)).rejects.toThrow(
-      "already exists",
-    );
+    await expect(sealTestVault(f.store)).rejects.toThrow("already exists");
     expect(f.store.getSnapshot()).toEqual(before);
     expect(f.store.isUnlocked()).toBe(false);
     expect(f.held).toEqual([]);
@@ -64,7 +63,7 @@ test("current password replacement cannot reuse a retained credential", async ()
     const before = f.store.getSnapshot();
     await expect(
       f.store.changeMasterPassword(OWNER_PASSWORD, retired),
-    ).rejects.toThrow("retained");
+    ).rejects.toThrow(/passkey/);
     expect(f.store.getSnapshot()).toEqual(before);
     expect(f.held).toEqual(openSessionLocks(f.store));
     // The lease is the session's: locking lets it go.
@@ -83,8 +82,8 @@ test("unlocked owner cannot enroll retained password or PIN as an ordinary alter
     await f.store.unlock(OWNER_PASSWORD);
     expect(f.store.isGenuineSession()).toBe(true);
     const before = f.store.getSnapshot();
-    await expect(f.store.enrollPassword(retired)).rejects.toThrow("retained");
-    await expect(f.store.enrollPin(retired)).rejects.toThrow("retained");
+    await expect(f.store.enrollPassword(retired)).rejects.toThrow(/passkey/);
+    await expect(f.store.enrollPin(retired)).rejects.toThrow(/passkey/);
     expect(f.store.getSnapshot()).toEqual(before);
     expect(f.store.isGenuineSession()).toBe(true);
     expect(f.held).toEqual(openSessionLocks(f.store));
@@ -131,8 +130,8 @@ test("empty selected scope still refuses global retained password and PIN before
   const f = await fixture();
   const store = emptyScopeStore(f);
   try {
-    await expect(store.create(retired)).rejects.toThrow("retained");
-    await expect(store.createWithPin(retired)).rejects.toThrow("retained");
+    await expect(store.create(retired)).rejects.toThrow(/passkey/);
+    await expect(store.createWithPin(retired)).rejects.toThrow(/passkey/);
     expect(store.isUnlocked()).toBe(false);
     expect(f.held).toEqual([]);
   } finally {
@@ -144,7 +143,7 @@ test("genuinely empty physical selected scope permits creation and intentional o
   const f = await retiredOwnerFixture();
   const store = emptyScopeStore(f);
   try {
-    await store.create("fresh original owner password security 39746");
+    await sealTestVault(store);
     expect(store.isGenuineSession()).toBe(true);
     expect(store.getSnapshot().status).toBe("unlocked");
     expect(f.held).toEqual(openSessionLocks(store));
@@ -166,16 +165,12 @@ test("cached empty creation refuses actual partial physical vault and mismatched
     "original encrypted body",
   );
   try {
-    await expect(
-      partial.create("fresh owner password security 52847"),
-    ).rejects.toThrow("already exists");
+    await expect(sealTestVault(partial)).rejects.toThrow("already exists");
     expect(partial.isUnlocked()).toBe(false);
     expect(f.held).toEqual([]);
     const foreign = emptyScopeStore(f, "foreign-profile");
     try {
-      await expect(
-        foreign.create("fresh owner password security 52847"),
-      ).rejects.toThrow("roots differ");
+      await expect(sealTestVault(foreign)).rejects.toThrow("roots differ");
       expect(foreign.isUnlocked()).toBe(false);
     } finally {
       foreign.lock();

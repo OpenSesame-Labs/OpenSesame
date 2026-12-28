@@ -18,45 +18,30 @@ import {
   resolveAccounts,
   sealJson,
   sealWithPepper,
-  unwrapRawVaultKeyFromPassword,
   vaultSealBinding,
 } from "@opensesame/vault-core";
-import { beforeEach, describe, expect, it } from "vitest";
-import { kvDelete } from "../kv.js";
+import { describe, expect, it } from "vitest";
 import {
   BODY_PATH,
-  HEADER_PATH,
-  INDEX_PATH,
-  MIGRATION_MARKER_PATH,
   PERSONAL_TOMB,
   lockTomb,
   readSealedFile,
-  tombFileKey,
   unlockTomb,
   vfsFlush,
   writeSealedFile,
 } from "../vfs.js";
-import { ATTEMPTS_KEY, VaultStore } from "./store.js";
+import { testVaultKey } from "./passkey.test-support.js";
+import type { VaultStore } from "./store.js";
+import {
+  installStoreOperationsFixture,
+  passkeyStore,
+} from "./store-ops.fixture.js";
 
-const PASSWORD = "correct horse battery staple";
 const T0 = "2026-01-01T00:00:00.000Z";
 const T1 = "2026-01-02T00:00:00.000Z";
 const SPHINX_KEY = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=";
 
-async function clearVault(): Promise<void> {
-  await vfsFlush();
-  kvDelete(ATTEMPTS_KEY);
-  for (const path of [
-    HEADER_PATH,
-    BODY_PATH,
-    INDEX_PATH,
-    MIGRATION_MARKER_PATH,
-  ]) {
-    kvDelete(tombFileKey(PERSONAL_TOMB, path));
-  }
-}
-
-beforeEach(clearVault);
+installStoreOperationsFixture();
 
 /** A body as a pre-ADR-0172 device wrote it: a `login` item inside. */
 function legacyBody(
@@ -85,12 +70,11 @@ function legacyBody(
 }
 
 async function keyOf(header: VaultHeader): Promise<CryptoKey> {
-  return importVaultKey(await unwrapRawVaultKeyFromPassword(header, PASSWORD));
+  return importVaultKey(await testVaultKey(header));
 }
 
 async function unlockedWithLegacyBody(): Promise<VaultStore> {
-  const store = new VaultStore();
-  await store.create(PASSWORD);
+  const store = await passkeyStore();
   const header = store.getSnapshot().header;
   if (!header) throw new Error("expected a header");
   await store.flushPendingWrites();
@@ -109,7 +93,7 @@ async function unlockedWithLegacyBody(): Promise<VaultStore> {
   );
   await vfsFlush();
   lockTomb(PERSONAL_TOMB);
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   return store;
 }
 
@@ -156,7 +140,7 @@ describe("a vault body written before accounts", () => {
     const store = await unlockedWithLegacyBody();
     const first = accountIn(store, "login-1");
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(accountIn(store, "login-1")).toEqual(first);
     store.lock();
   });
@@ -208,8 +192,7 @@ describe("a vault body written before accounts", () => {
 
 describe("a pepper seal and a Sphinx key through the store", () => {
   it("survive the seal, a merge and the export untouched", async () => {
-    const store = new VaultStore();
-    await store.create(PASSWORD);
+    const store = await passkeyStore();
     const header = store.getSnapshot().header;
     if (!header) throw new Error("expected a header");
     const account = createItem("account", "Peppered");

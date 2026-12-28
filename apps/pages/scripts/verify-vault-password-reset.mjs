@@ -19,10 +19,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { routedBudgets } from "./lib/network-budgets.mjs";
 import {
   accountTypeOn,
   activateCapabilitySwitch,
-  sealWithPin,
+  sealLocalOnly,
 } from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -70,8 +71,10 @@ try {
   const { page, context } = await harness.newPage(browser, {
     device: { viewport: { width: 1280, height: 900 } },
   });
+  const budgets = routedBudgets("reset", origin, base);
+  await budgets.watch("passwordReset", context);
   await page.goto(`${origin}${base}`);
-  await sealWithPin(page);
+  await sealLocalOnly(page);
 
   // An account with an https site and a generated password.
   await accountTypeOn(page);
@@ -166,6 +169,7 @@ try {
 
   assert.deepEqual(harness.failures, []);
   await context.close();
+  budgets.finish();
   console.log(
     "Vault password-reset setup, browser approval fallback, and local generation passed.",
   );

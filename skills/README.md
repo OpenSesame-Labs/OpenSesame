@@ -1,5 +1,7 @@
 # skills/
 
+**Standing rule (ADR 0235)** — Vault sealing requires a passkey (WebAuthn PRF). Never seal a vault with a password, PIN or other fallback. Fail closed on cancellation or missing support. Preserve password items, generation, import, autofill, recovery and supported unlock methods.
+
 Agent skills — self-contained instructions a coding agent loads for one kind
 of task. Each directory holds a `SKILL.md` with a `description` the agent
 matches against. This repo tracks no `.agents/` or other harness dot
@@ -72,7 +74,7 @@ reviewed commits). Anything a build or gate depends on must be core.
 | [`verify-auth-formal`](verify-auth-formal/SKILL.md) | Maintain the Lean authorization model, its source correspondence, and the real-code conformance check. |
 | [`verify-formal-vault`](verify-formal-vault/SKILL.md) | The vault screen never says a second step is still waiting while the vault is open. |
 | [`verify-formal-proxy-lease`](verify-formal-proxy-lease/SKILL.md) | Tomb destroy waits until open leases are gone; stale releases never drop a newer generation. |
-| [`install-anti-slop`](install-anti-slop/SKILL.md) | Installing the anti-slop Oxlint plugin into another repository; its `assets/` mirror [`tools/oxlint/anti-slop`](../tools/oxlint/anti-slop) (`npm run test:anti-slop` checks they match), `install.mjs --no-tests` leaves the test suites out, and the asset's `MANIFEST.sha256` and `verify.mjs` let a consuming repository check its copy offline (`npm run anti-slop:manifest` regenerates the manifest). |
+| [`install-anti-slop`](install-anti-slop/SKILL.md) | Installing the anti-slop Oxlint plugin into another repository; `install.mjs` copies [`tools/oxlint/anti-slop`](../tools/oxlint/anti-slop), `--no-tests` leaves the test suites out, and the `MANIFEST.sha256` and `verify.mjs` it adds let a consuming repository check its copy offline (`npm run anti-slop:manifest` regenerates the manifest). |
 
 ## Reusable optional (third-party, in `.agents/skills/`)
 

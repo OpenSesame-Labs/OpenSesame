@@ -19,6 +19,7 @@ test("built runner seals credentials and rejects cross-origin ciphertext replay"
     ...(process.env.PLAYWRIGHT_CHROMIUM
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM }
       : { channel: "chromium" }),
+    ignoreDefaultArgs: ["--disable-extensions"],
     headless: true,
     args: [
       `--disable-extensions-except=${extension}`,

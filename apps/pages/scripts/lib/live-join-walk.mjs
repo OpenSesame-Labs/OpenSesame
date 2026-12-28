@@ -1,18 +1,18 @@
 /**
  * The steps verify:live-join walks (ADR 0150), as a person takes them: the
- * owner seals a vault with a PIN, keeps a login, switches Live sessions on,
+ * owner seals a vault with a passkey, keeps a login, switches Live sessions on,
  * names routes in Share › Advanced and starts a session; a joiner opens the
  * link, keeps or declines the routes it names, and asks.
  */
 
 import { expect } from "@playwright/test";
+import { equipPasskey } from "./front-door.mjs";
 import { SHARED_ITEM } from "./live-item-labels.mjs";
 import { answerAddresses, namesSameMachine } from "./live-join-addresses.mjs";
 import {
-  OWN_PASSWORD,
   addCapabilities,
   openNewSecret,
-  sealWithPin,
+  sealLocalOnly,
 } from "./pages-journey.mjs";
 
 // The WebRTC instrumentation the walks read, kept with the RTC helpers.
@@ -90,10 +90,10 @@ export async function copyFrom(page, key) {
 }
 
 export async function ownerEnters(page, { origin, base, secret }) {
-  // Seed real wall time before the PIN ceremony advances Playwright timers.
+  // Seed real wall time before the passkey ceremony advances Playwright timers.
   await page.clock.install({ time: new Date() });
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openNewSecret(page);
   await page.getByLabel("Name", { exact: true }).fill(SHARED_ITEM.name);
   await page.getByLabel("Secret value", { exact: true }).fill(secret);
@@ -253,11 +253,7 @@ export async function joinerAsks(
   await page.getByLabel("Your name").waitFor({ timeout: 20_000 });
   if (code) await page.getByLabel("Code").fill(code.toLowerCase());
   await page.getByLabel("Your name").fill(name);
-  const own = page.getByLabel("Your vault password", { exact: true });
-  if (await own.isVisible()) {
-    await own.fill(OWN_PASSWORD);
-    await page.getByLabel("Type it again", { exact: true }).fill(OWN_PASSWORD);
-  }
+  await equipPasskey(page);
   if (peerTrust || routes !== null) {
     const advanced = page.locator("details.live-advanced").filter({
       has: page.getByLabel("Peer trust signal", { exact: true }),

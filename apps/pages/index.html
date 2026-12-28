@@ -85,6 +85,11 @@
       .boot__status { font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
       .boot__notes { width: min(100%, 30rem); box-sizing: border-box; background: #161616; color: #dedede; display: grid; align-content: end; min-height: 30dvh; }
       .boot__notes h2 { margin: 0; padding: 0.85rem 2rem; border-top: 1px solid #565656; font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .boot-choice { color-scheme: light dark; width: min(26rem, 80vw); padding: 1.25rem; border: 1px solid GrayText; border-radius: 0.75rem; font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+      .boot-choice::backdrop { background: #0008; }
+      .boot-choice p { margin: 0.6rem 0 1rem; }
+      .boot-choice label { display: flex; align-items: center; min-height: 44px; gap: 0.5rem; font-weight: 600; }
+      .boot-choice button { font: inherit; min-height: 44px; padding: 0 1rem; }
       .boot p { margin: 0; }
       .boot__slit { fill: var(--mark-slit, #8f8f8f); }
       @media (prefers-color-scheme: dark) {
@@ -106,6 +111,14 @@
     <title>OpenSesame — encrypted vault and agent auth broker</title>
   </head>
   <body>
+    <dialog class="boot-choice" aria-labelledby="timeline-choice" aria-describedby="timeline-info">
+      <form method="dialog">
+          <label id="timeline-choice"><input type="checkbox" checked />Share diagnostic timelines</label>
+          <p id="timeline-info">Send screen categories, click events, errors and timing to <strong></strong> for session replay. The relay sees your IP address. Page contents and typed values stay private.</p>
+          <p>Change this later in Settings → Features → Telemetry.</p>
+          <button value="apply">Apply choice</button>
+      </form>
+    </dialog>
     <div id="root">
       <main class="boot">
         <div class="boot__content">

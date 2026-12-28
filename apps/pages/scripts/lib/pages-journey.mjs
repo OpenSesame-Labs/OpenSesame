@@ -12,9 +12,6 @@ import { equipPasskey, remindMeLater } from "./front-door.mjs";
 import { openSessionMenu, openSessionSection } from "./session-section.mjs";
 /** For tests of previously enrolled PINs. */
 export const PIN = "48291037";
-/** What a person joining a live session gives the vault they make there. */
-export const OWN_PASSWORD = "copper lantern meadow";
-
 export async function waitOpen(page) {
   const deadline = performance.now() + 20000;
   await page
@@ -49,23 +46,15 @@ export async function unlockWithPasskey(page) {
   await waitOpen(page);
 }
 
-export const sealWithPin = sealLocalOnly;
-
-export async function unlockWithPin(page) {
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await waitOpen(page);
-}
-
 export async function lockVault(page) {
   await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
     .first()
     .click();
-  // A vault sealed here asks for its passkey; a seeded one may still hold a password.
+  // Some scenarios separately enroll an unlock PIN after passkey creation.
   await page
-    .getByLabel(/^(PIN|Password)$/)
+    .getByLabel("PIN", { exact: true })
     .or(page.getByRole("button", { name: "Unlock with passkey" }))
     .first()
     .waitFor({ timeout: 15000 });
@@ -121,23 +110,26 @@ export async function activateCapabilitySwitch(page, key) {
  */
 export async function addCapabilities(page, titles) {
   await openSettingsCategory(page, "Features");
-  for (const title of titles) {
-    // Always on (ADR 0135): in every plan, with no row to add it from.
-    if (ALWAYS_ON_TITLES.has(title)) continue;
-    await awaitCapabilitySections(page);
-    const add = capabilityOffSwitch(page, title);
-    if ((await add.count()) === 0) {
-      await capabilityOnSwitch(page, title).waitFor({ timeout: 15000 });
-      continue;
-    }
-    await add.waitFor({ timeout: 15000 });
-    await activateCapabilitySwitch(page, add);
-    await page.getByTestId("capability-review").waitFor({
-      state: "detached",
-      timeout: 15000,
-    });
+  for (const title of titles) await enableCapability(page, title);
+}
+
+/** Enable one feature while the Features screen is open. */
+export async function enableCapability(page, title) {
+  // Always on (ADR 0135): in every plan, with no row to add it from.
+  if (ALWAYS_ON_TITLES.has(title)) return;
+  await awaitCapabilitySections(page);
+  const add = capabilityOffSwitch(page, title);
+  if ((await add.count()) === 0) {
     await capabilityOnSwitch(page, title).waitFor({ timeout: 15000 });
+    return;
   }
+  await add.waitFor({ timeout: 15000 });
+  await activateCapabilitySwitch(page, add);
+  await page.getByTestId("capability-review").waitFor({
+    state: "detached",
+    timeout: 15000,
+  });
+  await capabilityOnSwitch(page, title).waitFor({ timeout: 15000 });
 }
 
 export async function openGeneral(page) {
@@ -307,13 +299,10 @@ export async function accountTypeOn(page) {
 /** Backup interoperability tests inspect a second, portable wrap. Create the
  * vault with a real passkey first, then add an unlock PIN in Settings. */
 export async function addBackupPin(page, pin) {
-  const from = page.url();
-  await openSessionSection(page, "Settings");
-  await page
-    .getByRole("navigation", { name: "Settings sections", exact: true })
-    .getByRole("link", { name: /^security/i })
-    .first()
-    .click();
+  const from = await page.evaluate(
+    () => performance.getEntriesByType("navigation")[0].name,
+  );
+  await openSettingsCategory(page, "Security");
   await page
     .locator("#unlock-methods .sw--method", { hasText: /^PIN/ })
     .getByRole("button", { name: "Add" })
@@ -324,7 +313,11 @@ export async function addBackupPin(page, pin) {
   await sheet.getByRole("button", { name: "Set PIN" }).click();
   await sheet.waitFor({ state: "detached" });
   await page.goto(from);
-  await page.getByRole("button", { name: "Unlock with passkey" }).click();
+  const unlock = page.getByRole("button", { name: "Unlock with passkey" });
+  const personal = page.getByRole("button", { name: /^personal/ }).first();
+  await unlock.or(personal).first().waitFor();
+  if (await personal.isVisible()) await personal.click();
+  await unlock.click();
   await waitOpen(page);
 }
 

@@ -2,7 +2,6 @@ import { HELP_TOPICS } from "@opensesame/app-core/tutorial/registry/goals.js";
 import { rankHelpTopics } from "@opensesame/app-core/tutorial/registry/goals-search.js";
 import type { GuideRouteId } from "@opensesame/app-core/tutorial/registry/routes.js";
 import type { GuideProgram } from "@opensesame/guide-lang";
-import { gateSupportAsk } from "./ask-guard.js";
 import type { SupportEngine } from "./engine.js";
 import type {
   SupportEntryExtras,
@@ -96,9 +95,8 @@ async function handleAskSnapshot(
 export function createSessionAskMethods(deps: SessionAskDeps) {
   async function ask(question: string): Promise<void> {
     const state = deps.view();
-    const gate = gateSupportAsk(question, state.thinking);
-    if (gate.kind === "skip") return;
-    const { text } = gate;
+    const text = question.trim();
+    if (text.length === 0 || state.thinking) return;
     const era = deps.loadGeneration();
     deps.push("question", text, []);
     const loaded = await deps.ensureEngine();

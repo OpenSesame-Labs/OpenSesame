@@ -31,8 +31,9 @@ import {
   mintInit,
 } from "./lib/device-identity-scenarios.mjs";
 import { captureShotsDirectory } from "./lib/evidence-paths.mjs";
-import { PIN, sealLocalOnly } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+import { syncedPasskey } from "./lib/synced-passkey.mjs";
 
 const side = process.argv[2];
 if (side !== "before" && side !== "after") {
@@ -81,12 +82,14 @@ const PHONE = {
 };
 
 const measurements = {};
+const install = syncedPasskey();
 
 async function device(browser, width) {
   const { page, context } = await newPage(browser, {
     device: width.phone ? PHONE : {},
   });
   await page.setViewportSize(width.size);
+  await install(context, ORIGIN);
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await sealLocalOnly(page);
   return { page, context };
@@ -121,7 +124,7 @@ async function backupFrom(browser, name, { connectFirst }) {
 }
 
 /**
- * The Import key, then the restore card with the backup's PIN. With
+ * The Import key, then the restore card with the backup’s passkey. With
  * `shot`, the card as drawn (before the choice is made) is captured and its
  * choice measured: how many there are, whether it is checked, its size.
  */
@@ -129,7 +132,10 @@ async function restore(page, file, shot) {
   await page.getByLabel("Choose a file to import").first().setInputFiles(file);
   const sheet = page.getByRole("dialog", { name: "Import items" });
   await sheet.waitFor({ timeout: 15000 });
-  await sheet.getByLabel("PIN", { exact: true }).fill(PIN);
+  const restoreButton = sheet.getByRole("button", {
+    name: "Restore with passkey",
+  });
+  await restoreButton.waitFor();
   // The card offers the backup's device identity to a vault that has done
   // nothing yet; the person takes it. The base build has no such choice.
   const choice = sheet.getByRole("checkbox", {
@@ -160,7 +166,7 @@ async function restore(page, file, shot) {
     console.log(`  ${side}/${shot}: ${JSON.stringify(card)}`);
   }
   if ((await choice.count()) > 0) await choice.check();
-  await sheet.getByRole("button", { name: "Restore items" }).click();
+  await restoreButton.click();
   await sheet
     .getByText("Restored", { exact: true })
     .waitFor({ timeout: 30000 });

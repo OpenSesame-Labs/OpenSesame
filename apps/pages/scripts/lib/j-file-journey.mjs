@@ -9,12 +9,12 @@ import {
   openGeneral,
   openSection,
   runCommand,
-  sealWithPin,
+  sealLocalOnly,
 } from "./pages-journey.mjs";
 
 export async function walkJFile({ page, origin, base, check, snap }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openGeneral(page);
   await snap(page, "J-FILE-settings");
   check(

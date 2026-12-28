@@ -1,7 +1,7 @@
 /** Link, identity, and peer-trust fields for the live join form. */
 import type { LiveLink } from "@opensesame/app-core/lib/live/link.js";
 import { NAME_MAX, NOTE_MAX } from "@opensesame/app-core/lib/live/messages.js";
-import { MIN_MASTER_PASSWORD_LENGTH } from "@opensesame/app-core/lib/vault/prefs.js";
+
 import { FieldShell } from "../../components/FieldShell.js";
 import {
   IconInfo,
@@ -92,58 +92,12 @@ export function JoinPersonFields(props: PersonFields) {
   );
 }
 
-export function JoinVaultSealFields({
-  password,
-  confirm,
-  busy,
-  setPassword,
-  setConfirm,
-}: {
-  password: string;
-  confirm: string;
-  busy: boolean;
-  setPassword: (next: string) => void;
-  setConfirm: (next: string) => void;
-}) {
+export function JoinVaultSealFields() {
   return (
-    <fieldset className="fieldset">
-      <legend>Create your own vault</legend>
-      <p className="live-help">
-        <IconInfo size={14} aria-hidden="true" /> This is your vault, separate
-        from the owner’s. It keeps your own items.
-      </p>
-      <div className="field">
-        <label htmlFor="live-vault-password">Your vault password</label>
-        <input
-          id="live-vault-password"
-          type="password"
-          autoComplete="new-password"
-          aria-describedby="live-password-rules"
-          value={password}
-          disabled={busy}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </div>
-      <p className="live-help" id="live-password-rules">
-        {MIN_MASTER_PASSWORD_LENGTH} characters or more. Three or four words
-        together work well.
-      </p>
-      <div className="field">
-        <label htmlFor="live-vault-password-again">Type it again</label>
-        <input
-          id="live-vault-password-again"
-          type="password"
-          autoComplete="new-password"
-          value={confirm}
-          disabled={busy}
-          onChange={(event) => setConfirm(event.target.value)}
-        />
-      </div>
-      <p className="live-help">
-        We can’t reset this for you. Later, you can save a recovery key in
-        Settings, under Security.
-      </p>
-    </fieldset>
+    <p className="live-help">
+      <IconInfo size={14} aria-hidden="true" /> Create a passkey for your own
+      vault when prompted. Your vault stays separate from the owner’s.
+    </p>
   );
 }
 

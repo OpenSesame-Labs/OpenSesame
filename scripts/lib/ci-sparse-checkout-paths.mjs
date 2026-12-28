@@ -122,7 +122,26 @@ export const PROOF_CHECKOUT_PLAN = Object.freeze({
   ".github/workflows/ci.yml": Object.freeze([
     Object.freeze({ paths: SPARSE_CI_GATE }),
     Object.freeze({
-      paths: SPARSE_WORKSPACE_BUILD,
+      paths: Object.freeze([
+        ...SPARSE_WORKSPACE_BUILD,
+        "/AGENTS.md",
+        "/CLAUDE.md",
+        "/docs/adr/0180-vaults-are-sealed-by-passkey-not-password.md",
+        "/docs/adr/0232-a-new-vault-is-one-page-and-a-password.md",
+        "/docs/adr/0235-passkey-only-vault-sealing.md",
+        "/docs/adr/README.md",
+        "/docs/contributing/agent-routines.md",
+        "/docs/contributing/agent-setup.md",
+        "/docs/contributing/cloud-agents.md",
+        "/docs/contributing/design-rules.md",
+        "/skills/README.md",
+        "/skills/local-debug-session/SKILL.md",
+        "/skills/opensesame-clis/SKILL.md",
+        "/skills/security-review/SKILL.md",
+        "/skills/verify-formal-onboarding-recovery/SKILL.md",
+        "/skills/verify-formal-vault/SKILL.md",
+        "/skills/visual-evidence/SKILL.md",
+      ]),
       history: AFFECTED_GRAPH_HISTORY,
     }),
     Object.freeze({

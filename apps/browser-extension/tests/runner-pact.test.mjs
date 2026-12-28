@@ -122,14 +122,17 @@ test("a step is decoded, then run, then settled, and only after the run is re-re
     "await link.host.getRun(run.id)",
     "await skipReason(env.deps, current, env.now())",
     "await link.host.claim(run.id)",
-    "await answer(env, context, step, run)",
+    "await answer(link, env, context, step, run)",
     "await settle(link.host, run.id, step, outcome)",
   ]);
   // The answer decodes before it runs, and runs before it is remembered.
   assertSourceOrder(drive, [
     "decodeRunnerStepRequest(step.request)",
     "await env.deps.settings.lastOutcome(run.id)",
-    "await runStep(request, context)",
+    "recheckAfterReview: async",
+    "await link.host.getRun(run.id)",
+    "await skipReason(env.deps, current, env.now())",
+    "await runStep(request, driver)",
     "await env.deps.settings.keepOutcome(run.id, step.seq, outcome)",
   ]);
   // Readiness is decided in one place, before any claim.
@@ -165,7 +168,9 @@ test("the backup is acknowledged only after it was pushed and read back", () => 
   // A candidate is promoted only once sealed (its backup proven).
   assertSourceOrder(vault, [
     "async promote(",
-    'if (record.state === "generated") return false',
+    "!record.confirmed",
+    "record.submittedFor !== entry.username",
+    'if (record.state !== "sealed") return false',
     "password: record.value",
   ]);
 });

@@ -114,7 +114,7 @@
     },
     "apps/pages/src/screens/UnlockScreen.tsx": {
       "complexity": 1,
-      "max-lines": 732,
+      "max-lines": 729,
       "max-lines-per-function": 1,
       "max-statements": 1
     },

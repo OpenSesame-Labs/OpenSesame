@@ -2,13 +2,14 @@
  * One run, driven: claim its outstanding step, run it, settle what it did, and
  * stand down the moment the run is not the agent's to drive.
  */
+
+import type { AgentRunView } from "@opensesame/api-client";
 import {
   type ClaimedRunnerStep,
   RunnerApiError,
   type RunnerStepOutcome,
   decodeRunnerStepRequest,
 } from "@opensesame/api-client";
-import type { AgentRunView } from "@opensesame/api-client";
 import type { DriverDeps, EpochState } from "./context";
 import { runStep } from "./driver";
 import type {
@@ -62,6 +63,7 @@ async function settle(
  * did, not run a second time.
  */
 async function answer(
+  link: Connection,
   env: DriveEnv,
   context: DriverDeps,
   step: ClaimedRunnerStep,
@@ -73,15 +75,38 @@ async function answer(
   if (request === null) return null;
   const kept = await env.deps.settings.lastOutcome(run.id);
   if (kept?.seq === step.seq) return kept.outcome;
-  // A submit is the one step that must never be pressed twice. A worker that
+  // Neither a change nor its verification login may be submitted twice. A worker that
   // stopped after pressing it and before keeping its outcome finds it marked,
   // and answers that it did not land rather than pressing again.
-  if (request.step === "submit") {
+  let driver = context;
+  if (request.step === "submit" || request.step === "verify_login") {
     const pending = await env.deps.settings.pendingSeq(run.id);
     if (pending === step.seq) return failed("transport");
     await env.deps.settings.markPending(run.id, step.seq);
+    const arm = (await env.deps.settings.armed()).get(run.origin);
+    if (!arm) return failed("transport");
+
+    driver = {
+      ...context,
+      recheckAfterReview: async () => {
+        const current = await link.host.getRun(run.id);
+        const active = (await env.deps.settings.armed()).get(run.origin);
+        if (
+          !active ||
+          active.armedAt !== arm.armedAt ||
+          current.id !== run.id ||
+          current.origin !== run.origin
+        )
+          return false;
+        if (await skipReason(env.deps, current, env.now())) return false;
+        return (
+          step.claim_expires_at === null ||
+          Date.parse(step.claim_expires_at) > env.now()
+        );
+      },
+    };
   }
-  const outcome = await runStep(request, context);
+  const outcome = await runStep(request, driver);
   await env.deps.settings.keepOutcome(run.id, step.seq, outcome);
   return outcome;
 }
@@ -150,7 +175,7 @@ export async function driveRun(
       continue;
     }
     idleSince = env.now();
-    const outcome = await answer(env, context, step, run);
+    const outcome = await answer(link, env, context, step, run);
     if (outcome === null) {
       report.refused += 1;
       return;

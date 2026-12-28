@@ -28,6 +28,7 @@ test("capability runtime closures have no first-party static import cycles", asy
     write: false,
     outdir: "out",
     logLevel: "silent",
+    loader: { ".ttf": "file" },
     // An asset `?url` import is a file name, not code.
     external: ["crypto", "node:*", "virtual:*", "*?url"],
   });

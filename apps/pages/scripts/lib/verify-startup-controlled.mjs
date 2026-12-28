@@ -60,6 +60,11 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
         String(Number(sessionStorage.getItem(key)) + 1),
       );
     });
+    const planDownloads = [];
+    context.on("request", (request) => {
+      if (request.url().includes("/generated-data/"))
+        planDownloads.push(request.url());
+    });
     const page = await context.newPage();
     const create = page.getByRole("button", {
       name: "Create my vault",
@@ -74,6 +79,11 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
       { timeout: 30_000 },
     );
     await create.waitFor({ timeout: 30_000 });
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(planDownloads, [], "claim leaves offline files idle");
+    await page
+      .getByRole("button", { name: "Choose features first", exact: true })
+      .click();
     await cacheFilled(page, dependencyPath);
     const navigations = () =>
       page.evaluate(() =>
@@ -115,4 +125,21 @@ export async function verifyControlledStartup(browser, href, dependencyPath) {
   } finally {
     await context.close();
   }
+}
+
+export function trackGateRequests(page) {
+  const urls = [];
+  page.on("request", (req) => urls.push(req.url()));
+  const deferred =
+    /\/(generated-data\/|(AppShell|VaultSection|SettingsTree|SetupScreen|SignInPanel|JoinScreen|LiveJoinGate|ExportKey|tutorial-gate-options|module-table)-[^/]+\.js$)/;
+  return async (create) => {
+    await create.focus();
+    await page.waitForLoadState("networkidle");
+    assert.ok(await create.isEnabled());
+    assert.ok(await create.evaluate((el) => el === document.activeElement));
+    const scripts = urls.filter((url) => url.endsWith(".js")).length;
+    assert.ok(scripts <= 60, `gate requested ${scripts} scripts (budget 60)`);
+    const unexpected = urls.filter((url) => deferred.test(url));
+    assert.deepEqual(unexpected, []);
+  };
 }

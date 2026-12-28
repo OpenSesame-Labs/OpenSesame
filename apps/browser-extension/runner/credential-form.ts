@@ -8,6 +8,7 @@
  * step that needs it.
  */
 import { drivable, withinOrigin } from "./origin";
+import { validStandard } from "./standard-profile";
 import type { LoginProfile, VaultEntry } from "./vault";
 
 export interface CredentialForm {
@@ -15,6 +16,8 @@ export interface CredentialForm {
   username: string;
   password: string;
   loginUrl: string;
+  changeUrl?: string;
+  accountUrl?: string;
   usernameSelector: string;
   passwordSelector: string;
   submitSelector: string;
@@ -23,7 +26,12 @@ export interface CredentialForm {
 }
 
 export type FormError =
-  "origin" | "password" | "login_url" | "login_selector" | "login_incomplete";
+  | "origin"
+  | "password"
+  | "login_url"
+  | "standard_urls"
+  | "login_selector"
+  | "login_incomplete";
 
 export type FormResult =
   | { ok: true; entry: Omit<VaultEntry, "updatedAt"> }
@@ -41,25 +49,37 @@ export const EMPTY_FORM: CredentialForm = {
   rejectedSelector: "",
 };
 
-export function entryFromForm(
+const SELECTORS = [
+  "usernameSelector",
+  "passwordSelector",
+  "submitSelector",
+  "signedInSelector",
+  "rejectedSelector",
+] as const;
+
+const hasSelector = (form: CredentialForm) =>
+  SELECTORS.some((field) => form[field].trim());
+
+/** The standard change/login/account pages, or null when any part is unfit. */
+function standardFromForm(form: CredentialForm, origin: string) {
+  const standard = {
+    change: form.changeUrl?.trim() ?? "",
+    login: form.loginUrl.trim(),
+    account: form.accountUrl?.trim() ?? "",
+  };
+  return validStandard(standard, origin) &&
+    form.username.trim() &&
+    !hasSelector(form)
+    ? standard
+    : null;
+}
+
+/** The first thing wrong with a login described by selectors, if any. */
+function loginProblem(
   form: CredentialForm,
+  origin: string,
   parses: (selector: string) => boolean,
-): FormResult {
-  const origin = form.origin.trim();
-  if (!drivable(origin)) return { ok: false, error: "origin", field: "origin" };
-  if (form.password.length === 0)
-    return { ok: false, error: "password", field: "password" };
-  const selectors = [
-    "usernameSelector",
-    "passwordSelector",
-    "submitSelector",
-    "signedInSelector",
-    "rejectedSelector",
-  ] as const;
-  const base = { origin, username: form.username, password: form.password };
-  if (!form.loginUrl.trim() && !selectors.some((field) => form[field].trim())) {
-    return { ok: true, entry: base };
-  }
+): Extract<FormResult, { ok: false }> | null {
   for (const field of [
     "loginUrl",
     "passwordSelector",
@@ -72,11 +92,15 @@ export function entryFromForm(
   if (!withinOrigin(form.loginUrl.trim(), origin)) {
     return { ok: false, error: "login_url", field: "loginUrl" };
   }
-  for (const field of selectors) {
+  for (const field of SELECTORS) {
     const selector = form[field].trim();
     if (selector && !parses(selector))
       return { ok: false, error: "login_selector", field };
   }
+  return null;
+}
+
+function loginFromForm(form: CredentialForm): LoginProfile {
   const login: LoginProfile = {
     url: form.loginUrl.trim(),
     passwordSelector: form.passwordSelector.trim(),
@@ -87,5 +111,30 @@ export function entryFromForm(
   const rejected = form.rejectedSelector.trim();
   if (username) login.usernameSelector = username;
   if (rejected) login.rejectedSelector = rejected;
-  return { ok: true, entry: { ...base, login } };
+  return login;
+}
+
+export function entryFromForm(
+  form: CredentialForm,
+  parses: (selector: string) => boolean,
+): FormResult {
+  const origin = form.origin.trim();
+  if (!drivable(origin)) return { ok: false, error: "origin", field: "origin" };
+  if (form.password.length === 0)
+    return { ok: false, error: "password", field: "password" };
+  const base = { origin, username: form.username, password: form.password };
+  if (form.changeUrl?.trim() || form.accountUrl?.trim()) {
+    const standard = standardFromForm(form, origin);
+    return standard
+      ? { ok: true, entry: { ...base, standard } }
+      : { ok: false, error: "standard_urls", field: "changeUrl" };
+  }
+  if (!form.loginUrl.trim() && !hasSelector(form))
+    return { ok: true, entry: base };
+  return (
+    loginProblem(form, origin, parses) ?? {
+      ok: true,
+      entry: { ...base, login: loginFromForm(form) },
+    }
+  );
 }
