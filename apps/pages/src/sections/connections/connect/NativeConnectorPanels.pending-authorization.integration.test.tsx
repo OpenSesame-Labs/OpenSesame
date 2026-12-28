@@ -28,7 +28,6 @@ import { SettingsPageConnectPanels } from "../SettingsPageConnectPanels.js";
 import { nativeConnectorController } from "./native-connector-controller.js";
 import {
   connectorIntegration,
-  connectorOwnerPassword,
   installConnectorIntegration,
 } from "./native-connector-integration.test-support.js";
 import type { NativeConnectorCallbacks } from "./native-connector-ui.js";
@@ -65,7 +64,9 @@ function configurationForm() {
 }
 function SettingsSubscriber({
   onFlash,
-}: { onFlash: NativeConnectorCallbacks["onFlash"] }) {
+}: {
+  onFlash: NativeConnectorCallbacks["onFlash"];
+}) {
   const [, refresh] = useState(0);
   useLayoutEffect(
     () => subscribeDeviceRows(() => refresh((value) => value + 1)),
@@ -290,7 +291,6 @@ it.each(["route", "provider", "unmount", "remove"] as const)(
 
 it("does not revive the old close key after actual same-tomb lock and unlock", async () => {
   const actual = fixture();
-  const password = connectorOwnerPassword;
   const tomb = vaultStore.getSnapshot().tomb;
   const held = holdConfigure();
   await start();
@@ -298,7 +298,7 @@ it("does not revive the old close key after actual same-tomb lock and unlock", a
   await act(async () => vaultStore.lock({ recordLastVault: false }));
   expect(actual.windows[0]?.close).toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Cancel sign-in" })).toBeNull();
-  await act(async () => vaultStore.unlock(password));
+  await act(async () => vaultStore.unlockWithPasskey());
   expect(vaultStore.getSnapshot().tomb).toBe(tomb);
   expect(vaultStore.getSnapshot().status).toBe("unlocked");
   await act(async () => held.resume());
