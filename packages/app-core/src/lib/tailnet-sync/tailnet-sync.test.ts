@@ -1,6 +1,7 @@
 import { createItem } from "@opensesame/vault-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { kvDelete } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import {
   BODY_PATH,
@@ -23,8 +24,6 @@ import {
 } from "./pairing.js";
 import { buildDriveSnapshot, parseDriveSnapshot } from "./snapshot.js";
 
-const PASSWORD = "correct horse battery staple";
-
 function wipePersonalTomb(): void {
   for (const path of [
     HEADER_PATH,
@@ -38,7 +37,7 @@ function wipePersonalTomb(): void {
 
 async function vaultWith(...names: string[]): Promise<VaultStore> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   for (const name of names) await store.saveItem(createItem("note", name));
   return store;
 }
@@ -215,7 +214,7 @@ describe("setting up a second device from the drive", () => {
 
     const second = new VaultStore();
     second.rehydrate();
-    await second.unlock(PASSWORD);
+    await second.unlockWithPasskey();
     expect(names(second)).toEqual(["a", "b"]);
 
     await second.saveItem(createItem("note", "c"));

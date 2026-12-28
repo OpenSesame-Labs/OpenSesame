@@ -5,6 +5,7 @@ import {
   trustedUnlockSeams,
   writeTrustedUnlock,
 } from "./trusted-unlock.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 import { vaultStore } from "./vault/store.js";
 import {
   BODY_PATH,
@@ -16,8 +17,6 @@ import {
   vfsFlush,
   writeFile,
 } from "./vfs.js";
-
-const PASSWORD = "correct horse battery staple";
 
 const IDS = [crypto.randomUUID(), crypto.randomUUID()].map(
   (id) => `local_${id}`,
@@ -34,7 +33,7 @@ async function openVault(): Promise<void> {
   ]) {
     kvDelete(tombFileKey(PERSONAL_TOMB, path));
   }
-  await vaultStore.create(PASSWORD);
+  await sealTestVault(vaultStore);
 }
 
 async function closeVault(): Promise<void> {
@@ -102,7 +101,7 @@ describe("trusted-contact unlock policy", () => {
       approved.push(id);
     };
     vaultStore.lock();
-    await vaultStore.unlock(PASSWORD);
+    await vaultStore.unlockWithPasskey();
     expect(vaultStore.getSnapshot().status).not.toBe("unlocked");
     expect(vaultStore.getSnapshot().trustedUnlock).toMatchObject({
       name: "Family",
