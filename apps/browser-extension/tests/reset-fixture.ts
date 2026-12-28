@@ -10,6 +10,32 @@ function succeeded(o: RunnerStepOutcome) {
   if (o.outcome === "presence") return o.presence === "Present";
   return o.outcome !== "verified" || o.verified === "Works";
 }
+function resetSteps(origin: string, handle: string, change?: string) {
+  const requests = [
+    { step: "navigate", url: `${origin}/change` },
+    { step: "wait_for", selector: "[name=new]" },
+    { step: "generate_candidate", handle },
+    { step: "seal_candidate", handle },
+    {
+      step: "fill_credential",
+      selector: "[name=current]",
+      reference: "current_password",
+    },
+    { step: "fill_credential", selector: "[name=new]", reference: handle },
+    { step: "fill_credential", selector: "[name=confirm]", reference: handle },
+    { step: "assert_present", selector: "[name=new]", reference: handle },
+    { step: "submit", selector: "#save" },
+    { step: "verify_login", reference: handle },
+    { step: "promote_candidate", handle },
+  ];
+  if (change) {
+    for (const request of requests) {
+      if (request.url) request.url = change;
+      if (request.selector) request.selector = "@standard-form";
+    }
+  }
+  return requests;
+}
 export async function resetFixture(
   id = 0,
   makeSite: typeof resetSite = resetSite,
@@ -35,29 +61,7 @@ export async function resetFixture(
           },
         )
       : null;
-  const requests = [
-    { step: "navigate", url: `${origin}/change` },
-    { step: "wait_for", selector: "[name=new]" },
-    { step: "generate_candidate", handle },
-    { step: "seal_candidate", handle },
-    {
-      step: "fill_credential",
-      selector: "[name=current]",
-      reference: "current_password",
-    },
-    { step: "fill_credential", selector: "[name=new]", reference: handle },
-    { step: "fill_credential", selector: "[name=confirm]", reference: handle },
-    { step: "assert_present", selector: "[name=new]", reference: handle },
-    { step: "submit", selector: "#save" },
-    { step: "verify_login", reference: handle },
-    { step: "promote_candidate", handle },
-  ];
-  if (standard) {
-    for (const request of requests) {
-      if (request.url) request.url = standard.change;
-      if (request.selector) request.selector = "@standard-form";
-    }
-  }
+  const requests = resetSteps(origin, handle, standard?.change);
   const expected = [
     "done",
     "done",

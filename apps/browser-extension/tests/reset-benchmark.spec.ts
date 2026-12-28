@@ -4,7 +4,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RESET_MODEL } from "@opensesame/cua-password-reset/control-decision";
-import { chromium, expect, test } from "@playwright/test";
+import { type BrowserContext, chromium, expect, test } from "@playwright/test";
 import { recoverySite, variants } from "./recovery-site";
 import { resetFixture } from "./reset-fixture";
 import { count } from "./reset-site";
@@ -58,9 +58,48 @@ function credentialFor(fixture: Fixture) {
     rejectedSelector: "#denied",
   };
 }
+function expectRecovered(
+  fixture: Fixture,
+  idCase: number,
+  tokenInvalid: boolean | undefined,
+) {
+  expect(tokenInvalid).toBe(true);
+  expect(fixture.status()).toMatchObject({
+    automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
+    emails: 1,
+    executor: "rotation-web",
+  });
+  expect(fixture.times.attempts).toBeGreaterThanOrEqual(
+    fixture.times.changed ?? Number.POSITIVE_INFINITY,
+  );
+}
+// The person's own part: ask for the reset and open the mailed link.
+async function recoverAccount(
+  context: BrowserContext,
+  fixture: Fixture,
+  username: string,
+) {
+  const user = await context.newPage();
+  const invalidated = await fixture.recover?.(user, username);
+  if (!fixture.recover) {
+    await user.goto(`${fixture.origin}/forgot`);
+    await user.getByRole("textbox").fill(username);
+    await user.getByRole("button").click();
+    await expect(user.getByText("Check your inbox")).toBeVisible();
+    await user.goto(`${fixture.origin}/mailbox`);
+    await user.getByRole("link").click();
+    await expect(user.getByText("Recovery approved")).toBeVisible();
+  }
+  await user.close();
+  return invalidated;
+}
 const [first, last] = range(process.env.RECOVERY_BENCH);
 const recovery = first >= 0;
 const build = process.env.RECOVERY_BUILD ?? ".output/chrome-mv3";
+function siteFor(idCase: number) {
+  if (idCase >= 112) return standardSite;
+  return recovery ? recoverySite : undefined;
+}
 function expectReset(fixture: Fixture, idCase: number) {
   const status = fixture.status();
   if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
@@ -75,6 +114,61 @@ function expectReset(fixture: Fixture, idCase: number) {
     seq: fixture.total,
   });
 }
+async function installCopy(extension: string, ablated: boolean) {
+  await cp(build, extension, { recursive: true });
+  const artifact = JSON.parse(
+    await readFile(
+      "../../packages/cua-password-reset/src/reset-policy.json",
+      "utf8",
+    ),
+  );
+  const workerFile = join(extension, "background.js");
+  const worker = await readFile(workerFile, "utf8");
+  expect(worker.includes(artifact.data)).toBe(true);
+  if (ablated) {
+    // Same worker and claims. Remove all learned signal in this copy.
+    await writeFile(
+      workerFile,
+      worker.replace(artifact.data, "A".repeat(artifact.data.length)),
+    );
+  }
+  // Chrome's native grant prompt cannot be automated in headless mode.
+  // Stage the scripting grant only in this disposable test installation.
+  const file = join(extension, "manifest.json");
+  const manifest = JSON.parse(await readFile(file, "utf8"));
+  manifest.permissions.push("scripting");
+  manifest.optional_permissions = undefined;
+  await writeFile(file, JSON.stringify(manifest));
+}
+function launch(profilePath: string, extension: string) {
+  return spawn(
+    process.env.PLAYWRIGHT_CHROMIUM ?? chromium.executablePath(),
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--no-first-run",
+      "--disable-background-networking",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+      "--no-default-browser-check",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profilePath}`,
+      `--load-extension=${extension}`,
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+}
+async function connect(profilePath: string) {
+  const portFile = join(profilePath, "DevToolsActivePort");
+  await expect
+    .poll(() => readFile(portFile, "utf8").catch(() => ""))
+    .toMatch(/^\d+\n/);
+  const port = (await readFile(portFile, "utf8")).split("\n")[0];
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const context = browser.contexts()[0];
+  if (!context) throw new Error("Missing browser context");
+  return { browser, context };
+}
 for (let idCase = first; idCase < last; idCase++)
   test(
     idCase < 0
@@ -84,63 +178,13 @@ for (let idCase = first; idCase < last; idCase++)
       test.setTimeout(52000);
       const directory = await mkdtemp(join(tmpdir(), "reset-extension-"));
       const extension = join(directory, "extension");
-      const fixture = await resetFixture(
-        Math.max(0, idCase),
-        idCase >= 112 ? standardSite : recovery ? recoverySite : undefined,
-      );
+      const fixture = await resetFixture(Math.max(0, idCase), siteFor(idCase));
       try {
-        await cp(build, extension, { recursive: true });
-        const artifact = JSON.parse(
-          await readFile(
-            "../../packages/cua-password-reset/src/reset-policy.json",
-            "utf8",
-          ),
-        );
-        const workerFile = join(extension, "background.js");
-        const worker = await readFile(workerFile, "utf8");
-        expect(worker.includes(artifact.data)).toBe(true);
-        if (idCase < 0) {
-          // Same worker and claims. Remove all learned signal in this copy.
-          await writeFile(
-            workerFile,
-            worker.replace(artifact.data, "A".repeat(artifact.data.length)),
-          );
-        }
-        // Chrome's native grant prompt cannot be automated in headless mode.
-        // Stage the scripting grant only in this disposable test installation.
-        const file = join(extension, "manifest.json");
-        const manifest = JSON.parse(await readFile(file, "utf8"));
-        manifest.permissions.push("scripting");
-        manifest.optional_permissions = undefined;
-        await writeFile(file, JSON.stringify(manifest));
+        await installCopy(extension, idCase < 0);
         const profilePath = join(directory, "profile");
-        const chrome = spawn(
-          process.env.PLAYWRIGHT_CHROMIUM ?? chromium.executablePath(),
-          [
-            "--headless=new",
-            "--no-sandbox",
-            "--no-first-run",
-            "--disable-background-networking",
-            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-            "--no-default-browser-check",
-            "--remote-debugging-port=0",
-            `--user-data-dir=${profilePath}`,
-            `--load-extension=${extension}`,
-            "about:blank",
-          ],
-          { stdio: "ignore" },
-        );
+        const chrome = launch(profilePath, extension);
         try {
-          const portFile = join(profilePath, "DevToolsActivePort");
-          await expect
-            .poll(() => readFile(portFile, "utf8").catch(() => ""))
-            .toMatch(/^\d+\n/);
-          const port = (await readFile(portFile, "utf8")).split("\n")[0];
-          const browser = await chromium.connectOverCDP(
-            `http://127.0.0.1:${port}`,
-          );
-          const context = browser.contexts()[0];
-          if (!context) throw new Error("Missing browser context");
+          const { browser, context } = await connect(profilePath);
           const id = "andanakeegblbdembmccncgpmnfgnkhg";
           const settings = await context.newPage();
           settings.setDefaultTimeout(7000);
@@ -197,23 +241,10 @@ for (let idCase = first; idCase < last; idCase++)
               fixture.origin,
             );
           }
-          let invalidated: (() => Promise<boolean>) | undefined;
           const start = performance.now();
-          if (recovery) {
-            const user = await context.newPage();
-            if (fixture.recover)
-              invalidated = await fixture.recover(user, profile.username);
-            else {
-              await user.goto(`${fixture.origin}/forgot`);
-              await user.getByRole("textbox").fill(profile.username);
-              await user.getByRole("button").click();
-              await expect(user.getByText("Check your inbox")).toBeVisible();
-              await user.goto(`${fixture.origin}/mailbox`);
-              await user.getByRole("link").click();
-              await expect(user.getByText("Recovery approved")).toBeVisible();
-            }
-            await user.close();
-          }
+          const invalidated = recovery
+            ? await recoverAccount(context, fixture, profile.username)
+            : undefined;
           const armed = performance.now();
           const startTime = Date.now();
           await page.locator(combined ? "#save-allow" : "#drive-arm").click();
@@ -274,19 +305,7 @@ for (let idCase = first; idCase < last; idCase++)
             });
             return;
           }
-          if (fixture.recover) {
-            expect(tokenInvalid).toBe(true);
-            expect(fixture.status()).toMatchObject({
-              automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
-            });
-            expect(fixture.times.attempts).toBeGreaterThanOrEqual(
-              fixture.times.changed ?? Number.POSITIVE_INFINITY,
-            );
-            expect(fixture.status()).toMatchObject({
-              emails: 1,
-              executor: "rotation-web",
-            });
-          }
+          if (fixture.recover) expectRecovered(fixture, idCase, tokenInvalid);
           expectReset(fixture, idCase);
         } finally {
           if (chrome.exitCode === null && !chrome.signalCode) {
