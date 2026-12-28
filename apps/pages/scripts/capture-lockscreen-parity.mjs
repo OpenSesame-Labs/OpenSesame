@@ -18,12 +18,12 @@ import {
 } from "./lib/lockscreen-parity-motion.mjs";
 import { phoneContext } from "./lib/mobile-contract.mjs";
 import {
-  PIN,
   lockVault,
-  sealWithPin,
-  unlockWithPin,
+  sealLocalOnly,
+  unlockWithPasskey,
 } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
+
 const [stage, rawOutput] = process.argv.slice(2);
 if (!["before", "after"].includes(stage) || !rawOutput)
   throw new Error(
@@ -184,7 +184,7 @@ async function reducedMotion(page, label) {
     path: path.join(out, `${label}-reduced-motion.png`),
     fullPage: false,
   });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
 }
 
 async function walk(size) {
@@ -200,7 +200,7 @@ async function walk(size) {
       reducedMotion: "no-preference",
     });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await lockVault(page);
     await page.locator(".unlock__hero canvas").waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -237,12 +237,11 @@ async function walk(size) {
     await page.waitForTimeout(500);
     const doors = await observeDoors(
       page,
-      PIN,
       path.join(out, `${label}-doors.png`),
     );
     check(
       doors.shifts.length >= 3 && Math.max(...doors.shifts) >= 90,
-      "real PIN unlock advances the opening doors and reaches the vault",
+      "real passkey unlock advances the opening doors and reaches the vault",
     );
     measurements.push({ label: `${label}-doors`, doors });
     await reducedMotion(page, label);
