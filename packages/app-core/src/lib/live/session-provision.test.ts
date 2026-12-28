@@ -6,6 +6,7 @@ import { ensureOwnerPerson } from "../local-directory-bootstrap.js";
 import { ALL_USERS_GROUP_ID } from "../local-groups.js";
 import { localRequestFixture } from "../local-request.fixture.js";
 import { listLocalShares } from "../local-share-grants.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { lockAllTombs } from "../vfs.js";
 import {
@@ -124,7 +125,8 @@ describe("actual", () => {
   beforeEach(async () => {
     vi.stubGlobal("navigator", { locks: webLocksDouble() });
     lockAllTombs();
-    await vaultStore.createWithPin(PIN);
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin(PIN);
   });
 
   afterEach(() => {
