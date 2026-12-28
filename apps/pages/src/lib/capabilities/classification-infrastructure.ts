@@ -16,6 +16,7 @@ const CORE_INFRA = [
   "theme",
   "focus",
   "use-focus-after",
+  "use-visible-refresh",
   "gestures",
   "gesture-runtime",
   "gesture-motion",
@@ -51,12 +52,15 @@ const CORE_INFRA = [
   "identifier",
   "probe-failure",
   "opener-policy",
+  "app-path",
   "bounded-response",
   // A lazy chunk a newer deploy replaced, told as a stale page (ADR 0188).
   "chunk-load",
   "urls",
   "agent-page-dump",
   "local-network-fetch",
+  "network-transport",
+  "network-boot",
   // Browser file operations shared by core exports, settings and intake.
   "file-system",
   "wake-lock",

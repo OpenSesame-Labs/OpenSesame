@@ -201,7 +201,15 @@ describe("release workflow wiring", () => {
     expect(ruleset.rules).toContainEqual({ type: "required_signatures" });
     expect(ci).not.toContain("check-pr-signatures.mjs");
     expect(ci).not.toContain("check-merge-group-signature.mjs");
-    expect(ci).not.toContain("pull-requests: read");
+    // One job reads pull requests: the scope gate asks whether a branch is in
+    // a stack. No job may write them.
+    expect(ci).not.toContain("pull-requests: write");
+    const readers = ci
+      .split(/^(?= {2}[a-z][a-z0-9-]*:$)/mu)
+      .filter((job) => job.includes("pull-requests: read"));
+    expect(readers).toHaveLength(1);
+    expect(readers[0]).toMatch(/^ {2}changes:/u);
+    expect(readers[0]).toContain("node scripts/quality/pr-scope-gate.mjs --pr");
     expect(ci).toContain("node scripts/lib/ci-affected-builds.mjs run-ts");
     expect(ci).toContain("node scripts/lib/ci-affected-builds.mjs run-cargo");
     expect(ci).not.toContain("ci-affected-tests.mjs");
