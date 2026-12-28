@@ -1,4 +1,8 @@
-import { createServer } from "node:http";
+import {
+  type IncomingMessage,
+  type ServerResponse,
+  createServer,
+} from "node:http";
 import { auditBrand, auditForm } from "./recovery-audit";
 import { freshForm } from "./recovery-fresh";
 import { prospective } from "./recovery-prospective";
@@ -58,26 +62,28 @@ export async function recoverySite(id: number, mark?: (event: string) => void) {
     if (id >= 104) return wrap(auditForm(id, login, nonce));
     if (id >= 80) return wrap(prospective(id, login, nonce).html);
     if (id >= 64) return wrap(freshForm(id, login, nonce, needConfirm));
-    if (design >= 6) {
-      const controls = login
-        ? field("email", design === 6 ? "Work email" : "Account email") +
-          field("password", "Your password")
-        : field(
-            "new",
-            design === 6
-              ? "Choose a new password for this account"
-              : "New password (12 characters minimum)",
-          ) + (needConfirm ? field("confirm", "Repeat the new password") : "");
-      const caption = login
-        ? design === 6
-          ? "Sign in to workspace"
-          : "Log in"
-        : design === 6
-          ? "Save new password"
-          : "Update my password";
-      // Hydration replaces the shell. The action button stays gated until
-      // the last field triggers asynchronous client-side validation.
-      return wrap(`<aside><a href="/help">Support centre</a></aside>
+    return design >= 6 ? hydratedForm(login) : plainForm(login);
+  }
+  function hydratedForm(login: boolean) {
+    const controls = login
+      ? field("email", design === 6 ? "Work email" : "Account email") +
+        field("password", "Your password")
+      : field(
+          "new",
+          design === 6
+            ? "Choose a new password for this account"
+            : "New password (12 characters minimum)",
+        ) + (needConfirm ? field("confirm", "Repeat the new password") : "");
+    const caption = login
+      ? design === 6
+        ? "Sign in to workspace"
+        : "Log in"
+      : design === 6
+        ? "Save new password"
+        : "Update my password";
+    // Hydration replaces the shell. The action button stays gated until
+    // the last field triggers asynchronous client-side validation.
+    return wrap(`<aside><a href="/help">Support centre</a></aside>
         <form method="post"><input type=hidden name=nonce value="${nonce}">
         <div id="panel" aria-busy="true">Preparing secure form…</div></form>
         <template id="content"><fieldset><legend>${login ? "Member access" : "Choose your new password"}</legend>
@@ -98,7 +104,8 @@ export async function recoverySite(id: number, mark?: (event: string) => void) {
           });
         },${60 + layout * 35});
         </script>`);
-    }
+  }
+  function plainForm(login: boolean) {
     const primary = field(
       "new",
       choose(
@@ -155,68 +162,81 @@ export async function recoverySite(id: number, mark?: (event: string) => void) {
     if(${delay}){target.disabled=true;setTimeout(()=>target.disabled=false,${delay})}
     </script>`);
   }
-  const server = createServer(async (req, res) => {
-    let raw = "";
-    for await (const part of req) raw += part;
-    const data = new URLSearchParams(raw);
-    const post = req.method === "POST";
-    const path = req.url;
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "no-store");
-    const valid =
-      req.headers.cookie === `recovery=${session}` &&
-      redemptions === 1 &&
-      current === initial;
-    const reject = () => res.writeHead(403).end("Unavailable");
+  const reject = (res: ServerResponse) => res.writeHead(403).end("Unavailable");
+  // Answers the request, inbox and one-use link pages; false for any other.
+  function recover(
+    path: string | undefined,
+    post: boolean,
+    data: URLSearchParams,
+    res: ServerResponse,
+  ) {
     if (path === "/forgot") {
       if (!post)
-        return res.end(
+        res.end(
           wrap(
             "<form method=post><label>Account email<input name=email type=email required></label><button>Send reset link</button></form>",
           ),
         );
-      if (data.get("email") !== "person@example.test" || requests)
-        return reject();
-      requests++;
-      mark?.("request");
-      return res.end(wrap("Check your inbox"));
+      else if (data.get("email") !== "person@example.test" || requests)
+        reject(res);
+      else {
+        requests++;
+        mark?.("request");
+        res.end(wrap("Check your inbox"));
+      }
+      return true;
     }
-    if (path === "/mailbox" && requests === 1 && !redemptions)
-      return res.end(
+    if (requests !== 1 || redemptions) return false;
+    if (path === "/mailbox") {
+      res.end(
         wrap(
           `<article>Account recovery for ${brand}<a href="/redeem/${mail}">Reset my password</a></article>`,
         ),
       );
-    if (path === `/redeem/${mail}` && requests === 1 && !redemptions) {
-      redemptions++;
-      mark?.("redemption");
-      res.setHeader(
-        "Set-Cookie",
-        `recovery=${session}; HttpOnly; SameSite=Lax; Path=/`,
-      );
-      return res.end(wrap("Recovery approved"));
+      return true;
     }
-    if (path !== "/change" && path !== "/login")
-      return res.writeHead(404).end();
-    mark?.(req.method + path);
-    if (post && data.get("nonce") !== nonce) return reject();
-    if (path === "/change") {
-      if (post) submissions++;
-      if (!valid) return reject();
-      if (!post) return res.end(form(false));
-      const candidate = data.get("new");
-      if (
-        !candidate ||
-        candidate.length < 12 ||
-        candidate === initial ||
-        (needConfirm && candidate !== data.get("confirm"))
-      )
-        return reject();
-      current = candidate;
-      return res.end(wrap("Your password has been reset."));
-    }
-    if (req.headers.cookie) return reject();
-    if (!post) return res.end(form(true));
+    if (path !== `/redeem/${mail}`) return false;
+    redemptions++;
+    mark?.("redemption");
+    res.setHeader(
+      "Set-Cookie",
+      `recovery=${session}; HttpOnly; SameSite=Lax; Path=/`,
+    );
+    res.end(wrap("Recovery approved"));
+    return true;
+  }
+  function change(
+    req: IncomingMessage,
+    data: URLSearchParams,
+    res: ServerResponse,
+  ) {
+    const post = req.method === "POST";
+    if (post) submissions++;
+    if (
+      req.headers.cookie !== `recovery=${session}` ||
+      redemptions !== 1 ||
+      current !== initial
+    )
+      return reject(res);
+    if (!post) return res.end(form(false));
+    const candidate = data.get("new");
+    if (
+      !candidate ||
+      candidate.length < 12 ||
+      candidate === initial ||
+      (needConfirm && candidate !== data.get("confirm"))
+    )
+      return reject(res);
+    current = candidate;
+    return res.end(wrap("Your password has been reset."));
+  }
+  function signIn(
+    req: IncomingMessage,
+    data: URLSearchParams,
+    res: ServerResponse,
+  ) {
+    if (req.headers.cookie) return reject(res);
+    if (req.method !== "POST") return res.end(form(true));
     attempts++;
     if (
       current !== initial &&
@@ -227,6 +247,21 @@ export async function recoverySite(id: number, mark?: (event: string) => void) {
       return res.end(wrap('<section id="welcome">Signed in</section>'));
     }
     return res.end(wrap('<p id="denied">Credentials rejected</p>'));
+  }
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const part of req) raw += part;
+    const data = new URLSearchParams(raw);
+    const post = req.method === "POST";
+    const path = req.url;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    if (recover(path, post, data, res)) return;
+    if (path !== "/change" && path !== "/login")
+      return res.writeHead(404).end();
+    mark?.(req.method + path);
+    if (post && data.get("nonce") !== nonce) return reject(res);
+    return path === "/change" ? change(req, data, res) : signIn(req, data, res);
   });
   const origin = await listen(server);
   return {
