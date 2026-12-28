@@ -192,7 +192,7 @@ async function preferRecoveryKey(page, h) {
 
 export async function protectorJourney(h) {
   const { browser, newPage, setStep, lock, PIN, ORIGIN, BASE } = h;
-  const { page, context } = await newPage(browser);
+  const { page, context } = await newPage(browser, "protector");
   setStep("3-protector");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await sealWithPin(page, PIN);

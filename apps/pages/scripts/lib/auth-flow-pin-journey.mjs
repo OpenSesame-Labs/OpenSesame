@@ -29,7 +29,7 @@ export async function pinMfaJourney({
   text,
   totp,
 }) {
-  const { page, context } = await newPage(browser);
+  const { page, context } = await newPage(browser, "pinMfa");
   setStep("2-pin");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await sealLocalOnly(page);
