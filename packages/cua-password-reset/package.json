@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Durable, recipe-driven computer-use password resets (ADR 0213)",
   "exports": {
+    "./control-decision": "./src/control-decision.ts",
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
