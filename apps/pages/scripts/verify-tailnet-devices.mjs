@@ -38,6 +38,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  TailnetAdminError,
+  tailnetErrorText,
+} from "@opensesame/app-core/lib/tailnet-admin/errors.js";
 import { expect } from "@playwright/test";
 import {
   isLogRestEnvelope,
@@ -160,7 +164,7 @@ try {
     .getByRole("button", { name: "Reload tailnet devices" })
     .click();
   await expect(phone.page.getByRole("alert")).toContainText(
-    "Pair this page with the device manager again.",
+    tailnetErrorText(new TailnetAdminError("tailnet_pairing_required")),
     { timeout: 20_000 },
   );
   console.log("TD-READ ok");

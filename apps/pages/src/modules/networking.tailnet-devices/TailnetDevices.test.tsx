@@ -293,17 +293,20 @@ describe("Tailnet devices", () => {
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
   });
 
-  it("says what Tailscale refused, as a mark and an alert", async () => {
+  it.each([
+    [502, "tailscale_credential_refused"],
+    [401, "tailnet_pairing_required"],
+  ] as const)("reports %s %s in the device alert", async (status, error) => {
     const daemon = fakeDaemon([router()]);
     daemon.refuse = {
       path: "/v1/tailnet/devices",
-      status: 502,
-      body: { error: "tailscale_credential_refused" },
+      status,
+      body: { error },
     };
     render(<TailnetDevices admin={pairedClient(daemon)} />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(
-      tailnetErrorText(new TailnetAdminError("tailscale_credential_refused")),
+      tailnetErrorText(new TailnetAdminError(error)),
     );
   });
 
