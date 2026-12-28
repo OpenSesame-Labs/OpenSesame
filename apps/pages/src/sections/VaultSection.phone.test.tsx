@@ -40,12 +40,11 @@ Object.assign(vaultTreeSeams, {
 });
 
 /** The vault section inside the real shell, so the rail and the pane are both drawn. */
-function renderVault(path: string) {
+function renderVault(path: string, detail = <ItemDetail />) {
   return renderShell(
     path,
     <>
       <ContextMenuLayer />
-      {/* The app header's vault keys, drawn at every width beside the lock. */}
       <VaultTransferKeys />
       <Routes>
         <Route
@@ -58,14 +57,13 @@ function renderVault(path: string) {
           }
         >
           <Route index element={<div>welcome pane</div>} />
-          <Route path=":itemId" element={<ItemDetail />} />
+          <Route path=":itemId" element={detail} />
         </Route>
       </Routes>
     </>,
   );
 }
 
-/** The one element `selector` names, narrowed by a check: absent fails the test. */
 function drawn(selector: string): HTMLElement {
   const element = document.querySelector(selector);
   if (!(element instanceof HTMLElement)) {
@@ -74,7 +72,6 @@ function drawn(selector: string): HTMLElement {
   return element;
 }
 
-/** Says how the current entry was arrived at, for the tests to read. */
 function Arrival() {
   return <output data-testid="arrival">{useNavigationType()}</output>;
 }
@@ -85,18 +82,33 @@ const trees = () => screen.queryAllByRole("tree", { name: "Sections" });
 
 const IMPORT = { name: "Import items" };
 
-describe("the vault on a phone", () => {
+function setupVault(narrow: boolean) {
   let revoke: readonly (() => void)[] = [];
   beforeEach(() => {
     revoke = registerContributedShell();
     vault.items = [makeAccount({ id: "itm_1", name: "GitHub" })];
     vault.folders = [];
-    stubScreen({ narrow: true, coarse: true });
+    stubScreen({ narrow, coarse: narrow });
   });
   afterEach(() => {
+    cleanup();
     resetShellRender();
     for (const undo of revoke) undo();
     vi.unstubAllGlobals();
+  });
+}
+
+describe("the vault on a phone", () => {
+  setupVault(true);
+  it("keeps the section tree and list mounted while an item loads", () => {
+    const pending = new Promise<void>(() => {});
+    function Waiting(): never {
+      throw pending;
+    }
+    renderVault("/vault/itm_1", <Waiting />);
+    expect(trees()).toHaveLength(1);
+    expect(drawn(".vault__list").textContent).toContain("GitHub");
+    expect(drawn(".vault__detail .vault-skeleton__content")).toBeTruthy();
   });
 
   it("opens on the one section tree, and the keyboard is on it", async () => {
@@ -369,20 +381,7 @@ describe("the vault on a phone", () => {
 });
 
 describe("the vault on a desktop", () => {
-  let revoke: readonly (() => void)[] = [];
-  beforeEach(() => {
-    revoke = registerContributedShell();
-    vault.items = [makeAccount({ id: "itm_1", name: "GitHub" })];
-    vault.folders = [];
-    stubScreen({ narrow: false, coarse: false });
-  });
-  afterEach(() => {
-    cleanup();
-    resetShellRender();
-    for (const undo of revoke) undo();
-    vi.unstubAllGlobals();
-  });
-
+  setupVault(false);
   it("has one tree, the rail's, and none in the vault pane", () => {
     renderVault("/vault");
     expect(trees()).toHaveLength(1);

@@ -194,6 +194,11 @@ test("only a merged chunk loses its list of importers", () => {
     chunkFileName({ name: "first-load~main~runtime" }),
     "assets/first-load-[hash].js",
   );
+  // The worker's distribution paths exclude Rolldown's importer separator.
+  assert.equal(
+    chunkFileName({ name: "entry-3~main~another" }),
+    "assets/shared-[hash].js",
+  );
   assert.equal(chunkFileName({ name: "main" }), "assets/[name]-[hash].js");
 });
 
