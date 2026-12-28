@@ -33,6 +33,19 @@ describe("feature tours on a default plan", () => {
     });
   }
 
+  it("names the usage setting and discloses what the recipient sees", () => {
+    const goal = FEATURE_GOALS.find(
+      (entry) => entry.id === "feature.telemetry",
+    );
+    expect(goal?.title).toBe("Usage reports");
+    expect(FEATURES.find((entry) => entry.id === "telemetry")?.title).toBe(
+      goal?.title,
+    );
+    expect(goal?.guide).toContain("IP address");
+    expect(goal?.guide).toContain("replay");
+    expect(goal?.guide).not.toMatch(/anonymous/i);
+  });
+
   it("keeps optional automation out of mailbox setup", () => {
     const ai = FEATURE_GOALS.find((goal) => goal.id === "feature.ai")?.guide;
     const reset = FEATURE_GOALS.find(
