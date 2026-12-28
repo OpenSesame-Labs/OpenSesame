@@ -2,11 +2,11 @@ import "./install-browser-host.js";
 import { atRestReady } from "@opensesame/app-core/lib/at-rest/key.js";
 import { registerLocalAgentKey } from "@opensesame/app-core/lib/local-agent-keys.js";
 import { configureLocalApplication } from "@opensesame/app-core/lib/local-applications.js";
-import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
 import {
   type LocalDirectoryChange,
   readLocalDirectory,
 } from "@opensesame/app-core/lib/local-directory.js";
+import { changeLocalDirectory } from "@opensesame/app-core/lib/local-directory-admin.js";
 import { enrollLocalPasskey } from "@opensesame/app-core/lib/local-passkeys.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import type { LocalAgentPublicKey } from "@opensesame/static-auth";
@@ -14,7 +14,7 @@ import type { LocalAgentPublicKey } from "@opensesame/static-auth";
 /** Disposable browser-context fixture. This entry is never part of the Pages build. */
 export async function seed() {
   await atRestReady();
-  await vaultStore.create("Cedar-lantern-47-river!");
+  await vaultStore.createWithPasskey();
   const tomb = vaultStore.activeTomb();
   async function change(command: LocalDirectoryChange) {
     return changeLocalDirectory(
@@ -72,7 +72,7 @@ export async function enrollAgent(
   principalId: string,
   publicKey: LocalAgentPublicKey,
 ) {
-  await vaultStore.unlock("Cedar-lantern-47-river!");
+  await vaultStore.unlockWithPasskey();
   await registerLocalAgentKey(vaultStore.activeTomb(), principalId, publicKey);
   vaultStore.lock();
 }

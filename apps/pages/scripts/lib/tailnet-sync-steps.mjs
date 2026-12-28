@@ -24,25 +24,7 @@ export function syncSteps(base) {
   }
 
   async function saveItem(page, name) {
-    await visit(page, "settings/item-types");
-    const account = page.getByRole("switch", { name: "Account", exact: true });
-    const held = page.getByRole("img", {
-      name: /^Account stays on: this vault has \d+ items? of it\.$/,
-    });
-    await account
-      .or(held)
-      .first()
-      .waitFor({ state: "visible", timeout: 15000 });
-    if (await account.count()) {
-      if ((await account.getAttribute("aria-checked")) === "false")
-        await account.click();
-      await expect(account).toHaveAttribute("aria-busy", "false", {
-        timeout: 15000,
-      });
-      await expect(account).toHaveAttribute("aria-checked", "true");
-    } else {
-      await expect(held).toBeVisible();
-    }
+    // A fresh vault has Account enabled by the default capability set.
     await visit(page, "vault");
     await toTheList(page);
     await page

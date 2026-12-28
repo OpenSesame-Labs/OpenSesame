@@ -98,7 +98,9 @@ export async function openTab(
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${BASE}/access?view=${view}`);
   await unlockVault(page);
-  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0, {
+  await expect(
+    page.getByRole("button", { name: "Unlock with passkey", exact: true }),
+  ).toHaveCount(0, {
     timeout: PATIENCE,
   });
   return page;

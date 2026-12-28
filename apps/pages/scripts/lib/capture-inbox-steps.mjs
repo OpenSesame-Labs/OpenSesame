@@ -28,6 +28,7 @@ import {
 } from "./device-inbox-tabs.mjs";
 import { authenticator, bundle } from "./local-iam-rig.mjs";
 import { expect } from "./patient-expect.mjs";
+import { syncedPasskey } from "./synced-passkey.mjs";
 
 const FIXTURE = fileURLToPath(
   new URL("../fixtures/local-iam.ts", import.meta.url),
@@ -44,6 +45,7 @@ async function seedVault(page, origin) {
   fixture ??= await bundle(FIXTURE, "LocalIamFixture");
   // Wall time frozen, so both builds' timestamps read the same.
   await context.clock.setFixedTime(new Date("2026-09-10T00:00:00Z"));
+  await syncedPasskey()(context, origin);
   await context.route(`${origin}/fixture`, (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -143,7 +145,9 @@ async function allowSystem({ main }, { site, origin }) {
   }
   await main.goto(`${site}/access?view=requests`);
   await unlockVault(main);
-  await expect(main.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: "Unlock with passkey", exact: true }),
+  ).toHaveCount(0);
 }
 
 /** Raise a request in the tab in front, with the keyboard. */
