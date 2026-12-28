@@ -15,7 +15,7 @@ export function viewOf(
     message: beat.message,
     target: beat.target,
     side: beat.side,
-    action: beat.until !== null && !satisfied,
+    action: beat.until !== null && (degraded || !satisfied),
     degraded,
     canBack: beat.ordinal > 0,
   };
@@ -51,6 +51,8 @@ export function alreadyHolds(
   if (wait.subject === "state") {
     return ports.state.read(wait.predicate) === wait.expected;
   }
+  if (wait.event === "ready")
+    return ports.targets.isReady?.(wait.target) ?? false;
   if (wait.event === "appear") {
     return mountedCounts
       ? ports.targets.isMounted(wait.target)
@@ -69,8 +71,14 @@ function observeWhenLost(
     return (signal) =>
       ports.state.observe(wait.predicate, !wait.expected, signal);
   }
+  if (wait.subject === "target" && wait.event === "ready") {
+    return (signal) =>
+      ports.targets.observe(wait.target, "ready", signal, {
+        expectedReady: false,
+      });
+  }
   if (wait.subject === "target" && wait.event !== "activate") {
-    const event = wait.event === "appear" ? "disappear" : "appear";
+    const event = wait.event === "disappear" ? "appear" : "disappear";
     return (signal) => ports.targets.observe(wait.target, event, signal);
   }
   return null;

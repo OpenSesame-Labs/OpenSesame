@@ -84,12 +84,14 @@ export function createRecordingRenderer(): RecordingGuideRenderer {
 type TargetWaiter = {
   readonly target: GuideTargetId;
   readonly event: GuideWaitEvent;
+  readonly expectedReady: boolean;
   readonly resolve: () => void;
 };
 
 export type FakeGuideTargets = GuideTargetResolver & {
   /** The person used the control the guide pointed at. */
   activate(target: GuideTargetId): void;
+  setReady(target: GuideTargetId, ready: boolean): void;
   appear(target: GuideTargetId): void;
   disappear(target: GuideTargetId): void;
   /** Signals handed to `observe`; each must be aborted once a run settles. */
@@ -108,12 +110,18 @@ export function createFakeTargets(
 ): FakeGuideTargets {
   const knownTargets = new Set(known);
   const mountedTargets = new Set(mounted);
+  const readyTargets = new Set<GuideTargetId>();
   const waiters = new Set<TargetWaiter>();
   const signals: AbortSignal[] = [];
 
   const deliver = (target: GuideTargetId, event: GuideWaitEvent): void => {
     for (const waiter of [...waiters]) {
       if (waiter.target !== target || waiter.event !== event) continue;
+      if (
+        event === "ready" &&
+        readyTargets.has(target) !== waiter.expectedReady
+      )
+        continue;
       waiters.delete(waiter);
       waiter.resolve();
     }
@@ -123,15 +131,30 @@ export function createFakeTargets(
     isKnown: (target: GuideTargetId) => knownTargets.has(target),
     isMounted: (target: GuideTargetId) => mountedTargets.has(target),
     isVisible: (target: GuideTargetId) => mountedTargets.has(target),
+    isReady: (target) => readyTargets.has(target),
+    setReady(target, ready) {
+      if (ready && mountedTargets.has(target)) readyTargets.add(target);
+      else readyTargets.delete(target);
+      deliver(target, "ready");
+    },
     observe: (
       target: GuideTargetId,
       event: GuideWaitEvent,
       signal: AbortSignal,
+      options?: {
+        readonly expectedReady?: boolean;
+        readonly allowOffscreen?: boolean;
+      },
     ) =>
       new Promise<void>((resolve, reject) => {
         signals.push(signal);
         if (signal.aborted) {
           reject(signal.reason);
+          return;
+        }
+        const expectedReady = options?.expectedReady ?? true;
+        if (event === "ready" && readyTargets.has(target) === expectedReady) {
+          resolve();
           return;
         }
         if (event === "appear" && mountedTargets.has(target)) {
@@ -142,7 +165,7 @@ export function createFakeTargets(
           resolve();
           return;
         }
-        const waiter: TargetWaiter = { target, event, resolve };
+        const waiter: TargetWaiter = { target, event, expectedReady, resolve };
         waiters.add(waiter);
         signal.addEventListener(
           "abort",
@@ -162,6 +185,8 @@ export function createFakeTargets(
     },
     disappear: (target: GuideTargetId) => {
       mountedTargets.delete(target);
+      readyTargets.delete(target);
+      deliver(target, "ready");
       deliver(target, "disappear");
     },
     observedSignals: () => [...signals],
