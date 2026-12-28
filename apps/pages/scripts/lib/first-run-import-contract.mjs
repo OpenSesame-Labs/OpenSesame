@@ -1,21 +1,16 @@
 // A vault that begins from a file (ADR 0188), on the production origin: the
 // front door's third road holds a backup or a `.env` file while the vault is
 // sealed, and the Import sheet opens on it by itself once the vault is open.
-// Real file chooser, real seal, real WebCrypto — and the proof that matters:
-// a PIN-sealed backup written by one vault is opened by its own PIN in
-// another, sealed under a different PIN, and the wrong PIN opens nothing.
+// Use the same virtual authenticator across two fresh vaults.
 
 import fs from "node:fs";
 import path from "node:path";
 import { checkNothingInTheClear } from "./at-rest-contract.mjs";
-import { createPage, openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { PIN, openNewSecret, sealWithPin, waitOpen } from "./pages-journey.mjs";
+import { createPage, equipPasskey } from "./front-door.mjs";
+import { openNewSecret, sealLocalOnly } from "./pages-journey.mjs";
 
-/** A second PIN, so a restore that "worked" could not be the same key twice. */
-const TARGET_PIN = "13579246";
 const CANARY = { name: "Backup canary", secret: "s3cr3t-canary-value" };
 const ENV = { API_KEY: "sk-first-run-123", OTHER_TOKEN: "abc-first-run-456" };
-const WRONG_PIN_MESSAGE = "That credential did not unlock the vault.";
 
 async function addSecret(page, { name, secret }) {
   await openNewSecret(page);
@@ -28,11 +23,11 @@ async function addSecret(page, { name, secret }) {
   await page.waitForTimeout(900);
 }
 
-/** A backup the Export key writes, from a vault sealed with `PIN`. */
+/** A backup the Export key writes, from a vault sealed with a passkey. */
 async function exportBackup(h, browser, ORIGIN, BASE, out) {
-  const { page, context } = await h.newPage(browser);
+  const { page, context } = await h.newPage(browser, "exportBackup");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await addSecret(page, CANARY);
   await page.getByRole("button", { name: "Export" }).first().click();
   const sheet = page.getByRole("dialog", {
@@ -52,8 +47,22 @@ async function exportBackup(h, browser, ORIGIN, BASE, out) {
   ]);
   const file = path.join(out, "first-run-backup.json");
   await download.saveAs(file);
-  await context.close();
-  return { name: download.suggestedFilename(), text: fs.readFileSync(file) };
+  // Leave the origin before clearing the test vault. The virtual device
+  // stays on this tab so the original passkey can still authorize restore.
+  const { cdp } = await equipPasskey(page);
+  await page.goto("about:blank");
+  await cdp.send("Storage.clearDataForOrigin", {
+    origin: ORIGIN,
+    storageTypes: "all",
+  });
+  await h.watch("restoreBackup", context);
+  await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
+  return {
+    page,
+    context,
+    name: download.suggestedFilename(),
+    text: fs.readFileSync(file),
+  };
 }
 
 /** On the door: choose `file`, which then waits on the create page. */
@@ -78,16 +87,6 @@ async function chooseFile(page, check, file, what) {
   );
 }
 
-async function sealAt(page, pin) {
-  await openDeviceKeyForm(page);
-  await page.getByRole("tab", { name: "PIN" }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(pin);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
-  await page.getByRole("button", { name: "Create vault with PIN" }).click();
-  await waitOpen(page);
-  await remindMeLater(page);
-}
-
 const importSheet = (page) =>
   page.getByRole("dialog", { name: "Import items" });
 
@@ -104,9 +103,9 @@ async function closeAndRead(page, sheet) {
 }
 
 /** A fresh device at the front door, with the road in view. */
-async function openDoor(ctx) {
+async function openDoor(ctx, name) {
   const { h, browser, ORIGIN, BASE } = ctx;
-  const { page, context } = await h.newPage(browser);
+  const { page, context } = await h.newPage(browser, name);
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
   await page
     .getByRole("button", { name: "Import passwords from a file", exact: true })
@@ -114,26 +113,26 @@ async function openDoor(ctx) {
   return { page, context };
 }
 
-/** The backup's own PIN opens it; a well-formed PIN that is not its own opens nothing. */
-async function restoreWithPins(page, check, snap) {
+async function restoreBackup(page, check, snap) {
   const sheet = importSheet(page);
-  await sheet.getByText("the PIN", { exact: true }).waitFor();
-  check(true, "backup: the sheet says the backup opens with its PIN");
+  await sheet.getByText("the passkey", { exact: true }).waitFor();
+  check(true, "backup: the sheet names the original passkey");
   await snap(page, "F1-restore-card");
-
-  await sheet.getByLabel("PIN", { exact: true }).fill(TARGET_PIN);
-  await sheet.getByRole("button", { name: "Restore items" }).click();
-  await sheet
-    .getByRole("img", { name: WRONG_PIN_MESSAGE })
-    .waitFor({ timeout: 15000 });
-  check(true, "backup: a PIN that is not the backup's is refused");
+  const restore = sheet.getByRole("button", { name: "Restore with passkey" });
+  await page.evaluate(() => {
+    const get = navigator.credentials.get.bind(navigator.credentials);
+    navigator.credentials.get = () => {
+      navigator.credentials.get = get;
+      return Promise.reject(new DOMException("Cancelled", "NotAllowedError"));
+    };
+  });
+  await restore.click();
+  await sheet.locator(".imp__marks").waitFor({ timeout: 15000 });
   check(
-    (await sheet.getByLabel("PIN", { exact: true }).inputValue()) === "",
-    "backup: the refused PIN is emptied from the field",
+    !(await page.locator("body").innerText()).includes(CANARY.name),
+    "backup: a cancelled ceremony reveals no item",
   );
-
-  await sheet.getByLabel("PIN", { exact: true }).fill(PIN);
-  await sheet.getByRole("button", { name: "Restore items" }).click();
+  await restore.click();
   await sheet
     .getByText("Restored", { exact: true })
     .waitFor({ timeout: 20000 });
@@ -141,7 +140,7 @@ async function restoreWithPins(page, check, snap) {
   return closeAndRead(page, sheet);
 }
 
-/** F1: an OpenSesame backup, opened by its own PIN in a new vault. */
+/** F1: an OpenSesame backup, opened by its own passkey in a new vault. */
 async function walkBackup(ctx) {
   const { h, browser, ORIGIN, BASE, OUT } = ctx;
   const { check, setStep, snap } = h;
@@ -151,15 +150,15 @@ async function walkBackup(ctx) {
     !backup.text.includes(CANARY.secret) && !backup.text.includes(CANARY.name),
     "the backup holds ciphertext only",
   );
-  const { page, context } = await openDoor(ctx);
+  const { page, context } = backup;
   await chooseFile(page, check, backup, "backup");
   await snap(page, "F1-seal-holding-backup");
-  await sealAt(page, TARGET_PIN);
+  await sealLocalOnly(page);
   await sheetOpensByItself(page, check, "backup");
-  const vault = await restoreWithPins(page, check, snap);
+  const vault = await restoreBackup(page, check, snap);
   check(
     vault.includes(`${CANARY.name}.secret`),
-    "backup: the item sealed in the other vault is here, opened by its own PIN",
+    "backup: the item sealed in the other vault is here, opened by its own passkey",
   );
   setStep("F1-at-rest");
   await checkNothingInTheClear(page, check, [CANARY.secret, CANARY.name]);
@@ -170,7 +169,7 @@ async function walkBackup(ctx) {
 async function walkEnv(ctx) {
   const { check, setStep, snap } = ctx.h;
   setStep("F2-env");
-  const { page, context } = await openDoor(ctx);
+  const { page, context } = await openDoor(ctx, "importEnv");
   const text = Object.entries(ENV)
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
@@ -180,7 +179,7 @@ async function walkEnv(ctx) {
     { name: "app.env", mimeType: "text/plain", buffer: Buffer.from(text) },
     "env",
   );
-  await sealAt(page, TARGET_PIN);
+  await sealLocalOnly(page);
   await sheetOpensByItself(page, check, "env");
   const sheet = importSheet(page);
   const commit = sheet.getByRole("button", { name: /^Import 2 items/ });
@@ -204,7 +203,7 @@ async function walkEnv(ctx) {
 async function walkRemove(ctx) {
   const { check, setStep } = ctx.h;
   setStep("F3-remove");
-  const { page, context } = await openDoor(ctx);
+  const { page, context } = await openDoor(ctx, "cancelImport");
   await chooseFile(
     page,
     check,
