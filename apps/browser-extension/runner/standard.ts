@@ -1,4 +1,5 @@
 import { decide } from "@opensesame/cua-password-reset/control-decision";
+import { awaitAccount } from "./handoff";
 import { modelLabel, unchanged } from "./observation";
 import type { StepPages } from "./ports";
 import { semanticBoard } from "./semantic-board";
@@ -109,6 +110,7 @@ export async function standardLogin(
   profile: StandardProfile,
   username: string,
   candidate: string,
+  active: () => Promise<boolean>,
 ) {
   const used = new Set<string>();
   for (let step = 0; step < 3; step++) {
@@ -120,7 +122,12 @@ export async function standardLogin(
     if (!field || field.filled) return false;
     const choice = { index: move.index, expected: fields };
     if (step === 2) {
-      if (move.action !== "login" || field.kind !== "button") return false;
+      if (
+        move.action !== "login" ||
+        field.kind !== "button" ||
+        !(await active())
+      )
+        return false;
       if (
         (await pages.standard?.(profile.login, "login", {
           ...choice,
@@ -130,13 +137,7 @@ export async function standardLogin(
         })) !== "ok"
       )
         return false;
-      const until = Date.now() + 6000;
-      while (Date.now() < until) {
-        await pause();
-        if (await pages.account?.(profile.account, username).catch(() => false))
-          return true;
-      }
-      return false;
+      return awaitAccount(pages, profile.account, username, active);
     }
     const value =
       move.action === "identifier" && field.autocomplete === "username"
