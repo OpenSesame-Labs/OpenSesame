@@ -11,6 +11,7 @@ import {
   overlapCast,
 } from "@opensesame/os-domain";
 import { maybeLocalStore } from "../../ports.js";
+import { USER_AMBIENT_PREFERENCE_KEY } from "../ambient-auth-seam.js";
 import type { OperatorIdp } from "../settings.js";
 import {
   type ProviderConnection,
@@ -341,17 +342,10 @@ function trimSlashes(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
-export const USER_AMBIENT_PREFERENCE_KEY = "opensesame:ambient-auth:preference";
-
-export function readUserAmbientPreference(): BoundaryValue | null {
-  try {
-    const raw = maybeLocalStore()?.getItem(USER_AMBIENT_PREFERENCE_KEY);
-    if (!raw) return null;
-    return overlapCast(JSON.parse(raw));
-  } catch {
-    return null;
-  }
-}
+export {
+  USER_AMBIENT_PREFERENCE_KEY,
+  readUserAmbientPreference,
+} from "../ambient-auth-seam.js";
 
 export function writeUserAmbientPreference(value: BoundaryValue): void {
   try {

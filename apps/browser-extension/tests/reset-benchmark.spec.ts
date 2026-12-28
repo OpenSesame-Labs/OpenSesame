@@ -12,6 +12,10 @@ import { standardSite } from "./standard-site";
 
 function range(mode: string | undefined) {
   switch (mode) {
+    case "held-out":
+      return [160, 172] as const;
+    case "architectures":
+      return [136, 160] as const;
     case "standard":
       return [112, 136] as const;
     case "audit":
@@ -28,9 +32,47 @@ function range(mode: string | undefined) {
       return [-1, count] as const;
   }
 }
+type Fixture = Awaited<ReturnType<typeof resetFixture>>;
+function credentialFor(fixture: Fixture) {
+  const account = {
+    origin: fixture.origin,
+    username: "person@example.test",
+    password: fixture.initial,
+  };
+  if (fixture.standard)
+    return {
+      ...account,
+      loginUrl: fixture.standard.login,
+      changeUrl: fixture.standard.change,
+      accountUrl: fixture.standard.account,
+    };
+  return {
+    ...account,
+    loginUrl: `${fixture.origin}/login`,
+    usernameSelector: "[name=email]",
+    passwordSelector: "[name=password]",
+    submitSelector: "#save",
+    signedInSelector: "#welcome",
+    rejectedSelector: "#denied",
+  };
+}
 const [first, last] = range(process.env.RECOVERY_BENCH);
 const recovery = first >= 0;
 const build = process.env.RECOVERY_BUILD ?? ".output/chrome-mv3";
+function expectReset(fixture: Fixture, idCase: number) {
+  const status = fixture.status();
+  if (idCase >= 160) expect(status).toMatchObject({ loginViews: 2 });
+  if (recovery) expect(status).toMatchObject({ requests: 1, redemptions: 1 });
+  if (fixture.standard) expect(status).toMatchObject({ accountViews: 1 });
+  expect(status).toMatchObject({
+    failure: "",
+    changed: true,
+    submissions: 1,
+    attempts: 1,
+    logins: 1,
+    seq: fixture.total,
+  });
+}
 for (let idCase = first; idCase < last; idCase++)
   test(
     idCase < 0
@@ -128,27 +170,7 @@ for (let idCase = first; idCase < last; idCase++)
           await expect(page.locator("#hint")).toContainText(
             "Recovery key pinned",
           );
-          const profile: Record<string, string> & { username: string } =
-            fixture.standard
-              ? {
-                  origin: fixture.origin,
-                  username: "person@example.test",
-                  password: fixture.initial,
-                  loginUrl: fixture.standard.login,
-                  changeUrl: fixture.standard.change,
-                  accountUrl: fixture.standard.account,
-                }
-              : {
-                  origin: fixture.origin,
-                  username: "person@example.test",
-                  password: fixture.initial,
-                  loginUrl: `${fixture.origin}/login`,
-                  usernameSelector: "[name=email]",
-                  passwordSelector: "[name=password]",
-                  submitSelector: "#save",
-                  signedInSelector: "#welcome",
-                  rejectedSelector: "#denied",
-                };
+          const profile = credentialFor(fixture);
           await page
             .getByText(
               fixture.standard
@@ -221,19 +243,17 @@ for (let idCase = first; idCase < last; idCase++)
               ...fixture.status(),
             }),
           );
-          const status = fixture.status();
-          if (recovery)
-            expect(status).toMatchObject({ requests: 1, redemptions: 1 });
-          if (fixture.standard)
-            expect(status).toMatchObject({ accountViews: 1 });
-          expect(status).toMatchObject({
-            failure: "",
-            changed: true,
-            submissions: 1,
-            attempts: 1,
-            logins: 1,
-            seq: fixture.total,
-          });
+          if (idCase >= 168) {
+            expect(fixture.status()).toMatchObject({
+              failure: "failed generate_candidate",
+              changed: false,
+              submissions: 0,
+              attempts: 0,
+              loginViews: 1,
+            });
+            return;
+          }
+          expectReset(fixture, idCase);
         } finally {
           if (chrome.exitCode === null && !chrome.signalCode) {
             const exited = once(chrome, "exit");

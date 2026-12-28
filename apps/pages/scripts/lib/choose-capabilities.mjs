@@ -9,14 +9,12 @@ import { expect } from "./patient-expect.mjs";
 const BASE = "https://opensesame-labs.github.io/OpenSesame";
 
 /** Every load locks the vault, and these suites load more than once. */
-export async function unlockVault(page, password = "Cedar-lantern-47-river!") {
-  const passwordTab = page.getByRole("tab", { name: "Password", exact: true });
-  if (await passwordTab.count()) {
-    await passwordTab.click();
-  }
-  const field = page.getByLabel("Password", { exact: true });
+export async function unlockVault(page) {
+  const field = page.getByRole("button", {
+    name: "Unlock with passkey",
+    exact: true,
+  });
   await expect(field).toBeVisible();
-  await field.fill(password);
   await field.press("Enter");
 }
 

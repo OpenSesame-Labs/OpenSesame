@@ -13,10 +13,8 @@ import {
 } from "vitest";
 import { UnlockMethodsPanel } from "./UnlockMethodsPanel.js";
 import {
-  checkWebauthnHost,
-  identityApi,
   installUnlockSeams,
-  passwordOnlyHeader,
+  resetUnlockSettings,
   row,
   sheet,
   store,
@@ -32,18 +30,9 @@ afterAll(restoreSeams);
  */
 describe("UnlockMethodsPanel outcomes", () => {
   beforeEach(() => {
-    passwordOnlyHeader();
-    identityApi.current = "http://127.0.0.1:8788";
-    checkWebauthnHost.mockReturnValue({
-      ok: true,
-      hostname: "localhost",
-      reason: "",
-      fixUrl: null,
-    });
-    for (const fn of Object.values(store)) fn.mockReset();
+    resetUnlockSettings();
     store.enrollPin.mockResolvedValue(undefined);
     clearNotices();
-    window.history.replaceState(null, "", "/settings");
   });
 
   afterEach(() => {

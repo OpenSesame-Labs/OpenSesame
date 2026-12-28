@@ -16,7 +16,7 @@ import { armInstall, ensurePersistence } from "./lib/install.js";
 import { installLaunchQueue } from "./lib/launch-intake.js";
 import { StaleBuildError, importAppRoot } from "./lib/load-shell.js";
 import { watchLinkedPairing } from "./lib/pairing-link.js";
-import { installPwaRefresh } from "./lib/pwa-refresh.js";
+import { installPwaRefresh, offlineReady } from "./lib/pwa-refresh.js";
 import { checkForAppUpdate } from "./lib/pwa-update.js";
 import { captureShareTarget } from "./lib/share-target-intake.js";
 import {
@@ -117,6 +117,7 @@ async function registerWorker(): Promise<void> {
     ]);
     controller.registerWorkerForPlan(compositionStore, {
       distribution: DISTRIBUTION,
+      offlineReady,
       initialReleaseProof: initialWorkerReleaseProof ?? undefined,
     });
   } catch {

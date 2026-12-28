@@ -36,7 +36,6 @@ export async function readBackup(text: string) {
 
 export function supportFileSync<T>(choose: () => Promise<T>) {
   vi.stubGlobal("showSaveFilePicker", choose);
-  vi.stubGlobal("indexedDB", {});
   const locks = {
     request: (
       _: string,

@@ -147,6 +147,9 @@ describe("candidates", () => {
     expect(await r.vault.promote(CTX, handle)).toBe(false);
     expect(await r.vault.seal(CTX, handle, r.host)).toBe(true);
     expect(await r.vault.seal(CTX, handle, r.host)).toBe(true);
+    expect(await r.vault.promote(CTX, handle)).toBe(false);
+    expect(await r.vault.beginSubmission(CTX)).toBe(true);
+    expect(await r.vault.confirmForm(CTX, handle)).toBe(true);
     expect(await r.vault.promote(CTX, handle)).toBe(true);
     const first = await r.vault.getEntry(RP);
     expect(await r.vault.promote(CTX, handle)).toBe(true);
@@ -174,6 +177,8 @@ describe("candidates", () => {
       const handle = `candidate:${crypto.randomUUID()}`;
       await r.vault.generate(CTX, handle);
       await r.vault.seal(CTX, handle, r.host);
+      await r.vault.beginSubmission(CTX);
+      await r.vault.confirmForm(CTX, handle);
       await r.vault.promote(CTX, handle);
       kept.push(handle);
     }

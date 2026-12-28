@@ -13,6 +13,7 @@ import {
   fresh,
   generator,
   install,
+  plugin,
   root,
   run,
   skill,
@@ -197,14 +198,24 @@ describe("MANIFEST.sha256", () => {
   });
 });
 
+describe("a skill without the plugin source beside it", () => {
+  it("says so and installs nothing", () => {
+    const copy = join(fresh("alone"), "skills", "install-anti-slop");
+    cpSync(skill, copy, { recursive: true });
+    const cwd = fresh("repo");
+    const result = run(join(copy, "scripts", "install.mjs"), ["out"], cwd);
+    expect(result.stderr).toContain("The plugin source is missing");
+    expect([result.status, tree(cwd)]).toEqual([1, []]);
+  });
+});
+
 describe("a skill that ships test-only fixtures", () => {
   it("leaves them out under --no-tests and still verifies both profiles", () => {
-    const skillCopy = fresh("skill");
-    cpSync(join(skill, "scripts"), join(skillCopy, "scripts"), {
-      recursive: true,
-    });
-    cpSync(asset, join(skillCopy, "assets", "anti-slop"), { recursive: true });
-    const shipped = join(skillCopy, "assets", "anti-slop");
+    const checkout = fresh("checkout");
+    const skillCopy = join(checkout, "skills", "install-anti-slop");
+    cpSync(skill, skillCopy, { recursive: true });
+    const shipped = join(checkout, "tools", "oxlint", "anti-slop");
+    cpSync(plugin, shipped, { recursive: true });
     mkdirSync(join(shipped, "fixtures"));
     writeFileSync(join(shipped, "fixtures", "case.json"), "{}\n");
     writeFileSync(join(shipped, "rules", "extra.spec.ts"), "export {};\n");

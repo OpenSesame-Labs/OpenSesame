@@ -161,3 +161,16 @@ export function row(name: string) {
 export function sheet() {
   return within(screen.getByRole("dialog"));
 }
+
+export function resetUnlockSettings() {
+  passwordOnlyHeader();
+  identityApi.current = "http://127.0.0.1:8788";
+  checkWebauthnHost.mockReturnValue({
+    ok: true,
+    hostname: "localhost",
+    reason: "",
+    fixUrl: null,
+  });
+  for (const fn of Object.values(store)) fn.mockReset();
+  window.history.replaceState(null, "", "/settings");
+}

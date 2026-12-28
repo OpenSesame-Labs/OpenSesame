@@ -79,6 +79,10 @@ export function pfStandard(
       continue;
     if (
       !field.getClientRects().length ||
+      !field.checkVisibility({
+        checkOpacity: true,
+        checkVisibilityCSS: true,
+      }) ||
       getComputedStyle(field).visibility !== "visible" ||
       field.closest("[inert],[hidden],[aria-hidden=true]")
     )
@@ -143,6 +147,21 @@ export function pfStandard(
       ? "ok"
       : "stop";
   }
+  // Use the rendered layout in the same isolated document as the write.
+  // An overlay or a clipped control is a reason to stop. No screenshot or
+  // pixels from another tab ever leave the page.
+  el.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: "instant",
+  });
+  const rect = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(
+    rect.left + rect.width / 2,
+    rect.top + rect.height / 2,
+  );
+  if (!hit || !el.contains(hit) || !el.isConnected || el.form !== form)
+    return "stop";
   if (action.type === "click") {
     if (
       !(el instanceof HTMLButtonElement) ||
@@ -167,7 +186,13 @@ export function pfStandard(
   )?.set;
   if (!setter) return "stop";
   setter.call(el, action.value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(
+    new InputEvent("input", {
+      bubbles: true,
+      composed: true,
+      inputType: "insertText",
+    }),
+  );
   el.dispatchEvent(new Event("change", { bubbles: true }));
   return el.value === action.value ? "ok" : "stop";
 }
@@ -176,16 +201,46 @@ export function pfAccount(url: string, username: string) {
   if (document.URL !== url || document.readyState !== "complete") return false;
   const visible = document.body.innerText;
   return (
-    visible.split(/\s+/).includes(username) &&
+    !!username &&
+    Array.from(document.querySelectorAll("body *")).some((node) => {
+      if (
+        !(node instanceof HTMLElement) ||
+        !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      )
+        return false;
+      const identity =
+        node.getAttribute("aria-label")?.trim() === username ||
+        Array.from(node.childNodes).some(
+          (n) =>
+            n.nodeType === Node.TEXT_NODE &&
+            n.textContent?.trim().split(/\s+/).includes(username),
+        );
+      return identity && node.getClientRects().length > 0;
+    }) &&
     Array.from(document.querySelectorAll("button,a[href]")).some(
       (node) =>
         node instanceof HTMLElement &&
         node.getClientRects().length > 0 &&
         getComputedStyle(node).visibility === "visible" &&
-        /^(sign out|log out|logout)$/i.test(node.innerText.trim()),
+        node.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }) &&
+        /^(sign out|log out|logout|cerrar sesión|se déconnecter|abmelden)$/i.test(
+          (node.getAttribute("aria-label") || node.innerText).trim(),
+        ),
     ) &&
     !document.querySelector(
-      "input[type=password],input[autocomplete=one-time-code]",
+      "input[type=password],input[autocomplete=one-time-code],[aria-busy=true]",
+    ) &&
+    !Array.from(document.querySelectorAll('[role="alert"]')).some(
+      (alert) =>
+        alert instanceof HTMLElement &&
+        alert.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }) &&
+        !!(alert.innerText.trim() || alert.getAttribute("aria-label")?.trim()),
     ) &&
     !/\b(captcha|verification code|passkey)\b/i.test(visible)
   );

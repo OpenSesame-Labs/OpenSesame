@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RECIPE, changePassword } from "./test-support/executor";
 import { type Rig, enqueue, rig } from "./test-support/rig";
 import { RP } from "./test-support/site";
+import { RunnerVault } from "./vault";
 
 describe("a backup that cannot be proven stops the run before the submit", () => {
   for (const [name, arrange] of [
@@ -62,23 +63,28 @@ describe("a rejected or unprovable login is not a pass", () => {
     });
     expect(walk.ended.kind).toBe("reconcile");
     expect((await r.vault.getEntry(RP))?.password).not.toBe(r.site.password);
+    const restarted = new RunnerVault(r.kv);
+    const [held] = await restarted.candidates();
+    expect(held?.review).toBe("uncertain");
+    if (!held) throw Error("missing durable record");
+    const context = { origin: RP, runId: "run:1" };
+    expect(await restarted.resolve(held.handle, context)).toBe(r.site.password);
+    expect(await restarted.promote(context, held.handle)).toBe(false);
+    expect(await restarted.retireAfterRecovery(held.handle)).toBe(true);
+    expect(await restarted.promote(context, held.handle)).toBe(false);
+    expect(await restarted.candidates()).toMatchObject([{ state: "retired" }]);
   });
 
-  it("Indeterminate with no login profile to sign in with", async () => {
+  it("blocks before generating a candidate without a login profile", async () => {
     const r = await rig({ loginProfile: false });
     r.host.openRun("run:1", RP);
     const [walk] = await Promise.all([
       changePassword(r.host, "run:1", RECIPE),
       r.runner.tick(),
     ]);
-    const verified = r.host.settled.find(
-      (s) => s.request.step === "verify_login",
-    );
-    expect(verified?.outcome).toEqual({
-      outcome: "verified",
-      verified: "Indeterminate",
-    });
-    expect(walk.ended.kind).toBe("reconcile");
+    expect(walk.ended.kind).toBe("blocked");
+    expect(r.site.submits).toEqual([]);
+    expect(await r.vault.candidates()).toEqual([]);
     expect(r.browser.privateWindows.opened).toBe(0);
   });
 
@@ -157,6 +163,10 @@ describe("a settle that never arrived", () => {
     );
     await Promise.all([first, r.runner.tick()]);
     // A submit is the step that must not run twice.
+    const handle = `candidate:${crypto.randomUUID()}`;
+    const ctx = { runId: "run:1", origin: RP };
+    await r.vault.generate(ctx, handle);
+    await r.vault.seal(ctx, handle, r.host);
     for (const selector of ["#current", "#new", "#confirm"])
       await r.browser.main?.fill(selector, "synthetic-filled");
     const settle = r.host.settle.bind(r.host);
@@ -170,6 +180,7 @@ describe("a settle that never arrived", () => {
       5_000,
     );
     await expect(r.runner.tick()).rejects.toThrow("network down");
+    expect(await r.vault.candidates()).toMatchObject([{ review: "uncertain" }]);
     expect(r.browser.main?.submitCount).toBe(1);
     // The lease lapses; the Host offers the step again; the Host is back.
     r.host.settle = settle;
