@@ -1,9 +1,11 @@
 import { afterEach, expect, it } from "vitest";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import {
   localVaultSessionGuard,
   requireUnlockedVault,
 } from "./local-vault-port.js";
+
 const stores: VaultStore[] = [];
 afterEach(() => {
   for (const store of stores.splice(0)) store.lock();
@@ -23,7 +25,7 @@ it("refuses an unlocked guest before backend authority can be created", async ()
 it("retires captured genuine backend authority across a guest transition", async () => {
   const store = new VaultStore();
   stores.push(store);
-  await store.create("controlled genuine backend owner password");
+  await sealTestVault(store);
   const guard = localVaultSessionGuard(store);
   expect(guard.current().guest).toBe(false);
   store.lock();

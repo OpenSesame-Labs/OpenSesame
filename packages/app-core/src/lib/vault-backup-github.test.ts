@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { createItem } from "@opensesame/vault-core";
 import { expect, it, vi } from "vitest";
 import {
@@ -8,10 +9,12 @@ import {
 import { ensureDeviceIdentityKey } from "./device-identity-key.js";
 import { useGithubBackupProviderFixture } from "./github-app-backup-provider.test-support.js";
 import { createProject, setActiveProject } from "./projects.js";
+import { backupKey, sealTestVault } from "./vault/passkey.test-support.js";
+import { VaultStore, vaultStore } from "./vault/store.js";
 import { restoreSavedGithubBackup } from "./vault-backup-github.js";
 import { drainBackupWebhooks, syncVaultBackup } from "./vault-backup-sync.js";
-import { VaultStore, vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
+
 const fixture = useGithubBackupProviderFixture();
 it.each([40, 64])(
   "uses real default writes and %i-character provider poll IDs without exposing PEM",
@@ -39,13 +42,14 @@ it.each([40, 64])(
     ).toBe(false);
   },
 );
-it("restores real provider ciphertext into another PIN vault and preserves its identity", async () => {
+it("restores real provider ciphertext into another passkey vault and preserves its identity", async () => {
   await syncVaultBackup("github");
   const project = await createProject(`Direct restore ${crypto.randomUUID()}`);
   await setActiveProject(project.id);
   const destination = new VaultStore();
   fixture.destinations.push(destination);
-  await destination.createWithPin("68391527");
+  await sealTestVault(destination);
+  await destination.enrollPin("68391527");
   const kept = createItem("note", "Destination-only note");
   await destination.saveItem(kept);
   const identity = await ensureDeviceIdentityKey(
@@ -54,7 +58,11 @@ it("restores real provider ciphertext into another PIN vault and preserves its i
   await expect(
     restoreSavedGithubBackup("github", "wrong source PIN", destination),
   ).rejects.toThrow();
-  await restoreSavedGithubBackup("github", "83619472", destination);
+  await restoreSavedGithubBackup(
+    "github",
+    await backupKey(fixture.contents?.toString() ?? ""),
+    destination,
+  );
   await destination.flushPendingWrites();
   await vfsFlush();
   destination.lock();
