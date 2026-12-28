@@ -17,6 +17,19 @@ import { mapReport, oracleMap, overlayMap } from "./map-composed-go-sarif.mjs";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const root = "tools/pwa-tailscale-native-http";
 const staged = ".codeql-native/source";
+const source = `${staged}/cmd/tsconnect/wasm/nodepeer.go`;
+const target = `${root}/nodepeer.go`;
+
+function reportWith(results = [], artifacts = []) {
+  return { version: "2.1.0", runs: [{ artifacts, results }] };
+}
+
+function artifact(uri, index) {
+  const location = { uri, uriBaseId: "%SRCROOT%" };
+  if (index !== undefined) location.index = index;
+  return { location };
+}
+
 const entries = [
   ["nativeHttp", "nativehttp.go", "cmd/tsconnect/nativehttp"],
   ["nativeBridge", "nativehttp_js.go", "cmd/tsconnect/nativehttp"],
@@ -100,8 +113,6 @@ test("maps exact committed overlay bytes while retaining all upstream findings a
     mappings.get(`${staged}/derp/derphttp/derp-custom-roots_test.go`),
     `${root}/derp-custom-roots_test.go`,
   );
-  const source = `${staged}/cmd/tsconnect/wasm/nodepeer.go`;
-  const target = `${root}/nodepeer.go`;
   const upstream = `${staged}/ipn/ipnlocal/c2n.go`;
   const loc = (uri, index) => ({
     physicalLocation: {
@@ -114,10 +125,7 @@ test("maps exact committed overlay bytes while retaining all upstream findings a
     runs: [
       {
         tool: { driver: { name: "CodeQL" } },
-        artifacts: [
-          { location: { uri: source, uriBaseId: "%SRCROOT%", index: 0 } },
-          { location: { uri: upstream, uriBaseId: "%SRCROOT%", index: 1 } },
-        ],
+        artifacts: [artifact(source, 0), artifact(upstream, 1)],
         invocations: [
           {
             executionSuccessful: true,
@@ -195,10 +203,7 @@ test("retains every TLS finding even with a candidate-supplied matching source d
       partialFingerprints: { primaryLocationLineHash: "another-finding" },
     },
   ];
-  const report = {
-    version: "2.1.0",
-    runs: [{ artifacts: [], results: structuredClone(results) }],
-  };
+  const report = reportWith(structuredClone(results));
   const review = { workspace: f.directory, afterSha256: hash(bytes) };
   const summary = mapReport(report, new Map(), review);
   assert.equal(summary.reviewedFalsePositives, 0);
@@ -217,23 +222,10 @@ test("dispositions only the complete reviewed upstream TLS result", () => {
       "utf8",
     ),
   );
-  const report = {
-    version: "2.1.0",
-    runs: [
-      {
-        artifacts: [
-          {
-            location: {
-              uri: ".codeql-native/source/net/tlsdial/tlsdial.go",
-              uriBaseId: "%SRCROOT%",
-              index: 0,
-            },
-          },
-        ],
-        results: [result],
-      },
-    ],
-  };
+  const report = reportWith(
+    [result],
+    [artifact(`${staged}/net/tlsdial/tlsdial.go`, 0)],
+  );
   const summary = mapReport(report, new Map());
   assert.equal(summary.reviewedFalsePositives, 1);
   assert.equal(summary.findings, 0);
@@ -245,7 +237,7 @@ test("dispositions only the complete reviewed upstream TLS result", () => {
 });
 
 test("counts missing and failed invocations and both kinds of error notifications", () => {
-  const report = { version: "2.1.0", runs: [{ results: [], artifacts: [] }] };
+  const report = reportWith();
   assert.equal(mapReport(report, new Map()).invalidInvocations, 1);
   report.runs[0].invocations = [
     {
@@ -261,41 +253,52 @@ test("counts missing and failed invocations and both kinds of error notification
   assert.throws(() => mapReport(report, new Map()), /notifications/);
 });
 
+test("rejects malformed artifact references inside nested result arrays", () => {
+  const make = (artifactLocation) =>
+    reportWith([{ nested: [{ artifactLocation }] }]);
+  for (const invalid of [null, [], "source.go", 7, { uri: 7 }]) {
+    assert.throws(() => mapReport(make(invalid), new Map()), /location|URI/);
+  }
+  const report = make(artifact(source).location);
+  const summary = mapReport(report, new Map([[source, target]]));
+  assert.equal(summary.mappedLocations, 1);
+  assert.equal(
+    report.runs[0].results[0].nested[0].artifactLocation.uri,
+    target,
+  );
+});
+
+test("rejects a staged URI with an unexpected base", () => {
+  const artifactLocation = { uri: source, uriBaseId: "other" };
+  const report = reportWith([
+    { locations: [{ physicalLocation: { artifactLocation } }] },
+  ]);
+  assert.throws(
+    () => mapReport(report, new Map([[source, target]])),
+    /URI base/,
+  );
+});
+
 test("validates SARIF indexes, preserves unrelated URIs, and counts unmapped result traces", () => {
-  const source = `${staged}/cmd/tsconnect/wasm/nodepeer.go`;
-  const target = `${root}/nodepeer.go`;
   const upstream = `${staged}/upstream.go`;
   const mappings = new Map([[source, target]]);
-  const make = () => ({
-    version: "2.1.0",
-    runs: [
-      {
-        artifacts: [
-          { location: { uri: source, uriBaseId: "%SRCROOT%" } },
-          { location: { uri: upstream, uriBaseId: "%SRCROOT%" } },
-        ],
-        results: [
-          {
-            locations: [
-              { physicalLocation: { artifactLocation: { index: 0 } } },
-            ],
-            relatedLocations: [
-              {
-                physicalLocation: {
-                  artifactLocation: {
-                    uri: upstream,
-                    uriBaseId: "%SRCROOT%",
-                    index: 1,
-                  },
-                },
+  const make = () =>
+    reportWith(
+      [
+        {
+          locations: [{ physicalLocation: { artifactLocation: { index: 0 } } }],
+          relatedLocations: [
+            {
+              physicalLocation: {
+                artifactLocation: artifact(upstream, 1).location,
               },
-            ],
-            properties: { unrelated: { uri: source } },
-          },
-        ],
-      },
-    ],
-  });
+            },
+          ],
+          properties: { unrelated: { uri: source } },
+        },
+      ],
+      [artifact(source), artifact(upstream)],
+    );
   const valid = make();
   const summary = mapReport(valid, mappings);
   assert.equal(summary.unmappedPrimaryFindings, 0);
@@ -320,20 +323,18 @@ test("validates SARIF indexes, preserves unrelated URIs, and counts unmapped res
 
 test("maps the copied oracle only when its committed and staged bytes agree", (t) => {
   const f = fixture(t);
-  const source = ".codeql-sops/sops-src/treedump/main.go";
+  const oracle = ".codeql-sops/sops-src/treedump/main.go";
   assert.equal(
-    oracleMap(f.directory, f.sha).get(source),
+    oracleMap(f.directory, f.sha).get(oracle),
     "packages/app-core/scripts/sops-oracle/treedump.go",
   );
-  f.write(source, "different oracle\n");
+  f.write(oracle, "different oracle\n");
   assert.throws(() => oracleMap(f.directory, f.sha), /differs/);
 });
 
 test("rejects staged, tracked, manifest and source identity changes", (t) => {
   const f = fixture(t);
-  const tracked = `${root}/nodepeer.go`;
-  const source = `${staged}/cmd/tsconnect/wasm/nodepeer.go`;
-  const original = readFileSync(join(f.directory, tracked));
+  const original = readFileSync(join(f.directory, target));
   f.write(source, "different\n");
   assert.throws(() => overlayMap(f.directory, f.sha), /differs/);
   f.write(source, original);
@@ -348,9 +349,9 @@ test("rejects staged, tracked, manifest and source identity changes", (t) => {
     derp,
     readFileSync(join(f.directory, root, "derp-custom-roots_test.go")),
   );
-  f.write(tracked, "changed\n");
+  f.write(target, "changed\n");
   assert.throws(() => overlayMap(f.directory, f.sha), /differs/);
-  f.write(tracked, original);
+  f.write(target, original);
   f.write(`${root}/source.json`, "{}\n");
   assert.throws(() => overlayMap(f.directory, f.sha), /Source plan differs/);
   assert.throws(
@@ -361,23 +362,10 @@ test("rejects staged, tracked, manifest and source identity changes", (t) => {
 
 test("rejects symlinked staged files and duplicate mapped artifacts", (t) => {
   const f = fixture(t);
-  const source = `${staged}/cmd/tsconnect/wasm/nodepeer.go`;
-  const tracked = `${root}/nodepeer.go`;
   const mappings = overlayMap(f.directory, f.sha);
-  const report = {
-    version: "2.1.0",
-    runs: [
-      {
-        results: [],
-        artifacts: [
-          { location: { uri: source, uriBaseId: "%SRCROOT%" } },
-          { location: { uri: tracked, uriBaseId: "%SRCROOT%" } },
-        ],
-      },
-    ],
-  };
+  const report = reportWith([], [artifact(source), artifact(target)]);
   assert.throws(() => mapReport(report, mappings), /Duplicate mapped/);
   rmSync(join(f.directory, source));
-  symlinkSync(join(f.directory, tracked), join(f.directory, source));
+  symlinkSync(join(f.directory, target), join(f.directory, source));
   assert.throws(() => overlayMap(f.directory, f.sha), /regular owned file/);
 });
