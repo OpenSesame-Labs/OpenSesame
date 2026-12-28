@@ -1,4 +1,5 @@
 /** Real Argon2 and root/body crypto; physical inventory/lease delivery is a disclosed double. */
+
 import { isFunction, overlapCast } from "@opensesame/os-domain";
 import { afterEach, expect, it } from "vitest";
 import { configureHost, host } from "../../../host.js";
@@ -17,8 +18,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../../vfs.js";
+import { sealTestVault } from "../passkey.test-support.js";
 import type { PhysicalDeviceRecordPort } from "../physical-device-record-port.js";
 import { ATTEMPTS_KEY, VaultStore } from "../store.js";
+
 const previous = host();
 const retainedPin = "73920146";
 afterEach(() => configureHost(previous));
@@ -34,7 +37,8 @@ async function actualPinVault() {
     kvDelete(tombFileKey(PERSONAL_TOMB, path));
   kvDelete(ATTEMPTS_KEY);
   const store = new VaultStore();
-  await store.createWithPin("48291037");
+  await sealTestVault(store);
+  await store.enrollPin("48291037");
   await store.protection.ensureProtectionProjected();
   return store;
 }
@@ -136,27 +140,27 @@ it("refuses root rotation to an expired foreign retained PIN before changing cur
     const submitted = { pin: retainedPin };
     const pending = store.protection.rotateCompromisedRoot(submitted);
     submitted.pin = "new caller mutation 48291037";
-    await expect(pending).rejects.toThrow("retained");
+    await expect(pending).rejects.toThrow(/passkey/);
     expect(store.getSnapshot()).toEqual(before);
     expect(readPlaintextFile(PERSONAL_TOMB, HEADER_PATH)).toBe(header);
     expect(readSealedFile(PERSONAL_TOMB, BODY_PATH)).toEqual(body);
-    expect(inventory.closed()).toBe(true);
+    expect(inventory.closed()).toBe(false);
     expect(inventory.held).toEqual([]);
   } finally {
     store.lock();
   }
 });
-it("keeps nonmatching PIN rotation compatible while holding CRED through root publication", async () => {
+it("refuses even a nonmatching PIN before any root publication", async () => {
   const store = await actualPinVault();
   try {
     const before = store.getSnapshot().header?.protection?.rootEpoch;
     const inventory = await installInventory(false);
-    await store.protection.rotateCompromisedRoot({ pin: retainedPin });
-    expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(
-      (before ?? 0) + 1,
-    );
-    expect(inventory.bodyTurns()).toBeGreaterThan(0);
-    expect(inventory.closed()).toBe(true);
+    await expect(
+      store.protection.rotateCompromisedRoot({ pin: retainedPin }),
+    ).rejects.toThrow(/passkey/);
+    expect(store.getSnapshot().header?.protection?.rootEpoch).toBe(before);
+    expect(inventory.bodyTurns()).toBe(0);
+    expect(inventory.closed()).toBe(false);
     expect(inventory.held).toEqual([]);
   } finally {
     store.lock();
