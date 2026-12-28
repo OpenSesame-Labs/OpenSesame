@@ -8,16 +8,18 @@ const mailbox = {
   address: "person@example.com",
   readable: true,
 };
-const mail = (text: string) => ({
+const mail = (text: string, subject = "Reset") => ({
   mailbox: mailbox.address,
-  subject: "Reset",
+  subject,
   text,
 });
+const pick = (...messages: ReturnType<typeof mail>[]) =>
+  uniqueDestination(mailbox, site, messages);
 it("only accepts fresh review requests for an exact secure origin", () => {
   const fragment = `#site=${site}&since=10000`;
   expect(reviewRequest(fragment, 11000)).toEqual({ site, since: 10000 });
   expect(reviewRequest(fragment, 131000)).toBeNull();
-  expect(reviewRequest(fragment + "&reviewed=129000", 131000)).not.toBeNull();
+  expect(reviewRequest(fragment + "&reviewed=309000", 311000)).not.toBeNull();
   expect(reviewRequest(fragment, 9000)).toBeNull();
   expect(reviewRequest(fragment.replace("https", "http"), 11000)).toBeNull();
   expect(
@@ -26,8 +28,6 @@ it("only accepts fresh review requests for an exact secure origin", () => {
 });
 it("never confuses origins or mailboxes and stops on ambiguous messages", () => {
   const link = `${site}/reset/example`;
-  const pick = (...messages: ReturnType<typeof mail>[]) =>
-    uniqueDestination(mailbox, site, messages);
   expect(pick(mail(link))).toBe(link);
   expect(pick(mail(link), mail(`${link}2`))).toBeUndefined();
   const other = { ...mail(link), mailbox: "other@example.com" };
@@ -44,13 +44,8 @@ it("never confuses origins or mailboxes and stops on ambiguous messages", () => 
 
 it("retains subject hints and strips enclosing punctuation", () => {
   const link = `${site}/forgot-password?token=example`;
-  expect(uniqueDestination(mailbox, site, [mail("(" + link + ").")])).toBe(
-    link,
-  );
-  const body = (text: string) =>
-    uniqueDestination(mailbox, site, [
-      { ...mail(text), subject: "Account access" },
-    ]);
+  expect(pick(mail(`(${link}).`))).toBe(link);
+  const body = (text: string) => pick(mail(text, "Account access"));
   expect(body(link)).toBeUndefined();
   expect(body("Reset your password at " + link)).toBe(link);
   expect(body("https://other.example/reset " + link)).toBeUndefined();

@@ -15,13 +15,14 @@ import {
 } from "@opensesame/app-core/lib/password-reset-mail.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { useEffect, useState } from "react";
+import "./mail-action.css";
 
 // A fragment can request a review, never authorize a read. Resolve the site
 // again against the unlocked vault before and after the provider request.
 export function reviewRequest(fragment: string, now: number) {
   const query = new URLSearchParams(fragment.slice(1));
   const site = query.get("site");
-  const since = Number(query.get("since"));
+  const since = Number(query.get("since") ?? NaN);
   const reviewed = Number(query.get("reviewed") ?? since);
   if (
     !site ||
@@ -29,23 +30,15 @@ export function reviewRequest(fragment: string, now: number) {
     !Number.isSafeInteger(reviewed) ||
     reviewed > now ||
     since > reviewed ||
-    reviewed - since > 120000 ||
     now - reviewed > 120000
   )
     return null;
-  try {
-    const url = new URL(site);
-    return url.protocol === "https:" && url.origin === site
-      ? { site, since }
-      : null;
-  } catch {
-    return null;
-  }
+  return originOf(site) === site ? { site, since } : null;
 }
 
 function originOf(uri: string) {
   try {
-    const u = new URL(uri.includes("://") ? uri : "https://" + uri);
+    const u = new URL(uri.includes("://") ? uri : `https://${uri}`);
     return u.protocol === "https:" && !u.username && !u.password
       ? u.origin
       : null;
@@ -168,7 +161,12 @@ export function MailReview({
   }
   return (
     <div className="field-inline">
-      <button type="button" disabled={busy} onClick={() => void read()}>
+      <button
+        className="btn mail-action"
+        type="button"
+        disabled={busy}
+        onClick={() => void read()}
+      >
         Open the new reset link for {site} from {mailbox.address}
       </button>
       <span role="status">{status}</span>
@@ -182,31 +180,28 @@ function reviewButtons(mailbox: ResetMailbox) {
       .flatMap((a) => a.uris.map((u) => originOf(u.uri)))
       .filter((site) => site && activeRun(mailbox, site)),
   );
-  return (
-    <>
-      {Array.from(
-        sites,
-        (site) =>
-          site && (
-            <button
-              type="button"
-              key={site}
-              onClick={() => {
-                const active = activeRun(mailbox, site);
-                if (!active) return;
-                const now = Date.now();
-                const start = Date.parse(active.startedAt);
-                location.hash = new URLSearchParams({
-                  site,
-                  reviewed: String(now),
-                  since: String(Math.max(now - 119000, start)),
-                }).toString();
-              }}
-            >
-              Review reset for {site}
-            </button>
-          ),
-      )}
-    </>
+  return Array.from(
+    sites,
+    (site) =>
+      site && (
+        <button
+          className="btn mail-action"
+          type="button"
+          key={site}
+          onClick={() => {
+            const active = activeRun(mailbox, site);
+            if (!active) return;
+            const now = Date.now();
+            const start = Date.parse(active.startedAt);
+            location.hash = new URLSearchParams({
+              site,
+              reviewed: String(now),
+              since: String(start),
+            }).toString();
+          }}
+        >
+          Review reset for {site}
+        </button>
+      ),
   );
 }

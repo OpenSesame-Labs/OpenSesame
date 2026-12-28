@@ -320,7 +320,7 @@ it("never reads Fastmail outside an active reset", async () => {
   await act(async () => {
     await vaultStore.saveItem(login);
   });
-  const start = new Date(Date.now() - 30000);
+  const start = new Date(Date.now() - 300000);
   await act(async () => {
     setVaultResetRunPhase(scope, login.id, "in-progress", null, start, "job");
     setVaultResetRunPhase(scope, login.id, "needs-you", null);

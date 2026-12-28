@@ -104,6 +104,7 @@ function ServerFields({
       </p>
       {!savedPassword ? (
         <button
+          className="btn mail-action"
           type="button"
           onClick={() =>
             onChange({
