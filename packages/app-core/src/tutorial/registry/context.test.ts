@@ -179,7 +179,7 @@ describe("the written help a model is shown", () => {
       question: "how do I add a user?",
     });
     expect(context.help[0]?.id).toBe("help.identity.account.add");
-    expect(context.help[0]?.answer).toContain("Register an IdP");
+    expect(context.help[0]?.answer).toContain("Add a sign-in provider");
     expect(context.help[0]?.goal).toBe("identity.account.add");
     expect(context.help.length).toBeLessThanOrEqual(
       SUPPORT_LIMITS.maxHelpEntries,
