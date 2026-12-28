@@ -70,6 +70,36 @@ const WORKING: readonly Route[] = [
 ];
 
 describe("reading recent mail over JMAP", () => {
+  it.each(["120", "Thu, 01 Jan 1970 00:02:00 GMT"])(
+    "honors Retry-After %s without probing the fallback URL",
+    async (retry) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(0);
+      try {
+        const origin =
+          retry === "120" ? "https://one.test" : "https://two.test";
+        const send = vi.fn(
+          async () =>
+            new Response(null, {
+              status: 429,
+              headers: { "Retry-After": retry },
+            }),
+        );
+        const read = () =>
+          readRecentMessages({ ...CONNECTION, origin }, send, { since: SINCE });
+        await expect(read()).rejects.toThrow(JmapError);
+        vi.setSystemTime(119_999);
+        await expect(read()).rejects.toThrow(JmapError);
+        expect(send).toHaveBeenCalledOnce();
+        vi.setSystemTime(120_000);
+        await expect(read()).rejects.toThrow(JmapError);
+        expect(send).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("opens the session, asks for the messages since a time, and maps them", async () => {
     const seen: Seen[] = [];
     const messages = await readRecentMessages(
@@ -297,4 +327,26 @@ describe("when the server cannot be read", () => {
     expect(error.message).not.toContain("app-password-1");
     expect(error.message).not.toContain("me@example.com");
   });
+});
+
+it("backs off repeated API throttles despite successful discovery", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+  try {
+    const origin = "https://throttle.test";
+    const send = vi.fn(async (url: string) =>
+      url.endsWith("/api")
+        ? json({}, 429)
+        : json({ ...SESSION, apiUrl: `${origin}/api` }),
+    );
+    for (const time of [0, 30000, 60000, 89999]) {
+      vi.setSystemTime(time);
+      await expect(
+        readRecentMessages({ ...CONNECTION, origin }, send, { since: SINCE }),
+      ).rejects.toThrow(JmapError);
+    }
+    expect(send).toHaveBeenCalledTimes(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });
