@@ -1,0 +1,179 @@
+import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
+import {
+  DEVICE_CONNECTOR_KEYS,
+  readDeviceRows,
+} from "@opensesame/app-core/lib/device-connector-records.js";
+import { deviceConnection } from "@opensesame/app-core/lib/device-connectors.js";
+import { ensureDeviceIdentityKey } from "@opensesame/app-core/lib/device-identity-key.js";
+import {
+  kvFileName,
+  kvFlush,
+  kvForgetFiles,
+  kvHydrate,
+} from "@opensesame/app-core/lib/kv.js";
+import {
+  createProject,
+  setActiveProject,
+} from "@opensesame/app-core/lib/projects.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
+import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
+import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
+import { createItem } from "@opensesame/vault-core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { expect, it, vi } from "vitest";
+import { ConnectorSettingsPage } from "../SettingsPage.js";
+
+export function mountBackup(providerId: string, connectionId?: string) {
+  const provider = catalogProvider(providerId);
+  if (!provider) throw new Error(`Missing ${providerId} catalog row`);
+  const onFlash = vi.fn();
+  const connection = connectionId ? deviceConnection(connectionId) : null;
+  return {
+    ...render(
+      <MemoryRouter>
+        <ConnectorSettingsPage
+          provider={provider}
+          providerId={providerId}
+          connection={connection}
+          connections={connection ? [connection] : []}
+          loading={false}
+          online={true}
+          canConfigure={true}
+          configureHint=""
+          flash={null}
+          rememberOffer={null}
+          onFlash={onFlash}
+          onRememberOffer={() => {}}
+          onChanged={() => {}}
+        />
+      </MemoryRouter>,
+    ),
+    onFlash,
+  };
+}
+
+type RoundTrip = {
+  name: string;
+  token: string;
+  branchLabel: string;
+  sourcePin: string;
+  destinationPin: string;
+  mount: () => void;
+  configure: () => Promise<ReturnType<typeof mountBackup>> | Promise<void>;
+  fixture: {
+    state: {
+      files: ReadonlyMap<string, { bytes: { toString(): string } }>;
+      requests: readonly { url: string }[];
+    };
+    local: { files: ReadonlyMap<string, string> };
+  };
+  allowed: (url: string) => boolean;
+};
+async function coldReload(mount: () => void, pin?: string) {
+  cleanup();
+  await kvFlush();
+  if (pin) {
+    await vaultStore.flushPendingWrites();
+    await vfsFlush();
+    vaultStore.lock();
+  }
+  kvForgetFiles(new Set(DEVICE_CONNECTOR_KEYS.map(kvFileName)));
+  await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
+  if (pin) await vaultStore.unlockWithPin(pin);
+  return mount();
+}
+
+export function verifyRoundTrip(getOptions: () => RoundTrip) {
+  it("configures, cold reloads, backs up and restores through shared forms into a different passkey vault", async () => {
+    const {
+      name,
+      token,
+      branchLabel,
+      sourcePin,
+      destinationPin,
+      mount,
+      configure,
+      fixture,
+      allowed,
+    } = getOptions();
+    async function targetVault() {
+      cleanup();
+      await vaultStore.flushPendingWrites();
+      await vfsFlush();
+      vaultStore.lock();
+      const project = await createProject(
+        `${name} restore ${crypto.randomUUID()}`,
+      );
+      await setActiveProject(project.id);
+      vaultStore.loadActiveProjectScope();
+      await sealTestVault(vaultStore);
+      await vaultStore.enrollPin(destinationPin);
+      const kept = createItem("note", "Keep destination note");
+      await vaultStore.saveItem(kept);
+      const identity = await ensureDeviceIdentityKey(
+        vaultStore.getSnapshot().tomb,
+      );
+      await coldReload(mount);
+      await screen.findByRole("form", { name: "Restore vault backup" });
+      return { kept, identity };
+    }
+    await vaultStore.enrollPin(sourcePin);
+    const source = createItem("secret", `Mounted ${name} source`);
+    source.value = `mounted-${name.toLowerCase()}-ciphertext-canary`;
+    await vaultStore.saveItem(source);
+    await configure();
+    await coldReload(mount, sourcePin);
+    expect(screen.getByLabelText(branchLabel)).toHaveProperty(
+      "value",
+      "backup/encrypted",
+    );
+    fireEvent.submit(
+      await screen.findByRole("form", { name: "Back up vault" }),
+    );
+    const saved = await screen.findByLabelText("Saved backup ID");
+    const id = saved.getAttribute("value") ?? "";
+    expect(id).toMatch(/^backups\/.+\.json$/);
+    expect(fixture.state.files.get(id)?.bytes.toString()).not.toContain(
+      source.value,
+    );
+    const target = await targetVault();
+    fireEvent.change(screen.getByLabelText("Backup name or ID"), {
+      target: { value: id },
+    });
+    fireEvent.submit(
+      screen.getByRole("form", { name: "Restore vault backup" }),
+    );
+    await screen.findByRole("img", {
+      name: "1 items restored from encrypted backup",
+    });
+    expect(vaultStore.getSnapshot().items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: source.id, value: source.value }),
+        expect.objectContaining({ id: target.kept.id }),
+      ]),
+    );
+    expect(
+      (await ensureDeviceIdentityKey(vaultStore.getSnapshot().tomb)).keyId,
+    ).toBe(target.identity.keyId);
+    cleanup();
+    await vaultStore.flushPendingWrites();
+    await vfsFlush();
+    vaultStore.lock();
+    await expect(vaultStore.unlockWithPin(sourcePin)).rejects.toThrow();
+    await vaultStore.unlockWithPin(destinationPin);
+    expect(
+      vaultStore
+        .getSnapshot()
+        .items.some(
+          (item) =>
+            item.id === source.id &&
+            item.kind === "secret" &&
+            item.value === source.value,
+        ),
+    ).toBe(true);
+    expect(JSON.stringify(readDeviceRows())).not.toContain(token);
+    expect([...fixture.local.files.values()].join()).not.toContain(token);
+    expect(fixture.state.requests.every((row) => allowed(row.url))).toBe(true);
+  });
+}
