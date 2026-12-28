@@ -37,11 +37,16 @@ function useImportFlow(scope: ImportScope | null = null) {
   const fileNow = useRef<File | null>(file);
   fileNow.current = file;
   const queued = useRef(false);
-  // A file chosen at the door waited for this vault (ADR 0188): whichever Import
-  // key mounts first takes it, so its sheet is open as soon as the vault is.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a key's scope is fixed for its life
+  // One question at a time: a new vault asks about its recovery key first.
+  const offered = useSyncExternalStore(
+    subscribeRecoveryOffer,
+    recoveryQuestionOpen,
+    () => false,
+  );
+  // Passkey setup can remount the vault while defaults are applied. Keep
+  // the file in the shared queue until the recovery question has closed.
   useEffect(() => {
-    if (scope !== null) return;
+    if (scope !== null || offered) return;
     const take = () => {
       if (fileNow.current !== null) {
         queued.current = true;
@@ -52,13 +57,7 @@ function useImportFlow(scope: ImportScope | null = null) {
     };
     take();
     return subscribePendingImport(take);
-  }, []);
-  // One question at a time: a new vault asks about its recovery key first.
-  const offered = useSyncExternalStore(
-    subscribeRecoveryOffer,
-    recoveryQuestionOpen,
-    () => false,
-  );
+  }, [scope, offered]);
   const pick = useCallback(() => fileRef.current?.click(), []);
   const close = useCallback(() => {
     setFile(null);

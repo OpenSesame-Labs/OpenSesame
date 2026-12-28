@@ -1,4 +1,4 @@
-/** Shared PIN-seal and chrome helpers for experience Playwright walks. */
+/** Shared passkey and chrome helpers for experience Playwright walks. */
 
 import { expect } from "@playwright/test";
 import "./expect-timeout.mjs";
@@ -8,13 +8,9 @@ import {
   capabilityOffSwitch,
   capabilityOnSwitch,
 } from "./always-on.mjs";
-import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
+import { equipPasskey, remindMeLater } from "./front-door.mjs";
 import { openSessionMenu, openSessionSection } from "./session-section.mjs";
-/**
- * The key every walk seals its vault with. A password makes a vault on the
- * create page (`verify-first-vault.mjs` walks that); a PIN is the quicker key
- * to type again at every unlock.
- */
+/** For tests of previously enrolled PINs. */
 export const PIN = "48291037";
 /** What a person joining a live session gives the vault they make there. */
 export const OWN_PASSWORD = "copper lantern meadow";
@@ -36,20 +32,23 @@ export async function waitOpen(page) {
   });
 }
 
-/** Seal a first vault with a PIN, from the create page or the form itself. */
+/** Create through WebAuthn on the door or the device chooser. */
 export async function sealLocalOnly(page) {
-  await openDeviceKeyForm(page);
-  await page.getByRole("tab", { name: "PIN" }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
+  await equipPasskey(page);
   await page
-    .getByRole("button", { name: /^(Create vault|Seal) with PIN$/ })
+    .getByRole("button", { name: /^Create (my vault|vault with passkey)$/ })
     .click();
   await waitOpen(page);
   await remindMeLater(page);
 }
 
-/** First-run PIN seal, under the name most walks know it by. */
+export async function unlockWithPasskey(page) {
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
+  await waitOpen(page);
+}
+
 export const sealWithPin = sealLocalOnly;
 
 export async function unlockWithPin(page) {
@@ -64,8 +63,12 @@ export async function lockVault(page) {
     .locator("visible=true")
     .first()
     .click();
-  // A vault sealed here asks for its PIN; a seeded one may still hold a password.
-  await page.getByLabel(/^(PIN|Password)$/).waitFor({ timeout: 15000 });
+  // A vault sealed here asks for its passkey; a seeded one may still hold a password.
+  await page
+    .getByLabel(/^(PIN|Password)$/)
+    .or(page.getByRole("button", { name: "Unlock with passkey" }))
+    .first()
+    .waitFor({ timeout: 15000 });
 }
 
 const SESSION_ROOTS = {
@@ -299,4 +302,42 @@ export async function accountTypeOn(page) {
   await page
     .locator('[data-guide-targets~="settings.account-ready"]')
     .waitFor({ timeout: 15000 });
+}
+
+/** Backup interoperability tests inspect a second, portable wrap. Create the
+ * vault with a real passkey first, then add an unlock PIN in Settings. */
+export async function addBackupPin(page, pin) {
+  const from = page.url();
+  await openSessionSection(page, "Settings");
+  await page
+    .getByRole("navigation", { name: "Settings sections", exact: true })
+    .getByRole("link", { name: /^security/i })
+    .first()
+    .click();
+  await page
+    .locator("#unlock-methods .sw--method", { hasText: /^PIN/ })
+    .getByRole("button", { name: "Add" })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "PIN", exact: true });
+  await sheet.getByLabel("PIN", { exact: true }).fill(pin);
+  await sheet.getByLabel("Confirm PIN", { exact: true }).fill(pin);
+  await sheet.getByRole("button", { name: "Set PIN" }).click();
+  await sheet.waitFor({ state: "detached" });
+  await page.goto(from);
+  await page.getByRole("button", { name: "Unlock with passkey" }).click();
+  await waitOpen(page);
+}
+
+// Chromium's virtual PRF authenticator belongs to one tab. Cross-tab tests
+// use a separately enrolled unlock method on the second tab only.
+export async function prepareTwoTabs(page) {
+  await sealLocalOnly(page);
+  await addBackupPin(page, PIN);
+}
+
+export async function unlockSecondTab(page) {
+  await page.getByRole("tab", { name: "PIN", exact: true }).click();
+  await page.getByLabel("PIN", { exact: true }).fill(PIN);
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await waitOpen(page);
 }

@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { crossOriginOpenerPolicy } from "@opensesame/app-core/lib/opener-policy.js";
 import react from "@vitejs/plugin-react";
 import { defaultClientConditions, defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { configDefaults } from "vitest/config";
-import { crossOriginOpenerPolicy } from "../../packages/app-core/src/lib/opener-policy.ts";
 import { pwaInjectManifest, pwaManifest } from "./pwa-manifest.js";
 import { agUiBrowserEntry } from "./scripts/ag-ui-browser-entry.mjs";
 import { aiBrowserGenerateObject } from "./scripts/ai-browser-generate-object.mjs";
@@ -15,7 +15,11 @@ import { generatedDataAssets } from "./scripts/generated-data-assets.mjs";
 import { githubAppRelayPlugin } from "./scripts/github-app-relay-plugin.mjs";
 import { impeccableDevHtml } from "./scripts/impeccable-dev.mjs";
 import { kdbxNativeDOM } from "./scripts/kdbx-native-dom-plugin.mjs";
-import { chunkFileName, lazyRetry } from "./scripts/lib/code-splitting.mjs";
+import {
+  chunkFileName,
+  lazyRetry,
+  preloadGate,
+} from "./scripts/lib/code-splitting.mjs";
 import { dependencyRoot } from "./scripts/lib/dependency-root.mjs";
 import { writePrivateSnapshot } from "./scripts/lib/private-files.mjs";
 import { mcpBrowserValidator } from "./scripts/mcp-browser-validator.mjs";
@@ -197,12 +201,7 @@ export default defineConfig({
     },
   },
   build: {
-    modulePreload: {
-      // Browser module imports load their full graph; retain entry HTML hints and
-      // Vite's separately awaited CSS without repeating JS tables per leaf.
-      resolveDependencies: (_url, dependencies, { hostType }) =>
-        hostType === "html" ? dependencies : [],
-    },
+    modulePreload: { resolveDependencies: preloadGate },
     // Compress the shipped offline PWA without changing its capability graph.
     minify: "terser",
     terserOptions: {
