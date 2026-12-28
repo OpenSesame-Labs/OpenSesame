@@ -1,6 +1,5 @@
-import { readCanvas2d } from "./canvas-context.js";
-import { slotTimingsJson } from "./cipher-timings.js";
 import type { DecryptRun } from "./cipher.js";
+import { slotTimingsJson } from "./cipher-timings.js";
 import { type Layout, layoutWordmark } from "./particles.js";
 
 const PAD = 4;
@@ -30,4 +29,14 @@ export function resizeCipherCanvas(args: {
   canvas.style.height = `${layout.H + PAD * 2}px`;
   root.dataset.cipherTimings = slotTimingsJson(runs);
   return layout;
+}
+
+export function readCanvas2d(
+  canvas: HTMLCanvasElement,
+): CanvasRenderingContext2D | null {
+  try {
+    return canvas.getContext("2d");
+  } catch {
+    return null;
+  }
 }
