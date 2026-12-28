@@ -173,3 +173,31 @@ export function assertBlocked(result, rule) {
   assert.match(`${result.stdout}\n${result.stderr}`, rule);
   assert.doesNotMatch(result.stdout, /exposure matrix: CLEAN/);
 }
+
+export function assertSourceDrift(t, paths) {
+  const f = gateFixture(t);
+  assertClean(f.run());
+  for (const path of paths) {
+    f.write(path, `${f.read(path)}\n// deliberate unreviewed drift\n`);
+    assertBlocked(f.run(), /EM-DRIFT/u);
+    f.restore(path);
+  }
+}
+export function assertRefChecks(f, head, rule, branch = "main") {
+  assertBlocked(f.run(["--ref", head]), rule);
+  const ref = `refs/heads/${branch}`;
+  assertBlocked(
+    f.run(["--push-refs"], {
+      input: `${ref} ${head} ${ref} ${"0".repeat(40)}\n`,
+    }),
+    rule,
+  );
+}
+export function assertCheckerDrift(t, path) {
+  const f = gateFixture(t);
+  assert.ok(CHECKER_SOURCES.includes(path));
+  f.write(path, `${f.read(path)}\n// unstaged checker drift\n`);
+  const rule = /EM-CHECKER-SNAPSHOT/u;
+  assertBlocked(f.run(["--staged"]), rule);
+  assertRefChecks(f, f.head, rule);
+}
