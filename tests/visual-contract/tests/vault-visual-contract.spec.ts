@@ -7,12 +7,12 @@
  *  - apps/pages/src/app-root.tsx            (the gate before the shell)
  *  - apps/pages/src/screens/FrontDoor.tsx   (.door: the page that makes a vault,
  *                                            with the other ways as links)
- *  - apps/pages/src/screens/UnlockScreen.tsx (.unlock__card, #unlock-pin / #confirm)
+ *  - apps/pages/src/screens/UnlockScreen.tsx (.unlock__card, authenticator choice)
  *  - apps/pages/src/sections/VaultSection.tsx (.vault after sealing)
  *
  * Every test gets a fresh Playwright browser context, so apps/pages always
  * sees a true first run: no vault and no setup record, so the create page.
- * The device-key form selects the Device PIN method.
+ * The device-key form selects the passkey method.
  *
  * Pages calls no backend by default (ADR 0090: every settings default is
  * empty), so nothing here is mocked. Instead any request that leaves the
@@ -23,9 +23,6 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { captureAndVerify } from "../src/compare.js";
-
-/** Matches the genuine current Pages PIN-seal journey; policy accepts eight digits. */
-const DEVICE_PIN = "48291037";
 
 async function settleFonts(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
@@ -89,20 +86,19 @@ async function openFrontDoor(page: Page): Promise<void> {
   await expect(page.locator(".door .cipher-wordmark--settled")).toBeVisible();
 }
 
-/** The device-key road: seal a first vault with a PIN (ADR 0232). */
+/** The device-key road: seal a first vault with a passkey (ADR 0235). */
 async function openLocalOnlySeal(page: Page): Promise<void> {
   await openFrontDoor(page);
-  await page
-    .getByRole("button", { name: "Use a passkey or PIN instead" })
-    .click();
+  await page.getByRole("button", { name: "Choose a passkey device" }).click();
   await expect(
     page.getByRole("tab", { name: "Password", exact: true }),
   ).toHaveCount(0);
-  const pinMethod = page.getByRole("tab", { name: "PIN", exact: true });
-  await pinMethod.click();
-  await expect(pinMethod).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByLabel("Device PIN", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Confirm PIN", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "PIN", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("tab", { name: "Passkey", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
 }
 
 /**
@@ -125,16 +121,32 @@ async function completeFirstRunSeal(
   await openLocalOnlySeal(page);
 
   const seal = page.getByRole("button", {
-    name: "Create vault with PIN",
+    name: "Create vault with passkey",
     exact: true,
   });
-  await expect(seal).toBeDisabled();
-  await page.getByLabel("Device PIN", { exact: true }).fill(DEVICE_PIN);
-  await expect(seal).toBeDisabled();
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(DEVICE_PIN);
+  const session = await page.context().newCDPSession(page);
+  await session.send("WebAuthn.enable");
+  await session.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      ctap2Version: "ctap2_1",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      hasPrf: true,
+      automaticPresenceSimulation: true,
+    },
+  });
   await expect(seal).toBeEnabled();
   await seal.click();
   await page.getByRole("button", { name: "Remind me later" }).click();
+  await page
+    .getByRole("button", { name: "Continue without a backup", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Back up your vault" }),
+  ).toHaveCount(0);
 
   await page.locator(".vault").waitFor({ state: "visible" });
   await expect(
@@ -178,6 +190,7 @@ async function completeFirstRunSeal(
 test.describe("Pages visual contract", () => {
   test("pages: front door on a fresh device", async ({ page }, testInfo) => {
     await openFrontDoor(page);
+    await expect(page.locator("input[type=password]")).toHaveCount(0);
     // One form and nothing in front of it (ADR 0090, ADR 0232); the guest
     // road is load-bearing (AGENTS.md §5) and is a link under it.
     await expect(
@@ -197,24 +210,27 @@ test.describe("Pages visual contract", () => {
     );
   });
 
-  test("vault-unlock: first-run Device PIN form, settled", async ({
+  test("vault-unlock: first-run passkey form, settled", async ({
     page,
   }, testInfo) => {
     await openLocalOnlySeal(page);
     await expect(
-      page.getByRole("heading", { name: "Use a passkey or PIN" }),
+      page.getByRole("heading", { name: "Use a passkey" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Device PIN", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Confirm PIN", { exact: true })).toBeVisible();
+    await expect(page.locator("input[type=password]")).toHaveCount(0);
+
     await expect(
-      page.getByRole("button", { name: "Create vault with PIN", exact: true }),
+      page.getByRole("button", {
+        name: "Create vault with passkey",
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       page.locator(".unlock__hero-wordmark.cipher-wordmark--settled"),
     ).toBeVisible();
     await capture(
       page,
-      page.getByLabel("Device PIN", { exact: true }),
+      page.getByRole("button", { name: "Create vault with passkey" }),
       `vault-unlock-${testInfo.project.name}`,
       testInfo,
     );
