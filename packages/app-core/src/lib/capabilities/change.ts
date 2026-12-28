@@ -103,19 +103,35 @@ function markActivated(generation: number): void {
  * Drive activation for the store's current lease and deactivation on every
  * generation bump. Returns a stop function that disposes the last generation.
  */
-export function activatePlan(store: CompositionStore): () => void {
+export function activatePlan(
+  store: CompositionStore,
+  stage?: { first: CapabilityId; resume: Promise<void> },
+): () => void {
+  let limited = stage !== undefined;
   let activeGeneration = -1;
   let stopped = false;
   let queue: Promise<void> = Promise.resolve();
   loaderSeams.vaultContext = readVaultContext;
 
-  const transition = async (generation: number, previous: number) => {
-    if (previous >= 0) await changeSeams.deactivateGeneration(previous);
+  // Resume on the same lease without running the boot job twice.
+  function selected(id: CapabilityId, early: boolean, resuming: boolean) {
+    if (early) return id === stage?.first;
+    return !resuming || id !== stage?.first;
+  }
+
+  const transition = async (
+    generation: number,
+    previous: number,
+    early: boolean,
+  ) => {
+    if (previous >= 0 && previous !== generation)
+      await changeSeams.deactivateGeneration(previous);
     if (stopped || store.getSnapshot().generation !== generation) return;
     const plan = store.getSnapshot().plan;
     if (!plan) return;
     const lease = store.currentLease();
     for (const id of modularApproved(plan)) {
+      if (!selected(id, early, previous === generation)) continue;
       if (!leaseIsCurrent(lease, store.getSnapshot().generation)) return;
       try {
         await changeSeams.activateApprovedCapability(id, lease);
@@ -127,22 +143,33 @@ export function activatePlan(store: CompositionStore): () => void {
     }
     if (leaseIsCurrent(lease, store.getSnapshot().generation)) {
       startBackgroundJobs(lease.signal);
-      markActivated(generation);
+      if (!early) markActivated(generation);
     }
   };
 
-  const follow = () => {
+  const follow = (resume = false) => {
     const snapshot = store.getSnapshot();
-    if (stopped || !snapshot.plan || snapshot.generation === activeGeneration)
+    if (
+      stopped ||
+      !snapshot.plan ||
+      (!resume && snapshot.generation === activeGeneration)
+    )
       return;
     const previous = activeGeneration;
     activeGeneration = snapshot.generation;
+    const early = limited;
     queue = queue
-      .then(() => transition(snapshot.generation, previous))
+      .then(() => transition(snapshot.generation, previous, early))
       .catch(() => undefined);
   };
 
-  const unsubscribe = store.subscribe(follow);
+  // A held plan still follows revocations immediately. Never block the queue
+  // on user interaction, even if the application closes before resuming.
+  const unsubscribe = store.subscribe(() => follow());
+  void stage?.resume.then(() => {
+    limited = false;
+    follow(true);
+  });
   follow();
   return () => {
     stopped = true;
