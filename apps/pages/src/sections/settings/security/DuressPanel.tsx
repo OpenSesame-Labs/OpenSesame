@@ -81,10 +81,10 @@ function DuressRow({
       tone={incidents > 0 ? "warn" : undefined}
       sub={
         incidents > 0
-          ? "The code was used here. This device holds you to a guest's powers until you clear it."
+          ? "This code was used. You have guest access until you clear it."
           : armed
-            ? "Set on this device. What it does is sealed with it."
-            : `${DURESS_CODE_DIGITS}. Not one you unlock with.`
+            ? "Set on this device. Your choices are protected by the code."
+            : `${DURESS_CODE_DIGITS}. Choose a different code from your unlock code.`
       }
       action={
         incidents > 0 ? (
@@ -114,11 +114,7 @@ function DuressRow({
  * in front of someone finds nothing to disable and nothing that says it is
  * there (ADR 0130, INV-27).
  */
-export function DuressPanel({
-  arm,
-}: {
-  arm?: typeof enableDuressCode;
-}) {
+export function DuressPanel({ arm }: { arm?: typeof enableDuressCode }) {
   const shown = useDuressPanelShown();
   const { items } = useVault();
   const [open, setOpen] = useState(false);
