@@ -273,9 +273,18 @@ test("a built manifest, when present, declares no content script and no standing
 test("the options page asks the browser for one origin on the person's own click", () => {
   const options = code(read("entrypoints/options/main.ts"));
   assertSourceOrder(options, [
+    "function requestSite(origin: string)",
+    "browser.permissions.request({",
+    'permissions: ["scripting"]',
+    "origins: [matchPattern(origin)]",
+    'credential.addEventListener("submit"',
+    'event.submitter === el("save-allow")',
+    "allow ? requestSite(entry.origin)",
+    "if (!granted)",
+    "await vault.putEntry(entry)",
+    "if (allow) return arm(entry.origin)",
     'el("drive-arm").addEventListener("click"',
-    "browser.permissions",
-    '.request({ permissions: ["scripting"], origins: [matchPattern(origin)] })',
+    "requestSite(origin)",
     "arm(origin)",
   ]);
 });
