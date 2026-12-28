@@ -128,13 +128,18 @@ describe("fill_credential", () => {
 
 describe("assert_present", () => {
   it("is Present only for the very value, Mismatch for another, Absent for none", async () => {
-    const { step, r } = await setup();
+    const { step, r, pages } = await setup();
     await open(step);
     const handle = `candidate:${crypto.randomUUID()}`;
     await step({ step: "generate_candidate", handle });
     const assert = () =>
       step({ step: "assert_present", reference: handle, selector: "#new" });
     expect(await assert()).toEqual({ outcome: "presence", presence: "Absent" });
+    await step({
+      step: "fill_credential",
+      reference: "current_password",
+      selector: "#current",
+    });
     await step({
       step: "fill_credential",
       reference: handle,
@@ -144,11 +149,18 @@ describe("assert_present", () => {
       outcome: "presence",
       presence: "Present",
     });
-    await step({
-      step: "fill_credential",
-      reference: "current_password",
-      selector: "#new",
+    expect(
+      await step({
+        step: "fill_credential",
+        reference: "current_password",
+        selector: "#new",
+      }),
+    ).toEqual({ outcome: "filled", filled: "NoSuchField" });
+    expect(await assert()).toEqual({
+      outcome: "presence",
+      presence: "Present",
     });
+    await pages.fill("#new", "edited-by-person");
     expect(await assert()).toEqual({
       outcome: "presence",
       presence: "Mismatch",
@@ -286,9 +298,12 @@ describe("verify_login", () => {
       const clean = await fresh(url);
       if (clean === null) return null;
       const waitFor = clean.waitFor.bind(clean);
-      clean.waitFor = (selector, timeoutMs) => {
-        waits.push(timeoutMs ?? 0);
-        return waitFor(selector, timeoutMs);
+      clean.waitFor = (selector, timeoutMs, enabled) => {
+        // Pre-submit validation has its own budget. The outcome window
+        // starts only once the submit has completed.
+        if (enabled) expect(timeoutMs).toBeLessThanOrEqual(1800);
+        else if (selector === "#welcome") waits.push(timeoutMs ?? 0);
+        return waitFor(selector, timeoutMs, enabled);
       };
       return clean;
     };
