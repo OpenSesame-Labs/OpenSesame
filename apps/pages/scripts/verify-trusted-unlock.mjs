@@ -60,9 +60,10 @@ async function createPersonPasskey(name) {
     .getByRole("button", { name: "Enroll passkey", exact: true })
     .click();
   const status = page.getByRole("status", { name: "Passkey status" });
-  await expect(status).toContainText(/Passkey (created|enrolled)/, {
-    timeout: 15000,
-  });
+  await expect(status).toHaveText(
+    /^Passkey (?:added\. It can’t unlock this vault\.|created\. This passkey supports encrypted vault unlock\.)$/,
+    { timeout: 15000 },
+  );
   if ((await status.innerText()).includes("Passkey created")) {
     await page
       .getByRole("button", { name: "Keep sign-in only", exact: true })
