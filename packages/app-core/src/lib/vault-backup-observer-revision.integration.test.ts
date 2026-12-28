@@ -1,9 +1,12 @@
 /** @vitest-environment jsdom */
+
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { readLocalBackupTarget } from "./backup-target-local.js";
 import { resyncBackup } from "./backup.js";
+import { readLocalBackupTarget } from "./backup-target-local.js";
 import { useGithubBackupProviderFixture } from "./github-app-backup-provider.test-support.js";
 import { createProject, setActiveProject } from "./projects.js";
+import { backupKey, sealTestVault } from "./vault/passkey.test-support.js";
+import { VaultStore, vaultStore } from "./vault/store.js";
 import {
   readSavedGithubBackup,
   restoreSavedGithubBackup,
@@ -13,7 +16,6 @@ import {
   stopVaultBackupObserver,
 } from "./vault-backup-observer.js";
 import { vaultBackupSyncSeams } from "./vault-backup-sync.js";
-import { VaultStore, vaultStore } from "./vault/store.js";
 import { BODY_PATH, readSealedFile, tombFileKey, vfsSeams } from "./vfs.js";
 
 const fixture = useGithubBackupProviderFixture();
@@ -96,8 +98,13 @@ async function restoreAndCheck(value: string) {
   await setActiveProject(project.id);
   const destination = new VaultStore();
   fixture.destinations.push(destination);
-  await destination.createWithPin("68391527");
-  await restoreSavedGithubBackup("github", "83619472", destination);
+  await sealTestVault(destination);
+  await destination.enrollPin("68391527");
+  await restoreSavedGithubBackup(
+    "github",
+    await backupKey(fixture.contents?.toString() ?? ""),
+    destination,
+  );
   await destination.flushPendingWrites();
   destination.lock();
   await expect(destination.unlockWithPin("83619472")).rejects.toThrow();
