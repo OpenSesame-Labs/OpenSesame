@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { RunnerStepOutcome } from "@opensesame/api-client";
+import { localAuth } from "./local-auth";
 import { listen, resetSite } from "./reset-site";
 import { rotationHost } from "./rotation-host";
 
@@ -17,7 +18,7 @@ export async function resetFixture(
   const mark = (event: string) => {
     times[event] = Date.now();
   };
-  const site = await makeSite(id, mark);
+  const site = id >= 200 ? await localAuth(id, mark) : await makeSite(id, mark);
   const { initial, origin } = site;
   // SAFETY: The local fixture factory is the only producer of this optional test profile.
   const standard =
@@ -26,8 +27,13 @@ export async function resetFixture(
       : undefined;
   const handle = `candidate:${crypto.randomUUID()}`;
   const executor =
-    standard && process.env.ROTATION_HOST === "rust"
-      ? await rotationHost(standard.change, site.needConfirm, handle)
+    standard && ("recover" in site || process.env.ROTATION_HOST === "rust")
+      ? await rotationHost(standard.change, site.needConfirm, handle).catch(
+          async (error) => {
+            await site.close();
+            throw error;
+          },
+        )
       : null;
   const requests = [
     { step: "navigate", url: `${origin}/change` },
@@ -147,6 +153,7 @@ export async function resetFixture(
     origin,
     standard,
     base,
+    recover: "recover" in site ? site.recover : undefined,
     initial,
     total: requests.length,
     times,
@@ -158,8 +165,8 @@ export async function resetFixture(
     }),
     close() {
       executor?.close();
-      site.close();
       host.close();
+      return site.close();
     },
   };
 }

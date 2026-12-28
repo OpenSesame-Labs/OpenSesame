@@ -15,6 +15,7 @@
  *   before it is attempted, and the browser would refuse it anyway for want of
  *   a grant.
  */
+import { isString } from "@opensesame/os-domain";
 import { pfHandoff } from "./handoff";
 import { matchPattern, withinOrigin } from "./origin";
 import {
@@ -28,7 +29,12 @@ import {
 } from "./page-fns";
 import type { Grants, Landed, PagesFactory, StepPages } from "./ports";
 import type { RunnerSettings } from "./settings";
-import { pfAccount, pfFormReader, pfStandard } from "./standard-page";
+import {
+  pfAccount,
+  pfChangeFinished,
+  pfFormReader,
+  pfStandard,
+} from "./standard-page";
 import { type Tab, delay, injectorFor, loaded, press, stillOf } from "./tab";
 
 const LOAD_MS = 30_000;
@@ -103,9 +109,27 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
     captureSupported: false,
     async standard(url, task, action) {
       await inject(pfFormReader, [], 0);
-      return action
-        ? inject(pfStandard, [url, task, action], 0)
-        : inject(pfStandard, [url, task], 0);
+      const result = action
+        ? await inject(pfStandard, [url, task, action], 0)
+        : await inject(pfStandard, [url, task], 0);
+      if (!result || isString(result) || Array.isArray(result)) return result;
+      if (action?.type !== "click" || task !== "change") return "stop";
+      const until = Date.now() + 8000;
+      while (Date.now() < until) {
+        // Never repeat a credential write or click. Only repeat the
+        // observation when the old document is replaced during injection.
+        if (!(await onOrigin())) return "stop";
+        if (
+          await inject(
+            pfChangeFinished,
+            [origin, result.navigationFrom],
+            0,
+          ).catch(() => false)
+        )
+          return "ok";
+        await delay(70);
+      }
+      return "stop";
     },
     handoff: () => inject(pfHandoff, [origin], 0),
     async focusForUser() {
