@@ -67,7 +67,7 @@ async function turnPush(
         id: NOTICE_ID,
         tone: "warn",
         title: "Push on this device",
-        body: "Notifications are off here. Your sign-in service may still list this device.",
+        body: "Notifications are off here. Your sign-in service wasn’t notified and may still list this device.",
       });
     }
     return false;
