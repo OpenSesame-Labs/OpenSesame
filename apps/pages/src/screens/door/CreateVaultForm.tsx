@@ -1,3 +1,4 @@
+import { PrfCeremonyError } from "@opensesame/app-core/lib/vault/protection/adapters/webauthn-prf-output.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   type FormEvent,
@@ -9,17 +10,31 @@ import {
 import { FailureNotice } from "../../components/FailureNotice.js";
 import { useVault } from "../../lib/vault/hooks.js";
 import { useGuideTarget } from "../../tutorial/registry/react.jsx";
-import { makeVault } from "../setup/apply-configuration.js";
 import {
-  DurabilityNote,
-  GoToMyVault,
-  UsualFeaturesNote,
-} from "../unlock/Notes.js";
+  VaultElsewhereError,
+  makeVault,
+} from "../setup/apply-configuration.js";
+import { DurabilityNote, GoToMyVault } from "../unlock/Notes.js";
 
 export const createVaultDependencies = {
   createWithPasskey: (signal: AbortSignal) =>
     vaultStore.createWithPasskey(signal),
 };
+
+function creationMessage(error: unknown): string {
+  if (error instanceof PrfCeremonyError) {
+    return error.code === "canceled"
+      ? "Passkey setup was canceled. Try again."
+      : "Couldn’t create a passkey. Try another device or security key.";
+  }
+  if (error instanceof VaultElsewhereError) return error.message;
+  if (
+    error instanceof Error &&
+    (error.name === "QuotaExceededError" || error.message === "Storage is full")
+  )
+    return "Storage is full. Free up space and try again.";
+  return "Couldn’t create your vault. Try again.";
+}
 
 export function CreateVaultForm({
   buttonRef,
@@ -53,11 +68,7 @@ export function CreateVaultForm({
       );
     } catch (error) {
       if (controller.signal.aborted) return;
-      setFailure(
-        error instanceof Error && error.message
-          ? error.message
-          : "Could not create a passkey. Try a device or security key that supports PRF.",
-      );
+      setFailure(creationMessage(error));
       buttonRef.current?.focus();
     } finally {
       pending.current = null;
@@ -73,10 +84,6 @@ export function CreateVaultForm({
       onSubmit={onSubmit}
     >
       <DurabilityNote durable={durable} />
-      <p className="door__note">
-        Use your device or a security key that supports passkeys with PRF. Next,
-        you can save a recovery key.
-      </p>
       <button
         ref={(element) => {
           buttonRef.current = element;
@@ -90,7 +97,6 @@ export function CreateVaultForm({
       >
         {busy ? "Creating your vault…" : "Create my vault"}
       </button>
-      <UsualFeaturesNote />
       <p className="hint door__problem" aria-live="polite">
         {failure}
       </p>

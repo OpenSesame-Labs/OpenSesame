@@ -13,10 +13,7 @@ import {
   IconSettings,
   IconShield,
 } from "../../components/Icons.js";
-import {
-  VAULT_ELSEWHERE,
-  turnsOnUsualFeatures,
-} from "../setup/apply-configuration.js";
+import { VAULT_ELSEWHERE } from "../setup/apply-configuration.js";
 import { METHOD_LABEL, isCeremonyMethod } from "./labels.js";
 
 /** A browser that keeps nothing across tabs. Said once, on the form, because it changes what is safe to store. */
@@ -25,9 +22,8 @@ export function DurabilityNote({ durable }: { durable: boolean }) {
   return (
     <output className="note note--warn">
       <span>
-        This browser won’t keep your vault. It will be gone when you close this
-        tab. This happens in private windows and inside some other apps. To keep
-        a vault, open this page in a normal browser window.
+        This browser won’t keep your vault after you close this tab. Open this
+        page in a regular browser window to keep it.
       </span>
     </output>
   );
@@ -51,15 +47,6 @@ export function LockoutNote({
   );
 }
 
-/** Said where a vault is made, unless the person chose the features first. */
-export function UsualFeaturesNote() {
-  return turnsOnUsualFeatures() ? (
-    <p className="door__note">
-      The usual features are turned on for you. Settings can change them.
-    </p>
-  ) : null;
-}
-
 /** What a new key means, or an old one's reminder, then the storage notice. */
 export function FormNotes({
   firstRun,
@@ -77,13 +64,9 @@ export function FormNotes({
   return (
     <>
       {firstRun ? (
-        <>
-          <p className="door__note">
-            We can’t reset this for you. Only this passkey opens your vault.
-            Next, you can save a recovery key.
-          </p>
-          <UsualFeaturesNote />
-        </>
+        <p className="door__note">
+          Only this passkey opens your vault. We can’t reset it for you.
+        </p>
       ) : header?.hint && activeMethod === "password" && !awaitingSecondStep ? (
         <p className="unlock__hint">
           <strong>Reminder:</strong> {header.hint}
@@ -241,12 +224,11 @@ export function PasskeyHostNote({ host }: { host: Host }) {
               className="unlock__switch"
               onClick={() => window.location.assign(host.fixUrl ?? "")}
             >
-              Continue on localhost
-            </button>{" "}
-            (same vault data), then unlock with passkey.
+              Open the correct address
+            </button>
           </>
         ) : (
-          <> Open this app on a DNS hostname, then try again.</>
+          <> Open the site by name instead of its numeric address.</>
         )}
       </span>
     </output>
@@ -266,10 +248,7 @@ export function SignInConfigurationNote({
   if (!shown) return null;
   return (
     <div className="note unlock__unset">
-      <span>
-        No sign-in provider is set up on this device yet. Your vault does not
-        need one.
-      </span>
+      <span>Sign-in isn’t set up. You can still use your vault.</span>
       <IconKey
         label="Set up a sign-in provider"
         small

@@ -120,8 +120,7 @@ export function FrontDoor({
             Create your vault
           </h1>
           <p className="door__lede">
-            Create a passkey to protect your vault. You don’t need an account or
-            an email.
+            Protect your vault with a passkey. No account or email needed.
           </p>
         </header>
 
