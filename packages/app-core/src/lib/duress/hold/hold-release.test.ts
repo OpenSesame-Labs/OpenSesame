@@ -1,3 +1,4 @@
+import { installTestPasskeys } from "../../vault/passkey.test-support.js";
 /**
  * A refusal while the device is held must leave nothing of the real vault key
  * in memory: the bytes a credential unwrapped are zeroed, no session key is
@@ -30,6 +31,8 @@ async function lockedStoreWithPin(): Promise<VaultStore> {
   const store = new VaultStore();
   store.rehydrate();
   await store.unlock(PASSWORD);
+  installTestPasskeys();
+  await store.enrollPasskey();
   await store.enrollPin(PIN);
   store.lock();
   return store;
