@@ -135,4 +135,83 @@ function marqeta(): Inventory {
   };
 }
 
-export const inventories = [marqeta()];
+function lithic(): Inventory {
+  const providerId = "lithic";
+  const name = "Lithic";
+  const api_key = `${providerId}-owned:read-only~key`;
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+  const card = { token: id, state: "OPEN", type: "VIRTUAL" };
+  const label = `${id} — OPEN (VIRTUAL)`;
+  const reply = { data: [card], has_more: false };
+  const details = { account_token: "private-account" };
+  const scenario = (sandbox: boolean): Scenario => {
+    const mode = sandbox ? "sandbox" : "production";
+    return {
+      name: mode,
+      parameters: { credential_variant: mode },
+      field: `${name} ${sandbox ? "Sandbox" : "Production"}`,
+      tls: {
+        origin: `https://${sandbox ? "sandbox" : "api"}.${providerId}.com`,
+        authorization: api_key,
+        headers: { "api-version": "2026-07-01" },
+        absentHeaders: ["lithic-version", "stripe-version"],
+        reply,
+      },
+      privateReply: {
+        ...reply,
+        data: [
+          {
+            ...card,
+            pan: "private-pan",
+            cvv: "private-cvv",
+            memo: "private-memo",
+            ...details,
+          },
+        ],
+      },
+      region: "Showing 1 cards from first page",
+      label,
+    };
+  };
+  return {
+    providerId,
+    name,
+    displayName: "Read-only card inventory",
+    path: "/v1/cards?page_size=20",
+    credentials: { api_key },
+    secrets: [
+      api_key,
+      "private-pan",
+      "private-cvv",
+      "private-memo",
+      "private-account",
+    ],
+    action: "List cards",
+    operation: "provider.cards.read",
+    id,
+    regionPattern: /cards from first page/,
+    scenarios: [scenario(true), scenario(false)],
+    malformed: { ...reply, data: [{ ...card, token: api_key }] },
+    forbidden: [
+      "provider.cards.create",
+      "provider.cards.details",
+      "provider.payments.read",
+    ],
+    inputs: {
+      url,
+      page_size: "100",
+      starting_after: id,
+      expand: "pan",
+      card_token: id,
+    },
+    pages: [
+      {
+        reply: { data: [], has_more: true, next_page },
+        label: "Showing 0 cards from first page; more available",
+        items: [],
+      },
+    ],
+  };
+}
+
+export const inventories = [marqeta(), lithic()];
