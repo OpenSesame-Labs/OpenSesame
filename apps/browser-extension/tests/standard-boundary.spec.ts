@@ -1,6 +1,6 @@
 import { chromium, expect, test } from "@playwright/test";
 import { pfHandoff } from "../runner/handoff";
-import { pfAccount, pfStandard } from "../runner/standard-page";
+import { pfAccount, pfFormReader, pfStandard } from "../runner/standard-page";
 
 declare global {
   interface Window {
@@ -26,7 +26,7 @@ test("native controls reject stale fields, unsafe forms and false success pages"
     const install = async (html: string) => {
       await page.setContent(html);
       await page.addScriptTag({
-        content: `globalThis.promptCheck=(${pfHandoff.toString()});globalThis.standardCheck=(${pfStandard.toString()});globalThis.accountCheck=(${pfAccount.toString()});`,
+        content: `(${pfFormReader.toString()})();globalThis.promptCheck=(${pfHandoff.toString()});globalThis.standardCheck=(${pfStandard.toString()});globalThis.accountCheck=(${pfAccount.toString()});`,
       });
     };
     const input =
@@ -90,6 +90,12 @@ test("native controls reject stale fields, unsafe forms and false success pages"
       };
     }, url);
     expect(safe).toEqual({ outcome: "stop", empty: true });
+    await install(form(""));
+    const unread = await page.evaluate((url) => {
+      Reflect.deleteProperty(document, Symbol.for("opensesame.formReader"));
+      return window.standardCheck(url, "change");
+    }, url);
+    expect(unread).toBe("wait");
     for (const [prompt, expected] of [
       ['<input type="password" autocomplete="current-password">', null],
       ['<input type="password">Continue with Google', "provider"],

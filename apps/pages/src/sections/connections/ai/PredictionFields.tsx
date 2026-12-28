@@ -72,6 +72,26 @@ function ConnectionDetails() {
   );
 }
 
+function SpeechConnectionSetup({ family }: Pick<AiConnectionDraft, "family">) {
+  return (
+    <>
+      <p>
+        Testing and saving send your audio to the selected service for
+        transcription. Charges may apply. OpenSesame clears the sample when you
+        save or lock the vault.
+      </p>
+      {isAiRemoteJobFamily(family) ? (
+        <p>
+          We request transcript deletion before accepting results or when you
+          cancel. Leaving or locking may prevent deletion. Processing and
+          charges can continue even after deletion.
+        </p>
+      ) : null}
+      <ConnectionDetails />
+    </>
+  );
+}
+
 export function AiConnectionSetup({ draft, busy, onChange }: Fields) {
   const tokenParameterId = useId();
   if (isAiImageFamily(draft.family))
@@ -86,23 +106,7 @@ export function AiConnectionSetup({ draft, busy, onChange }: Fields) {
       </>
     );
   if (isAiSpeechFamily(draft.family))
-    return (
-      <>
-        <p>
-          Testing and saving send your audio to the selected service for
-          transcription. Charges may apply. OpenSesame clears the sample when
-          you save or lock the vault.
-        </p>
-        {isAiRemoteJobFamily(draft.family) ? (
-          <p>
-            We request transcript deletion before accepting results or when you
-            cancel. Leaving or locking may prevent deletion. Processing and
-            charges can continue even after deletion.
-          </p>
-        ) : null}
-        <ConnectionDetails />
-      </>
-    );
+    return <SpeechConnectionSetup family={draft.family} />;
   if (draft.family === "replicate_predictions")
     return (
       <>
