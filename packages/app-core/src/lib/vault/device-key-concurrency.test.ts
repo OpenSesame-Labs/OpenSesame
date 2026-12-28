@@ -4,7 +4,6 @@
  * waits on a key being published into it.
  */
 
-/** @vitest-environment jsdom */
 import {
   createItem,
   deviceKeyField,
@@ -25,10 +24,10 @@ import {
   tombFileKey,
   vfsFlush,
 } from "../vfs.js";
-import { bodyPortOf } from "./store-device-key.js";
+/** @vitest-environment jsdom */
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
-
-const PASSWORD = "correct horse battery staple";
+import { bodyPortOf } from "./store-device-key.js";
 
 function wipe(): void {
   for (const path of [
@@ -71,12 +70,12 @@ async function settled(store: VaultStore): Promise<void> {
 async function twoTabs() {
   const a = new VaultStore();
   openTabs.push(a);
-  await a.create(PASSWORD);
+  await sealTestVault(a);
   await settled(a);
   const b = new VaultStore();
   openTabs.push(b);
   b.rehydrate();
-  await b.unlock(PASSWORD);
+  await b.unlockWithPasskey();
   return { a, b };
 }
 
@@ -84,7 +83,7 @@ async function nextVisit(): Promise<VaultStore> {
   const c = new VaultStore();
   openTabs.push(c);
   c.rehydrate();
-  await c.unlock(PASSWORD);
+  await c.unlockWithPasskey();
   return c;
 }
 
@@ -138,7 +137,7 @@ describe("deleting a vault while a key is being published into it", () => {
 
   it("settles both: neither waits on the other", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await settled(store);
     const field = deviceKeyField(await genuineRecord(Date.now() - 1000));
 
@@ -158,7 +157,7 @@ describe("deleting a vault while a key is being published into it", () => {
 
   it("settles both when the delete is asked for first", async () => {
     const store = new VaultStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await settled(store);
     const field = deviceKeyField(await genuineRecord(Date.now() - 1000));
 
