@@ -21,6 +21,7 @@ import {
   unwrapExportedVaultKey,
   vaultFileFormat,
 } from "./offline-backup-file.js";
+import { backupKey, sealTestVault } from "./passkey.test-support.js";
 import { VaultStore } from "./store.js";
 
 const original = { ...offlineBackupFileSeams };
@@ -108,17 +109,22 @@ describe("offline backup file", () => {
     );
   });
 
-  it("round-trips a PIN vault through the backup the Export key writes", async () => {
+  it("round-trips a passkey vault with a PIN enrolled through the backup the Export key writes", async () => {
     const source = new VaultStore();
-    await source.createWithPin("48291037");
+    await sealTestVault(source);
+    await source.enrollPin("48291037");
     await source.saveItem(createItem("account", "Export Me"));
     const file = offlineBackupFile(source.getSnapshot());
     expect(file.text).not.toContain("Export Me");
     const sealed = sealedVaultText(file.text);
     await source.destroy();
     const target = new VaultStore();
-    await target.createWithPin("13579246");
-    expect(await target.importSealed(sealed, "48291037")).toBe(1);
+    await sealTestVault(target);
+    await target.enrollPin("13579246");
+    await expect(target.importSealed(sealed, "48291037")).rejects.toThrow(
+      /passkey/,
+    );
+    expect(await target.importSealed(sealed, await backupKey(sealed))).toBe(1);
     expect(target.getSnapshot().items[0]?.name).toBe("Export Me");
     await target.destroy();
   });
