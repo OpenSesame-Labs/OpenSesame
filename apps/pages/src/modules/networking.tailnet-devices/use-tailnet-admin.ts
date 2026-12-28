@@ -74,9 +74,16 @@ async function readAll(admin: TailnetAdmin): Promise<Loaded> {
   };
 }
 
-export function useTailnetAdmin(admin: TailnetAdmin) {
+function usePairingRevision(admin: TailnetAdmin) {
   // Re-render when the pairing moves; the target itself is read fresh.
-  useSyncExternalStore(admin.subscribe, () => admin.target()?.revision ?? -1);
+  return useSyncExternalStore(
+    admin.subscribe,
+    () => admin.target()?.revision ?? -1,
+  );
+}
+
+export function useTailnetAdmin(admin: TailnetAdmin) {
+  const revision = usePairingRevision(admin);
   const target = admin.target();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
@@ -87,10 +94,7 @@ export function useTailnetAdmin(admin: TailnetAdmin) {
 
   const load = useCallback(async () => {
     const current = ++generation.current;
-    if (!admin.target()) {
-      setLoaded(null);
-      return;
-    }
+    if (revision === -1 || !admin.target()) return;
     try {
       const read = await readAll(admin);
       if (current !== generation.current) return;
@@ -110,22 +114,21 @@ export function useTailnetAdmin(admin: TailnetAdmin) {
         ),
       );
     }
-  }, [admin]);
+  }, [admin, revision]);
 
-  // Read now, and again whenever a pairing is made, forgotten or swapped for
-  // another vault's.
+  // Discard results for the previous vault when the pairing changes.
   useEffect(() => {
-    const unsubscribe = admin.subscribe(() => {
-      setError("");
-      void load();
-    });
+    setError("");
+    setLoaded(null);
+    if (revision === -1) setArmed(null);
     return () => {
       generation.current += 1;
-      unsubscribe();
     };
-  }, [admin, load]);
+  }, [revision]);
 
-  useVisibleRefresh(load);
+  // Pairing revisions wake the view immediately. The daemon has no push
+  // channel for remote device, key and audit changes.
+  useVisibleRefresh(load, { enabled: !!target, fallbackMs: 60_000 });
 
   /** Run one change; read everything again; land focus where asked. */
   async function run<T>(
