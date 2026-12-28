@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { catalogProvider } from "@opensesame/app-core/lib/connector-catalog.js";
 import {
   DEVICE_CONNECTOR_KEYS,
@@ -21,6 +22,8 @@ import {
   createProject,
   setActiveProject,
 } from "@opensesame/app-core/lib/projects.js";
+import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import { createItem } from "@opensesame/vault-core";
@@ -37,7 +40,6 @@ import { createActivation } from "../../../modules/activation.js";
 import { bindNativeApiRuntime } from "../../../modules/connectors.external/native-api-runtime.js";
 import { bindNativeRuntime } from "../../../modules/connectors.external/native-runtime.js";
 import { createTestContext } from "../../../modules/test-context.js";
-import { sealWithPasskey } from "../passkey-backup.test-support.js";
 import { ConnectorSettingsPage } from "../SettingsPage.js";
 import { declareConnectionsTutorial } from "../tutorial.test-support.js";
 
@@ -51,7 +53,7 @@ const parameters = {
   backup_branch: "backup/encrypted",
 };
 beforeEach(async () => {
-  fixture = await nativeGithubBackupFixture();
+  fixture = await nativeGithubBackupFixture(sealRuntimeVault);
   const test = createTestContext();
   const ctx = {
     ...test.ctx,
@@ -131,7 +133,7 @@ async function targetVault() {
   const project = await createProject(`GitHub restore ${crypto.randomUUID()}`);
   await setActiveProject(project.id);
   vaultStore.loadActiveProjectScope();
-  await vaultStore.createWithPasskey();
+  await sealTestVault(vaultStore);
   await vaultStore.enrollPin("68391527");
   const kept = createItem("note", "Keep destination note");
   await vaultStore.saveItem(kept);
@@ -141,7 +143,7 @@ async function targetVault() {
   return { kept, identity };
 }
 it("configures, cold reloads, backs up and restores through shared forms into a different passkey vault", async () => {
-  await sealWithPasskey("83619472");
+  await vaultStore.enrollPin("83619472");
   const source = createItem("secret", "Mounted GitHub source");
   source.value = "mounted-github-ciphertext-canary";
   await vaultStore.saveItem(source);
