@@ -1,7 +1,9 @@
 import { createDecipheriv } from "node:crypto";
 import { createItem, readVaultFile } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readDeviceRows } from "./device-connector-records.js";
 import { ensureDeviceIdentityKey } from "./device-identity-key.js";
+import { kvFlush } from "./kv.js";
 import type { nativeBitbucketBackupFixture } from "./native-bitbucket-backup.test-support.js";
 import type { nativeCodebergBackupFixture } from "./native-codeberg-backup.test-support.js";
 import { readNativeConnector } from "./native-connector-store.js";
@@ -14,6 +16,7 @@ import {
   backUpVaultToSecretBackend,
   restoreVaultFromSecretBackend,
 } from "./secret-backends/backup-transfer.js";
+import type { SecretBackendItem } from "./secret-backends/types.js";
 import { sealTestVault, testVaultKey } from "./vault/passkey.test-support.js";
 import { VaultStore, vaultStore } from "./vault/store.js";
 import { vfsFlush } from "./vfs.js";
@@ -30,7 +33,7 @@ async function destination() {
   return { vault, kept, identity };
 }
 
-export async function verifyRestore(
+async function verifyRestore(
   handle: SecretBackendBackupHandle,
   id: string,
   notes: string,
@@ -122,6 +125,11 @@ type Repository<F extends Fixture, T extends { branch: string }> = {
   edit: (fixture: F) => Promise<void>;
 };
 
+type Prepared = {
+  handle: SecretBackendBackupHandle;
+  backup: { id: string };
+  stored: SecretBackendItem;
+};
 export function repositoryBackup<
   F extends Fixture,
   T extends { branch: string },
@@ -162,6 +170,19 @@ export function repositoryBackup<
     return { entry, handle, backup, stored };
   }
 
+  async function restore() {
+    await vaultStore.enrollPin("83619472");
+    const { entry, handle, backup, stored } = await prepared();
+    const blob = fixture.state.files.get(backup.id);
+    expect(blob).toBeDefined();
+    expect(blob?.bytes.toString()).not.toContain(entry.value);
+    expect(blob?.bytes.toString()).not.toContain(spec.token);
+    expect(JSON.stringify(readDeviceRows())).not.toContain(spec.token);
+    await kvFlush();
+    expect([...fixture.local.files.values()].join()).not.toContain(spec.token);
+    await verifyRestore(handle, backup.id, stored.notes, entry);
+    return backup.id;
+  }
   const current = () => fixture;
   const invalidTarget = () =>
     spec.connect(
@@ -173,6 +194,9 @@ export function repositoryBackup<
     current,
     open,
     prepared,
+    restore,
+    conflict: (field: "sha" | "last_commit_id" | "commit") =>
+      exerciseConflict(fixture, prepared, field),
     invalidTarget,
     tasks,
     edit: () => spec.edit(fixture),
@@ -293,4 +317,58 @@ function testValidation({ current, open, invalidTarget }: Runtime) {
     ).rejects.toMatchObject({ code: "configuration" });
     expect(fixture.state.requests).toHaveLength(count);
   });
+}
+
+async function exerciseConflict(
+  fixture: Fixture,
+  prepared: () => Promise<Prepared>,
+  field: "sha" | "last_commit_id" | "commit",
+) {
+  const { handle, backup, stored } = await prepared();
+  const { updateItem: update } = handle.backend;
+  if (!update) throw new Error("Missing native CAS update");
+  // Bitbucket checks the branch parent even for an unchanged payload.
+  let notes = stored.notes;
+  if (field !== "commit") {
+    await vaultStore.saveItem(createItem("note", "Later edit"));
+    const later = await backUpVaultToSecretBackend(handle, "Later backup");
+    notes = (await handle.backend.getItem(later.id, handle.session)).notes;
+  }
+  const input = (revision?: string) => ({
+    ...createInput(notes),
+    fields: { [field]: revision ?? "" },
+  });
+  const original = input(stored.fields?.[field]);
+  const updated = await update(backup.id, original, handle.session);
+  const revision = updated.fields?.[field];
+  expect(revision).not.toBe(stored.fields?.[field]);
+  await expect(
+    update(backup.id, original, handle.session),
+  ).rejects.toMatchObject({ code: "configuration" });
+  fixture.state.race = true;
+  await expect(
+    update(backup.id, input(revision), handle.session),
+  ).rejects.toMatchObject({ code: "configuration" });
+  if (field === "commit") {
+    expect(
+      "received" in fixture.state &&
+        fixture.state.received.some((row) => row.status === 409),
+    ).toBe(true);
+  } else {
+    const blob = fixture.state.files.get(backup.id);
+    const head = blob && ("sha" in blob ? blob.sha : blob.lastCommit);
+    expect(head).not.toBe(revision);
+  }
+  expect((await handle.backend.getItem(backup.id, handle.session)).notes).toBe(
+    updated.notes,
+  );
+  const parts = backup.id.slice("backups/".length, -".json".length).split("-");
+  vi.spyOn(crypto, "randomUUID").mockImplementation(
+    () => `${parts[0]}-${parts[1]}-${parts[2]}-${parts[3]}-${parts[4]}`,
+  );
+  await expect(
+    backUpVaultToSecretBackend(handle, "Collision"),
+  ).rejects.toMatchObject({ code: "configuration" });
+
+  return stored.fields?.[field];
 }
