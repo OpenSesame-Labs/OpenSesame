@@ -46,6 +46,16 @@ function land(target: Element | null | undefined): void {
 }
 
 /**
+ * Land on `target` if the keyboard was lost. A browser drops focus from a
+ * disabled field only when it next draws, so a form that settles sooner keeps
+ * it: the target already holds the keyboard, and only has to be seen.
+ */
+function landOrReveal(target: Element | null | undefined): void {
+  if (stranded()) land(target);
+  else if (target && target === document.activeElement) revealClear(target);
+}
+
+/**
  * Land on `at()` when `phase` changes and the keyboard was lost with the old
  * state. The first render is an arrival, which the frame around the screen
  * already owns.
@@ -57,7 +67,7 @@ export function useLandOnChange(phase: string, at: LandAt): void {
   useEffect(() => {
     if (seen.current === phase) return;
     seen.current = phase;
-    if (stranded()) land(target.current());
+    landOrReveal(target.current());
   }, [phase]);
 }
 
@@ -73,6 +83,6 @@ export function useLandWhenSettled(busy: boolean, at: LandAt): void {
   useEffect(() => {
     const settled = was.current && !busy;
     was.current = busy;
-    if (settled && stranded()) land(target.current());
+    if (settled) landOrReveal(target.current());
   }, [busy]);
 }
