@@ -2,7 +2,7 @@
 import { expect } from "@playwright/test";
 import { nativeVisit } from "./native-browser-catalog-journey.mjs";
 import { NATIVE_AI_MODEL_PROVIDER_IDS } from "./native-browser-catalog-projection.mjs";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 
 export async function nativeVerifiedCapture(page, path) {
   await page
@@ -106,7 +106,7 @@ export async function nativeApiForgetJourney(
   );
   authority.state.expectedDocuments.add(page.url());
   await page.reload();
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   // Arriving again at a provider with no connection is a first connection: a
   // model provider draws its Add sheet, every other provider its page.
   await (modelProvider

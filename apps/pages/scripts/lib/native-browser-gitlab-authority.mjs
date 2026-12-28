@@ -80,7 +80,7 @@ export async function routeNativeGitlabAuthority(context, harness, callback) {
     }
     harness.check(
       headers.authorization === `Bearer ${access}`,
-      "GitLab account query uses the PIN-sealed provider grant",
+      "GitLab account query uses the passkey-sealed provider grant",
     );
     return publicAuthorityReply(route, {
       id: 7,
