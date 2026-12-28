@@ -5,7 +5,11 @@ import {
   AZURE_FIXTURE_KEY,
 } from "./ai-connection-http-fixture.mjs";
 import { ensureModelsOff } from "./enable-capabilities.mjs";
-import { addCapabilities, lockVault, unlockWithPin } from "./pages-journey.mjs";
+import {
+  addCapabilities,
+  lockVault,
+  unlockWithPasskey,
+} from "./pages-journey.mjs";
 
 const CASES = [
   {
@@ -228,7 +232,7 @@ async function cancelStream(context, api, lock) {
         .click();
     await expect.poll(() => held.closed).toBe(true);
     held.release();
-    if (lock) await unlockWithPin(page);
+    if (lock) await unlockWithPasskey(page);
     await api.open(page, base, entry.providerId);
     await expect(
       page
@@ -316,7 +320,7 @@ async function forget(context, api, selected) {
   await expect(inference.locator(`option[value="${selected}"]`)).toHaveCount(0);
   await api.beforeReload();
   await page.reload({ waitUntil: "networkidle" });
-  await unlockWithPin(page);
+  await unlockWithPasskey(page);
   await api.visit(page, base, "settings/features/ai/support.local-ai");
   await expect(inference).toBeVisible();
   await expect(inference.locator(`option[value="${selected}"]`)).toHaveCount(0);
@@ -343,7 +347,7 @@ async function forget(context, api, selected) {
   expect(fixture.requests).toHaveLength(before);
   check(
     true,
-    `${width}: durable Forget removes only owning Token/Features option across cold PIN reload with no inference`,
+    `${width}: durable Forget removes only owning Token/Features option across cold reload with no inference`,
   );
 }
 function checkCors(context) {
