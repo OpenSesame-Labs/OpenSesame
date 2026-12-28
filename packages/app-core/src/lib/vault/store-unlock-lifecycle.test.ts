@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { kvGet } from "../kv.js";
 import * as trustedUnlock from "../trusted-unlock.js";
 import { vfsFlush } from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, WrongPasswordError } from "./store.js";
 import {
   NEXT_PASSWORD,
   PASSWORD,
   installStoreOperationsFixture,
   newStore,
-  unlockedStore,
+  passkeyStore,
 } from "./store-ops.fixture.js";
 import { enrollTotp } from "./store-totp.fixture.js";
 import * as unlockMethods from "./unlock-methods.js";
@@ -19,7 +20,7 @@ installStoreOperationsFixture();
 describe("VaultStore TOTP challenge flow", () => {
   async function totpVault() {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const uri = await enrollTotp(store);
     const secret = new URL(uri).searchParams.get("secret");
     if (!secret) throw new Error("expected totp secret");
@@ -33,7 +34,7 @@ describe("VaultStore TOTP challenge flow", () => {
   it("rejects a wrong authenticator code and counts it", async () => {
     const { store } = await totpVault();
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
 
     await expect(reopened.confirmTotp("000000")).rejects.toBeInstanceOf(
@@ -43,10 +44,10 @@ describe("VaultStore TOTP challenge flow", () => {
     expect(store.isUnlocked()).toBe(false);
   });
 
-  it("cancelling the challenge drops back to the password prompt", async () => {
+  it("cancelling the challenge drops back to the locked prompt", async () => {
     await totpVault();
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(true);
     reopened.cancelTotpChallenge();
     expect(reopened.getSnapshot().awaitingSecondStep).toBe(false);
@@ -56,7 +57,7 @@ describe("VaultStore TOTP challenge flow", () => {
   it("rejects confirmTotp after cancel even when verification was in flight", async () => {
     const { code } = await totpVault();
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     let releaseVerification: () => void = () => {};
     let markVerificationStarted: () => void = () => {};
     const verificationStarted = new Promise<void>((resolve) => {
@@ -89,7 +90,7 @@ describe("VaultStore TOTP challenge flow", () => {
   it("does not activate when cancelTotpChallenge lands during second-step completion", async () => {
     const { code } = await totpVault();
     const reopened = newStore();
-    await reopened.unlock(PASSWORD);
+    await reopened.unlockWithPasskey();
     const read = vi
       .spyOn(trustedUnlock, "readTrustedUnlock")
       .mockImplementation(async () => {
@@ -108,7 +109,7 @@ describe("VaultStore TOTP challenge flow", () => {
   });
 
   it("demands a primary unlock before any code is checked", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     store.lock();
     await expect(store.confirmTotp("123456")).rejects.toThrow(
       /primary unlock method first/,
@@ -117,22 +118,19 @@ describe("VaultStore TOTP challenge flow", () => {
 });
 
 describe("VaultStore unlock method management", () => {
-  it("round-trips enrollPassword after the password was removed", async () => {
-    const store = await unlockedStore();
+  it("cannot add a password even after a PIN is enrolled", async () => {
+    const store = await passkeyStore();
     await store.enrollPin("48291037");
-    await store.removePassword();
+    await expect(store.enrollPassword(NEXT_PASSWORD)).rejects.toThrow(
+      /passkey/,
+    );
     expect(store.getSnapshot().header?.wrap).toBeUndefined();
-
-    await store.enrollPassword(NEXT_PASSWORD);
     store.lock();
-
-    const reopened = newStore();
-    await reopened.unlock(NEXT_PASSWORD);
-    expect(reopened.getSnapshot().status).toBe("unlocked");
+    await newStore().unlockWithPasskey();
   });
 
   it("removes an enrolled PIN and no-ops when there is none", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     await store.removePin(); // nothing enrolled: no throw, no change
 
     await store.enrollPin("48291037");
@@ -147,22 +145,15 @@ describe("VaultStore unlock method management", () => {
     );
   });
 
-  it("keeps the last primary unlock method when removing a PIN", async () => {
-    const store = await unlockedStore();
-    await store.enrollPin("48291037");
-    await store.removePassword();
-    await expect(store.removePin()).rejects.toThrow(/at least one primary/);
-  });
-
-  it("no-ops removing passkey or TOTP that were never enrolled", async () => {
-    const store = await unlockedStore();
-    await store.removePasskey();
+  it("keeps the only passkey and ignores absent TOTP", async () => {
+    const store = await passkeyStore();
+    await expect(store.removePasskey()).rejects.toThrow(/at least one primary/);
     await store.removeTotp();
-    expect(store.getSnapshot().header?.unlocks).toBeUndefined();
+    expect(store.getSnapshot().header?.unlocks?.passkey).toBeDefined();
   });
 
   it("removes an enrolled TOTP gate", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     await enrollTotp(store);
     expect(store.getSnapshot().header?.unlocks?.totp).toBeDefined();
     await store.removeTotp();
@@ -172,57 +163,36 @@ describe("VaultStore unlock method management", () => {
   it("requires an unlocked vault to change unlock methods", async () => {
     const store = newStore();
     await expect(store.enrollPin("48291037")).rejects.toThrow(/Unlock/);
-    await expect(store.enrollPassword(NEXT_PASSWORD)).rejects.toThrow(/Unlock/);
+    await expect(store.enrollPassword(NEXT_PASSWORD)).rejects.toThrow(
+      /passkey/,
+    );
     await expect(store.beginTotpEnrollment()).rejects.toThrow(/Unlock/);
   });
 });
 
-describe("VaultStore.changeMasterPassword", () => {
-  it("re-keys the vault and retires the old password", async () => {
-    const store = await unlockedStore();
-    await store.changeMasterPassword(PASSWORD, NEXT_PASSWORD, "horses");
-    store.lock();
-
-    const reopened = newStore();
-    await expect(reopened.unlock(PASSWORD)).rejects.toBeInstanceOf(
-      WrongPasswordError,
-    );
-    await reopened.unlock(NEXT_PASSWORD);
-    expect(reopened.getSnapshot().status).toBe("unlocked");
-    expect(reopened.getSnapshot().header?.hint).toBe("horses");
-  });
-
-  it("rejects the wrong current password and a weak next one", async () => {
-    const store = await unlockedStore();
-    await expect(
-      store.changeMasterPassword("wrong current password", NEXT_PASSWORD),
-    ).rejects.toBeInstanceOf(WrongPasswordError);
-    await expect(
-      store.changeMasterPassword(PASSWORD, "aaaaaaaaaaaa"),
-    ).rejects.toThrow(/too easy to guess/);
-  });
-
-  it("has nothing to re-key on a device with no vault", async () => {
+describe("VaultStore typed sealing is forbidden", () => {
+  it("rejects passwords and PINs without publishing a new vault", async () => {
     const store = newStore();
-    await expect(
-      store.changeMasterPassword(PASSWORD, NEXT_PASSWORD),
-    ).rejects.toThrow(/no vault to re-key/);
+    await expect(store.create(PASSWORD)).rejects.toThrow(/passkey/);
+    await expect(store.createWithPin("48291037")).rejects.toThrow(/passkey/);
+    expect(store.getSnapshot().header).toBeNull();
   });
-
-  it("has no master password to change once it was removed", async () => {
-    const store = await unlockedStore();
-    await store.enrollPin("48291037");
-    await store.removePassword();
+  it("rejects a password rekey without changing the passkey", async () => {
+    const store = await passkeyStore();
+    const header = store.getSnapshot().header;
     await expect(
       store.changeMasterPassword(PASSWORD, NEXT_PASSWORD),
-    ).rejects.toThrow(/no master password/);
+    ).rejects.toThrow(/passkey/);
+    expect(store.getSnapshot().header).toEqual(header);
+    store.lock();
+    await newStore().unlockWithPasskey();
   });
 });
 
 describe("VaultStore prefs and idle auto-lock", () => {
   it("persists prefs across instances — readable again once unlocked", async () => {
     const store = newStore();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     store.setPrefs({ theme: "dark", lockOnHide: true });
     // setPrefs persists on the write chain; a reload boundary is where the write must have landed.
     await vfsFlush();
@@ -232,7 +202,7 @@ describe("VaultStore prefs and idle auto-lock", () => {
     // them, so defaults stand until unlock.
     const locked = newStore();
     expect(locked.getSnapshot().prefs.theme).toBe("system");
-    await locked.unlock(PASSWORD);
+    await locked.unlockWithPasskey();
     expect(locked.getSnapshot().prefs.theme).toBe("dark");
     expect(locked.getSnapshot().prefs.lockOnHide).toBe(true);
   });
@@ -240,7 +210,7 @@ describe("VaultStore prefs and idle auto-lock", () => {
   it("locks after the configured idle window", async () => {
     vi.useFakeTimers();
     try {
-      const store = await unlockedStore();
+      const store = await passkeyStore();
       store.setPrefs({ autoLockMinutes: 1 });
       expect(store.isUnlocked()).toBe(true);
 
@@ -255,7 +225,7 @@ describe("VaultStore prefs and idle auto-lock", () => {
   it("stays unlocked while the operator keeps using the vault", async () => {
     vi.useFakeTimers();
     try {
-      const store = await unlockedStore();
+      const store = await passkeyStore();
       store.setPrefs({ autoLockMinutes: 1 });
 
       vi.advanceTimersByTime(30_000);
@@ -285,7 +255,7 @@ describe("VaultStore prefs and idle auto-lock", () => {
 
 describe("VaultStore authenticator enrollment", () => {
   it("writes the gate only once a code from the app matches", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     const uri = await store.beginTotpEnrollment();
     expect(uri.startsWith("otpauth://totp/")).toBe(true);
     // Nothing on disk yet: the seed is an offer until a code proves the scan.
@@ -302,7 +272,7 @@ describe("VaultStore authenticator enrollment", () => {
   });
 
   it("refuses to confirm with no enrollment in progress, and forgets a cancelled one", async () => {
-    const store = await unlockedStore();
+    const store = await passkeyStore();
     await expect(store.confirmTotpEnrollment("123456")).rejects.toThrow(
       /Start authenticator enrollment/,
     );
