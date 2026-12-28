@@ -56,7 +56,14 @@ describe("opt-in native forms", () => {
     expect(
       await vault.confirmForm({ ...ctx, runId: "different" }, handle),
     ).toBe(false);
+    expect(await vault.beginSubmission(ctx)).toBe(true);
+    expect(await vault.beginSubmission(ctx)).toBe(false);
+    expect(await vault.candidates()).toMatchObject([{ review: "uncertain" }]);
+    expect(await vault.generate(ctx, `candidate:${crypto.randomUUID()}`)).toBe(
+      false,
+    );
     expect(await vault.confirmForm(ctx, handle)).toBe(true);
+    expect(await vault.candidates()).toMatchObject([{ review: "verified" }]);
     expect(await vault.promote(ctx, handle)).toBe(true);
     expect((await vault.getEntry(RP))?.standard).toEqual(standard);
   });
