@@ -14,17 +14,15 @@ import { kvGet, kvSet } from "../kv.js";
 export const VAULT_RESET_RUNS_KEY = "password-reset.vault-runs.v1";
 
 export type VaultResetRunPhase =
-  | "queued"
-  | "in-progress"
-  | "needs-you"
-  | "done"
-  | "failed";
+  "queued" | "in-progress" | "needs-you" | "done" | "failed";
 
 export type VaultResetRunRecord = {
   scope: string;
   itemId: string;
   phase: VaultResetRunPhase;
   updatedAt: string;
+  /** Stable across phase changes. */
+  startedAt: string;
   detail: string | null;
   /** Host rotation job id for this run, when the hand-off was accepted. */
   runId: string | null;
@@ -59,6 +57,11 @@ function parseRecord(value: BoundaryValue): VaultResetRunRecord | null {
   if (!isJsonObject(value)) return null;
   if (!isString(value.scope) || !isString(value.itemId)) return null;
   if (!isString(value.phase) || !isString(value.updatedAt)) return null;
+  if (
+    !isString(value.startedAt) ||
+    !Number.isFinite(Date.parse(value.startedAt))
+  )
+    return null;
   const phase = value.phase;
   if (
     phase !== "queued" &&
@@ -80,6 +83,7 @@ function parseRecord(value: BoundaryValue): VaultResetRunRecord | null {
     itemId: value.itemId,
     phase,
     updatedAt: value.updatedAt,
+    startedAt: value.startedAt,
     detail,
     runId: isString(value.runId) ? value.runId : null,
   };
@@ -114,11 +118,19 @@ export function setVaultResetRunPhase(
   runId?: string | null,
 ): VaultResetRunRecord {
   const existing = vaultResetRunFor(scope, itemId);
+  const continuing =
+    existing &&
+    phase !== "queued" &&
+    existing.phase !== "failed" &&
+    (runId === undefined ||
+      existing.runId === null ||
+      existing.runId === runId);
   const next: VaultResetRunRecord = {
     scope,
     itemId,
     phase,
     updatedAt: now.toISOString(),
+    startedAt: continuing ? existing.startedAt : now.toISOString(),
     detail,
     runId: runId === undefined ? (existing?.runId ?? null) : runId,
   };
