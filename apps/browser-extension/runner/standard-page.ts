@@ -209,13 +209,10 @@ export function pfStandard(
     );
     return !!hit && el.contains(hit) && el.isConnected && el.form === form;
   };
+  const unchanged = (seen: StandardField[]) =>
+    fields.length === seen.length && fields.every((f, i) => same(f, seen[i]));
   const el = nodes[action.index];
-  if (
-    !el ||
-    fields.length !== action.expected.length ||
-    !fields.every((f, i) => same(f, action.expected[i]))
-  )
-    return "stop";
+  if (!el || !unchanged(action.expected)) return "stop";
   if (action.type === "check")
     return task === "change" && holds(() => action.value) ? "ok" : "stop";
   if (!reachable(el)) return "stop";
