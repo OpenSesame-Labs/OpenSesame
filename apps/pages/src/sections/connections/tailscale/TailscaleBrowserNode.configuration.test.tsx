@@ -9,7 +9,7 @@ import {
 import {
   deferred,
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import {
   type TailscaleBrowserNode as Node,
@@ -28,10 +28,11 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TailscaleBrowserNode } from "./TailscaleBrowserNode.js";
+
 let fixture: Awaited<ReturnType<typeof runtimeFixture>>;
 let release = () => {};
 beforeEach(async () => {
-  fixture = await runtimeFixture();
+  fixture = await runtimeFixture(sealRuntimeVault);
 });
 afterEach(async () => {
   cleanup();
@@ -124,7 +125,7 @@ it("saves shared route controls without starting a runtime and restores them aft
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   render(<TailscaleBrowserNode ready online />);
   expect(screen.getByLabelText("Approved exit node ID")).toHaveProperty(
     "value",
@@ -295,7 +296,7 @@ it("saves shared peer controls, restores exact CA/peer fields cold, and withdraw
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   render(<TailscaleBrowserNode ready online />);
   expect(screen.getByLabelText("Native HTTPS route")).toHaveProperty(
     "value",
