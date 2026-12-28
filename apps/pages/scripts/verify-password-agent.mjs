@@ -110,7 +110,9 @@ try {
       .getByRole("button", { name: "Password options", exact: true })
       .click();
     await page.getByLabel("Password generator").selectOption("manual");
-    await page.getByLabel("Include pepper", { exact: true }).uncheck();
+    await page
+      .getByLabel("Type part of the password yourself", { exact: true })
+      .uncheck();
     const passwordInput = page.getByLabel("Password", { exact: true });
     const passwordInputId = await passwordInput.getAttribute("id");
     assert.ok(passwordInputId?.endsWith("-password"));
