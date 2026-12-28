@@ -10,9 +10,7 @@
 import { maybePage } from "../ports.js";
 
 export type DirectSocketAvailability =
-  | "available"
-  | "unavailable"
-  | "unprompted";
+  "available" | "unavailable" | "unprompted";
 
 type TcpOpen = {
   readonly readable: ReadableStream<Uint8Array>;
@@ -71,7 +69,7 @@ type UdpCtor = new (options: {
   multicastAllowAddressSharing?: boolean;
 }) => UdpSocket;
 
-type DirectSocketsHost = {
+export type DirectSocketsHost = {
   TCPSocket?: TcpCtor;
   TCPServerSocket?: TcpServerCtor;
   UDPSocket?: UdpCtor;
