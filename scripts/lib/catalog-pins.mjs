@@ -11,7 +11,7 @@ export const catalogPins = Object.freeze({
   "catalog-optional-identity.ts":
     "ffc64484d56453b4042d45683b199aef9d51f7a7a5fc455b4ec0ee3de2cd9c3f",
   "catalog-optional-services.ts":
-    "faa9f7610284353bdbc94f3efdfa15e88a1f2524dc36f9e0c65845947dc9f254",
+    "7eebde26ad9062f75b015258c772441da9231c4f14f6f2e55a333af55547bdcd",
   "catalog-optional-plugins.ts":
     "7ce183851256614f5dffdf8b066772e4c6a0003ce2d282e5c4c51de3b11eeb48",
   catalogValue:
