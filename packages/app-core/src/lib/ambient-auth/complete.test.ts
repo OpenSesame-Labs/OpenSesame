@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryStorage } from "../../test-host.js";
 import { completeAmbientIfPresent } from "./complete.js";
 import { providerConnectionKey } from "./provider.js";
 import {
@@ -45,16 +47,7 @@ function pending(state: string, issuer: string) {
 
 describe("completeAmbientIfPresent", () => {
   beforeEach(() => {
-    const memory = new Map<string, string>();
-    vi.stubGlobal("localStorage", {
-      getItem: (key: string) => memory.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        memory.set(key, value);
-      },
-      removeItem: (key: string) => {
-        memory.delete(key);
-      },
-    });
+    vi.stubGlobal("localStorage", memoryStorage());
     useTransactionStore(createMemoryTransactionStore());
   });
 
