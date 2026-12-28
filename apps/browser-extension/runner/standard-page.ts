@@ -18,6 +18,8 @@ export type FormAction = {
 );
 export type Observation = StandardField[] | "wait" | "stop" | "ok";
 
+export type ChangeReceipt = { navigationFrom: number | null };
+
 type Control = HTMLButtonElement | HTMLInputElement;
 type FormReader = (
   url: string,
@@ -140,7 +142,7 @@ export function pfStandard(
   url: string,
   task: FormTask,
   action?: FormAction,
-): Observation {
+): Observation | ChangeReceipt {
   // The document can be replaced after the reader is injected. Nothing has been
   // read or pressed then, so the caller may look again.
   const read = window.opensesameForm?.(url, task) ?? "wait";
@@ -167,31 +169,40 @@ export function pfStandard(
     nodes.every(
       (n) => !(n instanceof HTMLInputElement) || n.value === value(n),
     );
-  const click = (el: Control, candidate: string, username?: string) => {
+  // Dispatch is synchronous. A native form still has a server round trip
+  // ahead of it when click() returns. A JS submit can cancel navigation.
+  const submit = (el: Control): ChangeReceipt => {
+    const events: Event[] = [];
+    const capture = (event: Event) => events.push(event);
+    form.addEventListener("submit", capture, true);
+    try {
+      el.click();
+    } finally {
+      form.removeEventListener("submit", capture, true);
+    }
+    const leaving = events.some((event) => !event.defaultPrevented);
+    return { navigationFrom: leaving ? performance.timeOrigin : null };
+  };
+  const click = (el: Control, sent: Extract<FormAction, { type: "click" }>) => {
     if (
       !(el instanceof HTMLButtonElement) ||
       fields.some((f) => f.disabled || (f.kind !== "button" && !f.filled)) ||
       !form.checkValidity() ||
-      !holds((input) => (input.type === "password" ? candidate : username))
+      !holds((n) => (n.type === "password" ? sent.candidate : sent.username))
     )
       return "stop";
-    if (task === "login") {
-      // A symbol on this isolated-world wrapper cannot mark a replacement
-      // form, even if it uses identical markup. Never persist page content.
-      Object.defineProperty(el, Symbol.for("opensesame.pendingLogin"), {
-        configurable: true,
-        value: true,
-      });
-    }
+    if (task === "change") return submit(el);
+    // A symbol on this isolated-world wrapper cannot mark a replacement
+    // form, even if it uses identical markup. Never persist page content.
+    const pending = Symbol.for("opensesame.pendingLogin");
+    Object.defineProperty(el, pending, { configurable: true, value: true });
     el.click();
     return "ok";
   };
   const fill = (el: Control, value: string) => {
     if (!(el instanceof HTMLInputElement) || el.value || !value) return "stop";
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )?.set;
+    const native = HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(native, "value")?.set;
     if (!setter) return "stop";
     setter.call(el, value);
     el.dispatchEvent(
@@ -213,11 +224,8 @@ export function pfStandard(
       inline: "nearest",
       behavior: "instant",
     });
-    const rect = el.getBoundingClientRect();
-    const hit = document.elementFromPoint(
-      rect.left + rect.width / 2,
-      rect.top + rect.height / 2,
-    );
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
     return !!hit && el.contains(hit) && el.isConnected && el.form === form;
   };
   const unchanged = (seen: StandardField[]) =>
@@ -227,8 +235,7 @@ export function pfStandard(
   if (action.type === "check")
     return task === "change" && holds(() => action.value) ? "ok" : "stop";
   if (!reachable(el)) return "stop";
-  if (action.type === "click")
-    return click(el, action.candidate, action.username);
+  if (action.type === "click") return click(el, action);
   return fill(el, action.value);
 }
 
@@ -293,5 +300,20 @@ export function pfAccount(url: string, username: string) {
         !!(alert.innerText.trim() || alert.getAttribute("aria-label")?.trim()),
     ) &&
     !/\b(captcha|verification code|passkey)\b/i.test(visible)
+  );
+}
+
+// Isolated-world read only. Disappearance of the change form permits the
+// separate login check. It never establishes that the credential works.
+export function pfChangeFinished(origin: string, from: number | null) {
+  if (
+    window.top !== window ||
+    location.origin !== origin ||
+    document.readyState !== "complete"
+  )
+    return false;
+  if (from !== null && performance.timeOrigin === from) return false;
+  return !document.querySelector(
+    'input[type="password"][autocomplete="new-password"],[aria-busy="true"]',
   );
 }

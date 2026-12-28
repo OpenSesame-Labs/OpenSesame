@@ -265,6 +265,9 @@ for (let idCase = first; idCase < last; idCase++)
           }
           if (fixture.recover) {
             expect(tokenInvalid).toBe(true);
+            expect(fixture.times.attempts).toBeGreaterThanOrEqual(
+              fixture.times.changed ?? Number.POSITIVE_INFINITY,
+            );
             expect(fixture.status()).toMatchObject({
               emails: 1,
               executor: "rotation-web",
@@ -279,7 +282,7 @@ for (let idCase = first; idCase < last; idCase++)
           }
         }
       } finally {
-        fixture.close();
+        await fixture.close();
         await rm(directory, { recursive: true, force: true, maxRetries: 5 });
       }
     },
