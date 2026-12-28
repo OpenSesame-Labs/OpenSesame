@@ -18,7 +18,6 @@ import {
   UPSTREAM,
   beginSignIn,
   catalogSettled,
-  chooseSealMethod,
   continueAsGuest,
   endSession,
   goFirstRunSignIn,
@@ -63,20 +62,22 @@ describe("UnlockScreen — first run", () => {
     v.methods = ["password"];
     v.preferred = "password";
     v.host = { ok: true };
+    vi.stubGlobal("PublicKeyCredential", class {});
     for (const fn of Object.values(v.store)) fn.mockReset();
     v.store.create.mockResolvedValue(undefined);
     v.store.createWithPasskey.mockResolvedValue(undefined);
     v.store.createWithPin.mockResolvedValue(undefined);
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("seals with a passkey without asking for a master password", async () => {
     render(<UnlockScreen />);
     goLocalOnly();
-    expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Use a passkey" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
     expect(screen.queryByLabelText(/Master password/)).toBeNull();
     expect(submitButton().getAttribute("aria-label")).toContain(
@@ -91,30 +92,7 @@ describe("UnlockScreen — first run", () => {
     expect(v.store.create).not.toHaveBeenCalled();
   });
 
-  it("seals with a PIN without asking for a master password", async () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.queryByLabelText(/Master password/)).toBeNull();
-    expect(submitButton().getAttribute("aria-label")).toContain(
-      "Create vault with PIN",
-    );
-    expect(submitButton().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
-    fireEvent.click(submitButton());
-    await waitFor(() =>
-      expect(v.store.createWithPin).toHaveBeenCalledWith("48291037"),
-    );
-    expect(v.store.create).not.toHaveBeenCalled();
-  });
-
-  it("hides passkey and falls back to a PIN when WebAuthn cannot run", () => {
+  it("fails closed when WebAuthn cannot run", () => {
     v.host = {
       ok: false,
       reason: "Passkeys need a DNS hostname.",
@@ -123,8 +101,8 @@ describe("UnlockScreen — first run", () => {
     render(<UnlockScreen />);
     goLocalOnly();
     expect(screen.queryByRole("tab", { name: "Passkey" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
     // A password is never offered to seal a new vault (ADR 0180).
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
@@ -147,14 +125,8 @@ describe("UnlockScreen — first run", () => {
     await waitFor(() =>
       expect(v.store.createWithPasskey).toHaveBeenCalledTimes(1),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "PIN" }));
-    await waitFor(() =>
-      expect(
-        overlapCast<unknown, HTMLInputElement>(
-          screen.getByLabelText("Device PIN"),
-        ).disabled,
-      ).toBe(false),
-    );
+    fireEvent.click(screen.getByRole("tab", { name: "Security key" }));
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
     expect(listNotices().filter((n) => n.kind === "status")).toEqual([]);
     expect(v.store.create).not.toHaveBeenCalled();
   });
@@ -162,55 +134,27 @@ describe("UnlockScreen — first run", () => {
   it("never offers a master password to seal a new vault", () => {
     render(<UnlockScreen />);
     goLocalOnly();
-    expect(
-      screen.getByRole("heading", { name: "Use a passkey or PIN" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Use a passkey" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Passkey" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "PIN" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "PIN" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Password" })).toBeNull();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
   });
 
-  it("keeps the PIN seal disabled until the PIN and its twin line up", () => {
-    render(<UnlockScreen />);
-    goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291038" },
-    });
-    expect(submitButton().disabled).toBe(true);
-    expect(v.store.createWithPin).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
-    expect(submitButton().disabled).toBe(false);
-  });
-
   it("shows create failures inline", async () => {
-    v.store.createWithPin.mockRejectedValue(
+    v.store.createWithPasskey.mockRejectedValue(
       new Error("storage quota exceeded"),
     );
     render(<UnlockScreen />);
     goLocalOnly();
-    chooseSealMethod("PIN");
-    fireEvent.change(screen.getByLabelText("Device PIN"), {
-      target: { value: "48291037" },
-    });
-    fireEvent.change(screen.getByLabelText("Confirm PIN"), {
-      target: { value: "48291037" },
-    });
     fireEvent.click(submitButton());
     await expectSaidOnForm("storage quota exceeded");
   });
 
-  it("offers the no-key road on first run as the local seal", () => {
+  it("never silently creates a vault on first run as the local seal", () => {
     render(<UnlockScreen />);
     goLocalOnly();
-    chooseSealMethod("PIN");
-    expect(screen.getByLabelText("Device PIN")).toBeTruthy();
+    expect(screen.queryByLabelText("Device PIN")).toBeNull();
     expect(v.store.createWithPasskey).not.toHaveBeenCalled();
     expect(v.store.createWithPin).not.toHaveBeenCalled();
   });

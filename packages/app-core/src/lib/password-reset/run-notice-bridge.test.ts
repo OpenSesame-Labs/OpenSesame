@@ -190,6 +190,24 @@ describe("reset run notice bridge", () => {
     expect(listNotices()).toHaveLength(0);
   });
 
+  it("wakes for a new job and stops requesting runs after failure", async () => {
+    vi.useFakeTimers();
+    clearVaultResetRunsForTest();
+    const host = deps([], "failed");
+    const stop = startResetRunNoticeBridge(host);
+    try {
+      expect(host.listAgentRuns).not.toHaveBeenCalled();
+      trackedRun();
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(host.getRotationJob).toHaveBeenCalledTimes(1);
+      expect(host.listAgentRuns).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
   it("publishes no effects when stopped during a pending Host response", async () => {
     trackedRun();
     let answer!: (runs: AgentRunView[]) => void;

@@ -5,8 +5,8 @@ import {
   withdrawSelfAuthenticator,
 } from "./auth-flow-enroll.mjs";
 import { lock } from "./auth-flow-nav.mjs";
-import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { waitOpen } from "./pages-journey.mjs";
+
+import { sealLocalOnly } from "./pages-journey.mjs";
 
 /** The vault screen, given the time a cold route takes to draw it. */
 async function vaultShown(page) {
@@ -15,7 +15,7 @@ async function vaultShown(page) {
   return vault.isVisible();
 }
 
-/** Journey 2: a PIN-sealed vault enrolls MFA directly. */
+/** Journey 2: a passkey-sealed vault enrolls MFA directly. */
 export async function pinMfaJourney({
   browser,
   newPage,
@@ -23,7 +23,7 @@ export async function pinMfaJourney({
   snap,
   goSecurity,
   setStep,
-  PIN,
+
   ORIGIN,
   BASE,
   text,
@@ -32,14 +32,7 @@ export async function pinMfaJourney({
   const { page, context } = await newPage(browser);
   setStep("2-pin");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  await openDeviceKeyForm(page);
-  await page.waitForTimeout(500);
-  await page.getByRole("tab", { name: "PIN" }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Create vault with PIN" }).click();
-  await waitOpen(page);
-  await remindMeLater(page);
+  await sealLocalOnly(page);
   check(await vaultShown(page), "sealed device landed inside the app");
   await goSecurity(page);
   await page
@@ -73,13 +66,15 @@ export async function pinMfaJourney({
   await lock(page);
   const locked = await snap(page, "2-pin-locked");
   check(
-    (await page.getByRole("tab", { name: "PIN" }).count()) === 1 &&
+    (await page.getByRole("tab", { name: "Passkey" }).count()) === 1 &&
       (await page.getByRole("tab", { name: "Password" }).count()) === 0,
-    "only the PIN tab is offered",
+    "only the passkey tab is offered",
   );
   check(/2 · Authenticator code/.test(locked), "step 2 announced");
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
   await page.waitForTimeout(5000);
   await finishUnlockWithCode(page, secret, "2-pin", {
     check,

@@ -57,7 +57,7 @@ describe("the rail's context menu", () => {
     expect(touch("touchmove", 140, 101).defaultPrevented).toBe(true);
   });
 
-  it("lists trash/ and every config.yaml only once hidden items are shown", () => {
+  it("lists trash/ and every config.yaml only once hidden items are shown", async () => {
     const { container } = renderShell("/vault", <ContextMenuLayer />);
     expect(container.querySelector('a[href="/vault?f=trash"]')).toBeNull();
 
@@ -82,7 +82,7 @@ describe("the rail's context menu", () => {
     fireEvent.contextMenu(prompt);
     fireEvent.click(within(menu()).getByRole("menuitem", { name: "Settings" }));
     fireEvent.click(screen.getByRole("treeitem", { name: "Settings" }));
-    fireEvent.click(screen.getByRole("treeitem", { name: "General" }));
+    fireEvent.click(await screen.findByRole("treeitem", { name: "General" }));
     const config = screen.getByRole("treeitem", { name: "config.yaml" });
     expect(config.getAttribute("href")).toBe("/settings?file=config.yaml");
     expect(config.className).toContain("railtree__row--hidden");
@@ -95,10 +95,10 @@ describe("the rail's context menu", () => {
     ).toBe("true");
   });
 
-  it("marks where you are in a hidden config.yaml, and Open goes where Enter goes", () => {
+  it("marks where you are in a hidden config.yaml, and Open goes where Enter goes", async () => {
     renderShell("/settings/security?file=config.yaml", <ContextMenuLayer />);
     // The directory is closed, so it stands in for the file inside it.
-    const security = screen.getByRole("treeitem", { name: "Security" });
+    const security = await screen.findByRole("treeitem", { name: "Security" });
     expect(security.getAttribute("aria-selected")).toBe("true");
 
     // Opened while hidden items were shown, it stays drawn once they are not.
@@ -113,9 +113,11 @@ describe("the rail's context menu", () => {
     );
   });
 
-  it("offers a settings directory its config.yaml even while it is hidden", () => {
+  it("offers a settings directory its config.yaml even while it is hidden", async () => {
     renderShell("/settings", <ContextMenuLayer />);
-    fireEvent.contextMenu(screen.getByRole("treeitem", { name: "Security" }));
+    fireEvent.contextMenu(
+      await screen.findByRole("treeitem", { name: "Security" }),
+    );
     fireEvent.click(
       within(menu()).getByRole("menuitem", { name: "Open config.yaml" }),
     );
@@ -206,7 +208,7 @@ describe("the rail's context menu", () => {
     ).toBeTruthy();
   });
 
-  it("roots the tree in a session directory from the session prompt's menu", () => {
+  it("roots the tree in a session directory from the session prompt's menu", async () => {
     const { container } = renderShell("/vault", <ContextMenuLayer />);
     // The two session-level directories are not rail rows.
     expect(screen.queryByRole("treeitem", { name: "Settings" })).toBeNull();
@@ -235,6 +237,7 @@ describe("the rail's context menu", () => {
     expect(screen.queryByRole("treeitem", { name: "Vault" })).toBeNull();
     // Opening the rooted directory lists its categories.
     fireEvent.click(settingsRow);
+    await screen.findByRole("treeitem", { name: "Security" });
     expect(
       container.querySelector('a[href="/settings/security"]'),
     ).toBeTruthy();
