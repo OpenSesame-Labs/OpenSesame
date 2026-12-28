@@ -88,13 +88,8 @@ export function HumanDriving(props: {
   const [step, setStep] = useState<ClaimedStep | null>(null);
   const { act, client, runId } = props;
   return (
-    <>
-      <p>
-        The browser session is yours — the agent cannot drive while you hold it.
-        Complete the challenge in the live session, then hand back. Anything you
-        do is recorded as your segment of the ceremony; passwords are never
-        shown or stored here.
-      </p>
+    <details>
+      <summary>Additional steps</summary>
       {step === null ? (
         <button
           type="button"
@@ -123,6 +118,6 @@ export function HumanDriving(props: {
           }
         />
       )}
-    </>
+    </details>
   );
 }

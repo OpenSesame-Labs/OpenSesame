@@ -11,7 +11,7 @@ import {
   type ControlTransition,
   authorizeHost,
 } from "@opensesame/app-core/lib/host-authorization.js";
-import { hostBase, hostFetch } from "@opensesame/app-core/lib/identity.js";
+import { hostBase } from "@opensesame/app-core/lib/identity.js";
 import type { JsonValue } from "@opensesame/os-domain";
 import { z } from "zod";
 import {
@@ -21,6 +21,7 @@ import {
   hostHookRecordSchema,
   hostHookRecordsSchema,
 } from "./host-run-schemas.js";
+import { resetHostFetch } from "./reset-host.js";
 
 export type AgentRun = {
   id: string;
@@ -78,10 +79,15 @@ const PARKED = new Set(["awaiting_human", "suspended"]);
 export function takeoverActions(run: AgentRun): TakeoverAction[] {
   if (run.closed_at) return [];
   if (PARKED.has(run.control_state)) return ["take"];
-  if (run.control_state === "human_driving") return ["release", "claim"];
-  if (["handoff_requested", "resume_requested"].includes(run.control_state))
-    return [];
-  return ["handoff"];
+  if (run.control_state === "human_driving") {
+    if (
+      run.lease_expires_at &&
+      !(Date.parse(run.lease_expires_at) > Date.now())
+    )
+      return ["release"];
+    return ["release", "claim"];
+  }
+  return run.control_state === "agent_driving" ? ["handoff"] : [];
 }
 
 /** The outcome tag a step may be answered with (besides `failed`). */
@@ -176,15 +182,19 @@ export function createTakeoverClient(deps: TakeoverDeps) {
       if (reply.status < 200 || reply.status >= 300)
         throw new Error("The Host refused that outcome.");
     },
-    listHookRecords: async (runId: string): Promise<HookRecord[]> => {
+    listHookRecords: async (
+      runId: string,
+      pages: 1 | 2 = 1,
+    ): Promise<HookRecord[]> => {
       const records: HookRecord[] = [];
       let after: number | null = null;
-      for (let page = 0; page < 100; page += 1) {
+      for (let page = 0; page < pages; page += 1) {
         const cursor = after === null ? "" : `&after=${after}`;
         const reply = await deps.get(
           `${base(runId)}/hook-records?limit=20${cursor}`,
         );
-        if (reply.status < 200 || reply.status >= 300) return records;
+        if (reply.status < 200 || reply.status >= 300)
+          throw new Error("Reopen reset history to try again.");
         const parsed = hostHookRecordsSchema.safeParse(await reply.json());
         if (!parsed.success || parsed.data.run_id !== runId) return records;
         const body = parsed.data;
@@ -196,7 +206,7 @@ export function createTakeoverClient(deps: TakeoverDeps) {
         if (body.has_more !== true || !next.success) return records;
         after = next.data;
       }
-      throw new Error("The run record exceeded the pagination bound.");
+      return records;
     },
   };
 }
@@ -212,7 +222,7 @@ export function createHostTakeoverClient(): TakeoverClient {
         options.headers = { "content-type": "application/json" };
         options.body = JSON.stringify(body);
       }
-      const response = await hostFetch(path, options);
+      const response = await resetHostFetch(path, options);
       return {
         status: response.status,
         json: async () => z.json().parse(await response.json()),

@@ -64,7 +64,8 @@ export const capabilityRuntime: CapabilityRuntime = {
         );
       const id = tracked()?.itemId;
       const login = state.items.find((item) => item.id === id);
-      if (login?.kind !== "account" || !login.resetEmailId) return;
+      if (login?.kind !== "account" || !login.resetEmailId)
+        throw new Error("No linked mailbox. Open your inbox.");
       const active = () =>
         !activation.disposed() &&
         vaultStore.getSnapshot().status === "unlocked" &&
