@@ -66,13 +66,21 @@ describe("integration compiles only the impacted graph", () => {
     }
   });
 
-  it("limits trunk qualification to workflow inventory, PR admission and the Pages network gate", () => {
+  it("limits trunk qualification to workflow inventory, PR admission, passkey sealing and the Pages network gate", () => {
     const scope = "node scripts/quality/pr-scope-gate.mjs --pr";
     const admission = source
       .split(/\n {6}- /)
       .filter((step) => step.includes(scope));
     expect(admission).toHaveLength(1);
     expect(admission[0]).toContain("if: github.event_name == 'pull_request'\n");
+    // ADR 0235: every run enforces the sealing rule, so its step has no condition.
+    const sealing =
+      "node --test apps/pages/server/test/passkey-sealing.test.mjs";
+    const enforced = source
+      .split(/\n {6}- /)
+      .filter((step) => step.includes(sealing));
+    expect(enforced).toHaveLength(1);
+    expect(enforced[0]).not.toMatch(/\n {8}(?:if|continue-on-error):/);
     const commands = source
       .split(/\n {6}- /)
       .map((step) => {
@@ -87,6 +95,7 @@ describe("integration compiles only the impacted graph", () => {
       .join("\n")
       .replaceAll(trunkInventoryCommand, "")
       .replace(scope, "")
+      .replace(sealing, "")
       .replace("npm run verify:network:ci", "");
     expect(source).toContain(trunkInventoryCommand);
     expect(commands).not.toMatch(

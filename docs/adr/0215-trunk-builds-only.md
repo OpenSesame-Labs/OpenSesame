@@ -33,6 +33,10 @@ workspace exports. A script-only PR can select the TypeScript job for
 that check with an empty build plan. Push and merge-group builds retain
 their existing selection rules.
 
+Every trunk run also enforces the passkey-only sealing rule of
+[ADR 0235](0235-passkey-only-vault-sealing.md). It reads source text and
+builds nothing.
+
 Development delivery retains the full TypeScript/Postgres suite and immutable
 artifact smoke. Prerelease retains browser/native/profile coverage, budgets,
 sync authorization and autofill. Release qualification retains mutation and
