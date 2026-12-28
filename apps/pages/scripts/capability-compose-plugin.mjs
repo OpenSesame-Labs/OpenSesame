@@ -41,9 +41,11 @@ import {
 import {
   chunkName,
   firstLoadGroup,
+  gateGroup,
   installChunkName,
   mergeable,
   partitionable,
+  sharedEntryGroup,
 } from "./lib/code-splitting.mjs";
 import { itemTypePackChunk } from "./lib/item-type-pack-chunks.mjs";
 import { walk } from "./lib/verify-dist-checks.mjs";
@@ -119,20 +121,21 @@ function installCodeSplitting(build, state) {
       }
       return previous ? previous(id, api) : undefined;
     });
+    const eligible = (id) =>
+      mergeable(id) &&
+      ["core", "shared"].includes(state.classify(id).classification);
+    const entries = namedInputs(rollupOptions.input) ?? {};
+    const callbacks = Object.entries(entries)
+      .filter(([key]) => key !== "main")
+      .map(([, path]) => path);
+    const gate = toPosix(resolve(state.appRoot, "src/app-root.tsx"));
     output.codeSplitting.groups.push(
-      firstLoadGroup(
-        callbackPages(rollupOptions.input),
-        (id) => mergeable(id) && state.classify(id).classification === "core",
-      ),
+      sharedEntryGroup(entries.main, callbacks, eligible),
+      firstLoadGroup(callbacks, eligible),
+      gateGroup(gate, Object.values(entries).map(toPosix), eligible),
     );
   }
 }
-
-/** The sign-in callback pages: every entry that is not the app. */
-const callbackPages = (input) =>
-  Object.entries(namedInputs(input) ?? {})
-    .filter(([name]) => name !== "main")
-    .map(([, file]) => file);
 
 /**
  * A value as a JavaScript string literal for generated module source.

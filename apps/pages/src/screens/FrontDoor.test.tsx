@@ -26,7 +26,7 @@ import { identityHookSeams } from "../bindings/identity.js";
 import { expectInTray } from "../components/tray.test-support.js";
 
 /**
- * The front door (ADR 0232): one form that makes a vault from a password, and
+ * The front door (ADR 0232): one form that makes a vault from a passkey, and
  * a link for every other start. No sign-in: a device with no vault has nothing
  * to sign in to. Its contract is the arrival — what is on the screen, in which
  * order, and where the keyboard lands — because the links only open screens
@@ -121,7 +121,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the front door", () => {
-  it("asks for a password and has one main button", () => {
+  it("asks for a passkey and has one main button", () => {
     renderDoor();
     expect(
       screen.getByRole("heading", { level: 1, name: "Create your vault" }),
@@ -143,7 +143,7 @@ describe("the front door", () => {
       "Try it without saving",
       "Import passwords from a file",
       "Join a session",
-      "Use a passkey or PIN instead",
+      "Choose a passkey device",
       "Choose features first",
     ].map((name) => names.indexOf(name));
     expect(order).not.toContain(-1);
@@ -153,10 +153,12 @@ describe("the front door", () => {
     expect(screen.queryByLabelText("Email or organization")).toBeNull();
   });
 
-  it("lands the keyboard on the password, even where an Identity API exists", () => {
+  it("lands the keyboard on the create button, even where an Identity API exists", () => {
     state.identityApi = "https://id.example.com";
     renderDoor();
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Create my vault" }),
+    );
   });
 
   it("opens each other way to start", () => {
@@ -165,7 +167,7 @@ describe("the front door", () => {
     for (const [name, opened] of [
       ["Choose features first", props.onOpenSetup],
       ["Join a session", props.onOpenJoin],
-      ["Use a passkey or PIN instead", props.onUseDeviceKey],
+      ["Choose a passkey device", props.onUseDeviceKey],
       ["Sign in instead", onSignIn],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name }));

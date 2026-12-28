@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import {
+  beginMakingVault,
   discardPendingImport,
   holdPendingImport,
   peekPendingImport,
 } from "@opensesame/app-core/lib/vault/pending-import.js";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const applyImport = vi.hoisted(() => vi.fn());
@@ -38,6 +39,23 @@ afterEach(() => {
 });
 
 describe("a file chosen at the door, once the vault it was for is open", () => {
+  it("keeps the file across remounts during passkey setup", async () => {
+    const done = beginMakingVault();
+    const file = makeFile("app.env", "API_KEY=sk-123\n");
+    holdPendingImport(file);
+    try {
+      render(<ImportKey />).unmount();
+      expect(peekPendingImport()).toBe(file);
+      render(<ImportKey />);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      act(done);
+    }
+    expect(
+      await screen.findByRole("dialog", { name: "Import items" }),
+    ).toBeTruthy();
+    expect(peekPendingImport()).toBeNull();
+  });
   it("opens the Import sheet on it without another choice", async () => {
     holdPendingImport(makeFile("app.env", "API_KEY=sk-123\nOTHER_TOKEN=abc\n"));
     render(<ImportKey />);

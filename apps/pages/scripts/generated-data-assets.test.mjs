@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { unpackGeneratedJson } from "@opensesame/app-core/lib/generated-json.js";
 import { test } from "vitest";
-import { unpackGeneratedJson } from "../../../packages/app-core/src/lib/generated-json.ts";
 import { isJsonObject, isString } from "../../../scripts/lib/json-boundary.mjs";
 import {
   generatedDataAssets,
@@ -249,8 +249,15 @@ test.each(inputs)(
   },
 );
 
-test("the build plugin emits every included asset once", () => {
+test("gate data stays synchronous and every other asset is emitted once", () => {
   const emitted = [];
+  const inline = new Set();
+  function check(input, code) {
+    if (code.includes("await fetch(")) return;
+    assert.doesNotMatch(code, /ROLLUP_FILE_URL_|await response/);
+    assert.match(code, /JSON.parse/);
+    inline.add(input.assetName);
+  }
   const plugin = generatedDataAssets();
   plugin.buildStart();
   for (const input of inputs) {
@@ -265,6 +272,7 @@ test("the build plugin emits every included asset once", () => {
       input.source,
       input.path,
     );
+    check(input, result.code);
     assert.match(result.code, new RegExp(input.exportName));
   }
   for (const input of jsonInputs) {
@@ -278,9 +286,14 @@ test("the build plugin emits every included asset once", () => {
       },
       resolved,
     );
+    check(input, loaded.code);
     assert.match(loaded.code, /export default value/);
   }
-  assert.equal(emitted.length, inputs.length);
+  assert.ok(inline.has("generated-data/capability-catalog.json"));
+  assert.ok(inline.has("generated-data/spec-conformance-password-policy.json"));
+  assert.ok(!inline.has("generated-data/connector-catalog.json"));
+  assert.equal(emitted.length + inline.size, inputs.length);
+  assert.equal(new Set(emitted.map((a) => a.name)).size, emitted.length);
   assert.ok(emitted.every((asset) => asset.type === "asset"));
 });
 
