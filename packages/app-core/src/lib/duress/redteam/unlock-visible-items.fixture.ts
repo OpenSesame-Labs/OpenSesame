@@ -14,6 +14,7 @@ import { unlockWithPasswordAfterDuressGate } from "../../../screens/unlock/unloc
 import { plainAccount } from "../../account.test-support.js";
 import { kvGet } from "../../kv.js";
 import { LAST_VAULT_KEY } from "../../last-vault.js";
+import { sealTestVault } from "../../vault/passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "../../vault/store.js";
 import {
   BODY_PATH,
@@ -83,7 +84,7 @@ export type Seeded = {
 /** A real personal vault with the items the test is about, left OPEN. */
 export async function openVault(): Promise<Seeded> {
   const store = new VaultStore();
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const netflix: AccountItem = {
     ...plainAccount("Netflix", "netflix-pw-4417", {
       username: "me@example.test",
