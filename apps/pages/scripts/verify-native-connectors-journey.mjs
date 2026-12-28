@@ -24,7 +24,7 @@ import {
   routeNativeInstanceAuthority,
 } from "./lib/native-browser-instance-journey.mjs";
 import { NATIVE_REPRESENTATIVE_API_IDS } from "./lib/native-browser-provider-fixtures.mjs";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { prepareTwoTabs } from "./lib/pages-journey.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,7 +58,7 @@ try {
     await routeNativeAzureSecretsAuthority(context, authority, harness);
     expectedFailures.push(nativeExpectedFailures(harness, page, authority));
     await page.goto(`${origin}${base}`);
-    await sealWithPin(page);
+    await prepareTwoTabs(page);
     await nativeEnableConnections(page, base);
     const rows = await nativeCatalogJourney(page, harness, {
       base,

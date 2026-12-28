@@ -7,7 +7,7 @@ import {
   nativeEnableConnections,
   nativeVisit,
 } from "./lib/native-browser-catalog-journey.mjs";
-import { sealWithPin, unlockWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly, unlockWithPasskey } from "./lib/pages-journey.mjs";
 import { readAuthorizedSecret } from "./provider-auth-evidence.mjs";
 
 async function connectToken(page, { base, provider, service, token }) {
@@ -77,7 +77,7 @@ export async function proveManualProviderTokens({
   page.on("pageerror", (error) => errors.push(String(error)));
   try {
     await page.goto(`${site.origin}${base}`);
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await nativeEnableConnections(page, base);
     for (const provider of [
       { id: "vault", name: "HashiCorp Vault" },
@@ -108,7 +108,7 @@ export async function proveManualProviderTokens({
           "Manually supplied bearer rests only in ciphertext",
         );
         await page.reload();
-        await unlockWithPin(page);
+        await unlockWithPasskey(page);
         await nativeEnableConnections(page, base);
         await nativeVisit(page, base, `connections/${provider.id}`);
         await expect(
@@ -123,7 +123,7 @@ export async function proveManualProviderTokens({
         await readAuthorizedSecret(page);
         await removeToken(page, service, token);
         await page.reload();
-        await unlockWithPin(page);
+        await unlockWithPasskey(page);
         await nativeEnableConnections(page, base);
         await nativeVisit(page, base, `connections/${provider.id}`);
         await expect(
