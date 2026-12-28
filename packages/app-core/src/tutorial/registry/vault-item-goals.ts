@@ -113,15 +113,18 @@ export const VAULT_ITEM_GOALS: readonly GuideGoalDescriptor[] = [
         'say "Mark items as favorites to find them under the Favorites filter."',
         'navigate "/vault/item"',
         'wait route "/vault/item" timeout=15000',
-        isTouchGuide()
-          ? 'focus "item.favorite" "Select the star to add or remove this item from Favorites." side=bottom'
-          : 'focus "item.favorite" "Select the star to add or remove this item from Favorites. Press . with a row selected to do the same." side=bottom',
+        'focus "item.favorite" "Select the star to add or remove this item from Favorites." side=bottom',
         'wait target "item.favorite" event=activate timeout=60000',
         'navigate "/vault/list"',
         'wait route "/vault/list" timeout=15000',
         ...(narrow ? openFilters("vault.filter.favorites") : []),
         'focus "vault.filter.favorites" "Select Favorites to see your starred items." side=right',
         'wait target "vault.filter.favorites" event=activate timeout=30000',
+        ...(isTouchGuide()
+          ? []
+          : [
+              'success "Press . with a row selected to toggle its star next time."',
+            ]),
         "end",
       ].join("\n");
     },

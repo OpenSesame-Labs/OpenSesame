@@ -172,7 +172,7 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
   },
   {
     id: "app.install",
-    title: "Install this app on the device",
+    title: "Find installation instructions and status",
     routes: ["/settings"],
     requires: ["install.offered"],
     guide: [
@@ -181,8 +181,8 @@ export const CORE_GUIDE_GOALS: readonly GuideGoalDescriptor[] = [
       'wait state "vault.unlocked" is=true timeout=60000',
       'navigate "/settings"',
       'wait route "/settings" timeout=15000',
-      'focus "settings.install" "Select Install to add OpenSesame to this device." side=bottom',
-      'wait state "install.offered" is=false timeout=60000',
+      'focus "settings.install" "This panel shows whether OpenSesame is installed or how to add it using your browser." side=bottom',
+      'wait target "settings.install" event=appear timeout=60000',
       "end",
     ].join("\n"),
   },

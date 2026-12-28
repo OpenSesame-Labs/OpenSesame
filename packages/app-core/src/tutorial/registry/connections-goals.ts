@@ -49,9 +49,9 @@ function chooseProviderStep(
 
 /** On the provider's page: the form, the commit, and the confirmation. */
 const CONNECT_PROVIDER_STEPS: readonly string[] = [
-  'focus "connections.page" "Choose how to sign in and enter the details. Use the links below the form to create a key or app if needed." side=bottom',
-  'wait target "connections.connect.commit" event=ready timeout=60000',
-  'focus "connections.connect.commit" "Connect to verify your details and save them in your vault. Your provider may ask for approval first." side=top',
+  'focus "connections.page" "This page shows the available sign-in methods and links for creating a key or app." side=bottom',
+  'wait target "connections.page" event=appear timeout=60000',
+  'focus "connections.connect.commit" "Enter your details and select Connect. Approve any provider prompt. If already connected, select Next." side=top',
   'wait state "connections.page-connected" is=true timeout=60000',
   'focus "connections.connect.complete" "Setup is complete. Some services check your details on first use." side=bottom',
 ];
@@ -67,9 +67,8 @@ export const CONNECTIONS_GOALS: readonly GuideGoalDescriptor[] = [
       "guide/1",
       'goal "connection.github.setup"',
       'focus "connections.github.method" "Choose GitHub App or a personal access token. The controls below follow the method you choose." side=bottom',
-      'say "Enter the GitHub App name and owner, then install it. For a token, enter a fine-grained token and the backup repository."',
-      'wait target "connections.connect.commit" event=ready timeout=60000',
-      'focus "connections.connect.commit" "Select this to create the app or verify the token. Nothing is saved until GitHub accepts it, and the credential is sealed in your vault." side=top',
+      'say "GitHub App setup uses an app name and owner. Token setup uses a fine-grained token and a backup repository."',
+      'focus "connections.connect.commit" "Enter the details and create the app or verify the token. If GitHub is already connected, select Next." side=top',
       'wait state "connections.page-connected" is=true timeout=60000',
       'focus "connections.github.backup" "Once a repository is chosen, turn on Backup here. Choose to restore or create the first backup. Automatic updates begin after that backup succeeds." side=bottom',
       'wait target "connections.github.backup" event=ready timeout=60000',

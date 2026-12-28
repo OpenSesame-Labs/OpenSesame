@@ -34,9 +34,9 @@ function chooseProviderStep(
 
 /** On the provider's page: the form, the commit, and the confirmation. */
 const CONNECT_PROVIDER_STEPS: readonly string[] = [
-  'focus "connections.page" "Choose how to sign in and enter the details. Use the links below the form to create a key or app if needed." side=bottom',
-  'wait target "connections.connect.commit" event=ready timeout=60000',
-  'focus "connections.connect.commit" "Connect to verify your details and save them in your vault. Your provider may ask for approval first." side=top',
+  'focus "connections.page" "This page shows the available sign-in methods and links for creating a key or app." side=bottom',
+  'wait target "connections.page" event=appear timeout=60000',
+  'focus "connections.connect.commit" "Enter your details and select Connect. Approve any provider prompt. If already connected, select Next." side=top',
   'wait state "connections.page-connected" is=true timeout=60000',
   'focus "connections.connect.complete" "Setup is complete. Some services check your details on first use." side=bottom',
 ];
