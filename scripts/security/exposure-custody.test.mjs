@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   coverageViolations,
@@ -14,26 +13,20 @@ import {
   NATIVE_PROVIDER_CONTRACT,
   NATIVE_PROVIDER_CONTROLS,
 } from "../lib/exposure-native-provider.mjs";
-import {
-  encodeSourceDigest,
-  exposureViolations,
-  parsePolicy,
-  validatePolicy,
-} from "../lib/exposure-policy.mjs";
+import { encodeSourceDigest, validatePolicy } from "../lib/exposure-policy.mjs";
 import {
   POLICY,
+  assertBindings,
   assertBlocked,
   assertCheckerDrift,
+  assertRefChecks,
   assertSourceDrift,
-  gateFixture,
+  assertUnclassifiedHelper,
+  matrix,
+  rules,
+  snapshot,
+  surface,
 } from "./exposure-gate-fixture.mjs";
-
-const baseline = parsePolicy(
-  readFileSync(new URL(`../../${POLICY}`, import.meta.url)),
-);
-const matrix = () => structuredClone(baseline);
-const rules = (value) =>
-  exposureViolations(validatePolicy(value)).map((issue) => issue.rule);
 
 const local = "local-vault-activation";
 const native = "native-provider-custody";
@@ -66,12 +59,6 @@ const lib = "packages/app-core/src/lib/";
 const vault = `${lib}vault/`;
 const localHelper = `${vault}store-unlock-contact.ts`;
 const nativeHelper = `${lib}native-key-result.ts`;
-const snapshot = (...paths) => ({
-  paths: () => paths,
-  mode: () => "100644",
-  read: () => Buffer.alloc(0),
-});
-const surface = (value, id) => value.surfaces.find((item) => item.id === id);
 for (const { id, contract, controls, rule, otherRule, other } of contracts) {
   function fixture() {
     const value = matrix();
@@ -145,18 +132,7 @@ for (const { id, contract, controls, rule, otherRule, other } of contracts) {
   });
 
   test(`${id} must own all implementation and regression bindings`, () => {
-    for (const role of ["implementation", "regressions"]) {
-      for (const path of contract[role]) {
-        const { value, row } = fixture();
-        row[role] = row[role].filter((item) => item !== path);
-        surface(value, other)[role].push(path);
-        const expected = `EM-BINDING: ${id} is missing its ${role} binding ${path}`;
-        assert.ok(
-          coverageViolations(value, snapshot()).includes(expected),
-          expected,
-        );
-      }
-    }
+    assertBindings(id, contract, other);
   });
   test(`${id} helpers cannot borrow an artifact classification`, () => {
     const { value, row } = fixture();
@@ -211,21 +187,8 @@ test("local controls cannot substitute for the existing import controls", () => 
   assert.ok(rules(value).includes("EM-IMPORT-CUSTODY"));
 });
 
-function checkHelper(t, path, bytes) {
-  const f = gateFixture(t);
-  const rule = /EM-COVERAGE: unclassified protected source/u;
-  f.write(path, bytes);
-  assertBlocked(f.run(), rule);
-  f.git(["add", path]);
-  assertBlocked(f.run(["--staged"]), rule);
-  const value = matrix();
-  value.sources[path] = encodeSourceDigest(sha256(Buffer.from(f.read(path))));
-  assert.throws(() => validatePolicy(value), /unbound or invalid source/u);
-  return { f, value, rule };
-}
-
 test("new named helpers need classification even if somebody saves their hash", (t) => {
-  const { f, value } = checkHelper(
+  const { f, value } = assertUnclassifiedHelper(
     t,
     localHelper,
     "export const futureUnlock = () => {};\n",
@@ -323,3 +286,110 @@ test("real local sources and regressions fail on source drift", (t) => {
     `${lib}trusted-unlock-access.test.ts`,
   ]);
 });
+
+const runtime = "apps/pages/src/modules/connectors.external/";
+const nativeSources = [
+  `${lib}native-key-result.ts`,
+  `${lib}native-key-result.tsx`,
+  `${lib}native-key/decode.ts`,
+  `${lib}native-bitwarden-vault/decrypt.ts`,
+  `${lib}native-bitwarden-vault/decrypt.tsx`,
+  `${lib}native-bitwarden-sm-cache.ts`,
+  `${lib}native-tailscale-token/publish.ts`,
+  `${lib}native-tailscale-token/publish.tsx`,
+  `${lib}native-bridge-owner.ts`,
+  `${lib}connector-bridge-client/reply.ts`,
+  `${lib}connector-bridge-client/reply.tsx`,
+  `${lib}native-connector-transport/owner.ts`,
+  `${lib}native-authorization-transport/check.ts`,
+  `${lib}device-connector-records/commit.ts`,
+  `${runtime}native-api-runtime-result.ts`,
+  `${runtime}native-api-runtime-result.tsx`,
+  `${runtime}native-runtime/authority.ts`,
+  `${runtime}bridge-runtime/request.ts`,
+  `${lib}native-api-requests/dispatch.tsx`,
+  `${lib}native-api-operation-output.ts`,
+  `${lib}native-api-resource/publish.tsx`,
+  `${lib}native-oauth-resource-result.tsx`,
+  `${lib}native-oauth-resource-driver/finish.ts`,
+  `${lib}native-oauth-client-config/owner.tsx`,
+  `${lib}native-oauth-commit/guard.ts`,
+  `${lib}vault-credential-custody/current.tsx`,
+  `${lib}secret-backends/runtime-owners/release.ts`,
+  "packages/sdk-browser/src/pkce-verifier.ts",
+  `${runtime}native-oauth-resource-runtime/owner.tsx`,
+];
+
+test("bounded native discovery follows named helpers without reclassifying existing vault support", () => {
+  for (const path of nativeSources)
+    assert.equal(sourceArea(path), native, path);
+  assert.equal(sourceArea(`${lib}kv.ts`), "local-vault-activation");
+  assert.equal(sourceArea(`${lib}__tests__/web-locks-double.ts`), undefined);
+  for (const path of [
+    `${lib}native-keynote.ts`,
+    `${lib}native-tailscalex.ts`,
+    `${lib}connector-bridgeway.ts`,
+    `${lib}native-github-helper.ts`,
+    `${lib}native-key-future.test.ts`,
+    `${lib}native-bitwarden-vault/check.spec.ts`,
+    `${lib}native-bitwarden-vault/check.spec.tsx`,
+    `${lib}native-api-resourceful.ts`,
+    `${lib}native-oauth-resourceful.ts`,
+    `${lib}native-oauth-client-configuration.ts`,
+    `${lib}native-api-requests/read.test.tsx`,
+  ])
+    assert.equal(sourceArea(path), undefined, path);
+});
+
+test("actual native provider implementations and regressions reject unreviewed drift", (t) => {
+  assertSourceDrift(t, [
+    `${lib}native-key-kit.ts`,
+    `${lib}native-key-driver.ts`,
+    `${lib}native-key-http.ts`,
+    `${lib}native-key-state.ts`,
+    `${lib}native-connector-transport.ts`,
+    `${lib}native-connector-store.ts`,
+    `${lib}device-connector-records.ts`,
+    `${lib}native-bitwarden-crypto.ts`,
+    `${lib}native-bitwarden-vault-api.ts`,
+    `${lib}native-tailscale-api.ts`,
+    `${lib}native-bridge.ts`,
+    `${lib}connector-bridge-client.ts`,
+    `${runtime}native-api-runtime.ts`,
+    `${runtime}native-runtime.ts`,
+    `${lib}native-key-lifetime.test.ts`,
+    "apps/pages/scripts/lib/native-browser-auth-field-contract.test.mjs",
+    `${lib}native-api-operations.ts`,
+    `${lib}connect-provider-auth-schema.ts`,
+    `${lib}connect-provider-auth.test.ts`,
+    `${lib}native-api-fingerprint.test.ts`,
+    `${lib}native-api-resource.ts`,
+    `${lib}native-api-resources.ts`,
+    `${lib}native-api-operations.test-support.ts`,
+    `${lib}native-oauth-resource.ts`,
+    `${lib}native-oauth-resource-driver.ts`,
+    `${lib}native-oauth-client-config.ts`,
+    `${lib}native-oauth-client.test-support.ts`,
+    `${lib}native-s3-backup.test-support.ts`,
+    `${lib}native-provider-lifetime.test.ts`,
+    `${runtime}native-oauth-resource-runtime.ts`,
+    "packages/sdk-browser/src/pkce.ts",
+  ]);
+});
+
+for (const path of [
+  nativeHelper,
+  `${lib}native-api-requests/dispatch.tsx`,
+  `${lib}native-oauth-resource-result.tsx`,
+]) {
+  test(`new native helper ${path} is classified in every source snapshot`, (t) => {
+    const { f, rule } = assertUnclassifiedHelper(
+      t,
+      path,
+      "export const futureResult = () => {};\n",
+    );
+    assertRefChecks(f, f.commit("unclassified native helper"), rule, "future");
+  });
+}
+test("the native contract helper participates in index and ref checker equality", (t) =>
+  assertCheckerDrift(t, "scripts/lib/exposure-native-provider.mjs"));
