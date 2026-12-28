@@ -15,11 +15,20 @@
  *   before it is attempted, and the browser would refuse it anyway for want of
  *   a grant.
  */
-import { matchPattern } from "./origin";
-import { pfFill, pfLayout, pfPresence, pfReadDom, pfWaitFor } from "./page-fns";
+import { matchPattern, withinOrigin } from "./origin";
+import {
+  pfBoard,
+  pfControl,
+  pfFill,
+  pfLayout,
+  pfPresence,
+  pfReadDom,
+  pfWaitFor,
+} from "./page-fns";
 import type { Grants, Landed, PagesFactory, StepPages } from "./ports";
 import type { RunnerSettings } from "./settings";
-import { type Tab, injectorFor, loaded, press, stillOf } from "./tab";
+import { pfAccount, pfStandard } from "./standard-page";
+import { type Tab, delay, injectorFor, loaded, press, stillOf } from "./tab";
 
 const LOAD_MS = 30_000;
 const SCRIPTING = "scripting" as const;
@@ -58,6 +67,11 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
   const { inject, onOrigin } = injector;
   return {
     captureSupported: false,
+    standard: (url, task, action) =>
+      action
+        ? inject(pfStandard, [url, task, action], 0)
+        : inject(pfStandard, [url, task], 0),
+    account: (url, username) => inject(pfAccount, [url, username], 0),
     async navigate(url) {
       const done = await loaded(tabId, LOAD_MS, async () => {
         await browser.tabs.update(tabId, { url });
@@ -65,27 +79,69 @@ function pagesForTab(tab: Tab, origin: string): StepPages {
       if (!(await onOrigin())) return "navigation";
       return done ? "ok" : "timeout";
     },
-    async waitFor(selector, timeoutMs = 15_000): Promise<Landed> {
+    async waitFor(
+      selector,
+      timeoutMs = 15_000,
+      enabled = false,
+    ): Promise<Landed> {
+      if (enabled)
+        return inject(pfWaitFor, [selector, timeoutMs, origin, true], 0);
       return inject(pfWaitFor, [selector, timeoutMs, origin], 2);
     },
-    fill: (selector, value) => inject(pfFill, [selector, value, origin], 2),
+    fill: (selector, value, expected) =>
+      inject(
+        pfFill,
+        expected
+          ? [selector, value, origin, expected]
+          : [selector, value, origin],
+        expected ? 0 : 2,
+      ),
     presence: (selector, expected) =>
       inject(pfPresence, [selector, expected, origin], 2),
-    submit: (selector) => press(tabId, injector, selector, origin),
+    board: (selector) => inject(pfBoard, [selector, origin], 0),
+    control: (selector, login) =>
+      login
+        ? inject(pfControl, [selector, origin, login], 0)
+        : inject(pfControl, [selector, origin], 0),
+    submit: (selector, expected) =>
+      press(tabId, injector, selector, origin, expected),
     readDom: (strip) => inject(pfReadDom, [strip, origin], 1),
     layout: () => inject(pfLayout, [origin], 1),
     capture: (maskSelectors) => stillOf(tabId, injector, maskSelectors),
-    async fresh() {
+    async fresh(url) {
+      if (!withinOrigin(url, origin)) return null;
       if (!(await browser.extension.isAllowedIncognitoAccess())) return null;
       const window = await browser.windows.create({
         incognito: true,
-        url: "about:blank",
+        url,
         focused: false,
       });
-      if (!window) return null;
-      const privateTab = window.tabs?.[0]?.id;
-      if (window.id === undefined || privateTab === undefined) return null;
+      if (window?.id === undefined) return null;
       const windowId = window.id;
+      const privateTab = window.tabs?.[0]?.id;
+      // Start the login navigation with the private window. Updating an
+      // unloaded about:blank tab can leave Chrome waiting indefinitely.
+      let ready = false;
+      try {
+        if (privateTab === undefined) return null;
+        const until = Date.now() + LOAD_MS;
+        while (Date.now() < until) {
+          const tab = await browser.tabs.get(privateTab);
+          if (
+            tab.status === "complete" &&
+            tab.url &&
+            withinOrigin(tab.url, origin)
+          ) {
+            ready = true;
+            break;
+          }
+          await delay(50);
+        }
+        if (!ready) return null;
+      } finally {
+        if (!ready)
+          await browser.windows.remove(windowId).catch(() => undefined);
+      }
       return pagesForTab(
         {
           tabId: privateTab,

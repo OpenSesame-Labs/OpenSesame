@@ -32,7 +32,11 @@ export interface RunnerStatus {
   recovery: boolean;
   /** Origins a credential is held for. Names only. */
   credentials: string[];
-  armed: { origin: string; expiresAt: number; granted: boolean }[];
+  armed: {
+    origin: string;
+    expiresAt: number;
+    granted: boolean;
+  }[];
   /** Runs being driven. */
   active: string[];
   candidates: CandidateSummary[];

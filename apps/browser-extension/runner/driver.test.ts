@@ -282,8 +282,8 @@ describe("verify_login", () => {
     const { step, deps } = await setup();
     const waits: number[] = [];
     const fresh = deps.pages.fresh.bind(deps.pages);
-    deps.pages.fresh = async () => {
-      const clean = await fresh();
+    deps.pages.fresh = async (url) => {
+      const clean = await fresh(url);
       if (clean === null) return null;
       const waitFor = clean.waitFor.bind(clean);
       clean.waitFor = (selector, timeoutMs) => {
