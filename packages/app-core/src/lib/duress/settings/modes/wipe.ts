@@ -15,7 +15,7 @@ export const WIPE = {
     "nothing; it reads as a wrong password, after removing the vaults stored in this browser",
   vault: "removed from this browser; restorable only from a backup",
   consent:
-    "I understand this deletes all vaults from this browser. Only a backup can restore them. Traces may remain on disk. A failed unlock or delay may look like refusing to comply and escalate the danger.",
+    "I understand this removes the vaults stored in this browser, not what the disk may still hold. Only a backup I made can restore them. The code fails and how long the refusal takes may differ from a wrong password’s. It may look like refusing to comply and escalate the danger.",
   presentation: "locked",
   input: {
     kind: "confirm",
