@@ -11,7 +11,7 @@ import { resolveChromium } from "./src/browser.js";
 // developer server. 5181 was the retired ceremonies app's (ADR 0140): every
 // ceremony is a Pages route now, so there is one app to preview, here.
 const PORT = 5182;
-const HOST = "127.0.0.1";
+const HOST = "localhost";
 const BASE_URL = `http://${HOST}:${PORT}`;
 
 /**
