@@ -184,7 +184,7 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
         ),
       );
     }
-    return issue();
+    return complete();
   });
   const origin = await listen(server);
   return {
