@@ -52,8 +52,8 @@ export async function measureIdleMotion(page, reduced) {
   };
 }
 
-/** Observe real door progress while submitting the real device PIN. */
-export async function observeDoors(page, pin, screenshot) {
+/** Observe real door progress while submitting the device passkey. */
+export async function observeDoors(page, screenshot) {
   await page.evaluate(() => {
     const pane = document.querySelector(".unlock");
     window.__lockscreenDoorSamples = [];
@@ -70,8 +70,9 @@ export async function observeDoors(page, pin, screenshot) {
     });
     window.__lockscreenDoorObserver = observer;
   });
-  await page.getByLabel("PIN", { exact: true }).fill(pin);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .click();
   await page.waitForFunction(() =>
     window.__lockscreenDoorSamples.some((sample) => sample.shift > 5),
   );

@@ -2,18 +2,18 @@
  * J-CONFLICT: two pages edit one local application. A semantic save in A
  * makes B's save a conflict.
  */
-import {
-  addCapabilities,
-  sealWithPin,
-  unlockWithPin,
-} from "./pages-journey.mjs";
-import { expectInTray } from "./tray-contract.mjs";
 
 import {
   createApplication,
   openApplication,
   openApplications,
 } from "./j-local-application.mjs";
+import {
+  addCapabilities,
+  prepareTwoTabs,
+  unlockSecondTab,
+} from "./pages-journey.mjs";
+import { expectInTray } from "./tray-contract.mjs";
 
 async function registerApp(page, name) {
   const row = await createApplication(page, name);
@@ -46,7 +46,7 @@ export async function walkJConflict({
   snap,
 }) {
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await prepareTwoTabs(page);
   // Identity belongs to a capability: choose it before its rail row exists.
   await addCapabilities(page, [
     "External connectors",
@@ -59,7 +59,7 @@ export async function walkJConflict({
   await snap(page, "J-CONFLICT-registered");
   const pageB = await context.newPage();
   await pageB.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await unlockWithPin(pageB);
+  await unlockSecondTab(pageB);
   await openApplications(pageB);
   const rowB = await openApplication(pageB, "Conflict relying party");
   await rowA
