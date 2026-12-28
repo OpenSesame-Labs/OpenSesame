@@ -1,6 +1,6 @@
 /**
  * Journey 3 of `verify-auth-flow.mjs`: a vault opened from an enrolled
- * protector (ADR 0152). A PIN-sealed vault enrolls a recovery key through
+ * protector (ADR 0152). A passkey-sealed vault enrolls a recovery key through
  * Settings, then an authenticator; it is locked, and the unlock screen must
  * draw exactly the enrolled methods, refuse a wrong key without opening
  * anything, open with the right one — and still ask for the authenticator code
@@ -15,23 +15,13 @@ import {
   readSeed,
   withdrawSelfAuthenticator,
 } from "./auth-flow-enroll.mjs";
-import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
+import { sealLocalOnly } from "./pages-journey.mjs";
 import { readTray } from "./tray-contract.mjs";
 
 const tabs = (page) =>
   page
     .getByRole("tab")
     .evaluateAll((els) => els.map((el) => el.textContent.trim()));
-
-async function sealWithPin(page, pin) {
-  await openDeviceKeyForm(page);
-  await page.waitForTimeout(500);
-  await page.getByRole("tab", { name: "PIN" }).click();
-  await page.getByLabel("Device PIN", { exact: true }).fill(pin);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(pin);
-  await page.getByRole("button", { name: "Create vault with PIN" }).click();
-  await remindMeLater(page);
-}
 
 /** Add a recovery key from Settings and return the secret the page handed over. */
 async function enrollRecoveryKey(page) {
@@ -107,7 +97,7 @@ async function unlockFromRecoveryKey(page, h, { key, seed }) {
   const locked = await snap(page, "3-protector-locked");
   const names = await tabs(page);
   check(
-    names.join(",") === "PIN,Recovery key",
+    names.join(",") === "Passkey,Recovery key",
     `the tabs are exactly the enrolled methods (${names.join(", ")})`,
   );
   check(
@@ -181,7 +171,8 @@ async function preferRecoveryKey(page, h) {
   check(/^Unlock$/m.test(reloaded), "a reload lands on Unlock");
   const selected = await recoveryTab.getAttribute("aria-selected");
   check(
-    (await tabs(page)).join(",") === "PIN,Recovery key" && selected === "true",
+    (await tabs(page)).join(",") === "Passkey,Recovery key" &&
+      selected === "true",
     "after a reload the tabs and the preference are still the enrolled ones",
   );
   check(
@@ -191,11 +182,11 @@ async function preferRecoveryKey(page, h) {
 }
 
 export async function protectorJourney(h) {
-  const { browser, newPage, setStep, lock, PIN, ORIGIN, BASE } = h;
+  const { browser, newPage, setStep, lock, ORIGIN, BASE } = h;
   const { page, context } = await newPage(browser);
   setStep("3-protector");
   await page.goto(`${ORIGIN}${BASE}`, { waitUntil: "networkidle" });
-  await sealWithPin(page, PIN);
+  await sealLocalOnly(page);
   const secrets = await enrollBoth(page, h);
   await lock(page);
   await unlockFromRecoveryKey(page, h, secrets);

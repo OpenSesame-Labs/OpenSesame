@@ -2,28 +2,18 @@
  * The unlock screen a phone sees for a vault with an enrolled recovery key
  * (ADR 0152): the extra tab, its field, and the second tab row all measured
  * against the touch contract — the 44px keys, the 16px field, nothing hidden
- * in a strip. A PIN vault is sealed in the touch context, a recovery key
+ * in a strip. A passkey vault is sealed in the touch context, a recovery key
  * is enrolled from Settings, and the vault is locked; every stop is audited
  * by the walk's own `audit`, so a regression here fails the same gate.
  */
 import fs from "node:fs";
 import { emulateFilePickers } from "./file-pickers.mjs";
-import { openDeviceKeyForm, remindMeLater } from "./front-door.mjs";
-import { waitOpen } from "./pages-journey.mjs";
+
+import { sealLocalOnly } from "./pages-journey.mjs";
 
 export const PIN = "48291037";
 
-/** The no-account road behind the door, sealed with a device PIN (ADR 0180). */
-export async function sealWithPin(page) {
-  await openDeviceKeyForm(page);
-  await page.waitForTimeout(500);
-  await page.getByRole("tab", { name: "PIN" }).tap();
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Create vault with PIN" }).tap();
-  await waitOpen(page);
-  await remindMeLater(page);
-}
+export { sealLocalOnly };
 
 /** Settings › Security, reached the way a thumb does. */
 async function openSecurity(page, openTab) {
@@ -44,7 +34,7 @@ export async function protectorUnlockStops(
   // still writes and closes the actual generated key before committing.
   await emulateFilePickers(page.context());
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  await sealWithPin(page);
+  await sealLocalOnly(page);
   await openSecurity(page, openTab);
   harness.setStep(stop("unlock-protectors"));
   const add = page.getByRole("button", { name: "Add key protection method" });

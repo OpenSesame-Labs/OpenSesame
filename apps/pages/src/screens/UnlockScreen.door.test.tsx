@@ -134,7 +134,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
-  it("walks to a passkey and to sign-in, and back to creation from each", () => {
+  it("walks to a passkey and to sign-in, and back to creation from each", async () => {
     fresh();
     render(<UnlockScreen />);
     const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
@@ -147,7 +147,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     goFirstRunSignIn();
     expect(heading()).toBe("Sign in");
     fireEvent.click(
-      screen.getByRole("button", { name: "Use without an account" }),
+      await screen.findByRole("button", { name: "Use without an account" }),
     );
     expect(heading()).toBe("Create your vault");
   });
@@ -266,7 +266,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     };
   }
 
-  it("offers the join road beside setup on every deployment, opening the live join's consent", () => {
+  it("offers the join road beside setup on every deployment, opening the live join's consent", async () => {
     fresh();
     render(
       <MemoryRouter>
@@ -275,7 +275,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Join a session" }));
     expect(
-      screen.getByRole("heading", { level: 1, name: "Join a session" }),
+      await screen.findByRole("heading", { level: 1, name: "Join a session" }),
     ).toBeTruthy();
     // The plan has not resolved in this harness: the gate waits for it
     // rather than calling the capability refused (the consent review itself
@@ -288,7 +288,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     expect(completeSetup).not.toHaveBeenCalled();
   });
 
-  it("opens the join ceremony by itself when an invite link arrived", () => {
+  it("opens the join ceremony by itself when an invite link arrived", async () => {
     // Locked, with a vault: an invite still opens join, because the link is
     // the request (ADR 0090 §2) — not a front-door road only.
     v.state = {
@@ -311,14 +311,14 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     };
     render(<UnlockScreen />);
     expect(
-      screen.getByRole("heading", { level: 1, name: "Join a session" }),
+      await screen.findByRole("heading", { level: 1, name: "Join a session" }),
     ).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>("Invite link").value).toBe(
       captured.invite.token,
     );
   });
 
-  it("keeps join after a vault exists, even when setup is answered", () => {
+  it("keeps join after a vault exists, even when setup is answered", async () => {
     v.state = {
       status: "locked",
       header: null,
@@ -338,7 +338,10 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
       );
       fireEvent.click(screen.getByRole("button", { name: "Join a session" }));
       expect(
-        screen.getByRole("heading", { level: 1, name: "Join a session" }),
+        await screen.findByRole("heading", {
+          level: 1,
+          name: "Join a session",
+        }),
       ).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
@@ -349,7 +352,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     }
   });
 
-  it("keeps join on the create page after setup is answered", () => {
+  it("keeps join on the create page after setup is answered", async () => {
     fresh();
     setupHolder.current = ANSWERED;
     render(
@@ -359,7 +362,7 @@ describe("UnlockScreen — joining a session (ADR 0136)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Join a session" }));
     expect(
-      screen.getByRole("heading", { level: 1, name: "Join a session" }),
+      await screen.findByRole("heading", { level: 1, name: "Join a session" }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(

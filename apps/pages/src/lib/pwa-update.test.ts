@@ -1,3 +1,4 @@
+import { subscribeNativeNetwork } from "@opensesame/app-core/lib/network-transport.js";
 import { overlapCast } from "@opensesame/os-domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkForAppUpdate, pwaUpdateSeams } from "./pwa-update.js";
@@ -33,8 +34,19 @@ describe("checkForAppUpdate", () => {
       overlapCast({
         getRegistration: () => Promise.resolve(overlapCast({ update })),
       });
-    await expect(checkForAppUpdate()).resolves.toBe(true);
+    const observe = vi.fn();
+    const stop = subscribeNativeNetwork(observe);
+    try {
+      await expect(
+        Promise.all([checkForAppUpdate(), checkForAppUpdate()]),
+      ).resolves.toEqual([true, true]);
+      expect(observe).toHaveBeenCalledExactlyOnceWith("updateServiceWorker");
+    } finally {
+      stop();
+    }
     expect(update).toHaveBeenCalledOnce();
+    await expect(checkForAppUpdate()).resolves.toBe(true);
+    expect(update).toHaveBeenCalledTimes(2);
   });
 
   it("returns false when the update probe fails", async () => {

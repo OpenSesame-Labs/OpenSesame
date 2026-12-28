@@ -26,6 +26,7 @@ import {
   switchVault,
 } from "@opensesame/app-core/lib/vaults.js";
 import { useEffect, useRef, useState } from "react";
+import { SignInPanel } from "../bindings/gate-activation.js";
 import { useGuestsAllowed } from "../bindings/guest-access.js";
 import { useDeviceVaults } from "../bindings/vaults.js";
 import { FailureNotice } from "../components/FailureNotice.js";
@@ -33,11 +34,10 @@ import { IconMark, IconPlus } from "../components/Icons.js";
 import { VaultList } from "../components/VaultList.js";
 import { firstControl, landFocus } from "../lib/focus.js";
 import { GuideTarget } from "../tutorial/registry/react.jsx";
-import { useSupportRoute } from "../tutorial/session.js";
+import { useSupportRoute } from "../tutorial/support-context.js";
 import { AccountRow } from "./unlock/AccountRow.js";
 import { LockFoot } from "./unlock/LockFoot.js";
 import { ResetLeftNotice } from "./unlock/ResetLeftNotice.js";
-import { SignInPanel } from "./unlock/SignInPanel.js";
 
 type Props = {
   providers: FederatedProviderSummary[];

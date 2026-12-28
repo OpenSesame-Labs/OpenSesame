@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const builder = join(root, "docs/design/canvases/auth-flow/build.mjs");
 const canvases = [
   "auth-flow",
   "first-run-setup",
@@ -31,7 +32,7 @@ for (const name of canvases) {
       filter: (source) => !source.endsWith(".dc.html"),
     });
     const build = () =>
-      execFileSync(process.execPath, [join(directory, "build.mjs")], {
+      execFileSync(process.execPath, [builder, directory], {
         stdio: ["ignore", "pipe", "pipe"],
       });
     build();

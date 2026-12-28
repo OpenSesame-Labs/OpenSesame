@@ -199,7 +199,7 @@ describe("VaultsScreen — the front door", () => {
     expect(document.querySelectorAll(".vault-row")).toHaveLength(2);
   });
 
-  it("carries the sign-in tab beside the list once one is added", () => {
+  it("carries the sign-in tab beside the list once one is added", async () => {
     saveSettings({
       ...loadSettings(),
       signIn: { ...signInMethods(), builtin: true },
@@ -209,7 +209,7 @@ describe("VaultsScreen — the front door", () => {
     // The compiled-in road is the panel's own; the guest road is
     // the unlock form's footer, not a second copy in the panel.
     expect(
-      screen.getByRole("button", { name: "Continue with Google" }),
+      await screen.findByRole("button", { name: "Continue with Google" }),
     ).toBeTruthy();
   });
 });

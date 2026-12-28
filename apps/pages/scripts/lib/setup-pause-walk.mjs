@@ -5,7 +5,7 @@
 
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { unlockWithPin } from "./pages-journey.mjs";
+import { unlockWithPasskey } from "./pages-journey.mjs";
 import { mergedGuideGoalCount } from "./setup-pause-goals.mjs";
 import {
   applySetupProfileToUnlockedVault,
@@ -319,9 +319,12 @@ async function capturePauseAllReload(page, href, profileId, check, dir) {
   const lock = page
     .getByRole("button", { name: "Lock vault", exact: true })
     .visible();
-  const pin = page.getByLabel("PIN", { exact: true }).visible();
-  await lock.or(pin).first().waitFor({ state: "visible", timeout: 30_000 });
-  if (await pin.isVisible().catch(() => false)) await unlockWithPin(page);
+  const passkey = page
+    .getByRole("button", { name: "Unlock with passkey", exact: true })
+    .visible();
+  await lock.or(passkey).first().waitFor({ state: "visible", timeout: 30_000 });
+  if (await passkey.isVisible().catch(() => false))
+    await unlockWithPasskey(page);
   dialog = await openNotes(page);
   let afterReload = await countResumeKeys(dialog);
   const deadline = Date.now() + 30_000;

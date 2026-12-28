@@ -75,23 +75,24 @@ function responseIsTheRequestedAsset(
 async function readGraph(ctx: WorkerContext): Promise<CapabilityGraph | null> {
   const url = new URL(GRAPH_FILE, ctx.scopeUrl).href;
   const cache = await ctx.caches.open(ctx.releaseCacheName);
+  // The graph describes this release's hashed chunks. A plan change needs a
+  // new traversal, but the same graph, even after the worker restarts.
   try {
-    const response = await ctx.fetch(new Request(url, { redirect: "error" }));
-    if (
-      response.ok &&
-      response.type !== "opaque" &&
-      responseIsTheRequestedAsset(ctx, response, url)
-    ) {
-      await cache.put(url, response.clone()).catch(() => undefined);
-      return parseCapabilityGraph(await response.json());
+    const cached = await cache.match(url);
+    if (cached?.ok && responseIsTheRequestedAsset(ctx, cached, url)) {
+      const graph = parseCapabilityGraph(await cached.json());
+      if (graph) return graph;
     }
   } catch {
-    // Offline: the copy saved under this release, if any, answers below.
+    // Repair an unreadable entry from the deployment.
   }
-  const cached = await cache.match(url);
-  if (!cached) return null;
   try {
-    return parseCapabilityGraph(await cached.json());
+    const response = await ctx.fetch(new Request(url, { redirect: "error" }));
+    if (!response.ok || !responseIsTheRequestedAsset(ctx, response, url))
+      return null;
+    const graph = parseCapabilityGraph(await response.clone().json());
+    if (graph) await cache.put(url, response).catch(() => undefined);
+    return graph;
   } catch {
     return null;
   }

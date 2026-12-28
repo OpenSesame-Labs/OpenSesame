@@ -3,6 +3,7 @@ import { browserGrants, browserPages, closeRunTab } from "./browser";
 import { runStep } from "./driver";
 import { RunnerSettings } from "./settings";
 import { SealedKv } from "./store";
+import { loaded } from "./tab";
 import { FakeBrowser } from "./test-support/fake-browser";
 import { MemoryStore, useTestDeviceKey } from "./test-support/memory";
 import { RP, Site } from "./test-support/site";
@@ -98,6 +99,19 @@ describe("the run's page", () => {
       "pfSubmit",
       "pfReadDom",
     ]);
+  });
+
+  it("distinguishes a disabled control from an enabled one in the actual tab adapter", async () => {
+    const p = await pages();
+    await p.navigate(`${RP}/account/password`);
+    const tab = [...fake.tabs.values()][0];
+    const field = tab?.dom.window.document.querySelector("#new");
+    if (!field) throw new Error("missing fixture field");
+    field.setAttribute("disabled", "");
+    expect(await p.waitFor("#new", 0)).toBe("ok");
+    expect(await p.waitFor("#new", 0, true)).toBe("timeout");
+    field.removeAttribute("disabled");
+    expect(await p.waitFor("#new", 0, true)).toBe("ok");
   });
 
   it("answers navigation when the tab ends up anywhere but the run's origin", async () => {
@@ -235,7 +249,7 @@ describe("the run's page", () => {
   it("opens a private window for a fresh login, drives it, and closes it", async () => {
     const p = await pages();
     const before = fake.tabs.size;
-    const clean = await p.fresh();
+    const clean = await p.fresh(`${RP}/login`);
     expect(clean).not.toBeNull();
     expect([...fake.tabs.values()].filter((t) => t.incognito)).toHaveLength(1);
     expect(await clean?.navigate(`${RP}/login`)).toBe("ok");
@@ -247,14 +261,14 @@ describe("the run's page", () => {
   it("returns no fresh page when the browser creates no private window", async () => {
     const p = await pages();
     vi.spyOn(browser.windows, "create").mockResolvedValueOnce(undefined);
-    await expect(p.fresh()).resolves.toBeNull();
+    await expect(p.fresh(`${RP}/login`)).resolves.toBeNull();
     expect([...fake.tabs.values()].some((tab) => tab.incognito)).toBe(false);
   });
 
   it("opens none when private windows are not allowed", async () => {
     const p = await pages();
     fake.incognitoAllowed = false;
-    expect(await p.fresh()).toBeNull();
+    expect(await p.fresh(`${RP}/login`)).toBeNull();
     expect([...fake.tabs.values()].some((t) => t.incognito)).toBe(false);
   });
 
@@ -267,4 +281,41 @@ describe("the run's page", () => {
     await expect(closeRunTab(null)).resolves.toBeUndefined();
     void p;
   });
+});
+
+it("refuses a control whose label changed during review", async () => {
+  const p = await pages();
+  await p.navigate(`${RP}/account/password`);
+  expect((await p.control?.("#go"))?.label).toBe("Change");
+  expect(await p.submit("#go", "Save password")).toBe("invalid");
+});
+
+it("observes completion even if tabs.get resolves with a stale loading snapshot", async () => {
+  const events = browser.tabs.onUpdated;
+  const subscribe = vi.spyOn(events, "addListener");
+  const unsubscribe = vi.spyOn(events, "removeListener");
+  vi.spyOn(browser.tabs, "get").mockImplementationOnce(async (id) => {
+    const listener = subscribe.mock.calls[0]?.[0];
+    if (!listener) throw new Error("no load listener");
+    const tab = {
+      id,
+      status: "loading" as const,
+      lastAccessed: 0,
+      index: 0,
+      pinned: false,
+      active: false,
+      highlighted: false,
+      windowId: 1,
+      incognito: false,
+      selected: false,
+      discarded: false,
+      autoDiscardable: true,
+      groupId: -1,
+      frozen: false,
+    };
+    listener(id, { status: "complete" }, tab);
+    return tab;
+  });
+  expect(await loaded(123, 500)).toBe(true);
+  expect(unsubscribe).toHaveBeenCalledWith(subscribe.mock.calls[0]?.[0]);
 });

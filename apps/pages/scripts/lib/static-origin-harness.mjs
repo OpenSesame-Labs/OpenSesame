@@ -154,11 +154,14 @@ function loopbackFile(dist, base, pathname) {
 export function serveLoopbackDist({
   dist,
   base,
+  onRequest,
+  assetCacheControl,
   headers = {},
   host = "localhost",
 }) {
   const server = http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    onRequest?.(url.pathname);
     const file = loopbackFile(dist, base, url.pathname);
     if (!file) {
       response.writeHead(404, { "content-type": "text/plain" });
@@ -167,7 +170,9 @@ export function serveLoopbackDist({
     }
     response.writeHead(200, {
       "content-type": MIME[path.extname(file)] ?? "application/octet-stream",
-      "cache-control": "no-store",
+      "cache-control": url.pathname.startsWith(`${base}assets/`)
+        ? (assetCacheControl ?? "no-store")
+        : "no-store",
       ...PAGES_CORS,
       ...headers,
     });

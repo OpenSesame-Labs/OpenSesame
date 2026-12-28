@@ -1,3 +1,4 @@
+import type { FormAction, FormTask, Observation } from "./standard-page";
 /**
  * What the runner needs from the browser, as ports.
  *
@@ -13,18 +14,45 @@ export type Landed = "ok" | "timeout" | "invalid";
 export interface StepPages {
   /** Whether this adapter can prove that a screenshot contains the masked page. */
   readonly captureSupported: boolean;
+  standard?(
+    url: string,
+    task: FormTask,
+    action?: FormAction,
+  ): Promise<Observation>;
+  account?(url: string, username: string): Promise<boolean>;
   /** Load `url` in the run's tab. `navigation` when it ended anywhere but the run's origin. */
   navigate(url: string): Promise<"ok" | "navigation" | "timeout">;
-  waitFor(selector: string, timeoutMs?: number): Promise<Landed>;
+  waitFor(
+    selector: string,
+    timeoutMs?: number,
+    enabled?: boolean,
+  ): Promise<Landed>;
   fill(
     selector: string,
     value: string,
+    expected?: { kind: string; label: string; autocomplete?: string },
   ): Promise<"ok" | "no_such_field" | "invalid" | "off_origin">;
   presence(
     selector: string,
     expected: string,
   ): Promise<"present" | "absent" | "mismatch" | "invalid">;
-  submit(selector: string): Promise<"ok" | "no_such_element" | "invalid">;
+  board?(selector: string): Promise<{
+    fields: {
+      kind: string;
+      label: string;
+      filled: boolean;
+      autocomplete?: string;
+    }[];
+    approved: number;
+  } | null>;
+  control?(
+    selector: string,
+    login?: string[],
+  ): Promise<{ kind: string; label: string; loginSubmit?: boolean } | null>;
+  submit(
+    selector: string,
+    expected?: string,
+  ): Promise<"ok" | "no_such_element" | "invalid">;
   /** Markup with values stripped. */
   readDom(strip: string[]): Promise<string>;
   /** The page's layout signature (see `pfLayout`). */
@@ -36,7 +64,7 @@ export interface StepPages {
    */
   capture(maskSelectors: string[]): Promise<Capture | null | "unsupported">;
   /** A clean, private browsing context for `verify_login`; null when there is none. */
-  fresh(): Promise<StepPages | null>;
+  fresh(url: string): Promise<StepPages | null>;
   close(): Promise<void>;
 }
 

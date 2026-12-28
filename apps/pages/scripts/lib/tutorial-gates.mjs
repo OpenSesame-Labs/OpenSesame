@@ -19,15 +19,15 @@
 
 import {
   verifyStandalonePasskeySuccess,
-  walkStandalonePinFallback,
+  walkUnsupportedPasskey,
 } from "./auth-flow-passkey.mjs";
 import {
   createPage,
   doorSetup,
+  equipPasskey,
   openDeviceKeyForm,
   remindMeLater,
 } from "./front-door.mjs";
-import { PIN } from "./pages-journey.mjs";
 import { listTutorials, readStep, startTutorial } from "./tutorial-walk.mjs";
 import { hasUsableFocus } from "./tutorial-walker.mjs";
 
@@ -185,7 +185,7 @@ function walkerFor(env, page) {
           row.steps === 3,
           "passkey guide: the library shows the passkey path length",
         );
-        await walkStandalonePinFallback(page, env);
+        await walkUnsupportedPasskey(page, env);
       } else await walkGate(page, row, { phone, width });
     }
   };
@@ -221,9 +221,11 @@ async function doorGate(env, page, walkHere) {
   setWhere(`${width}px door`);
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
   await createPage(page).waitFor({ timeout: 30000 });
-  const landed = await page.evaluate(() => document.activeElement?.id ?? "");
+  const landed = await page.evaluate(
+    () => document.activeElement?.textContent ?? "",
+  );
   check(
-    landed === "new-password",
+    landed === "Create my vault",
     `door: the screen lands its own focus, never the help key (${landed})`,
   );
   const skips = await page
@@ -262,40 +264,13 @@ async function setupGate(env, page, walkHere) {
   await page.getByRole("button", { name: "Skip all" }).first().click();
 }
 
-/** Scrolled to its first field, a phone's form stays clear of the pinned key. */
-async function fieldClearsKey(page, { phone, width, check }) {
-  if (!phone) return;
-  const pin = page.getByLabel("Device PIN", { exact: true });
-  const gap = await pin.evaluate((field) => {
-    const pane = field.closest(".unlock");
-    const was = pane.scrollTop;
-    const key = document.querySelector('button[aria-label="Support"]');
-    field.scrollIntoView({ block: "start", behavior: "instant" });
-    const clear =
-      field.getBoundingClientRect().top - key.getBoundingClientRect().bottom;
-    pane.scrollTo({ top: was, behavior: "instant" });
-    return Math.round(clear);
-  });
-  check(
-    gap >= 0,
-    `${width}px seal PIN: scrolled, the first field is clear of the key (${gap}px)`,
-  );
-}
-
-/** The passkey-or-PIN form: each method, then a vault made. */
-async function sealGate(page, walkHere, env) {
+/** Exercise unsupported PRF, then choose a compatible authenticator. */
+async function sealGate(page, walkHere) {
   await openDeviceKeyForm(page);
-  const passkey = page.getByRole("tab", { name: "Passkey", exact: true });
-  if ((await passkey.count()) > 0) {
-    await passkey.click();
-    await walkHere("seal passkey", ["gate.unlock.passkey"]);
-  }
-  await page.getByRole("tab", { name: "PIN", exact: true }).click();
-  await fieldClearsKey(page, env);
-  await walkHere("seal PIN", ["gate.unlock"]);
-  await page.getByLabel("Device PIN", { exact: true }).fill(PIN);
-  await page.getByLabel("Confirm PIN", { exact: true }).fill(PIN);
-  await page.getByRole("button", { name: "Create vault with PIN" }).click();
+  await walkHere("seal passkey", ["gate.unlock.passkey"]);
+  await page.getByRole("tab", { name: "This device" }).click();
+  await equipPasskey(page);
+  await page.getByRole("button", { name: "Create vault with passkey" }).click();
   await page
     .getByRole("button", { name: "Lock vault" })
     .locator("visible=true")
@@ -311,11 +286,13 @@ export async function gatePass(env) {
   try {
     await doorGate(env, page, walkHere);
     await setupGate(env, page, walkHere);
-    await sealGate(page, walkHere, env);
+    await sealGate(page, walkHere);
     // Unlock: the vault just sealed, on a fresh load, which locks it.
     await page.goto(`${origin}${base}vault`, { waitUntil: "domcontentloaded" });
-    await page.getByLabel("PIN", { exact: true }).waitFor({ timeout: 20000 });
-    await walkHere("unlock", ["gate.unlock", "gate.unlock.account"]);
+    await page
+      .getByRole("button", { name: "Unlock with passkey" })
+      .waitFor({ timeout: 20000 });
+    await walkHere("unlock", ["gate.unlock.passkey", "gate.unlock.account"]);
     if (env.helpers.wants("gate.unlock.passkey"))
       await verifyStandalonePasskeySuccess(env);
   } catch (error) {

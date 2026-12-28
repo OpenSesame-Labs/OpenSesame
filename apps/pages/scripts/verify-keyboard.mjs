@@ -58,16 +58,17 @@ async function savedVaultUnlock(width) {
   const { page, context } = await harness.newPage(browser);
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-  const pin = "48291037";
-  await sealByKeyboard(page, tabTo, pin);
+
+  await sealByKeyboard(page, tabTo);
   const create = page.getByRole("link", { name: "New item", exact: true });
   await intoTheList(page, width);
   await expect(create).toBeFocused();
   await page.reload({ waitUntil: "networkidle" });
-  await expect(page.getByLabel("PIN", { exact: true })).toBeFocused();
-  await page.keyboard.insertText(pin);
+  await expect(
+    page.getByRole("button", { name: "Unlock with passkey" }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
-  // PIN decryption remounts the vault asynchronously, as the initial seal does.
+  // Passkey decryption remounts the vault asynchronously, as the initial seal does.
   // Wait for that semantic readiness without moving focus or extending its check.
   await expect(page.locator(".vault")).toBeVisible({ timeout: 30_000 });
   // The reload kept the address, which is already the list.
@@ -95,27 +96,28 @@ try {
     const { page, context } = await harness.newPage(browser);
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    // The create page lands on its first field. Tab walks the form, then the
+    // The create page lands on its main button. Tab walks the form, then the
     // links to every other start, in the order they are read (ADR 0232).
-    await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Create my vault" }),
+    ).toBeFocused();
     const guest = page.getByRole("button", {
       name: "Try it without saving",
       exact: true,
     });
     for (const stop of [
-      page.getByLabel("Type it again", { exact: true }),
-      page.getByRole("button", { name: "Create my vault", exact: true }),
+      guest,
       page.getByRole("button", {
         name: "Import passwords from a file",
         exact: true,
       }),
       page.getByRole("button", { name: "Join a session" }),
-      guest,
+      page.getByRole("button", { name: "Choose a passkey device" }),
     ])
       await tabTo(page, stop);
     // The help key sits in the card's corner row (ADR 0166): Tab reaches it, Enter opens the Support sheet, and Escape
     // closes it with the focus back on the key. It never held the focus on
-    // arrival — the door landed on its first field above.
+    // arrival — the door landed on its main button above.
     const help = page.getByRole("button", { name: "Support", exact: true });
     // Guided help is an asynchronously loaded module; wait for its key before
     // testing Tab order, without moving focus or changing the keymap.

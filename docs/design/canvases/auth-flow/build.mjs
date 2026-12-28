@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Compose the artboards from `_style.css` + `parts/<Name>.html`.
+ * Compose one canvas's artboards from its `_style.css` + `parts/<Name>.html`.
+ * Every source-based canvas here is built with it: run it from that canvas's
+ * own directory, or name the directory.
  *
  * Every artboard carries the whole design system in its own `<helmet>` — a
  * Design Component is one self-contained file, and the canvas has no shared
@@ -8,7 +10,7 @@
  * artboards drift into six different greys, so the shared block is written
  * once here and stamped into each `.dc.html` at build time.
  *
- *   node build.mjs
+ *   node ../auth-flow/build.mjs
  *
  * `parts/<Name>.html` holds only what differs: the markup inside `<x-dc>`,
  * optionally followed by a `<script data-dc-script …>` logic block. The
@@ -17,18 +19,21 @@
  * `_style.css`, then rebuild before seeding; commit only those inputs.
  */
 
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = resolve(process.argv[2] ?? ".");
 const style = readFileSync(join(here, "_style.css"), "utf8").trimEnd();
 
 // `@icon(name, size)` in a part becomes the app's own glyph — the paths in
 // `icons.json` are lifted from `apps/pages/src/components/Icons.tsx` — so an
 // artboard never draws an icon the product does not have, and never draws the
 // same lock four slightly different ways.
-const icons = JSON.parse(readFileSync(join(here, "icons.json"), "utf8"));
+// Only a canvas that draws them keeps an `icons.json`.
+const iconFile = join(here, "icons.json");
+const icons = existsSync(iconFile)
+  ? JSON.parse(readFileSync(iconFile, "utf8"))
+  : {};
 function withIcons(markup) {
   return markup.replace(/@icon\((\w+)(?:,\s*(\d+))?\)/g, (_, name, size = "16") => {
     const body = icons[name];
