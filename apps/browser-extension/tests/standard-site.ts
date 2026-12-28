@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { architecture } from "./architecture";
+import { heldOut } from "./held-out";
 import { listen } from "./reset-site";
 import { designFor } from "./standard-designs";
 
@@ -15,7 +16,10 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     login: `/${random()}`,
     account: `/${random()}`,
   };
-  const variant = id >= 136 ? architecture(id) : null;
+  const extra = id >= 160;
+  let session = "";
+  let loginViews = 0;
+  const variant = extra ? heldOut(id) : id >= 136 ? architecture(id) : null;
   const design = variant ?? designFor(id);
   let approval = false;
   let exchanged = false;
@@ -39,8 +43,20 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     html: string,
   ) => `<!doctype html><html lang=en><meta charset=utf-8><title>${design.name}</title>
  <style>body{font:17px system-ui;margin:auto;background:#eef2f4;color:#203247;max-width:760px}header,main{padding:28px;background:white}header{background:#1d4166;color:white}input,button{display:block;padding:10px;margin:10px 0}fieldset{border:none}button{background:#0a4c46;color:white}button:disabled{opacity:.55}</style>
- <header>${design.name}</header><main>${html}</main></html>`;
+ <header>${id >= 168 ? "Regional Services" : design.name}</header><main>${html}</main></html>`;
   const server = createServer(async (req, res) => {
+    if (extra) {
+      // Rotate the login cookie when issuing any authenticated session.
+      const set = res.setHeader.bind(res);
+      res.setHeader = (header, value) => {
+        if (header === "Set-Cookie" && req.headers.cookie?.startsWith("login="))
+          return set(header, [
+            ...(Array.isArray(value) ? value : [String(value)]),
+            "login=; Path=/; HttpOnly; Max-Age=0",
+          ]);
+        return set(header, value);
+      };
+    }
     const url = req.url;
     const post = req.method === "POST";
     let body = "";
@@ -138,10 +154,30 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
     const login = url === routes.login;
     if (!login && url !== routes.change) return res.writeHead(404).end();
     mark?.((post ? "POST" : "GET") + (login ? "/login" : "/change"));
-    if (login ? !!cookie : cookie !== `proof=${proof}` || current !== initial)
+    if (extra && login) {
+      if (!post) {
+        if (cookie) return deny();
+        loginViews++;
+        session = random();
+        res.setHeader(
+          "Set-Cookie",
+          `login=${session}; Path=/; HttpOnly; SameSite=Strict`,
+        );
+        return res.end(doc(design.form(true, names, session)));
+      }
+      if (
+        !session ||
+        cookie !== `login=${session}` ||
+        data.get("nonce") !== session
+      )
+        return deny();
+      session = "";
+    } else if (
+      login ? !!cookie : cookie !== `proof=${proof}` || current !== initial
+    )
       return deny();
     if (!post) return res.end(doc(design.form(login, names, nonce)));
-    if (data.get("nonce") !== nonce) return deny();
+    if (!(extra && login) && data.get("nonce") !== nonce) return deny();
     if (!login) {
       submissions++;
       const candidate = data.get(names.primary);
@@ -207,6 +243,7 @@ export async function standardSite(id: number, mark?: (event: string) => void) {
       logins,
       accountViews,
       site: design.name,
+      loginViews: extra ? loginViews : undefined,
     }),
   };
 }

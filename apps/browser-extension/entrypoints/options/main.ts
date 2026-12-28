@@ -25,6 +25,7 @@ import { RunnerSettings } from "../../runner/settings";
 import { SealedKv, browserStore } from "../../runner/store";
 import { RunnerVault } from "../../runner/vault";
 import { bindProvider } from "./provider";
+import { type Row, rows } from "./rows";
 import { bindVaultAppNavigation } from "./vault-app";
 
 const kv = new SealedKv(browserStore());
@@ -41,42 +42,6 @@ function say(text: string) {
   const hint = el("hint");
   hint.hidden = text === "";
   hint.textContent = text;
-}
-
-interface Row {
-  text: string;
-  ok?: boolean;
-  /** A secondary action on the row: its label and what it does. */
-  action?: [string, () => void];
-  resolve?: () => void;
-}
-
-function rows(list: HTMLElement, items: Row[]) {
-  list.replaceChildren(
-    ...items.map((item) => {
-      const li = document.createElement("li");
-      if (item.ok !== undefined) li.dataset.ok = String(item.ok);
-      const span = document.createElement("span");
-      span.textContent = item.text;
-      li.append(span);
-      if (item.action) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "secondary";
-        button.textContent = item.action[0];
-        button.addEventListener("click", item.action[1]);
-        li.append(button);
-      }
-      if (item.resolve) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = "I restored access";
-        button.addEventListener("click", item.resolve);
-        li.append(button);
-      }
-      return li;
-    }),
-  );
 }
 
 async function status(): Promise<RunnerStatus | null> {
@@ -109,11 +74,18 @@ async function disarm(origin: string) {
   await render();
 }
 
+let update: ReturnType<typeof setTimeout> | undefined;
 async function render() {
+  clearTimeout(update);
   const now = await status().catch(() => null);
   if (!now) {
     say("The background worker did not answer.");
     return;
+  }
+  if (now.active.length || now.armed.length) {
+    update = setTimeout(() => {
+      if (!document.hidden) void render();
+    }, 2000);
   }
   rows(el("ready"), [
     { text: "Host session", ok: now.session },
@@ -158,6 +130,7 @@ async function render() {
   rows(
     el("armed"),
     now.armed.map((row) => ({
+      key: row.origin,
       text: `${row.origin} until ${new Date(row.expiresAt).toLocaleTimeString()}${row.granted ? "" : " (browser grant removed)"}`,
       ok: row.granted,
       action: ["Stop", () => void disarm(row.origin)],
@@ -167,6 +140,7 @@ async function render() {
     el("held"),
     now.candidates.map((candidate) => {
       const row: Row = {
+        key: candidate.handle,
         text: candidate.review
           ? `${candidate.origin} · ${candidate.review === "verified" ? "Sign-in succeeded but saving is incomplete." : "Password may have changed."} Recover the backup and check access before another reset.`
           : `${candidate.origin} · ${candidate.state} · ${candidate.handle}`,
@@ -359,6 +333,9 @@ el("drive-arm").addEventListener("click", () => {
     .catch(() => say("Could not confirm site access. Reload to check."));
 });
 
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void render();
+});
 bindProvider();
 bindVaultAppNavigation(kv, say);
 
