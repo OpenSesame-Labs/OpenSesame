@@ -100,7 +100,9 @@ async function allowSystemNotifications(t) {
   expect(await asked(main), "the key asked, once").toHaveLength(1);
   await main.goto(`${BASE}/access?view=requests`);
   await unlockVault(main);
-  await expect(main.getByLabel("Password", { exact: true })).toHaveCount(0, {
+  await expect(
+    main.getByRole("button", { name: "Unlock with passkey", exact: true }),
+  ).toHaveCount(0, {
     timeout: PATIENCE,
   });
 }
