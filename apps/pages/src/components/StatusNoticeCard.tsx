@@ -2,10 +2,11 @@ import {
   type Notice,
   dismissNotice,
 } from "@opensesame/app-core/lib/notices.js";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, Suspense, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { firstControl, landFocus } from "../lib/focus.js";
-import { CeremonyLink } from "./CeremonyLauncher.js";
+import { lazy } from "../lib/stale-asset.js";
+
 import { IconKey } from "./IconKey.js";
 import {
   IconAlert,
@@ -17,6 +18,10 @@ import {
   IconUpload,
   IconX,
 } from "./Icons.js";
+
+const CeremonyLink = lazy(() =>
+  import("./CeremonyLauncher.js").then((m) => ({ default: m.CeremonyLink })),
+);
 
 /** The face of a notice's act: what the key does, not one mark for all. */
 function ActIcon({ icon }: { icon: NonNullable<Notice["act"]>["icon"] }) {
@@ -290,9 +295,11 @@ export function StatusNoticeCard({
         <NoticeRetry notice={notice} inFlow={inFlow} />
         {notice.ceremony ? (
           // Repair opens as a ceremony sheet in place — never a route change.
-          <CeremonyLink id={notice.ceremony}>
-            {notice.ceremonyLabel ?? "Repair the connection"}
-          </CeremonyLink>
+          <Suspense fallback={null}>
+            <CeremonyLink id={notice.ceremony}>
+              {notice.ceremonyLabel ?? "Repair the connection"}
+            </CeremonyLink>
+          </Suspense>
         ) : null}
         <NoticeDismiss notice={notice} inFlow={inFlow} title={dismissTitle} />
       </div>

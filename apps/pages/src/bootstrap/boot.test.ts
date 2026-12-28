@@ -29,12 +29,8 @@ import {
   kvSet,
 } from "@opensesame/app-core/lib/kv.js";
 import { LAST_VAULT_KEY } from "@opensesame/app-core/lib/last-vault.js";
-/** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { distributionFromOwnership } from "../lib/capabilities/ownership.js";
-import { bootCore } from "./boot.js";
-
 import { PROJECTS_KEY } from "@opensesame/app-core/lib/projects.js";
+import { runtimeConfigSeams } from "@opensesame/app-core/lib/runtime-config.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   LEGACY_BODY_KEY,
@@ -53,6 +49,10 @@ import {
   vfsFlush,
   vfsSeams,
 } from "@opensesame/app-core/lib/vfs.js";
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { distributionFromOwnership } from "../lib/capabilities/ownership.js";
+import { bootCore } from "./boot.js";
 
 /**
  * Boot-path boundary (ADR 0063): before unlock the app may read only the
@@ -152,6 +152,27 @@ async function boot(): Promise<void> {
 }
 
 describe("pre-unlock boot path", () => {
+  it("hydrates the local cache while deployment settings are in flight", async () => {
+    let release = () => {};
+    const pending = new Promise<null>((resolve) => {
+      release = () => resolve(null);
+    });
+    const fetchConfig = vi
+      .spyOn(runtimeConfigSeams, "fetchRuntimeConfig")
+      .mockReturnValue(pending);
+    const started = boot();
+    try {
+      await vi.waitFor(() => {
+        expect(fetchConfig).toHaveBeenCalledOnce();
+        expect(hydrated.keys).toContain(PROJECTS_KEY);
+      });
+    } finally {
+      release();
+      fetchConfig.mockRestore();
+      await started;
+    }
+  });
+
   it("reads only the plaintext boundary — no sealed VFS access", async () => {
     kvSet("settings.v1", JSON.stringify({ hostApi: "http://127.0.0.1:18787" }));
     kvSet(LEGACY_HEADER_KEY, '{"v":1,"createdAt":"2026-08-29T00:00:00Z"}');
