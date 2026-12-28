@@ -232,16 +232,14 @@ export function useCredentialCommands(
       setRemoving(null);
       if (!enrolled.vaultOffer) {
         vaultOffer.publishOffer(null);
-        setMessage(
-          "Passkey enrolled. This authenticator cannot unlock the vault.",
-        );
+        setMessage("Passkey added. It can’t unlock this vault.");
         return;
       }
       if (status !== "unlocked") {
         enrolled.vaultOffer.discard();
         vaultOffer.publishOffer(null);
         setMessage(
-          "Passkey enrolled. The vault is locked, so vault protection was not changed.",
+          "Passkey added. Your locked vault’s settings haven’t changed.",
         );
         return;
       }
@@ -254,7 +252,7 @@ export function useCredentialCommands(
       tracked.setError(
         failure instanceof LocalDirectoryError
           ? failure.message
-          : "The passkey operation did not complete. Check the vault is unlocked and retry.",
+          : "Couldn’t finish adding the passkey. Unlock your vault and try again.",
       );
     } finally {
       setBusy(false);

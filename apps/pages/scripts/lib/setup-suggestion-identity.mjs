@@ -32,7 +32,7 @@ export async function contacts(page, { visit, button, enable, link }) {
   await link(page, /Add a person for your circle/).click();
   await page.getByLabel("Name", { exact: true }).fill("Ada");
   await button(page, "Save changes").click();
-  await link(page, /Choose people and enroll passkeys/).click();
+  await link(page, /Choose people and add passkeys/).click();
   await button(page, "Start a circle").click();
   await button(page, "Enroll a passkey for Ada").click();
   await expect(page.getByRole("checkbox", { name: "Ada" })).toBeChecked({
@@ -56,7 +56,7 @@ async function registration(page, { visit, button }) {
   await button(page, "Enroll passkey").click();
   await expect(
     page.getByRole("status", { name: "Passkey status" }),
-  ).toContainText("Passkey enrolled", { timeout: 18000 });
+  ).toContainText("Passkey added", { timeout: 18000 });
   await create("organization", "Example Org");
   await page.locator("summary", { hasText: "Members" }).first().click();
   await page
