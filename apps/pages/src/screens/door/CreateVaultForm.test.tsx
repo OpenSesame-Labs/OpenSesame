@@ -240,7 +240,7 @@ const saveFile = vi.fn<(text: string) => Promise<string>>();
 const print = vi.fn();
 const noteUnanswered = vi.fn();
 
-const SKIP = "Continue without a backup";
+const SKIP = "Skip external backup";
 const shownKey = () =>
   screen.getByRole("status", { name: "Recovery key" }).textContent;
 const pressKey = (name: string) =>
