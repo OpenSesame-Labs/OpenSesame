@@ -17,7 +17,7 @@ export function renderIdentity() {
 
 export async function openProviderCeremony() {
   await openTab("Providers");
-  await userEvent.click(firstButton("Register an IdP"));
+  await userEvent.click(firstButton("Add a sign-in provider"));
 }
 
 const views = {

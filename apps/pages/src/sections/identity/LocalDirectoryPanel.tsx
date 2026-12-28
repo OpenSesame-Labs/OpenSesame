@@ -132,7 +132,7 @@ export function useDirectory(
       setError(
         error instanceof LocalDirectoryError
           ? error.message
-          : "Could not save this change. Check that the vault is unlocked and browser storage has space, then retry. Your draft has been kept.",
+          : "Draft kept. Unlock your vault, check browser storage space and try again.",
       );
     } finally {
       setBusy(false);
@@ -156,7 +156,10 @@ export function useDirectory(
 function DirectoryEditor({
   tomb,
   kind,
-}: { tomb: string; kind: LocalIdentityKind }) {
+}: {
+  tomb: string;
+  kind: LocalIdentityKind;
+}) {
   const model = useDirectory(tomb);
   const { directory, draft, setDraft, busy, seeding, error, load } = model;
   const label = LABELS[kind];

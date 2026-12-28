@@ -58,7 +58,7 @@ export function ProvidersWorkspace({
         <fieldset className="vtree__keys" aria-label="Provider commands">
           <IconKey
             id="identity-register-idp"
-            label="Register an IdP"
+            label="Add a sign-in provider"
             small
             keyRef={guide}
             onClick={onOpenCeremony}

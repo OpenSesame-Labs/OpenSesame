@@ -35,7 +35,7 @@ export function LocalMemberships(props: MembershipProps) {
     <details>
       <summary
         ref={summary}
-        title="Owner and Admin map to Operator, Member to Member, Guest to Guest. Role changes need a new local sign-in."
+        title="Owners and admins become operators. Members and guests keep their roles. Sign in again after a role change."
       >
         Members
       </summary>

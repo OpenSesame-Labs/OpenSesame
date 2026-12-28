@@ -645,7 +645,7 @@ describe("IdentitySection", () => {
     expect(await screen.findByText("OpenSesame (this device)")).toBeTruthy();
     expect(screen.queryByText("No identity provider registered.")).toBeNull();
 
-    await userEvent.click(firstButton("Register an IdP"));
+    await userEvent.click(firstButton("Add a sign-in provider"));
     expect(
       await screen.findByText("Connect your identity provider"),
     ).toBeTruthy();
@@ -757,7 +757,7 @@ describe("IdentitySection", () => {
     await openTab("Providers");
     expect(await screen.findByText("Shoo")).toBeTruthy();
 
-    await userEvent.click(firstButton("Register an IdP"));
+    await userEvent.click(firstButton("Add a sign-in provider"));
     await screen.findByText("Connect your identity provider");
     await userEvent.click(
       await screen.findByRole("button", { name: "Continue with Google" }),
@@ -766,7 +766,7 @@ describe("IdentitySection", () => {
     expect(await screen.findByText(/Sign-in started with Google/)).toBeTruthy();
     expect(listIdpRegistrations()).toHaveLength(3);
 
-    await userEvent.click(firstButton("Register an IdP"));
+    await userEvent.click(firstButton("Add a sign-in provider"));
     await screen.findByText("Connect your identity provider");
     await userEvent.click(
       await screen.findByRole("button", { name: "Continue with GitHub" }),

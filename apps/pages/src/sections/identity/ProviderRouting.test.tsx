@@ -77,7 +77,7 @@ function renderProviders() {
 
 async function chooseDefault() {
   renderProviders();
-  const add = screen.getByRole("button", { name: "Register an IdP" });
+  const add = screen.getByRole("button", { name: "Add a sign-in provider" });
   expect(add.textContent).toBe("");
   expect(add.className).toContain("icon-btn--sm");
   await userEvent.click(add);
