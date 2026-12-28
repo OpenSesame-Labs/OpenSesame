@@ -16,6 +16,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { kvFlush, kvForgetAll } from "../kv.js";
 import { tlsFetch } from "../native-s3-backup.test-support.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { vfsFlush } from "../vfs.js";
 import {
@@ -274,8 +275,8 @@ async function receive(
     return putObject(response, state, row, entered, release);
   return getObject(response, state, row, entered, release);
 }
-export async function encryptedRemoteFixture() {
-  const local = await runtimeFixture();
+export async function encryptedRemoteFixture(seal?: () => Promise<void>) {
+  const local = await runtimeFixture(seal);
   const tls = certificate();
   const entered = deferred<void>();
   const release = deferred<void>();
@@ -360,5 +361,6 @@ export async function freshLocalVault(files: Map<string, string>, pin: string) {
   kvForgetAll();
   files.clear();
   vaultStore.rehydrate();
-  await vaultStore.createWithPin(pin);
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin(pin);
 }

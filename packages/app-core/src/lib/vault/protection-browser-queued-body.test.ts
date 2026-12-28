@@ -1,13 +1,14 @@
 /** Genuine owner BODY, a queued original transport, and fresh real unlock. */
+
 import { createItem } from "@opensesame/vault-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kvDelete, kvGet } from "../kv.js";
 import { writeLastVaultId } from "../last-vault.js";
 import * as vfs from "../vfs.js";
+import { sealTestVault } from "./passkey.test-support.js";
 import { ATTEMPTS_KEY, VaultStore } from "./store.js";
 import { LEGACY_PREFS_KEY } from "./tomb-migration.js";
 
-const PASSWORD = "correct horse battery staple";
 const HEADER_KEY = vfs.tombFileKey(vfs.PERSONAL_TOMB, vfs.HEADER_PATH);
 const BODY_KEY = vfs.tombFileKey(vfs.PERSONAL_TOMB, vfs.BODY_PATH);
 const BLOCKER_KEY = vfs.tombFileKey(vfs.PERSONAL_TOMB, "control-blocker");
@@ -45,7 +46,7 @@ afterEach(async () => {
 it("does not start an old queued BODY write with the fresh owner's tomb key", async () => {
   const store = new VaultStore();
   stores.push(store);
-  await store.create(PASSWORD);
+  await sealTestVault(store);
   const item = createItem("note", "queued BODY owner control");
   item.notes = "original owner text";
   await store.saveItem(item);
@@ -63,7 +64,7 @@ it("does not start an old queued BODY write with the fresh owner's tomb key", as
       }
     });
   store.lock();
-  await store.unlock(PASSWORD);
+  await store.unlockWithPasskey();
   const originalKey = installedKey;
   expect(originalKey).toBeDefined();
   const header = kvGet(HEADER_KEY);
@@ -106,7 +107,7 @@ it("does not start an old queued BODY write with the fresh owner's tomb key", as
     await queued.entered;
     store.lock();
     observingFresh = true;
-    freshOpening = store.unlock(PASSWORD);
+    freshOpening = store.unlockWithPasskey();
     freshSettled = freshOpening.catch(() => undefined);
     // Real primary unwrap installs a new key before unlock's queued retired-config cleanup.
     // Waiting for all of unlock while the queue is held deadlocks this fixture.
@@ -131,7 +132,7 @@ it("does not start an old queued BODY write with the fresh owner's tomb key", as
     writeObserve.mockRestore();
     await store.saveItem({ ...item, notes: "fresh owner edit" });
     store.lock();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     expect(
       store.getSnapshot().items.find((entry) => entry.id === item.id)?.notes,
     ).toBe("fresh owner edit");

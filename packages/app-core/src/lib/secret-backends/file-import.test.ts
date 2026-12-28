@@ -6,6 +6,7 @@ import { configureHost } from "../../host.js";
 import { createTestHost } from "../../test-host.js";
 import { kvFlush, kvForgetAll } from "../kv.js";
 import { installKdbxTestWorker } from "../vault/import/formats/kdbx-argon2-worker.test-support.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
 import { vfsFlush } from "../vfs.js";
 import { createFileImportBackend } from "./file-import.js";
@@ -23,7 +24,7 @@ beforeEach(async () => {
   await kvFlush();
   kvForgetAll();
   store = new VaultStore();
-  await store.create("controlled genuine backend fixture password");
+  await sealTestVault(store);
 });
 afterEach(async () => {
   await store.flushPendingWrites();

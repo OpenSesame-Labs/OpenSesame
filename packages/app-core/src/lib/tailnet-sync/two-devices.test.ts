@@ -5,6 +5,7 @@
  * The daemon's own side of the protocol is proven against the same exchanges
  * in `spec/conformance/vault-drive-protocol.json`.
  */
+
 import {
   type VaultItem,
   createItem,
@@ -12,13 +13,13 @@ import {
   syncInstalledTypes,
 } from "@opensesame/vault-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { adoptSnapshot } from "./adopt.js";
 import { type Device, device, itemNames, onDevice } from "./devices.fixture.js";
 import { type MemoryDrive, PAIRING, memoryDrive } from "./drive.fixture.js";
 import { syncOnce } from "./engine.js";
 import { buildDriveSnapshot } from "./snapshot.js";
 
-const PASSWORD = "correct horse battery staple";
 const PIN = "48291573";
 
 /** An installable item type; the registry it lands in is module-global. */
@@ -104,7 +105,7 @@ async function pairedDevices(...names: string[]) {
   const laptop = device("laptop");
   const phone = device("phone");
   await onDevice(laptop, async () => {
-    await laptop.store.create(PASSWORD);
+    await sealTestVault(laptop.store);
     await laptop.store.enrollPin(PIN);
     for (const name of names) {
       tick();
@@ -117,7 +118,7 @@ async function pairedDevices(...names: string[]) {
   await onDevice(phone, async () => {
     expect(await adoptSnapshot(snapshot)).toBe("adopted");
     phone.store.rehydrate();
-    await phone.store.unlock(PASSWORD);
+    await phone.store.unlockWithPasskey();
   });
   return { drive, laptop, phone };
 }

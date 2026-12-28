@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
+
 import {
   MODES,
   offeredModes,
 } from "@opensesame/app-core/lib/duress/settings/modes/index.js";
 import { kvFlush } from "@opensesame/app-core/lib/kv.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   act,
@@ -31,7 +33,8 @@ vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
 describe("DuressPanel sheet while arming", () => {
   beforeEach(async () => {
     await resetDevice();
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
   afterEach(async () => {
     cleanup();
@@ -109,7 +112,8 @@ describe("DuressPanel sheet while arming", () => {
 describe("DuressPanel acknowledgement", () => {
   beforeEach(async () => {
     await resetDevice();
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
   afterEach(async () => {
     cleanup();
@@ -149,7 +153,8 @@ describe("DuressPanel acknowledgement", () => {
 describe("DuressPanel outcome choice", () => {
   beforeEach(async () => {
     await resetDevice();
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
   });
   afterEach(async () => {
     cleanup();

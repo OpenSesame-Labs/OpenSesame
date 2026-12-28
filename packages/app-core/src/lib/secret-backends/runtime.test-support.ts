@@ -4,6 +4,7 @@ import { createTestHost } from "../../test-host.js";
 import { webLocksDouble } from "../__tests__/web-locks-double.js";
 import { atRestReady } from "../at-rest/key.js";
 import { kvFlush, kvForgetAll } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { vfsFlush } from "../vfs.js";
 import { secretBackendDraft } from "./presets.js";
@@ -24,9 +25,8 @@ export function deferred<T>() {
   });
   return { promise, resolve };
 }
-export async function runtimeFixture(
-  seal = () => vaultStore.create(runtimePassword),
-) {
+export const sealRuntimeVault = () => sealTestVault(vaultStore);
+export async function runtimeFixture(seal = sealRuntimeVault) {
   await vaultStore.flushPendingWrites();
   await vfsFlush();
   await kvFlush();

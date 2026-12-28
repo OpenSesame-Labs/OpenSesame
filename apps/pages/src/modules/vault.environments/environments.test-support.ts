@@ -5,6 +5,7 @@
 
 import { kvDelete } from "@opensesame/app-core/lib/kv.js";
 import { ENVIRONMENTS_CAPABILITY } from "@opensesame/app-core/lib/vault/environments.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import {
   BODY_PATH,
@@ -44,7 +45,7 @@ export async function clearPersonalTomb(): Promise<void> {
 /** A new vault, open, holding one secret per name. */
 export async function openVaultWith(...names: string[]): Promise<VaultItem[]> {
   await clearPersonalTomb();
-  await vaultStore.create(PASSWORD);
+  await sealTestVault(vaultStore);
   const items = names.map((name) => createItem("secret", name));
   await vaultStore.saveItems(items);
   return items;

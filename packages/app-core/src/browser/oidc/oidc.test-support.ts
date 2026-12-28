@@ -1,4 +1,5 @@
 /** Owned HTTPS protocol fixtures and real local vault/composition ports; no Worker or browser claim. */
+
 import { File } from "node:buffer";
 import { webcrypto } from "node:crypto";
 import {
@@ -25,6 +26,7 @@ import {
 } from "../../lib/native-connector-transport.js";
 import { restoreOriginPublicationFixture } from "../../lib/origin-file-publication-custody.test-support.js";
 import { loadSettings, saveSettings } from "../../lib/settings.js";
+import { sealTestVault } from "../../lib/vault/passkey.test-support.js";
 import { vaultStore } from "../../lib/vault/store.js";
 import { vfsFlush } from "../../lib/vfs.js";
 import { createTestHost } from "../../test-host.js";
@@ -236,8 +238,10 @@ export async function saveAdapter(idp: Awaited<ReturnType<typeof tlsOracle>>) {
   return { draft, connection };
 }
 export async function localCeremony(mode: "pin" | "password" = "pin") {
-  if (mode === "pin") await vaultStore.createWithPin("82946731");
-  else await vaultStore.create("ordinary local test password");
+  if (mode === "pin") {
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("82946731");
+  } else await sealTestVault(vaultStore);
   await vaultStore.addFolder("Original OIDC protected folder");
   const idp = await tlsOracle("client_secret_basic", "both");
   const { draft, connection } = await saveAdapter(idp);

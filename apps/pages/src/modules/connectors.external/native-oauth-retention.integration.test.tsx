@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { connectPlan } from "@opensesame/app-core/lib/connect-plan.js";
 import { DEVICE_CONNECTOR_KEYS } from "@opensesame/app-core/lib/device-connector-records.js";
 import {
@@ -15,7 +16,7 @@ import { bindNativeProviderTransport } from "@opensesame/app-core/lib/native-con
 import type { NativeConnectorView } from "@opensesame/app-core/lib/native-connector-view.js";
 import { bindNativeOAuthBrowserPort } from "@opensesame/app-core/lib/native-oauth-browser-port.js";
 import { nativeOAuthClientFixture } from "@opensesame/app-core/lib/native-oauth-client.test-support.js";
-import { runtimePassword } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { vfsFlush } from "@opensesame/app-core/lib/vfs.js";
 import {
@@ -37,13 +38,17 @@ import {
   nativeCallbackUrl,
 } from "./native-oauth-runtime.js";
 import { bindNativeRuntime } from "./native-runtime.js";
+
 const closes: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   cleanup();
   for (const close of closes.splice(0).reverse()) await close();
 });
 async function setup() {
-  const f = await nativeOAuthClientFixture("client_secret_post");
+  const f = await nativeOAuthClientFixture(
+    "client_secret_post",
+    sealRuntimeVault,
+  );
   closes.push(f.close);
   f.input.providerId = "box";
   f.state.redirectUri = nativeCallbackUrl();
@@ -173,7 +178,7 @@ it("reopens the actual saved form after encrypted-storage reload without reveali
   await kvFlush();
   kvForgetAll();
   await kvHydrate([...DEVICE_CONNECTOR_KEYS]);
-  await vaultStore.unlock(runtimePassword);
+  await vaultStore.unlockWithPasskey();
   f.mount();
   expect(
     screen.getByLabelText("OAuth client secret", {

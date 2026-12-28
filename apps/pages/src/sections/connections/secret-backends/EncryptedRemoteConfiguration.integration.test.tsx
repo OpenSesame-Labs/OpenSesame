@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+
 import { webcrypto } from "node:crypto";
 import type { Provider } from "@opensesame/app-core/lib/connections.js";
 import { kvForgetAll } from "@opensesame/app-core/lib/kv.js";
@@ -6,7 +7,7 @@ import {
   encryptedRemoteFixture,
   independentOpen,
 } from "@opensesame/app-core/lib/secret-backends/encrypted-remote.test-support.js";
-import { runtimePassword } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
+import { sealRuntimeVault } from "@opensesame/app-core/lib/secret-backends/runtime.test-support.js";
 import { hydrateSecretBackendConnections } from "@opensesame/app-core/lib/secret-backends/store.js";
 import { bindSecretBackendTransport } from "@opensesame/app-core/lib/secret-backends/transport.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
@@ -62,7 +63,7 @@ function field(label: string, value: string) {
 }
 async function setup(id: string) {
   vi.stubGlobal("crypto", webcrypto);
-  const f = await encryptedRemoteFixture();
+  const f = await encryptedRemoteFixture(sealRuntimeVault);
   closes.push(f.close);
   const bind = () => {
     const unbind = bindSecretBackendTransport(f.capture().transport);
@@ -97,7 +98,7 @@ it("saves independent key credentials from the mounted native form, cold-remount
   await act(async () => {
     vaultStore.lock();
     kvForgetAll();
-    await vaultStore.unlock(runtimePassword);
+    await vaultStore.unlockWithPasskey();
     await hydrateSecretBackendConnections();
   });
   f.bind();

@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
+
 import { duressStatus } from "@opensesame/app-core/lib/duress/settings/device-duress.js";
 import { VISIBLE_ITEMS } from "@opensesame/app-core/lib/duress/settings/modes/visible-items.js";
+import { sealTestVault } from "@opensesame/app-core/lib/vault/passkey.test-support.js";
 import { vaultStore } from "@opensesame/app-core/lib/vault/store.js";
 import { createItem } from "@opensesame/vault-core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -31,7 +33,8 @@ const switches = () => screen.queryAllByRole("switch");
 
 /** One write, so the vault is settled before the sheet opens. */
 async function seed() {
-  await vaultStore.createWithPin("48291037");
+  await sealTestVault(vaultStore);
+  await vaultStore.enrollPin("48291037");
   await vaultStore.addItems([
     withPassword(createItem("account", "Netflix"), "netflix-pw-4417"),
     withPassword(createItem("account", "Hidden Bank"), "hidden-pw-Zq91-xk"),
@@ -68,7 +71,8 @@ describe("DuressPanel, show my vault without the items I hide", () => {
   });
 
   it("is absent, not disabled, when the open vault has nothing it can show", async () => {
-    await vaultStore.createWithPin("48291037");
+    await sealTestVault(vaultStore);
+    await vaultStore.enrollPin("48291037");
     await vaultStore.addItems([createItem("passkey", "A passkey")]);
     await vaultStore.flushPendingWrites();
     render(<DuressPanel arm={arm} />);

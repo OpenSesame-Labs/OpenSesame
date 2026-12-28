@@ -255,8 +255,8 @@ function certificate() {
     key: readFileSync(join(directory, "key.pem")),
   };
 }
-export async function nativeGitlabBackupFixture() {
-  const local = await runtimeFixture();
+export async function nativeGitlabBackupFixture(seal?: () => Promise<void>) {
+  const local = await runtimeFixture(seal);
   const { directory, cert, key } = certificate();
   const state: State = {
     files: new Map(),

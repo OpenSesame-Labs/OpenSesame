@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { kvFlush, kvForgetAll } from "../kv.js";
-import { kvGet } from "../kv.js";
+import { kvFlush, kvForgetAll, kvGet } from "../kv.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { VaultStore } from "../vault/store.js";
-import { vfsFlush } from "../vfs.js";
-import { BODY_PATH, tombFileKey } from "../vfs.js";
+import { BODY_PATH, tombFileKey, vfsFlush } from "../vfs.js";
 import { createFileImportBackend } from "./file-import.js";
 import { bitwardenExport } from "./file-import.test-support.js";
 import { createLocalVaultBackend } from "./local.js";
@@ -15,7 +14,7 @@ beforeEach(async () => {
   await kvFlush();
   kvForgetAll();
   store = new VaultStore();
-  await store.create("controlled genuine backend fixture password");
+  await sealTestVault(store);
 });
 afterEach(async () => {
   await store.flushPendingWrites();
@@ -69,9 +68,8 @@ it("a durable vault reloads the saved login through its existing password creden
   await vfsFlush();
   await kvFlush();
   kvForgetAll();
-  const password = "correct horse battery staple for backend test";
   const durable = new VaultStore();
-  await durable.create(password);
+  await sealTestVault(durable);
   const backend = createLocalVaultBackend(durable);
   const session = await backend.authenticate(
     secretBackendDraft("byo-secret-backend"),
@@ -105,7 +103,7 @@ it("a durable vault reloads the saved login through its existing password creden
     code: "stale",
   });
   const restored = new VaultStore();
-  await restored.unlock(password);
+  await restored.unlockWithPasskey();
   try {
     const reopened = createLocalVaultBackend(restored);
     const next = await reopened.authenticate(

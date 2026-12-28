@@ -13,8 +13,9 @@ import { loadNativeConnectorRecord } from "../native-connector-store.js";
 import { createProject, setActiveProject } from "../projects.js";
 import {
   runtimeFixture,
-  runtimePassword,
+  sealRuntimeVault,
 } from "../secret-backends/runtime.test-support.js";
+import { sealTestVault } from "../vault/passkey.test-support.js";
 import { vaultStore } from "../vault/store.js";
 import { vfsFlush } from "../vfs.js";
 import { aiConnectionDraft } from "./presets.js";
@@ -42,7 +43,7 @@ describe("runtime", () => {
     Response.json({ choices: [{ message: { content: "Model answer" } }] });
   let fetcher: ReturnType<typeof vi.fn<typeof fetch>>;
   beforeEach(async () => {
-    fixture = await runtimeFixture();
+    fixture = await runtimeFixture(sealRuntimeVault);
     lifetime = new AbortController();
     fetcher = vi.fn(async () => answer());
     release = bindAiConnectionTransport({
@@ -193,7 +194,7 @@ describe("recovery", () => {
     Response.json({ choices: [{ message: { content: "Verified" } }] }),
   );
   beforeEach(async () => {
-    fixture = await runtimeFixture();
+    fixture = await runtimeFixture(sealRuntimeVault);
     fetcher.mockClear();
     release = bindAiConnectionTransport({
       fetch: fetcher,
@@ -275,7 +276,7 @@ describe("recovery", () => {
       vaultStore.lock();
     });
     await expect(deleteAiConnection(connection.connectionId)).rejects.toThrow();
-    await vaultStore.unlock(runtimePassword);
+    await vaultStore.unlockWithPasskey();
     expect(readAiConnection(connection.connectionId)).not.toBeNull();
     expect(readDeviceRows()).toHaveLength(1);
   });
@@ -288,7 +289,7 @@ describe("recovery", () => {
     const project = await createProject("AI credential recovery isolation");
     await setActiveProject(project.id);
     vaultStore.loadActiveProjectScope();
-    await vaultStore.create("a different actual vault fixture password");
+    await sealTestVault(vaultStore);
     await expect(deleteAiConnection(connection.connectionId)).rejects.toThrow(
       /vault/,
     );

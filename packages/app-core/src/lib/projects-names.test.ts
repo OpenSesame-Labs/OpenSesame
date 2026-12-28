@@ -9,10 +9,9 @@ import {
   rehydrateProjects,
   setActiveProject,
 } from "./projects.js";
+import { sealTestVault } from "./vault/passkey.test-support.js";
 import { VaultStore } from "./vault/store.js";
 import { lockAllTombs } from "./vfs.js";
-
-const PASSWORD = "correct horse battery staple";
 
 afterEach(async () => {
   lockAllTombs();
@@ -33,7 +32,7 @@ describe("a project's name survives its first unlock (ADR 0089)", () => {
     await setActiveProject(project.id);
     const store = new VaultStore();
     store.loadActiveProjectScope();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     await hydrateProjectsFromVfs(project.id);
     expect(listProjects().find((p) => p.id === project.id)?.name).toBe("Side");
     expect(listProjects()[0]?.id).toBe(PERSONAL_PROJECT_ID);
@@ -46,7 +45,7 @@ describe("a project's name survives its first unlock (ADR 0089)", () => {
     rehydrateProjects();
     const store = new VaultStore();
     store.loadActiveProjectScope();
-    await store.create(PASSWORD);
+    await sealTestVault(store);
     const project = await createProject("Work");
     await setActiveProject(project.id);
     await store.forkUnlockedIntoActiveScope();
@@ -55,7 +54,7 @@ describe("a project's name survives its first unlock (ADR 0089)", () => {
     // shared key: the name must be read from Work's own sealed view.
     await setActiveProject(PERSONAL_PROJECT_ID);
     store.loadActiveProjectScope();
-    await store.unlock(PASSWORD);
+    await store.unlockWithPasskey();
     await setActiveProject(project.id);
     await store.openActiveScopeWithCurrentKey();
     expect(listProjects().find((p) => p.id === project.id)?.name).toBe("Work");
