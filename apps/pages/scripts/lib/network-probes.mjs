@@ -129,16 +129,20 @@ export async function probeTransports(page, dist, href) {
     );
     assert.ok(entry, `missing worker ${name}`);
     const url = new URL(`assets/${entry}`, href).href;
-    const installed = await page.evaluate(async (url) => {
-      // Load the shipped worker in its own realm and compare its globals
-      // before and after module initialization, including owner fetch gates.
-      const source = `const rawFetch = self.fetch, rawSocket = self.WebSocket;
-        await import(${JSON.stringify(url)});
-        self.postMessage(self.fetch !== rawFetch && self.WebSocket !== rawSocket);`;
-      const blob = URL.createObjectURL(
-        new Blob([source], { type: "text/javascript" }),
-      );
-      const worker = new Worker(blob, { type: "module" });
+    // Install this route after measuring. The context also sees requests
+    // forwarded by the controlling worker. No blob permission is needed.
+    const probeUrl = new URL(`network-probe-${name}.js`, href).href;
+    await page.context().route(probeUrl, (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        headers: { "Cache-Control": "no-store" },
+        body: `const rawFetch = self.fetch, rawSocket = self.WebSocket;
+          await import(${JSON.stringify(url)});
+          self.postMessage(self.fetch !== rawFetch && self.WebSocket !== rawSocket);`,
+      }),
+    );
+    const installed = await page.evaluate(async (entry) => {
+      const worker = new Worker(entry, { type: "module" });
       try {
         return await new Promise((resolve, reject) => {
           const timer = setTimeout(
@@ -156,9 +160,8 @@ export async function probeTransports(page, dist, href) {
         });
       } finally {
         worker.terminate();
-        URL.revokeObjectURL(blob);
       }
-    }, url);
+    }, probeUrl);
     assert.equal(installed, true, `${name} retained native network globals`);
   }
 }
