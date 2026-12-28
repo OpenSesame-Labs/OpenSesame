@@ -23,7 +23,7 @@ import { routedBudgets } from "./lib/network-budgets.mjs";
 import {
   accountTypeOn,
   activateCapabilitySwitch,
-  sealWithPin,
+  sealLocalOnly,
 } from "./lib/pages-journey.mjs";
 import { privateTempDir } from "./lib/private-files.mjs";
 import { createHarness } from "./lib/static-origin-harness.mjs";
@@ -74,7 +74,7 @@ try {
   const budgets = routedBudgets("reset", origin, base);
   await budgets.watch("passwordReset", context);
   await page.goto(`${origin}${base}`);
-  await sealWithPin(page);
+  await sealLocalOnly(page);
 
   // An account with an https site and a generated password.
   await accountTypeOn(page);

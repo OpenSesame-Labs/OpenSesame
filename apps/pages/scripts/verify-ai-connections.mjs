@@ -8,7 +8,7 @@ import { createAiConnectionHttpFixture } from "./lib/ai-connection-http-fixture.
 import { createAiCompletionHarvest } from "./lib/ai-positive-completion.mjs";
 import { createAiRequestLifecycle } from "./lib/ai-request-lifecycle.mjs";
 import { startIdentityAppServer } from "./lib/identity-browser-server.mjs";
-import { sealWithPin } from "./lib/pages-journey.mjs";
+import { sealLocalOnly } from "./lib/pages-journey.mjs";
 import {
   newBackendPage,
   visitBackendRoute,
@@ -87,7 +87,7 @@ async function runViewport(width) {
   lifecycle.attach(context, String(width));
   try {
     await page.goto(`${origin}${base}`, { waitUntil: "networkidle" });
-    await sealWithPin(page);
+    await sealLocalOnly(page);
     await verifyAiConnections({
       page,
       base,
