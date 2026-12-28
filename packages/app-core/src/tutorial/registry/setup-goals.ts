@@ -122,15 +122,18 @@ export const SETUP_HELP: readonly HelpTopic[] = [
   },
   {
     id: "help.setup",
-    title: "How do I choose who can sign in?",
+    title: "Which setup should I choose?",
     answer:
-      "On a new device, you can set up your own vault or join a session. Setup lets you choose features and sign-in providers. You can also use a local vault without an account.",
+      "Choose Default for passwords. Minimal leaves passwords off. Full turns on everything. Choose Custom to pick features or sign-in providers. You can use your vault without an account.",
     routes: ["/setup"],
     goal: "gate.setup.choose",
     keywords: [
       "setup",
       "set up",
       "first run",
+      "minimal",
+      "custom",
+      "full",
       "operator",
       "allowlist",
       "who can sign in",

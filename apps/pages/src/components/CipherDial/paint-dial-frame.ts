@@ -1,4 +1,4 @@
-import type { CipherDialPhase } from "./cipher-dial-phase.js";
+import type { CipherDialPhase } from "./CipherDial.js";
 import { drawOverlay, paintRingLayer } from "./draw-rings.js";
 import type { DialLayout } from "./layout-types.js";
 import { ringPosition, tickIdleRing } from "./ring-motion.js";

@@ -12,7 +12,7 @@ fn key() -> LogKey {
 fn a_line_round_trips_and_shows_nothing() {
     let sealed = seal_line(&key(), "claim opened for ada@example.com");
     assert!(sealed.starts_with(LINE_PREFIX));
-    assert!(!sealed.contains("ada") && !sealed.contains("claim"));
+    assert!(!sealed.contains("ada@") && !sealed.contains("claim"));
     assert_eq!(
         open_line(&key(), &sealed).as_deref(),
         Some("claim opened for ada@example.com")

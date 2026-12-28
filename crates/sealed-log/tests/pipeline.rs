@@ -17,7 +17,7 @@ fn run(format: Format) {
         Format::Text => Box::new(builder.finish()),
     };
     tracing::subscriber::with_default(subscriber, || {
-        tracing::info!(user = "ada", "vault unlocked");
+        tracing::info!(user = "ada@example.test", "vault unlocked");
         tracing::error!(
             password = "hunter2",
             "delivery failed: https://app.example/claim#token=osc_clm_AbC.s3cr3tpart"
@@ -26,7 +26,14 @@ fn run(format: Format) {
 
     let raw = std::fs::read_to_string(&log).unwrap();
     assert!(raw.lines().all(|line| line.starts_with(LINE_PREFIX)));
-    for shown in ["vault unlocked", "ada", "delivery", "hunter2", "osc_clm_"] {
+    // None is short enough for sealed base64 to spell by chance: "ada" was.
+    for shown in [
+        "vault unlocked",
+        "ada@example.test",
+        "delivery",
+        "hunter2",
+        "osc_clm_",
+    ] {
         assert!(!raw.contains(shown), "{shown} rests in the clear");
     }
 

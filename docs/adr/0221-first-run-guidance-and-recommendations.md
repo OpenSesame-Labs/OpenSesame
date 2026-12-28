@@ -83,6 +83,9 @@ it on screen. It does not leave on a clock — an offer nobody read is not an
 offer — and it is taken back when the person moves on, opens the Support
 sheet, or starts a tour another way. One press starts the same `tour` run
 ADR 0163 defines; nothing about the runtime, the HUD or the language changes.
+An offer drawn in the page's flow waits while a sheet or dialog is open, and
+while a step marked `data-holds-tour` is drawn. Joining a live session is one:
+an offer arriving above it moved the key a person was about to press.
 
 It rides inside the support capability (`SupportLauncher`), on the shell and
 on every gate, so a build without guided help has no offers.
