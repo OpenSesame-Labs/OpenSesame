@@ -18,7 +18,6 @@ import {
   loadModelProvider,
   resolveModelPlane,
 } from "@opensesame/app-core/lib/model-provider.js";
-import { adoptLegacyResetEmails } from "@opensesame/app-core/lib/password-reset/legacy-emails.js";
 import { evaluatePasswordResetReadiness } from "@opensesame/app-core/lib/password-reset/readiness.js";
 import {
   VAULT_RESET_RUNS_KEY,
@@ -53,12 +52,6 @@ export const capabilityRuntime: CapabilityRuntime = {
       category: PASSWORD_RESET_PANEL_CATEGORY,
       Panel: PasswordResetMailPanel,
       order: 10,
-    });
-    activation.register("unlock-effect", {
-      id: "adopt-reset-addresses",
-      run: async ({ tomb, signal }) => {
-        if (!signal.aborted) await adoptLegacyResetEmails(vaultStore, tomb);
-      },
     });
     const checkMail = async (job: string) => {
       const state = vaultStore.getSnapshot();

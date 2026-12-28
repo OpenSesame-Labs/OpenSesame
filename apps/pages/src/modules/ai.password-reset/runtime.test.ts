@@ -74,9 +74,7 @@ describe("password reset runtime", () => {
     const handle = await activation;
     try {
       expect(context.hydrated).toEqual([[VAULT_RESET_RUNS_KEY]]);
-      expect(context.entries("unlock-effect")).toContainEqual(
-        expect.objectContaining({ id: "adopt-reset-addresses" }),
-      );
+      expect(context.entries("unlock-effect")).toEqual([]);
       expect(context.entries("background-job")).not.toContainEqual(
         expect.objectContaining({ id: "password-reset-mail" }),
       );
