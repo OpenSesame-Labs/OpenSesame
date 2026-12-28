@@ -84,7 +84,7 @@ describe("TakeoverPanel", () => {
   it("takes over a parked run, answers its step, and hands back", async () => {
     const client = fakeClient("awaiting_human");
     renderPanel(client);
-    await screen.findByText(/Parked — waiting for you/u);
+    await screen.findByText(/Waiting for you/u);
     const verify = await screen.findByRole("button", {
       name: "Verify to control",
     });
@@ -100,6 +100,8 @@ describe("TakeoverPanel", () => {
     });
     fireEvent.click(check);
     const done = await screen.findByRole("button", { name: "I did this" });
+    expect(screen.getByText(/Submit the form/)).toBeTruthy();
+    expect(screen.getByText("#save").closest("details")?.open).toBe(false);
     fireEvent.click(done);
     await waitFor(() =>
       expect(client.settleStep).toHaveBeenCalledWith("run-9", 4, {
@@ -123,7 +125,7 @@ describe("TakeoverPanel", () => {
     });
     renderPanel(client);
     await act(async () => {});
-    expect(screen.getByText(/The agent is driving/u)).toBeTruthy();
+    expect(screen.getByText(/Session ended/u)).toBeTruthy();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(12_000);
     });
@@ -136,7 +138,7 @@ describe("TakeoverPanel", () => {
     vi.useFakeTimers();
     const client = fakeClient("agent_driving");
     client.requestHandoff.mockRejectedValueOnce(
-      new Error("The Host refused handoff."),
+      new Error("Couldn’t request control. Try again."),
     );
     renderPanel(client);
     await act(async () => {});
@@ -146,13 +148,13 @@ describe("TakeoverPanel", () => {
     await act(async () => {});
     expect(
       listNotices().find((notice) => notice.id === "takeover-run-9")?.body,
-    ).toBe("The Host refused handoff.");
+    ).toBe("Couldn’t request control. Try again.");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_100);
     });
     expect(
       listNotices().find((notice) => notice.id === "takeover-run-9")?.body,
-    ).toBe("The Host refused handoff.");
+    ).toBe("Couldn’t request control. Try again.");
   });
 
   it("offers browser verification before the run has loaded", async () => {
@@ -199,7 +201,7 @@ describe("TakeoverPanel", () => {
         claim_expires_at: "2999-01-01T00:00:00Z",
       });
     renderPanel(client);
-    await screen.findByText(/You are driving/u);
+    await screen.findByText(/You have control/u);
     fireEvent.click(
       await screen.findByRole("button", { name: "Verify to control" }),
     );
@@ -207,7 +209,7 @@ describe("TakeoverPanel", () => {
       await screen.findByRole("button", { name: "Check for a step" }),
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: "Reacquire step" }),
+      await screen.findByRole("button", { name: "Restart step" }),
     );
     await waitFor(() => expect(claimStep).toHaveBeenCalledTimes(2));
     fireEvent.click(await screen.findByRole("button", { name: "I did this" }));

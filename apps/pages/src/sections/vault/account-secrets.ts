@@ -3,7 +3,7 @@
  *
  * A method keeps one secret, in the clear in the sealed body: the password, or
  * for an algorithmic one the root the password is computed from. A pepper is
- * never held here: *Include pepper* only says that the password has a slot, and
+ * never held here: *Type part of the password yourself* only says that the password has a slot, and
  * where (`pepperAt`); the pepper itself is the person's, not asked for and not
  * stored.
  */
@@ -97,7 +97,7 @@ export function rotate(method: PasswordMethod): PasswordMethod | null {
   };
 }
 
-/** *Include pepper* on or off. Turning it off forgets where it went; nothing else changes. */
+/** *Type part of the password yourself* on or off. Turning it off forgets where it went; nothing else changes. */
 export function setPepper(method: PasswordMethod, on: boolean): PasswordMethod {
   const { pepperAt: _at, ...rest } = method;
   return on ? { ...method, pepper: true } : { ...rest, pepper: false };

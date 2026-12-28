@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { catalogPins } from "../../../scripts/lib/catalog-pins.mjs";
 import { tutorialPins } from "../../../scripts/lib/tutorial-pins.mjs";
 import { createGeneratedDataAssets } from "./lib/generated-data-plugin.mjs";
 import { readPackedGeneratedData } from "./lib/generated-data-read.mjs";
@@ -21,34 +22,19 @@ const capabilityCatalogSources = Object.freeze(
       "descriptor.ts",
       "10b341d43f39b1ad8361840f1456b72cace056cb4c2fc740f2d174d475bb4ab1",
     ],
-    [
-      "catalog-core.ts",
-      "32d70fa62a431e8803162e16cd6091dd15afe5fc28440eb358b1e0551f559e9c",
-    ],
-    [
-      "catalog-always-on.ts",
-      "a453a99f0258b5d7b50d0a430509f306c9741386a48bc2b220fb339940143c86",
-    ],
-    [
-      "catalog-always-on-local.ts",
-      "a607e14063df7b610de6d4b46f853a2979eabccf991ae731cd8ce2c2107c39d7",
-    ],
-    [
-      "catalog-optional-vault.ts",
-      "e32fb731d990c6c4cafbc199c580b9ebe4fea6405b68a90a10628b46c4f44aeb",
-    ],
+    ["catalog-core.ts", catalogPins["catalog-core.ts"]],
+    ["catalog-always-on.ts", catalogPins["catalog-always-on.ts"]],
+    ["catalog-always-on-local.ts", catalogPins["catalog-always-on-local.ts"]],
+    ["catalog-optional-vault.ts", catalogPins["catalog-optional-vault.ts"]],
     [
       "catalog-optional-identity.ts",
-      "ffc64484d56453b4042d45683b199aef9d51f7a7a5fc455b4ec0ee3de2cd9c3f",
+      catalogPins["catalog-optional-identity.ts"],
     ],
     [
       "catalog-optional-services.ts",
-      "110cfb254f59fc849d578c5c7f7cf0ec1e5e753f100984167f0fb0fca4608ff1",
+      catalogPins["catalog-optional-services.ts"],
     ],
-    [
-      "catalog-optional-plugins.ts",
-      "ba3317f06ea778ae3be1f00a40a927715b84e243f3ba2f4525bd7f301b9b045f",
-    ],
+    ["catalog-optional-plugins.ts", catalogPins["catalog-optional-plugins.ts"]],
   ].map(([file, hash]) => ({
     path: `${root}/packages/app-core/src/lib/capabilities/${file}`,
     hash,
@@ -61,7 +47,7 @@ const capabilityCatalogDescriptor = Object.freeze({
   exportName: "CAPABILITY_CATALOG",
   assetName: "generated-data/capability-catalog.json",
   sources: capabilityCatalogSources,
-  valueHash: "b33942508608d882effb7d494c543a76560aa1e1ed5edbfd362e7ffca4e0755c",
+  valueHash: catalogPins.catalogValue,
 });
 const capabilityTutorialDescriptor = Object.freeze({
   kind: "bundled-export",
@@ -286,7 +272,7 @@ const generatedModules = Object.freeze([
   {
     kind: "embedded-array",
     path: `${root}/packages/app-core/src/lib/field-guidance.ts`,
-    hash: "0b8bf2c9ed808925a6f2927d1e4534ae9ba24acc00a80b913364a898ea9d07b8",
+    hash: catalogPins.fieldGuidance,
     exportName: "FIELD_GUIDANCE",
     assetName: "generated-data/field-guidance.json",
     declaration: "const FIELD_GUIDANCE = new Map<string, FieldGuidance>(",
