@@ -12,10 +12,13 @@ type Service = {
 };
 
 export async function localAuth(id: number, mark?: (event: string) => void) {
-  const webmail = id >= 206;
+  const flask = id >= 212 && id < 220;
+  const webmail = id >= 220 ? id >= 224 : flask ? id >= 216 : id >= 206;
   const child = spawn(
     process.env.AUTH_PYTHON ?? "python3",
-    ["tests/auth_service.py", String(id - 200)],
+    flask
+      ? ["tests/flask_service.py", String(id - 212)]
+      : ["tests/auth_service.py", String(id - 200)],
     {
       stdio: ["pipe", "pipe", "inherit"],
       env: {
@@ -42,6 +45,7 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
     loginViews: 0,
     attempts: 0,
     logins: 0,
+    automaticSessions: 0,
     accountViews: 0,
     redemptions: 0,
     emails: 0,
@@ -79,20 +83,25 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
         .getByText(message.Subject, { exact: true })
         .first()
         .click({ timeout: 5000 });
-      // Both frameworks send plain text. Read the rendered message as a
-      // person would, including mail clients that isolate content in a frame.
+      // Mailpit displays multipart mail as HTML in a separate frame.
+      // Collect both visible link destinations and plain text URLs.
       await expect
         .poll(async () => {
           const texts = await Promise.all(
-            page
-              .frames()
-              .map((frame) =>
-                frame
-                  .evaluate(() => document.body?.innerText ?? "")
-                  .catch(() => ""),
-              ),
+            page.frames().map((frame) =>
+              frame
+                .evaluate(() =>
+                  [
+                    document.body?.innerText ?? "",
+                    ...Array.from(document.links)
+                      .filter((link) => link.getClientRects().length > 0)
+                      .map((link) => link.href),
+                  ].join("\n"),
+                )
+                .catch(() => ""),
+            ),
           );
-          links = localLinks(texts.join("\n"));
+          links = [...new Set(localLinks(texts.join("\n")))];
           return links.length;
         })
         .toBe(1);
@@ -118,6 +127,14 @@ export async function localAuth(id: number, mark?: (event: string) => void) {
       // a redirect to an authorized form. Do not log or persist the URL.
       const reply = await fetch(link, { redirect: "manual" });
       const html = await reply.text();
+      if (flask) {
+        const location = reply.headers.get("location");
+        return (
+          reply.status === 302 &&
+          !!location &&
+          new URL(location, origin).href === forgot
+        );
+      }
       return (
         reply.status === 200 &&
         /invalid link|bad token/i.test(html) &&

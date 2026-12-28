@@ -13,7 +13,7 @@ import { standardSite } from "./standard-site";
 function range(mode: string | undefined) {
   switch (mode) {
     case "services":
-      return [200, 212] as const;
+      return [200, 228] as const;
     case "held-out":
       return [160, 172] as const;
     case "architectures":
@@ -265,6 +265,9 @@ for (let idCase = first; idCase < last; idCase++)
           }
           if (fixture.recover) {
             expect(tokenInvalid).toBe(true);
+            expect(fixture.status()).toMatchObject({
+              automaticSessions: idCase >= 212 && idCase < 220 ? idCase % 2 : 0,
+            });
             expect(fixture.times.attempts).toBeGreaterThanOrEqual(
               fixture.times.changed ?? Number.POSITIVE_INFINITY,
             );

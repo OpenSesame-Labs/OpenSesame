@@ -78,6 +78,7 @@ def setup(root, port, provider, engine):
         SECRET_KEY=secrets.token_urlsafe(48), ALLOWED_HOSTS=[HOST],
         ROOT_URLCONF=__name__, INSTALLED_APPS=apps, MIDDLEWARE=middleware,
         SESSION_ENGINE="django.contrib.sessions.backends." + engine,
+        SESSION_FILE_PATH=root,
         AUTHENTICATION_BACKENDS=backends, ACCOUNT_SESSION_REMEMBER=False,
         ACCOUNT_LOGIN_METHODS={"username"}, LOGIN_REDIRECT_URL="/account/",
         DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3",
@@ -114,6 +115,8 @@ def run():
     case = int(sys.argv[1])
     provider = case % 2 == 1
     engine = ("db", "signed_cookies", "cached_db")[case // 2 % 3]
+    if case >= 20:
+        engine = ("file", "cache")[case // 2 % 2]
     with ExitStack() as stack:
         root = stack.enter_context(tempfile.TemporaryDirectory())
         port, inbox = start_mail(stack)
