@@ -1,13 +1,12 @@
 import { FIXTURE_MANAGED_POLICY } from "@opensesame/app-core/lib/configuration/doubles/composition-fixture.js";
 import {
   double,
+  installDoublePorts,
   resetDouble,
 } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { installDoublePorts } from "@opensesame/app-core/lib/configuration/doubles/test-support.js";
 import { CapabilitySetup } from "./CapabilitySetup.js";
 import { RequirementsGate } from "./RequirementsGate.js";
 
@@ -36,13 +35,13 @@ describe("MODEL-10 — required roots need an explicit yes", () => {
     expect(panel.textContent).toContain("acme requires");
     expect(panel.textContent).toContain("Household sharing");
     expect(
-      screen.getByRole("button", { name: "Accept required capabilities" }),
+      screen.getByRole("button", { name: "Accept required features" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Decline required capabilities" }),
+      screen.getByRole("button", { name: "Decline required features" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Review capabilities" }),
+      screen.getByRole("button", { name: "Review features" }),
     ).toBeTruthy();
   });
 
@@ -50,7 +49,7 @@ describe("MODEL-10 — required roots need an explicit yes", () => {
     const open = vi.fn();
     render(<RequirementsGate onOpenSetup={open} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Decline required capabilities" }),
+      screen.getByRole("button", { name: "Decline required features" }),
     );
     expect(screen.queryByTestId("installation-requirements")).toBeNull();
     expect(open).not.toHaveBeenCalled();
@@ -64,12 +63,10 @@ describe("MODEL-10 — required roots need an explicit yes", () => {
     const open = vi.fn();
     render(<RequirementsGate onOpenSetup={open} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Accept required capabilities" }),
+      screen.getByRole("button", { name: "Accept required features" }),
     );
     expect(open).toHaveBeenCalledWith(true);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Review capabilities" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Review features" }));
     expect(open).toHaveBeenCalledWith(false);
   });
 
@@ -83,11 +80,11 @@ describe("MODEL-10 — required roots need an explicit yes", () => {
     render(<CapabilitySetup join />);
     expect(screen.getByTestId("installation-requirements")).toBeTruthy();
     fireEvent.click(
-      screen.getByRole("button", { name: "Decline required capabilities" }),
+      screen.getByRole("button", { name: "Decline required features" }),
     );
     expect(screen.queryByTestId("installation-requirements")).toBeNull();
     expect(
-      screen.getByRole("button", { name: /^Use the minimal configuration/ }),
+      screen.getByRole("button", { name: /^Use only the basics/ }),
     ).toBeTruthy();
     expect(double.commits).toHaveLength(0);
     expect(
@@ -100,7 +97,7 @@ describe("MODEL-10 — required roots need an explicit yes", () => {
   it("accepting inside setup ticks the required roots and reviews before any commit", () => {
     render(<CapabilitySetup join />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Accept required capabilities" }),
+      screen.getByRole("button", { name: "Accept required features" }),
     );
     const household = screen
       .getByTestId("capability-card-sharing.household")
@@ -118,13 +115,13 @@ describe("MODEL-10 — required roots need an explicit yes", () => {
   it("offers Join only while acceptance is owed, and never on a personal-local device", () => {
     render(<CapabilitySetup />);
     expect(
-      screen.getByRole("button", { name: /^Join an existing instance/ }),
+      screen.getByRole("button", { name: /^Join an organization/ }),
     ).toBeTruthy();
     cleanup();
     resetDouble();
     render(<CapabilitySetup />);
     expect(
-      screen.queryByRole("button", { name: /^Join an existing instance/ }),
+      screen.queryByRole("button", { name: /^Join an organization/ }),
     ).toBeNull();
   });
 });
@@ -134,11 +131,9 @@ describe("SURFACE-10 — keyboard", () => {
     resetDouble();
     render(<CapabilitySetup />);
     const first = screen.getByRole("button", {
-      name: /^Use the minimal configuration/,
+      name: /^Use only the basics/,
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: /^Customize this installation/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Choose features/ }));
     fireEvent.click(screen.getByTestId("purpose-card-custom"));
     // Every enabled card control is a real button in document order — what
     // Tab walks — and none is hidden behind a tabindex.
@@ -156,7 +151,7 @@ describe("SURFACE-10 — keyboard", () => {
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.queryByTestId("capability-review")).toBeNull();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: /^Use the minimal configuration/ }),
+      screen.getByRole("button", { name: /^Use only the basics/ }),
     );
     expect(document.activeElement).not.toBe(first);
   });

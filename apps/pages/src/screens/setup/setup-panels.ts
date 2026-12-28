@@ -29,8 +29,8 @@ export function baseSetupPanels(
   return [
     {
       id: CAPABILITIES_STEP,
-      tab: CAPABILITIES_STEP,
-      rail: "Capabilities",
+      tab: "Features",
+      rail: "Features",
       Panel: CapabilitySetup,
     },
     ...[...contributed].sort(

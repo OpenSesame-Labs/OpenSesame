@@ -69,11 +69,9 @@ async function confirmMinimal(page, dir, check, required) {
 
 async function finishCustom(page, check) {
   await page
-    .getByRole("tab", { name: /^capabilities$/i })
+    .getByRole("tab", { name: /^Features$/i })
     .waitFor({ timeout: 20_000 });
-  await page
-    .getByRole("button", { name: /^Customize this installation/ })
-    .click();
+  await page.getByRole("button", { name: /^Choose features/ }).click();
   const customPurpose = page.getByTestId("purpose-card-custom");
   if (
     await customPurpose
@@ -105,7 +103,7 @@ async function finishCustom(page, check) {
   await outcome.waitFor({ state: "visible", timeout: 25_000 });
   const text = await outcome.innerText();
   check(
-    /applied|durable|session/i.test(text),
+    /Saved on this device|Saved for this session only/i.test(text),
     `custom ceremony applied: ${text}`,
   );
   const skipped = await visibleClick(page, "button", "Skip all", 12_000);

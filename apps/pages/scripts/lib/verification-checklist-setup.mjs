@@ -82,17 +82,17 @@ export async function captureChoices(page, shot, record) {
 
 export async function finishCustom(page, shot, record) {
   await page
-    .getByRole("tab", { name: "capabilities" })
+    .getByRole("tab", { name: "Features" })
     .waitFor({ timeout: 20_000 });
   const ceremony = await shot("setup-capabilities");
   mark(
     record,
     "custom-ceremony",
-    /Use the minimal configuration/.test(ceremony),
+    /Use only the basics/.test(ceremony),
     "capabilities tab",
   );
   const customize = page.getByRole("button", {
-    name: /^Customize this installation/,
+    name: /^Choose features/,
   });
   const customized = await customize
     .waitFor({ state: "visible", timeout: 8_000 })
