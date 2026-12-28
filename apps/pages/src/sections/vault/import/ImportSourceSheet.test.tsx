@@ -29,8 +29,8 @@ describe("the guided import source stage", () => {
     ).toBe("true");
     // The honest limits ride along: no silent browser reading, and the
     // exported file itself is the risk to clean up.
-    expect(screen.getByText(/cannot read your browser itself/)).toBeTruthy();
-    expect(screen.getByText(/Delete it once the import finishes/)).toBeTruthy();
+    expect(screen.getByText(/reads only the file you choose/)).toBeTruthy();
+    expect(screen.getByText(/Delete it after importing/)).toBeTruthy();
   });
 
   it("hands over to the picker only from the explicit key", async () => {

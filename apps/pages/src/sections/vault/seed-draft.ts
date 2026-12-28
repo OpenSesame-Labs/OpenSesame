@@ -138,7 +138,7 @@ export function seedDraft(
     return {
       item: blankDraft(kind),
       error:
-        "Link values were refused. Use public metadata parameters or supported field.<id> values; never put secrets in links.",
+        "Link values were refused. Enter the details yourself. Never put secrets in links.",
     };
   }
 }

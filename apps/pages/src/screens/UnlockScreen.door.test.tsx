@@ -109,7 +109,7 @@ describe("UnlockScreen — setup is optional (ADR 0090)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Custom$/ }));
     expect(
       screen.getByRole("tab", { selected: true }).textContent?.trim(),
-    ).toBe("capabilities");
+    ).toBe("Features");
     expect(
       screen.getAllByRole("tab").map((tab) => tab.textContent?.trim()),
     ).toContain("connectors");

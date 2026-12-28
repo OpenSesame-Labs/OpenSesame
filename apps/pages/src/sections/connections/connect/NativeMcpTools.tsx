@@ -36,7 +36,7 @@ function toolAction(
         secret: false,
         required: true,
         defaultValue: "{}",
-        help: "Use the required fields and types in the advertised argument schema. The schema is checked before sending this request.",
+        help: "Check the required fields and value types before sending.",
       },
     ],
     resultOrigins: [],
@@ -94,7 +94,7 @@ export function NativeMcpTools({
         <h2>Provider tools</h2>
         <StatusMark
           tone="warn"
-          label="Tools may change provider data. Review the advertised tool description before running it."
+          label="This tool may change your data. Review what it does before running it."
         />
       </div>
       <div className="panel__body cx-form">

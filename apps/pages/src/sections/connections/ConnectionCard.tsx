@@ -106,7 +106,7 @@ export function ConnectionCard({
           ? { tone: "ok", text: `${connection.displayName} was revoked.` }
           : {
               tone: "warn",
-              text: `${connection.displayName} was removed locally, but provider revocation was ${upstream}. Revoke it in the provider's security settings too.`,
+              text: `Removed ${connection.displayName} from this device. Revoke access in the provider’s security settings too.`,
             },
       );
       onChanged();
@@ -189,8 +189,8 @@ export function ConnectionCard({
       connection.egress.authorities.length === 0 ? null : (
         <p className="conn-card__egress">
           <IconInfo size={15} />
-          The credential is only ever attached to{" "}
-          <code>{connection.egress.scheme}</code> requests to{" "}
+          Sign-in details go only with <code>{connection.egress.scheme}</code>{" "}
+          requests to{" "}
           {connection.egress.authorities.map((authority, index) => (
             <span key={authority}>
               {index > 0 ? ", " : ""}
@@ -198,8 +198,7 @@ export function ConnectionCard({
               {/* Glued to the authority so the period cannot wrap onto its own line. */}
               {index === connection.egress.authorities.length - 1 ? "." : ""}
             </span>
-          ))}{" "}
-          Anywhere else, it is not sent.
+          ))}
         </p>
       )}
 
@@ -232,7 +231,7 @@ export function ConnectionCard({
               aria-label={confirming ? "Revoke it" : "Revoke"}
               title={
                 confirming
-                  ? `Revoke ${connection.displayName}. Bindings to it stop.`
+                  ? `Revoke ${connection.displayName}. Anything using this connection will stop working.`
                   : "Revoke"
               }
               onClick={() => {
@@ -261,7 +260,7 @@ export function ConnectionCard({
         </div>
         <p className="conn-card__meta">
           {confirming
-            ? `Revoke ${connection.displayName}. Bindings to it stop.`
+            ? `Revoke ${connection.displayName}. Anything using this connection will stop working.`
             : `Authorized ${formatWhen(connection.createdAt)}${
                 connection.lastRefreshedAt
                   ? ` · renewed ${formatWhen(connection.lastRefreshedAt)}`

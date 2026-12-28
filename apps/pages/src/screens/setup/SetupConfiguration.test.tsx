@@ -71,7 +71,9 @@ describe("the configuration choice (ADR 0154)", () => {
       screen.getByRole("button", { name: "Use Minimal anyway" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Keep Default" })).toBeTruthy();
-    expect(screen.getByText(/password, passkey, card, and note/)).toBeTruthy();
+    expect(
+      screen.getByText(/can’t save passwords, passkeys, cards or notes/),
+    ).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "Dismiss offer: Minimal" }),
     );
@@ -118,7 +120,7 @@ describe("the configuration choice (ADR 0154)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Custom$/ }));
     expect(
       screen.getByRole("tab", { selected: true }).textContent?.trim(),
-    ).toBe("capabilities");
+    ).toBe("Features");
     expect(onDone).not.toHaveBeenCalled();
     expect(double.commits).toHaveLength(before);
   });
@@ -166,13 +168,15 @@ describe("the configuration choice (ADR 0154)", () => {
     render(<SetupScreen onDone={vi.fn()} />);
     // The recommended road says so, and names passwords.
     expect(
-      screen.getByText(/^Recommended\. Passwords, passkeys, cards and notes/),
+      screen.getByText(
+        /^Recommended\. Passwords, passkeys, cards, notes and connected services/,
+      ),
     ).toBeTruthy();
     // Minimal says what it lacks, so nobody seals a vault with no password
     // type without having been told.
     expect(
       screen.getByText(
-        /^Advanced\. Plain secrets and files only\. No password, card or note types until you turn them on/,
+        /^Advanced\. Secrets and files only\. No passwords, passkeys, cards or notes/,
       ),
     ).toBeTruthy();
     const minimal = screen.getByRole("button", { name: /^Minimal$/ });
@@ -180,7 +184,9 @@ describe("the configuration choice (ADR 0154)", () => {
     expect(minimal.className.includes("road--lead")).toBe(false);
     expect(document.activeElement).not.toBe(minimal);
     // One line over the roads says the choice is not final.
-    expect(screen.getByText(/can be changed later in\s+Settings/)).toBeTruthy();
+    expect(
+      screen.getByText(/Change these choices later in Settings/),
+    ).toBeTruthy();
   });
 
   it("walks the configuration choices with the arrow keys", () => {
