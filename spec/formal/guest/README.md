@@ -76,4 +76,4 @@ cross-frame, redirect-race and engine origin semantics are not modelled.
 - `packages/app-core/src/lib/connector-directory.ts`: `adc8a49011d8b108964039970b82cad5d2878868`
 - `packages/app-core/src/lib/vercel-connect-session.ts`: `4d745742f8e3cd33b0d20c0f4218ed13d73c352e`
 - `packages/app-core/src/lib/local-directory.ts`: `14cc3ccb76b5a83917b5ec11d3d84c8fa224d4ee`
-- `apps/browser-extension/runner/page-fns.ts`: `bb00d9d457dd2610ccc24c29247de4ad8722d816`
+- `apps/browser-extension/runner/page-fns.ts`: `ab88c28aca7d69693fd7fe27c6ce94b38f7c4544`
