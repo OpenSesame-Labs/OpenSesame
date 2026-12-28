@@ -311,21 +311,32 @@ function RunRecords({ records }: { records: HookRecord[] }) {
  */
 export function TakeoverPanel({
   client: provided,
+  checkMail,
 }: {
   client?: TakeoverClient;
+  checkMail?: (job: string) => Promise<void>;
 }) {
   const { runId = "" } = useParams();
   const clientRef = useRef<TakeoverClient | null>(null);
   clientRef.current ??= provided ?? createHostTakeoverClient();
-  return <RunPanel key={runId} runId={runId} client={clientRef.current} />;
+  return (
+    <RunPanel
+      key={runId}
+      runId={runId}
+      client={clientRef.current}
+      checkMail={checkMail}
+    />
+  );
 }
 
 function RunPanel({
   runId,
   client,
+  checkMail,
 }: {
   runId: string;
   client: TakeoverClient;
+  checkMail?: (job: string) => Promise<void>;
 }) {
   const { run, records, busy, authenticated, act, verify } = useTakeoverRun(
     client,
@@ -368,6 +379,33 @@ function RunPanel({
           client={client}
           runId={runId}
         />
+      ) : null}
+      {authenticated &&
+      checkMail &&
+      run.job_id &&
+      takeoverActions(run).includes("claim") ? (
+        <div className="keyed-row">
+          <span>Check reset email</span>
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label="Check reset email"
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                const live = await client.getRun(runId);
+                if (
+                  live.job_id &&
+                  live.job_id === run.job_id &&
+                  takeoverActions(live).includes("claim")
+                )
+                  await checkMail(live.job_id);
+              })
+            }
+          >
+            <IconRefresh size={18} />
+          </button>
+        </div>
       ) : null}
       <RunRecords records={records} />
     </section>
